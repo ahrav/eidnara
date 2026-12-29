@@ -1106,7 +1106,7 @@ const REFUSALS_TOLD = { half: 1, form: 2, changed: 2, large: 3, failed: 3 } as c
 
 /**
  * How a message with half of a character leaves the session. OpenCode's `/undo` takes files back too, so the notice
- * leaves it out. In Pi `/compact` is cancelled where Eidnara has folded the session.
+ * leaves it out. In Pi `/compact` asks first where Eidnara has folded the session, and says itself what it takes.
  */
 const HALF_REMEDIES = {
     opencode:

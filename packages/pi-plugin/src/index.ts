@@ -15,6 +15,7 @@ import type {
     BuildSystemPromptOptions,
     ExtensionAPI,
     ExtensionContext,
+    SessionBeforeCompactEvent,
     SessionEntry,
     SessionMessageEntry,
 } from "@earendil-works/pi-coding-agent";
@@ -380,7 +381,7 @@ function clearPiEidnaraActive(): void {
  * Compaction-off mode lets Pi's native compaction proceed. `handBack` is set for an overflow,
  * whose request the provider already refused, and, for a session with no Eidnara compaction, after
  * a pass that was declined or let grow past the limit: Pi's compaction is then that session's only
- * recovery.
+ * recovery. Of a cancelled `/compact` the hook asks the user where the session's requests are refused.
  */
 export async function handlePiSessionBeforeCompact(args: {
     compactionOff: boolean;
@@ -406,6 +407,32 @@ export async function handlePiSessionBeforeCompact(args: {
 
 /** The entry that says which loss of turns the user has been told of. */
 const MISSING_TURNS_TOLD = "eidnara-missing-turns";
+
+/** What a `/compact` that Eidnara would cancel asks in a session whose requests it refuses. */
+const OWN_COMPACTION_QUESTION =
+    "Eidnara takes in nothing more of this session as it is, and Pi's own summary can end that. Once Eidnara can take the session in again, its own summaries of it are deleted. Your memories stay. Go on?";
+
+/** How long the question waits. A client of Pi's RPC mode has an interface and can leave every question unanswered. */
+const OWN_COMPACTION_QUESTION_MS = 120_000;
+
+/**
+ * Whether the user leaves this compaction to Pi. It is no where nobody can be asked, and where the question ends with
+ * `event`. Pi compacts by itself behind a hook that throws, so a question that fails is a no as well.
+ */
+async function isLeftToPi(
+    event: SessionBeforeCompactEvent,
+    ctx: ExtensionContext,
+): Promise<boolean> {
+    try {
+        if (!ctx.hasUI) return false;
+        const until = { signal: event.signal, timeout: OWN_COMPACTION_QUESTION_MS };
+        const answer = await ctx.ui.select(OWN_COMPACTION_QUESTION, ["No", "Yes"], until);
+        return answer === "Yes";
+    } catch (error) {
+        warnFailed(undefined, "the question about Pi's own compaction failed:", error);
+        return false;
+    }
+}
 
 const COMPACT_INSTRUCTIONS_UNUSED_NOTICE =
     "Eidnara manages this session's context, so the instructions you gave /compact were not used.";
@@ -1182,6 +1209,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     const refusedNoticed = new Set<string>();
     /** What the status says of a session for as long as its requests are refused for what stands in it. */
     const refusedNotices = new Map<string, string>();
+    /** Sessions whose requests are refused until one is served. A request that meets no daemon says nothing of it. */
+    const refusedSessions = new Set<string>();
     // They last as long as the runtime: a session can go on behind a switch that was called off.
     const notUpNoticed = new Set<string>();
     const upAgainNoticed = new Set<string>();
@@ -1291,8 +1320,12 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             showPass(ctx, sessionId, outcome?.kind === "applied");
             const declined = outcome?.kind === "declined" ? outcome : undefined;
             const refused = outcome && refusedNotice(outcome, "pi");
-            if (refused) refusedNotices.set(sessionId, refused);
-            else if (outcome) refusedNotices.delete(sessionId);
+            // A request that the user cut off repeats what was refused before it, which can be at another place of the session.
+            if (refused && !ctx.signal?.aborted) {
+                refusedNotices.set(sessionId, refused);
+                refusedSessions.add(sessionId);
+            } else if (outcome && !refused) refusedNotices.delete(sessionId);
+            if (outcome?.kind === "applied") refusedSessions.delete(sessionId);
             const isBack = outcome?.kind === "applied" && outcome.hasMemoryBlock;
             // With no project, or with memory or its block off by the user's own setting, no request lacks it.
             const { enabled, auto_inject } = deps.config.memory;
@@ -2307,6 +2340,14 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         offered.delete(sessionId);
         unusedInstructions.delete(sessionId);
     });
+    // What was refused can be off the branch now. The next request says whether it still is so.
+    pi.on("session_tree", (_event, ctx) => {
+        const sessionId = sessionIdFromContext(ctx);
+        if (sessionId) {
+            refusedNotices.delete(sessionId);
+            refusedSessions.delete(sessionId);
+        }
+    });
     /**
      * The eviction runs once the agent is idle: `ctx.compact()` aborts a running turn, so it
      * starts after `agent_end` returns and only with no queued message. It is due while the
@@ -2398,7 +2439,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             "tokensBefore",
         );
         if (reason === "overflow") logFact("overflow", {}, sessionId);
-        const answer = await handlePiSessionBeforeCompact({
+        let answer = await handlePiSessionBeforeCompact({
             compactionOff: compactionOff || (!ownEviction && !foldsIn(ctx)),
             // An overflow proceeds whether or not the last pass folded: the provider refused
             // the served array, so Pi shrinks it to fit the window. After a pass that did not fold,
@@ -2422,6 +2463,19 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                     : undefined,
         });
         if (sessionId && answer && "compaction" in answer) offered.add(sessionId);
+        // Only a compaction of Pi's own takes what Eidnara refuses out of the session. The daemon deletes the session's
+        // summaries at the next request that it takes in, so it is for the user to say. One that Pi begins at its
+        // threshold stays cancelled.
+        if (
+            answer &&
+            "cancel" in answer &&
+            reason === "manual" &&
+            !ownEviction &&
+            sessionId !== undefined &&
+            refusedSessions.has(sessionId) &&
+            (await isLeftToPi(event, ctx))
+        )
+            answer = undefined;
         try {
             if (sessionId) unusedInstructions.delete(sessionId);
             // Pi hands on whatever a caller of its `compact()` passed, on an event other extensions
@@ -2531,6 +2585,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         bareNoticed.delete(sessionId);
         refusedNoticed.delete(sessionId);
         refusedNotices.delete(sessionId);
+        refusedSessions.delete(sessionId);
         stateNoticed.delete(sessionId);
         refusedModelsNoticed.delete(sessionId);
         offered.delete(sessionId);

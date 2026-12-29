@@ -173,7 +173,12 @@ sessions, and a long session keeps working inside its context window.
   instructions typed after it are not used. A warning then says so where Pi has an interface; its print and JSON
   modes show none. No warning comes where Pi refuses the command ("Nothing to compact", "Already compacted"),
   where it is interrupted, or where Pi compacts by itself and uses the instructions, as it can after a request
-  Eidnara could not fold.
+  Eidnara could not fold. Where a notice says that Eidnara can take in nothing more of the session, or could not
+  prepare its last three requests, a `/compact` that would be cancelled asks you first. On a yes Pi makes a summary of
+  its own, with your instructions, from Eidnara's latest one and the messages behind it, and keeps the newest messages
+  as they are. That can take the cause out of the session. Once Eidnara can take the session in again, its own
+  summaries of it are deleted, and a search finds nothing in them any more; until then a search still finds them. Your
+  memories stay. On a no, without an answer in two minutes, or without an interface, it is cancelled.
   In OpenCode, `/compact` makes OpenCode's own summary, from OpenCode's own messages. A session that Eidnara folds needs
   none. Where such a session is long, its messages can be too many for the model, which refuses the summary then, and
   nothing is lost.
@@ -181,7 +186,7 @@ sessions, and a long session keeps working inside its context window.
   anything more of its session, and a notice says so. In OpenCode `/compact` can take the message out once enough stands
   behind it; OpenCode's own summary then takes the place of Eidnara's, and a search finds nothing in those any more.
   While it stands in your newest turn, `/undo` takes it out at once, and takes back the files that the turn
-  changed. In Pi `/tree` goes back to before it.
+  changed. In Pi `/tree` goes back to before it, and `/compact` can take it out once enough stands behind it.
   You can go back ahead of a compaction that OpenCode or Pi made itself, with `/undo` or in Pi's tree. Where Eidnara had
   summarized since then, the agent can go on with the harness's own summary in place of the messages ahead of the
   compaction, and nothing says so. For all of them take `/fork` and choose the last prompt from before the compaction:
