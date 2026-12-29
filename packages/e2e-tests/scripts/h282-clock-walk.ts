@@ -7,7 +7,12 @@
  * OpenCode) preloads `libh282clock.so` and reads its wall clock from a file of its own, which this driver steps; the
  * monotonic clocks pass through, and the host's clock is never set. The driver itself and the peer read the host's clock.
  *
- *     bun scripts/h282-clock-walk.ts --case <name> --out <dir> --lib <libh282clock.so>
+ *     cc -shared -fPIC -O2 -o <dir>/libh282clock.so scripts/h282/h282clock.c -ldl -lpthread
+ *     bun scripts/h282-clock-walk.ts --case <name> --out <dir>/<name> --lib <dir>/libh282clock.so
+ *     bun scripts/h282/digest.ts <dir>/<name>
+ *
+ * The plugins' bundles and the daemon's fixture are of one wire document, or Pi answers `incompatible_daemon`:
+ * `bun run --cwd ../opencode-plugin build && bun run --cwd ../pi-plugin build` ahead of the first case.
  *
  * `<dir>/obs.jsonl` gets one record for each observation: the capture status, the rows of the capture queue, what
  * memory holds, the daemon's log since the observation before, and what Pi showed. Run from `packages/e2e-tests`.
