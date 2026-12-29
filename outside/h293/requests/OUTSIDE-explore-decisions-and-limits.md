@@ -25,7 +25,7 @@ Seat h293 (explore, system), 4 hours from 21:11 UTC on 29 December 2026, host x8
 - The cache figures are a model. They say which bytes a provider could have read from its cache, not what one billed.
 - In Pi I did not get an extension behind Eidnara's handler, so the edit that the harness does not apply is shown in OpenCode alone.
 - Claude Code's profile, subagents, and a session with a `<project-memory>` block of real size were not run.
-- One run a cell. The same build and day run twice differ by 23 tokens of 4.3 million in Pi and by 0.06 percent in OpenCode.
+- Two runs of each of the 34 cells of the matrix, one run of the cells with other settings and of the probes. 33 cells differ by at most 80 tokens of 3 to 5 million between their runs; `oc-B-on-N` differs by 1.0 percent, since the summarizer's answers land at other turns. In the second run of the matrix 17 lanes were given ports that the probes' scripted providers still held; their records were empty and I ran those 17 again on free ports.
 
 **A slip of mine.** At about 21:37 UTC one shell line of mine held `python3 --version` with its output thrown away, beside a search for the schema's script. The lead's bound says to start no Python interpreter, also not for its version. Nothing was written in Python and none was started otherwise.
 

@@ -103,4 +103,4 @@ Three things to read off it. (1) A batch of drops leaves the request with only i
 | oc-B-offce-P | 24 STEP 22 | 102782 [13] | 62330 [7] | 6 | 40452 | a drop | 14362 | 47909 |
 | oc-B-offce-P | the day | | | 37 | 247518 | | | |
 
-**Limits.** As in part 1: one run a cell, a scripted model, tokens as bytes/4, an ideal prefix cache of mine that is cold behind a pause (the figure in the last two columns is the plain comparison of two requests and does not know of the pause). "Tokens that left" is the fall of the request with the turn's new outputs added back at 6,560 tokens each, so it is exact to a few dozen tokens of typed text.
+**Limits.** As in part 1: two runs a cell for the matrix, a scripted model, tokens as bytes/4, an ideal prefix cache of mine that is cold behind a pause (the figure in the last two columns is the plain comparison of two requests and does not know of the pause). "Tokens that left" is the fall of the request with the turn's new outputs added back at 6,560 tokens each, so it is exact to a few dozen tokens of typed text.

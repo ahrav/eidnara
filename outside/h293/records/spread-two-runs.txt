@@ -1,0 +1,20 @@
+# Seat h293: two runs of each cell of the matrix: tokens sent in the conversation's requests, the largest request and the uncached tokens (plain prefix comparison), first and second run
+# The second run of the 17 cells below stands as out/<cell>-r2.json. The second run of the other 17 (pi-B-offde-N, pi-B-offne-N, pi-A-offde-N, pi-A-offne-N, pi-T-offd-N, pi-T-offn-N: 0 tokens apart; oc-T-offc-N 11, oc-T-on-N 6, oc-A-offce-N 16, oc-B-on-P 14, oc-B-offce-N-pt5 10, oc-B-offde-N 9, oc-B-offne-N 9, oc-A-offde-N 16, oc-A-offne-N 16, oc-T-offd-N 11, oc-T-offn-N 11 tokens apart) was written under the first run's name and compared with the first run's record before that was put back.
+cell sent-1 sent-2 apart largest-1 largest-2 uncached-1 uncached-2
+pi-T-offc-N 4348665 4348705 40 178293 178294 320401 320402
+pi-T-on-N 4478832 4478871 39 193092 193093 322303 322304
+pi-A-offce-N 4387326 4387361 35 179504 179504 322305 322306
+pi-B-offce-N 3612823 3612859 36 108331 108332 588787 588788
+pi-B-on-N 3534812 3534846 34 107934 107935 644772 644773
+pi-T-offc-P 4348665 4348705 40 178293 178294 320401 320402
+pi-T-on-P 3636819 3636860 41 125486 125487 700684 700685
+pi-A-offce-P 3940185 3940221 36 125487 125487 534350 534351
+pi-B-offce-P 3480362 3480402 40 108632 108633 744780 744781
+pi-B-on-P 3445645 3445687 42 108105 108106 800490 800491
+pi-B-offce-N-pt5 2905790 2905825 35 107749 107750 371306 371307
+oc-B-offce-N 3890837 3890907 70 109183 109185 650334 650336
+oc-B-on-N 3844142 3882768 38626 108959 108823 639089 652861
+oc-T-offc-P 4906197 4906276 79 180899 180900 354963 354965
+oc-T-on-P 3887112 3887192 80 133678 133680 687564 687565
+oc-A-offce-P 4362406 4362484 78 133680 133681 542196 542198
+oc-B-offce-P 3729215 3729294 79 106715 106717 744531 744533

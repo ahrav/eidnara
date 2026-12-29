@@ -33,7 +33,7 @@ The second commit, `85370488d` (`crates/daemon/src/transform.rs` +6 −1), lets 
 
 **In one sentence of the README**, behind "Setting `compaction.enabled` to `false` stops Eidnara's folding and leaves the memory layer on": "With `compaction.edits` set to `true` in your own file the agent still drops spent tool output with `eidnara_reduce` where Eidnara makes no summary, and the harness's own compaction stays the one that summarizes; a drop is served behind a pause longer than `cache_ttl`." And one row in the settings table.
 
-**What a person gains on that day, in tokens** (25 turns, 46 tool outputs of 6,560 tokens; against the same day with the fold off and no edit; one run a cell, two runs of one build differ by 23 tokens of 4.3 million in Pi and 0.06 percent in OpenCode):
+**What a person gains on that day, in tokens** (25 turns, 46 tool outputs of 6,560 tokens; against the same day with the fold off and no edit; two runs of each cell of the matrix, which differ by at most 80 tokens of 3 to 5 million; one run of the cells with other settings):
 
 | Day | Build and setting | Pi: tokens sent | Pi: priced with an ideal cache | OpenCode: tokens sent | OpenCode: priced |
 | --- | --- | --- | --- | --- | --- |
