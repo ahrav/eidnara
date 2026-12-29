@@ -1,12 +1,15 @@
 //! The shared acceptance cases 2 (cross-harness correction) and 3 (replay versus fresh work) of the host system's
-//! text, as far as a case file states the provider's half of each: the files of `fixtures-shared-cases/` against the
-//! scripted provider. `crates/daemon/tests/portable_build/shared_cases.rs` runs the same files on a real build.
+//! text, as far as a case file states the provider's half of each, against the scripted provider and against the
+//! pinned build of release 1. The files stand in two directories, as the release's and version 2's do: those of
+//! `fixtures-shared-cases/` bind version 1 alone, so a provider of version 1 alone runs that directory whole, and those
+//! of `fixtures-shared-cases-version-2/` bind version 2. `crates/daemon/tests/portable_build/shared_cases.rs` runs both
+//! on a real build of this commit.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
 use portable_conformance::{
-    CAUTIONED_SOURCE, CaseResult, DERIVED_SOURCE, Needed, Opened, Provider, ProviderError, Report,
+    CAUTIONED_SOURCE, CaseResult, DERIVED_SOURCE, Needed, Opened, Provider, ProviderError,
     ScriptedProvider, Sent, Statement, StoreState, Stored, fixtures_dir, fixtures_version_2_dir,
     run_dir,
 };
@@ -18,8 +21,14 @@ use portable_contract::{
 
 const HOST_REVISION: &str = "shared-cases";
 
+/// The shared cases whose Binds offer version 1 alone.
 fn shared_cases_dir() -> PathBuf {
     fixtures_dir().join("../fixtures-shared-cases")
+}
+
+/// The shared cases whose Binds offer version 2.
+fn shared_cases_version_2_dir() -> PathBuf {
+    fixtures_dir().join("../fixtures-shared-cases-version-2")
 }
 
 /// The head of a shared case's name, which names its case and its setting.
@@ -27,60 +36,70 @@ fn head(name: &str) -> &str {
     name.split(':').next().unwrap_or_default()
 }
 
-/// The cases of a run that were not served, each by the head of its name with the capability it lacked, after a check
-/// that every other case of the eleven passed.
-fn not_served(report: &Report) -> Vec<(&str, &Needed)> {
+/// The cases of `dir` that `provider` did not serve, each by the head of its name with the capability it lacked, after
+/// a check that the directory holds `count` cases and that every other one passed.
+fn not_served(provider: &mut dyn Provider, dir: &Path, count: usize) -> Vec<(String, Needed)> {
+    let report = run_dir(provider, dir, HOST_REVISION).expect("the cases load");
     let failed: Vec<_> = (report.cases.iter())
         .filter(|case| matches!(case.result, CaseResult::Fail { .. }))
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
-    assert_eq!(report.cases.len(), 11);
+    assert_eq!(report.cases.len(), count);
     assert!(report.listed_but_not_served.is_empty() && report.passed);
     (report.not_served.iter())
-        .map(|case| (head(&case.case), &case.capability))
+        .map(|case| (head(&case.case).to_owned(), case.capability.clone()))
         .collect()
 }
 
-fn needed(source: &str, operation: Operation) -> Needed {
+fn needs(case: &str, source: &str, operation: Operation) -> (String, Needed) {
     let source = source.to_owned();
-    Needed { source, operation }
+    (case.to_owned(), Needed { source, operation })
 }
 
-/// Each shared case passes on the scripted provider that serves both versions, but the second harness's own
-/// correction, which waits for a provider that lists `write` on `memory`.
+/// Each shared case passes on the scripted provider, the six of version 1 on the provider of the release's tests and
+/// the five of version 2 on the one that serves both versions, but the second harness's own correction, which waits
+/// for a provider that lists `write` on `memory`.
 #[test]
 fn every_shared_case_passes_on_the_scripted_provider_but_the_write_it_does_not_serve() {
+    let mut provider = ScriptedProvider::new();
+    assert_eq!(not_served(&mut provider, &shared_cases_dir(), 6), []);
     let mut provider = ScriptedProvider::both_versions();
-    let report =
-        run_dir(&mut provider, &shared_cases_dir(), HOST_REVISION).expect("the cases load");
-    let write = needed("memory", Operation::Write);
+    let write = "shared case 2, the second harness's own correction";
     assert_eq!(
-        not_served(&report),
-        [("shared case 2, the second harness's own correction", &write)]
+        not_served(&mut provider, &shared_cases_version_2_dir(), 5),
+        [needs(write, "memory", Operation::Write)]
     );
 }
 
-/// On a provider that lists `memory` alone, as a build of release 1 does, the delayed search, the hidden record and
-/// the transient input go unserved beside the write, and the seven cases that need Find and Read on `memory` alone pass.
+/// On a provider that lists `memory` alone, as a build of release 1 does, the delayed search and the hidden record of
+/// version 1 and the transient input of version 2 go unserved beside the write, and the seven cases that need Find and
+/// Read on `memory` alone pass.
 #[test]
 fn on_a_provider_that_lists_memory_alone_four_shared_cases_go_unserved() {
-    let mut provider = ScriptedProvider::memory_only().with_version_2();
-    let report =
-        run_dir(&mut provider, &shared_cases_dir(), HOST_REVISION).expect("the cases load");
-    let derived = needed(DERIVED_SOURCE, Operation::Find);
-    let write = needed("memory", Operation::Write);
-    let cautioned = needed(CAUTIONED_SOURCE, Operation::Find);
-    let hosted = needed("host_records", Operation::Find);
+    let mut provider = ScriptedProvider::memory_only();
+    let hidden = "shared case 3, a fresh run behind a restriction of the record's class";
     assert_eq!(
-        not_served(&report),
+        not_served(&mut provider, &shared_cases_dir(), 6),
         [
-            ("shared case 2, a delayed search", &derived),
-            ("shared case 2, the second harness's own correction", &write),
-            (
-                "shared case 3, a fresh run behind a restriction of the record's class",
-                &cautioned
+            needs(
+                "shared case 2, a delayed search",
+                DERIVED_SOURCE,
+                Operation::Find
             ),
-            ("shared case 3, a transient input", &hosted),
+            needs(hidden, CAUTIONED_SOURCE, Operation::Find),
+        ]
+    );
+    let mut provider = ScriptedProvider::memory_only().with_version_2();
+    let write = "shared case 2, the second harness's own correction";
+    assert_eq!(
+        not_served(&mut provider, &shared_cases_version_2_dir(), 5),
+        [
+            needs(write, "memory", Operation::Write),
+            needs(
+                "shared case 3, a transient input",
+                "host_records",
+                Operation::Find
+            ),
         ]
     );
 }
@@ -227,9 +246,10 @@ impl Provider for Planted {
 }
 
 /// The failed cases of a run of `dir` on the scripted provider with `fault`, each by the head of its name with the
-/// step that failed and the reason, where the provider serves version 2 beside version 1 but for the release's files.
+/// step that failed and the reason. The provider serves version 1 alone for the two directories of that version, as
+/// the release's tests run them, and both versions for the other two.
 fn failures(dir: &Path, fault: Fault) -> Vec<(String, Option<usize>, String)> {
-    let inner = if dir == fixtures_dir() {
+    let inner = if dir == fixtures_dir() || dir == shared_cases_dir() {
         ScriptedProvider::new()
     } else {
         ScriptedProvider::both_versions()
@@ -262,19 +282,68 @@ fn each_planted_fault_passes_the_release_and_version_2_and_fails_its_shared_case
         ("shared case 2, in a repository under a scan bound", 6),
         ("shared case 2, in a repository", 9),
     ];
-    for (fault, cases, reason) in [
-        (Fault::ReadsItsCopy, delayed.as_slice(), reads),
+    let none: [(&str, usize); 0] = [];
+    for (fault, of_version_1, of_version_2, reason) in [
+        (
+            Fault::ReadsItsCopy,
+            delayed.as_slice(),
+            none.as_slice(),
+            reads,
+        ),
         (
             Fault::OneReaderOfAProject,
+            none.as_slice(),
             in_a_repository.as_slice(),
             finds,
         ),
     ] {
         assert_eq!(failures(&fixtures_dir(), fault), [], "{fault:?}");
         assert_eq!(failures(&fixtures_version_2_dir(), fault), [], "{fault:?}");
-        let failed: Vec<(String, Option<usize>, String)> = (cases.iter())
-            .map(|(case, step)| ((*case).to_owned(), Some(*step), reason.to_owned()))
-            .collect();
-        assert_eq!(failures(&shared_cases_dir(), fault), failed, "{fault:?}");
+        for (dir, cases) in [
+            (shared_cases_dir(), of_version_1),
+            (shared_cases_version_2_dir(), of_version_2),
+        ] {
+            let failed: Vec<(String, Option<usize>, String)> = (cases.iter())
+                .map(|(case, step)| ((*case).to_owned(), Some(*step), reason.to_owned()))
+                .collect();
+            assert_eq!(failures(&dir, fault), failed, "{fault:?}");
+        }
     }
+}
+
+/// The shared cases of version 1 on the pinned build of release 1, which nothing rebuilds: the build that a second
+/// repository installs today answers the read side of shared case 2 and the replay, the fresh run and the retirement
+/// of shared case 3. Four files pass, and the delayed search and the hidden record are not served, as the release's
+/// own `stale` and hide files are not. The directory holds no file of version 2: that build refuses a Bind that offers
+/// version 2 alone with `unsupported_version`, and its seeding mode takes no author, so such a file fails on it.
+#[cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
+#[test]
+fn the_shared_cases_of_version_1_pass_on_the_pinned_build_but_the_two_it_does_not_serve() {
+    use std::os::unix::fs::DirBuilderExt as _;
+
+    use portable_conformance::BuildProvider;
+
+    let root = std::fs::canonicalize(Path::new(env!("CARGO_MANIFEST_DIR")).join("../.."))
+        .expect("the repository's root");
+    let data = std::env::temp_dir().join(format!("shared-cases-data-{}", std::process::id()));
+    (std::fs::DirBuilder::new().mode(0o700))
+        .create(&data)
+        .expect("a data root");
+    let mut provider = BuildProvider::from_release(&root, &data).expect("the pinned build");
+    let unserved = not_served(&mut provider, &shared_cases_dir(), 6);
+    provider.stop().expect("the daemon stops");
+    drop(provider);
+    std::fs::remove_dir_all(&data).expect("the data root is removed");
+    let hidden = "shared case 3, a fresh run behind a restriction of the record's class";
+    assert_eq!(
+        unserved,
+        [
+            needs(
+                "shared case 2, a delayed search",
+                DERIVED_SOURCE,
+                Operation::Find
+            ),
+            needs(hidden, CAUTIONED_SOURCE, Operation::Find),
+        ]
+    );
 }

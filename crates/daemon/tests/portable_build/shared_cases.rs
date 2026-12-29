@@ -1,12 +1,13 @@
 //! The shared acceptance cases 2 (cross-harness correction) and 3 (replay versus fresh work) of the host system's text
-//! on a real build: the case files of the conformance crate's `fixtures-shared-cases`, which state the provider's half
+//! on a real build: the case files of the conformance crate's `fixtures-shared-cases` and
+//! `fixtures-shared-cases-version-2`, which state the provider's half
 //! of each as far as a case file can, and what no case file states, a scan of the data root behind a transient input.
 
 use std::path::PathBuf;
 
 use portable_conformance::{
     BuildProvider, Case, CaseResult, Memory, Needed, Provider as _, ScriptedProvider, Statement,
-    Step, StoreState, fixtures_dir, load_cases, run, run_dir,
+    Step, StoreState, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
     BindBody, BindRequest, Coverage, DEADLINE_MS, FindBody, FindRequest, Freshness, MemoryContent,
@@ -19,6 +20,16 @@ use super::{
     sent, sequences, through_a_program, through_client,
 };
 
+/// The shared cases of both directories in one run's order: those whose Binds offer version 1 alone, then those of
+/// version 2.
+fn shared_cases() -> Vec<Case> {
+    let mut cases = load_cases(&shared_cases_dir()).expect("the case files load");
+    let of_version_2 = fixtures_dir().join("../fixtures-shared-cases-version-2");
+    cases.extend(load_cases(&of_version_2).expect("the case files of version 2 load"));
+    cases
+}
+
+/// The directory of the shared cases whose Binds offer version 1 alone.
 fn shared_cases_dir() -> PathBuf {
     fixtures_dir().join("../fixtures-shared-cases")
 }
@@ -35,8 +46,7 @@ fn head(name: &str) -> &str {
 fn every_shared_case_passes_on_a_real_build_but_the_three_it_does_not_serve() {
     let build = Build::new();
     let mut provider = build.provider();
-    let report =
-        run_dir(&mut provider, &shared_cases_dir(), HOST_REVISION).expect("the case files load");
+    let report = run(&mut provider, &shared_cases(), HOST_REVISION);
     provider
         .stop()
         .expect("the last case's gateways close and the daemon stops");
@@ -52,11 +62,11 @@ fn every_shared_case_passes_on_a_real_build_but_the_three_it_does_not_serve() {
         not_served,
         [
             ("shared case 2, a delayed search", &derived_find()),
-            ("shared case 2, the second harness's own correction", &write),
             (
                 "shared case 3, a fresh run behind a restriction of the record's class",
                 &cautioned_find()
             ),
+            ("shared case 2, the second harness's own correction", &write),
         ]
     );
     let served =
@@ -76,7 +86,7 @@ fn every_shared_case_passes_on_a_real_build_but_the_three_it_does_not_serve() {
 /// Each deadline is the contract's longest, since the scripted provider holds no request to one.
 #[test]
 fn the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build() {
-    let cases = load_cases(&shared_cases_dir()).expect("the case files load");
+    let cases = shared_cases();
     let compared = |case: &&Case| {
         (case.steps.iter()).all(|step| {
             !matches!(
@@ -126,11 +136,11 @@ fn the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build() {
         names,
         [
             "shared case 2, in a repository, the principal's limit",
-            "shared case 2, in a repository under a scan bound",
-            "shared case 2, in a repository",
             "shared case 2, outside a repository",
             "shared case 3, a fresh run behind a restriction of the record",
             "shared case 3, replay and fresh work",
+            "shared case 2, in a repository under a scan bound",
+            "shared case 2, in a repository",
             "shared case 3, a transient input",
         ]
     );
@@ -144,7 +154,7 @@ fn the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build() {
 fn the_transient_input_of_shared_case_3_stands_in_no_file_of_the_data_root() {
     const TRANSIENT: &str = "heliograph";
     const DURABLE: &str = "quillwort";
-    let cases = load_cases(&shared_cases_dir()).expect("the case files load");
+    let cases = shared_cases();
     let case = (cases.into_iter())
         .find(|case| head(&case.name) == "shared case 3, a transient input")
         .expect("the case of the transient input");
@@ -177,19 +187,14 @@ fn the_transient_input_of_shared_case_3_stands_in_no_file_of_the_data_root() {
     );
 }
 
-/// The shared cases whose Binds offer version 1 alone, through the contract crate's client on a real build, the
-/// transport that a host links and that carries no later version yet: each case has the result of the run at the
-/// interface, no step leaves its route, and the client answers no step with its own `unavailable` but, at most, the
-/// two calls that the replay's file sends behind the loss of the store on a gateway that was bound ahead of it.
+/// The shared cases whose Binds offer version 1 alone, the whole of their directory, through the contract crate's
+/// client on a real build, the transport that a host links and that carries no later version yet: each case has the
+/// result of the run at the interface, no step leaves its route, and the client answers no step with its own
+/// `unavailable` but, at most, the two calls that the replay's file sends behind the loss of the store on a gateway
+/// that was bound ahead of it.
 #[test]
 fn the_shared_cases_of_version_1_give_the_same_results_through_the_contract_s_client() {
-    let of_version_1 = |case: &Case| {
-        (case.steps.iter()).all(|step| !matches!(step, Step::Bind(bind) if bind.versions != [1]))
-    };
-    let cases: Vec<Case> = (load_cases(&shared_cases_dir()).expect("the case files load"))
-        .into_iter()
-        .filter(of_version_1)
-        .collect();
+    let cases = load_cases(&shared_cases_dir()).expect("the case files load");
     let build = Build::new();
     let mut provider = build.provider();
     let direct = run(&mut provider, &cases, HOST_REVISION);
@@ -226,21 +231,18 @@ fn the_shared_cases_a_tool_call_carries_give_the_same_results_through_the_tool_m
             && (case.steps.iter())
                 .all(|step| !matches!(step, Step::Reach(_) | Step::End(_) | Step::Write(_)))
     };
-    let cases: Vec<Case> = (load_cases(&shared_cases_dir()).expect("the case files load"))
-        .into_iter()
-        .filter(carried)
-        .collect();
+    let cases: Vec<Case> = shared_cases().into_iter().filter(carried).collect();
     let names: Vec<&str> = cases.iter().map(|case| head(&case.name)).collect();
     assert_eq!(
         names,
         [
             "shared case 2, a delayed search",
             "shared case 2, in a repository, the principal's limit",
-            "shared case 2, in a repository under a scan bound",
-            "shared case 2, in a repository",
             "shared case 2, outside a repository",
             "shared case 3, a fresh run behind a restriction of the record's class",
             "shared case 3, a fresh run behind a restriction of the record",
+            "shared case 2, in a repository under a scan bound",
+            "shared case 2, in a repository",
         ]
     );
     let build = Build::new();
@@ -258,7 +260,7 @@ fn the_shared_cases_a_tool_call_carries_give_the_same_results_through_the_tool_m
     };
     assert_eq!(
         served(&through),
-        [false, true, true, true, true, false, true]
+        [false, true, true, false, true, true, true]
     );
     let asked = (cases.iter().zip(served(&through)))
         .filter(|(_, passed)| *passed)
