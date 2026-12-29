@@ -1,6 +1,7 @@
 /**
  * The show form of `/eidnara-memory-mark`, which OpenCode and Pi share: what the row of one memory holds of its source,
- * whether it can enter the block, and what replaced it. It reads as the list does and writes nothing.
+ * whether it can enter the block, and what replaced it. It reads as the list reads one id, and once more for the later
+ * memory of a rule that no longer applies or ended. It writes nothing.
  */
 
 import { shownPlainText } from "../config/schema/eidnara";
@@ -36,8 +37,9 @@ function whole(text: string): string {
     return shownPlainText(text, Number.POSITIVE_INFINITY);
 }
 
+/** A quotation of a writer's text, character for character: as a JSON string it stays inside its marks. */
 function quoted(text: string): string {
-    return `"${whole(text.replace(/\s+/g, " ").trim())}"`;
+    return whole(JSON.stringify(text));
 }
 
 function sourceLines(row: ReadRow): string[] {
@@ -52,19 +54,21 @@ function sourceLines(row: ReadRow): string[] {
     }
     const named = (value: unknown) =>
         typeof value === "string" && value !== "" ? whole(value) : NOT_RECORDED;
+    // On a memory of the assistant's message the member can stand and means nothing (host wire protocol, section 7.9).
+    const isReport = row.decision?.payload.summary.startsWith("Assistant reported: ");
     return [
         "Source, as the stored line names it:",
-        `  who spoke: ${SPEAKER.get(line.speaker) ?? NOT_RECORDED}`,
+        `  who spoke: ${(!isReport && SPEAKER.get(line.speaker)) || NOT_RECORDED}`,
         `  session: ${named(line.session)}`,
         `  message: ${named(line.message)}`,
         typeof line.quote === "string"
             ? `  quoted sentence: ${quoted(line.quote)}`
-            : "  no quoted sentence (a pasted block)",
+            : `  ${row.decision?.decision_kind === "PASTED_TEXT" ? "no quoted sentence (a pasted block)" : `quoted sentence: ${NOT_RECORDED}`}`,
         ...(line.recorded_by === undefined ? [] : ["  recorded by a session review"]),
     ];
 }
 
-/** Whether the row can enter the block, or the first reason that it gives why not. A contest is none: a contested rule stays in the block. */
+/** Whether the row can enter the block, or the first reason that it gives why not. A contest is none: it alone takes no rule out of the block. */
 async function blockSentence(
     client: KernelClient,
     { row, result, isStale, keptForSearch }: ListedMemory,
@@ -74,20 +78,21 @@ async function blockSentence(
     const { changedBy, work }: Pick<MemorySearchResult, "changedBy" | "work"> =
         result.source === "memory" ? result : {};
     const cannot = "It cannot enter the block:";
-    if (isStale) return `${cannot} you marked it stale.`;
+    if (isStale && changedBy?.effect !== "replaced") return `${cannot} you marked it stale.`;
     if (changedBy || work?.state === "ended") {
         const id = changedBy ? changedBy.memory : work?.endedBy;
         // A caller can write any text in the id's place, so it is printed where it is plain by the rule of the agent's search.
         const later = id !== undefined && contestMemoryId(id) === id ? id : undefined;
         if (changedBy?.effect === "replaced") {
-            return `${cannot} replaced${later === undefined ? "" : ` by ${markableId(later)}`}.`;
+            const marked = isStale ? "you marked it stale, and it was " : "";
+            return `${cannot} ${marked}replaced${later === undefined ? "" : ` by ${markableId(later)}`}.`;
         }
         const state = `${cannot} ${changedBy ? "no longer applies" : "ended"}.`;
         if (later === undefined) return state;
         const { row: stated } = await readMemoryRow(client, later, signal);
-        const text =
-            (stated && captureRecordOf(stated)?.quote) ?? stated?.decision?.payload.summary;
-        const sentence = typeof text === "string" ? `: ${quoted(text)}` : ".";
+        const quote = stated && captureRecordOf(stated)?.quote;
+        const text = typeof quote === "string" ? quote : stated?.decision?.payload.summary;
+        const sentence = text === undefined ? "." : `: ${quoted(text)}`;
         return `${state} The later memory is ${markableId(later)}${sentence}`;
     }
     const kind = row.decision?.decision_kind ?? "";

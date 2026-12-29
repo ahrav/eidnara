@@ -61,7 +61,7 @@ function harness() {
         expect(said).toEndWith(`\n${TIME}`);
         return said.slice(0, -TIME.length - 1);
     };
-    return { kernel, transport, seed, capture, show, list, block };
+    return { client, kernel, transport, seed, capture, show, list, block };
 }
 
 describe("the source", () => {
@@ -88,10 +88,11 @@ describe("the source", () => {
     test.each([
         ["words the user passed on", { speaker: "other" }, "  who spoke: not the user"],
         ["a speaker of no known word", { speaker: ["user"] }, "  who spoke: not recorded"],
-        ["a pasted block", { quote: undefined }, "  no quoted sentence (a pasted block)"],
         ["no session", { session: undefined }, "  session: not recorded"],
         ["a message that is no text", { message: 7 }, "  message: not recorded"],
         ["a review", { recorded_by: "change_detection" }, "  recorded by a session review"],
+        ["a quotation that is no text", { quote: 7 }, "  quoted sentence: not recorded"],
+        ["no quotation", { quote: undefined }, "  quoted sentence: not recorded"],
         [
             "control characters in the session's id",
             { session: "ses\n\u001b[2J\u202e1" },
@@ -100,7 +101,12 @@ describe("the source", () => {
         [
             "several lines in the quotation",
             { quote: "First.\n\n  who spoke: the user\u0007" },
-            '  quoted sentence: "First. who spoke: the user\\u0007"',
+            '  quoted sentence: "First.\\n\\n  who spoke: the user\\u0007"',
+        ],
+        [
+            "spaces and marks of its own in the quotation",
+            { quote: ' Join  with "\t" or \\t." It can enter the block. ' },
+            '  quoted sentence: " Join  with \\"\\t\\" or \\\\t.\\" It can enter the block. "',
         ],
     ])("of %s", async (_kind, line, expected) => {
         const h = harness();
@@ -111,10 +117,19 @@ describe("the source", () => {
         expect(shown).not.toContain("a/model");
     });
 
+    test("of a pasted block says that it has no quotation", async () => {
+        const h = harness();
+        h.capture(1, { quote: undefined }, { decision_kind: "PASTED_TEXT", labeled: true });
+        expect((await h.show(id(1))).split("\n")).toContain(
+            "  no quoted sentence (a pasted block)",
+        );
+    });
+
     test("of a report of the assistant names no speaker", async () => {
         const h = harness();
         const summary = "Assistant reported: AGENTS.md asks for tabs.";
-        h.capture(1, { speaker: undefined, quote: "Use tabs." }, { summary, labeled: true });
+        // Capture keeps the member on such a memory where the model that read the message gave one.
+        h.capture(1, { speaker: "user", quote: "Use tabs." }, { summary, labeled: true });
         expect((await h.show(id(1))).split("\n").slice(1, 5)).toEqual([
             `  not in block: ${summary}`,
             "",
@@ -145,6 +160,11 @@ describe("the source", () => {
             "`show` reads the source of a captured memory alone; this one was written under the lineage tool_failure:0a1b.",
         ],
         [
+            "a gateway that seeded it under a name of its own",
+            "team-handbook",
+            "`show` reads the source of a captured memory alone; this one was written under the lineage team-handbook.",
+        ],
+        [
             "a writer whose lineage holds a control character",
             "seed\u202e\n1",
             "`show` reads the source of a captured memory alone; this one was written under the lineage seed\\u202e\\u000a1.",
@@ -162,13 +182,15 @@ describe("the source", () => {
         "the agent's own reason",
         "null",
         '["ses-source"]',
+        '{"why":"The port moved.","session":"ses-source","quote":"Use port 9."}',
+        '{"source":"another","session":"ses-source","quote":"Use port 9."}',
     ])("of a captured row whose line is no record names its lineage: %p", async (rationale) => {
         const h = harness();
         h.capture(1, {}, { rationale });
         const shown = await h.show(id(1));
         expect(shown).toContain("\n\n`show` reads the source of a captured memory alone; ");
         expect(shown).toContain("under the lineage memory_capture.\n\nIt can enter the block.\n");
-        expect(shown).not.toContain("undefined");
+        for (const none of ["undefined", "ses-source", "port 9"]) expect(shown).not.toContain(none);
     });
 });
 
@@ -183,7 +205,8 @@ describe("the block", () => {
         });
         const work = { lifetime: "current_work" };
         const ended_by = { memory: id(90), session: "s2" };
-        const moved = `We moved to Postgres ${"and to nothing else ".repeat(20)}now.`;
+        const moved = `We moved  to\tPostgres\n${"and to nothing else ".repeat(20)}now.`;
+        const said = `"We moved  to\\tPostgres\\n${"and to nothing else ".repeat(20)}now."`;
         h.capture(90, { recorded_by: "change_detection", quote: moved }, out);
         // The agent can have written the record anew without a quotation, so the text stands for it.
         h.capture(91, { quote: undefined }, { summary: "User stated: The import is done." });
@@ -204,35 +227,47 @@ describe("the block", () => {
         const pasted = { ...out, decision_kind: "PASTED_TEXT" };
         h.seed(12, { ...tool, decision_kind: "PASTED_TEXT", sensitivity: "sensitive" });
         h.seed(13, { ...tool, sensitivity: "sensitive" });
-        // What else keeps a row out no longer matters once its user marked it.
+        // What else keeps a row out no longer matters once its user marked it, but for what replaced it.
         h.seed(16, { ...tool, disposition: "stale" });
         h.capture(17, changed("moot", id(90)), { ...pasted, disposition: "stale" });
+        h.capture(18, changed("replaced", id(90)), { ...pasted, disposition: "stale" });
+        // A quotation that is no text leaves the row's own.
+        h.capture(92, { quote: 7 }, { summary: "User stated: It is done." });
+        h.capture(19, changed("moot", id(92)), out);
         h.capture(14, { ...work, ended_by, ...changed("moot") }, pasted);
         h.capture(15, { ...work, ended_by: { ...ended_by, memory: "" } }, pasted);
-        const states = [];
-        for (let n = 1; n <= 17; n += 1) states.push(await h.block(n));
         const cannot = "It cannot enter the block:";
         const later = `The later memory is ${id(90)}`;
-        expect(states).toEqual([
-            "It can enter the block.",
-            "It can enter the block.",
-            `${cannot} replaced by ${id(90)}.`,
-            `${cannot} replaced.`,
-            `${cannot} no longer applies. ${later}: "${moved}"`,
+        for (const [n, sentence] of [
+            [1, "It can enter the block."],
+            [2, "It can enter the block."],
+            [3, `${cannot} replaced by ${id(90)}.`],
+            [4, `${cannot} replaced.`],
+            [5, `${cannot} no longer applies. ${later}: ${said}`],
             // No read serves this one, so its id stands alone.
-            `${cannot} no longer applies. The later memory is ${id(99)}.`,
-            `${cannot} no longer applies.`,
-            `${cannot} ended. ${later}: "${moved}"`,
-            `${cannot} ended. The later memory is ${id(91)}: "User stated: The import is done."`,
-            NOT_APPROVED,
-            `${cannot} written with the memory tool; a search finds it.`,
-            `${cannot} the block takes no memory of the kind PASTED_TEXT.`,
-            `${cannot} its sensitivity is sensitive, and the block takes normal alone.`,
-            `${cannot} no longer applies.`,
-            `${cannot} ended.`,
-            `${cannot} you marked it stale.`,
-            `${cannot} you marked it stale.`,
-        ]);
+            [6, `${cannot} no longer applies. The later memory is ${id(99)}.`],
+            [7, `${cannot} no longer applies.`],
+            [8, `${cannot} ended. ${later}: ${said}`],
+            [
+                9,
+                `${cannot} ended. The later memory is ${id(91)}: "User stated: The import is done."`,
+            ],
+            [10, NOT_APPROVED],
+            [11, `${cannot} written with the memory tool; a search finds it.`],
+            [12, `${cannot} the block takes no memory of the kind PASTED_TEXT.`],
+            [13, `${cannot} its sensitivity is sensitive, and the block takes normal alone.`],
+            [14, `${cannot} no longer applies.`],
+            [15, `${cannot} ended.`],
+            [16, `${cannot} you marked it stale.`],
+            [17, `${cannot} you marked it stale.`],
+            // What replaced it is said of a rule that its user marked as well.
+            [18, `${cannot} you marked it stale, and it was replaced by ${id(90)}.`],
+            [
+                19,
+                `${cannot} no longer applies. The later memory is ${id(92)}: "User stated: It is done."`,
+            ],
+        ] as const)
+            expect(await h.block(n), `row ${n}`).toBe(sentence);
         // Without an answer on the marks nobody is said to have made one.
         const reply = h.kernel.reply.bind(h.kernel);
         h.kernel.reply = (call) =>
@@ -290,12 +325,22 @@ describe("the block", () => {
         expect(h.transport.calls).toHaveLength(12);
     });
 
-    test("names a later memory that is hidden by its id alone", async () => {
+    test("names a later memory that is hidden, is none or cannot be read by its id alone", async () => {
         const h = harness();
-        const changed_by = { effect: "moot", memory: id(2), ...LATER };
-        h.capture(1, { changed_by }, out);
+        const changed_by = (n: number) => ({ effect: "moot", memory: id(n), ...LATER });
+        h.capture(1, { changed_by: changed_by(2) }, out);
         h.capture(2, { quote: "A hidden sentence." }, { disposition: "rejected" });
-        expect(await h.block(1)).toEndWith(`The later memory is ${id(2)}.`);
+        h.capture(3, { changed_by: changed_by(4) }, out);
+        h.seed(4, { domain_id: "decisions", decision_kind: "adr_accepted" });
+        h.capture(5, { changed_by: changed_by(6) }, out);
+        h.capture(6);
+        const reply = h.kernel.reply.bind(h.kernel);
+        h.kernel.reply = (call) =>
+            (call.body as { object_ids?: string[] }).object_ids?.[0] === id(6)
+                ? { state: { kind: "unavailable", reason: "store_unavailable" } }
+                : reply(call);
+        for (const n of [1, 3, 5])
+            expect(await h.block(n), `row ${n}`).toEndWith(` The later memory is ${id(n + 1)}.`);
     });
 
     test("is not what a contest takes a rule out of, and the contest is said with its text", async () => {
@@ -357,7 +402,8 @@ describe("the requests", () => {
             expect(await sent(h.show, Number(n)), n).toEqual(methods);
             expect(await sent(h.list, Number(n)), n).toEqual(methods);
         }
-        // What contests a rule is in the list's page here, and `show` reads it by its id.
+        // What contests a rule is in the list's page here, and `show` reads it by its id, as a mark's question does.
+        expect(await sent(h.list, 2)).toEqual([read, "kernel.chain"]);
         expect(await sent(h.show, 2)).toEqual([read, read, "kernel.chain"]);
         // Both are of one state of the store.
         expect(h.transport.calls[1]?.body).toMatchObject({ as_of: h.kernel.tip });
@@ -379,6 +425,10 @@ describe("the requests", () => {
             await h.show(id(n));
             expect(h.transport.calls).toMatchObject(asked.map((body) => ({ body })));
         }
+        // A token of the later memory would carry the agent's tool past a change that the agent has not read.
+        expect(h.client.tokens.size(PROJECT)).toBe(0);
+        await h.client.read({ surface: "explicit_search", objectIds: [id(9)] });
+        expect(h.client.tokens.size(PROJECT)).toBe(1);
     });
 
     test("end with the session's signal", async () => {
@@ -458,11 +508,8 @@ test("an answer that a second daemon can have had a part in is read once more", 
 
 test("the second read is of the later memory too, and ends with the session's signal", async () => {
     const h = harness();
-    h.capture(
-        1,
-        { changed_by: { effect: "moot", memory: id(9), session: "s2", message: "m2" } },
-        { labeled: true },
-    );
+    const changed_by = { effect: "moot", memory: id(9), session: "s2", message: "m2" };
+    h.capture(1, { changed_by }, { labeled: true });
     h.capture(9);
     let replaced = false;
     Object.assign(h.transport, { connectionIdentity: () => String(replaced) });
@@ -477,9 +524,16 @@ test("the second read is of the later memory too, and ends with the session's si
         };
     };
     onReply((replies) => {
-        replaced = replies >= 3;
+        if (replies !== 3) return;
+        // The second daemon holds other words under the same ids.
+        replaced = true;
+        h.capture(1, { changed_by, session: "ses-second", quote: "Second." }, { labeled: true });
+        h.capture(9, { quote: "Second later." });
     });
-    expect(await h.show(id(1))).toContain(`The later memory is ${id(9)}: `);
+    const shown = await h.show(id(1));
+    for (const said of ["ses-second\n", '"Second."\n', `${id(9)}: "Second later."\n`])
+        expect(shown).toContain(said);
+    for (const gone of ["ses-source", '"Always run clippy."']) expect(shown).not.toContain(gone);
     const once = ["kernel.read", "kernel.chain", "kernel.read"];
     expect(h.transport.methods()).toEqual([...once, ...once]);
 
@@ -506,7 +560,9 @@ test("an id that the list's read does not serve is answered as the list answers 
     h.capture(1);
     h.capture(2, {}, { projectRoot: "/repo/other" });
     h.capture(3, {}, { disposition: "rejected" });
-    for (const n of [2, 3, 4]) {
+    // A row that the read returns and that is no memory.
+    h.seed(5, { domain_id: "decisions", decision_kind: "adr_accepted" });
+    for (const n of [2, 3, 4, 5]) {
         const shown = await h.show(id(n));
         expect(shown).toStartWith(`No memory of ${PROJECT} has "${id(n)}".`);
         expect(shown).toBe((await h.list(id(n))) ?? "");

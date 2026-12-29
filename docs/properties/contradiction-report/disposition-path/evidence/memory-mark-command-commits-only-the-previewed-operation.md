@@ -40,7 +40,7 @@ today.
   (`:500-508`); `denied` from the commit is reported as `denied` (`:511`);
   otherwise `applied` with `commitSeq` and `replayed` (`:512-518`).
 - Actors in the current tree: `user:opencode` (`packages/opencode-plugin/src/hooks/context/command-handler.ts#MEMORY_MARK_ACTOR`),
-  `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:37`).
+  `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts#PI_MEMORY_MARK_ACTOR`).
 - Client: `targetIds` collects tokens for `supersede_decision` and
   `retire_decision` only (`client.ts:752-759`), so a disposition commit
   sends no tokens; `previewDispositions` sends `commitBody(.., true)`,

@@ -1,7 +1,7 @@
 /**
  * The list form of `/eidnara-memory-mark`, which OpenCode and Pi share: one page of the memories
- * stored for the project, each with the object id the command's other form takes. It only reads.
- * `memoryMarkAnswer` words the answers of that other form.
+ * stored for the project, each with the object id the command's other forms take. It only reads.
+ * `readListedMemory` reads one memory by its id for a mark and for `show`, and `memoryMarkAnswer` words the answers of a mark.
  */
 
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";

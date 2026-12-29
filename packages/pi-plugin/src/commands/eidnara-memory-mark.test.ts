@@ -601,22 +601,31 @@ describe("Pi /eidnara-memory-mark", () => {
                 drawn = await h.run("show mem_rule", mode === "tui" || mode === "rpc");
             });
             expect(logged).toEqual([["pi-status", "/eidnara-memory-mark: showed a stored memory"]]);
-            const surfaces = {
-                tui: [drawn?.text],
-                rpc: h.notified.map(([text]) => text),
-                print: stderr.mock.calls.map(([text]) => text),
-            };
-            for (const [surface, texts] of Object.entries(surfaces)) {
-                const said = texts.filter((text) => String(text).includes("  session: ses-source"));
-                expect(said, surface).toHaveLength(surface === mode ? 1 : 0);
-            }
+            const text = [
+                "## Eidnara Memory",
+                "",
+                "- mem_rule",
+                "  block: User stated: Always run clippy.",
+                "",
+                "Source, as the stored line names it:",
+                "  who spoke: the user",
+                "  session: ses-source",
+                "  message: msg-source",
+                '  quoted sentence: "Always run clippy."',
+                "",
+                "It can enter the block.",
+                "This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+            ].join("\n");
+            expect(drawn?.text).toBe(mode === "tui" ? text : undefined);
+            expect(h.notified).toEqual(mode === "rpc" ? [[text, "info"]] : []);
+            expect(stderr.mock.calls).toEqual(mode === "print" ? [[`${text}\n`]] : []);
             // The events of the JSON mode are its only output, and the session keeps each.
-            expect(h.entries).toHaveLength(mode === "tui" || mode === "json" ? 1 : 0);
-            for (const entry of h.entries) {
-                expect(entry.text).toContain("run /eidnara-memory-mark show with the memory's id");
-                for (const kept of ["mem_rule", "clippy", "ses-source", "msg-source"])
-                    expect(JSON.stringify(entry)).not.toContain(kept);
-            }
+            const standIn =
+                "## Eidnara Memory\n\nWhat show answered is not kept in the session, whose exports and shares would carry what it quotes. The terminal, print mode and RPC mode show it when the command runs, and JSON mode does not. To see it, run /eidnara-memory-mark show with the memory's id.";
+            const kept = mode === "tui" || mode === "json" ? [standIn] : [];
+            expect(h.entries.map((entry) => entry.text)).toEqual(kept);
+            for (const word of ["mem_rule", "clippy", "ses-source", "msg-source"])
+                expect(JSON.stringify(h.entries)).not.toContain(word);
             expect(h.transport.methods()).toEqual(["kernel.read"]);
         } finally {
             stderr.mockRestore();

@@ -96,9 +96,10 @@ sessions, and a long session keeps working inside its context window.
   context window and its memory store was still opening at the subagent's first request, the subagent has no block, and
   no notice says so.
 - **Where a rule came from.** `/eidnara-memory-mark show <object_id>` says what Eidnara holds of a memory's source: who
-  spoke, the session and the message it was captured from, the sentence it quotes, whether it is in the block, and what
-  replaced it. It says no time; the harness keeps that, Pi in the session's file and OpenCode in `opencode export`. Of a
-  memory that the agent wrote or that a gateway seeded it says that no source is kept.
+  spoke, the session and the message it was captured from, the sentence it quotes, whether it can enter the block, and
+  what replaced it. It says no time; the harness keeps that, Pi in the session's file and OpenCode in `opencode export`.
+  Of a memory that the agent wrote with the memory tool it says that no source is kept; of a memory that came another
+  way, such as one that a gateway seeded under a name of its own, it says that name.
 - **Moved and copied checkouts.** A project is a folder, not a repository. At a path Eidnara has no memory for, a
   checkout starts with an empty one: a checkout you moved or renamed, a second clone, a second worktree (`git worktree
   add`), a submodule. No command copies the statements of another one. To take one along, open the old folder in a
@@ -225,7 +226,8 @@ sessions, and a long session keeps working inside its context window.
   standard error, including confirmation instructions ending in `--yes`, an applied mark or a refusal, and exit status
   stays 0 regardless of the command's outcome. In RPC mode the list goes to a notification; neither mode adds a list
   entry to the session. With `--mode json` the event carries the rows, which also remain in the session. A list that an
-  earlier version kept is still in its session.
+  earlier version kept is still in its session. Of `/eidnara-memory-mark show` the session keeps a notice alone, and
+  `--mode json` gives that notice and not the answer.
   While the daemon is down, or a request goes out that it could not serve, the agent of a folded Pi session has that
   text and no project memory, and a rule given early in the session can be missing until the next request the daemon
   serves. In either harness a notice says once that a request went out without the project's memory because the daemon
