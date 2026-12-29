@@ -818,7 +818,7 @@ describe("doctor OpenCode conflict repair", () => {
         }
     });
 
-    it("names the project of a session in its working directory, and below a checkout's root the other root too", async () => {
+    it("names the project of a session in its working directory, which is the checkout's root also below it", async () => {
         installIsolatedHome();
         const tree = checkoutTree();
         tempDirs.push(tree.base);

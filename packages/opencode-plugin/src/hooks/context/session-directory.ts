@@ -1,3 +1,4 @@
+import { resolveProjectRootDirectory } from "../../features/context/project-identity";
 import type { PluginContext } from "../../plugin/types";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
 import {
@@ -21,10 +22,12 @@ export const __sessionDirectoryTest = {
 
 export interface SessionDirectoryDeps {
     client?: PluginContext["client"];
-    /** The plugin launch directory; the route root when the host reports none for the session. */
+    /** The plugin launch directory; the session's directory when the host reports none for it. */
     directory?: string;
-    /** Caches each session's first resolved route root so later daemon calls use the same root. */
+    /** Caches each session's first resolved directory, by which OpenCode is asked. */
     sessionDirectoryBySession?: Map<string, string>;
+    /** Caches the root of that directory, which every daemon call of the session names; see `knownSessionRoot`. */
+    projectRootBySession?: Map<string, string>;
     /** The directory that a record of OpenCode's named; see `recordSession`. */
     namedDirectoryBySession?: Map<string, string>;
     /** The maximum attempt count denotes a completed read; failures carry the earliest retry time. */
@@ -49,9 +52,27 @@ export function knownSessionDirectory(deps: SessionDirectoryDeps, sessionId: str
 }
 
 /**
- * The daemon keys session state by `(session, project_root)`, so all calls for one session use one
- * directory. A missing, failed, or slow read pins the fallback directory so later successful reads
- * cannot change the daemon route. The record's word on the session, its parent for one, is independent
+ * The root under which the daemon keeps the session: that of the checkout which holds its directory, as Pi binds it. The
+ * daemon keys session state by `(session, project_root)`, so the first root of a pinned directory stays the session's,
+ * also where a `.git` comes to stand in the directory or a worktree is removed under it.
+ */
+export function knownSessionRoot(
+    deps: SessionDirectoryDeps,
+    sessionId: string,
+    directory = knownSessionDirectory(deps, sessionId),
+): string {
+    const known = deps.projectRootBySession?.get(sessionId);
+    if (known !== undefined) return known;
+    const root = resolveProjectRootDirectory(directory);
+    if (deps.sessionDirectoryBySession?.has(sessionId))
+        deps.projectRootBySession?.set(sessionId, root);
+    return root;
+}
+
+/**
+ * The directory of the session. All calls for one session use one, and {@link knownSessionRoot} goes by it. A missing,
+ * failed, or slow read pins the fallback directory so later successful reads cannot change the daemon route. The
+ * record's word on the session, its parent for one, is independent
  * of routing and gets one retry after a first read that failed or, where the caller keeps
  * `sessionOrigins`, did not name the session. A record of another session is a failed read. A
  * deletion drops the read's state, and an answer that comes behind it installs nothing; while the

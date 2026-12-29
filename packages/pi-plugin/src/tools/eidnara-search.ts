@@ -56,7 +56,6 @@ export function createEidnaraSearchTool(
             const execution = await executeEidnaraSearch(deps, params, {
                 sessionID: ctx.sessionManager.getSessionId(),
                 directory: ctx.cwd,
-                hasOneRoot: true,
                 ...(signal ? { abort: signal } : {}),
             });
             return {

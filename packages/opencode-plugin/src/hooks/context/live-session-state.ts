@@ -28,8 +28,10 @@ export interface LiveSessionState {
     deferredMaterializationSessions: Set<string>;
     /** `sessionDirectoryBySession` caches `session.directory` values to avoid later SDK calls. */
     sessionDirectoryBySession: Map<string, string>;
+    /** The root that each daemon call of the session names; see `knownSessionRoot`. */
+    projectRootBySession: Map<string, string>;
     /**
-     * The directory that a record of OpenCode's named for the session, from a read or an event. The route root above
+     * The directory that a record of OpenCode's named for the session, from a read or an event. The directory above
      * can be a fallback that a failed read pinned, and names no instance then.
      */
     namedDirectoryBySession: Map<string, string>;
@@ -177,6 +179,7 @@ export function createLiveSessionState(directory?: string): LiveSessionState {
         pendingMaterializationSessions: new Set<string>(),
         deferredMaterializationSessions: new Set<string>(),
         sessionDirectoryBySession: new Map<string, string>(),
+        projectRootBySession: new Map<string, string>(),
         namedDirectoryBySession: new Map<string, string>(),
         sessionMetadataReadStateBySession: new Map(),
         internalChildSessions: new Set<string>(),

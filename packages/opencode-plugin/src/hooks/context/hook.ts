@@ -67,6 +67,7 @@ import {
     tellingOfTheSwitch,
 } from "../../shared/memory-capture";
 import { MEMORY_MARK_COMMAND } from "../../shared/memory-mark-command";
+import { sharedFolderNotice } from "../../shared/memory-project";
 import { createModelLimits } from "../../shared/models-dev-cache";
 import { normalizeSDKResponse } from "../../shared/normalize-sdk-response";
 import { hasEnded, holdScreen, inTurn, type Turn } from "../../shared/notice-turn";
@@ -126,7 +127,11 @@ import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { createRefusals } from "./refusals";
 import { isInVain, SUMMARY_WAIT_NOTICES, type SummaryWait } from "./request-ahead";
 import { showHostToast, showKernelRefusal, type TuiToast } from "./send-session-notification";
-import { resolveSessionDirectory, type SessionDirectoryResolver } from "./session-directory";
+import {
+    knownSessionRoot,
+    resolveSessionDirectory,
+    type SessionDirectoryResolver,
+} from "./session-directory";
 import { createSystemPromptHashHandler } from "./system-prompt-hash";
 import type { MessageLike } from "./tag-content-primitives";
 import { createTextCompleteHandler } from "./text-complete";
@@ -324,6 +329,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const agentBySession = deps.liveSessionState?.agentBySession ?? new Map<string, string>();
     const sessionDirectoryBySession =
         deps.liveSessionState?.sessionDirectoryBySession ?? new Map<string, string>();
+    const projectRootBySession =
+        deps.liveSessionState?.projectRootBySession ?? new Map<string, string>();
     const namedDirectoryBySession =
         deps.liveSessionState?.namedDirectoryBySession ?? new Map<string, string>();
     const sessionMetadataReadStateBySession =
@@ -339,11 +346,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const standingNotices =
         deps.liveSessionState?.standingNotices ??
         new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS);
-    // One resolver serves the transform, the commands, the todo snapshots, and the ContextResearcher child, so every daemon call for a session shares one route root.
+    // One resolver serves the transform, the commands, the todo snapshots, and the ContextResearcher child, so every daemon call for a session shares one route root and OpenCode is asked by one directory.
     const sessionDirectoryDeps = {
         client: deps.client,
         directory: deps.directory,
         sessionDirectoryBySession,
+        projectRootBySession,
         namedDirectoryBySession,
         sessionMetadataReadStateBySession,
         subagentSessions,
@@ -352,10 +360,21 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         deletedSessions,
     };
     const sessionDirectoryFor: SessionDirectoryResolver = (sessionId, fallbackDirectory) =>
-        resolveSessionDirectory(sessionDirectoryDeps, sessionId, fallbackDirectory);
+        resolveSessionDirectory(
+            sessionDirectoryDeps,
+            sessionId,
+            fallbackDirectory ?? namedDirectoryBySession.get(sessionId),
+        );
+    const sessionRootFor = async (sessionId: string, fallbackDirectory?: string) =>
+        knownSessionRoot(
+            sessionDirectoryDeps,
+            sessionId,
+            await sessionDirectoryFor(sessionId, fallbackDirectory),
+        );
     const commandLifetimes = createCommandLifetimes();
     const clearDeletedSessionRoutingState = (sessionId: string): void => {
         sessionDirectoryBySession.delete(sessionId);
+        projectRootBySession.delete(sessionId);
         namedDirectoryBySession.delete(sessionId);
         sessionMetadataReadStateBySession.delete(sessionId);
         internalChildSessions.delete(sessionId);
@@ -376,7 +395,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         fallbackDirectory,
     ): Promise<string> => {
         if (deletedSessions.has(sessionId)) throw new RustToolSessionDeletedError();
-        const projectRoot = await sessionDirectoryFor(sessionId, fallbackDirectory);
+        const projectRoot = await sessionRootFor(sessionId, fallbackDirectory);
         if (deletedSessions.has(sessionId)) {
             clearDeletedSessionRoutingState(sessionId);
             throw new RustToolSessionDeletedError();
@@ -384,14 +403,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         return projectRoot;
     };
     const projectRootForCommand = async (sessionId: string): Promise<string> => {
-        const projectRoot = await sessionDirectoryFor(sessionId);
+        const projectRoot = await sessionRootFor(sessionId);
         if (deletedSessions.has(sessionId)) clearDeletedSessionRoutingState(sessionId);
         return projectRoot;
     };
     // A read that failed pins the launch directory, and one that comes later names another: then neither is certain.
     const namedProjectRoot = async (sessionId: string): Promise<string | undefined> => {
         const projectRoot = await projectRootForCommand(sessionId);
-        return namedDirectoryBySession.get(sessionId) === projectRoot ? projectRoot : undefined;
+        const named = namedDirectoryBySession.get(sessionId);
+        const isCertain = named !== undefined && named === sessionDirectoryBySession.get(sessionId);
+        return isCertain ? projectRoot : undefined;
     };
 
     /**
@@ -792,10 +813,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             .catch(() => undefined);
         return pending;
     };
-    /** Whether `projectRoot` can be another folder than the session's while capture closes. Where OpenCode gives no answer,
+    /** Whether `directory` can be another folder than the session's while capture closes. Where OpenCode gives no answer,
      * as one that ends can, the session is taken for one of the folder in which OpenCode was started. */
-    const isUnsureAtClose = (sessionId: string, projectRoot: string): boolean =>
-        isCaptureClosing && namedDirectoryBySession.get(sessionId) !== projectRoot;
+    const isUnsureAtClose = (sessionId: string, directory: string): boolean =>
+        isCaptureClosing && namedDirectoryBySession.get(sessionId) !== directory;
     /** Offers `messages` detached, behind the session's earlier offers, and answers the outcome. They
      * wait in hand for the session's name. `"unnamed"` says that they were let go without one: a
      * checkpoint of the named session reads them from the transcript. A command's line, whose caller
@@ -817,16 +838,16 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         return inOrder(sessionId, async () => {
             try {
                 if (guard.stop()) return guard.stoppedBy();
-                const projectRoot = await sessionDirectoryFor(sessionId);
+                const directory = await sessionDirectoryFor(sessionId);
                 const createdAt = offer ? 0 : await namedOwnSession(sessionId, until, guard.stop);
                 if (guard.stop()) return guard.stoppedBy();
                 if (createdAt === undefined) return "unnamed";
-                if (isUnsureAtClose(sessionId, projectRoot)) return "closed";
+                if (isUnsureAtClose(sessionId, directory)) return "closed";
                 if (writtenAt !== undefined && writtenAt < createdAt) return "copied";
                 const model = liveModelBySession.get(sessionId);
                 const outcome = await captureCheckpoint({
                     sessionId,
-                    projectRoot,
+                    projectRoot: knownSessionRoot(sessionDirectoryDeps, sessionId, directory),
                     model: model ? `${model.providerID}/${model.modelID}` : undefined,
                     messages,
                     stop: guard.stop,
@@ -915,7 +936,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                     if (refusesForeignSession(error)) warnForeignSession(sessionId);
                     else
                         warnCaptureIncomplete(
-                            sessionDirectoryBySession.get(sessionId) ?? deps.directory,
+                            knownSessionRoot(sessionDirectoryDeps, sessionId),
                             LINE,
                             sessionId,
                             error,
@@ -1036,9 +1057,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         try {
             const model = liveModelKey(sessionId);
             if (guard.stop()) return;
-            const projectRoot = await sessionDirectoryFor(sessionId);
+            const directory = await sessionDirectoryFor(sessionId);
             // That read can say that this session is a subagent's; such a one never checkpoints or drains.
             if (guard.stop()) return;
+            const projectRoot = knownSessionRoot(sessionDirectoryDeps, sessionId, directory);
             // A command's line, or a prompt offered while the session had its name, may have queued a
             // source, so the drain runs whatever happens to the naming, the transcript read or this
             // checkpoint.
@@ -1064,7 +1086,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         Promise.resolve(
                             deps.client.session.messages({
                                 path: { id: sessionId },
-                                query: { directory: projectRoot, limit },
+                                query: { directory, limit },
                             } as never),
                         ),
                         HOST_SDK_READ_TIMEOUT_MS,
@@ -1099,12 +1121,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             const next = stored.findIndex((message) => stillInHand.has(storedId(message)));
             const sourceMessages = next < 0 ? stored : stored.slice(0, next);
             // A listing that fails leaves the commands this instance ran; the next checkpoint asks again.
-            const listed = await listCommands(projectRoot).then(
+            const listed = await listCommands(directory).then(
                 () => true,
                 () => false,
             );
             // A deletion observed during the read fences this session; nothing may re-enqueue it.
-            if (guard.stop() || isUnsureAtClose(sessionId, projectRoot)) return;
+            if (guard.stop() || isUnsureAtClose(sessionId, directory)) return;
             let unknownCommand: string | undefined;
             isOffering = true;
             const accepted = await captureCheckpoint({
@@ -1180,7 +1202,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 // Each later checkpoint would meet this refusal again.
                 waitingSessions.delete(sessionId);
             } else if (!isFurther) {
-                const root = scope?.projectRoot ?? deps.directory;
+                const root =
+                    scope?.projectRoot ?? knownSessionRoot(sessionDirectoryDeps, sessionId);
                 // A waiting session's user was told at the end of the turn that failed. A read of OpenCode's own that
                 // failed says nothing of the daemon.
                 warnCaptureIncomplete(root, sessionId, sessionId, isOffering && error);
@@ -1200,8 +1223,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const guard = guardCheckpoint(sessionId);
         try {
             // Ahead of the resend, during which the instance can close: OpenCode is asked nothing behind that.
-            const named = namedDirectoryBySession.get(sessionId);
-            const projectRoot = await sessionDirectoryFor(sessionId, named);
+            const projectRoot = await sessionRootFor(sessionId);
             // That read can say that this session is a subagent's.
             if (isCaptureClosing || guard.stop()) return;
             // A terminal can show a session of the home directory in an instance of another one.
@@ -1221,6 +1243,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     /** Has what waits read as a session opens, so that a later request of it can carry that. Nobody waits for it, and it
      * comes once for each session. With no summarizer model no text is read, so it asks nothing and starts no daemon. */
     const drainForOpening = (sessionId: string): void => {
+        void noticeFolder(sessionId);
         if (isCaptureClosing || captureDisabled() || openedSessions.has(sessionId)) return;
         if (memoryExtractionNotice(deps.config, deps.admission) !== undefined) return;
         openedSessions.set(sessionId, true);
@@ -1534,6 +1557,23 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         const told = inTurn(deps.client, { isAhead: false, holds }, show);
         void told.then((isTold) => isTold && memoryNoticed.set(sessionId, message));
     };
+    const folderNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
+    /** Says once in a session that its folder shares the memory of the checkout which holds it: as the session opens or, where
+     * nothing told of that, at its first prompt. Where OpenCode has not named the folder, the next of these asks again. */
+    const noticeFolder = async (sessionId: string): Promise<void> => {
+        if (folderNoticed.has(sessionId)) return;
+        const isNoted = note(folderNoticed, sessionId);
+        const root = await namedProjectRoot(sessionId);
+        if (root === undefined) return void folderNoticed.delete(sessionId);
+        const message = sharedFolderNotice(sessionDirectoryBySession.get(sessionId) ?? root, root);
+        if (message === undefined || subagentSessions.has(sessionId)) return;
+        const toast = { title: "Eidnara memory", message, variant: "info" } as const;
+        const show = () =>
+            (notifySession("toast", { ...toast }, sessionId) && holdScreen()) ||
+            showHostToast(deps.client, toast);
+        const isTold = await inTurn(deps.client, { isAhead: true, holds: isNoted }, show);
+        if (!isTold) folderNoticed.delete(sessionId);
+    };
     const noticeSummaryWait = (sessionId: string, wait: SummaryWait): void => {
         if (subagentSessions.has(sessionId)) return;
         void showHostToast(deps.client, {
@@ -1766,6 +1806,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             }
             rustTransform.clearSession(sessionId);
             foreignWarned.delete(sessionId);
+            folderNoticed.delete(sessionId);
             foreignWarnedElsewhere.delete(sessionId);
             overLimitNoticed.delete(sessionId);
             bareNoticed.delete(sessionId);
@@ -1829,6 +1870,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         rejectedRepeats: (sessionId) => rejectedRepeats.get(sessionId),
         resolveProjectRoot: projectRootForCommand,
         namedProjectRoot,
+        sessionDirectory: (sessionId) => sessionDirectoryBySession.get(sessionId),
         isSessionDeleted: (sessionId) => deletedSessions.has(sessionId),
         lifetimes: commandLifetimes,
         isSubagentSession,
@@ -1918,6 +1960,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             input: Parameters<typeof chatMessage>[0],
             output?: Parameters<typeof chatMessage>[1],
         ) => {
+            if (input.sessionID) void noticeFolder(input.sessionID);
             // A run that goes on with a session creates none, and no terminal names it.
             if (untypedRun && input.sessionID) drainForOpening(input.sessionID);
             // The marks are written whether capture is on or not, so a client opened later on the
@@ -1942,7 +1985,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 if (deletedSessions.has(sessionId) || subagentSessions.has(sessionId)) {
                     return undefined;
                 }
-                const projectRoot = await sessionDirectoryFor(sessionId);
+                const projectRoot = await sessionRootFor(sessionId);
                 // Session deletion and child classification may complete during the directory read.
                 if (deletedSessions.has(sessionId)) {
                     clearDeletedSessionRoutingState(sessionId);

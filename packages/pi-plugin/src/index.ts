@@ -119,6 +119,7 @@ import {
     tellingOfTheSwitch,
 } from "@eidnara/opencode/shared/memory-capture";
 import { beginsWithMemories } from "@eidnara/opencode/shared/memory-list";
+import { sharedFolderNotice } from "@eidnara/opencode/shared/memory-project";
 import {
     createReviewClassifierPump,
     type ReviewClassifierPump,
@@ -1150,6 +1151,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
             unreadShownIn.add(ctx.cwd);
         } catch (error) {
             warnFailed(readableSessionId(ctx), "unread settings file notice not shown:", error);
+        }
+    });
+    /** Says at each start of a session in a folder of a checkout, but for `/reload`, that it has the checkout's memory. */
+    pi.on("session_start", (event, ctx) => {
+        if (!ctx.hasUI || event.reason === "reload") return;
+        try {
+            if (!resolveCurrentProjectDeps(ctx).projectIdentity) return;
+            const notice = sharedFolderNotice(ctx.cwd);
+            if (notice !== undefined) ctx.ui.notify(notice, "info");
+        } catch (error) {
+            warnFailed(readableSessionId(ctx), "folder notice not shown:", error);
         }
     });
 

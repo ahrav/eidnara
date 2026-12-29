@@ -39,7 +39,7 @@ import {
     type MemoryMarkOutcome,
     markableId,
 } from "./memory-mark-command";
-import { memoryRoots, ownProjectLines } from "./memory-project";
+import { ownProjectLines, sharedFolderNotice } from "./memory-project";
 import type { SidebarSnapshot } from "./rpc-types";
 
 export const MEMORY_LIST_TITLE = "Eidnara Memory";
@@ -106,11 +106,9 @@ export function entersBlock(row: ReadRow): boolean {
 /**
  * Which of `rows` the memory tool wrote for the search alone. A captured memory that the tool revised keeps capture's
  * lineage, so it is none of them. A row in `stale` is left out, as the ranked search leaves it out. The set is empty where
- * `readStaleMarks` got no answer, and below a checkout's root, where a session of OpenCode searches the memories of
- * the checkout and not these.
+ * `readStaleMarks` got no answer.
  */
 function keptForSearchByTool(
-    client: KernelClient,
     rows: readonly ReadRow[],
     stale: ReadonlySet<string> | undefined,
 ): ReadonlySet<ReadRow> {
@@ -120,7 +118,6 @@ function keptForSearchByTool(
             object.source_id === EIDNARA_MEMORY_SOURCE_ID &&
             stale?.has(object.object_id) === false,
     );
-    if (written.length === 0 || memoryRoots(client.projectRoot).checkout) return new Set();
     return new Set(written);
 }
 
@@ -280,7 +277,7 @@ export async function readListedMemory(
     const lifetime = { cacheTokens: false, signal } as const;
     await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
     if (client.connectionIdentity() !== connection) return { state };
-    const kept = keptForSearchByTool(client, [row], stale);
+    const kept = keptForSearchByTool([row], stale);
     // Of another snapshot the fit can say what is not so of this row.
     const withoutRoom = room?.asOf === asOf ? room.leftOut : undefined;
     const listed = listedRow(row, result, isStale, kept, withoutRoom);
@@ -354,6 +351,8 @@ export async function memoryMarkAnswer({
 interface MemoryListInput {
     client: KernelClient;
     projectRoot: string;
+    /** The session's directory. Where it lies below the root, the list says so ahead of all else. */
+    directory?: string;
     request: MemoryListRequest;
     /** Says why no message is being read for memories, when none is. */
     memoryNotice?: string;
@@ -402,7 +401,10 @@ export async function renderMemoryList(
     if (!isAvailable(read)) return unreadList(read.state);
     const text = await renderPage(input, read);
     if (text === undefined) return undefined;
-    if (input.client.connectionIdentity() === connection) return { title: MEMORY_LIST_TITLE, text };
+    if (input.client.connectionIdentity() === connection) {
+        const shared = input.directory && sharedFolderNotice(input.directory, input.projectRoot);
+        return { title: MEMORY_LIST_TITLE, text: shared ? `${shared}\n${text}` : text };
+    }
     // Another daemon can have answered a part of the page, so it is read once more, from the one that is there now.
     return isAgain ? unreadList(unavailable("snapshot_diverged")) : renderMemoryList(input, true);
 }
@@ -485,7 +487,7 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     const asOf = read.known_as_of;
     await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
     if (input.signal?.aborted) return undefined;
-    const keptForSearch = keptForSearchByTool(client, shown, stale);
+    const keptForSearch = keptForSearchByTool(shown, stale);
 
     const command = `/${MEMORY_MARK_COMMAND}`;
     const memories = stored.length === 1 && !read.truncated ? "memory" : "memories";

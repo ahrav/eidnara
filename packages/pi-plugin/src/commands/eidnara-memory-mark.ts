@@ -165,6 +165,7 @@ export function registerEidnaraMemoryMarkCommand(
                     renderMemoryList({
                         client: deps.kernelClient({ sessionId, projectRoot }),
                         projectRoot,
+                        directory: ctx.cwd,
                         request: listed,
                         memoryNotice: deps.memoryNotice?.(ctx),
                         readStatus: () =>

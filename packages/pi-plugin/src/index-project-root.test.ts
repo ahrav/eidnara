@@ -169,19 +169,24 @@ describe("Pi names a settings file below the checkout root that it does not read
         const appendEntry = (_type: string, entry: { text: string }) => shown.push(entry);
         await eidnaraPiExtension({ ...registrations.pi, appendEntry } as never);
         const ui = { setStatus: () => undefined, setWidget: () => undefined };
-        const fire = async (event: string, ctx: unknown) => {
+        const fire = async (event: string, ctx: unknown, reason?: string) => {
             for (const handler of registrations.allHandlers.get(event) ?? [])
-                await (handler as (event: unknown, ctx: unknown) => unknown)({}, ctx);
+                await (handler as (event: unknown, ctx: unknown) => unknown)({ reason }, ctx);
         };
         shutdown = () => fire("session_shutdown", { ...fakeContext("ses-unread", directory), ui });
-        const start = async (cwd: string, { hasUI = true, failNotify = false } = {}) => {
+        const start = async (
+            cwd: string,
+            { hasUI = true, failNotify = false, reason = "startup" } = {},
+        ) => {
             const notify = mock((_text: string, _level: string) => {
                 if (failNotify) throw new Error("notify failed");
             });
             const setStatus = mock((_key: string, _text: string | undefined) => undefined);
             const shownTo = { ...ui, notify, setStatus };
-            await fire("session_start", { ...fakeContext("ses-unread", cwd), hasUI, ui: shownTo });
+            const ctx = { ...fakeContext("ses-unread", cwd), hasUI, ui: shownTo };
+            await fire("session_start", ctx, reason);
             return {
+                shared: notify.mock.calls.filter(([text]) => text.includes("shares its memory")),
                 warnings: notify.mock.calls.filter(([text]) => text.includes("is not read")),
                 key: setStatus.mock.calls.filter(([key]) => key === MEMORY_STATUS_KEY),
             };
@@ -228,6 +233,19 @@ describe("Pi names a settings file below the checkout root that it does not read
         expect((await start(join(root, "packages"))).warnings).toEqual([
             [`Eidnara config warning: ${unread(other, configPath)}`, "warning"],
         ]);
+    });
+
+    it("says once at each start of a session in a folder that it shares the checkout's memory, and nothing at a root or behind a reload", async () => {
+        const { root, nested } = checkoutWithProjectConfig();
+        const outside = realpathSync.native(mkdtempSync(join(tmpdir(), "eidnara-pi-outside-")));
+        tempRoots.push(outside);
+        const { start } = await runtimeIn(nested, true);
+        const said = [[`This folder lies in the checkout ${root} and shares its memory.`, "info"]];
+        for (const reason of ["startup", "resume", "new"])
+            expect((await start(nested, { reason })).shared).toEqual(said);
+        expect((await start(nested, { reason: "reload" })).shared).toEqual([]);
+        for (const directory of [root, outside])
+            expect((await start(directory)).shared).toEqual([]);
     });
 
     it.each([

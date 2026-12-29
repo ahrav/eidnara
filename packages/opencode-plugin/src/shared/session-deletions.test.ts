@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:te
 import {
     chmodSync,
     existsSync,
+    mkdirSync,
     mkdtempSync,
     readdirSync,
     readFileSync,
@@ -186,6 +187,31 @@ describe("deletions the daemon has not confirmed", () => {
         } finally {
             warned.mockRestore();
         }
+    });
+
+    it("deletes a session of a folder at the checkout's root and where an earlier release kept it", async () => {
+        const folder = join(project, "folder");
+        for (const made of [join(project, ".git"), folder]) mkdirSync(made);
+        // As in the daemon, a root refuses a session that is kept under another one and not under it.
+        const kept = new Map([
+            ["earlier", new Set([folder])],
+            ["now", new Set([project])],
+            ["open-across", new Set([project, folder])],
+        ]);
+        const deleteSession = mock(async (sessionId: string, root: string) => {
+            const roots = kept.get(sessionId) ?? new Set();
+            if (roots.size > 0 && !roots.has(root))
+                throw new HostCallError("terminal", "another root", "session_unresolved");
+            roots.delete(root);
+        });
+        const client = { deleteSession, closeSession: mock(() => undefined) };
+        await expect(deleteDaemonSession(off(), "earlier", folder)).rejects.toThrow("off");
+        expect([project, folder].map(isDeletionOpen)).toEqual([true, true]);
+        await resendDeletions(client);
+        for (const sessionId of ["now", "open-across"])
+            await deleteDaemonSession(client, sessionId, folder);
+        expect([...kept.values()].flatMap((roots) => [...roots])).toEqual([]);
+        expect(noteFiles()).toEqual([]);
     });
 
     it("goes on in one round behind each deletion that it gives up", async () => {

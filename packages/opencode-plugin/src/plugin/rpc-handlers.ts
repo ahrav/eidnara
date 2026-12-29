@@ -34,6 +34,7 @@ import {
     withReadOnlySessionDb,
 } from "../hooks/context/read-session-db";
 import {
+    knownSessionRoot,
     resolveSessionDirectory,
     type SessionDirectoryDeps,
 } from "../hooks/context/session-directory";
@@ -74,7 +75,7 @@ import {
     projectCaptureOffText,
 } from "../shared/memory-capture";
 import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
-import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
+import { sharedFolderNotice, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
 import { modelUsageLines } from "../shared/model-usage";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
@@ -472,16 +473,6 @@ const EIDNARA_COMPACTION: CompactionOwnership = { enabled: true };
 const SIDEBAR_ROW_COLUMNS = 35;
 const ROOT_COLUMNS = SIDEBAR_ROW_COLUMNS - "Count of  ".length;
 
-function shownMemoryRoots(
-    directory: string,
-    memory: KernelMemorySnapshot,
-): Pick<SidebarSnapshot, "memoryRoot" | "blockRoot"> {
-    const { session, checkout } = memoryRoots(directory, memory.projectRoot);
-    const end = (root: string) => shownRootEnd(root, ROOT_COLUMNS, Bun.stringWidth);
-    const namesBlock = checkout !== undefined && !memory.blockRootUnknown;
-    return { memoryRoot: end(checkout ?? session), ...(namesBlock && { blockRoot: end(session) }) };
-}
-
 export function buildSidebarSnapshot(
     sessionId: string,
     directory: string,
@@ -496,6 +487,7 @@ export function buildSidebarSnapshot(
 ): SidebarSnapshot {
     try {
         const projectIdentity = resolveProjectIdentity(directory);
+        const root = memory?.projectRoot ?? directory;
 
         const activeModel = resolveActiveModel(sessionId, liveSessionState, requestedModelKey);
         const activeProviderID = activeModel?.providerID;
@@ -647,7 +639,7 @@ export function buildSidebarSnapshot(
             ...(memoryTruncated ? { memoryTruncated } : {}),
             memoryState,
             ...(memory && memory.state.kind !== "disabled"
-                ? shownMemoryRoots(directory, memory)
+                ? { memoryRoot: shownRootEnd(root, ROOT_COLUMNS, Bun.stringWidth) }
                 : {}),
             pendingOpsCount,
             history_summarizerRunning: summarizing,
@@ -769,9 +761,8 @@ export function buildStatusDetail(
     }
     const searchAdmission = formatSearchAdmission(moduleStatus?.search_admission);
     if (searchAdmission !== null) detail.searchAdmission = searchAdmission;
-    // The notice points at the list, which goes by the session's directory. With two roots the rows read are of the other one,
-    // and where OpenCode has not named the directory the root of the list is not known.
-    const oneRoot = memory?.blockRootUnknown || base.blockRoot ? undefined : memory?.projectRoot;
+    // The notice points at the list. Where OpenCode has not named the session's directory, the root of the list is not known.
+    const oneRoot = memory?.blockRootUnknown ? undefined : memory?.projectRoot;
     const blockMemories = blockMemoryCount(memory?.rows ?? []);
     if (oneRoot !== undefined && blockMemories > 0) {
         const createdAtMs = readGitEntry(oneRoot)?.createdAtMs;
@@ -961,6 +952,7 @@ export function registerRpcHandlers(
     const sessionDirectoryDeps: Omit<SessionDirectoryDeps, "directory"> = {
         client: args.client ?? undefined,
         sessionDirectoryBySession: liveSessionState.sessionDirectoryBySession,
+        projectRootBySession: liveSessionState.projectRootBySession,
         namedDirectoryBySession: liveSessionState.namedDirectoryBySession,
         sessionMetadataReadStateBySession: liveSessionState.sessionMetadataReadStateBySession,
         subagentSessions: liveSessionState.subagentSessions,
@@ -1009,7 +1001,9 @@ export function registerRpcHandlers(
         publish: boolean,
     ): Promise<(DaemonAnswers & { ownership: CompactionOwnership }) | string> => {
         try {
-            const answers = await (owner?.ask ?? askWithoutOwner)(sessionId, dir, !publish);
+            const live = owner?.liveSessionState ?? liveSessionState;
+            const root = knownSessionRoot(live, sessionId, dir);
+            const answers = await (owner?.ask ?? askWithoutOwner)(sessionId, root, !publish);
             const summary = answers.moduleStatus?.summary;
             if (!owner) {
                 const enabled = parseDaemonFoldAuthority(summary).applied !== "native";
@@ -1038,7 +1032,7 @@ export function registerRpcHandlers(
         if (typeof inputs === "string") return { error: "sidebar snapshot unavailable" };
         return buildSidebarSnapshotRpcResponse(
             sessionId,
-            dir,
+            inputs.memory.projectRoot ?? dir,
             owner?.liveSessionState,
             inputs.memory,
             owner?.config,
@@ -1073,7 +1067,7 @@ export function registerRpcHandlers(
                 : inputs.ownership;
         const detail = buildStatusDetail(
             sessionId,
-            dir,
+            inputs.memory.projectRoot ?? dir,
             modelKey,
             owner?.config,
             owner?.liveSessionState,
@@ -1084,6 +1078,10 @@ export function registerRpcHandlers(
         // The read that named the directory also recorded, for this instance, whether the session is a child.
         detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
         if (compactionOff) detail.foldAuthorityLines?.push(`- ${compactionOff}`);
+        const { blockRootUnknown, projectRoot } = inputs.memory;
+        const shared = blockRootUnknown ? undefined : sharedFolderNotice(dir, projectRoot);
+        if (shared !== undefined)
+            detail.checkoutNotice = [shared, detail.checkoutNotice ?? []].flat().join("\n");
         // What is said in a subagent's session is never taken, whatever a file says.
         const projectOff = detail.isSubagent ? undefined : owner?.projectCaptureOff;
         const memory = [

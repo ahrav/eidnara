@@ -17,7 +17,6 @@ import {
     readStaleMarks,
     renderToolStateText,
 } from "../../shared/kernel-client";
-import { searchProjectLead } from "../../shared/memory-project";
 import { estimateTokens } from "../../shared/token-estimator";
 import {
     boundDynamicField,
@@ -111,8 +110,6 @@ function invalidSourcesError(sources: unknown): string | null {
 export interface EidnaraSearchCallContext {
     sessionID: string;
     directory: string;
-    /** Set by Pi, whose block, capture and list go by the root of the checkout as the search does, so no second root is named. */
-    hasOneRoot?: boolean;
     /** The host tool call's abort signal, forwarded into the kernel read. */
     abort?: AbortSignal;
 }
@@ -187,8 +184,6 @@ export async function executeEidnaraSearch(
         return { status: "invalid", text: "Error: Could not resolve project identity for search." };
     }
     const projectRoot = resolveProjectRootDirectory(directory);
-    // A non-refused response can exceed `MAX_RENDERED_RESULT_TOKENS` when `lead` adds tokens.
-    const lead = toolContext.hasOneRoot ? "" : searchProjectLead(directory, projectRoot);
 
     const requestedSources = normalizeSources(args.sources);
     const asks = (source: EidnaraSearchSource) =>
@@ -219,8 +214,6 @@ export async function executeEidnaraSearch(
             const kept = leastTokens(found);
             const budget = MAX_RENDERED_RESULT_TOKENS - (kept === 0 ? 0 : kept + SEPARATOR_TOKENS);
             packed = packSearchResults(query, results, projectRoot, memoryNote, budget);
-            const text = lead + packed.text;
-            if (lead !== "") packed = { ...packed, text, tokenCount: estimateTokens(text) };
         } catch (error) {
             return tokenCountingUnavailable(error);
         }
@@ -251,7 +244,7 @@ export async function executeEidnaraSearch(
         try {
             // Blanks at its end would grow into more tokens with the blank line.
             const ahead = execution.text.trimEnd();
-            const budgeted = estimateTokens(isRefused ? ahead : ahead.slice(lead.length));
+            const budgeted = estimateTokens(ahead);
             const room = MAX_RENDERED_RESULT_TOKENS - budgeted - SEPARATOR_TOKENS;
             const memories = isRefused || !namesLimit ? 0 : execution.delivered.length;
             const text = `${ahead}\n\n${renderSummaries(found, room, places - memories)}`;

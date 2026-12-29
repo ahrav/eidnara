@@ -1003,7 +1003,7 @@ describe("Pi /eidnara-memory-mark", () => {
         const h = harness({ status: { waiting_messages } });
         const { text } = await h.run("list");
         expect(text).toStartWith(
-            `## Eidnara Memory\n\n${PROJECT} has no memory to list yet: 3 messages wait to be read for memory, the oldest since `,
+            `## Eidnara Memory\n\nThis folder lies in the checkout ${PROJECT} and shares its memory.\n${PROJECT} has no memory to list yet: 3 messages wait to be read for memory, the oldest since `,
         );
         expect(text).not.toContain("may read memory as off");
         // Without `looks` it brings no look at the user's file for capture, and no write of what one found.

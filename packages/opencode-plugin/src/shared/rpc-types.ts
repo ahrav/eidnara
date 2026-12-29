@@ -56,8 +56,6 @@ export interface SidebarSnapshot {
     memoryState: string | null;
     /** The end of the root that the read behind `memoryCount` goes by, as a row shows it; absent where memory is off. */
     memoryRoot?: string;
-    /** When `memoryRoots` returns a checkout and the block root is known, `blockRoot` shows the session path suffix and `memoryRoot` shows the checkout path suffix. */
-    blockRoot?: string;
     pendingOpsCount: number;
     /** Every answer of the server says it. It is absent where the terminal shows an earlier answer in place of a failed read. */
     history_summarizerRunning?: boolean;
@@ -234,7 +232,7 @@ export interface StatusDetail extends SidebarSnapshot {
     memoryNotice?: string;
     /** That capture is on, or that nobody could tell; {@link memoryNotice} says where it is off. */
     captureStatus?: string;
-    /** What `youngCheckoutNotice` says of the session's checkout. Absent where it says nothing, for a session of two roots, and where OpenCode has not named the session's directory. */
+    /** What `sharedFolderNotice` says of the session's directory, and behind it what `youngCheckoutNotice` says of its checkout. Absent where neither says anything, and where OpenCode has not named the directory. */
     checkoutNotice?: string;
 }
 

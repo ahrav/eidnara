@@ -1,13 +1,14 @@
 /// <reference types="bun-types" />
 
 import { afterAll, afterEach, describe, expect, setSystemTime, spyOn, test } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { inspectPluginConfig } from "../config";
 import type { ConfigAdmission } from "../config/fold-authority";
 import type { LoadedOffSources } from "../config/project-security";
 import { EidnaraConfigSchema } from "../config/schema/eidnara";
+import { resolveProjectRootDirectory } from "../features/context/project-identity";
 import { createEidnaraCommandHandler } from "../hooks/context/command-handler";
 import { createEventHandler } from "../hooks/context/event-handler";
 import { createEventHook } from "../hooks/context/hook-handlers";
@@ -37,7 +38,11 @@ import {
 import { Database } from "../shared/sqlite";
 import { closeQuietly } from "../shared/sqlite-helpers";
 import { CAPTURE_OFF_FILES, writeCaptureOffFiles } from "../testing/capture-off-files";
-import { checkoutTree, youngCheckoutSentence } from "../testing/checkout-tree";
+import {
+    checkoutTree,
+    sharedFolderSentence,
+    youngCheckoutSentence,
+} from "../testing/checkout-tree";
 import { answerOf } from "../testing/command-answer";
 import { gitEntryReads } from "../testing/git-entry-reads";
 import { UPDATED_SENTENCE } from "../testing/updated-package";
@@ -761,14 +766,15 @@ describe("registerRpcHandlers", () => {
         await handlers.get("sidebar-snapshot")?.({ sessionId, directory: "" });
         await handlers.get("status-detail")?.({ sessionId, directory: 7 });
 
-        expect(roots).toEqual([process.cwd(), process.cwd()]);
+        const root = resolveProjectRootDirectory(process.cwd());
+        expect(roots).toEqual([root, root]);
     });
 
     test("a session keeps its first route root when a later poll supplies another directory", async () => {
         const { handlers, calls, roots } = registerUnnamed();
         const sessionId = "ses-handler-two-roots";
-        const rootA = process.cwd();
-        const rootB = join(process.cwd(), "src");
+        const rootA = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-root-a-")));
+        const rootB = process.cwd();
 
         await handlers.get("sidebar-snapshot")?.({ sessionId, directory: rootA });
         await handlers.get("sidebar-snapshot")?.({ sessionId, directory: rootB });
@@ -777,12 +783,13 @@ describe("registerRpcHandlers", () => {
         // Every call routes to the pinned root, so the cached status answers the later poll. The detail asks for itself.
         expect(calls).toEqual(["session.status", "session.status"]);
         expect(roots).toEqual([rootA, rootA]);
+        rmSync(rootA, { recursive: true });
     });
 
     test("the host-reported session directory routes the poll, not the caller's directory", async () => {
         const sessionId = "ses-handler-host-root";
         const rootA = process.cwd();
-        const rootB = join(process.cwd(), "src");
+        const rootB = realpathSync(tmpdir());
         // Root B keeps root A's history_segment count so a wrong route would be visible only through the token totals.
         const statusByRoot = new Map<string, RustSessionStatus>([
             [rootA, DAEMON_STATUS],
@@ -1750,7 +1757,7 @@ describe("buildSidebarSnapshot — kernel memory", () => {
         expect(root).toEndWith(shown?.slice(1) ?? "");
     };
 
-    test("names the root of the count, and the block's below the root of a checkout, whose memories are not counted", async () => {
+    test("names the checkout's root and counts its memories, also below it, where the status alone says that the folder shares them", async () => {
         const tree = checkoutTree();
         const kernels = kernelsOf(tree);
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
@@ -1763,22 +1770,25 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             const { handlers } = register(config, DAEMON_STATUS, live, ...at);
             const sessionId = `ses-memory-root-${method}-${directory}`;
             const answer = await handlers.get(method)?.({ sessionId });
-            const { memoryCount, memoryRoot, blockRoot } = answer as unknown as SidebarSnapshot;
+            const { memoryCount, memoryRoot, checkoutNotice } = answer as unknown as StatusDetail;
             clearSessionPollCaches(sessionId);
-            return { memoryCount, memoryRoot, blockRoot };
+            return { memoryCount, memoryRoot, checkoutNotice };
         };
         try {
-            for (const method of ["sidebar-snapshot", "status-detail"]) {
-                const below = await read(method, tree.below);
-                expect(below.memoryCount).toBe(2);
-                isEndOf(below.memoryRoot, tree.first);
-                isEndOf(below.blockRoot, tree.below);
+            for (const [method, young, shared] of [
+                ["sidebar-snapshot", undefined, undefined],
+                ["status-detail", youngCheckoutSentence("today"), sharedFolderSentence(tree.first)],
+            ] as const) {
                 const atRoot = await read(method, tree.first);
-                expect(atRoot).toEqual({ ...below, blockRoot: undefined });
+                expect(atRoot.memoryCount).toBe(2);
+                isEndOf(atRoot.memoryRoot, tree.first);
+                expect(atRoot.checkoutNotice).toBe(young);
+                const checkoutNotice = young && `${shared}\n${young}`;
+                expect(await read(method, tree.below)).toEqual({ ...atRoot, checkoutNotice });
                 expect(await read(method, tree.below, { enabled: false })).toEqual({
                     memoryCount: 0,
                     memoryRoot: undefined,
-                    blockRoot: undefined,
+                    checkoutNotice: shared,
                 });
             }
         } finally {
@@ -1787,7 +1797,7 @@ describe("buildSidebarSnapshot — kernel memory", () => {
         }
     });
 
-    test("the status says when a young checkout with a memory for the block was made, for a session of one root, and the sidebar never does", async () => {
+    test("the status says when a young checkout with a memory for the block was made, and the sidebar never does", async () => {
         const tree = checkoutTree();
         const kernel = kernelsOf(tree).get(tree.first);
         if (!kernel) throw new Error("no kernel of the first checkout");
@@ -1809,10 +1819,7 @@ describe("buildSidebarSnapshot — kernel memory", () => {
                 object: { ...row.object, domain_id: "named-files" },
             }));
             expect(noticeOf(tree.first, { ...counted, rows: files })).toBeUndefined();
-            for (const directory of [tree.below, tree.linked]) {
-                expect(noticeOf(directory, counted)).toBeUndefined();
-            }
-            // OpenCode has not named the directory of this session, so its block can have a root of its own.
+            // OpenCode has not named the directory of this session, so its list can go by another root.
             expect(noticeOf(tree.first, { ...counted, blockRootUnknown: true })).toBeUndefined();
             // A snapshot that does not say which root its rows were read under dates no checkout.
             expect(detailOf(tree.first, counted).checkoutNotice).toBeUndefined();
@@ -1846,7 +1853,7 @@ describe("buildSidebarSnapshot — kernel memory", () => {
         }
     });
 
-    test("names the root that the counted rows were read under when the session's directory becomes a checkout", async () => {
+    test("a session keeps the root that its first route named when its directory becomes a checkout, and a new one goes by that", async () => {
         const tree = checkoutTree();
         const kernels = kernelsOf(tree);
         let atRead = () => {};
@@ -1871,22 +1878,21 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             const before = await poll("ses-root-moves");
             atRead = () => mkdirSync(join(tree.below, ".git"), { recursive: true });
             const during = await poll("ses-root-moves-at-read");
-            for (const shown of [before, during]) {
+            clearSessionPollCaches("ses-root-moves");
+            for (const shown of [before, during, await poll("ses-root-moves")]) {
                 expect(shown.memoryCount).toBe(2);
                 isEndOf(shown.memoryRoot, tree.first);
-                isEndOf(shown.blockRoot, tree.below);
             }
-            const after = await poll("ses-root-moves");
-            expect(after.memoryCount).toBe(1);
-            isEndOf(after.memoryRoot, tree.below);
-            expect(after.blockRoot).toBeUndefined();
+            const begun = await poll("ses-root-moved");
+            expect(begun.memoryCount).toBe(1);
+            isEndOf(begun.memoryRoot, tree.below);
         } finally {
             call.mockRestore();
             tree.remove();
         }
     });
 
-    test("names no root of the block for a session whose directory OpenCode has not named", async () => {
+    test("does not say that the folder of a session shares memory where OpenCode has not named it", async () => {
         const tree = checkoutTree();
         const kernels = kernelsOf(tree);
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
@@ -1908,7 +1914,7 @@ describe("buildSidebarSnapshot — kernel memory", () => {
             const shown = [];
             for (const method of ["sidebar-snapshot", "status-detail"]) {
                 const answer = await handlers.get(method)?.(at);
-                shown.push(answer as unknown as SidebarSnapshot);
+                shown.push(answer as unknown as StatusDetail);
             }
             return shown;
         };
@@ -1921,13 +1927,12 @@ describe("buildSidebarSnapshot — kernel memory", () => {
                 for (const shown of await roots(handlers, sessionId)) {
                     expect(shown.memoryCount).toBe(2);
                     isEndOf(shown.memoryRoot, tree.first);
-                    expect(shown.blockRoot).toBeUndefined();
+                    expect(shown.checkoutNotice).toBeUndefined();
                 }
             }
-            for (const shown of await roots(named, "ses-named-below")) {
-                expect(shown.memoryCount).toBe(2);
-                isEndOf(shown.blockRoot, tree.below);
-            }
+            const [, detail] = await roots(named, "ses-named-below");
+            expect(detail?.memoryCount).toBe(2);
+            expect(detail?.checkoutNotice).toStartWith(sharedFolderSentence(tree.first));
         } finally {
             call.mockRestore();
             tree.remove();

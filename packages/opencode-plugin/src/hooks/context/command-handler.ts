@@ -607,6 +607,7 @@ async function executeMemoryList(
     const list = await renderMemoryList({
         client: deps.kernelClient({ sessionId, projectRoot }),
         projectRoot,
+        directory: deps.sessionDirectory?.(sessionId),
         request,
         memoryNotice: deps.memoryNotice,
         readStatus: async () => {
@@ -677,10 +678,12 @@ interface CommandHandlerDeps extends ReplyDeps {
     /** Resolves the kernel client `/eidnara-memory-mark` previews and commits through; the command answers `disabled` when absent. */
     kernelClient?: KernelClientResolver;
     memoryOffSources?: readonly MemoryOffSource[];
-    /** The daemon keys session state by `(session, project_root)`; commands route by the same directory the transform resolved for the session. */
+    /** The daemon keys session state by `(session, project_root)`; commands route by the same root as the transform of the session. */
     resolveProjectRoot?: (sessionId: string) => Promise<string> | string;
-    /** The same directory, where OpenCode itself named it for the session and it is no fallback. */
+    /** The same root, where OpenCode itself named the session's directory and it is no fallback. */
     namedProjectRoot?: (sessionId: string) => Promise<string | undefined>;
+    /** The session's directory, once one of the two has resolved. It can lie below that root. */
+    sessionDirectory?: (sessionId: string) => string | undefined;
     /** What `/eidnara-aug` says where `context_researcher` is absent. */
     researcherOffText: string;
     context_researcher?: {
@@ -927,7 +930,8 @@ export function createEidnaraCommandHandler(deps: CommandHandlerDeps) {
                         "- Reasoning is excluded from both terms.",
                     );
                 }
-                lines.push("", ...statusProjectLines(projectRoot));
+                const directory = deps.sessionDirectory?.(sessionId) ?? projectRoot;
+                lines.push("", ...statusProjectLines(directory, projectRoot));
                 const isSubagent = await deps.isSubagentSession(sessionId);
                 const offers = deps.offersCapture?.() === true && !isSubagent;
                 // What is said in a subagent's session is never taken, whatever a file says.

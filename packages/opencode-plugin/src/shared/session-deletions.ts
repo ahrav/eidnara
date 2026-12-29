@@ -11,7 +11,10 @@
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync, utimesSync } from "node:fs";
 import { join } from "node:path";
-import { physicalIdentityPath } from "../features/context/project-identity";
+import {
+    physicalIdentityPath,
+    resolveProjectRootDirectory,
+} from "../features/context/project-identity";
 import type { RustModeModuleClient } from "../hooks/context/transform-session-client";
 import { writeFileAtomicSync } from "./atomic-file";
 import { getEidnaraStorageDir } from "./data-path";
@@ -36,6 +39,7 @@ const ROUND_MS = 2_000;
 
 interface Deletion {
     sessionId: string;
+    /** The session's directory, which can lie below the root that its routes name. */
     projectRoot: string;
     notedAt: number;
 }
@@ -97,20 +101,42 @@ function readNote(file: string): Deletion | undefined {
 /** Whether a deletion of a session of the project is noted and not confirmed. A note that cannot be read now can be of
  * any project. */
 export function isDeletionOpen(projectRoot: string): boolean {
-    const physical = (root: string) => physicalIdentityPath(root) ?? root;
-    const own = physical(projectRoot);
+    const own = resolveProjectRootDirectory(projectRoot);
     return noteFiles().some((file) => {
         const note = readNote(file);
-        return note ? physical(note.projectRoot) === own : existsSync(file);
+        return note ? resolveProjectRootDirectory(note.projectRoot) === own : existsSync(file);
     });
 }
 
+/**
+ * Deletes the session at the checkout's root and, where its directory lies below that, also there: an earlier release kept
+ * a session of such a folder under the folder's key, and the daemon deletes no other project's session. So one of the two
+ * can refuse it, and only a refusal by both is one.
+ */
+async function deleteAtEachRoot(client: DeletingClient, deletion: Deletion): Promise<void> {
+    const { sessionId, projectRoot: directory } = deletion;
+    const own = physicalIdentityPath(directory) ?? directory;
+    const roots = new Set([resolveProjectRootDirectory(directory), own]);
+    let refusals = 0;
+    for (const root of roots) {
+        try {
+            await client.deleteSession?.(sessionId, root);
+        } catch (error) {
+            refusals += 1;
+            if (!isAnotherProjects(error) || refusals === roots.size) throw error;
+        }
+    }
+}
+
+const isAnotherProjects = (error: unknown): boolean =>
+    isHostCallError(error) && error.code === ANOTHER_PROJECTS;
+
 /** Sends a deletion and drops its note once the daemon has answered that the session is gone. */
 async function send(client: DeletingClient, file: string, deletion: Deletion): Promise<void> {
-    const { sessionId, projectRoot } = deletion;
+    const { sessionId } = deletion;
     underWay.add(sessionId);
     try {
-        await client.deleteSession?.(sessionId, projectRoot);
+        await deleteAtEachRoot(client, deletion);
         rmSync(file, { force: true });
     } finally {
         underWay.delete(sessionId);
@@ -153,7 +179,7 @@ async function sendNoted(client: DeletingClient): Promise<void> {
         try {
             await send(client, file, deletion);
         } catch (error) {
-            if (isHostCallError(error) && error.code === ANOTHER_PROJECTS) {
+            if (isAnotherProjects(error)) {
                 sessionLog.warn(deletion.sessionId, "its deletion is given up: another project's");
                 rmSync(file, { force: true });
                 continue;

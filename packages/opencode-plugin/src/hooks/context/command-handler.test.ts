@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, mock } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { resolveProjectRootDirectory } from "../../features/context/project-identity";
 import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { HostCallError } from "../../shared/host-client/errors";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
@@ -20,7 +21,11 @@ import {
     type RpcNotification,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
-import { checkoutTree, OWN_PROJECT_SENTENCE } from "../../testing/checkout-tree";
+import {
+    checkoutTree,
+    OWN_PROJECT_SENTENCE,
+    sharedFolderSentence,
+} from "../../testing/checkout-tree";
 import { answerOf, expectSentinel, sentinelFor } from "../../testing/command-answer";
 import { BLOCK_STAYS, createEidnaraCommandHandler } from "./command-handler";
 import { HostModuleTransport, MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
@@ -638,7 +643,7 @@ describe("createEidnaraCommandHandler", () => {
             ]);
         });
 
-        it("the status names one project at a root, and below one each of the two beside what goes by it", async () => {
+        it("the status names one project at a root, and below one says that the folder shares its memory", async () => {
             const tree = checkoutTree();
             // The section stands ahead of what is said of capture, and also where the daemon gives no status.
             const sectionAt = async (
@@ -646,7 +651,8 @@ describe("createEidnaraCommandHandler", () => {
                 respond: () => unknown = () => STATUS_RESPONSE,
             ) => {
                 const { run } = setup(respond, {
-                    resolveProjectRoot: () => directory,
+                    resolveProjectRoot: () => resolveProjectRootDirectory(directory),
+                    sessionDirectory: () => directory,
                     memoryNotice: "a notice",
                 });
                 const text = await answerOf(run("eidnara-status", "ses-status-project"));
@@ -662,9 +668,8 @@ describe("createEidnaraCommandHandler", () => {
                     OWN_PROJECT_SENTENCE,
                 ]);
                 expect(await sectionAt(tree.below)).toEqual([
-                    `- Block, capture and list: ${tree.below}`,
-                    `- Memory search, memory tool and the count: ${tree.first}`,
-                    `An id that the agent's memory search or memory tool gives cannot be marked by /eidnara-memory-mark in this session. Start OpenCode at ${tree.first} to list and change its memories.`,
+                    `- ${tree.first}`,
+                    sharedFolderSentence(tree.first),
                 ]);
                 const failing = () => Promise.reject(new Error("daemon down"));
                 expect(await sectionAt(tree.first, failing)).toEqual([`- ${tree.first}`]);

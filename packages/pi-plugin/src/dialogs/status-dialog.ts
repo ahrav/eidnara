@@ -32,7 +32,7 @@ import {
 } from "@eidnara/opencode/shared/kernel-client";
 import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
 import { blockMemoryCount, countMemories } from "@eidnara/opencode/shared/memory-list";
-import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
+import { sessionProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
 import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
 import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
 import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
@@ -655,7 +655,7 @@ export function buildPiStatusDetail(
         history_segmentCount,
         ...memoryCounts(memory, deps, now),
         ...(deps.projectIdentity
-            ? { memoryProject: { root, notes: ownProjectLines(root, blockMemories) } }
+            ? { memoryProject: { root, notes: sessionProjectLines(ctx.cwd, root, blockMemories) } }
             : {}),
         pendingOpsCount,
         history_summarizerRunning,
