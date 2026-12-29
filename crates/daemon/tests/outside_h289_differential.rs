@@ -11,11 +11,11 @@
 //! steps while the signature stands.
 //!
 //! The lane is driven by the environment: `H289_OUT` (a directory for the records), `H289_MODE` (`run`, `replay`,
-//! `dir`, `shrink` or `joint`), `H289_SEEDS` (`a..b`) for `run`, `H289_CASE` (a case file, or a directory of them for
-//! `dir`) for `replay`, `dir` and `shrink`, `H289_SIG` (a signature) and `H289_NAME` for `shrink`, and `H289_PAIR` for the
-//! two providers held against each other (`scripted-real` where it is not set; `real-real` and `scripted-scripted`
-//! for the control; `pinned-real` and `scripted-pinned` for the pinned build of release 1). With no `H289_OUT` the test
-//! does nothing and passes. `outside_h289/README.md` lists the commands and the seeds' profiles.
+//! `dir`, `shrink`, `joint` or `hand`), `H289_SEEDS` (`a..b`) for `run`, `H289_CASE` (a case file, or a directory of
+//! them for `dir`) for `replay`, `dir` and `shrink`, `H289_SIG` (a signature) and `H289_NAME` for `shrink`, and
+//! `H289_PAIR` for the two providers held against each other (`scripted-real` where it is not set; `real-real` and
+//! `scripted-scripted` for the control; `pinned-real` and `scripted-pinned` for the pinned build of release 1). With
+//! no `H289_OUT` the test does nothing and passes. `outside_h289/README.md` lists the commands and the seeds' profiles.
 
 #![cfg(all(target_os = "linux", target_arch = "x86_64", target_env = "gnu"))]
 #![forbid(unsafe_code)]
@@ -2184,6 +2184,7 @@ fn differential() {
         "shrink" => shrink(&out),
         "joint" => joint(&out),
         "dir" => directory(&out),
+        "hand" => by_hand(&out),
         other => panic!("H289_MODE is {other:?}"),
     }
 }
@@ -2320,4 +2321,168 @@ fn directory(out: &Path) {
         }
     }
     lane.stop();
+}
+
+/// One `eidnara-host gateway` of the real build, started and written to by this test and by no provider: its answer
+/// lines as they come, and the end of its output.
+struct ByHand {
+    child: std::process::Child,
+    input: Option<std::process::ChildStdin>,
+    lines: std::sync::mpsc::Receiver<String>,
+}
+
+impl ByHand {
+    fn start(build: &Build) -> Self {
+        use std::io::BufRead as _;
+        let mut child = std::process::Command::new(env!("CARGO_BIN_EXE_eidnara-host"))
+            .arg("gateway")
+            .env_clear()
+            .env("XDG_DATA_HOME", build.scratch.path().join("data"))
+            .env("XDG_CONFIG_HOME", build.scratch.path().join("config"))
+            .env("EIDNARA_HOST_TEST_PHASE_CAP_MS", "30000")
+            .env("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC", "1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .expect("the gateway starts");
+        let output = std::io::BufReader::new(child.stdout.take().expect("the gateway's output"));
+        let (sender, lines) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            for line in output.lines().map_while(Result::ok) {
+                if sender.send(line).is_err() {
+                    break;
+                }
+            }
+        });
+        let input = child.stdin.take();
+        Self {
+            child,
+            input,
+            lines,
+        }
+    }
+
+    /// Writes one request line and says what came back within ten seconds: the answer line, or that the output ended.
+    fn ask(&mut self, line: &Value) -> String {
+        let written = (self.input.as_mut())
+            .map(|input| writeln!(input, "{line}").and_then(|()| input.flush()));
+        let answer = match self.lines.recv_timeout(std::time::Duration::from_secs(10)) {
+            Ok(answer) => answer,
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                "(the gateway's output has ended)".to_owned()
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => "(no answer within 10 s)".to_owned(),
+        };
+        let written = match written {
+            Some(Ok(())) => "",
+            _ => " [the write to the gateway's input failed]",
+        };
+        format!("-> {line}\n<- {answer}{written}")
+    }
+
+    /// Closes the gateway's input and says how the process ended.
+    fn end(mut self) -> String {
+        drop(self.input.take());
+        let began = Instant::now();
+        loop {
+            match self.child.try_wait() {
+                Ok(Some(status)) => return format!("the gateway ended: {status}"),
+                Ok(None) if began.elapsed().as_secs() < 15 => {
+                    std::thread::sleep(std::time::Duration::from_millis(50));
+                }
+                _ => {
+                    // The test ends a gateway that it started itself and that did not end within its wait.
+                    let _ = self.child.kill();
+                    return "the gateway did not end within 15 s of the end of its input"
+                        .to_owned();
+                }
+            }
+        }
+    }
+}
+
+/// What the gateway itself writes behind the loss of its daemon, with no provider between: two gateways bound while the
+/// daemon runs, the daemon stopped as the build provider stops it for a case, and then each gateway asked in its own order.
+fn by_hand(_out: &Path) {
+    let build = Build::new();
+    let mut provider = build.provider();
+    provider.open(None).expect("the daemon starts");
+    let bind = |id: &str, workspace: &str| {
+        json!({"bind": {"request_id": id, "versions": [1], "workspace": workspace, "principal": "p",
+            "host_session": "s", "sources": ["memory", "host_records"], "operations": ["find", "read"]}})
+    };
+    let find = |id: &str, handle: &str, query: &str, sources: Value, candidates: bool| {
+        let mut find = json!({"request_id": id, "handle": handle, "query": query, "sources": sources,
+            "limit": 5, "deadline_ms": 5000});
+        if candidates {
+            find["candidates"] = json!([{"source": "host_records", "key": "hr-1", "revision": 1, "fields": ["bravo"]}]);
+        }
+        json!({"find": find})
+    };
+    let handle = |said: &str| {
+        let answer = said
+            .lines()
+            .last()
+            .unwrap_or_default()
+            .trim_start_matches("<- ");
+        let answer: Value = serde_json::from_str(answer).unwrap_or(Value::Null);
+        answer["handle"].as_str().unwrap_or("no-handle").to_owned()
+    };
+    let (mut first, mut second) = (ByHand::start(&build), ByHand::start(&build));
+    let (one, other) = (
+        first.ask(&bind("b-1", "h289-by-hand-1")),
+        second.ask(&bind("b-2", "h289-by-hand-2")),
+    );
+    let (one, other) = (handle(&one), handle(&other));
+    println!("two gateways are bound; the daemon is stopped now, as `store: unavailable` stops it");
+    provider
+        .set_store(&StoreState::Unavailable)
+        .expect("the daemon stops");
+    println!("\nGateway 1: a Find with a term first, then a Find with no term.");
+    println!(
+        "{}",
+        first.ask(&find("f-1", &one, "bravo", json!(["memory"]), false))
+    );
+    println!(
+        "{}",
+        first.ask(&find("f-2", &one, "", json!(["memory"]), false))
+    );
+    println!("{}", first.end());
+    println!(
+        "\nGateway 2: a Find with no term, one of the host's records alone, one whose candidate names `memory`, then a Find with a term, then the first two again."
+    );
+    println!(
+        "{}",
+        second.ask(&find("f-1", &other, "", json!(["memory"]), false))
+    );
+    println!(
+        "{}",
+        second.ask(&find("f-2", &other, "bravo", json!(["host_records"]), true))
+    );
+    let mut wrong = find(
+        "f-3",
+        &other,
+        "bravo",
+        json!(["memory", "host_records"]),
+        true,
+    );
+    wrong["find"]["candidates"][0]["source"] = json!("memory");
+    println!("{}", second.ask(&wrong));
+    println!(
+        "{}",
+        second.ask(&find("f-4", &other, "bravo", json!(["memory"]), false))
+    );
+    println!(
+        "{}",
+        second.ask(&find("f-5", &other, "", json!(["memory"]), false))
+    );
+    println!(
+        "{}",
+        second.ask(&find("f-6", &other, "bravo", json!(["host_records"]), true))
+    );
+    println!("{}", second.end());
+    if let Err(ProviderError(said)) = provider.stop() {
+        println!("the provider's stop: {said}");
+    }
 }

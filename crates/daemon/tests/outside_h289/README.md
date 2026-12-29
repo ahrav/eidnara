@@ -33,6 +33,8 @@ H289_PAIR=real-real H289_OUT=<out> H289_MODE=run H289_SEEDS=5000000..5000300 $la
 # The pinned build of release 1 against this checkout's build, or the scripted provider against the pinned build.
 H289_PAIR=pinned-real H289_OUT=<out> H289_MODE=run H289_SEEDS=6000000..6000100 $lane --exact differential
 H289_PAIR=scripted-pinned H289_OUT=<out> H289_MODE=run H289_SEEDS=6000000..6000100 $lane --exact differential
+# Two gateways of the real build written to by hand, with no provider between, behind the loss of their daemon.
+H289_OUT=<out> H289_MODE=hand $lane --exact differential --nocapture
 ```
 
 A workspace name in a file here holds the word `UNIQ`, which each run replaces, since one real build refuses a
