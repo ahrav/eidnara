@@ -136,7 +136,7 @@ export const EIDNARA_MEMORY_UNWRAP_RULES: ImitatedArgsSchema = {
     objectId: "string",
     objectIds: { type: "array", items: "string", maxItems: 20 },
     reason: "string",
-    evidence: "string",
+    evidence: { type: "nullable", rule: "string" },
     event: { type: "enum", values: EIDNARA_MEMORY_DISPUTE_EVENTS },
     evidenceId: "string",
     path: "string",

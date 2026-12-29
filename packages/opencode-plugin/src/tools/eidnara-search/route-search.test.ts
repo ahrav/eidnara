@@ -1122,31 +1122,94 @@ describe("eidnara_search through the fused route", () => {
                     summary: `The nightly import stops at queue ${n}.`,
                     rationale,
                 });
+            seed(4, "FINDING", "cargo test -p importer fails");
             seed(3, "FINDING", "src/queue.rs:41 returns AttemptsExhausted");
             seed(2, "CONSTRAINTS", "agreed in review");
             seed(1, "PASTED_TEXT", "");
             kernel.routeReply = () =>
                 fallback
                     ? { kind: "terminal", terminal: "disabled" }
-                    : fused([3, 2, 1].map((n) => ({ object: id(n) })));
+                    : fused([1, 2, 3, 4].map((n) => ({ object: id(n) })));
             const { text } = await run({ query: "nightly import" });
-            const bodies = Object.fromEntries(
-                text
-                    .split("\n\n")
-                    .filter((block) => block.includes("[memory]"))
-                    .map((block) => {
-                        const [header, ...body] = block.split("\n");
-                        return [header?.match(/category=(\S+)/)?.[1], body];
-                    }),
-            );
-            expect(bodies).toEqual({
-                FINDING: [
+            const shown = text
+                .split("\n\n")
+                .filter((block) => block.includes("[memory]"))
+                .map((block) => {
+                    const [header, ...body] = block.split("\n");
+                    return [
+                        header
+                            ?.match(/ id=(\S+) category=(\S+)/)
+                            ?.slice(1)
+                            .join(" "),
+                        ...body,
+                    ];
+                });
+            // The fallback puts the newest of equal rank first, which is the last one seeded.
+            expect(shown).toEqual([
+                [`${id(1)} PASTED_TEXT`, "The nightly import stops at queue 1."],
+                [
+                    `${id(2)} CONSTRAINTS`,
+                    "The nightly import stops at queue 2.",
+                    "agreed in review",
+                ],
+                [
+                    `${id(3)} FINDING`,
                     "The nightly import stops at queue 3.",
                     "Evidence: src/queue.rs:41 returns AttemptsExhausted",
                 ],
-                CONSTRAINTS: ["The nightly import stops at queue 2.", "agreed in review"],
-                PASTED_TEXT: ["The nightly import stops at queue 1."],
+                [
+                    `${id(4)} FINDING`,
+                    "The nightly import stops at queue 4.",
+                    "Evidence: cargo test -p importer fails",
+                ],
+            ]);
+        }
+    });
+
+    it("reads no record of capture in the evidence of a finding that came of a captured memory", async () => {
+        const evidence = JSON.stringify({
+            source: "memory_capture",
+            session: "ses_shown",
+            quote: "Ship it.",
+            note: "walrus",
+            lifetime: "current_work",
+            changed_by: { effect: "moot", session: "s2", message: "n6" },
+            contested_by: { memory: id(2), stated_seq: 1, session: "s2" },
+        });
+        for (const fallback of [false, true]) {
+            const { kernel, run } = harness();
+            kernel.seedDecision({
+                object_id: id(1),
+                decision_kind: "FINDING",
+                summary: "User stated: The nightly import stops.",
+                rationale: evidence,
+                source_id: "memory_capture",
+                labeled: true,
             });
+            kernel.seedDecision({ object_id: id(2), decision_kind: "NAMING", summary: "Other." });
+            kernel.routeReply = () =>
+                fallback
+                    ? { kind: "terminal", terminal: "disabled" }
+                    : fused([{ object: id(1), labeled: true }]);
+            // The label of a captured memory stays out of the ranking.
+            if (fallback) expect((await run({ query: "user" })).text).toContain("No results found");
+            // Of a record, the session id would match exactly, and a word outside its lead and quote not at all.
+            for (const query of ["walrus", "ses_shown"]) {
+                const execution = await run({ query });
+                if (execution.status !== "complete") throw new Error(execution.text);
+                const [header, ...body] = execution.text.split("\n\n").at(-1)?.split("\n") ?? [];
+                expect(header).toContain(" category=FINDING ");
+                expect(header).toContain(` match=${fallback ? "lexical" : "fused"}`);
+                expect(header).not.toContain("lifetime=");
+                expect(body).toEqual([
+                    "User stated: The nightly import stops.",
+                    `Evidence: ${evidence}`,
+                ]);
+                // The list of memories takes its marks from these members of the same result.
+                for (const mark of ["work", "changedBy", "contestedBy"]) {
+                    expect(execution.prePack[0]).not.toHaveProperty(mark);
+                }
+            }
         }
     });
 

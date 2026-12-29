@@ -630,6 +630,7 @@ async fn a_finding_commits_through_the_route_and_is_read_back_with_its_evidence(
     assert_eq!(rows[0]["object"]["object_id"], "finding-object", "{read}");
     assert_eq!(rows[0]["decision"]["decision_kind"], "FINDING", "{read}");
     assert_eq!(rows[0]["decision"]["payload"], payload, "{read}");
+    assert_eq!(rows[0]["labeled"], true, "{read}");
     drop(client);
     fixture.shutdown();
 }

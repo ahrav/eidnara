@@ -272,7 +272,7 @@ export function contestMemoryId(id: string): string {
 function contestingMemoryOf(row: ReadRow, decision: ReadDecision): string | undefined {
     const { rationale } = decision.payload;
     // The shape of a capture decision, as the daemon's `is_capture_memory` reads it.
-    const captured = isCaptureRow(row);
+    const captured = holdsCaptureRecord(row);
     if (!captured || !rationale.includes("contested_by")) return undefined;
     let parsed: unknown;
     try {
@@ -300,9 +300,14 @@ export function isCaptureRow(row: ReadRow): boolean {
     );
 }
 
+/** Whether the row's rationale can be capture's record. That of a finding is its evidence, also where the finding came of a captured memory. */
+function holdsCaptureRecord(row: ReadRow): boolean {
+    return isCaptureRow(row) && row.decision?.decision_kind !== FINDING_CATEGORY;
+}
+
 /** The record that capture keeps in the rationale of its row (host wire protocol, sections 7.9 and 7.13): a JSON object whose `source` is capture's. `undefined` for every other row and rationale, such as the reason of an agent that revised a captured memory. */
 function captureRecordOf(row: ReadRow): Record<string, unknown> | undefined {
-    if (!row.decision || !isCaptureRow(row)) return undefined;
+    if (!row.decision || !holdsCaptureRecord(row)) return undefined;
     try {
         const parsed: unknown = JSON.parse(row.decision.payload.rationale);
         return isRecord(parsed) && parsed.source === CAPTURE_SOURCE_ID ? parsed : undefined;
@@ -313,7 +318,7 @@ function captureRecordOf(row: ReadRow): Record<string, unknown> | undefined {
 
 function workInProgressOf(row: ReadRow, decision: ReadDecision): WorkInProgress | undefined {
     const { rationale } = decision.payload;
-    if (!isCaptureRow(row) || !rationale.includes("current_work")) return undefined;
+    if (!holdsCaptureRecord(row) || !rationale.includes("current_work")) return undefined;
     let parsed: unknown;
     try {
         parsed = JSON.parse(rationale);
@@ -336,7 +341,8 @@ function workInProgressOf(row: ReadRow, decision: ReadDecision): WorkInProgress 
 
 function changeOf(row: ReadRow, decision: ReadDecision): MemoryChange | undefined {
     const { rationale } = decision.payload;
-    if (!isCaptureRow(row) || !row.labeled || !rationale.includes("changed_by")) return undefined;
+    if (!holdsCaptureRecord(row) || !row.labeled || !rationale.includes("changed_by"))
+        return undefined;
     let parsed: unknown;
     try {
         parsed = JSON.parse(rationale);

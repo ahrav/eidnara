@@ -2140,18 +2140,36 @@ describe("eidnara_memory create of a finding", () => {
         ]);
     });
 
-    test("a finding without evidence is refused by what is missing and sends nothing", async () => {
-        const tool = harness();
+    test("a finding without evidence is refused by what is missing ahead of every lookup", async () => {
+        const looked: string[] = [];
+        const look = (name: string) => () => {
+            looked.push(name);
+            throw new Error(name);
+        };
+        const definition = createEidnaraMemoryTools({
+            kernelClient: look("client"),
+            resolveProjectPath: look("project"),
+            resolveSessionDirectory: look("session"),
+        }).eidnara_memory;
+        const execute = (args: object) =>
+            definition.execute(
+                args as never,
+                { sessionID: SESSION, directory: ROOT, callID: "call-bare" } as never,
+            );
         const { evidence: _, ...bare } = finding;
         const refusal =
             "Error: a FINDING needs 'evidence'. Say what showed it: a command and its output, a file and its line, or a test.";
-        for (const args of [bare, { ...bare, evidence: " \n" }, { ...bare, reason: "kept" }]) {
-            expect(await tool.execute(args, "call-bare")).toBe(refusal);
+        for (const args of [
+            bare,
+            { ...bare, evidence: " \n" },
+            { ...bare, reason: "kept" },
+            reduced({ ...bare, evidence: null }),
+        ]) {
+            expect(await execute(args)).toBe(refusal);
         }
-        expect(await tool.execute({ ...bare, evidence: 41 }, "call-number")).toBe(
-            "Error: 'evidence' must be a string",
-        );
-        expect(tool.transport.calls).toHaveLength(0);
+        expect(await execute({ ...bare, evidence: 41 })).toBe("Error: 'evidence' must be a string");
+        expect(looked).toEqual([]);
+        await expect(execute(finding)).rejects.toThrow("session");
     });
 });
 

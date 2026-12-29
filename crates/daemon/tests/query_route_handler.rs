@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use daemon::dispatch::PreparedOutcome;
+use daemon::kernel_route_fixtures::route_identity;
 use daemon::projection_gates::ProjectionHook;
 use daemon::projection_lifecycle::{
     Cause, ConsumerBinding, ControlState, LifecycleRequest, ProjectionLifecycle, Transition,
@@ -20,6 +21,7 @@ use host_runtime::local_embeddings::inference::InferenceError;
 use host_runtime::local_embeddings::{
     LocalEmbeddingsComponent, LocalEmbeddingsLimits, SHIPPED_MAX_WAITING_QUERIES,
 };
+use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
 use kernel::{KernelStore, MAX_ELIGIBILITY_CANDIDATES};
 use retrieval::fusion::{FusionParameters, LaneWeights};
 use serde_json::{Value, json};
@@ -1029,9 +1031,13 @@ async fn committed_memories_are_served_with_canonical_references_under_productio
 
 /// The route's answer to `query`, once a memory that was just committed reaches it: the family is briefly unavailable while the lifecycle catches up with the commit.
 async fn served_entries(daemon: &KernelDaemon, query: &str) -> Value {
+    served_by(query, || daemon.outcome(request(daemon.project(), query))).await
+}
+
+async fn served_by<F: Future<Output = PreparedOutcome>>(query: &str, ask: impl Fn() -> F) -> Value {
     let started = Instant::now();
     loop {
-        let fused = body(daemon.outcome(request(daemon.project(), query)).await);
+        let fused = body(ask().await);
         if fused["kind"] == "fused" && !fused["entries"].as_array().unwrap().is_empty() {
             break fused;
         }
@@ -1099,7 +1105,7 @@ async fn a_pasted_block_is_found_through_the_route_by_words_of_its_stored_text()
     daemon.shutdown().await;
 }
 
-/// The plugins' memory tool stores a finding of an investigation under the kind `FINDING`, which is on no list of the daemon, with what showed it as the rationale. The route finds it by words of its summary and by a word that its rationale alone holds. A route that ranked the kinds on its list alone would find it by neither, and one that ranked no rationale would miss the second.
+/// The plugins' memory tool stores a finding of an investigation under the kind `FINDING`, which is on no list of the daemon, with what showed it as the rationale. The route finds it for another session, in another harness, by words of its summary and by a word that its rationale alone holds. A route that ranked the kinds on its list alone would find it by neither, and one that ranked no rationale would miss the second. The fixture's limits declare no dense lane, so the words alone find each row.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_finding_is_found_through_the_route_by_words_of_its_summary_and_of_its_evidence() {
     let daemon = converged_daemon_with(&[("catchup_lag_commits", 1_000)]).await;
@@ -1135,15 +1141,32 @@ async fn a_finding_is_found_through_the_route_by_words_of_its_summary_and_of_its
         .await;
     assert_eq!(created["state"]["kind"], "available", "{created}");
     daemon.handler().resume_claim_sources_for_test();
+    let (route, session) = (
+        RouteHandle {
+            channel: 9,
+            epoch: 1,
+        },
+        "second-session",
+    );
+    let identity = route_identity(daemon.project(), "opencode", session);
+    assert!(matches!(
+        daemon.handler().bind(route, identity).await,
+        BindOutcome::Accept
+    ));
     for (query, object) in [
         ("explicit contract", "rule"),
         ("nightly import", "finding"),
         ("AttemptsExhausted", "finding"),
     ] {
-        let found = served_entries(&daemon, query).await;
+        let mut asked = request(daemon.project(), query);
+        asked["session_id"] = json!(session);
+        let found = served_by(query, || daemon.outcome_on(route, asked.clone())).await;
+        assert_eq!(found["lanes"]["dense"]["status"], "undeclared", "{found}");
         for entry in found["entries"].as_array().unwrap() {
-            assert_eq!(entry["canonical"]["decision_object_id"], object, "{found}");
-            assert!(entry["lanes"].get("lexical").is_some(), "{found}");
+            let canonical = &entry["canonical"];
+            assert_eq!(canonical["decision_object_id"], object, "{found}");
+            assert_eq!(canonical["source_revision"], 1, "{found}");
+            assert_eq!(canonical["visibility"], "labeled", "{found}");
         }
     }
     daemon.shutdown().await;

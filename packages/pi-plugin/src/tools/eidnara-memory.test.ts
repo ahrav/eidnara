@@ -648,7 +648,12 @@ describe("Pi eidnara_memory create of a finding", () => {
     it("refuses a finding without evidence by what is missing and sends nothing", async () => {
         const tool = harness();
         const { evidence: _, ...bare } = finding;
-        for (const args of [bare, { ...bare, evidence: " \n" }, { ...bare, reason: "kept" }]) {
+        for (const args of [
+            bare,
+            { ...bare, evidence: " \n" },
+            { ...bare, reason: "kept" },
+            reduced({ ...bare, evidence: null }),
+        ]) {
             const result = await tool.execute(args, "call-bare");
             expect(result.isError).toBe(true);
             expect(textOf(result)).toBe(

@@ -708,6 +708,17 @@ describe("executeEidnaraMemory evidence", () => {
         ).rejects.toThrow("That write could not be matched with this request");
         const shown = { objectId: revised.objectId, evidence: "a second test" };
         expect((await write(h, "revise", shown, "call-4")).rationale).toBe("a second test");
+        for (const [call, evidence] of [
+            ["blank", " "],
+            ["null", null],
+        ]) {
+            const unshown = rawArgs({ ...create, evidence });
+            const made = await write(h, "create", unshown, `call-${call}-1`);
+            expect(made.rationale).toBe("asked for");
+            const again = rawArgs({ objectId: made.objectId, reason: "clarified", evidence });
+            const redone = await write(h, "revise", again, `call-${call}-2`);
+            expect(redone.rationale).toBe("clarified");
+        }
     });
 
     test("a finding keeps its evidence through a revise or a merge that gives a reason, and new evidence replaces it", async () => {
@@ -753,6 +764,9 @@ describe("executeEidnaraMemory evidence", () => {
         const other = await write(h, "create", finding, "call-3");
         const settled = { objectId: other.objectId, category, reason: "settled" };
         expect((await write(h, "revise", settled, "call-4")).rationale).toBe("settled");
+        const last = await write(h, "create", finding, "call-5");
+        const emptied = { objectId: last.objectId, category, reason: " " };
+        expect((await write(h, "revise", emptied, "call-6")).rationale).toBe("");
     });
 
     test("a memory of another category becomes a finding with evidence alone", async () => {
@@ -776,24 +790,23 @@ describe("executeEidnaraMemory evidence", () => {
             reason: "asked for",
             evidence: "a test",
         };
-        try {
-            setSystemTime(new Date("2026-01-01T12:00:00Z"));
-            const { objectId, rationale } = await write(h, "create", args, "call-1");
-            expect(rationale).toBe("a test");
-            // The generated expiry is another one two days on, so no receipt answers the redelivery.
-            setSystemTime(new Date("2026-01-03T12:00:00Z"));
-            expect(JSON.parse(await run(h.client, "create", args, "call-1"))).toMatchObject({
-                outcome: "already applied",
-                objectId,
-            });
-            const changed = { ...args, evidence: "another test" };
-            expect(await run(h.client, "create", changed, "call-1")).toContain(
-                "That write could not be matched with this request",
-            );
-            expect(h.kernel.liveRows()).toHaveLength(1);
-        } finally {
-            setSystemTime();
-        }
+        const { objectId, rationale } = await write(h, "create", args, "call-1");
+        expect(rationale).toBe("a test");
+        // As the daemon answers once the generated expiry has moved on: the row, and no receipt, answers the call.
+        const redelivered = async (again: EidnaraMemoryArgs) => {
+            h.kernel.nextCommitState = { kind: "invalid", reason: "operation_key_reused" };
+            const text = await run(h.client, "create", again, "call-1");
+            expect(h.kernel.nextCommitState).toBeNull();
+            return text;
+        };
+        expect(JSON.parse(await redelivered(args))).toMatchObject({
+            outcome: "already applied",
+            objectId,
+        });
+        expect(await redelivered({ ...args, evidence: "another test" })).toContain(
+            "That write could not be matched with this request",
+        );
+        expect(h.kernel.liveRows()).toHaveLength(1);
     });
 });
 

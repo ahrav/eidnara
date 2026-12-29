@@ -47,7 +47,11 @@ import {
 } from "./constants";
 import { executeDispute } from "./dispute";
 import type { EidnaraMemoryAction, EidnaraMemoryArgs } from "./types";
-import { assertEidnaraMemoryFieldTypes, assertEidnaraMemoryWriteShape } from "./write-shape";
+import {
+    assertEidnaraMemoryFieldTypes,
+    assertEidnaraMemoryWriteShape,
+    requireFindingEvidence,
+} from "./write-shape";
 
 /** Every memory the tool writes lives in this kernel domain. */
 export const EIDNARA_MEMORY_DOMAIN_ID = MEMORY_DOMAIN_ID;
@@ -254,11 +258,7 @@ function decisionSpec(
     identity: RootedWriteIdentity,
     lineage: { sourceId: string; sourceRevision: number },
 ): DecisionSpecInput {
-    if (category === FINDING_CATEGORY && !args.evidence?.trim()) {
-        throw new MemoryInputError(
-            "a FINDING needs 'evidence'. Say what showed it: a command and its output, a file and its line, or a test.",
-        );
-    }
+    requireFindingEvidence(category, args.evidence);
     return {
         decision_id: derivedId("dec", identity, 0),
         object_id: derivedId("mem", identity, 0),

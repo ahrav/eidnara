@@ -41,6 +41,10 @@ function antiMemoryResult(rationale?: string): AntiMemorySearchResult {
     };
 }
 
+/** 2,001 bytes, whose byte 1,024 is the first of a two-byte character. */
+const tooLong = (letter: string) => `${letter}${"é".repeat(1000)}`;
+const cut = (letter: string) => `${letter}${"é".repeat(511)}`;
+
 describe("boundDynamicField", () => {
     it("returns short fields unchanged", () => {
         expect(boundDynamicField("short")).toBe("short");
@@ -120,23 +124,21 @@ describe("packed search text rendering", () => {
             "Evidence: src/queue.rs:41 returns AttemptsExhausted",
             "Changed (moot)",
         ]);
-        const long = { ...finding, content: "c".repeat(2000), evidence: "e".repeat(2000) };
+        const long = { ...finding, content: tooLong("c"), evidence: tooLong("e") };
         expect(formatSearchResults("import", [long]).split("\n").slice(2, 5)).toEqual([
             header,
-            "c".repeat(1024),
-            `Evidence: ${"e".repeat(1024)}`,
+            cut("c"),
+            `Evidence: ${cut("e")}`,
         ]);
     });
 
     it("cuts each part of a rejected approach and its rationale as a field of its own", () => {
-        const part = (letter: string) => letter.repeat(2000);
-        const cut = (letter: string) => letter.repeat(1024);
         const rejected = {
-            ...antiMemoryResult(part("r")),
-            rejectedStrategy: part("s"),
-            rejectionReason: part("w"),
-            saferAlternative: part("a"),
-            trigger: part("t"),
+            ...antiMemoryResult(tooLong("r")),
+            rejectedStrategy: tooLong("s"),
+            rejectionReason: tooLong("w"),
+            saferAlternative: tooLong("a"),
+            trigger: tooLong("t"),
         };
         expect(formatSearchResults("q", [rejected]).split("\n").slice(3)).toEqual([
             `⚠ Previously rejected: ${cut("s")}. Reason: ${cut("w")}. Safer alternative: ${cut("a")}. Verify before proceeding: confirm the rejection no longer applies to ${cut("t")}. (see ${rejected.objectId})`,
