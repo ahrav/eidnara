@@ -12,7 +12,8 @@ corrections, 5 stale marks with a newer rule, 5 erased memories, one deleted ses
 handbook file taken away after it was read. Every surface was read once (the block, the search tool, the list, Find
 and Read through the gateway, the fold's summaries). Then each derived thing that could be named from the code was
 removed or damaged, one at a time, on an equal copy of the stopped root, the daemon started again and the same
-surfaces read: 127 labs on the tree's fixture host and 28 roots on the product's own daemon.
+surfaces read: 128 labs on the tree's fixture host (117 of the table, 11 behind the two later requests) and 28 roots
+on the product's own daemon.
 
 - `requests/`: the bet, the three parts of the table, the findings with their addendum and the prototype's
   comparison, the result, and the lead's answers that had come when the seat ended.
@@ -45,7 +46,7 @@ surfaces read: 127 labs on the tree's fixture host and 28 roots on the product's
   `m03`), `real-daemon/` (the product's own daemon: `real-h*.txt` for the search files, `real2-j*.txt` for the
   stores), `staged-payload/` (`stage-g*.txt`, the launcher's files), `retained/` (the labs `ret*`: the step's answer
   and each plugin's own lines), `store-check-prototype/` (the daemon's line and the start time of each `z` lab),
-  `poll-emb2.txt`, `poll-emb3.txt`, `poll-embbig-foreign-workspace.txt`, `poll-embbig2-project-a.txt` (the vectors'
+  `poll-emb2.txt`, `poll-emb3.txt`, `poll-embbig-foreign-workspace.txt`, `poll-embbig2-project-a.txt`, `poll-embbig3-the-next-start.txt` (the vectors'
   timelines), `quick-check.txt`, `tests/` (the runs of the branch's tests at the tip and with the prototype). On the
   seat's host alone, under `~/research/outside/h268/evidence/states/` and not on the branch: the week's stopped
   state and the two project directories as archives; unpacked under the scratch path that the scripts name, they
@@ -57,7 +58,7 @@ Lab names: `wk` the week; `c0` to `c4` controls (a copy started, nothing removed
 prototype's two forms; `opctl`, `ops*` the operator's commands behind a removal; `rfc`, `rf01`, `rf02`, `rf05` the
 folded sessions gone on with; `emb1` to `emb3` the vectors; `ret1` to `ret3` the plugin's retained block; `fresh` a
 root that was never restarted; `zc1`, `zm05`, `zm06`, `zm12` to `zm14` the store-check prototype; `big`, `big2`
-2,000 more memories seeded into a workspace of its own and into project A, `embbig`, `embbig2` the vectors on
+2,000 more memories seeded into a workspace of its own and into project A, `embbig`, `embbig2`, `embbig3` the vectors on
 them; `hctl`, `hs*`,
 `jctl`, `j*`, `fctl`, `f*`, `gctl`, `g01` to `g07` the
 product's own daemon.

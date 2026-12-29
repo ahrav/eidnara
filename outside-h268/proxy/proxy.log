@@ -1159,3 +1159,13 @@
 {"t":"2026-12-29T17:35:43.103Z","kind":"connect-refused","target":"registry.npmjs.org:443","status":403}
 {"t":"2026-12-29T17:35:44.689Z","kind":"connect-refused","target":"registry.npmjs.org:443","status":403}
 {"t":"2026-12-29T17:35:44.709Z","kind":"connect-refused","target":"registry.npmjs.org:443","status":403}
+{"t":"2026-12-29T17:45:59.181Z","kind":"connect-refused","target":"models.opencode.ai:443","status":403}
+{"t":"2026-12-29T17:45:59.368Z","kind":"connect-refused","target":"models.opencode.ai:443","status":403}
+{"t":"2026-12-29T17:45:59.790Z","kind":"connect-refused","target":"models.opencode.ai:443","status":403}
+{"t":"2026-12-29T17:46:00.349Z","kind":"connect-refused","target":"models.opencode.ai:443","status":403}
+{"t":"2026-12-29T17:46:00.549Z","kind":"connect-refused","target":"models.opencode.ai:443","status":403}
+{"t":"2026-12-29T17:46:00.888Z","kind":"connect-refused","target":"models.opencode.ai:443","status":403}
+{"t":"2026-12-29T17:46:38.916Z","kind":"connect-refused","target":"registry.npmjs.org:443","status":403}
+{"t":"2026-12-29T17:46:38.926Z","kind":"connect-refused","target":"registry.npmjs.org:443","status":403}
+{"t":"2026-12-29T17:46:40.548Z","kind":"connect-refused","target":"registry.npmjs.org:443","status":403}
+{"t":"2026-12-29T17:46:40.553Z","kind":"connect-refused","target":"registry.npmjs.org:443","status":403}

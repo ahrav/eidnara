@@ -2,7 +2,7 @@ OUTSIDE explore: a prototype for the Memory Store's open: SQLite's own check fin
 
 ## What I need
 
-Nothing. This is an outside seat's prototype with its measured comparison, for the idea in `OUTSIDE-explore-memory-store-is-not-looked-at.md`.
+Nothing. This is an outside seat's finding for the lead: a prototype with its measured comparison, for the idea in `OUTSIDE-explore-memory-store-is-not-looked-at.md`.
 
 ## What I have
 
