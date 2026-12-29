@@ -230,6 +230,7 @@ async fn three(steps: &[Step], seed: u64, kind: Kind, settings: &Settings) -> Va
     json!({
         "lives": [alone(steps, 0).len(), alone(steps, 1).len()],
         "compared": compared,
+        "answered": census(kind, &both.answers),
         "collisions": both.collisions,
         "again": again,
         "differences": differences.iter().map(Difference::line).collect::<Vec<_>>(),
@@ -367,7 +368,7 @@ fn summary(lines: &[Value]) -> (Value, usize) {
         add(&mut row["sent_again"], line["again"].as_u64().unwrap_or(0));
         let touched = line["shared_directories_touched"] == true;
         add(&mut row["shared_directories_touched"], u64::from(touched));
-        for name in ["compared", "collisions"] {
+        for name in ["compared", "collisions", "answered"] {
             for (key, count) in line[name].as_object().into_iter().flatten() {
                 add(&mut row[name][key], count.as_u64().unwrap_or(0));
             }
@@ -511,4 +512,63 @@ fn gate(deletes: u64) -> usize {
         }
         usize::from(answers[0] != answers[1])
     })
+}
+
+/// What the held tenants were answered in the whole schedule, counted by operation and by the word that says what the
+/// operation did, so that a run shows how often its operations did something.
+fn census(kind: Kind, answers: &[Vec<Value>; 2]) -> BTreeMap<String, u64> {
+    let mut counts = BTreeMap::new();
+    for who in held(kind) {
+        for entry in &answers[usize::from(*who)] {
+            let (op, answer) = (entry["op"].as_str().unwrap_or("?"), &entry["answer"]);
+            let word = match op {
+                "Bind" => match (
+                    answer["bind"]["handle"].is_string(),
+                    answer["reach"]["outcome"].as_str(),
+                ) {
+                    (true, Some(reach)) => format!("bound, {reach}"),
+                    (true, None) => "bound".to_owned(),
+                    (false, _) => "refused".to_owned(),
+                },
+                "Find" => {
+                    let results = answer["results"].as_array().map_or(0, Vec::len);
+                    let reports = answer["sources"].as_array().cloned().unwrap_or_default();
+                    let words: Vec<&str> = reports
+                        .iter()
+                        .filter_map(|report| report["outcome"].as_str())
+                        .collect();
+                    let gaps: Vec<&str> = reports
+                        .iter()
+                        .filter_map(|report| report["gap"].as_str())
+                        .collect();
+                    match (answer.is_string(), results) {
+                        (true, _) => "no binding".to_owned(),
+                        (false, 0) => format!("no result, {} {}", words.join("+"), gaps.join("+")),
+                        (false, _) => format!("results, {} {}", words.join("+"), gaps.join("+")),
+                    }
+                }
+                "Read" => (answer["outcome"].as_str())
+                    .unwrap_or("no binding")
+                    .to_owned(),
+                "Put" | "Correct" | "Retire" => match answer["error"].as_str() {
+                    Some(error) => error.split(';').next().unwrap_or_default().to_owned(),
+                    None => "written".to_owned(),
+                },
+                "Erase" | "Delete" => match answer["stdout"]["state"].as_str() {
+                    Some(state) => state.to_owned(),
+                    None => format!("exit {}", answer["status"]),
+                },
+                "Capture" | "Work" => (answer["state"].as_str()).unwrap_or("error").to_owned(),
+                "Forget" => match answer["deleted_rows"].as_u64() {
+                    Some(0) => "deleted no row".to_owned(),
+                    Some(_) => "deleted rows".to_owned(),
+                    None => "refused".to_owned(),
+                },
+                "Pass" => format!("committed {}", answer["committed"]),
+                _ => "done".to_owned(),
+            };
+            *counts.entry(format!("{op}: {}", word.trim())).or_default() += 1;
+        }
+    }
+    counts
 }

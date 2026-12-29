@@ -137,6 +137,7 @@ struct World {
     bound: Option<String>,
     apart: bool,
     sessions_apart: bool,
+    kind: Kind,
 }
 
 impl World {
@@ -156,6 +157,7 @@ pub async fn play(steps: &[Step], kind: Kind, dirs: &Dirs, bound: Option<u64>) -
         bound: bound.map(|rows| rows.to_string()),
         apart: kind == Kind::Homes,
         sessions_apart: std::env::var("NEIGHBOUR_SESSIONS").is_ok_and(|word| word == "apart"),
+        kind,
     };
     for (who, op) in steps {
         let who = usize::from(*who);
@@ -655,6 +657,31 @@ async fn act_further(
                 delete_command(&site.root, &args),
             )
             .await
+        }
+        Op::Flood { count } => {
+            // In the workspace that two principals share, the records are the tenant's own; elsewhere nobody's.
+            let shared = matches!(world.kind, Kind::Principals | Kind::Shared);
+            let (standing, principal) = if shared { (2, who as u8) } else { (0, 0) };
+            let rec = Rec {
+                written: never(0),
+                side: false,
+                standing,
+                principal,
+            };
+            let mut put = 0;
+            for place in 0..count {
+                let name = format!("flood-{place}");
+                let text = (place % TEXTS.len() as u16) as u8;
+                let statement = SeedStatement::Put {
+                    name: &name,
+                    memory: memory(text),
+                    writer: PRINCIPALS[usize::from(principal)],
+                };
+                let answer = state(site, dirs, tenants, who, &rec, &statement, world).await;
+                put += u64::from(answer.is_ok());
+                tenants[who].texts.insert(text);
+            }
+            json!({"put": put})
         }
         Op::Restart => {
             if tenants[other].gateway.is_some() {

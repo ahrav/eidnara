@@ -156,6 +156,10 @@ pub enum Op {
         session: u8,
         message: u8,
     },
+    /// `count` puts of names of the tenant's own, one behind the other: a neighbour with many records.
+    Flood {
+        count: u16,
+    },
 }
 
 /// The tenant, 0 or 1, and its operation.
@@ -289,6 +293,15 @@ pub fn schedule(seed: u64, kind: Kind, plugin: bool) -> Vec<Step> {
         let (left, right) = (first.len() as u64, second.len() as u64);
         if left + right == 0 {
             steps.retain(|step: &Step| !(restarts && step.1 == Op::Restart));
+            // With `NEIGHBOUR_HEAVY=<count>` the second tenant writes `count` records at a place within the first
+            // third of the schedule, so that the first tenant's records stand on both sides of them.
+            let heavy = std::env::var("NEIGHBOUR_HEAVY")
+                .ok()
+                .and_then(|count| count.parse().ok());
+            if let Some(count) = heavy {
+                let place = 1 + rng.below(steps.len() as u64 / 3) as usize;
+                steps.insert(place, (1, Op::Flood { count }));
+            }
             return steps;
         }
         if rng.below(left + right) < left {
