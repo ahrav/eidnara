@@ -1,0 +1,30 @@
+--- 12:29:19 before: 1.18.35
+--- typed: opencode upgrade
+  █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+  █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+  ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀  ▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+┌  Upgrade
+│
+●  Using method: npm
+│
+●  From 1.18.35 → 1.19.6
+│
+◇  Upgrade complete
+│
+└  Done
+exit 0
+--- 12:29:25 behind: 1.19.6
+--- typed: opencode upgrade (once more, on the newest 1.x)
+  █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+  █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+  ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀  ▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+┌  Upgrade
+│
+●  Using method: npm
+│
+▲  opencode upgrade skipped: 1.19.6 is already installed
+│
+●  OpenCode 2 is available. Upgrade with `opencode upgrade --major`
+│
+└  Done
+exit 0

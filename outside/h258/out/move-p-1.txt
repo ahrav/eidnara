@@ -1,0 +1,21 @@
+--- before: 12:13:08
+1.10.0
+--- the move: p update
+Extensions are skipped. Run pi update --extensions to update extensions.
+Updating pi with npm --prefix /data/tsw/tmp/h258.i2UgIP/p/g install -g --ignore-scripts --min-release-age=0 @earendil-works/pi-coding-agent@1.12.0...
+npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+
+changed 121 packages in 4s
+Updated pi from 1.10.0 to 1.12.0
+
+This npm installation of pi does not pin its dependencies.
+Run the installer to migrate to a managed installation that does:
+
+  curl -fsSL https://pi.dev/install.sh | sh
+exit 0
+--- behind: 12:13:12
+1.12.0
+/data/tsw/tmp/h258.i2UgIP/p/g/bin/pi
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)

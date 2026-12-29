@@ -1,0 +1,32 @@
+--- 12:24:32 opencode upgrade 1.19.6 (on 2.7.0)
+│  npm error notarget No matching version found for @opencode/cli@1.19.6.
+│  npm error notarget In most cases you or one of your dependencies are
+│  requesting a package version that doesn't exist.
+│  npm error A complete log of this run can be found in:
+│  /data/tsw/tmp/h258.i2UgIP/o/.npm/_logs/2026-12-29T12_24_32_798Z-debug-0.log
+│
+│  Command  npm install --global --prefix /data/tsw/tmp/h258.i2UgIP/o/g
+│           --allow-scripts=@opencode/cli --force @opencode/cli@1.19.6
+│  Retry    Fix the issue above, then run opencode upgrade again.
+│
+└  Failed
+
+exit 1
+opencode v2.7.0
+--- opencode uninstall --help
+DESCRIPTION
+  Uninstall OpenCode, keeping session data, configuration, and state
+
+USAGE
+  opencode uninstall [flags]
+
+FLAGS
+  --dry-run      Show what would be removed without removing
+  --force, -f    Skip confirmation prompts
+
+GLOBAL FLAGS
+  --help, -h                                                          Show help information
+  --version, -v                                                       Show version information
+  --wizard                                                            Start wizard mode for a command
+  --completions <bash|zsh|fish|powershell|sh|pwsh>                    Print shell completion script (choices: bash, zsh, fish, powershell, sh, pwsh)
+  --log-level <all|trace|debug|info|warn|warning|error|fatal|none>    Sets the minimum log level (choices: all, trace, debug, info, warn, warning, error, fatal, none)

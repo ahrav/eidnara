@@ -1,0 +1,7 @@
+--- 12:37:48 typed: curl -fsSL https://opencode.ai/install | bash -s -- --version 1.19.6 --no-modify-path
+Installing opencode version: 1.19.6
+exit 0
+opencode
+opencode2
+1.19.6
+aab0a58cd7fc5a1f17495b76c08e79989d331653d8b63156aca2f6e9e36d1173

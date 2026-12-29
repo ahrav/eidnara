@@ -1,0 +1,26 @@
+--- before: 13:01:42
+1.19.6
+--- the move: o major
+[0m
+  ⠀                                ▄     
+  █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+  █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+  ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀  ▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+[0m
+┌  Upgrade
+│
+●  Using method: npm
+│
+●  From 1.19.6 → OpenCode 2
+[?25l│
+◒  Installing OpenCode 2[999D[J◐  Installing OpenCode 2[999D[J◓  Installing OpenCode 2[999D[J◑  Installing OpenCode 2[999D[J◒  Installing OpenCode 2[999D[J◐  Installing OpenCode 2[999D[J◓  Installing OpenCode 2[999D[J◑  Installing OpenCode 2[999D[J◒  Installing OpenCode 2.[999D[J◐  Installing OpenCode 2.[999D[J◓  Installing OpenCode 2.[999D[J◑  Installing OpenCode 2.[999D[J◒  Installing OpenCode 2.[999D[J◐  Installing OpenCode 2.[999D[J◓  Installing OpenCode 2.[999D[J◑  Installing OpenCode 2.[999D[J◒  Installing OpenCode 2..[999D[J◐  Installing OpenCode 2..[999D[J◓  Installing OpenCode 2..[999D[J◑  Installing OpenCode 2..[999D[J◒  Installing OpenCode 2..[999D[J◐  Installing OpenCode 2..[999D[J◓  Installing OpenCode 2..[999D[J◑  Installing OpenCode 2..[999D[J◒  Installing OpenCode 2...[999D[J◐  Installing OpenCode 2...[999D[J◓  Installing OpenCode 2...[999D[J◑  Installing OpenCode 2...[999D[J◒  Installing OpenCode 2...[999D[J◐  Installing OpenCode 2...[999D[J◓  Installing OpenCode 2...[999D[J◑  Installing OpenCode 2...[999D[J◒  Installing OpenCode 2...[999D[J◐  Installing OpenCode 2[999D[J◓  Installing OpenCode 2[999D[J◑  Installing OpenCode 2[999D[J◒  Installing OpenCode 2[999D[J◐  Installing OpenCode 2[999D[J◓  Installing OpenCode 2[999D[J◑  Installing OpenCode 2[999D[J◒  Installing OpenCode 2[999D[J◐  Installing OpenCode 2.[999D[J◓  Installing OpenCode 2.[999D[J◑  Installing OpenCode 2.[999D[J◒  Installing OpenCode 2.[999D[J◐  Installing OpenCode 2.[999D[J◓  Installing OpenCode 2.[999D[J◑  Installing OpenCode 2.[999D[J◒  Installing OpenCode 2.[999D[J◐  Installing OpenCode 2..[999D[J◓  Installing OpenCode 2..[999D[J◑  Installing OpenCode 2..[999D[J◒  Installing OpenCode 2..[999D[J◐  Installing OpenCode 2..[999D[J◓  Installing OpenCode 2..[999D[J◑  Installing OpenCode 2..[999D[J◒  Installing OpenCode 2..[999D[J◐  Installing OpenCode 2...[999D[J◓  Installing OpenCode 2...[999D[J◑  Installing OpenCode 2...[999D[J◒  Installing OpenCode 2...[999D[J◐  Installing OpenCode 2...[999D[J◓  Installing OpenCode 2...[999D[J◑  Installing OpenCode 2...[999D[J◒  Installing OpenCode 2...[999D[J◐  Installing OpenCode 2...[999D[J◓  Installing OpenCode 2[999D[J◑  Installing OpenCode 2[999D[J◒  Installing OpenCode 2[999D[J◇  OpenCode 2 installed
+[?25h│
+└  Done
+
+exit 0
+--- behind: 13:01:49
+opencode v2.7.0
+/data/tsw/tmp/h258.i2UgIP/o/g/bin/opencode
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)

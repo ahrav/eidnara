@@ -1,0 +1,462 @@
+{
+ "person": "p",
+ "harness": "pi",
+ "what": "acts-open",
+ "tag": "r1100open",
+ "move": 5,
+ "began": "2026-12-29T12:43:43.976Z",
+ "steps": [
+  {
+   "step": "before: the harness's release",
+   "at": "12:43:44",
+   "typed": "pi --version",
+   "exit": 0,
+   "said": "1.10.0\n"
+  },
+  {
+   "step": "r1100open-open: opened",
+   "at": "12:43:44",
+   "toldAtOpen": [
+    "[setStatus] eidnara: -- (--)"
+   ]
+  },
+  {
+   "step": "r1100open-open: a typed message before the move",
+   "at": "12:43:48",
+   "typed": "Before the update: where were we with the importer.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 187385,
+     "messages": 21,
+     "marks": {
+      "zarquon": 66,
+      "summary": 45,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "todo": 16,
+      "wait": 1,
+      "eidnara": 18,
+      "toolUse": 3,
+      "toolResult": 3
+     },
+     "eidnaraTools": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite",
+     "tools": 9,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.10.0",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "refused-host": 2,
+    "memory_capture": 1
+   },
+   "toldUnasked": []
+  },
+  {
+   "step": "the move, in another shell, with the session open",
+   "at": "12:43:55",
+   "typed": "pi update",
+   "exit": 0,
+   "said": "Extensions are skipped. Run pi update --extensions to update extensions.\nUpdating pi with npm --prefix /data/tsw/tmp/h258.i2UgIP/p/g install -g --ignore-scripts --min-release-age=0 @earendil-works/pi-coding-agent@1.12.0...\n\nchanged 121 packages in 6s\nUpdated pi from 1.10.0 to 1.12.0\n\nThis npm installation of pi does not pin its dependencies.\nRun the installer to migrate to a managed installation that does:\n\n  curl -fsSL https://pi.dev/install.sh | sh\nnpm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead\n"
+  },
+  {
+   "step": "behind the move: the harness's release on disk",
+   "at": "12:43:55",
+   "typed": "pi --version",
+   "exit": 0,
+   "said": "1.12.0\n"
+  },
+  {
+   "step": "r1100open-open: a typed message behind the move",
+   "at": "12:43:57",
+   "typed": "Behind the update: let us go on.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 187520,
+     "messages": 23,
+     "marks": {
+      "zarquon": 66,
+      "summary": 45,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "todo": 16,
+      "wait": 1,
+      "eidnara": 18,
+      "toolUse": 3,
+      "toolResult": 3
+     },
+     "eidnaraTools": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite",
+     "tools": 9,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.10.0",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "memory_capture": 1
+   },
+   "toldUnasked": []
+  },
+  {
+   "step": "r1100open-open: /eidnara-status",
+   "at": "12:44:02",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 46,847 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 188\n- HistorySegments: 42\n- AWS credentials: environment ready\n- Context: 46.8k / 150k usable (31.2%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 37,266 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h258.i2UgIP/p/work/shop\n- Memories: 27 (9 marked stale)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 12:22 PM\n- Summaries of this session: 5 calls, 218,109 tokens read, 980 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+  },
+  {
+   "step": "r1100open-open: state a rule",
+   "at": "12:44:02",
+   "typed": "In this project we always run the image crush with the zarquon50 profile before a merge.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 187711,
+     "messages": 25,
+     "marks": {
+      "zarquon": 67,
+      "summary": 45,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "todo": 16,
+      "wait": 1,
+      "eidnara": 18,
+      "toolUse": 3,
+      "toolResult": 3
+     },
+     "eidnaraTools": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite",
+     "tools": 9,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.10.0",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "memory_capture": 1
+   },
+   "toldUnasked": []
+  },
+  {
+   "step": "wait: the extractor named zarquon50",
+   "at": "12:44:05",
+   "extractorNamed": 1,
+   "of": 1
+  },
+  {
+   "step": "r1100open-open: correct one (zarquon44 to zarquon70)",
+   "at": "12:44:07",
+   "typed": "Correction: in this project we always run the quota report with the zarquon70 profile before a merge, no longer with the zarquon44 profile.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 187953,
+     "messages": 27,
+     "marks": {
+      "zarquon": 69,
+      "summary": 45,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "todo": 16,
+      "wait": 1,
+      "eidnara": 18,
+      "toolUse": 3,
+      "toolResult": 3
+     },
+     "eidnaraTools": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite",
+     "tools": 9,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.10.0",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "memory_capture": 1
+   },
+   "toldUnasked": []
+  },
+  {
+   "step": "wait: the extractor named zarquon70",
+   "at": "12:44:10",
+   "extractorNamed": 1,
+   "of": 1
+  },
+  {
+   "step": "r1100open-open: fold",
+   "at": "12:44:24",
+   "summarizerCalls": 5,
+   "summarizerAgents": [
+    "pi/1.12.0"
+   ],
+   "turns": [
+    {
+     "turn": 1,
+     "at": "12:44:11",
+     "answerChars": 49155,
+     "answerHead": "The open5topic1 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "bytes": 187972,
+       "messages": 29,
+       "summaries": 45,
+       "block": 3
+      }
+     ],
+     "summarizerCalls": 0,
+     "toldUnasked": []
+    },
+    {
+     "turn": 2,
+     "at": "12:44:13",
+     "answerChars": 49155,
+     "answerHead": "The open5topic2 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "bytes": 237282,
+       "messages": 31,
+       "summaries": 45,
+       "block": 3
+      }
+     ],
+     "summarizerCalls": 1,
+     "toldUnasked": []
+    },
+    {
+     "turn": 3,
+     "at": "12:44:15",
+     "answerChars": 49155,
+     "answerHead": "The open5topic3 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "bytes": 286793,
+       "messages": 33,
+       "summaries": 45,
+       "block": 3
+      }
+     ],
+     "summarizerCalls": 0,
+     "toldUnasked": []
+    },
+    {
+     "turn": 4,
+     "at": "12:44:16",
+     "answerChars": 49155,
+     "answerHead": "The open5topic4 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "bytes": 336103,
+       "messages": 35,
+       "summaries": 45,
+       "block": 3
+      }
+     ],
+     "summarizerCalls": 1,
+     "toldUnasked": []
+    },
+    {
+     "turn": 5,
+     "at": "12:44:18",
+     "answerChars": 49155,
+     "answerHead": "The open5topic5 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "bytes": 385413,
+       "messages": 37,
+       "summaries": 45,
+       "block": 3
+      }
+     ],
+     "summarizerCalls": 1,
+     "toldUnasked": []
+    },
+    {
+     "turn": 6,
+     "at": "12:44:19",
+     "answerChars": 49155,
+     "answerHead": "The open5topic6 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "bytes": 434723,
+       "messages": 39,
+       "summaries": 45,
+       "block": 3
+      }
+     ],
+     "summarizerCalls": 1,
+     "toldUnasked": []
+    },
+    {
+     "turn": 7,
+     "at": "12:44:21",
+     "answerChars": 49155,
+     "answerHead": "The open5topic7 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "bytes": 129093,
+       "messages": 9,
+       "summaries": 48,
+       "block": 3
+      }
+     ],
+     "summarizerCalls": 1,
+     "toldUnasked": []
+    },
+    {
+     "turn": 8,
+     "at": "12:44:23",
+     "answerChars": 49155,
+     "answerHead": "The open5topic8 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "bytes": 178403,
+       "messages": 11,
+       "summaries": 48,
+       "block": 3
+      }
+     ],
+     "summarizerCalls": 0,
+     "toldUnasked": []
+    },
+    {
+     "turn": 9,
+     "at": "12:44:24",
+     "answerChars": 49155,
+     "answerHead": "The open5topic9 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "bytes": 227713,
+       "messages": 13,
+       "summaries": 48,
+       "block": 3
+      }
+     ],
+     "summarizerCalls": 0,
+     "toldUnasked": []
+    }
+   ]
+  },
+  {
+   "step": "r1100open-open: Pi's own compaction, once",
+   "at": "12:44:24",
+   "said": "{\"id\":\"h258-17\",\"type\":\"response\",\"command\":\"compact\",\"success\":false,\"error\":\"Compaction cancelled\"}"
+  },
+  {
+   "step": "r1100open-open: search (eidnara_search)",
+   "at": "12:44:26",
+   "typed": "CALL eidnara_search {\"query\":\"zarquon07 smoke test profile\"}",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"zarquon07 smoke test profile\":\n\n[1] [memory] score=1.00 id=mem_8da21143c99add1f3fa8caa3428179e1 category=PROJECT_RULES match=lexical\nUser stated: In this project we always run the smoke test with the zarquon07 profile before a merge.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"5f901f3b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"In this project we always run the smoke test with the zarqu",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 277029,
+     "messages": 15,
+     "marks": {
+      "zarquon": 35,
+      "summary": 48,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "todo": 8,
+      "wait": 1,
+      "eidnara": 15,
+      "toolUse": 1,
+      "toolResult": 1
+     },
+     "eidnaraTools": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite",
+     "tools": 9,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.10.0",
+     "reply": "tool eidnara_search"
+    },
+    {
+     "caller": "conversation",
+     "bytes": 283966,
+     "messages": 17,
+     "marks": {
+      "zarquon": 67,
+      "summary": 48,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "todo": 8,
+      "wait": 1,
+      "eidnara": 16,
+      "toolUse": 2,
+      "toolResult": 2
+     },
+     "eidnaraTools": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite",
+     "tools": 9,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.10.0",
+     "reply": "TOOL SAID: §220§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"zarquon07 smoke [cut at 160 of 611]"
+    }
+   ],
+   "otherCalls": {
+    "memory_capture": 1,
+    "history_summarizer": 1
+   },
+   "toldUnasked": []
+  },
+  {
+   "step": "r1100open-open: /eidnara-memory-mark list zarquon62",
+   "at": "12:44:30",
+   "typed": "/eidnara-memory-mark list zarquon62",
+   "said": "[notify] ## Eidnara Memory\n\n1 of 28 memories of /data/tsw/tmp/h258.i2UgIP/p/work/shop with \"zarquon62\".\n\n- mem_dbcbb9d651c1acd5e0c7b93aad6fe495\n  block: User stated: Correction: in this project we always run the release tag with the zarquon62 …\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "r1100open-open: /eidnara-memory-mark mark_stale zarquon62",
+   "at": "12:44:34",
+   "typed": "/eidnara-memory-mark mark_stale mem_dbcbb9d651c1acd5e0c7b93aad6fe495 --yes",
+   "said": ""
+  },
+  {
+   "step": "r1100open-open: /eidnara-memory-mark list zarquon62 (behind the mark)",
+   "at": "12:44:38",
+   "typed": "/eidnara-memory-mark list zarquon62",
+   "said": "[notify] ## Eidnara Memory\n\n1 of 28 memories of /data/tsw/tmp/h258.i2UgIP/p/work/shop with \"zarquon62\".\n\n- mem_dbcbb9d651c1acd5e0c7b93aad6fe495\n  stale, not in block: User stated: Correction: in this project we always run the release tag with the zarquon62 …\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\n\"stale\": you marked it so. To have it back, state the rule again.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "r1100open-open: /eidnara-status (end)",
+   "at": "12:44:42",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 69,258 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 220\n- HistorySegments: 50\n- AWS credentials: environment ready\n- Context: 69.3k / 150k usable (46.2%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 23,105 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h258.i2UgIP/p/work/shop\n- Memories: 28 (10 marked stale)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 12:22 PM\n- Summaries of this session: 11 calls, 483,351 tokens read, 2,120 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+  },
+  {
+   "step": "r1100open-open: closed",
+   "at": "12:44:42",
+   "stderrAtClose": "",
+   "conversationRequests": 15,
+   "withoutBlock": 0,
+   "withoutEidnaraTools": 0,
+   "withoutSummary": 0,
+   "allCalls": {
+    "refused-host": 3,
+    "conversation": 15,
+    "memory_capture": 14,
+    "history_summarizer": 6
+   },
+   "agents": [
+    "refused-host: undefined",
+    "conversation: pi/1.10.0",
+    "memory_capture: pi/1.10.0",
+    "history_summarizer: pi/1.12.0"
+   ]
+  },
+  {
+   "step": "Pi's own extension_error events in the open session",
+   "at": "12:44:42",
+   "count": 0,
+   "errors": []
+  },
+  {
+   "step": "behind: eidnara doctor",
+   "at": "12:44:43",
+   "typed": "cd \"$HOME/eidnara-install\" && eidnara doctor --harness pi",
+   "exit": 0,
+   "said": "│\n◇  Running doctor for Pi…\n┌  Eidnara for Pi Doctor\n◆  PASS Pi 1.12.0 detected at /data/tsw/tmp/h258.i2UgIP/p/g/bin/pi\n◆  PASS Pi version meets minimum 1.8.0 requirement\n◆  PASS Pi 1.12.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy\n●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 311d9aeb18e3a677b4b27a96b41c67430ebad7282e4749faa5a2d1b8445631c1)\n◆  PASS Pi settings found at /data/tsw/tmp/h258.i2UgIP/p/.pi/agent/settings.json\n◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h258.i2UgIP/p/eidnara-install/node_modules/@eidnara/pi\n◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h258.i2UgIP/p/.config/eidnara/eidnara.jsonc\n●  INFO No project Eidnara config found at /data/tsw/tmp/h258.i2UgIP/p/eidnara-install/.eidnara/eidnara.jsonc\n◆  PASS Pi Eidnara config loads successfully\n●  INFO Project: /data/tsw/tmp/h258.i2UgIP/p/eidnara-install. Memory is kept under this path; another worktree or clone has its own.\n●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.\n◆  PASS No conflicting Eidnara entries in Pi packages[]\n●  INFO No other Pi extensions listed in settings.json\n●  INFO Log file: /data/tsw/tmp/h258.i2UgIP/t/p/eidnara-1001/pi/eidnara.log (505 KB)\n●  INFO Last plugin log line: [2026-12-29T12:44:42.277Z] fact connection_let_go {\"how\":\"release\"}\n◆  PASS Daemon check readiness.storage: pass (healthy)\n│  Summary: PASS 9 / WARN 0 / FAIL 0\n└  Doctor complete\n\n"
+  }
+ ],
+ "ended": "2026-12-29T12:44:43.352Z"
+}

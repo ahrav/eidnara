@@ -1,0 +1,8 @@
+--- 12:32:13 typed: pi update --all
+Packages are already up to date
+pi is already up to date (v1.12.0)
+exit 0
+1.12.0
+User packages:
+  ../../eidnara-install/node_modules/@eidnara/pi
+    /data/tsw/tmp/h258.i2UgIP/p/eidnara-install/node_modules/@eidnara/pi

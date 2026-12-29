@@ -1,0 +1,6 @@
+--- 12:52:21 on opencode v2.7.0
+uninstall exit 0
+npm warn install-scripts Run `npm install -g --allow-scripts=opencode-ai` to allow these scripts once, or `npm config set allow-scripts=opencode-ai --location=user` to allow them for all global installs.
+--- 12:52:25 installed: 1.18.35
+--- 12:52:55 behind 30 s of the terminal interface, no key pressed: 1.18.35
+--- 12:53:16 20 s later: 1.18.35

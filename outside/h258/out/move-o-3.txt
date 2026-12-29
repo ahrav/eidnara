@@ -1,0 +1,17 @@
+--- before: 12:24:17
+opencode v2.7.0
+--- the move: o npm 1.19.6
+npm error code EEXIST
+npm error path /data/tsw/tmp/h258.i2UgIP/o/g/bin/opencode
+npm error EEXIST: file already exists
+npm error File exists: /data/tsw/tmp/h258.i2UgIP/o/g/bin/opencode
+npm error Remove the existing file and try again, or run npm
+npm error with --force to overwrite files recklessly.
+npm error A complete log of this run can be found in: /data/tsw/tmp/h258.i2UgIP/o/.npm/_logs/2026-12-29T12_24_17_849Z-debug-0.log
+exit 1
+--- behind: 12:24:20
+opencode v2.7.0
+/data/tsw/tmp/h258.i2UgIP/o/g/bin/opencode
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)

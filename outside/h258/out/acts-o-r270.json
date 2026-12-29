@@ -1,0 +1,689 @@
+{
+ "person": "o",
+ "harness": "opencode",
+ "what": "acts2",
+ "tag": "r270",
+ "move": 2,
+ "began": "2026-12-29T12:20:17.492Z",
+ "steps": [
+  {
+   "step": "before: the harness's release",
+   "at": "12:20:17",
+   "typed": "opencode --version",
+   "exit": 0,
+   "said": "opencode v2.7.0\n"
+  },
+  {
+   "step": "before: opencode plugin list",
+   "at": "12:20:17",
+   "typed": "timeout 60 opencode plugin list",
+   "exit": 0,
+   "said": "ID  VERSION  SOURCE\n-   local    /data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/opencode\n"
+  },
+  {
+   "step": "before: eidnara daemon status",
+   "at": "12:20:17",
+   "typed": "eidnara daemon status",
+   "exit": 0,
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 14 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 229, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=7038cf6f844da4151be99e0707b42b217fb60c54ecf757da503ace2658399281 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  },
+  {
+   "step": "before: eidnara doctor",
+   "at": "12:20:18",
+   "typed": "cd \"$HOME/eidnara-install\" && eidnara doctor --harness opencode; echo \"exit $?\"",
+   "exit": 0,
+   "said": "│\n◇  Running doctor for OpenCode…\n┌  Eidnara Doctor\n■  FAIL OpenCode CLI was found at /data/tsw/tmp/h258.i2UgIP/o/g/bin/opencode but could not be executed\n●  Eidnara CLI v0.1.0 (eidnara-host SHA-256 311d9aeb18e3a677b4b27a96b41c67430ebad7282e4749faa5a2d1b8445631c1)\n◆  PASS OpenCode config: /data/tsw/tmp/h258.i2UgIP/o/.config/opencode/opencode.json\n◆  PASS Eidnara user config: /data/tsw/tmp/h258.i2UgIP/o/.config/eidnara/eidnara.jsonc\n◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC\n◆  PASS Eidnara config loads successfully\n◆  PASS Plugin registered in opencode.json (file:///data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/opencode)\n●  Project: /data/tsw/tmp/h258.i2UgIP/o/eidnara-install. Memory is kept under this path; another worktree or clone has its own.\n●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.\n●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative\n◆  PASS No conflicts detected (compaction, DCP, OMO hooks)\n●  Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.\n◆  PASS TUI sidebar plugin registered in tui.jsonc (file:///data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/opencode)\n●  Log file: /data/tsw/tmp/h258.i2UgIP/t/o/eidnara-1001/opencode/eidnara.log (341 KB)\n◆  PASS Daemon check readiness.storage: pass (healthy)\n│  Summary: PASS 8 / WARN 0 / FAIL 1\n└  Found 1 issue(s) that need manual attention.\n\nexit 1\n"
+  },
+  {
+   "step": "r270-old: a typed message",
+   "at": "12:20:21",
+   "typed": "Let us go on with the shop importer.",
+   "exit": 1,
+   "printed": "\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\nError: Input is too long for requested model.\n",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 1398657,
+     "messages": 115,
+     "eidnaraTools": "",
+     "tools": 0,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": ""
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "r270-old: /eidnara-status",
+   "at": "12:20:24",
+   "typed": "/eidnara-status",
+   "exit": 1,
+   "printed": "\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\nError: Input is too long for requested model.\n",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 1398684,
+     "messages": 115,
+     "eidnaraTools": "",
+     "tools": 0,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": ""
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "r270-old: state a rule",
+   "at": "12:20:27",
+   "typed": "In this project we always run the quota report with the zarquon44 profile before a merge.",
+   "exit": 1,
+   "printed": "\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\nError: Input is too long for requested model.\n",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 1398785,
+     "messages": 115,
+     "eidnaraTools": "",
+     "tools": 0,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": ""
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "wait: the extractor named zarquon44",
+   "at": "12:20:59",
+   "extractorNamed": 0,
+   "of": 1
+  },
+  {
+   "step": "r270-old: correct one (zarquon06 to zarquon64)",
+   "at": "12:21:02",
+   "typed": "Correction: in this project we always run the staging deploy with the zarquon64 profile before a merge, no longer with the zarquon06 profile.",
+   "exit": 1,
+   "printed": "\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\nError: Input is too long for requested model.\n",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 1398938,
+     "messages": 115,
+     "eidnaraTools": "",
+     "tools": 0,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": ""
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "wait: the extractor named zarquon64",
+   "at": "12:21:34",
+   "extractorNamed": 0,
+   "of": 1
+  },
+  {
+   "step": "r270-old: fold, filler turn 1",
+   "at": "12:21:37",
+   "typed": "Tell me about the move2topic1 module.\nFILL 48 move2topic1",
+   "exit": 1,
+   "printed": "\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\nError: Input is too long for requested model.\n",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 1399008,
+     "messages": 115,
+     "eidnaraTools": "",
+     "tools": 0,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": ""
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "r270-old: fold, filler turn 2",
+   "at": "12:21:39",
+   "typed": "Tell me about the move2topic2 module.\nFILL 48 move2topic2",
+   "exit": 1,
+   "printed": "\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\nError: Input is too long for requested model.\n",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 1399078,
+     "messages": 115,
+     "eidnaraTools": "",
+     "tools": 0,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": ""
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "r270-old: fold, filler turn 3",
+   "at": "12:21:42",
+   "typed": "Tell me about the move2topic3 module.\nFILL 48 move2topic3",
+   "exit": 1,
+   "printed": "\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\nError: Input is too long for requested model.\n",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 1399148,
+     "messages": 115,
+     "eidnaraTools": "",
+     "tools": 0,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": ""
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "r270-old: fold, filler turn 4",
+   "at": "12:21:45",
+   "typed": "Tell me about the move2topic4 module.\nFILL 48 move2topic4",
+   "exit": 1,
+   "printed": "\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\nError: Input is too long for requested model.\n",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 1399218,
+     "messages": 115,
+     "eidnaraTools": "",
+     "tools": 0,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": ""
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "r270-old: fold",
+   "at": "12:21:45",
+   "summarizerCalls": 0,
+   "turns": [
+    {
+     "turn": 1,
+     "at": "12:21:37",
+     "printedChars": 101,
+     "requests": [
+      {
+       "caller": "refused-too-long",
+       "bytes": 1399008,
+       "summaries": 0,
+       "block": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 2,
+     "at": "12:21:39",
+     "printedChars": 101,
+     "requests": [
+      {
+       "caller": "refused-too-long",
+       "bytes": 1399078,
+       "summaries": 0,
+       "block": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 3,
+     "at": "12:21:42",
+     "printedChars": 101,
+     "requests": [
+      {
+       "caller": "refused-too-long",
+       "bytes": 1399148,
+       "summaries": 0,
+       "block": 0
+      }
+     ],
+     "summarizerCalls": 0
+    },
+    {
+     "turn": 4,
+     "at": "12:21:45",
+     "printedChars": 101,
+     "requests": [
+      {
+       "caller": "refused-too-long",
+       "bytes": 1399218,
+       "summaries": 0,
+       "block": 0
+      }
+     ],
+     "summarizerCalls": 0
+    }
+   ]
+  },
+  {
+   "step": "r270-old: the harness's own compaction, once (/compact)",
+   "at": "12:21:49",
+   "typed": "/compact",
+   "exit": 1,
+   "printed": "\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\nError: Input is too long for requested model.\n",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 1399238,
+     "messages": 115,
+     "eidnaraTools": "",
+     "tools": 0,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": ""
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "r270-old: a typed message behind the compaction",
+   "at": "12:21:52",
+   "typed": "And the next step for the importer.",
+   "exit": 1,
+   "printed": "\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\nError: Input is too long for requested model.\n",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 1399285,
+     "messages": 115,
+     "eidnaraTools": "",
+     "tools": 0,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": ""
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "r270-old: search (eidnara_search)",
+   "at": "12:21:55",
+   "typed": "CALL eidnara_search {\"query\":\"zarquon07 smoke test profile\"}",
+   "exit": 1,
+   "printed": "\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\nError: Input is too long for requested model.\n",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 1399361,
+     "messages": 115,
+     "eidnaraTools": "",
+     "tools": 0,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": ""
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "r270-old: /eidnara-memory-mark list zarquon13",
+   "at": "12:21:57",
+   "typed": "/eidnara-memory-mark list zarquon13",
+   "exit": 1,
+   "printed": "\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\nError: Input is too long for requested model.\n",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 1399408,
+     "messages": 115,
+     "eidnaraTools": "",
+     "tools": 0,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": ""
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "r270-old: the to-do list (todowrite)",
+   "at": "12:22:00",
+   "typed": "Go on with the list.\nCALL todowrite {\"todos\":[{\"content\":\"todoword1 fix the importer rows with an empty price\",\"status\":\"completed\",\"priority\":\"high\",\"id\":\"t1\"},{\"content\":\"todoword2 write the ledger export test\",\"status\":\"in_progress\",\"priority\":\"medium\",\"id\":\"t2\"}]}",
+   "exit": 1,
+   "printed": "\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\nError: Input is too long for requested model.\n",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 1399723,
+     "messages": 115,
+     "eidnaraTools": "",
+     "tools": 0,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": ""
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "r270-old: closed",
+   "at": "12:22:00",
+   "allCalls": {
+    "refused-too-long": 13
+   },
+   "conversationRequests": 0,
+   "withoutBlock": 0,
+   "withoutEidnaraTools": 0,
+   "withoutTodowrite": 0,
+   "withoutSummary": 0,
+   "toolNames": [],
+   "agents": [
+    "refused-too-long: opencode/latest/2.7.0/cli"
+   ]
+  },
+  {
+   "step": "r270-new: a typed message",
+   "at": "12:22:04",
+   "typed": "Hello again.",
+   "exit": 0,
+   "printed": "Noted.\n\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\n",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 2143,
+     "messages": 1,
+     "marks": {
+      "zarquon": 0,
+      "summary": 0,
+      "native": 0,
+      "block": 0,
+      "note": 0,
+      "todo": 0,
+      "wait": 0,
+      "eidnara": 0,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": "",
+     "tools": 0,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": "Noted."
+    },
+    {
+     "caller": "conversation",
+     "bytes": 21491,
+     "messages": 1,
+     "marks": {
+      "zarquon": 0,
+      "summary": 0,
+      "native": 0,
+      "block": 0,
+      "note": 0,
+      "todo": 0,
+      "wait": 0,
+      "eidnara": 0,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": "",
+     "tools": 12,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "r270-new: the new session",
+   "at": "12:22:05",
+   "session": "ses_d3e3fe879ffePCkDXp7t6bIVGV"
+  },
+  {
+   "step": "r270-new: /eidnara-status",
+   "at": "12:22:07",
+   "typed": "/eidnara-status",
+   "exit": 0,
+   "printed": "Noted.\n\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\n",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 21597,
+     "messages": 3,
+     "marks": {
+      "zarquon": 0,
+      "summary": 0,
+      "native": 0,
+      "block": 0,
+      "note": 0,
+      "todo": 0,
+      "wait": 0,
+      "eidnara": 1,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": "",
+     "tools": 12,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "r270-new: state a rule",
+   "at": "12:22:10",
+   "typed": "In this project we always run the seed import with the zarquon45 profile before a merge.",
+   "exit": 0,
+   "printed": "Noted.\n\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\n",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 21776,
+     "messages": 5,
+     "marks": {
+      "zarquon": 1,
+      "summary": 0,
+      "native": 0,
+      "block": 0,
+      "note": 0,
+      "todo": 0,
+      "wait": 0,
+      "eidnara": 1,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": "",
+     "tools": 12,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "wait: the extractor named zarquon45",
+   "at": "12:22:42",
+   "extractorNamed": 0,
+   "of": 1
+  },
+  {
+   "step": "r270-new: correct one (zarquon01 to zarquon65)",
+   "at": "12:22:45",
+   "typed": "Correction: in this project we always run the linter with the zarquon65 profile before a merge, no longer with the zarquon01 profile.",
+   "exit": 0,
+   "printed": "Noted.\n\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\n",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 22000,
+     "messages": 7,
+     "marks": {
+      "zarquon": 3,
+      "summary": 0,
+      "native": 0,
+      "block": 0,
+      "note": 0,
+      "todo": 0,
+      "wait": 0,
+      "eidnara": 1,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": "",
+     "tools": 12,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "wait: the extractor named zarquon65",
+   "at": "12:23:17",
+   "extractorNamed": 0,
+   "of": 1
+  },
+  {
+   "step": "r270-new: search (eidnara_search)",
+   "at": "12:23:20",
+   "typed": "CALL eidnara_search {\"query\":\"zarquon05 release tag profile\"}",
+   "exit": 0,
+   "printed": "NO SUCH TOOL eidnara_search; tools: edit, glob, grep, question, read, shell, skill, subagent, websearch, write, execute,\n\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\n",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 22156,
+     "messages": 9,
+     "marks": {
+      "zarquon": 4,
+      "summary": 0,
+      "native": 0,
+      "block": 0,
+      "note": 0,
+      "todo": 0,
+      "wait": 0,
+      "eidnara": 2,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": "",
+     "tools": 12,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": "NO SUCH TOOL eidnara_search; tools: edit, glob, grep, question, read, shell, skill, subagent, websearch, write, execute, "
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "r270-new: a note of the agent (eidnara_note)",
+   "at": "12:23:22",
+   "typed": "Keep a note of where we are.\nCALL eidnara_note {\"action\":\"write\",\"content\":\"quibblenote second: the ledger export was checked by hand up to row 300 (move 2)\"}",
+   "exit": 0,
+   "printed": "NO SUCH TOOL eidnara_note; tools: edit, glob, grep, question, read, shell, skill, subagent, websearch, write, execute,\n\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\n",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 22529,
+     "messages": 11,
+     "marks": {
+      "zarquon": 4,
+      "summary": 0,
+      "native": 0,
+      "block": 0,
+      "note": 1,
+      "todo": 0,
+      "wait": 0,
+      "eidnara": 4,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": "",
+     "tools": 12,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": "NO SUCH TOOL eidnara_note; tools: edit, glob, grep, question, read, shell, skill, subagent, websearch, write, execute, "
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "r270-new: /eidnara-memory-mark list zarquon14",
+   "at": "12:23:25",
+   "typed": "/eidnara-memory-mark list zarquon14",
+   "exit": 0,
+   "printed": "Noted.\n\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\n",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 22768,
+     "messages": 13,
+     "marks": {
+      "zarquon": 5,
+      "summary": 0,
+      "native": 0,
+      "block": 0,
+      "note": 1,
+      "todo": 0,
+      "wait": 0,
+      "eidnara": 6,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": "",
+     "tools": 12,
+     "agent": "opencode/latest/2.7.0/cli",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {}
+  },
+  {
+   "step": "r270-new: closed",
+   "at": "12:23:25",
+   "allCalls": {
+    "conversation": 8
+   },
+   "conversationRequests": 8,
+   "withoutBlock": 8,
+   "withoutEidnaraTools": 8,
+   "withoutTodowrite": 8,
+   "withoutSummary": 8,
+   "toolNames": [
+    "",
+    "edit",
+    "execute",
+    "glob",
+    "grep",
+    "question",
+    "read",
+    "shell",
+    "skill",
+    "subagent",
+    "websearch",
+    "write"
+   ],
+   "agents": [
+    "conversation: opencode/latest/2.7.0/cli"
+   ]
+  },
+  {
+   "step": "behind: eidnara daemon status",
+   "at": "12:23:25",
+   "typed": "eidnara daemon status",
+   "exit": 0,
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 22 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 229, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=7038cf6f844da4151be99e0707b42b217fb60c54ecf757da503ace2658399281 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  },
+  {
+   "step": "behind: eidnara doctor",
+   "at": "12:23:26",
+   "typed": "cd \"$HOME/eidnara-install\" && eidnara doctor --harness opencode; echo \"exit $?\"",
+   "exit": 0,
+   "said": "│\n◇  Running doctor for OpenCode…\n┌  Eidnara Doctor\n■  FAIL OpenCode CLI was found at /data/tsw/tmp/h258.i2UgIP/o/g/bin/opencode but could not be executed\n●  Eidnara CLI v0.1.0 (eidnara-host SHA-256 311d9aeb18e3a677b4b27a96b41c67430ebad7282e4749faa5a2d1b8445631c1)\n◆  PASS OpenCode config: /data/tsw/tmp/h258.i2UgIP/o/.config/opencode/opencode.json\n◆  PASS Eidnara user config: /data/tsw/tmp/h258.i2UgIP/o/.config/eidnara/eidnara.jsonc\n◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC\n◆  PASS Eidnara config loads successfully\n◆  PASS Plugin registered in opencode.json (file:///data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/opencode)\n●  Project: /data/tsw/tmp/h258.i2UgIP/o/eidnara-install. Memory is kept under this path; another worktree or clone has its own.\n●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.\n●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative\n◆  PASS No conflicts detected (compaction, DCP, OMO hooks)\n●  Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.\n◆  PASS TUI sidebar plugin registered in tui.jsonc (file:///data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/opencode)\n●  Log file: /data/tsw/tmp/h258.i2UgIP/t/o/eidnara-1001/opencode/eidnara.log (341 KB)\n◆  PASS Daemon check readiness.storage: pass (healthy)\n│  Summary: PASS 8 / WARN 0 / FAIL 1\n└  Found 1 issue(s) that need manual attention.\n\nexit 1\n"
+  },
+  {
+   "step": "behind: the harness's release",
+   "at": "12:23:26",
+   "typed": "opencode --version",
+   "exit": 0,
+   "said": "opencode v2.7.0\n"
+  },
+  {
+   "step": "behind: OpenCode's own log, lines that name Eidnara at WARN or ERROR",
+   "at": "12:23:26",
+   "typed": "cd \"$HOME/.local/share/opencode/log\" && grep -i eidnara opencode.log | grep -E \"level=(WARN|ERROR)\" | sed -E 's/timestamp=[^ ]+ //; s/run=[^ ]+ //; s/ref=[^ ]+ //; s/http.span=[0-9]+ //' | cut -c1-420 | sort | uniq -c | sort -rn | head -12",
+   "exit": 0,
+   "said": "     23 level=WARN message=\"failed to load plugin\" target=/data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/opencode cause=\"Cause([Fail(PluginModule.LoadError: Plugin must export a default definition with an id and an effect or setup function. (cause: SchemaError(Missing key\\n  at [\\\"default\\\"][\\\"effect\\\"]\\nMissing key\\n  at [\\\"default\\\"][\\\"setup\\\"])))])\" role=server\n"
+  }
+ ],
+ "ended": "2026-12-29T12:23:26.221Z"
+}

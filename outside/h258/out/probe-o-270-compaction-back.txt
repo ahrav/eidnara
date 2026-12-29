@@ -1,0 +1,16 @@
+--- opencode.json as Eidnara's setup left it:
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","plugin": ["file:///data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/opencode"],"compaction": {"auto":false,"prune":false}
+}
+--- the compaction key taken out:
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0","plugin": ["file:///data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/opencode"]
+}
+--- 12:32:52 typed in the old session: Let us go on with the shop importer.
+
+> build · us.anthropic.claude-haiku-4-5-20251001-v1:0
+Error: Input is too long for requested model.
+exit 1
+--- put back as it was

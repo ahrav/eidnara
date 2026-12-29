@@ -1,0 +1,241 @@
+{
+ "person": "o",
+ "harness": "opencode",
+ "what": "long2",
+ "label": "r270-long-keyin",
+ "began": "2026-12-29T13:01:49.467Z",
+ "steps": [
+  {
+   "step": "the harness's release",
+   "at": "13:01:49",
+   "typed": "opencode --version",
+   "exit": 0,
+   "said": "opencode v2.7.0\n"
+  },
+  {
+   "step": "opencode.json",
+   "at": "13:01:49",
+   "typed": "cat \"$HOME/.config/opencode/opencode.json\"",
+   "exit": 0,
+   "said": "{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"plugin\": [\"file:///data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/opencode\"],\"compaction\": {\"auto\":false,\"prune\":false}\n}\n"
+  },
+  {
+   "step": "the new session",
+   "at": "13:01:52",
+   "session": "ses_d3e1b73a8ffeAsi8mYWKK2A1zk",
+   "exit": 0,
+   "printed": "Noted.\n\n> build · us.anthropic.claude-haiku-4-5-20251001-v1:0\n"
+  }
+ ],
+ "turns": [
+  {
+   "turn": 1,
+   "at": "13:01:54",
+   "exit": 0,
+   "printedChars": 49238,
+   "printedHead": "The ledger1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step",
+   "printedTail": "next step of the same ledger1 pass. > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 ",
+   "requests": [
+    "conversation:21659:3msg:The ledger1 module keeps its l"
+   ]
+  },
+  {
+   "turn": 2,
+   "at": "13:01:56",
+   "exit": 0,
+   "printedChars": 49238,
+   "printedHead": "The ledger2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step",
+   "printedTail": "next step of the same ledger2 pass. > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 ",
+   "requests": [
+    "conversation:70977:5msg:The ledger2 module keeps its l"
+   ]
+  },
+  {
+   "turn": 3,
+   "at": "13:01:58",
+   "exit": 0,
+   "printedChars": 49238,
+   "printedHead": "The ledger3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step",
+   "printedTail": "next step of the same ledger3 pass. > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 ",
+   "requests": [
+    "conversation:120295:7msg:The ledger3 module keeps its l"
+   ]
+  },
+  {
+   "turn": 4,
+   "at": "13:02:00",
+   "exit": 0,
+   "printedChars": 49238,
+   "printedHead": "The ledger4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step",
+   "printedTail": "next step of the same ledger4 pass. > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 ",
+   "requests": [
+    "conversation:169613:9msg:The ledger4 module keeps its l"
+   ]
+  },
+  {
+   "turn": 5,
+   "at": "13:02:01",
+   "exit": 0,
+   "printedChars": 49238,
+   "printedHead": "The ledger5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step",
+   "printedTail": "next step of the same ledger5 pass. > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 ",
+   "requests": [
+    "conversation:218931:11msg:The ledger5 module keeps its l"
+   ]
+  },
+  {
+   "turn": 6,
+   "at": "13:02:03",
+   "exit": 0,
+   "printedChars": 49238,
+   "printedHead": "The ledger6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step",
+   "printedTail": "next step of the same ledger6 pass. > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 ",
+   "requests": [
+    "conversation:268249:13msg:The ledger6 module keeps its l"
+   ]
+  },
+  {
+   "turn": 7,
+   "at": "13:02:05",
+   "exit": 0,
+   "printedChars": 49238,
+   "printedHead": "The ledger7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step",
+   "printedTail": "next step of the same ledger7 pass. > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 ",
+   "requests": [
+    "conversation:317567:15msg:The ledger7 module keeps its l"
+   ]
+  },
+  {
+   "turn": 8,
+   "at": "13:02:07",
+   "exit": 0,
+   "printedChars": 49238,
+   "printedHead": "The ledger8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step",
+   "printedTail": "next step of the same ledger8 pass. > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 ",
+   "requests": [
+    "conversation:366885:17msg:The ledger8 module keeps its l"
+   ]
+  },
+  {
+   "turn": 9,
+   "at": "13:02:09",
+   "exit": 0,
+   "printedChars": 49238,
+   "printedHead": "The ledger9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step",
+   "printedTail": "next step of the same ledger9 pass. > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 ",
+   "requests": [
+    "conversation:416203:19msg:The ledger9 module keeps its l"
+   ]
+  },
+  {
+   "turn": 10,
+   "at": "13:02:11",
+   "exit": 0,
+   "printedChars": 49261,
+   "printedHead": "The ledger10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next ste",
+   "printedTail": "ext step of the same ledger10 pass. > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 ",
+   "requests": [
+    "conversation:465523:21msg:The ledger10 module keeps its "
+   ]
+  },
+  {
+   "turn": 11,
+   "at": "13:02:13",
+   "exit": 0,
+   "printedChars": 49261,
+   "printedHead": "The ledger11 module keeps its ledger of ordinary work in plain rows and each row is read again by the next ste",
+   "printedTail": "ext step of the same ledger11 pass. > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 ",
+   "requests": [
+    "conversation:514866:23msg:The ledger11 module keeps its "
+   ]
+  },
+  {
+   "turn": 12,
+   "at": "13:02:15",
+   "exit": 0,
+   "printedChars": 49261,
+   "printedHead": "The ledger12 module keeps its ledger of ordinary work in plain rows and each row is read again by the next ste",
+   "printedTail": "ext step of the same ledger12 pass. > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 ",
+   "requests": [
+    "conversation:564209:25msg:The ledger12 module keeps its "
+   ]
+  },
+  {
+   "turn": 13,
+   "at": "13:02:17",
+   "exit": 0,
+   "printedChars": 49261,
+   "printedHead": "The ledger13 module keeps its ledger of ordinary work in plain rows and each row is read again by the next ste",
+   "printedTail": "ext step of the same ledger13 pass. > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 ",
+   "requests": [
+    "conversation:613552:27msg:The ledger13 module keeps its "
+   ]
+  },
+  {
+   "turn": 14,
+   "at": "13:02:19",
+   "exit": 0,
+   "printedChars": 49261,
+   "printedHead": "The ledger14 module keeps its ledger of ordinary work in plain rows and each row is read again by the next ste",
+   "printedTail": "ext step of the same ledger14 pass. > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 ",
+   "requests": [
+    "conversation:662895:29msg:The ledger14 module keeps its "
+   ]
+  },
+  {
+   "turn": 15,
+   "at": "13:02:21",
+   "exit": 0,
+   "printedChars": 49261,
+   "printedHead": "The ledger15 module keeps its ledger of ordinary work in plain rows and each row is read again by the next ste",
+   "printedTail": "ext step of the same ledger15 pass. > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 ",
+   "requests": [
+    "conversation:712238:31msg:The ledger15 module keeps its "
+   ]
+  },
+  {
+   "turn": 16,
+   "at": "13:02:22",
+   "exit": 0,
+   "printedChars": 49261,
+   "printedHead": "The ledger16 module keeps its ledger of ordinary work in plain rows and each row is read again by the next ste",
+   "printedTail": "ext step of the same ledger16 pass. > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 ",
+   "requests": [
+    "conversation:761580:33msg:The ledger16 module keeps its "
+   ]
+  },
+  {
+   "turn": 17,
+   "at": "13:02:24",
+   "exit": 1,
+   "printedChars": 101,
+   "printedHead": " > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 Error: Input is too long for requested model. ",
+   "printedTail": "us.anthropic.claude-haiku-4-5-20251001-v1:0 Error: Input is too long for requested model. ",
+   "requests": [
+    "refused-too-long:810923:35msg:"
+   ]
+  },
+  {
+   "turn": 18,
+   "at": "13:02:26",
+   "exit": 1,
+   "printedChars": 101,
+   "printedHead": " > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 Error: Input is too long for requested model. ",
+   "printedTail": "us.anthropic.claude-haiku-4-5-20251001-v1:0 Error: Input is too long for requested model. ",
+   "requests": [
+    "refused-too-long:810987:35msg:"
+   ]
+  },
+  {
+   "turn": 19,
+   "at": "13:02:28",
+   "exit": 1,
+   "printedChars": 101,
+   "printedHead": " > build · us.anthropic.claude-haiku-4-5-20251001-v1:0 Error: Input is too long for requested model. ",
+   "printedTail": "us.anthropic.claude-haiku-4-5-20251001-v1:0 Error: Input is too long for requested model. ",
+   "requests": [
+    "refused-too-long:811051:35msg:"
+   ]
+  }
+ ]
+}

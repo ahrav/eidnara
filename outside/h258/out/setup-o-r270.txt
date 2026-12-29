@@ -1,0 +1,23 @@
+┌  Eidnara setup
+│
+◇  Configuring OpenCode (@eidnara/opencode)…
+┌  Eidnara — Setup
+│
+◇  OpenCode detected (its version could not be read)
+│
+▲  The OpenCode version could not be read, so setup cannot check it against OpenCode 1.19.6, the release the daemon's harness closure pins.
+│
+◆  Continue with setup anyway?
+│  ○ Yes / ● No
+└
+◇  Continue with setup anyway?
+│  No
+│
+└  Setup cancelled: make `/data/tsw/tmp/h258.i2UgIP/o/g/bin/opencode --version` print its version on a line of its own, or put opencode-ai@1.19.6 first on PATH, and try again.
+
+│
+└  Setup finished with warnings — see above.
+
+
+--- keys: Enter
+--- exit 1

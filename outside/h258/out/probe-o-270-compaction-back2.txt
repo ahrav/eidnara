@@ -1,0 +1,11 @@
+--- 12:33:08 typed in the old session: Let us go on with the shop importer, second try.
+
+> build · us.anthropic.claude-haiku-4-5-20251001-v1:0
+Error: Input is too long for requested model.
+exit 1
+--- 12:33:10 typed in the old session: And a third try.
+
+> build · us.anthropic.claude-haiku-4-5-20251001-v1:0
+Error: Input is too long for requested model.
+exit 1
+--- put back as it was

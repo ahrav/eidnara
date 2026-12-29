@@ -1,0 +1,10 @@
+12:01:57
+npm notice Changelog: https://github.com/npm/cli/releases/tag/v12.2.3
+npm notice To update run: npm install -g npm@12.2.3
+npm notice
+1.19.6
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   msgpackr-extract@3.0.7 (install: node-gyp-build-optional-packages)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+INSTALL-DONE o 12:03:54 exit 0

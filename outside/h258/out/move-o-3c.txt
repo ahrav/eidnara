@@ -1,0 +1,56 @@
+--- 12:24:43 opencode uninstall --force
+┌  Uninstall OpenCode
+│
+●  Installation method: npm
+│
+│  The following global files will be removed (shared by OpenCode versions and channels):
+│
+●    Cache: /data/tsw/tmp/h258.i2UgIP/o/.cache/opencode
+│
+●    Stop background service and persistent terminals: /data/tsw/tmp/h258.i2UgIP/o/.local/state/opencode/service.json
+│
+●    Package: npm uninstall --global --prefix /data/tsw/tmp/h258.i2UgIP/o/g @opencode/cli
+│
+◒  Stopping background services◇  Background services stopped
+│
+◇  Removed Cache
+│
+◒  Running npm uninstall --global --prefix /data/tsw/tmp/h258.i2UgIP/o/g @opencode/cli◐  Running npm uninstall --global --prefix /data/tsw/tmp/h258.i2UgIP/o/g @opencode/cli◓  Running npm uninstall --global --prefix /data/tsw/tmp/h258.i2UgIP/o/g @opencode/cli◇  Package removed
+│
+└  Done
+
+exit 0
+/data/tsw/tmp/h258.i2UgIP/o/.config/opencode:
+total 52
+drwxr-xr-x.  3 tsw tsw   147 Dec 29 12:17 .
+drwxr-xr-x.  4 tsw tsw    37 Dec 29 12:05 ..
+-rw-r--r--.  1 tsw tsw    63 Dec 29 12:05 .gitignore
+drwxr-xr-x. 29 tsw tsw 16384 Dec 29 12:07 node_modules
+-rw-r--r--.  1 tsw tsw   263 Dec 29 12:05 opencode.json
+-rw-r--r--.  1 tsw tsw 14627 Dec 29 12:07 package-lock.json
+-rw-r--r--.  1 tsw tsw    64 Dec 29 12:07 package.json
+-rw-------.  1 tsw tsw    64 Dec 29 12:17 service.json
+-rw-r--r--.  1 tsw tsw   110 Dec 29 12:05 tui.jsonc
+
+/data/tsw/tmp/h258.i2UgIP/o/.local/share/opencode:
+total 6696
+drwxr-xr-x. 5 tsw tsw      65 Dec 29 12:24 .
+drwxr-xr-x. 5 tsw tsw      66 Dec 29 12:08 ..
+drwxr-xr-x. 2 tsw tsw      26 Dec 29 12:24 log
+-rw-------. 1 tsw tsw 4694016 Dec 29 12:24 opencode.db
+drwxr-xr-x. 2 tsw tsw       6 Dec 29 12:02 repos
+drwxr-xr-x. 4 tsw tsw      68 Dec 29 12:08 snapshot
+
+/data/tsw/tmp/h258.i2UgIP/o/g/bin:
+total 0
+drwxr-xr-x. 2 tsw tsw  6 Dec 29 12:24 .
+drwxr-xr-x. 4 tsw tsw 28 Dec 29 12:02 ..
+--- 12:24:43 npm install -g opencode-ai@1.19.6
+added 3 packages in 3s
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   opencode-ai@1.19.6 (postinstall: node ./postinstall.mjs)
+npm warn install-scripts
+npm warn install-scripts Run `npm install -g --allow-scripts=opencode-ai` to allow these scripts once, or `npm config set allow-scripts=opencode-ai --location=user` to allow them for all global installs.
+exit 0
+1.19.6
+/data/tsw/tmp/h258.i2UgIP/o/g/bin/opencode

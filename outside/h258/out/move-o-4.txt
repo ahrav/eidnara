@@ -1,0 +1,28 @@
+--- before: 12:27:13
+1.19.6
+--- the move: o upgrade 1.18.35
+[0m
+  ⠀                                ▄     
+  █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+  █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+  ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀  ▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+[0m
+┌  Upgrade
+│
+●  Using method: npm
+│
+●  From 1.19.6 → 1.18.35
+[?25l│
+◒  Upgrading[999D[J◐  Upgrading[999D[J◓  Upgrading[999D[J◑  Upgrading[999D[J◒  Upgrading[999D[J◐  Upgrading[999D[J◓  Upgrading[999D[J◑  Upgrading[999D[J◒  Upgrading.[999D[J◐  Upgrading.[999D[J◓  Upgrading.[999D[J◑  Upgrading.[999D[J◒  Upgrading.[999D[J◐  Upgrading.[999D[J◓  Upgrading.[999D[J◑  Upgrading.[999D[J◒  Upgrading..[999D[J◐  Upgrading..[999D[J◓  Upgrading..[999D[J◑  Upgrading..[999D[J◒  Upgrading..[999D[J◐  Upgrading..[999D[J◓  Upgrading..[999D[J◑  Upgrading..[999D[J◒  Upgrading...[999D[J◐  Upgrading...[999D[J◓  Upgrading...[999D[J◑  Upgrading...[999D[J◒  Upgrading...[999D[J◐  Upgrading...[999D[J◓  Upgrading...[999D[J◑  Upgrading...[999D[J◒  Upgrading...[999D[J◐  Upgrading[999D[J◓  Upgrading[999D[J◑  Upgrading[999D[J◒  Upgrading[999D[J◐  Upgrading[999D[J◓  Upgrading[999D[J◑  Upgrading[999D[J◒  Upgrading[999D[J◐  Upgrading.[999D[J◓  Upgrading.[999D[J◑  Upgrading.[999D[J◒  Upgrading.[999D[J◐  Upgrading.[999D[J◓  Upgrading.[999D[J◑  Upgrading.[999D[J◇  Upgrade complete
+[?25h│
+●  OpenCode 2 is available. Upgrade with `opencode upgrade --major`
+│
+└  Done
+
+exit 0
+--- behind: 12:27:18
+1.18.35
+/data/tsw/tmp/h258.i2UgIP/o/g/bin/opencode
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)

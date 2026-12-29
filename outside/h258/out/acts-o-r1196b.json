@@ -1,0 +1,1051 @@
+{
+ "person": "o",
+ "harness": "opencode",
+ "what": "acts",
+ "tag": "r1196b",
+ "move": 3,
+ "began": "2026-12-29T12:24:58.795Z",
+ "steps": [
+  {
+   "step": "before: the harness's release",
+   "at": "12:24:59",
+   "typed": "opencode --version",
+   "exit": 0,
+   "said": "1.19.6\n"
+  },
+  {
+   "step": "before: eidnara daemon status",
+   "at": "12:24:59",
+   "typed": "eidnara daemon status",
+   "exit": 0,
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 26 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 229, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=7038cf6f844da4151be99e0707b42b217fb60c54ecf757da503ace2658399281 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  },
+  {
+   "step": "before: eidnara doctor",
+   "at": "12:25:00",
+   "typed": "cd \"$HOME/eidnara-install\" && eidnara doctor --harness opencode",
+   "exit": 0,
+   "said": "│\n◇  Running doctor for OpenCode…\n┌  Eidnara Doctor\n◆  PASS OpenCode 1.19.6 installed\n◆  PASS OpenCode version meets minimum 1.15.0 requirement\n◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins\n●  Eidnara CLI v0.1.0 (eidnara-host SHA-256 311d9aeb18e3a677b4b27a96b41c67430ebad7282e4749faa5a2d1b8445631c1)\n◆  PASS OpenCode config: /data/tsw/tmp/h258.i2UgIP/o/.config/opencode/opencode.json\n◆  PASS Eidnara user config: /data/tsw/tmp/h258.i2UgIP/o/.config/eidnara/eidnara.jsonc\n◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC\n◆  PASS Eidnara config loads successfully\n◆  PASS Plugin registered in opencode.json (file:///data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/opencode)\n●  Project: /data/tsw/tmp/h258.i2UgIP/o/eidnara-install. Memory is kept under this path; another worktree or clone has its own.\n●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.\n●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative\n◆  PASS No conflicts detected (compaction, DCP, OMO hooks)\n●  Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.\n◆  PASS TUI sidebar plugin registered in tui.jsonc (file:///data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/opencode)\n●  Log file: /data/tsw/tmp/h258.i2UgIP/t/o/eidnara-1001/opencode/eidnara.log (341 KB)\n◆  PASS Daemon check readiness.storage: pass (healthy)\n│  Summary: PASS 11 / WARN 0 / FAIL 0\n└  Everything looks good! ✨\n\n"
+  },
+  {
+   "step": "r1196b-old: opened",
+   "at": "12:25:01",
+   "ref": "ses_d3e4c7296ffecgS76tftMR27Ek",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "r1196b-old: a typed message",
+   "at": "12:25:05",
+   "typed": "Let us go on with the shop importer.",
+   "answered": "TOOL SAID: [\n  {\n    \"content\": \"todoword1 fix the importer rows with an empty price\",\n    \"status\": \"completed\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": \"todoword2 write the ledger export test\",\n    \"status\": \"in_progress\",\n    \"priority\": \"medium\"\n  }\n]",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 127228,
+     "messages": 15,
+     "marks": {
+      "zarquon": 88,
+      "summary": 27,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "todo": 14,
+      "wait": 3,
+      "eidnara": 63,
+      "toolUse": 4,
+      "toolResult": 4
+     },
+     "eidnaraTools": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+     "tools": 15,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "TOOL SAID: [\n  {\n    \"content\": \"todoword1 fix the importer rows with an empty price\",\n    \"status\": \"completed\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": [cut at 160 of 262]"
+    }
+   ],
+   "otherCalls": {
+    "memory_capture": 1
+   },
+   "toldUnasked": []
+  },
+  {
+   "step": "r1196b-old: /eidnara-status",
+   "at": "12:25:05",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 55,930 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 97\n- HistorySegments: 21\n- Pending: 0 drops, 107 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 58 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h258.i2UgIP/o/.config/eidnara/eidnara.jsonc; session ses_d3e4c729 (last active 3s ago): 21 history_segments, coverage ordinal 97, boundary present, 0 pending drops, 107 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~18k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h258.i2UgIP/o/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h258.i2UgIP/o/.config/eidnara/eidnara.jsonc\n- Context: 55.9k / 150k usable (37.3%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Last summary #15 (pressure path): activated\n- Waited to start 0.0s, ran 2.2s, sat unactivated 641.9s\n- Publish to activation: max 641.9s over 8 (1.0s, 1.9s, 2.0s, 4.1s, 4.1s, 4.2s, 145.1s, 641.9s), 0 pending\n- Firings 15, published 15, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD coverage_fold ×3, HARD epoch_change ×10, HARD first_render ×1, HARD pressure_refold ×1, HARD project_memory_epoch ×5, SOFT coverage_fold ×1, SOFT+ - ×37\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 16,599 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h258.i2UgIP/o/work/shop\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 12:08 PM\n- Summaries of this session: 15 calls, 693,968 tokens read, 2,955 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+  },
+  {
+   "step": "r1196b-old: state a rule",
+   "at": "12:25:05",
+   "typed": "In this project we always run the locale sync with the zarquon46 profile before a merge.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 127037,
+     "messages": 17,
+     "marks": {
+      "zarquon": 89,
+      "summary": 27,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "todo": 12,
+      "wait": 3,
+      "eidnara": 63,
+      "toolUse": 3,
+      "toolResult": 3
+     },
+     "eidnaraTools": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+     "tools": 15,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "memory_capture": 1
+   },
+   "toldUnasked": [
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  },
+  {
+   "step": "wait: the extractor named zarquon46",
+   "at": "12:25:08",
+   "extractorNamed": 1,
+   "of": 1
+  },
+  {
+   "step": "r1196b-old: correct one (zarquon02 to zarquon66)",
+   "at": "12:25:10",
+   "typed": "Correction: in this project we always run the formatter with the zarquon66 profile before a merge, no longer with the zarquon02 profile.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 127276,
+     "messages": 19,
+     "marks": {
+      "zarquon": 91,
+      "summary": 27,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "todo": 12,
+      "wait": 3,
+      "eidnara": 63,
+      "toolUse": 3,
+      "toolResult": 3
+     },
+     "eidnaraTools": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+     "tools": 15,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "memory_capture": 1
+   },
+   "toldUnasked": []
+  },
+  {
+   "step": "wait: the extractor named zarquon66",
+   "at": "12:25:13",
+   "extractorNamed": 1,
+   "of": 1
+  },
+  {
+   "step": "r1196b-old: fold",
+   "at": "12:25:32",
+   "summariesAtOpen": 27,
+   "foldedAtTurn": -1,
+   "summarizerCalls": 4,
+   "summarizerAgents": [
+    "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4"
+   ],
+   "turns": [
+    {
+     "turn": 1,
+     "at": "12:25:14",
+     "answerChars": 49155,
+     "answerHead": "The move3topic1 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "caller": "conversation",
+       "bytes": 127298,
+       "messages": 21,
+       "summaries": 27,
+       "block": 6
+      }
+     ],
+     "summarizerCalls": 0,
+     "toldUnasked": []
+    },
+    {
+     "turn": 2,
+     "at": "12:25:16",
+     "answerChars": 49155,
+     "answerHead": "The move3topic2 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "caller": "conversation",
+       "bytes": 176608,
+       "messages": 23,
+       "summaries": 27,
+       "block": 6
+      }
+     ],
+     "summarizerCalls": 0,
+     "toldUnasked": []
+    },
+    {
+     "turn": 3,
+     "at": "12:25:18",
+     "answerChars": 49155,
+     "answerHead": "The move3topic3 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "caller": "conversation",
+       "bytes": 225918,
+       "messages": 25,
+       "summaries": 27,
+       "block": 6
+      }
+     ],
+     "summarizerCalls": 0,
+     "toldUnasked": []
+    },
+    {
+     "turn": 4,
+     "at": "12:25:19",
+     "answerChars": 49155,
+     "answerHead": "The move3topic4 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "caller": "conversation",
+       "bytes": 275228,
+       "messages": 27,
+       "summaries": 27,
+       "block": 6
+      }
+     ],
+     "summarizerCalls": 0,
+     "toldUnasked": []
+    },
+    {
+     "turn": 5,
+     "at": "12:25:21",
+     "answerChars": 49155,
+     "answerHead": "The move3topic5 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "caller": "conversation",
+       "bytes": 324538,
+       "messages": 29,
+       "summaries": 27,
+       "block": 6
+      }
+     ],
+     "summarizerCalls": 1,
+     "toldUnasked": []
+    },
+    {
+     "turn": 6,
+     "at": "12:25:23",
+     "answerChars": 49155,
+     "answerHead": "The move3topic6 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "caller": "conversation",
+       "bytes": 373848,
+       "messages": 31,
+       "summaries": 27,
+       "block": 6
+      }
+     ],
+     "summarizerCalls": 0,
+     "toldUnasked": []
+    },
+    {
+     "turn": 7,
+     "at": "12:25:24",
+     "answerChars": 49155,
+     "answerHead": "The move3topic7 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "caller": "conversation",
+       "bytes": 423158,
+       "messages": 33,
+       "summaries": 27,
+       "block": 6
+      }
+     ],
+     "summarizerCalls": 1,
+     "toldUnasked": []
+    },
+    {
+     "turn": 8,
+     "at": "12:25:26",
+     "answerChars": 49155,
+     "answerHead": "The move3topic8 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "caller": "conversation",
+       "bytes": 305910,
+       "messages": 11,
+       "summaries": 25,
+       "block": 6
+      }
+     ],
+     "summarizerCalls": 0,
+     "toldUnasked": []
+    },
+    {
+     "turn": 9,
+     "at": "12:25:27",
+     "answerChars": 49155,
+     "answerHead": "The move3topic9 module keeps its ledger of ordinary work in plain rows and each ",
+     "requests": [
+      {
+       "caller": "conversation",
+       "bytes": 355220,
+       "messages": 13,
+       "summaries": 25,
+       "block": 6
+      }
+     ],
+     "summarizerCalls": 1,
+     "toldUnasked": []
+    },
+    {
+     "turn": 10,
+     "at": "12:25:29",
+     "answerChars": 49245,
+     "answerHead": "The move3topic10 module keeps its ledger of ordinary work in plain rows and each",
+     "requests": [
+      {
+       "caller": "conversation",
+       "bytes": 404532,
+       "messages": 15,
+       "summaries": 25,
+       "block": 6
+      }
+     ],
+     "summarizerCalls": 0,
+     "toldUnasked": []
+    },
+    {
+     "turn": 11,
+     "at": "12:25:31",
+     "answerChars": 49245,
+     "answerHead": "The move3topic11 module keeps its ledger of ordinary work in plain rows and each",
+     "requests": [
+      {
+       "caller": "conversation",
+       "bytes": 453934,
+       "messages": 17,
+       "summaries": 25,
+       "block": 6
+      }
+     ],
+     "summarizerCalls": 1,
+     "toldUnasked": []
+    },
+    {
+     "turn": 12,
+     "at": "12:25:32",
+     "answerChars": 49245,
+     "answerHead": "The move3topic12 module keeps its ledger of ordinary work in plain rows and each",
+     "requests": [
+      {
+       "caller": "conversation",
+       "bytes": 306571,
+       "messages": 11,
+       "summaries": 27,
+       "block": 6
+      }
+     ],
+     "summarizerCalls": 0,
+     "toldUnasked": []
+    }
+   ]
+  },
+  {
+   "step": "r1196b-old: the harness's own compaction, once",
+   "at": "12:25:35",
+   "said": "200 true",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 1903833,
+     "messages": 1,
+     "eidnaraTools": "",
+     "tools": 0,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": ""
+    },
+    {
+     "caller": "history_summarizer",
+     "bytes": 185174,
+     "messages": 1,
+     "marks": {
+      "zarquon": 12,
+      "summary": 12,
+      "native": 0,
+      "block": 1,
+      "note": 0,
+      "todo": 0,
+      "wait": 0,
+      "eidnara": 10,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": "",
+     "tools": 0,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "<output><history_segments><history_segment start=\"130\" end=\"133\" title=\"messages 130 to 133\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H258 The move3to [cut at 160 of 549]"
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "r1196b-old: a typed message behind the compaction",
+   "at": "12:25:38",
+   "typed": "And the next step for the importer.",
+   "answered": "TOOL SAID: [\n  {\n    \"content\": \"todoword1 fix the importer rows with an empty price\",\n    \"status\": \"completed\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": \"todoword2 write the ledger export test\",\n    \"status\": \"in_progress\",\n    \"priority\": \"medium\"\n  }\n]",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 257708,
+     "messages": 9,
+     "marks": {
+      "zarquon": 27,
+      "summary": 30,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "todo": 0,
+      "wait": 2,
+      "eidnara": 51,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+     "tools": 15,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "tool eidnara_search"
+    },
+    {
+     "caller": "conversation",
+     "bytes": 265508,
+     "messages": 13,
+     "marks": {
+      "zarquon": 57,
+      "summary": 30,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "todo": 4,
+      "wait": 2,
+      "eidnara": 52,
+      "toolUse": 2,
+      "toolResult": 2
+     },
+     "eidnaraTools": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+     "tools": 15,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "TOOL SAID: [\n  {\n    \"content\": \"todoword1 fix the importer rows with an empty price\",\n    \"status\": \"completed\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": [cut at 160 of 262]"
+    }
+   ],
+   "otherCalls": {
+    "memory_capture": 1,
+    "history_summarizer": 1
+   },
+   "toldUnasked": []
+  },
+  {
+   "step": "r1196b-old: search (eidnara_search)",
+   "at": "12:25:40",
+   "typed": "CALL eidnara_search {\"query\":\"zarquon07 smoke test profile\"}",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"zarquon07 smoke test profile\":\n\n[1] [memory] score=1.00 id=mem_e3f3c56a1b8aeac65d835f3bb45d3172 category=PROJECT_RULES match=lexical\nUser stated: In this project we always run the smoke test with the zarquon07 profile before a merge.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c1b36bae001m84Xaa0aUi1yN2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"In this project we always run the smo",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 266576,
+     "messages": 15,
+     "marks": {
+      "zarquon": 59,
+      "summary": 31,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "todo": 6,
+      "wait": 2,
+      "eidnara": 57,
+      "toolUse": 2,
+      "toolResult": 2
+     },
+     "eidnaraTools": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+     "tools": 15,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "tool eidnara_search"
+    },
+    {
+     "caller": "conversation",
+     "bytes": 274283,
+     "messages": 17,
+     "marks": {
+      "zarquon": 92,
+      "summary": 34,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "todo": 6,
+      "wait": 3,
+      "eidnara": 63,
+      "toolUse": 3,
+      "toolResult": 3
+     },
+     "eidnaraTools": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+     "tools": 15,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "TOOL SAID: §141§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"zarquon07 smoke [cut at 160 of 611]"
+    }
+   ],
+   "otherCalls": {
+    "memory_capture": 1
+   },
+   "toldUnasked": []
+  },
+  {
+   "step": "r1196b-old: /eidnara-memory-mark list zarquon40",
+   "at": "12:25:40",
+   "typed": "/eidnara-memory-mark list zarquon40",
+   "said": "Eidnara Memory\n\n1 of 22 memories of /data/tsw/tmp/h258.i2UgIP/o/work/shop with \"zarquon40\".\n\n- mem_40141d5a2a602d2ac7fc843dd2a352f9\n  block: User stated: In this project we always run the queue drain with the zarquon40 profile befo…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "r1196b-old: /eidnara-memory-mark mark_stale zarquon40",
+   "at": "12:25:40",
+   "typed": "/eidnara-memory-mark mark_stale mem_40141d5a2a602d2ac7fc843dd2a352f9 --yes",
+   "said": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_40141d5a2a602d2ac7fc843dd2a352f9\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #336."
+  },
+  {
+   "step": "r1196b-old: /eidnara-memory-mark list zarquon40 (behind the mark)",
+   "at": "12:25:40",
+   "typed": "/eidnara-memory-mark list zarquon40",
+   "said": "Eidnara Memory\n\n1 of 22 memories of /data/tsw/tmp/h258.i2UgIP/o/work/shop with \"zarquon40\".\n\n- mem_40141d5a2a602d2ac7fc843dd2a352f9\n  stale, not in block: User stated: In this project we always run the queue drain with the zarquon40 profile befo…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\n\"stale\": you marked it so. To have it back, state the rule again.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "r1196b-old: the to-do list (todowrite)",
+   "at": "12:25:41",
+   "typed": "Go on with the list.\nCALL todowrite {\"todos\":[{\"content\":\"todoword1 fix the importer rows with an empty price\",\"status\":\"completed\",\"priority\":\"high\",\"id\":\"t1\"},{\"content\":\"todoword2 write the ledger export test\",\"status\":\"in_progress\",\"priority\":\"medium\",\"id\":\"t2\"}]}",
+   "answered": "TOOL SAID:  [\n  {\n    \"content\": \"todoword1 fix the importer rows with an empty price\",\n    \"status\": \"completed\",\n    \"priority\": \"high\"\n  },\n  {\n    \"content\": \"todoword2 write the ledger export test\",\n    \"status\": \"in_progress\",\n    \"priority\": \"medium\"\n  }\n]",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 175939,
+     "messages": 13,
+     "marks": {
+      "zarquon": 93,
+      "summary": 35,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "todo": 4,
+      "wait": 3,
+      "eidnara": 62,
+      "toolUse": 2,
+      "toolResult": 2
+     },
+     "eidnaraTools": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+     "tools": 15,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "tool todowrite"
+    },
+    {
+     "caller": "conversation",
+     "bytes": 176667,
+     "messages": 15,
+     "marks": {
+      "zarquon": 93,
+      "summary": 35,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "todo": 8,
+      "wait": 3,
+      "eidnara": 62,
+      "toolUse": 3,
+      "toolResult": 3
+     },
+     "eidnaraTools": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+     "tools": 15,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "TOOL SAID: §144§ [\n  {\n    \"content\": \"todoword1 fix the importer rows with an empty price\",\n    \"status\": \"completed\",\n    \"priority\": \"high\"\n  },\n  {\n    \"con [cut at 160 of 268]"
+    }
+   ],
+   "otherCalls": {
+    "memory_capture": 1
+   },
+   "toldUnasked": [
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  },
+  {
+   "step": "r1196b-old: /eidnara-status (end)",
+   "at": "12:25:41",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 43,985 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 136\n- HistorySegments: 29\n- Pending: 0 drops, 144 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 78 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h258.i2UgIP/o/.config/eidnara/eidnara.jsonc; session ses_d3e4c729 (last active 1s ago): 29 history_segments, coverage ordinal 136, boundary present, 0 pending drops, 144 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~21k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h258.i2UgIP/o/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h258.i2UgIP/o/.config/eidnara/eidnara.jsonc\n- Context: 44k / 150k usable (29.3%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Last summary #21 (pressure path): activated\n- Waited to start 0.0s, ran 2.2s, sat unactivated 2.0s\n- Publish to activation: max 641.9s over 8 (1.0s, 1.0s, 1.9s, 2.0s, 2.6s, 4.3s, 4.3s, 641.9s), 0 pending\n- Firings 21, published 21, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD coverage_fold ×4, HARD epoch_change ×13, HARD first_render ×1, HARD pressure_refold ×1, HARD project_memory_epoch ×7, SOFT coverage_fold ×2, SOFT+ - ×50\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 27,744 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h258.i2UgIP/o/work/shop\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 12:08 PM\n- Summaries of this session: 21 calls, 970,890 tokens read, 4,083 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+  },
+  {
+   "step": "r1196b-old: closed",
+   "at": "12:25:42",
+   "stderrAtClose": "",
+   "toldInAll": 5,
+   "allCalls": {
+    "conversation": 21,
+    "memory_capture": 18,
+    "history_summarizer": 6,
+    "refused-too-long": 1
+   },
+   "conversationRequests": 21,
+   "withoutBlock": 0,
+   "withoutEidnaraTools": 0,
+   "withoutTodowrite": 0,
+   "withoutSummary": 0,
+   "agents": [
+    "conversation: opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+    "memory_capture: opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+    "history_summarizer: opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+    "refused-too-long: opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4"
+   ]
+  },
+  {
+   "step": "r1196b-new: opened",
+   "at": "12:25:42",
+   "ref": "ses_d3e3c86c3ffeQrhEUgKZ14qZBw",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "r1196b-new: a typed message",
+   "at": "12:25:46",
+   "typed": "Hello again.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 54293,
+     "messages": 1,
+     "marks": {
+      "zarquon": 23,
+      "summary": 0,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "todo": 0,
+      "wait": 1,
+      "eidnara": 44,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+     "tools": 15,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "title": 1,
+    "memory_capture": 1
+   },
+   "toldUnasked": []
+  },
+  {
+   "step": "r1196b-new: /eidnara-status",
+   "at": "12:25:46",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 0 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 1 tag, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 1 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h258.i2UgIP/o/.config/eidnara/eidnara.jsonc; session ses_d3e3c86c (last active 2s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 1 tag, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~29k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h258.i2UgIP/o/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h258.i2UgIP/o/.config/eidnara/eidnara.jsonc\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD first_render ×1\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 3 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h258.i2UgIP/o/work/shop\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  },
+  {
+   "step": "r1196b-new: state a rule",
+   "at": "12:25:47",
+   "typed": "In this project we always run the asset pack with the zarquon47 profile before a merge.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 54479,
+     "messages": 3,
+     "marks": {
+      "zarquon": 24,
+      "summary": 0,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "todo": 0,
+      "wait": 1,
+      "eidnara": 44,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+     "tools": 15,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "memory_capture": 1
+   },
+   "toldUnasked": [
+    "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ]
+  },
+  {
+   "step": "wait: the extractor named zarquon47",
+   "at": "12:25:49",
+   "extractorNamed": 1,
+   "of": 1
+  },
+  {
+   "step": "r1196b-new: correct one (zarquon15 to zarquon67)",
+   "at": "12:25:52",
+   "typed": "Correction: in this project we always run the token refresh with the zarquon67 profile before a merge, no longer with the zarquon15 profile.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 54718,
+     "messages": 5,
+     "marks": {
+      "zarquon": 26,
+      "summary": 0,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "todo": 0,
+      "wait": 1,
+      "eidnara": 44,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+     "tools": 15,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "memory_capture": 1
+   },
+   "toldUnasked": []
+  },
+  {
+   "step": "wait: the extractor named zarquon67",
+   "at": "12:25:54",
+   "extractorNamed": 1,
+   "of": 1
+  },
+  {
+   "step": "r1196b-new: search (eidnara_search)",
+   "at": "12:25:56",
+   "typed": "CALL eidnara_search {\"query\":\"zarquon05 release tag profile\"}",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"zarquon05 release tag profile\":\n\n[1] [memory] score=1.00 id=mem_2ebda58ea061648d1926fadfad53a73d category=PROJECT_RULES match=lexical\nUser stated: CALL eidnara_search {\"query\":\"zarquon05 release tag profile\"}\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c1b9441a001V3QRrnhkcF3oxS\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"CALL eidnara_search {\\\"query\\\":\\\"zarquon05 release tag profile\\\"",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 54739,
+     "messages": 7,
+     "marks": {
+      "zarquon": 26,
+      "summary": 0,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "todo": 0,
+      "wait": 1,
+      "eidnara": 45,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+     "tools": 15,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "tool eidnara_search"
+    },
+    {
+     "caller": "conversation",
+     "bytes": 61691,
+     "messages": 9,
+     "marks": {
+      "zarquon": 56,
+      "summary": 0,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "todo": 0,
+      "wait": 1,
+      "eidnara": 48,
+      "toolUse": 1,
+      "toolResult": 1
+     },
+     "eidnaraTools": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+     "tools": 15,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "TOOL SAID: §8§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"zarquon05 release [cut at 160 of 611]"
+    }
+   ],
+   "otherCalls": {
+    "memory_capture": 1
+   },
+   "toldUnasked": []
+  },
+  {
+   "step": "r1196b-new: a note of the agent (eidnara_note)",
+   "at": "12:25:57",
+   "typed": "Keep a note of where we are.\nCALL eidnara_note {\"action\":\"write\",\"content\":\"quibblenote second: the ledger export was checked by hand up to row 300 (move 3)\"}",
+   "answered": "TOOL SAID:  Saved session note #5.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 62603,
+     "messages": 11,
+     "marks": {
+      "zarquon": 59,
+      "summary": 0,
+      "native": 0,
+      "block": 6,
+      "note": 1,
+      "todo": 0,
+      "wait": 1,
+      "eidnara": 51,
+      "toolUse": 1,
+      "toolResult": 1
+     },
+     "eidnaraTools": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+     "tools": 15,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "tool eidnara_note"
+    },
+    {
+     "caller": "conversation",
+     "bytes": 62948,
+     "messages": 13,
+     "marks": {
+      "zarquon": 59,
+      "summary": 0,
+      "native": 0,
+      "block": 6,
+      "note": 2,
+      "todo": 0,
+      "wait": 1,
+      "eidnara": 52,
+      "toolUse": 2,
+      "toolResult": 2
+     },
+     "eidnaraTools": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+     "tools": 15,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "TOOL SAID: §11§ Saved session note #5."
+    }
+   ],
+   "otherCalls": {
+    "memory_capture": 1
+   },
+   "toldUnasked": []
+  },
+  {
+   "step": "r1196b-new: /eidnara-memory-mark list zarquon41",
+   "at": "12:25:57",
+   "typed": "/eidnara-memory-mark list zarquon41",
+   "said": "Eidnara Memory\n\n1 of 23 memories of /data/tsw/tmp/h258.i2UgIP/o/work/shop with \"zarquon41\".\n\n- mem_3f793e436df2839ecae8103844715283\n  block: User stated: In this project we always run the backup copy with the zarquon41 profile befo…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "r1196b-new: /eidnara-memory-mark mark_stale zarquon41",
+   "at": "12:25:57",
+   "typed": "/eidnara-memory-mark mark_stale mem_3f793e436df2839ecae8103844715283 --yes",
+   "said": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_3f793e436df2839ecae8103844715283\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #354."
+  },
+  {
+   "step": "r1196b-new: /eidnara-memory-mark list zarquon41 (behind the mark)",
+   "at": "12:25:57",
+   "typed": "/eidnara-memory-mark list zarquon41",
+   "said": "Eidnara Memory\n\n1 of 23 memories of /data/tsw/tmp/h258.i2UgIP/o/work/shop with \"zarquon41\".\n\n- mem_3f793e436df2839ecae8103844715283\n  stale, not in block: User stated: In this project we always run the backup copy with the zarquon41 profile befo…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\n\"stale\": you marked it so. To have it back, state the rule again.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "r1196b-new: /eidnara-memory-mark list waitword99",
+   "at": "12:25:57",
+   "typed": "/eidnara-memory-mark list waitword99",
+   "said": "Eidnara Memory\n\n1 of 23 memories of /data/tsw/tmp/h258.i2UgIP/o/work/shop with \"waitword99\".\n\n- mem_0e2589ddecdccacfe8787fa995eca532\n  block: User stated: In this project the waitword99 gate stays closed on a Friday.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "r1196b-new: /eidnara-status (end)",
+   "at": "12:25:57",
+   "typed": "/eidnara-status",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 15,651 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 11 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 7 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h258.i2UgIP/o/.config/eidnara/eidnara.jsonc; session ses_d3e3c86c (last active 1s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 11 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~26k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h258.i2UgIP/o/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h258.i2UgIP/o/.config/eidnara/eidnara.jsonc\n- Context: 15.7k / 150k usable (10.4%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, HARD project_memory_epoch ×1, SOFT+ - ×4\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 84 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h258.i2UgIP/o/work/shop\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  },
+  {
+   "step": "r1196b-new: closed",
+   "at": "12:25:58",
+   "stderrAtClose": "",
+   "toldInAll": 6,
+   "allCalls": {
+    "title": 1,
+    "conversation": 7,
+    "memory_capture": 5
+   },
+   "conversationRequests": 7,
+   "withoutBlock": 0,
+   "withoutEidnaraTools": 0,
+   "withoutTodowrite": 0,
+   "withoutSummary": 7,
+   "agents": [
+    "title: opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+    "conversation: opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+    "memory_capture: opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4"
+   ]
+  },
+  {
+   "step": "r1196b-check: opened",
+   "at": "12:25:59",
+   "ref": "ses_d3e3c481effeWEBatZvdZNpesu",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "r1196b-check: a typed message",
+   "at": "12:26:02",
+   "typed": "Good morning.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 54343,
+     "messages": 1,
+     "marks": {
+      "zarquon": 24,
+      "summary": 0,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "todo": 0,
+      "wait": 1,
+      "eidnara": 44,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": "eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,todowrite",
+     "tools": 15,
+     "agent": "opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "title": 1,
+    "memory_capture": 1
+   },
+   "toldUnasked": []
+  },
+  {
+   "step": "r1196b-check: the made-up words in the first request of a session behind the acts",
+   "at": "12:26:02",
+   "rulesGiven": [
+    "zarquon01",
+    "zarquon06",
+    "zarquon07",
+    "zarquon13",
+    "zarquon14",
+    "zarquon33",
+    "zarquon42",
+    "zarquon43",
+    "zarquon46",
+    "zarquon47",
+    "zarquon60",
+    "zarquon61",
+    "zarquon62",
+    "zarquon63",
+    "zarquon66",
+    "zarquon67"
+   ],
+   "rulesGivenCount": 16,
+   "waiting": true,
+   "words": [
+    "waitword99",
+    "zarquon01",
+    "zarquon02",
+    "zarquon03",
+    "zarquon04",
+    "zarquon05",
+    "zarquon06",
+    "zarquon07",
+    "zarquon08",
+    "zarquon09",
+    "zarquon13",
+    "zarquon14",
+    "zarquon15",
+    "zarquon33",
+    "zarquon42",
+    "zarquon43",
+    "zarquon46",
+    "zarquon47",
+    "zarquon60",
+    "zarquon61",
+    "zarquon62",
+    "zarquon63",
+    "zarquon66",
+    "zarquon67"
+   ],
+   "count": 24
+  },
+  {
+   "step": "r1196b-check: closed",
+   "at": "12:26:03",
+   "stderrAtClose": "",
+   "toldInAll": 0,
+   "allCalls": {
+    "title": 1,
+    "conversation": 1,
+    "memory_capture": 1
+   },
+   "conversationRequests": 1,
+   "withoutBlock": 0,
+   "withoutEidnaraTools": 0,
+   "withoutTodowrite": 0,
+   "withoutSummary": 1,
+   "agents": [
+    "title: opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+    "conversation: opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4",
+    "memory_capture: opencode/1.19.6 ai-sdk/provider-utils/4.0.50 runtime/bun/1.4.4 ai-sdk/amazon-bedrock/4.0.166 runtime/bun/1.4.4"
+   ]
+  },
+  {
+   "step": "behind: eidnara daemon status",
+   "at": "12:26:03",
+   "typed": "eidnara daemon status",
+   "exit": 0,
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 0 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 313, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=7038cf6f844da4151be99e0707b42b217fb60c54ecf757da503ace2658399281 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  },
+  {
+   "step": "behind: eidnara doctor",
+   "at": "12:26:04",
+   "typed": "cd \"$HOME/eidnara-install\" && eidnara doctor --harness opencode",
+   "exit": 0,
+   "said": "│\n◇  Running doctor for OpenCode…\n┌  Eidnara Doctor\n◆  PASS OpenCode 1.19.6 installed\n◆  PASS OpenCode version meets minimum 1.15.0 requirement\n◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins\n●  Eidnara CLI v0.1.0 (eidnara-host SHA-256 311d9aeb18e3a677b4b27a96b41c67430ebad7282e4749faa5a2d1b8445631c1)\n◆  PASS OpenCode config: /data/tsw/tmp/h258.i2UgIP/o/.config/opencode/opencode.json\n◆  PASS Eidnara user config: /data/tsw/tmp/h258.i2UgIP/o/.config/eidnara/eidnara.jsonc\n◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC\n◆  PASS Eidnara config loads successfully\n◆  PASS Plugin registered in opencode.json (file:///data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/opencode)\n●  Project: /data/tsw/tmp/h258.i2UgIP/o/eidnara-install. Memory is kept under this path; another worktree or clone has its own.\n●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.\n●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative\n◆  PASS No conflicts detected (compaction, DCP, OMO hooks)\n●  Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.\n◆  PASS TUI sidebar plugin registered in tui.jsonc (file:///data/tsw/tmp/h258.i2UgIP/o/eidnara-install/node_modules/@eidnara/opencode)\n●  Log file: /data/tsw/tmp/h258.i2UgIP/t/o/eidnara-1001/opencode/eidnara.log (455 KB)\n◆  PASS Daemon check readiness.storage: pass (healthy)\n│  Summary: PASS 11 / WARN 0 / FAIL 0\n└  Everything looks good! ✨\n\n"
+  },
+  {
+   "step": "behind: the harness's release (did it move by itself?)",
+   "at": "12:26:04",
+   "typed": "opencode --version",
+   "exit": 0,
+   "said": "1.19.6\n"
+  },
+  {
+   "step": "behind: OpenCode's own log, lines that name Eidnara at ERROR or WARN",
+   "at": "12:26:04",
+   "typed": "cd \"$HOME/.local/share/opencode/log\" 2>/dev/null && for f in $(ls -t | head -8); do grep -i -E \"eidnara\" \"$f\" | grep -E \"^(ERROR|WARN)\" | cut -c1-400; done | sort | uniq -c | sort -rn | head -40; echo \"files: $(ls | wc -l)\"",
+   "exit": 0,
+   "said": "files: 1\n"
+  }
+ ],
+ "ended": "2026-12-29T12:26:04.892Z"
+}

@@ -1,0 +1,78 @@
+{
+ "person": "p",
+ "harness": "pi",
+ "what": "say",
+ "label": "nm-start",
+ "began": "2026-12-29T12:46:38.508Z",
+ "steps": [
+  {
+   "step": "the harness's release",
+   "at": "12:46:38",
+   "typed": "pi --version",
+   "exit": 0,
+   "said": "1.10.0\n"
+  },
+  {
+   "step": "nm-start: opened",
+   "at": "12:46:39",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "nm-start: typed",
+   "at": "12:46:42",
+   "typed": "Good day.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 21163,
+     "messages": 3,
+     "marks": {
+      "zarquon": 26,
+      "summary": 0,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "todo": 0,
+      "wait": 1,
+      "eidnara": 8,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": "eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite",
+     "tools": 9,
+     "agent": "aws-sdk-js/3.1126.0 ua/2.1 os/linux#6.12.120-145.220.amzn2023.x86_64 lang/js md/nodejs#24.24.0 api/bedrock-runtime#3.1126.0 m/E,e pi/1.10.0",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "refused-host": 2,
+    "memory_capture": 1
+   },
+   "toldUnasked": []
+  },
+  {
+   "step": "nm-start: closed",
+   "at": "12:46:42",
+   "stderrAtClose": "",
+   "told": [],
+   "callsByModelAndAgent": [
+    [
+     "refused-host | undefined | undefined",
+     3
+    ],
+    [
+     "conversation | us.anthropic.claude-haiku-4-5-20251001-v1:0 | pi/1.10.0",
+     1
+    ],
+    [
+     "memory_capture | us.anthropic.claude-haiku-4-5-20251001-v1:0 | pi/1.10.0",
+     1
+    ]
+   ]
+  }
+ ]
+}

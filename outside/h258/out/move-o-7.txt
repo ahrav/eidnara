@@ -1,0 +1,29 @@
+--- 12:35:12 on opencode v2.7.0; typed: npm install -g opencode-ai@1.19.6 (the README's line)
+npm error code EEXIST
+npm error path /data/tsw/tmp/h258.i2UgIP/o/g/bin/opencode
+npm error EEXIST: file already exists
+npm error File exists: /data/tsw/tmp/h258.i2UgIP/o/g/bin/opencode
+npm error Remove the existing file and try again, or run npm
+npm error with --force to overwrite files recklessly.
+exit 1
+--- typed: opencode upgrade 1.19.6
+│  npm warn using --force Recommended protections disabled.
+│  npm error notarget No matching version found for @opencode/cli@1.19.6.
+│  Command  npm install --global --prefix /data/tsw/tmp/h258.i2UgIP/o/g
+│           --allow-scripts=@opencode/cli --force @opencode/cli@1.19.6
+└  Failed
+exit 1
+--- typed: opencode uninstall --force
+│  The following global files will be removed (shared by OpenCode versions and channels):
+◇  Removed Cache
+◒  Running npm uninstall --global --prefix /data/tsw/tmp/h258.i2UgIP/o/g @opencode/cli◐  Running npm uninstall --global --prefix /data/tsw/tmp/h258.i2UgIP/o/g @opencode/cli◓  Running npm uninstall --global --prefix /data/tsw/tmp/h258.i2UgIP/o/g @opencode/cli◇  Package removed
+└  Done
+exit 0
+--- typed: npm install -g opencode-ai@1.19.6
+added 3 packages in 3s
+npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:
+npm warn install-scripts   opencode-ai@1.19.6 (postinstall: node ./postinstall.mjs)
+npm warn install-scripts
+npm warn install-scripts Run `npm install -g --allow-scripts=opencode-ai` to allow these scripts once, or `npm config set allow-scripts=opencode-ai --location=user` to allow them for all global installs.
+exit 0
+--- 12:35:20 behind: 1.19.6

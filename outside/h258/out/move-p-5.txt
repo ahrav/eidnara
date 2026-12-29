@@ -1,0 +1,13 @@
+--- before: 12:43:39
+1.12.0
+--- the move: p npm 1.10.0
+npm warn deprecated node-domexception@1.0.0: Use your platform's native DOMException instead
+
+changed 121 packages in 4s
+exit 0
+--- behind: 12:43:43
+1.10.0
+/data/tsw/tmp/h258.i2UgIP/p/g/bin/pi
+Daemon status: running (healthy)
+Readiness transport: ready (healthy)
+Readiness storage: ready (healthy)
