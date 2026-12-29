@@ -3,7 +3,7 @@
 //! to.
 //!
 //! `docs/portable-contract.md` is the normative text; this crate holds the same messages as types, and they change only
-//! together with it. Of a `capture` it does not hold yet the forms `work` and `result`, nor the outcomes that only those
+//! together with it. Of a `capture` it does not hold the forms `work` and `result`, nor the outcomes that only those
 //! forms can answer. Requests are closed: [`decode_request`], whose check of a line's shape and ranges every
 //! entry point shares, refuses every line the contract does not define, and nothing is clamped; its documentation
 //! names the checks that it leaves to a provider. Answers are open:

@@ -1107,10 +1107,40 @@ mod tests {
         }
     }
 
+    /// Rejects a store that tells a part by the gateway or the handle it came on while both stand.
+    #[test]
+    fn a_part_offered_on_two_standing_gateways_of_the_same_names_is_held_once() {
+        let mut provider = ScriptedProvider::optional_operations();
+        let [first, second] = ["g", "h"]
+            .map(|gateway| bound(&mut provider, gateway, ["w", "p", "s"], "capture infer"));
+        let kite = [["k", "user", "kite"]];
+        for (gateway, handle) in [("g", &first), ("h", &second), ("g", &first)] {
+            assert_eq!(offered(&mut provider, gateway, handle, &kite), ACCEPTED);
+            let expected = HashSet::from(["w p s k user kite".to_owned()]);
+            assert_eq!(held(&provider), expected);
+        }
+    }
+
+    /// Rejects parts that two providers share: another store of the same three names takes the part anew, and the first one's
+    /// parts stay as they were.
+    #[test]
+    fn a_part_offered_to_two_stores_is_held_once_in_each() {
+        let mut providers = [(); 2].map(|()| ScriptedProvider::optional_operations());
+        let kite = [["k", "user", "kite"]];
+        let expected = HashSet::from(["w p s k user kite".to_owned()]);
+        for (at, holds) in [(0, [1, 0]), (1, [1, 1])] {
+            let handle = bound(&mut providers[at], "g", ["w", "p", "s"], "capture infer");
+            assert_eq!(offered(&mut providers[at], "g", &handle, &kite), ACCEPTED);
+            for (provider, holds) in providers.iter().zip(holds) {
+                let expected = expected.iter().take(holds).cloned().collect();
+                assert_eq!(held(provider), expected);
+            }
+        }
+    }
+
     /// No `offer` that is denied, refused or unavailable leaves a part or takes away an earlier one, and no other request
     /// hands one in: each of these is sent on a provider that serves `capture`, and the last `offer` is the control that a
-    /// part taken is seen. The
-    /// answer under a handle that no gateway issued is the one of an `offer` ahead of Bind.
+    /// part taken is seen. The answer under a handle that no gateway issued is the one of an `offer` ahead of Bind.
     #[test]
     fn an_offer_that_is_not_accepted_and_one_in_another_request_leave_no_part() {
         let mut provider = ScriptedProvider::optional_operations();
