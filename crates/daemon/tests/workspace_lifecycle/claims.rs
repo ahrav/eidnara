@@ -585,38 +585,6 @@ async fn a_log_that_is_held_leaves_the_address_until_the_repeat() {
     assert_eq!(traces(root, &texts), (0, 0));
 }
 
-/// The request's deadline passes between the overwrite's commit and the second checkpoint: the rows are overwritten, the
-/// checkpoint does not run, and the answer names the log. The repeat is `done`. It rejects a `done` by the commit alone
-/// where the checkpoint could not run.
-#[tokio::test]
-async fn a_deadline_between_the_overwrite_and_its_checkpoint_is_pending() {
-    let daemon = start().await;
-    let (root, store) = (daemon.data_home(), daemon.store());
-    let texts = [prose("note", 12), prose("notewhy", 12)];
-    write(&daemon, "note", vec![insert("note", "note")]).await;
-    materialize(&store);
-    write(&daemon, "erase", vec![erase("note")]).await;
-    materialize(&store);
-    let mut checkpoints = 0;
-    store.on_storage_step_for_test(ArtifactStorageStep::LogTruncate, move || {
-        checkpoints += 1;
-        if checkpoints == 2 {
-            std::thread::sleep(std::time::Duration::from_millis(3_100));
-        }
-        None
-    });
-    let mut request = commit_request(daemon.project(), "erase", "erase", vec![erase("note")]);
-    request["deadline_ms"] = json!(3_000);
-    let late = daemon.call(request).await;
-    assert_eq!(erased(&late), &pending("write_ahead_log"));
-    let (retired, found) = traces(root, &texts);
-    assert!(retired == 0 && found > 0, "{retired} rows, {found} times");
-    let tip = daemon.tip();
-    let answer = write(&daemon, "erase", vec![erase("note")]).await;
-    assert_eq!((&answer["erase"], daemon.tip()), (&done(), tip));
-    assert_eq!(traces(root, &texts), (0, 0));
-}
-
 /// Has `act` run once in the next truncating checkpoint, which stands behind the settlement's reads and ahead of the
 /// overwrite.
 fn at_the_next_checkpoint(

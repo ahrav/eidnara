@@ -617,11 +617,15 @@ fn commit_owed(
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use host_runtime::CancelSignal;
+    use kernel::{ArtifactStorageStep, Sensitivity};
+    use rusqlite::Connection;
     use tokio_util::sync::CancellationToken;
 
     use super::*;
-    use crate::kernel_route_fixtures::{ingest_request, intent, seed_domain};
+    use crate::kernel_route_fixtures::{DOMAIN, ingest_request, intent, seed_domain};
     use crate::request_budget::RequestBudget;
 
     /// Another writer that asks for the store once a millisecond, as each commit does, gets it between every two commits of
@@ -710,6 +714,118 @@ mod tests {
             }
         });
         assert_eq!(store.tip().unwrap(), ahead + 12);
+    }
+
+    /// A store with every evidence object that the claim materializer can have published of `records` decisions, three of
+    /// each and all of one text, and the rows of those decisions.
+    fn published(dir: &Path, records: usize) -> (KernelStore, Vec<ObjectRow>) {
+        let store = KernelStore::open(dir).unwrap();
+        seed_domain(&store);
+        let decision = |record| ObjectRow {
+            object_id: format!("row-{record}"),
+            object_kind: "decision".to_owned(),
+            domain_id: DOMAIN.to_owned(),
+            source_kind: "fixture".to_owned(),
+            source_id: "fixture".to_owned(),
+            source_revision: 1,
+            created_commit_seq: 1,
+            invalidated_commit_seq: Some(1),
+            superseded_by: None,
+            sensitivity: Sensitivity::Normal,
+        };
+        let decisions: Vec<_> = (0..records).map(decision).collect();
+        for id in published_ids(decisions.iter()).unwrap().1 {
+            let mut request = ingest_request(&id, b"The erased text.", Sensitivity::Normal);
+            request.object_id = id;
+            store.ingest_artifact(request).unwrap();
+        }
+        (store, decisions)
+    }
+
+    /// How many rows of evidence are overwritten, and how many hold a length.
+    fn overwritten(store: &Connection) -> (i64, i64) {
+        let sql = "SELECT SUM(byte_length=0),SUM(byte_length>0) FROM evidence_meta";
+        let counts = store.query_row(sql, [], |row| Ok((row.get(0)?, row.get(1)?)));
+        counts.unwrap()
+    }
+
+    fn log_len(store: &Path) -> u64 {
+        let log = std::fs::metadata(store.join("kernel.sqlite-wal"));
+        log.unwrap().len()
+    }
+
+    /// A cancel that arrives while the overwrite waits for the writer between two of its commits ends the call there, though
+    /// the writer is free right behind it: the rows of the commit ahead of it are overwritten, the last one holds the
+    /// address, and the repeat takes it. The step's own looks at the stop are the signal: the first one behind the first
+    /// commit takes the writer, and the one behind the step's first vain try at it gives the cancel. It rejects an overwrite
+    /// that asks for no stop, one that tries again behind the cancel, and a checkpoint behind it.
+    #[test]
+    fn a_cancel_ends_the_overwrite_between_two_of_its_commits() {
+        let dir = tempfile::tempdir().unwrap();
+        // One row more than a commit takes.
+        let (store, decisions) = published(dir.path(), 43);
+        let writer = Connection::open(store.db_path_for_test()).unwrap();
+        let left = |stopped: &dyn Fn() -> bool| {
+            let until = (Instant::now() + Duration::from_secs(120), stopped);
+            left_outside(&store, &decisions, true, 1, Some(dir.path()), true, until)
+        };
+        // The tries that the store had made in vain when the writer was taken, and the looks that were told of the cancel.
+        let (taken, told) = (Cell::new(None), Cell::new(0));
+        let cancelled = || {
+            let tries = store.writer_wait_polls_for_test();
+            if taken.get().is_none() && overwritten(&writer).0 > 0 {
+                writer.execute_batch("BEGIN IMMEDIATE").unwrap();
+                taken.set(Some(tries));
+            }
+            if told.get() == 0 {
+                if taken.get().is_none_or(|taken| tries == taken) {
+                    return false;
+                }
+                writer.execute_batch("ROLLBACK").unwrap();
+            }
+            told.set(told.get() + 1);
+            assert!(told.get() < 10, "it asks on and on behind the cancel");
+            true
+        };
+        assert_eq!(left(&cancelled), Some("claim_artifacts"));
+        assert_eq!((told.get() > 0, overwritten(&writer)), (true, (128, 1)));
+        assert!(log_len(dir.path()) > 0, "no checkpoint runs behind it");
+        assert_eq!((left(&|| false), overwritten(&writer)), (None, (129, 0)));
+    }
+
+    /// The deadline passes between the overwrite's last commit and the second checkpoint: the rows are overwritten, the
+    /// checkpoint does not run, and the cause is the log. The repeat writes nothing and finds no cause. The test waits the
+    /// deadline out at that very point, which is the checkpoint that finds the rows overwritten. Where a loaded machine
+    /// spends the deadline ahead of the overwrite's commit, no row is overwritten and the next try has twice the time. It
+    /// rejects a `done` by the commit alone where the checkpoint could not run.
+    #[test]
+    fn a_deadline_between_the_overwrite_and_its_checkpoint_is_pending() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, decisions) = published(dir.path(), 1);
+        let reader = || Connection::open(store.db_path_for_test()).unwrap();
+        let left = |deadline: Instant| {
+            let until: Until = (deadline, &|| false);
+            left_outside(&store, &decisions, false, 1, Some(dir.path()), true, until)
+        };
+        let late = (0..10).find_map(|doubled| {
+            let deadline = Instant::now() + Duration::from_millis(250 << doubled);
+            let rows = reader();
+            store.on_storage_step_for_test(ArtifactStorageStep::LogTruncate, move || {
+                if overwritten(&rows).0 > 0 {
+                    std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+                }
+                None
+            });
+            let cause = left(deadline);
+            (overwritten(&reader()).0 > 0).then_some(cause)
+        });
+        assert_eq!(late, Some(Some("write_ahead_log")));
+        assert_eq!(overwritten(&reader()), (3, 0));
+        assert!(log_len(dir.path()) > 0, "the checkpoint did not run");
+        let tip = store.tip().unwrap();
+        let again = left(Instant::now() + Duration::from_secs(120));
+        assert_eq!((again, store.tip().unwrap()), (None, tip));
+        assert_eq!(log_len(dir.path()), 0);
     }
 
     /// No route reaches a Kernel store without an open Memory Store; the arm answers that messages can be left. With

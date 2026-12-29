@@ -321,39 +321,6 @@ async fn a_later_commit_of_the_overwrite_that_failed_is_pending() {
     assert_eq!(overwritten(root), [140, 0]);
 }
 
-/// A cancel that arrives while the overwrite waits for the writer between two of its commits ends the call there, with
-/// the writer still held: the rows of the commits ahead of it are overwritten, the others hold the address, and the repeat
-/// takes them.
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn a_cancel_ends_the_overwrite_between_two_of_its_commits() {
-    let daemon = KernelDaemon::start().await;
-    let (root, store) = (daemon.data_home(), daemon.store());
-    ClaimMaterializer::register(&store, NOW).unwrap();
-    fill(&daemon, 0..420).await;
-    materialize(&store);
-    write(&daemon, "delete", vec![delete()]).await;
-    materialize(&store);
-    let cancel = CancellationToken::new();
-    let holder = std::thread::spawn({
-        let (root, cancel) = (root.to_owned(), cancel.clone());
-        move || {
-            let writer = hold_behind(&root, || overwritten(&root)[0] > 0);
-            cancel.cancel();
-            (writer, overwritten(&root), Instant::now())
-        }
-    });
-    let mut request = commit_request(daemon.project(), "delete", "delete", vec![delete()]);
-    request["deadline_ms"] = json!(30_000);
-    daemon.outcome_cancellable(request, cancel).await;
-    let (writer, stood, cancelled) = holder.join().unwrap();
-    assert!(cancelled.elapsed() < Duration::from_secs(3));
-    assert!((128..840).contains(&stood[0]), "{stood:?}");
-    assert_eq!(overwritten(root), stood);
-    drop(writer);
-    let answer = write(&daemon, "delete", vec![delete()]).await;
-    assert_eq!((&answer["erase"], overwritten(root)), (&done(), [840, 0]));
-}
-
 /// How many rows of evidence are overwritten, and how many hold an address and a length.
 fn overwritten(root: &Path) -> [i64; 2] {
     let forgotten = format!("GLOB '*{}'", "0".repeat(32));
