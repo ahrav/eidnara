@@ -1,0 +1,452 @@
+//! The provider interface: what the suite asks of a build, a scripted peer or a test stub.
+//!
+//! A provider stands for one store and the gateways a case starts over it. The suite opens a fresh store for
+//! each case, seeds it with the case's statements, puts it into the states the case asks for, and sends Bind,
+//! version 2's `reach`, `end` and `write`, Find and Read through named gateways. A gateway starts at the first call that names
+//! it, holds at
+//! most one binding, and ends at `close`, and may end at a restart of the store; closing a gateway and binding it again
+//! is how a case restarts one.
+//!
+//! `seed` is a test path of the provider and no `write` of the contract, and no call carries a
+//! daemon key or any other authority beyond what the request itself holds.
+
+use std::fmt;
+use std::time::Duration;
+
+use portable_contract::{
+    BindAnswer, BindRequest, EndAnswer, EndRequest, FindAnswer, FindRequest, Label,
+    MAX_DIRECTORY_BYTES, MemoryContent, ReachAnswer, ReachRequest, ReadAnswer, ReadRequest,
+    Request, WriteAnswer, WriteRequest,
+};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+
+use crate::case::MAX_DIRECTORY_NAME_BYTES;
+
+/// The [`Opened::root`] limit reserves space in a Bind's directory for `/` and a directory name.
+pub const MAX_ROOT_BYTES: usize = MAX_DIRECTORY_BYTES - 1 - MAX_DIRECTORY_NAME_BYTES;
+
+/// A provider of the contract, as the suite drives it.
+///
+/// Bind, `reach`, `end`, `write`, Find and Read take and return the contract's types. A provider that speaks to a process writes
+/// [`Sent::line`], decodes the answer line with the contract's open decoding, and fails the call where the decoded
+/// answer does not encode back to the line's JSON value, so that a member or word the suite cannot see in a
+/// decoded answer still fails the case.
+///
+/// A provider over a process bounds every wait: a Find, a Read or a `write` by its `deadline_ms` plus `CLIENT_GRACE_MS`, and each
+/// other call that returns a `Result` by a bound of its own; at the bound it ends the gateway and returns
+/// `ProviderError`. Behind an answer its gateway may end behind, the next call on that gateway first waits a bound of
+/// the provider's own for the gateway's exit, so that call's whole bound is that wait and its own bound behind it.
+/// A call that returns `ProviderError` fails its case at that step (each call in turn, in
+/// `each_sample_case_fails_on_a_provider_that_breaks_what_it_checks`). A provider in process refuses with
+/// `malformed_request` each request whose [`Sent::line`] `decode_request` refuses, an extra member or a typed field
+/// out of range alike, and each Find whose `candidates` its capabilities do not take: the same test fails a case
+/// whose malformed Find or Read is answered.
+///
+/// Every source of a provider under test returns a seeded memory under the key its put returned, and a provider
+/// whose sources keep keys of their own maps them to that key in its adapter. Behind the candidates the request
+/// supplied, which a result equal to them in source, key and revision is, and which alone a source that takes
+/// candidates returns, the run fails a result under a key no put returned, and holds a memory the case hid or retired,
+/// one whose head lies past a field's bound, or one of a workspace the binding does not reach, out of every source by
+/// that key. A memory that one principal wrote for itself is one the binding does not reach, but on a binding of version 2
+/// for that principal. The run requires of each result under version 2 a provenance of the memory's scope, author and
+/// applicability, and none under version 1 or on a candidate; a Read's provenance holds the same three under version 2,
+/// and the scope `workspace` with neither name under version 1. It takes any other result of `memory` only at a revision whose text lies within those bounds: the memory's
+/// latest or, only where the answer reports `memory` as `stale`, the one it held when a store state last put a copy of
+/// `memory` behind. The key and revision pairs of such results in one answer all fit the latest revisions, or all fit
+/// those of that copy: the run compares the pairs, and does not see which state the provider searched. Once the store is
+/// unavailable the run takes no such result of `memory`, nor of a source that a store state put behind, and no report of
+/// either as `partial` or `stale`. A result of an alias that a `reach` mapped is held as one of `memory` with no copy is,
+/// to the memories of the workspace the alias reaches, until an `end` names the alias: then it reaches none.
+pub trait Provider {
+    /// The identity of the build behind this provider, which the report names.
+    fn build_identity(&self) -> String;
+
+    /// Drops what the previous case left and opens a fresh, empty store for one case. `scan_bound` is the most
+    /// rows of a binding's memory, or under version 2 of each source's, one Find counts ([`Case::scan_bound`](crate::Case::scan_bound)), or `None` for the
+    /// provider's own setting.
+    /// The contract leaves scan order to the provider. The release's bounded-scan cases require the latest write first,
+    /// a correction counting as a write (`a_bounded_scan_reads_the_rows_latest_write_first`), and version 2's bounded
+    /// case that each source of a Find is held to the bound alone. It leaves the order of
+    /// matching records to the provider too, and the release's `host-records-*.json` cases require that of two such
+    /// records the one that holds more distinct terms of the query stands first.
+    fn open(&mut self, scan_bound: Option<u32>) -> Result<Opened, ProviderError>;
+
+    /// Applies one setup statement. A put and a correction return the key and revision the provider gave the
+    /// memory, a key within `KEY_BYTES` and a revision at most `MAX_REVISION`; a workspace, a retirement, a caution
+    /// and a hide return `None`, and the suite fails a case whose put or correction returns `None` or a pair out of
+    /// those bounds (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`). The suite sends a caution or a
+    /// hide only once a Bind answer has listed Find on `CAUTIONED_SOURCE`.
+    fn seed(&mut self, statement: &Statement) -> Result<Option<Stored>, ProviderError>;
+
+    /// Puts the store into a state a case asks for.
+    fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError>;
+
+    /// Sends a Bind on the gateway, which starts at its first call and holds at most one binding. Each accepted Bind
+    /// of a run issues a handle no earlier Bind of the run issued, and never `NO_BINDING`.
+    fn bind(
+        &mut self,
+        gateway: &str,
+        request: &Sent<BindRequest>,
+    ) -> Result<BindAnswer, ProviderError>;
+
+    /// Sends a `reach`, version 2's request, on the gateway. The default is the error of a provider that carries none,
+    /// which fails each case that holds a `reach`; a provider of version 1 alone that does carry it refuses the line
+    /// with `malformed_request`.
+    fn reach(
+        &mut self,
+        _gateway: &str,
+        _request: &Sent<ReachRequest>,
+    ) -> Result<ReachAnswer, ProviderError> {
+        let provider = std::any::type_name::<Self>();
+        Err(ProviderError(format!("{provider} carries no `reach`")))
+    }
+
+    /// Sends an `end`, version 2's request, on the gateway. The default and the refusal of version 1 alone are those of
+    /// `reach`.
+    fn end(
+        &mut self,
+        _gateway: &str,
+        _request: &Sent<EndRequest>,
+    ) -> Result<EndAnswer, ProviderError> {
+        let provider = std::any::type_name::<Self>();
+        Err(ProviderError(format!("{provider} carries no `end`")))
+    }
+
+    /// Sends a `write`, version 2's request, on the gateway. The default and the refusal of version 1 alone are those of
+    /// `reach`.
+    fn write(
+        &mut self,
+        _gateway: &str,
+        _request: &Sent<WriteRequest>,
+    ) -> Result<WriteAnswer, ProviderError> {
+        let provider = std::any::type_name::<Self>();
+        Err(ProviderError(format!("{provider} carries no `write`")))
+    }
+
+    /// Sends a Find on the gateway.
+    fn find(
+        &mut self,
+        gateway: &str,
+        request: &Sent<FindRequest>,
+    ) -> Result<FindAnswer, ProviderError>;
+
+    /// Sends a Read on the gateway.
+    fn read(
+        &mut self,
+        gateway: &str,
+        request: &Sent<ReadRequest>,
+    ) -> Result<ReadAnswer, ProviderError>;
+
+    /// Ends the gateway and the binding it holds. The suite closes only a gateway that a call of the case started
+    /// and no close ended. A restart of the store may have ended it already, and the close then passes.
+    fn close(&mut self, gateway: &str) -> Result<(), ProviderError>;
+
+    /// The longest a client between the suite and this provider waits for a Bind's answer, since Bind carries no
+    /// deadline. The default, 120 s, stands above the real-build provider's bounds on a start and on a Bind's
+    /// resends.
+    fn bind_wait(&self) -> Duration {
+        Duration::from_secs(120)
+    }
+}
+
+/// What `open` tells the suite about the store it opened.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Opened {
+    /// An absolute directory under which the case's directory names stand: the suite gives a directory `d` the
+    /// path `<root>/d`, the same path for every workspace that names `d`. It holds at most [`MAX_ROOT_BYTES`] and no
+    /// NUL byte, or the case fails before its first step
+    /// (`a_provider_root_out_of_bounds_fails_every_case_before_any_step`).
+    pub root: String,
+}
+
+/// A setup statement, with the case's names turned into the values the provider sees.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Statement {
+    /// A workspace the case's Binds will name. With `existing_project`, the workspace is the existing project at
+    /// `directory`, and its memory is that project's. The provider makes `directory` exist, as a project the
+    /// product's integrations would bind, unless `resolves` is false: then it leaves the path absent.
+    Workspace {
+        workspace: String,
+        directory: Option<String>,
+        existing_project: bool,
+        resolves: bool,
+    },
+    /// A new memory of the workspace.
+    Put { workspace: String, memory: Memory },
+    /// A correction of the memory stored under this pair: it keeps the memory's key, workspace, category, writer,
+    /// lineage and author, and whose own it is, takes new text and gives the memory a revision it never held, and `seed` returns that key with
+    /// that revision. `changed.json` fails on a stub that gives it another key, and on one that keeps its revision
+    /// (`a_failed_case_names_the_rule_or_the_bound_its_provider_broke`), and reads the corrected text with the put's
+    /// category, writer and lineage.
+    Correct {
+        key: String,
+        revision: u64,
+        summary: String,
+        rationale: String,
+    },
+    /// The retirement of the memory stored under this pair.
+    Retire { key: String, revision: u64 },
+    /// The memory stored under this pair is served with this caution from here on, until a correction makes it a
+    /// fresh record. A memory with no stated caution carries the label the provider gives it.
+    Caution {
+        key: String,
+        revision: u64,
+        caution: Caution,
+    },
+    /// The memory stored under this pair is hidden from every binding: no Find returns it or gives it a place, and
+    /// a Read of its pair answers as one of an unwritten key does.
+    Hide { key: String, revision: u64 },
+}
+
+/// A caution a store serves a memory with, as a case states it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Caution {
+    Outdated,
+    Disputed,
+}
+
+impl Caution {
+    /// The label an answer carries for a memory under this caution.
+    #[must_use]
+    pub fn label(self) -> Label {
+        match self {
+            Self::Outdated => Label::Outdated,
+            Self::Disputed => Label::Disputed,
+        }
+    }
+}
+
+/// A memory's text and its writer, as a put states them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Memory {
+    /// The text a Read of the memory answers.
+    pub content: MemoryContent,
+    /// The kind of writer that recorded the memory, as the writer named it, which a Read's provenance answers as the
+    /// memory's source kind. The release case files name source kinds the product stores: `assistant` for a memory
+    /// tool's write, `user` for a user's mark.
+    pub writer: String,
+    /// The lineage name the writer chose, which a Read's provenance answers as it stands.
+    pub lineage: String,
+    /// The principal in whose name the memory is written, which an answer of version 2 names as its author.
+    pub author: Option<String>,
+    /// Whether the author alone finds and reads the memory, under version 2 alone, and it applies to that principal.
+    pub own: bool,
+}
+
+/// What a put that keeps a memory for one principal is refused with where it names none.
+pub(crate) const OWN_WITHOUT_AUTHOR: &str = "a principal's own memory names its author";
+
+/// The key and revision a provider gave a memory when it stored a statement.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stored {
+    pub key: String,
+    pub revision: u64,
+}
+
+/// A state a case puts the store into. The derived-state lag needs the capability it names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum StoreState {
+    /// The store cannot be reached: every Find, Read and allowed `write` that would reach it answers `unavailable`, a Bind or a `reach`
+    /// that passes the checks ahead of the store is refused with `daemon_unreachable`, and a statement that writes a
+    /// memory is an error of the provider, which holds no store to write to.
+    Unavailable,
+    /// The store stops and comes back in this one step, with every record, pair, caution, hide and retirement as it
+    /// stood and each source that was behind still behind. No binding outlives it: the loader refuses the step where a
+    /// gateway is bound, or was and is not closed, also behind an `end` of its binding, and behind
+    /// [`Unavailable`](Self::Unavailable). A gateway that a call started and that holds
+    /// no binding may stand across it or end with it, and a later call on its name and its `close` pass either way. The
+    /// run does not see whether the store stopped, so a provider holds that by a test of its own.
+    Restarted,
+    /// The derived state that serves this source is behind its records: from here on the source answers from a
+    /// copy of the records as they stood. A copied record that the binding may no longer see, retired or hidden
+    /// since the copy, is removed before the scan bound, the ranking and the cut, so it takes no place and sets no
+    /// gap; Find matches corrected records by their copied text and returns each match with the label the store
+    /// assigns at response time. Freshness is a comparison made at each Find whose query holds a term, of keys and
+    /// revisions alone: the answer says `stale` where the keys and revisions of the binding's own visible records
+    /// differ from the copy's at that Find, and `current` where they are equal, so a caution, which changes neither,
+    /// leaves a copy current. A Find with no term reads no record and answers `current`.
+    Behind { source: String },
+}
+
+/// A request as the suite sends it: the contract's typed request, and members that the contract does not
+/// define, which a case adds to the request object to see it refused.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sent<T> {
+    pub request: T,
+    /// Members the line's request object holds besides the request's own fields. [`Sent::line`] panics on one
+    /// that shares a name with a field of the request, so the typed request and the line agree on every field.
+    pub extra: Map<String, Value>,
+}
+
+pub(crate) const BIND_FIELDS: [&str; 9] = [
+    "request_id",
+    "versions",
+    "workspace",
+    "principal",
+    "host_session",
+    "sources",
+    "operations",
+    "directory",
+    "existing_project",
+];
+const REACH_FIELDS: [&str; 3] = ["request_id", "handle", "sources"];
+const END_FIELDS: [&str; 3] = ["request_id", "handle", "source"];
+const WRITE_FIELDS: [&str; 8] = [
+    "request_id",
+    "handle",
+    "source",
+    "write_id",
+    "deadline_ms",
+    "put",
+    "correct",
+    "retire",
+];
+pub(crate) const FIND_FIELDS: [&str; 7] = [
+    "request_id",
+    "handle",
+    "query",
+    "sources",
+    "limit",
+    "deadline_ms",
+    "candidates",
+];
+pub(crate) const READ_FIELDS: [&str; 6] = [
+    "request_id",
+    "handle",
+    "source",
+    "key",
+    "revision",
+    "deadline_ms",
+];
+
+impl Sent<BindRequest> {
+    /// The request line, with its newline, as a gateway reads it.
+    ///
+    /// # Panics
+    ///
+    /// When an extra member shares a name with a field of the request.
+    #[track_caller]
+    pub fn line(&self) -> Vec<u8> {
+        line(
+            &Request::Bind(self.request.clone()),
+            &self.extra,
+            &BIND_FIELDS,
+        )
+    }
+}
+
+impl Sent<ReachRequest> {
+    /// The request line, with its newline, as a gateway reads it.
+    ///
+    /// # Panics
+    ///
+    /// When an extra member shares a name with a field of the request.
+    #[track_caller]
+    pub fn line(&self) -> Vec<u8> {
+        line(
+            &Request::Reach(self.request.clone()),
+            &self.extra,
+            &REACH_FIELDS,
+        )
+    }
+}
+
+impl Sent<EndRequest> {
+    /// The request line, with its newline, as a gateway reads it.
+    ///
+    /// # Panics
+    ///
+    /// When an extra member shares a name with a field of the request.
+    #[track_caller]
+    pub fn line(&self) -> Vec<u8> {
+        line(
+            &Request::End(self.request.clone()),
+            &self.extra,
+            &END_FIELDS,
+        )
+    }
+}
+
+impl Sent<WriteRequest> {
+    /// The request line, with its newline, as a gateway reads it.
+    ///
+    /// # Panics
+    ///
+    /// When an extra member shares a name with a field of the request.
+    #[track_caller]
+    pub fn line(&self) -> Vec<u8> {
+        line(
+            &Request::Write(self.request.clone()),
+            &self.extra,
+            &WRITE_FIELDS,
+        )
+    }
+}
+
+impl Sent<FindRequest> {
+    /// The request line, with its newline, as a gateway reads it.
+    ///
+    /// # Panics
+    ///
+    /// When an extra member shares a name with a field of the request.
+    #[track_caller]
+    pub fn line(&self) -> Vec<u8> {
+        line(
+            &Request::Find(self.request.clone()),
+            &self.extra,
+            &FIND_FIELDS,
+        )
+    }
+}
+
+impl Sent<ReadRequest> {
+    /// The request line, with its newline, as a gateway reads it.
+    ///
+    /// # Panics
+    ///
+    /// When an extra member shares a name with a field of the request.
+    #[track_caller]
+    pub fn line(&self) -> Vec<u8> {
+        line(
+            &Request::Read(self.request.clone()),
+            &self.extra,
+            &READ_FIELDS,
+        )
+    }
+}
+
+#[track_caller]
+fn line(request: &Request, extra: &Map<String, Value>, names: &[&str]) -> Vec<u8> {
+    if let Some(member) = extra.keys().find(|member| names.contains(&member.as_str())) {
+        panic!("the extra member {member:?} names a field of the request");
+    }
+    let mut value = serde_json::to_value(request).expect("a request encodes");
+    let fields = (value.as_object_mut())
+        .and_then(|operation| operation.values_mut().next())
+        .and_then(Value::as_object_mut)
+        .expect("a request encodes as one operation member whose value is an object");
+    fields.extend(extra.clone());
+    let mut line = serde_json::to_vec(&value).expect("a JSON value encodes");
+    line.push(b'\n');
+    line
+}
+
+/// A provider that could not do what the suite asked; the case it served fails with this message. The suite opens the
+/// failure with "the provider failed: ", unless the message opens "the program failed: ", as each failure does that
+/// `ThroughProgram` finds in its client's program.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderError(pub String);
+
+/// How the message of a failure opens that a client's program made and no provider.
+pub(crate) const PROGRAM_FAILED: &str = "the program failed: ";
+
+impl fmt::Display for ProviderError {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for ProviderError {}

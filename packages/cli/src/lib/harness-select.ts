@@ -4,7 +4,7 @@
  */
 import { getAdapter, getInstalledAdapters } from "../adapters";
 import type { HarnessAdapter, HarnessKind } from "../adapters/types";
-import { log, selectMany, selectOne } from "./prompts";
+import { log, promptIO, selectMany, selectOne } from "./prompts";
 
 type HarnessFlagResult =
     | { kind: "absent" }
@@ -16,7 +16,7 @@ function parseHarnessFlag(argv: string[]): HarnessFlagResult {
     if (idx === -1) return { kind: "absent" };
     const value = argv[idx + 1];
     if (!value || value.startsWith("--")) return { kind: "invalid", value: null };
-    if (value === "opencode" || value === "pi" || value === "omp") {
+    if (value === "opencode" || value === "pi") {
         return { kind: "valid", harness: value };
     }
     return { kind: "invalid", value };
@@ -42,17 +42,26 @@ export async function resolveAdaptersForCommand(
     if (flag.kind === "invalid") {
         throw new Error(
             flag.value === null
-                ? "Missing value for --harness (expected opencode, pi, or omp)"
-                : `Invalid --harness value: ${flag.value} (expected opencode, pi, or omp)`,
+                ? "Missing value for --harness (expected opencode or pi)"
+                : `Invalid --harness value: ${flag.value} (expected opencode or pi)`,
         );
     }
 
     const installed = getInstalledAdapters();
 
+    // A question that nobody can answer ends as a cancelled one, which does not say how to go on without a terminal.
+    if (installed.length !== 1 && !promptIO.interactive) {
+        const found =
+            installed.length === 0
+                ? "No supported harness was detected on PATH (opencode, pi)"
+                : `${installed.map((adapter) => adapter.displayName).join(" and ")} are both installed`;
+        throw new Error(
+            `${found}, and with no terminal nobody can say which one to ${options.verb}. Nothing was done. Name it with --harness opencode or --harness pi.`,
+        );
+    }
+
     if (installed.length === 0) {
-        log.warn("No supported harness was detected on PATH (opencode, pi, omp).");
-        // OMP is omitted: its plugin registry is written only by the omp
-        // binary, so nothing can be configured for it before it is installed.
+        log.warn("No supported harness was detected on PATH (opencode, pi).");
         const pick = await selectOne(`Which harness do you want to ${options.verb}?`, [
             {
                 label: "OpenCode",

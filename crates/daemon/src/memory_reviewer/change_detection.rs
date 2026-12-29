@@ -5,11 +5,12 @@
 //! A session is read once it has ended: when a caller drains the worker at a session's end (a host that knows the session ended), when its newest message is [`QUIET`] old, or when a newer session of the project has started. Each pass reads at most one session, the oldest of the project's [`MAX_SESSIONS_CONSIDERED`] most recent sessions that holds user messages no pass covered. The worker's loop leaves unread a session that ended more than [`HISTORY`] before the project's review began.
 //!
 //! The daemon checks each answer against the stores before it writes: the statement is one the request listed, the message is one the request listed and no earlier pass covered, the message was written after the statement and is not the message the statement was taken from, and the words are copied from that message exactly. Each change is written in a commit that first checks the message's blocks are still live and served below `Secret`, so a session deleted or reclassified while the request waited writes nothing. A change is written so it can be undone, and the changed row stays on explicit search with what changed it:
-//! - replaced: the user's later sentence is recorded as the user's statement, approved for delivery when the model read it as the user's own words and it is one or more whole sentences of the message, and the old statement is superseded by a labeled row whose rationale names the change. Otherwise the old statement stays delivered and its line is marked contested by the sentence.
+//! - replaced: the user's later sentence is recorded as the user's statement, approved for delivery when the model read it as the user's own words and it is one or more whole sentences of a plain-prose paragraph of the message, and the old statement is superseded by a labeled row whose rationale names the change. Otherwise the old statement stays delivered and its line is marked contested by the sentence.
 //! - narrowed: the statement stays delivered and its line is marked contested by the sentence, with both dates.
-//! - moot: the statement is superseded by a labeled row that names the change, when the model read the words as the user's own whole sentences; otherwise it is contested.
-//! - ended: the work in progress leaves the work section and stays on search as ended by the sentence, when the model read the words as the user's own whole sentences; otherwise it is contested.
+//! - moot: the statement is superseded by a labeled row that names the change, when the model read the words as the user's own whole sentences of such a paragraph; otherwise it is contested.
+//! - ended: the work in progress leaves the work section and stays on search as ended by the sentence, when the model read the words as the user's own whole sentences of such a paragraph; otherwise it is contested.
 //! - an answer the model gives with low confidence, an answer that reads one statement two ways at one message, or words that end where the message was cut, mark the statement contested at most.
+//! - words outside the message's plain-prose paragraphs (a list item, a quoted line, a heading, what a fence or a tag block encloses) change and contest nothing, whoever is read as their speaker.
 //!
 //! Each pass records a receipt for the newest user message it considered, which covers the session through that message, so a session is read again only while it holds a user message published after it; the messages earlier passes covered are then sent as context, and a change citing one of them is not written. A request that fails is asked again after [`RETRY_AFTER`] from the failure, doubled at each failure, and after [`MAX_ATTEMPTS`] counted failures at one receipt message, counted within the running daemon (a failure counts when a request reached the model, or when a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting), the messages the pass considered are recorded covered with no answer; an answer from a model other than the one configured, or a refused credential, closes review for the rest of the process as it does on the per-memory route.
 
@@ -18,6 +19,7 @@ use std::num::NonZeroUsize;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use context_core::redaction::contains_redaction_token;
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
@@ -32,13 +34,16 @@ use tokio_util::sync::CancellationToken;
 
 use super::broker::{check_render, check_whole_artifact};
 use super::coordinator::{MAX_REPORTED_MODEL_CHARS, Rejection};
-use super::host_execution::{CHILD_SESSION_PREFIX, HostExecution};
+use super::host_execution::{CHILD_SESSION_PREFIX, HostAnswer, HostExecution};
 use super::model_request::{ResponseAccounting, SendError};
 use super::model_response::StopReason;
 use super::steps::unfenced;
 use crate::canonical_memory::{CanonicalMemory, delivered_rows, session_row_handle};
+use crate::config::ReviewReads;
+use crate::harness_sources::MAX_SOURCE_UNIT_BYTES;
 use crate::kernel_routes::ProjectBinding;
-use crate::memory_capture::{self, Change, ReviewedSentence};
+use crate::memory_capture::switch::CaptureWord;
+use crate::memory_capture::{self, Change, ReviewedSentence, ReviewedTexts, UserConsent};
 use crate::memory_render::{CURRENT_WORK_SECTION, RowHandle};
 
 /// The producer of every commit a pass makes.
@@ -290,7 +295,7 @@ impl DetectionMemory {
         let wait = match waits.get(project) {
             Some(wait) => *wait,
             None => {
-                eprintln!(
+                reportln!(
                     "daemon: memory_reviewer change detection waits for capture's queue of a project to settle"
                 );
                 let wait = CaptureWait {
@@ -308,7 +313,7 @@ impl DetectionMemory {
         if now_ms.saturating_sub(wait.since) < bound {
             return true;
         }
-        eprintln!(
+        reportln!(
             "daemon: memory_reviewer change detection reads a session while capture's queue of its project is unsettled after {} minutes",
             CAPTURE_WAIT.as_secs() / 60
         );
@@ -346,7 +351,7 @@ impl DetectionMemory {
             return;
         }
         if cut.insert(project.to_string()) {
-            eprintln!(
+            reportln!(
                 "daemon: memory_reviewer change detection stopped a project's session scan at a bound ({MAX_EXAMINED_DESCRIPTORS} message descriptors of the store examined, {MAX_SCANNED_DESCRIPTORS} of the project held, or {} seconds); its sessions are not read until the store changes",
                 READ_DEADLINE.as_secs()
             );
@@ -365,11 +370,22 @@ pub struct SessionMessage {
     pub written_ms: i64,
     /// The commit that published the message's last text block.
     pub published_seq: i64,
+    /// The text the model is shown and a finding's words must stand in: the joined text of the message's blocks, or its head of at most [`MAX_ONE_MESSAGE_BYTES`] where the message was cut.
     pub text: String,
     /// Whether the text was cut at [`MAX_ONE_MESSAGE_BYTES`].
     pub cut: bool,
+    /// The whole joined text of a message that was cut, of which [`Self::text`] is the head. It is held for the read and never sent: `keep_linkable` asks it which words stand in a plain-prose paragraph, and [`action`] asks whether they are whole sentences of it as well as of the head, so a wrapped file whose closing line stands past the cut stays a file. A read holds at most three cut messages, since each cut entry passes [`MAX_ONE_MESSAGE_BYTES`] and a read's entries fit [`MAX_MESSAGE_BYTES`], each joined text bounded as `MAX_MESSAGE_BLOCKS` states.
+    pub uncut: Option<String>,
     /// Whether an earlier pass covered the message; it is sent as context and grounds no change.
     pub covered: bool,
+}
+
+/// The whole text of `message`: its uncut text where it was cut, and none where a cut message carries none.
+fn whole_text(message: &SessionMessage) -> Option<&str> {
+    match message.cut {
+        true => message.uncut.as_deref(),
+        false => Some(message.text.as_str()),
+    }
 }
 
 /// One statement the block delivers, as a pass reads it.
@@ -714,16 +730,21 @@ pub enum Action {
     End,
 }
 
-/// The action for a grounded finding: the effect, held to a contest when the model's confidence is low, when the words are not the user's own, or when they are not whole sentences of the message or end where the message was cut.
+/// The action for a grounded finding: the effect, held to a contest when the model's confidence is low, when the words are not the user's own, or when they are not whole sentences both of the text the model was shown ([`SessionMessage::text`]) and, for a message that was cut, of its uncut text ([`SessionMessage::uncut`]), or end where the message was cut. A message marked cut that carries no uncut text is held to a contest. The text the model was shown is asked first, so this function parses no uncut text for a finding that text holds to a contest, nor for one that narrows. The pass asks this only of the findings that `keep_linkable` leaves, which stand in a plain-prose paragraph of the whole text.
 pub fn action(finding: &Finding, message: &SessionMessage) -> Action {
     if !finding.high || !finding.by_user() {
         return Action::Contest;
     }
-    let whole = memory_capture::states_whole_sentences(&message.text, &finding.sentence)
-        && !(message.cut && ends_at_cut(&message.text, &finding.sentence));
+    let states = |text: &str| memory_capture::states_whole_sentences(text, &finding.sentence);
+    let full = whole_text(message);
+    let whole = || {
+        states(&message.text)
+            && !(message.cut && ends_at_cut(&message.text, &finding.sentence))
+            && full.is_some_and(|full| !message.cut || states(full))
+    };
     match finding.effect {
         Effect::Narrowed => Action::Contest,
-        _ if !whole => Action::Contest,
+        _ if !whole() => Action::Contest,
         Effect::Moot => Action::Retire,
         Effect::Ended => Action::End,
         Effect::Replaced => Action::Replace,
@@ -887,7 +908,7 @@ type ScannedSession<'a> = (SessionSpan, i64, (String, String), Vec<&'a Block>);
 
 /// Messages one request carries at most, whatever their size.
 const MAX_MESSAGES: usize = 512;
-/// Text blocks one message may hold and still be read: a message with more is withheld before its verdict and before any block is read. Source capture retains a block of at most 64 KiB (`harness_sources::MAX_SOURCE_UNIT_BYTES`), so one message's joined text is at most 4 MiB before its cut at [`MAX_ONE_MESSAGE_BYTES`]. A typed message holds a few text blocks; attachments and injected context are not blocks of it.
+/// Text blocks one message may hold and still be read: a message with more is withheld before its verdict and before any block is read. Source capture retains a block of at most 64 KiB ([`MAX_SOURCE_UNIT_BYTES`]), and a message that holds a longer block is withheld when that block is read, so one message's joined text is at most 64 such blocks and the 63 line feeds between them, 4 MiB and 63 bytes, before its cut at [`MAX_ONE_MESSAGE_BYTES`]. A typed message holds a few text blocks; attachments and injected context are not blocks of it.
 const MAX_MESSAGE_BLOCKS: usize = 64;
 
 /// The session a pass reads, with its user messages up to [`MAX_MESSAGE_BYTES`]. A session is one harness's session. The candidates are the project's [`MAX_SESSIONS_CONSIDERED`] most recent sessions that hold a user message, by their newest message; on the worker's loop a candidate waits until it has been quiet for [`QUIET`] or a session that started after its newest message has begun, and a candidate that ended more than [`HISTORY`] before the review began is left unread; at a session's end every candidate is read at once. The oldest candidate whose newest user block no pass covered is read. [`Reading::Nothing`] when every candidate is covered or left unread; [`Reading::Waiting`] when only candidates still going are not; [`Reading::Cut`] when the scan stopped at a bound: the descriptors it may examine or hold, or the end of `look`'s budget.
@@ -1139,7 +1160,7 @@ fn encoded_size(index: usize, text: &str, written_ms: i64) -> usize {
 ///
 /// The uncovered messages a full window leaves out were all published after the ones the selection considered, so [`Picked::covers`], the newest block of the considered ones, is a frontier: a receipt that names it covers what the pass considered and leaves the rest uncovered for the next pass.
 ///
-/// A message is withheld when it holds more than [`MAX_MESSAGE_BLOCKS`] blocks, when a block of it is `Secret`, refused by the Kernel's egress verdict for the configured model, has an index or span that does not read, is not UTF-8, when it fails the render check, or when its entry alone passes the window; a withheld message is considered. A message is unjudged when its verdict or a read failed, or when `budget`, the read's one budget, ended before it was judged. The selection ends at the first unjudged message: a read that holds one sends no request, so the messages after it are neither judged nor read.
+/// A message is withheld when it holds more than [`MAX_MESSAGE_BLOCKS`] blocks, when a block of it is `Secret`, refused by the Kernel's egress verdict for the configured model, has an index or span that does not read, is longer than [`MAX_SOURCE_UNIT_BYTES`], is not UTF-8, when it fails the render check, or when its entry alone passes the window; a withheld message is considered. A message is unjudged when its verdict or a read failed, or when `budget`, the read's one budget, ended before it was judged. The selection ends at the first unjudged message: a read that holds one sends no request, so the messages after it are neither judged nor read.
 ///
 /// `None` when `budget` is spent before the selection starts: the scan used the read's whole budget, and the read is cut.
 fn messages_of(
@@ -1257,19 +1278,23 @@ fn messages_of(
             };
             let slice = match block.span {
                 Some((start, end)) => match (usize::try_from(start), usize::try_from(end)) {
-                    (Ok(start), Ok(end)) => bytes.get(start..end).map(<[u8]>::to_vec),
+                    (Ok(start), Ok(end)) => bytes.get(start..end),
                     _ => None,
                 },
-                None => Some(bytes),
+                None => Some(bytes.as_slice()),
             };
-            let Some(Ok(part)) = slice.map(String::from_utf8) else {
+            // A block longer than source capture retains withholds its message before the block is copied, decoded or joined.
+            let Some(Ok(part)) = slice
+                .filter(|part| part.len() <= MAX_SOURCE_UNIT_BYTES)
+                .map(std::str::from_utf8)
+            else {
                 readable = false;
                 break;
             };
             if !text.is_empty() {
                 text.push('\n');
             }
-            text.push_str(&part);
+            text.push_str(part);
         }
         if failed {
             picked.unjudged += 1;
@@ -1283,10 +1308,10 @@ fn messages_of(
             continue;
         }
         let cut = text.len() > MAX_ONE_MESSAGE_BYTES;
-        if cut {
-            let at = text.floor_char_boundary(MAX_ONE_MESSAGE_BYTES);
-            text.truncate(at);
-        }
+        let uncut = cut.then(|| {
+            let head = text[..text.floor_char_boundary(MAX_ONE_MESSAGE_BYTES)].to_owned();
+            std::mem::replace(&mut text, head)
+        });
         let size = encoded_size(kept.len(), &text, written_ms);
         if size > MAX_MESSAGE_BYTES {
             // An entry no window holds, as a cut text whose escapes pass the window: no later pass could send it either.
@@ -1315,6 +1340,7 @@ fn messages_of(
                 published_seq,
                 text,
                 cut,
+                uncut,
                 covered: !pending,
             },
         ));
@@ -1435,11 +1461,11 @@ pub fn read_statements(
 /// What a pass may write beside a change: whether capture's consent lets it record the user's sentence as a row of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Writes {
-    /// Whether capture's consent holds for the root (`memory_enabled` and `auto_promote` in the user tier and in the root's own load, and the user tier's `memory_auto_capture`): the pass records a user's sentence as a row of its own only then.
+    /// Whether capture's consent holds for the root (`memory_enabled`, `auto_promote` and `memory_auto_capture`, each in the user tier and in the root's own load): the pass sends the user's messages, and records a sentence of them as a row of its own, only then.
     pub record_sentences: bool,
 }
 
-/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the whole sentence, else a row the pass records for the sentence, approved when `approve`. `None` when no row of the message holds the sentence and the user's consent leaves capture off. `renamed` maps each statement this pass rewrote to the row that superseded it, so a finding names the statement's live row: the delivered row of a statement the pass contested, and the labeled row of one it replaced, retired or ended, which explicit search serves with what changed it.
+/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the whole sentence, or whose text does where the record masks a part of the quotation, else a row the pass records for the sentence, approved when `approve`. `None` when no row of the message holds the sentence and the user's consent leaves capture off. `renamed` maps each statement this pass rewrote to the row that superseded it, so a finding names the statement's live row: the delivered row of a statement the pass contested, and the labeled row of one it replaced, retired or ended, which explicit search serves with what changed it.
 fn later_row(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
@@ -1455,7 +1481,11 @@ fn later_row(
         source_message(statement, &read.session).as_deref() == Some(message.message_id.as_str())
             && memory_capture::capture_source(&statement.decision)
                 .quote
-                .is_some_and(|quote| quote.contains(finding.sentence.as_str()))
+                .is_some_and(|quote| {
+                    let said = memory_capture::unattributed(&statement.decision.payload.summary);
+                    quote.contains(&finding.sentence)
+                        || contains_redaction_token(&quote) && said.contains(&finding.sentence)
+                })
             && statement.decision.object_id != target.decision.object_id
     });
     // A row of the message read in the snapshot is named only while the Kernel still serves it as the action needs: delivered for a replacement, on explicit search at normal sensitivity otherwise. A row this pass rewrote is named while explicit search serves it, for a replacement too: a later message of the session changed that sentence, so the statement it replaced is retired by it and the sentence is not delivered again. One no longer served writes nothing, so its words are not recorded a second time.
@@ -1489,13 +1519,27 @@ fn later_row(
             text: &message.text,
             sentence: &finding.sentence,
             category: &target.decision.decision_kind,
-            // A sentence that replaces or narrows work in progress states work; one that ends it or makes it moot states that the work is over.
-            current_work: target.work && !matches!(finding.effect, Effect::Ended | Effect::Moot),
+            current_work: states_work(target, finding),
             speaker: finding.speaker.recorded(),
         },
         approve,
     )
     .map(Some)
+}
+
+/// Whether the sentence of `finding` states work in progress: one that replaces or narrows such work does; one that ends it or makes it moot states that the work is over.
+fn states_work(target: &DeliveredStatement, finding: &Finding) -> bool {
+    target.work && !matches!(finding.effect, Effect::Ended | Effect::Moot)
+}
+
+/// What one finding came to.
+enum Applied {
+    /// The change was written, with the row that superseded the statement.
+    Written(Action, String),
+    /// The stores left the statement as it was, or an earlier attempt already wrote this change.
+    Unchanged,
+    /// The user rejected the words of the sentence, or the lookup of that did not reach its end. They change nothing: a replacement would deliver them again, and a contest would put them on the line of the statement in every block.
+    Rejected,
 }
 
 /// Whether every block of `message` is still live, holds the bytes the pass read, and is served below `Secret` and not hidden on explicit search, checked inside the commit that writes from it: a session deleted, or a block whose evidence was reclassified `Secret`, while the request waited grounds no change.
@@ -1531,16 +1575,16 @@ fn message_live(
     Ok(true)
 }
 
-/// Writes one grounded finding in a commit of its own, keyed by the statement's lineage (the commit that first recorded it and its text, which a contest keeps) and the message, so a replayed pass writes nothing twice and a retried pass that reads the same message differently refuses its second answer. The commit first checks that the message's blocks are live and that the statement is the row the pass read and one capture wrote; it writes the later row only after those checks. A finding that writes nothing rolls back, so it holds no key. Returns the action written with the row that superseded the statement, or `None` when the stores left the statement as it was or an earlier attempt already wrote this change.
+/// Writes one grounded finding in a commit of its own, keyed by the statement's lineage (the commit that first recorded it and its text, which a contest keeps) and the message, so a replayed pass writes nothing twice and a retried pass that reads the same message differently refuses its second answer. The commit first checks that the message's blocks are live and that the statement is the row the pass read and one capture wrote; it writes the later row only after those checks. A finding that writes nothing rolls back, so it holds no key.
 fn apply(
     store: &KernelStore,
     project: &ProjectBinding,
     (statements, renamed): (&[DeliveredStatement], &HashMap<String, String>),
     read: &SessionRead,
-    finding: &Finding,
+    (finding, texts): (&Finding, &ReviewedTexts),
     writes: Writes,
     now: i64,
-) -> Result<Option<(Action, String)>, KernelError> {
+) -> Result<Applied, KernelError> {
     let target = &statements[finding.statement];
     let message = &read.messages[finding.message];
     let action = action(finding, message);
@@ -1585,7 +1629,7 @@ fn apply(
         finding.speaker,
         finding.sentence
     );
-    let mut left_unchanged = false;
+    let mut left = None;
     let receipt = store.commit(
         intent(
             key,
@@ -1597,7 +1641,13 @@ fn apply(
                 || !memory_capture::reviewed_target(envelope, project, &target.decision)?
                 || (action == Action::End && !memory_capture::states_current_work(&target.decision))
             {
-                left_unchanged = true;
+                left = Some(Applied::Unchanged);
+                return Err(KernelError::Conflict);
+            }
+            // Asked inside the commit, since the user can reject a memory between the read and the write.
+            let work = states_work(target, finding);
+            if texts.may_be_rejected(envelope, store, project, &finding.sentence, work)? {
+                left = Some(Applied::Rejected);
                 return Err(KernelError::Conflict);
             }
             let Some(later) = later_row(
@@ -1610,7 +1660,7 @@ fn apply(
                 writes,
             )?
             else {
-                left_unchanged = true;
+                left = Some(Applied::Unchanged);
                 return Err(KernelError::Conflict);
             };
             let written = match action {
@@ -1646,24 +1696,29 @@ fn apply(
             match written {
                 Some(written) if !written.is_empty() => Ok(written),
                 _ => {
-                    left_unchanged = true;
+                    left = Some(Applied::Unchanged);
                     Err(KernelError::Conflict)
                 }
             }
         },
     );
-    match receipt {
+    match (receipt, left) {
         // A replayed receipt is a change an earlier attempt wrote; this pass counts only what it writes.
-        Ok(receipt) => Ok((!receipt.replayed).then_some((action, receipt.result))),
-        Err(KernelError::Conflict) if left_unchanged => Ok(None),
-        Err(error) => Err(error),
+        (Ok(receipt), _) if receipt.replayed => Ok(Applied::Unchanged),
+        (Ok(receipt), _) => Ok(Applied::Written(action, receipt.result)),
+        (Err(KernelError::Conflict), Some(left)) => Ok(left),
+        (Err(error), _) => Err(error),
     }
 }
 
 /// What one pass reads and writes for one project: when it runs, the user's memory budget it reads the block under, and whether capture's consent lets it record sentences.
-#[derive(Debug, Clone, Copy)]
-pub struct PassSettings {
+#[derive(Clone, Copy)]
+pub struct PassSettings<'a> {
     pub moment: Moment,
+    /// The user's consent to capture, asked ahead of each request and of what the pass writes.
+    pub(crate) consent: &'a UserConsent<CaptureWord>,
+    /// The user's switch of the review, asked behind `consent` each time.
+    pub(crate) review_reads: &'a UserConsent<ReviewReads>,
     pub memory_budget_tokens: f64,
     /// `DaemonConfig::memory_numbered_block`: with it, a Pi or OpenCode session's statements are those its numbered block delivers under `memory_budget_tokens`.
     pub numbered_block: bool,
@@ -1677,7 +1732,7 @@ pub async fn pass(
     project: &ProjectBinding,
     host: &HostExecution,
     memory: &DetectionMemory,
-    settings: PassSettings,
+    settings: PassSettings<'_>,
     cancel: &CancellationToken,
 ) -> PassOutcome {
     let mut outcome = PassOutcome::default();
@@ -1689,7 +1744,7 @@ pub async fn pass(
                 began_ms
             }
             Err(error) => {
-                eprintln!(
+                reportln!(
                     "daemon: memory_reviewer change detection could not record when a project's review began: {error}"
                 );
                 return outcome;
@@ -1721,7 +1776,7 @@ pub async fn pass(
             }
         }
         Err(error) => {
-            eprintln!(
+            reportln!(
                 "daemon: memory_reviewer change detection could not read capture's queue: {error}"
             );
             return outcome;
@@ -1765,7 +1820,7 @@ pub async fn pass(
         let recorded: HashMap<i64, i64> = store.commits_recorded_at(&seqs)?.into_iter().collect();
         Ok::<_, KernelError>(Ok((read, row_handle, statements, recorded)))
     });
-    let (read, row_handle, statements, recorded) = match read {
+    let (mut read, row_handle, statements, recorded) = match read {
         Ok(Ok(found)) => found,
         // Nothing to read at this tip; a waiting session is read once it is quiet, whatever the tip.
         Ok(Err(nothing)) => {
@@ -1775,12 +1830,39 @@ pub async fn pass(
             return outcome;
         }
         Err(error) => {
-            eprintln!(
+            reportln!(
                 "daemon: memory_reviewer change detection could not read the project: {error}"
             );
             return outcome;
         }
     };
+    // The session's messages come from source capture, which has a switch of its own. What the user said while capture was off is sent to no model and changes no statement, and the pass covers it. Where nobody knows what may be sent, nothing is, and the session stays to be read.
+    // A project's file can turn capture off for its own root beside the user's. It leaves no mark, and that the pass covers these messages is what keeps them from a later one.
+    let consents = || {
+        if !settings.writes.record_sentences {
+            return Ok(None);
+        }
+        match settings.consent.word() {
+            CaptureWord::Yes { read_from, .. } => Ok(Some(read_from)),
+            CaptureWord::No { .. } => Ok(None),
+            CaptureWord::Unanswered => Err("the user's configuration did not answer"),
+            CaptureWord::Failed => Err("the store does not say since when"),
+        }
+    };
+    let read_from = match tokio::task::block_in_place(consents) {
+        Ok(read_from) => read_from,
+        Err(error) => {
+            reportln!(
+                "daemon: memory_reviewer change detection could not tell which messages may be read: {error}"
+            );
+            return outcome;
+        }
+    };
+    let consent_holds =
+        || consents() == Ok(read_from) && settings.review_reads.word() == ReviewReads::Sessions;
+    read.messages.retain(|message| {
+        read_from.is_some_and(|read_from| read_from.takes(Some(message.written_ms)))
+    });
     let frontier = Frontier {
         project: project.digest().to_string(),
         harness: read.harness.clone(),
@@ -1823,7 +1905,7 @@ pub async fn pass(
             match recheck {
                 Recheck::Allowed => {}
                 Recheck::Refused(what) | Recheck::Unread(what) => {
-                    eprintln!(
+                    reportln!(
                         "daemon: memory_reviewer change detection held a request back: {what} changed or could not be read since the read"
                     );
                     complete = false;
@@ -1856,6 +1938,9 @@ pub async fn pass(
             let gated = Mutex::new(Recheck::Allowed);
             let gate = || {
                 let recheck = tokio::task::block_in_place(|| {
+                    if !consent_holds() {
+                        return Recheck::Refused("the user's consent to capture or to this review");
+                    }
                     still_allowed(
                         store,
                         project,
@@ -1885,29 +1970,34 @@ pub async fn pass(
                     &gate,
                 ) => answered,
             };
-            let text = match answered {
+            let (text, credit) = match answered {
                 // A response the provider stopped carries no answer and no model id: the request is settled with no change.
-                Ok(text) if text.stop_reason == Some(StopReason::Refusal) => {
+                Ok(answer) if answer.text.stop_reason == Some(StopReason::Refusal) => {
                     sent_any = true;
                     continue;
                 }
-                Ok(text) if !host.answered_by_requested(text.model.as_deref()) => {
-                    outcome.rejection = Some(Rejection::ModelMismatch {
-                        reported: text
-                            .model
-                            .as_deref()
-                            .map(|model| model.chars().take(MAX_REPORTED_MODEL_CHARS).collect()),
-                        expected: host.expected_model().to_string(),
-                    });
+                Ok(answer) if !host.answered_by_requested(answer.text.model.as_deref()) => {
+                    outcome.rejection =
+                        Some(Rejection::ModelMismatch {
+                            reported: answer.text.model.as_deref().map(|model| {
+                                model.chars().take(MAX_REPORTED_MODEL_CHARS).collect()
+                            }),
+                            expected: host.expected_model().to_string(),
+                        });
                     break;
                 }
-                Ok(text) if text.stop_reason == Some(StopReason::EndTurn) => {
+                Ok(HostAnswer { text, usage }) if text.stop_reason == Some(StopReason::EndTurn) => {
                     sent_any = true;
-                    text.text
+                    (text.text, usage)
                 }
-                Ok(_) => {
+                Ok(answer) => {
+                    if answer.text.stop_reason == Some(StopReason::MaxTokens)
+                        && let Some(usage) = answer.usage
+                    {
+                        usage.refuse();
+                    }
                     sent_any = true;
-                    eprintln!(
+                    reportln!(
                         "daemon: memory_reviewer change detection answer ended before its end"
                     );
                     complete = false;
@@ -1926,12 +2016,12 @@ pub async fn pass(
                     let recheck = *locked(&gated);
                     match recheck {
                         Recheck::Refused(what) | Recheck::Unread(what) if !failure.sent => {
-                            eprintln!(
+                            reportln!(
                                 "daemon: memory_reviewer change detection held a request back at the handoff: {what} changed or could not be read since the read"
                             );
                             unjudged |= matches!(recheck, Recheck::Unread(_));
                         }
-                        _ => eprintln!(
+                        _ => reportln!(
                             "daemon: memory_reviewer change detection request ended without an answer: {:?}",
                             failure.error
                         ),
@@ -1941,13 +2031,23 @@ pub async fn pass(
                 }
             };
             let Some(answered) = parse_answer(&text, &chunk, read.messages.len()) else {
-                eprintln!("daemon: memory_reviewer change detection answer is not the closed form");
+                if let Some(credit) = credit {
+                    credit.refuse();
+                }
+                reportln!("daemon: memory_reviewer change detection answer is not the closed form");
                 complete = false;
                 break;
             };
             outcome.findings += answered.len();
             findings.extend(answered);
         }
+    }
+    // The model can have taken its time, and nothing of its answer is kept behind a no.
+    if complete && !findings.is_empty() && !tokio::task::block_in_place(consent_holds) {
+        reportln!(
+            "daemon: memory_reviewer change detection dropped an answer: the user's consent to capture or to this review changed since the read"
+        );
+        complete = false;
     }
     // Every answer is in before any is written, so the readings of one sentence across answers settle together.
     settle_speakers(&mut findings, &read.messages);
@@ -1957,11 +2057,26 @@ pub async fn pass(
         let now = crate::now_ms();
         let answered = findings.len();
         findings.retain(|finding| grounded(finding, &statements, &read, &recorded));
+        // Ahead of the choice of each statement's latest change, so a finding dropped here leaves an earlier message's in its place.
+        keep_linkable(&mut findings, &read.messages);
         outcome.ungrounded = answered - findings.len();
         // The latest message's change of a statement is the one written.
         order_findings(&mut findings);
         // Each statement this pass rewrote, by the id the pass read, with the row that superseded it, so a finding of an earlier message that names the statement as what changed another names the live row.
         let mut renamed: HashMap<String, String> = HashMap::new();
+        // One lookup for all of them. Each commit looks at what came since.
+        let sentences = findings.iter().map(|finding| finding.sentence.as_str());
+        let texts = tokio::task::block_in_place(|| ReviewedTexts::read(store, project, sentences))
+            .unwrap_or_else(|error| {
+                reportln!(
+                    "daemon: memory_reviewer change detection could not look up its sentences among the statement records: {error}"
+                );
+                complete = false;
+                ReviewedTexts::default()
+            });
+        if !complete {
+            findings.clear();
+        }
         for finding in findings {
             if !changed.insert(finding.statement) {
                 continue;
@@ -1975,12 +2090,12 @@ pub async fn pass(
                     project,
                     (&statements, &renamed),
                     &read,
-                    &finding,
+                    (&finding, &texts),
                     settings.writes,
                     now,
                 )
             }) {
-                Ok(Some((action, row))) => {
+                Ok(Applied::Written(action, row)) => {
                     match action {
                         Action::Replace => outcome.replaced += 1,
                         Action::Contest => outcome.contested += 1,
@@ -1990,13 +2105,17 @@ pub async fn pass(
                     let rewritten = &statements[finding.statement].decision.object_id;
                     renamed.insert(rewritten.clone(), row);
                 }
-                Ok(None) => {}
+                Ok(Applied::Unchanged) => {}
+                // An earlier message's change of the statement stands in its place.
+                Ok(Applied::Rejected) => {
+                    changed.remove(&finding.statement);
+                }
                 // A statement another writer changed, or one that is gone, settles the finding.
                 Err(KernelError::Conflict | KernelError::NotFound) => outcome.refused += 1,
                 Err(error) => {
                     outcome.refused += 1;
                     complete = false;
-                    eprintln!(
+                    reportln!(
                         "daemon: memory_reviewer change detection left a change unwritten: {error}"
                     );
                 }
@@ -2027,14 +2146,14 @@ pub async fn pass(
             Err(error) => {
                 // Everything but the receipt settled: the next pass writes only the receipt, after its wait.
                 memory.note_answered(&frontier, crate::now_ms());
-                eprintln!(
+                reportln!(
                     "daemon: memory_reviewer change detection could not record its pass: {error}"
                 );
             }
         }
     }
     let digest = format!("{:x}", Sha256::digest(read.session.as_bytes()));
-    eprintln!(
+    reportln!(
         "daemon: memory_reviewer change detection session={} messages={} withheld={} unjudged={} left_out={} statements={} omitted={} requests={} render_refused={} findings={} ungrounded={} replaced={} contested={} retired={} ended={} refused={} covered={}{}",
         &digest[..16],
         read.messages.len(),
@@ -2080,6 +2199,15 @@ fn order_findings(findings: &mut Vec<Finding>) {
             }
         }
     }
+}
+
+/// Drops each finding whose words stand where no quotation is linked to a stored statement, whoever is read as their speaker, as capture drops the links of its own quotations: words outside the message's plain-prose paragraphs ([`memory_capture::Prose::in_a_paragraph`]). The whole text is asked, the uncut text of a cut message, and the text the model was shown where a cut message carries none. Each text is parsed once, however many findings name its message.
+fn keep_linkable(findings: &mut Vec<Finding>, messages: &[SessionMessage]) {
+    let proses: Vec<memory_capture::Prose<'_>> = messages
+        .iter()
+        .map(|message| memory_capture::Prose::of(whole_text(message).unwrap_or(&message.text)))
+        .collect();
+    findings.retain(|finding| proses[finding.message].in_a_paragraph(&finding.sentence));
 }
 
 /// Settles whose words each finding cites, as capture settles its extractor's readings: a finding reads as the user's only when no finding of the same message that is not the user's cites words overlapping its own at any place they stand in the message, repeated until no reading changes.
@@ -2165,6 +2293,7 @@ mod tests {
                 summary: summary.to_string(),
                 rationale: rationale.to_string(),
             },
+            attribution: Default::default(),
             created_commit_seq: seq,
             sensitivity: Sensitivity::Normal,
         }
@@ -2201,6 +2330,7 @@ mod tests {
             published_seq: seq,
             text: text.to_string(),
             cut: false,
+            uncut: None,
             covered: false,
         }
     }
@@ -2626,6 +2756,7 @@ mod tests {
         // The message was cut where the cited words end, so they may continue past the cut.
         let mut cut = message("n2", "Use the release branch. Deploy from tags.", 2);
         cut.cut = true;
+        cut.uncut = Some("Use the release branch. Deploy from tags. Only for hotfixes.".to_owned());
         assert_eq!(
             action(
                 &with("Deploy from tags.", Speaker::User, true, Effect::Replaced),
@@ -2679,6 +2810,208 @@ mod tests {
                 "{effect:?} on a whole sentence before the cut"
             );
         }
+        // Of Japanese text, and of a sentence that opens with code, the paragraph is the statement, so a sentence cut from it contests.
+        let cut_from = "了解。今後はタグから出す。";
+        for (text, sentence, expected) in [
+            (cut_from, "今後はタグから出す。", Action::Contest),
+            (cut_from, cut_from, Action::Replace),
+            (
+                "Thanks. `main` is protected now.",
+                "`main` is protected now.",
+                Action::Contest,
+            ),
+            ("`dev` is open now.", "`dev` is open now.", Action::Replace),
+        ] {
+            assert_eq!(
+                action(
+                    &with(sentence, Speaker::User, true, Effect::Replaced),
+                    &message("n3", text, 3)
+                ),
+                expected,
+                "{sentence}"
+            );
+        }
+        assert!(
+            ends_at_cut(cut_from, "今後はタグから出す"),
+            "the closing mark takes three bytes"
+        );
+    }
+
+    /// The cut text of a cut message is what the model read: words that end at the cut are held to a contest although the uncut text holds them as a whole sentence, words past the cut ground no change, and a finding's speaker settles on the places its words stand in the cut text, however many more the uncut text holds.
+    #[test]
+    fn the_cut_text_holds_words_that_end_at_the_cut_to_a_contest() {
+        let mut cut = message("n2", "Use the release branch. Deploy from tags.", 1);
+        cut.cut = true;
+        cut.uncut = Some(format!(
+            "Use the release branch. Deploy from tags. Only for hotfixes.{}",
+            " Use the release branch.".repeat(MAX_PLACES)
+        ));
+        let replaced = |sentence: &str| finding(0, Effect::Replaced, 0, sentence);
+        assert_eq!(
+            action(&replaced("Deploy from tags."), &cut),
+            Action::Contest
+        );
+        assert_eq!(
+            action(&replaced("Use the release branch."), &cut),
+            Action::Replace
+        );
+        let statements = vec![statement(
+            "mem_a",
+            "User stated: Deploy from main.",
+            "PROJECT_RULES",
+            0,
+        )];
+        let session = read(vec![cut]);
+        let holds =
+            |sentence| grounded(&replaced(sentence), &statements, &session, &HashMap::new());
+        assert!(holds("Deploy from tags."));
+        assert!(!holds("Only for hotfixes."), "words past the cut");
+        let mut findings = vec![replaced("Use the release branch.")];
+        settle_speakers(&mut findings, &session.messages);
+        assert_eq!(
+            findings[0].speaker,
+            Speaker::User,
+            "the words stand once in the cut text"
+        );
+    }
+
+    /// A sentence of a plain paragraph replaces, retires or ends whatever other blocks the message holds, also blocks that stand past the cut. The uncut text of a cut message says where the paragraph ends as well: a wrapped file that touches it past the cut makes the sentence ahead of it a contest, where the cut text alone reads as plain prose.
+    #[test]
+    fn a_sentence_of_a_plain_paragraph_acts_whatever_blocks_stand_beside_it() {
+        let head = "Ship from main.\nMore notes.";
+        let whole = |text: &str| message("n2", text, 1);
+        let cut_at = |shown: &str| SessionMessage {
+            cut: true,
+            ..whole(shown)
+        };
+        let cut = |tail: &str| SessionMessage {
+            uncut: Some(format!("{head}{tail}")),
+            ..cut_at(head)
+        };
+        for (case, message, acts) in [
+            ("one block", whole(head), true),
+            (
+                "two paragraphs",
+                whole("Ship from main.\n\nMore notes."),
+                true,
+            ),
+            ("one block past the cut", cut("\nStill more."), true),
+            (
+                "a line the cut splits behind a tag element",
+                SessionMessage {
+                    uncut: Some(format!("{head}\n<note>x</note> names the rest.")),
+                    ..cut_at(&format!("{head}\n<note>x</note>"))
+                },
+                true,
+            ),
+            (
+                "a fence",
+                whole("Ship from main.\n\n```\nmake release\n```"),
+                true,
+            ),
+            (
+                "a file past the cut behind a blank line",
+                cut("\n\n<file name=\"/work/notes.md\">\nDeploy from tags.\n</file>"),
+                true,
+            ),
+            (
+                "a paragraph past the cut",
+                cut("\n\nDeploy from tags."),
+                true,
+            ),
+            (
+                "a file past the cut",
+                cut("\n<file name=\"/work/notes.md\">\nDeploy from tags.\n</file>"),
+                false,
+            ),
+        ] {
+            for (effect, own) in [
+                (Effect::Replaced, Action::Replace),
+                (Effect::Moot, Action::Retire),
+                (Effect::Ended, Action::End),
+            ] {
+                assert_eq!(
+                    action(&finding(0, effect, 0, "Ship from main."), &message),
+                    if acts { own } else { Action::Contest },
+                    "{effect:?}, {case}"
+                );
+            }
+        }
+    }
+
+    /// [`action`] asks that the words read as whole sentences in the text the model was shown as well: a cut that falls inside a line can leave a last line that sets the shown lines apart as a heading, and the finding is held to a contest, although the uncut text reads the sentence as the user's. The pass writes that contest, since the words stand in a paragraph of the uncut text.
+    #[test]
+    fn words_the_shown_text_reads_otherwise_are_a_contest_though_the_uncut_text_reads_them() {
+        let head = "Deploy from tags.\n--";
+        let uncut = format!("{head}Force stays off.");
+        let mut cut = message("n2", head, 1);
+        cut.cut = true;
+        cut.uncut = Some(uncut.clone());
+        for (effect, own) in [
+            (Effect::Replaced, Action::Replace),
+            (Effect::Moot, Action::Retire),
+            (Effect::Ended, Action::End),
+        ] {
+            let cited = finding(0, effect, 0, "Deploy from tags.");
+            assert_eq!(action(&cited, &message("n2", &uncut, 1)), own, "{effect:?}");
+            assert_eq!(action(&cited, &cut), Action::Contest, "{effect:?}");
+        }
+    }
+
+    /// What [`action`] answers by itself for a sentence that the uncut text takes out of the plain-prose paragraphs. A pass writes nothing for it: [`keep_linkable`] drops the finding first. A sentence typed at the head is held to a contest where the text past the cut makes its block of lines a list, or closes a file joined to a line of that block. The head alone, as a whole message, reads the sentence as the user's in both, and a head marked cut with no uncut text is held to a contest.
+    #[test]
+    fn text_past_the_cut_holds_a_sentence_typed_at_the_head_to_a_contest() {
+        for (head, rest) in [
+            (
+                "Deploy from tags.\nThe steps follow",
+                ".\n- tag the release\n",
+            ),
+            (
+                "Deploy from tags.\nApply the fix.<file name=\"/work/a.md\">\nNotes.",
+                "\n</file>\nok go",
+            ),
+        ] {
+            let mut cut = message("n2", head, 1);
+            let replaced = finding(0, Effect::Replaced, 0, "Deploy from tags.");
+            assert_eq!(action(&replaced, &cut), Action::Replace, "{head}");
+            cut.cut = true;
+            for effect in [Effect::Replaced, Effect::Moot, Effect::Ended] {
+                let cited = finding(0, effect, 0, "Deploy from tags.");
+                assert_eq!(action(&cited, &cut), Action::Contest, "{effect:?}, {head}");
+            }
+            cut.uncut = Some(format!("{head}{rest}"));
+            assert_eq!(action(&replaced, &cut), Action::Contest, "{rest}");
+        }
+    }
+
+    /// A finding on words outside the plain paragraphs is dropped whoever is read as their speaker, also where a list is the whole message, and one on a paragraph stays. The uncut text of a cut message is asked: a file whose closing line stands past the cut keeps its sentence out, where the cut text ends the file ahead of it. A cut message that carries no uncut text is judged by the text the model was shown. One message's answer does not carry to another's.
+    #[test]
+    fn a_finding_on_words_outside_plain_prose_links_nothing() {
+        let file = "<file name=\"/work/notes.md\">\nNotes.\n</file>\n\nShip on Fridays.";
+        let cut = |id: &str, uncut: Option<String>| SessionMessage {
+            cut: true,
+            uncut,
+            ..message(id, file, 3)
+        };
+        let messages = vec![
+            message("n1", "The team wrote this.\n\nShip on Fridays.", 1),
+            message("n2", "The team wrote this.\n\n- Ship on Fridays.", 1),
+            message("n3", "The team wrote this.\n\n> Ship on Fridays.", 1),
+            message("n4", "See the log.\n\n```\nShip on Fridays.\n```", 1),
+            message("n5", "- Ship on Fridays.\n- Tag from main.", 1),
+            cut("n6", Some(format!("{file}\n\nMore.\n</file>\nok go"))),
+            cut("n7", None),
+        ];
+        let mut findings = Vec::new();
+        for speaker in [Speaker::User, Speaker::Other, Speaker::Unknown] {
+            findings.extend((0..messages.len()).map(|at| Finding {
+                speaker,
+                ..finding(0, Effect::Replaced, at, "Ship on Fridays.")
+            }));
+        }
+        keep_linkable(&mut findings, &messages);
+        let kept: Vec<usize> = findings.iter().map(|finding| finding.message).collect();
+        assert_eq!(kept, [0, 6].repeat(3));
     }
 
     #[test]
@@ -3252,6 +3585,63 @@ mod tests {
             .map(|message| message.text.as_str())
             .collect();
         assert_eq!((read.withheld, sent), (1, vec!["message m2"]), "{read:?}");
+    }
+
+    /// A message that holds a block longer than source capture retains ([`MAX_SOURCE_UNIT_BYTES`]) is withheld, so the text a read joins for one message, and keeps uncut, stays within [`MAX_MESSAGE_BLOCKS`] blocks of that size. A message whose block is at the bound is read and cut. The blocks are stored past the screen of source capture, which admits none over the bound.
+    #[test]
+    fn a_message_with_a_block_longer_than_capture_retains_is_withheld() {
+        let unit = MAX_SOURCE_UNIT_BYTES;
+        let (_dir, store) = store_holding(|_| "a".repeat(64), &[]);
+        let stored = |id: &str, bytes: usize, seq: i64| {
+            let mut text = "lo ".repeat(bytes / 3 + 1);
+            text.truncate(bytes);
+            let handle = store
+                .ingest_exact_artifact(kernel::ArtifactIngestRequest {
+                    intent: intent(format!("evidence-{id}"), &text, "a test's block"),
+                    payload: text.into_bytes(),
+                    evidence_id: format!("evidence:{id}"),
+                    object_id: format!("evidence-object:{id}"),
+                    object_kind: "evidence".to_owned(),
+                    domain_id: "domain".to_owned(),
+                    source_kind: "messages".to_owned(),
+                    source_id: format!("native/{id}"),
+                    source_revision: 1,
+                    media_type: "text/plain".to_owned(),
+                    retention_class: "canonical".to_owned(),
+                    retain_until: None,
+                    asserted_sensitivity: Sensitivity::Normal,
+                    provider_egress: kernel::ProviderEgress::LocalOnly,
+                    provenance: None,
+                })
+                .unwrap();
+            Block {
+                handle,
+                ..block(id, seq)
+            }
+        };
+        let blocks = vec![stored("over", unit + 1, 1), stored("at", unit, 2)];
+        let picked = messages_of(
+            &store,
+            &found(blocks),
+            &EvalBudget::unbounded(),
+            &|blocks| Some(vec![true; blocks.len()]),
+        )
+        .expect("a selection inside its budget");
+        let read: Vec<(&str, usize, Option<usize>)> = picked
+            .messages
+            .iter()
+            .map(|message| {
+                (
+                    message.message_id.as_str(),
+                    message.text.len(),
+                    message.uncut.as_ref().map(String::len),
+                )
+            })
+            .collect();
+        assert_eq!(
+            (picked.withheld, picked.unjudged, read),
+            (1, 0, vec![("at", MAX_ONE_MESSAGE_BYTES, Some(unit))])
+        );
     }
 
     /// A message of more than [`MAX_MESSAGE_BLOCKS`] blocks is withheld before its verdict is asked and before any block is read, so one message's joined text is bounded; the selection goes on to the next message, and a message at the bound is judged and read.

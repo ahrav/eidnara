@@ -14,7 +14,7 @@
  * The augmentation does not persist as a prefix change.
  */
 
-import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { withContentLanguageDirective } from "@eidnara/opencode/agents/language-directive";
 import {
     CONTEXT_RESEARCHER_SYSTEM_PROMPT,
@@ -50,11 +50,22 @@ type ResolveContextResearcherConfig = (ctx: {
 }) => PiContextResearcherConfig | undefined;
 
 /**
+ * `offText` says why there is no `config`.
  *
+ * `sent` learns each text the command sends, and the prompt the command was given for it and when,
+ * before Pi's `input` event carries the text with the source `extension`: the prompt alone counts as
+ * typed, where its session has an interface. Pi names no source to a command's handler, so this
+ * includes a prompt another extension dispatched with `expandPromptTemplates: true`.
  */
 export function registerCtxAugCommand(
     pi: ExtensionAPI,
     config: PiContextResearcherConfig | undefined | ResolveContextResearcherConfig,
+    offText: (ctx: { cwd: string }) => string,
+    sent?: (
+        text: string,
+        typed: { prompt: string; at: number },
+        ctx: ExtensionCommandContext,
+    ) => void,
 ): void {
     const runner = new PiSubagentRunner();
 
@@ -62,6 +73,13 @@ export function registerCtxAugCommand(
         description: "Augment your prompt with relevant project context (context_researcher)",
         handler: async (args, ctx) => {
             const prompt = args.trim();
+            const typed = { prompt, at: Date.now() };
+            const send = (text: string): void => {
+                sent?.(text, typed, ctx);
+                // The agent can be at work by now, or it was already as the command was typed. Pi refuses a text
+                // that does not say where it goes then, and nobody would have the prompt. Enter says the same.
+                pi.sendUserMessage(text, { deliverAs: "steer" });
+            };
 
             // The session label uses the branch's last entry ID to correlate logs.
             const branch = ctx.sessionManager.getBranch();
@@ -70,10 +88,7 @@ export function registerCtxAugCommand(
             const currentConfig = typeof config === "function" ? config(ctx) : config;
 
             if (!currentConfig) {
-                ctx.ui.notify(
-                    "/eidnara-aug: ContextResearcher is not configured. Add `context_researcher.model` to your eidnara.jsonc to enable this command.",
-                    "warning",
-                );
+                ctx.ui.notify(`/eidnara-aug: ${offText(ctx)}`, "warning");
                 return;
             }
 
@@ -126,7 +141,7 @@ export function registerCtxAugCommand(
                     sessionLabel,
                     "/eidnara-aug: no project identity and no UI; sending prompt without augmentation",
                 );
-                pi.sendUserMessage(prompt);
+                send(prompt);
                 return;
             }
             sessionLog(sessionLabel, "/eidnara-aug: project identity", projectIdentity);
@@ -171,7 +186,7 @@ export function registerCtxAugCommand(
                         "warning",
                     );
                 }
-                pi.sendUserMessage(prompt);
+                send(prompt);
                 return;
             }
 
@@ -182,12 +197,12 @@ export function registerCtxAugCommand(
             );
 
             if (isEmptyContextResearcherResult(context_researcherText)) {
-                pi.sendUserMessage(prompt);
+                send(prompt);
                 return;
             }
 
             const augmentedPrompt = `${prompt}\n\n<context_researcher-augmentation>\n${context_researcherText}\n</context_researcher-augmentation>`;
-            pi.sendUserMessage(augmentedPrompt);
+            send(augmentedPrompt);
         },
     });
 }

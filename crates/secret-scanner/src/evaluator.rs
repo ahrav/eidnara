@@ -1,14 +1,14 @@
 use std::sync::LazyLock;
 
 use aho_corasick::{AhoCorasick, AhoCorasickBuilder, AhoCorasickKind, MatchKind};
-use regex::bytes::Captures;
+use regex::bytes::{Captures, Regex};
 
 use crate::MAX_LOCAL_CONTEXT_BYTES;
 use crate::api::REVISION;
 use crate::rules::CredentialForm;
 use crate::rules::{
     CodeReferenceGate, EntropySpec, LocalContextSpec, OfflineValidationKind, OfflineValidationSpec,
-    Rule, RuleSet,
+    RULES_THIS_BUILD_ADDS, Rule, RuleSet, TOKEN_GROUP,
 };
 use crate::{
     Finding, LimitExhausted, MAX_MATCH_BYTES, RuleSource, ScanError, ScanLimits, ScanProfile,
@@ -18,7 +18,8 @@ use crate::{
 #[derive(Debug)]
 enum Abort {
     Work,
-    Match,
+    /// The candidate is over [`MAX_MATCH_BYTES`]. What it withholds ends at this offset or ahead of it.
+    Match(usize),
     Invalid(ScanError),
 }
 
@@ -43,6 +44,91 @@ pub(crate) fn evaluate(
     semantic_digest: [u8; 32],
     input: &str,
 ) -> Result<ScanReport, ScanError> {
+    evaluate_as(
+        rules,
+        profile,
+        limits,
+        semantic_digest,
+        Build::Current,
+        input,
+    )
+}
+
+/// Adds to `report`, of the scan of an `input` that is cut at its end, each named value in quotes that
+/// is still open there. It has no closing quote and so no match. Where it began more than
+/// [`MAX_MATCH_BYTES`] ahead of the end, it is a candidate over that limit wherever it closes.
+pub(crate) fn skip_open_values(
+    rules: &RuleSet,
+    profile: ScanProfile,
+    limits: ScanLimits,
+    input: &str,
+    report: &mut ScanReport,
+) -> Result<(), ScanError> {
+    let bytes = input.as_bytes();
+    for rule in rules.preselect(profile, bytes) {
+        let Some(regex) = &rule.open_regex else {
+            continue;
+        };
+        if add_work(&mut report.work_bytes, bytes.len(), limits.max_work_bytes).is_err() {
+            report.limits_hit = Some(LimitExhausted::Work);
+            break;
+        }
+        let Some(captures) = regex.captures(bytes) else {
+            continue;
+        };
+        let key_group = rule.declaration.key_group.as_deref();
+        let names_a_secret = key_group
+            .and_then(|group| captures.name(group))
+            .is_none_or(|key| has_secret_key_token(key.as_bytes()));
+        if let Some(value) = captures.get(0)
+            && value.len() > MAX_MATCH_BYTES
+            && names_a_secret
+        {
+            report.limits_hit.get_or_insert(LimitExhausted::Match);
+            record_skipped(&mut report.skipped, input, value.start(), value.end())?;
+        }
+    }
+    Ok(())
+}
+
+/// The build whose scan an evaluation makes.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Build {
+    Current,
+    /// The build with scanner version 11, whose replays are recognized: without [`RULES_THIS_BUILD_ADDS`],
+    /// with the edges that the corpus gives a token, with the words around a token asked for by
+    /// each rule that mirrors the corpus, and with a field's value left where more text follows it
+    /// on its line.
+    Earlier,
+}
+
+impl Build {
+    pub(crate) fn lacks(self, rule: &Rule) -> bool {
+        self == Self::Earlier && RULES_THIS_BUILD_ADDS.contains(&rule.declaration.name.as_str())
+    }
+
+    /// The second pattern of `rule`, searched for behind the first. The first is the corpus's own,
+    /// so whatever the build before found is found, wherever a match of the second one ends.
+    fn edged(self, rule: &Rule) -> Option<&regex::bytes::Regex> {
+        rule.edged_regex.as_ref().filter(|_| self == Self::Current)
+    }
+
+    /// The words around a token say nothing about it. Around a value that reads as a name, they
+    /// are what tells that it is one. Such a value is left alone without them where only the wider
+    /// edges end it ([`is_left_alone`]).
+    fn asks_the_context(self, rule: &Rule, value: &[u8]) -> bool {
+        !rule.declaration.known_by_shape || self == Self::Earlier || reads_as_a_name(value)
+    }
+}
+
+pub(crate) fn evaluate_as(
+    rules: &RuleSet,
+    profile: ScanProfile,
+    limits: ScanLimits,
+    semantic_digest: [u8; 32],
+    build: Build,
+    input: &str,
+) -> Result<ScanReport, ScanError> {
     if input.len() > limits.max_input_bytes {
         return Err(ScanError::InputLimitExceeded);
     }
@@ -51,6 +137,8 @@ pub(crate) fn evaluate(
     let mut candidates = 0usize;
     let mut work = 0usize;
     let mut limits_hit = None;
+    let mut searched_twice = false;
+    let mut skipped = Vec::new();
 
     // Charge input bytes before preselection so `max_work_bytes` bounds preselection.
     if add_work(&mut work, bytes.len(), limits.max_work_bytes).is_err() {
@@ -61,6 +149,7 @@ pub(crate) fn evaluate(
             candidates_evaluated: candidates,
             work_bytes: work,
             limits_hit: Some(LimitExhausted::Work),
+            skipped,
         });
     }
 
@@ -68,6 +157,9 @@ pub(crate) fn evaluate(
     let mut literal_starts = LiteralStarts::new(bytes);
 
     'rules: for rule in rules.preselect(profile, bytes) {
+        if build.lacks(rule) {
+            continue;
+        }
         if add_work(&mut work, bytes.len(), limits.max_work_bytes).is_err() {
             limits_hit = Some(LimitExhausted::Work);
             break 'rules;
@@ -94,15 +186,20 @@ pub(crate) fn evaluate(
                         if spans.value.is_empty() {
                             continue;
                         }
-                        match evaluate_candidate_spans(rules, rule, spans, input, &mut work, limits)
-                        {
+                        let start = spans.full.start();
+                        match evaluate_candidate_spans(
+                            rules, build, rule, spans, input, &mut work, limits,
+                        ) {
                             Ok(Some(finding)) => findings.push(finding),
                             Ok(None) => {}
                             Err(Abort::Work) => {
                                 limits_hit = Some(LimitExhausted::Work);
                                 break 'rules;
                             }
-                            Err(Abort::Match) => record_skipped_match(&mut limits_hit),
+                            Err(Abort::Match(end)) => {
+                                limits_hit.get_or_insert(LimitExhausted::Match);
+                                record_skipped(&mut skipped, input, start, end)?;
+                            }
                             Err(Abort::Invalid(error)) => return Err(error),
                         }
                     }
@@ -122,36 +219,68 @@ pub(crate) fn evaluate(
                     break 'rules;
                 }
                 candidates += 1;
-                match evaluate_candidate(rules, rule, &captures, input, &mut work, limits) {
+                match evaluate_candidate(rules, build, rule, &captures, input, &mut work, limits) {
                     Ok(Some(finding)) => findings.push(finding),
                     Ok(None) => {}
                     Err(Abort::Work) => {
                         limits_hit = Some(LimitExhausted::Work);
                         break 'rules;
                     }
-                    Err(Abort::Match) => record_skipped_match(&mut limits_hit),
+                    Err(Abort::Match(end)) => {
+                        limits_hit.get_or_insert(LimitExhausted::Match);
+                        let start = captures.get(0).map_or(0, |whole| whole.start());
+                        record_skipped(&mut skipped, input, start, end)?;
+                    }
                     Err(Abort::Invalid(error)) => return Err(error),
                 }
             }
             continue;
         }
-        for captures in rule.regex.captures_iter(bytes) {
+        let edged = build.edged(rule);
+        if edged.is_some() {
+            searched_twice = true;
+            // The charge above is for one search of the input.
+            if add_work(&mut work, bytes.len(), limits.max_work_bytes).is_err() {
+                limits_hit = Some(LimitExhausted::Work);
+                break 'rules;
+            }
+        }
+        let tokens = edged.into_iter().flat_map(|regex| Tokens {
+            regex,
+            input: bytes,
+            at: 0,
+        });
+        for captures in rule.regex.captures_iter(bytes).chain(tokens) {
             if candidates >= limits.max_candidates {
                 limits_hit = Some(LimitExhausted::Candidates);
                 break 'rules;
             }
             candidates += 1;
-            match evaluate_candidate(rules, rule, &captures, input, &mut work, limits) {
+            if let Some(token) = edged_token(rule, &captures) {
+                // The search behind this token reads it once more.
+                if add_work(&mut work, token.len(), limits.max_work_bytes).is_err() {
+                    limits_hit = Some(LimitExhausted::Work);
+                    break 'rules;
+                }
+            }
+            match evaluate_candidate(rules, build, rule, &captures, input, &mut work, limits) {
                 Ok(Some(finding)) => findings.push(finding),
                 Ok(None) => {}
                 Err(Abort::Work) => {
                     limits_hit = Some(LimitExhausted::Work);
                     break 'rules;
                 }
-                Err(Abort::Match) => record_skipped_match(&mut limits_hit),
+                Err(Abort::Match(end)) => {
+                    limits_hit.get_or_insert(LimitExhausted::Match);
+                    let start = captures.get(0).map_or(0, |whole| whole.start());
+                    record_skipped(&mut skipped, input, start, end)?;
+                }
                 Err(Abort::Invalid(error)) => return Err(error),
             }
         }
+    }
+    if searched_twice {
+        keep_one_finding_of_a_token(&mut findings);
     }
     findings.sort_by(|left, right| {
         (
@@ -179,16 +308,99 @@ pub(crate) fn evaluate(
         candidates_evaluated: candidates,
         work_bytes: work,
         limits_hit,
+        skipped,
     })
 }
 
-/// `MAX_MATCH_BYTES` skips only the candidate's window; scanning continues and
-/// `limits_hit` records that the report may omit a secret. A later global stop
-/// (`Work`, `Candidates`) overwrites the marker.
-fn record_skipped_match(limits_hit: &mut Option<LimitExhausted>) {
-    if limits_hit.is_none() {
-        *limits_hit = Some(LimitExhausted::Match);
+/// The matches of an edged pattern. Behind one the search goes on inside its token, one byte
+/// behind the start: a match can end at a full stop inside the next token, whose start then lies
+/// in it. Each of these patterns wants an edge ahead of a token, so none finds the same one again.
+/// The byte or the escape that ends a token can begin the next.
+struct Tokens<'r, 'h> {
+    regex: &'r regex::bytes::Regex,
+    input: &'h [u8],
+    at: usize,
+}
+
+impl<'h> Iterator for Tokens<'_, 'h> {
+    type Item = Captures<'h>;
+
+    fn next(&mut self) -> Option<Captures<'h>> {
+        let captures = self.regex.captures_at(self.input, self.at)?;
+        self.at = captures.name(TOKEN_GROUP)?.start() + 1;
+        Some(captures)
     }
+}
+
+/// The token of a match of the edged pattern of `rule`; the corpus's own patterns have no such
+/// group.
+fn edged_token<'h>(rule: &Rule, captures: &Captures<'h>) -> Option<regex::bytes::Match<'h>> {
+    rule.edged_regex
+        .as_ref()
+        .and_then(|_| captures.name(TOKEN_GROUP))
+}
+
+/// Whether a match that the wider edges add is left alone. What is left alone is stored. What the
+/// corpus's own pattern finds stays a finding.
+///
+/// One that reads as a name is, where no part of it has more than 20 characters. The beginning of
+/// a Stripe key is two parts of a name by itself, so its body alone decides, and one in a single
+/// case reads as a word. A body like that of 20 characters or fewer is still left alone.
+///
+/// So is one of the rule for Square's tokens inside one unbroken run of base64 that goes on for 256
+/// characters or more on either side: the bytes of a program spell that rule's `EAAA`. The path of
+/// a URL is such a run as well, and a token with that much of one on both sides is taken for the
+/// bytes of a program. No finding of another rule was counted there, so those are reported, and so
+/// is a match nearer to an end of the run.
+fn is_left_alone(rule: &Rule, input: &[u8], token: regex::bytes::Match<'_>) -> bool {
+    const LONGEST_WORD: usize = 20;
+    const BESIDE: usize = 256;
+    let run = token
+        .start()
+        .checked_sub(BESIDE)
+        .and_then(|from| input.get(from..token.end() + BESIDE));
+    reads_as_a_name(token.as_bytes())
+        && name_parts(token.as_bytes()).all(|part| part.len() <= LONGEST_WORD)
+        || rule.declaration.name == "square-access-token"
+            && run.is_some_and(|run| {
+                run.iter()
+                    .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/'))
+            })
+}
+
+/// A token that both patterns of a rule find is one finding, the one that was made first.
+fn keep_one_finding_of_a_token(findings: &mut Vec<Finding>) {
+    findings.sort_by(|left, right| {
+        (left.rule_source, &left.rule_id, left.value_span).cmp(&(
+            right.rule_source,
+            &right.rule_id,
+            right.value_span,
+        ))
+    });
+    findings.dedup_by(|later, first| {
+        later.rule_id == first.rule_id && later.value_span == first.value_span
+    });
+}
+
+/// `MAX_MATCH_BYTES` skips only the candidate; scanning continues, and `limits_hit` records that
+/// the report may omit a secret. A later global stop (`Work`, `Candidates`) overwrites the marker.
+///
+/// A candidate that overlaps the last is joined to it, so a rule adds no more spans than such
+/// candidates fit side by side.
+fn record_skipped(
+    skipped: &mut Vec<TextSpan>,
+    input: &str,
+    start: usize,
+    end: usize,
+) -> Result<(), ScanError> {
+    let span = TextSpan::snapped(input, start, end)?;
+    match skipped.last_mut() {
+        Some(last) if last.start() <= span.start() && span.start() < last.end() => {
+            *last = TextSpan::new(input, last.start(), last.end().max(span.end()))?;
+        }
+        _ => skipped.push(span),
+    }
+    Ok(())
 }
 
 /// Start offsets of line literals in one scan's input under ASCII case folding, cached per
@@ -336,6 +548,7 @@ impl<'h> Iterator for LineGatedCaptures<'_, 'h> {
 
 fn evaluate_candidate(
     rules: &RuleSet,
+    build: Build,
     rule: &Rule,
     captures: &Captures<'_>,
     input: &str,
@@ -345,7 +558,14 @@ fn evaluate_candidate(
     let Some(spans) = candidate_spans(rule, captures, input)? else {
         return Ok(None);
     };
-    evaluate_candidate_spans(rules, rule, spans, input, work, limits)
+    // A match over the limit goes on: it is reported as one that was not read.
+    if spans.full.len() <= MAX_MATCH_BYTES
+        && edged_token(rule, captures)
+            .is_some_and(|token| is_left_alone(rule, input.as_bytes(), token))
+    {
+        return Ok(None);
+    }
+    evaluate_candidate_spans(rules, build, rule, spans, input, work, limits)
 }
 
 fn candidate_spans(
@@ -355,7 +575,9 @@ fn candidate_spans(
 ) -> Result<Option<CandidateSpans>, Abort> {
     let full_match = captures.get(0).ok_or(ScanError::InvalidSpan)?;
     // A nonparticipating declared value, secret, or key group skips the candidate, rather than aborting the whole scan, reporting the whole match, or silently skipping the gate keyed on that group.
-    let (selected, value_match) = if let Some(name) = rule.declaration.value_group.as_deref() {
+    let (selected, value_match) = if let Some(token) = edged_token(rule, captures) {
+        (None, token)
+    } else if let Some(name) = rule.declaration.value_group.as_deref() {
         match captures.name(name) {
             Some(value) => (None, value),
             None => return Ok(None),
@@ -417,6 +639,7 @@ fn candidate_spans(
 
 fn evaluate_candidate_spans(
     rules: &RuleSet,
+    build: Build,
     rule: &Rule,
     spans: CandidateSpans,
     input: &str,
@@ -424,7 +647,7 @@ fn evaluate_candidate_spans(
     limits: ScanLimits,
 ) -> Result<Option<Finding>, Abort> {
     let spans = match rule.declaration.credential_form {
-        Some(form) => match form.word_spans(spans, input, work, limits)? {
+        Some(form) => match form.word_spans(build, spans, input, work, limits)? {
             Some(spans) => spans,
             None => return Ok(None),
         },
@@ -437,7 +660,13 @@ fn evaluate_candidate_spans(
         key: key_span,
     } = spans;
     if full_span.len() > MAX_MATCH_BYTES {
-        return Err(Abort::Match);
+        // The field form reads the word to its end and may report a part of it: the text behind
+        // that part is not withheld.
+        let end = match rule.declaration.credential_form {
+            Some(CredentialForm::FieldValue) => value_span.end(),
+            _ => full_span.end(),
+        };
+        return Err(Abort::Match(end));
     }
     let value = input
         .as_bytes()
@@ -467,7 +696,10 @@ fn evaluate_candidate_spans(
         }
         None => value,
     };
-    if rule.declaration.reject_scalars && is_scalar(value) {
+    if rule.declaration.reject_scalars && is_scalar(value)
+        || rule.declaration.reject_names
+            && (reads_as_a_name(value) || names_a_host_or_a_file(input.as_bytes(), value_span))
+    {
         return Ok(None);
     }
     if rule
@@ -561,7 +793,7 @@ fn evaluate_candidate_spans(
         false
     };
     if (rule.source == RuleSource::Upstream || rule.declaration.upstream_parity)
-        && (rules.context_is_safelisted(window)
+        && ((build.asks_the_context(rule, value) && rules.context_is_safelisted(window))
             || rules.value_is_safelisted(value)
             || (!rule.declaration.uuid_format_secret && is_uuid(value)))
     {
@@ -1636,6 +1868,65 @@ fn local_context_allows(
     Ok(true)
 }
 
+/// Whether a value reads as a slug or a file name: three parts or more between `-`, `_` and `.`,
+/// each a word, a number, or at most four characters long. In a random body each part would have
+/// to be of one kind by chance.
+fn reads_as_a_name(value: &[u8]) -> bool {
+    name_parts(value).count() >= 3 && name_parts(value).all(is_a_word_or_a_number)
+}
+
+fn name_parts(value: &[u8]) -> impl Iterator<Item = &[u8]> {
+    value
+        .split(|byte| matches!(byte, b'-' | b'_' | b'.'))
+        .filter(|part| !part.is_empty())
+}
+
+fn is_a_word_or_a_number(part: &[u8]) -> bool {
+    let all = |kind: fn(&u8) -> bool| part.iter().all(kind);
+    part.len() <= 4 && all(u8::is_ascii_alphanumeric)
+        || all(u8::is_ascii_digit)
+        || all(u8::is_ascii_uppercase)
+        || part[0].is_ascii_alphabetic() && part[1..].iter().all(u8::is_ascii_lowercase)
+}
+
+/// Whether the value at `span` names a host or a file that is no name to [`reads_as_a_name`].
+/// Either has a dot and a letter behind it: one more label, or an extension.
+///
+/// A host stands directly behind `://`, in labels of 63 characters at most. An `@` ahead of the
+/// end of the authority makes it the user of a URL instead, and where that end is not seen within
+/// 256 bytes it is no host.
+///
+/// A file is 64 characters or more in parts of any number, each a word or a number as there, or
+/// letters of which a third at most are capitals. A random body of that length has digits among
+/// its letters, and about half of the letters are capitals. One in a single case ahead of a full
+/// stop and a letter is taken for a file all the same.
+fn names_a_host_or_a_file(input: &[u8], span: TextSpan) -> bool {
+    const LONG: usize = 64;
+    const LONGEST_LABEL: usize = 63;
+    const AUTHORITY: usize = 256;
+    let (ahead, rest) = input.split_at(span.start());
+    let (value, behind) = rest.split_at(span.len());
+    let words = |part: &[u8]| {
+        let capitals = part.iter().filter(|byte| byte.is_ascii_uppercase()).count();
+        part.iter().all(u8::is_ascii_alphabetic) && 3 * capitals <= part.len()
+    };
+    let ends = |byte: &u8| byte.is_ascii_whitespace() || b"@/?#\\\"<>`".contains(byte);
+    let is_a_host = || {
+        ahead.ends_with(b"://")
+            && value
+                .split(|byte| *byte == b'.')
+                .all(|label| (1..=LONGEST_LABEL).contains(&label.len()))
+            && match behind.iter().take(AUTHORITY).position(ends) {
+                Some(end) => behind[end] != b'@',
+                None => behind.len() <= AUTHORITY,
+            }
+    };
+    matches!(behind, [b'.', letter, ..] if letter.is_ascii_alphabetic())
+        && (is_a_host()
+            || value.len() >= LONG
+                && name_parts(value).all(|part| is_a_word_or_a_number(part) || words(part)))
+}
+
 fn is_uuid(value: &[u8]) -> bool {
     value.len() == 36
         && value.iter().enumerate().all(|(index, byte)| {
@@ -1968,6 +2259,16 @@ impl WordReader<'_> {
         Ok(())
     }
 
+    /// Ends the reading of a word or a quoted section at the match limit. Neither goes on behind a
+    /// line break, so the candidate ends with its line or ahead of that. The way there is charged,
+    /// and [`Abort::Work`] where the budget ends on it: how far the candidate goes is not known then.
+    fn over_the_limit(&mut self) -> Abort {
+        match self.run(usize::MAX, |character| !is_line_break(character)) {
+            Ok(_) => Abort::Match(self.at),
+            Err(abort) => abort,
+        }
+    }
+
     fn quoted_section(&mut self) -> Result<bool, Abort> {
         let rest = &self.input.as_bytes()[self.at..];
         let (quote, serialized) = match rest {
@@ -1985,7 +2286,7 @@ impl WordReader<'_> {
         let mut backslashes = 0usize;
         let closed = loop {
             if self.at - start > MAX_MATCH_BYTES {
-                return Err(Abort::Match);
+                return Err(self.over_the_limit());
             }
             let Some(character) = self.peek().filter(|next| !is_line_break(*next)) else {
                 break false;
@@ -2020,6 +2321,8 @@ struct Word {
     start: usize,
     plain_start: usize,
     end: usize,
+    /// Where the value ends: `end`, except where the field form reports a part of the word.
+    value_end: usize,
 }
 
 fn read_word(reader: &mut WordReader<'_>, ends_at_serialized_break: bool) -> Result<Word, Abort> {
@@ -2028,7 +2331,7 @@ fn read_word(reader: &mut WordReader<'_>, ends_at_serialized_break: bool) -> Res
     let plain_start = reader.at;
     while let Some(character) = reader.peek().filter(|next| !is_separator(*next)) {
         if reader.at - start > MAX_MATCH_BYTES {
-            return Err(Abort::Match);
+            return Err(reader.over_the_limit());
         }
         if ends_at_serialized_break && ends_an_assignment_run(&reader.input[reader.at..]) {
             break;
@@ -2046,6 +2349,7 @@ fn read_word(reader: &mut WordReader<'_>, ends_at_serialized_break: bool) -> Res
         start,
         plain_start,
         end: reader.at,
+        value_end: reader.at,
     })
 }
 
@@ -2100,6 +2404,71 @@ fn ends_its_line(reader: &mut WordReader<'_>) -> Result<bool, Abort> {
     }
 }
 
+/// Where the value of a field's `word` ends when more text follows the word on its line, or `None`
+/// where the word is left: its text holds no mixed run, or it begins with a quoted section that
+/// holds a quote of the other kind, or with no section and has two double quotes ahead of the run.
+/// An apostrophe behind the name opens a section that runs over the end of a serialized string to
+/// the next apostrophe, and two double quotes can close one string and open the next. Each byte is
+/// read a bounded number of times, and `read_word` has charged it. A section in backquotes has an end
+/// here, and `admitted_text` leaves it as a command.
+fn mid_line_value_end(word: &[u8]) -> Option<usize> {
+    let ValueText { text, quote, .. } = value_text(word);
+    mixed_run_start(text)?;
+    if quote == Quote::Bare {
+        let (ahead, value) = word.split_at(mixed_run_start(word)?);
+        let quotes = (0..ahead.len()).filter(|at| opens_with_a_double_quote(&ahead[*at..]));
+        if quotes.count() >= 2 {
+            return None;
+        }
+        let closing = (0..value.len())
+            .find(|at| value[*at] == b'\'' || opens_with_a_double_quote(&value[*at..]));
+        return Some(closing.map_or(word.len(), |at| {
+            ahead.len() + trim_end(&value[..at], |byte| byte == b'\\').len()
+        }));
+    }
+    let holds_the_other_kind = (0..text.len()).any(|at| match word[0] {
+        b'\'' => opens_with_a_double_quote(&text[at..]),
+        _ => text[at] == b'\'',
+    });
+    let quote_len = if word[0] == b'\\' { 2 } else { 1 };
+    (!holds_the_other_kind).then_some(quote_len + text.len() + quote_len)
+}
+
+/// Whether `text` begins with a double quote, as a character or as some serializers write one in a
+/// string. An apostrophe closes no string of a record, so it counts as a character alone.
+fn opens_with_a_double_quote(text: &[u8]) -> bool {
+    text.starts_with(b"\"") || text.starts_with(b"\\u0022")
+}
+
+/// A working value: 12 spares the type names of 10 and 11 characters that a user writes in a
+/// sentence.
+const MIN_MIXED_RUN_BYTES: usize = 12;
+
+/// The runs of `text` as group 1. The letters of a JSON escape are no part of one: a serialized tab
+/// ahead of a number with an exponent would make one. `\u002B` counts as the `+` that it writes, since
+/// some serializers write a base64 value so. An escaped slash or equals sign ends a run: no gate
+/// would spare a path written with one. Any count of backslashes stands ahead of an escape, as text
+/// serialized twice writes a tab as `\\t`.
+static RUNS: LazyLock<Regex> = LazyLock::new(|| {
+    let plus = PLUS.as_str();
+    let runs = format!(r"((?:[A-Za-z0-9_+/=]|{plus})+)|\\+(?:[bfnrt]|u[0-9A-Fa-f]{{4}})");
+    Regex::new(&runs).unwrap()
+});
+static PLUS: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\\+u002[Bb]").unwrap());
+
+/// Where the first run that a generated value is told by begins in `text`.
+fn mixed_run_start(text: &[u8]) -> Option<usize> {
+    let runs = RUNS.captures_iter(text).filter_map(|found| found.get(1));
+    let mut mixed = runs.filter(|run| {
+        let run = PLUS.replace_all(run.as_bytes(), b"+");
+        run.len() >= MIN_MIXED_RUN_BYTES
+            && run.iter().any(u8::is_ascii_digit)
+            && run.iter().any(u8::is_ascii_uppercase)
+            && run.iter().any(u8::is_ascii_lowercase)
+    });
+    mixed.next().map(|run| run.start())
+}
+
 const MAX_OPTION_BLANKS: usize = 8;
 /// The bytes a form reads past its match, which with the escape it tests there stay within
 /// `MAX_LOCAL_CONTEXT_BYTES`.
@@ -2145,15 +2514,14 @@ impl WordReader<'_> {
         self.at = at;
     }
 
-    /// Counts the Base64 characters of a run of at most `limit` bytes. `\/` is one
-    /// character: a JSON serializer that escapes `/` writes it as those two bytes.
-    fn base64_run(&mut self, limit: usize) -> Result<usize, Abort> {
+    /// Counts the Base64 characters of a run. `\/` is one character: a JSON serializer that
+    /// escapes `/` writes it as those two bytes.
+    fn base64_run(&mut self) -> Result<usize, Abort> {
         let start = self.at;
         let mut escapes = 0;
         loop {
-            self.run(limit - (self.at - start), is_base64)?;
-            let left = limit - (self.at - start);
-            if left < 2 || !self.input.as_bytes()[self.at..].starts_with(b"\\/") {
+            self.run(usize::MAX, is_base64)?;
+            if !self.input.as_bytes()[self.at..].starts_with(b"\\/") {
                 break;
             }
             self.advance('\\')?;
@@ -2233,17 +2601,16 @@ fn read_key_body(reader: &mut WordReader<'_>) -> Result<Option<Word>, Abort> {
     }
 }
 
+/// Reads the lines of a key to their end, also behind the match limit, so that a key over the limit
+/// takes no text behind it along.
 fn read_key_lines(reader: &mut WordReader<'_>) -> Result<Option<Word>, Abort> {
     let start = reader.at;
     let mut end = start;
     loop {
-        let length = reader.base64_run(MAX_MATCH_BYTES + 1)?;
+        let length = reader.base64_run()?;
         let line_end = reader.at;
         if length >= MIN_KEY_LINE_BYTES {
             end = line_end;
-            if end - start > MAX_MATCH_BYTES {
-                return Err(Abort::Match);
-            }
             if key_line_break(reader)? {
                 continue;
             }
@@ -2264,12 +2631,13 @@ fn read_key_lines(reader: &mut WordReader<'_>) -> Result<Option<Word>, Abort> {
         start,
         plain_start: start,
         end,
+        value_end: end,
     }))
 }
 
 fn read_basic_credentials(reader: &mut WordReader<'_>) -> Result<Option<Word>, Abort> {
     let start = reader.at;
-    let body = reader.run(MAX_MATCH_BYTES + 1, |character| {
+    let body = reader.run(usize::MAX, |character| {
         character.is_ascii_alphanumeric() || matches!(character, '+' | '/' | '_' | '-')
     })?;
     reader.run(2, |character| character == '=')?;
@@ -2277,6 +2645,7 @@ fn read_basic_credentials(reader: &mut WordReader<'_>) -> Result<Option<Word>, A
         start,
         plain_start: start,
         end: reader.at,
+        value_end: reader.at,
     }))
 }
 
@@ -2324,6 +2693,7 @@ fn digits_stand_between_one_kind_of_quote(input: &str, digits: TextSpan) -> bool
 impl CredentialForm {
     fn word_spans(
         self,
+        build: Build,
         spans: CandidateSpans,
         input: &str,
         work: &mut usize,
@@ -2335,13 +2705,15 @@ impl CredentialForm {
             read: 0,
             allowance: limits.max_work_bytes.saturating_sub(*work),
         };
-        let word = self.read(spans, &mut reader);
+        let word = self.read(build, spans, &mut reader);
         *work += reader.read;
         let Some(word) = word? else {
             return Ok(None);
         };
-        let value = TextSpan::new(input, word.start, word.end)?;
+        let value = TextSpan::new(input, word.start, word.value_end)?;
         Ok(Some(CandidateSpans {
+            // The match ends with the word that was read, also where a part of it is the value: a
+            // window that cuts the word then leaves the finding to the next one.
             full: TextSpan::new(input, spans.full.start(), word.end.max(spans.full.end()))?,
             value,
             reported: value,
@@ -2351,6 +2723,7 @@ impl CredentialForm {
 
     fn read(
         self,
+        build: Build,
         spans: CandidateSpans,
         reader: &mut WordReader<'_>,
     ) -> Result<Option<Word>, Abort> {
@@ -2359,6 +2732,7 @@ impl CredentialForm {
             start: spans.value.start(),
             plain_start: spans.value.start(),
             end: spans.value.end(),
+            value_end: spans.value.end(),
         };
         let (blanks, dash_opens_an_option) = match self {
             Self::UrlPassword => return Ok(Some(matched)),
@@ -2395,7 +2769,14 @@ impl CredentialForm {
             let holds_a_break =
                 (0..plain.len()).any(|at| opens_a_serialized_line_break(&plain[at..]));
             if !holds_a_break && !ends_its_line(reader)? {
-                return Ok(None);
+                let value = match build {
+                    Build::Current => mid_line_value_end(&input.as_bytes()[word.start..word.end]),
+                    Build::Earlier => None,
+                };
+                return Ok(value.map(|len| Word {
+                    value_end: word.start + len,
+                    ..word
+                }));
             }
         }
         Ok(Some(word))
@@ -2405,7 +2786,8 @@ impl CredentialForm {
     /// text stands in for a credential.
     ///
     /// `word` is the reported span of the candidate. The returned text is a slice of
-    /// `word`, so each later gate reads bytes within the reported span.
+    /// `word`, so each later gate reads bytes within the reported span. A rule without a key
+    /// group names passwords alone, so without a `key` a PIN is a value.
     fn admitted_text<'a>(self, key: Option<&[u8]>, word: &'a [u8]) -> Option<&'a [u8]> {
         match self {
             Self::Digits | Self::DigitsQuoted => {
@@ -2437,12 +2819,12 @@ impl CredentialForm {
             }
             Self::OptionValue => {
                 key.is_some_and(is_negated_switch)
-                    || is_count(text, key.is_some_and(ends_in_memorized_secret_word))
+                    || is_count(text, key.is_none_or(ends_in_memorized_secret_word))
                     || is_placeholder_shape(text)
                     || (bare && is_code_reference(text))
             }
             Self::FieldValue => {
-                is_count(text, key.is_some_and(ends_in_memorized_secret_word))
+                is_count(text, key.is_none_or(ends_in_memorized_secret_word))
                     || is_placeholder_shape(text)
                     || (bare
                         && (closed_by_punctuation
@@ -3037,6 +3419,29 @@ mod line_gate;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Every part is of one kind, and there are three or more.
+    #[test]
+    fn a_value_reads_as_a_name_by_its_parts() {
+        for name in [
+            "glimt-2-1-rosenborg-highlights",
+            "ya29.Release-Notes-for-2026-v2",
+            "sk_test_yourownkey",
+            "A--B__C",
+        ] {
+            assert!(reads_as_a_name(name.as_bytes()), "{name}");
+        }
+        for value in [
+            "",
+            "a-b",
+            "glpat-yesterdayeveningshow",
+            "glpat-q8Zt3Kp1-Lm9X-w2Vb",
+            "notes-for-the-q8Zt3Kp1Lm9Xw2Vb7Ny4",
+            "one-two-thr/ee",
+        ] {
+            assert!(!reads_as_a_name(value.as_bytes()), "{value}");
+        }
+    }
 
     #[test]
     fn scalar_classifier_is_closed() {
@@ -3723,6 +4128,7 @@ mod tests {
         let mut work = 0usize;
         evaluate_candidate(
             &EMBEDDED_RULES_FOR_TESTS,
+            Build::Current,
             rule,
             &captures,
             input,
@@ -3778,7 +4184,7 @@ mod tests {
         assert!(too_long.len() > MAX_MATCH_BYTES);
         assert!(matches!(
             only_candidate(&rule, &too_long),
-            Err(Abort::Match)
+            Err(Abort::Match(_))
         ));
     }
 
@@ -3798,6 +4204,7 @@ mod tests {
             let mut work = 0usize;
             let outcome = evaluate_candidate(
                 &rules,
+                Build::Current,
                 &rule,
                 &captures,
                 &input,
@@ -3814,6 +4221,7 @@ mod tests {
             let mut work = 0usize;
             let outcome = evaluate_candidate(
                 &rules,
+                Build::Current,
                 &rule,
                 &captures,
                 &input,

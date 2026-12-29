@@ -35,7 +35,7 @@ outside `client.rs` verified for this disposition: `wire.rs:540-602` and `:45-89
 and `:336-346`; `connection.rs:70-103` and `:185-210`; `dispatch.rs:1160-1239`;
 `routing.rs:112` and `:191-205`; `setup_socket.rs:81-85`; `local_embeddings/mod.rs:960-963`;
 `control.rs:15-16`; `tests/shm_soak.rs:1-120`; `tests/shm_failure_modes.rs:185-244`;
-`the source repository`ci.yml`workflow:105-200`; `docs/host-wire-protocol.md:689-693`. One
+`the source repository`ci.yml`workflow:105-200`; `docs/host-wire-protocol.md:699-703`. One
 grep is load-bearing for D5 and is recorded as a fact rather than an impression:
 `rg 'module_timeout' crates/` returns exactly one hit, `client.rs:518`.
 

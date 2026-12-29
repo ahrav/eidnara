@@ -45,8 +45,8 @@ impl HostHandler for BudgetHandler {
         vec![self.handler.resources()]
     }
 
-    fn install_connection_key(&self, key: [u8; 32]) {
-        self.handler.install_connection_key(key);
+    fn install_connection_key(&self, key: [u8; 32], daemon_id: [u8; 16]) {
+        self.handler.install_connection_key(key, daemon_id);
     }
 
     async fn initialize(&self, init: HostInit) -> Result<(), InitError> {
@@ -170,7 +170,7 @@ impl BudgetHost {
         let stop_on_drop = shutdown.clone().drop_guard();
         let (error_tx, error_published) = oneshot::channel();
         let error_tx = Mutex::new(Some(error_tx));
-        let publish_hook = Arc::new(move |kind, channel| {
+        let publish_hook = Arc::new(move |kind, channel, _, _| {
             if kind == host_runtime::wire::FrameType::Error
                 && channel != 0
                 && let Some(send) = error_tx.lock().unwrap().take()
@@ -201,11 +201,13 @@ impl BudgetHost {
                 project_root: project,
                 harness: "daemon-test".to_owned(),
                 session: "ses".to_owned(),
+                principal: None,
                 consumer_module_id: None,
                 consumer_launch_nonce: None,
                 consumer_capabilities: Vec::new(),
                 admission_facts: None,
                 credential_fingerprints: Default::default(),
+                provider_addresses: Default::default(),
             },
         ))
         .await

@@ -53,7 +53,7 @@ impl Settlement {
 /// What a submit's citation lookup may conclude from an empty read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SettlementOutcome {
-    /// Source or memory consent is off: no lookup runs.
+    /// Source or memory consent is off, or the route names a principal: no lookup runs.
     Off,
     /// The session's publish ended or none ran: an empty read means the
     /// descriptor does not exist.
@@ -898,29 +898,5 @@ mod tests {
         ) {
             proptest::prop_assert_eq!(check_against_model(2000, ops, false), MAX_SETTLEMENTS);
         }
-    }
-
-    /// Measurement, run by hand: `cargo nextest run -p daemon --all-features
-    /// --run-ignored only -E 'test(settlement_cost)' --no-capture`.
-    #[test]
-    #[ignore = "measurement"]
-    fn settlement_cost_measurement() {
-        let mut settlements = Settlements::default();
-        for index in 0..MAX_SETTLEMENTS {
-            settlements.refuse(&key(&format!("filler-{index}")));
-        }
-        const RUNS: u32 = 1_000;
-        let started = std::time::Instant::now();
-        for run in 0..RUNS {
-            let session = key(&format!("probe-{run}"));
-            let acceptance = settlements.accept(&session, Instant::now());
-            settlements.end(&session, acceptance, Count::Completed);
-            settlements.end_if_running(&session, acceptance, Count::Discarded);
-            assert!(!settlements.observe(&session).is_running());
-        }
-        let per_job = started.elapsed() / RUNS;
-        println!(
-            "settlement cost at {MAX_SETTLEMENTS} entries: {per_job:?} per job (accept, end, release, observe)"
-        );
     }
 }

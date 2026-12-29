@@ -19,6 +19,8 @@ import { refreshOpenCodeDbPresence, withReadOnlySessionDb } from "./read-session
  * Todowrite permission freshness is independent of the frozen tools map.
  *
  * When the tools map is absent, does not deny the wildcard, or the OpenCode DB is unreadable, availability defaults to true.
+ *
+ * A subagent has another `eidnara_reduce` verdict: OpenCode can leave the tool out by the rules of its agent, which no tools map shows. It stands for the session under that agent, and the rules are read again where OpenCode goes on with the session under another one.
  */
 
 /** The verdict records whether its result is final for the session's lifetime. */
@@ -28,21 +30,6 @@ export interface ToolAvailabilityVerdict {
      * When `frozen` is false, consumers must not persist state derived from the verdict because a later final verdict can change persisted bytes and bust the prompt cache.
      * */
     frozen: boolean;
-}
-
-let eidnaraReduceRegisteredGlobally = true;
-
-/**
- * `resolveEidnaraReduceAvailability*` returns a frozen `callable: false` verdict when `eidnara_reduce` is not registered globally.
- */
-export function setEidnaraReduceRegisteredGlobally(registered: boolean): void {
-    eidnaraReduceRegisteredGlobally = registered;
-}
-
-/**
- * */
-export function resetEidnaraReduceRegisteredGloballyForTest(): void {
-    eidnaraReduceRegisteredGlobally = true;
 }
 
 export type EidnaraReduceAvailabilityVerdict = ToolAvailabilityVerdict;
@@ -55,6 +42,8 @@ const TODOWRITE_TOOL = "todowrite";
  * The 1,000-entry cap supports at most 500 sessions when both `eidnara_reduce` and `todowrite` have entries.
  */
 const availabilityBySession = new BoundedSessionMap<boolean>(1000);
+/** Whether a subagent has `eidnara_reduce` under the agent of its last request, by the first read of the rules of that one that succeeded. */
+const reduceBySubagent = new BoundedSessionMap<{ agent: string; callable: boolean }>(1000);
 
 interface PermissionVerdict {
     denied: boolean | undefined;
@@ -109,10 +98,6 @@ function verdictFromToolsMap(tools: unknown, toolName: string): boolean | null {
  * read fails.
  */
 function resolveToolAvailability(sessionId: string, toolName: string): ToolAvailabilityVerdict {
-    // Process-global registration override: an unregistered tool is never callable.
-    if (toolName === EIDNARA_REDUCE_TOOL && !eidnaraReduceRegisteredGlobally) {
-        return { callable: false, frozen: true };
-    }
     const key = cacheKey(toolName, sessionId);
     const cached = availabilityBySession.get(key);
     if (cached !== undefined) return { callable: cached, frozen: true };
@@ -152,9 +137,15 @@ function clearToolAvailability(sessionId: string, toolName: string): void {
     availabilityBySession.delete(cacheKey(toolName, sessionId));
 }
 
+/**
+ * `registered` says whether the plugin instance that asks has registered the tool. OpenCode runs one instance for each
+ * directory in one process, and their configurations can differ. The verdict of an unregistered tool is final.
+ */
 export function resolveEidnaraReduceAvailability(
     sessionId: string,
+    registered: boolean,
 ): EidnaraReduceAvailabilityVerdict {
+    if (!registered) return { callable: false, frozen: true };
     return resolveToolAvailability(sessionId, EIDNARA_REDUCE_TOOL);
 }
 
@@ -182,14 +173,28 @@ function permissionNameMatches(rulePermission: string, toolName: string): boolea
     return new RegExp(`^${pattern}$`).test(toolName);
 }
 
+/** The wildcards of OpenCode's `Wildcard.match`: `*`, `?`, and a ` *` at the end that takes nothing as well. */
+function wildcardMatches(rulePermission: string, toolName: string): boolean {
+    const pattern = rulePermission
+        .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+        .replaceAll("*", ".*")
+        .replaceAll("?", ".")
+        .replace(/ \.\*$/, "( .*)?");
+    return new RegExp(`^${pattern}$`, "s").test(toolName);
+}
+
 /**
  * The last matching `Permission.disabled` rule wins; only a deny of the whole permission pattern disables it.
  */
-export function permissionDisabled(toolName: string, rules: readonly PermissionRule[]): boolean {
+export function permissionDisabled(
+    toolName: string,
+    rules: readonly PermissionRule[],
+    matches = permissionNameMatches,
+): boolean {
     let finalRule: PermissionRule | undefined;
     for (let index = rules.length - 1; index >= 0; index -= 1) {
         const rule = rules[index];
-        if (rule && permissionNameMatches(rule.permission, toolName)) {
+        if (rule && matches(rule.permission, toolName)) {
             finalRule = rule;
             break;
         }
@@ -333,6 +338,7 @@ async function readToolPermissionDenied(
     sessionId: string,
     toolName: string,
     activeAgent: string | undefined,
+    matches = permissionNameMatches,
 ): Promise<boolean> {
     const [agentsResponse, sessionResponse] = await Promise.all([
         activeAgent === undefined ? undefined : client.app.agents(),
@@ -359,7 +365,60 @@ async function readToolPermissionDenied(
     const sessionRules = permissionRules(
         session.permission === undefined ? session.permissions : session.permission,
     );
-    return permissionDisabled(toolName, [...agentRules, ...sessionRules]);
+    return permissionDisabled(toolName, [...agentRules, ...sessionRules], matches);
+}
+
+/**
+ * The answer of {@link readSubagentReduceAvailability}, and no word of the tool before there is one. OpenCode runs the
+ * messages hook of a request ahead of the system prompt hook, which knows no agent and takes what that one settled.
+ */
+export function subagentReduceAvailability(
+    sessionId: string,
+    registered: boolean,
+): ToolAvailabilityVerdict {
+    const callable = registered ? reduceBySubagent.get(sessionId)?.callable : false;
+    return { callable: callable ?? false, frozen: callable !== undefined };
+}
+
+/**
+ * Reads the rules of a subagent once for each agent that it goes on under, that agent's and then its session's. Where
+ * that fails, its next request reads. A request that names no agent keeps the answer that there is.
+ * `assertCurrent` throws where the pass that asked has ended during the read, as with a deleted session, and nothing is
+ * kept then.
+ */
+export async function readSubagentReduceAvailability(
+    sessionId: string,
+    registered: boolean,
+    client: PluginContext["client"] | undefined,
+    agent: string | undefined | null,
+    assertCurrent: () => void,
+): Promise<ToolAvailabilityVerdict> {
+    // Ahead of the read: the system prompt hook knows no agent, and would take the answer for the one before.
+    if (agent && reduceBySubagent.peek(sessionId)?.agent !== agent)
+        reduceBySubagent.delete(sessionId);
+    if (client && agent && !subagentReduceAvailability(sessionId, registered).frozen) {
+        let denied: boolean | undefined;
+        try {
+            const read = readToolPermissionDenied(
+                client,
+                sessionId,
+                EIDNARA_REDUCE_TOOL,
+                agent,
+                wildcardMatches,
+            );
+            const what = `the rules of a subagent for ${EIDNARA_REDUCE_TOOL}`;
+            denied = await withTimeout(read, HOST_SDK_READ_TIMEOUT_MS, `${what} timed out`);
+        } catch (error) {
+            sessionLog(
+                sessionId,
+                `a subagent's rules for ${EIDNARA_REDUCE_TOOL} were not read:`,
+                error,
+            );
+        }
+        assertCurrent();
+        if (denied !== undefined) reduceBySubagent.set(sessionId, { agent, callable: !denied });
+    }
+    return subagentReduceAvailability(sessionId, registered);
 }
 
 export function todowritePermissionDenied(
@@ -394,6 +453,7 @@ export function clearToolPermissionDenied(sessionId: string): void {
         if (key.startsWith(prefix)) permissionDeniedBySession.delete(key);
     }
     eidnaraReducePermissionDenyLogged.delete(sessionId);
+    reduceBySubagent.delete(sessionId);
 }
 
 export function hasLoggedEidnaraReducePermissionDeny(sessionId: string): boolean {

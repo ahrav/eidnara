@@ -4,8 +4,11 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import {
     __resetNotificationStateForTests,
+    __waitingAnswersForTests,
+    answerSession,
     drainNotifications,
     isTuiConnected,
+    notifySession,
     pushNotification,
 } from "../../shared/rpc-notifications";
 import { EidnaraRpcServer } from "../../shared/rpc-server";
@@ -577,5 +580,89 @@ describe("notification socket", () => {
             "start:dialog-two",
             "finish:dialog-two",
         ]);
+    });
+
+    /** A terminal connected on ses_A, what is on its `screen`, and answers to commands of that session. */
+    async function answeringTerminal(
+        directory: string,
+        show: (title: string) => boolean | Promise<boolean> = () => true,
+    ) {
+        __resetNotificationStateForTests();
+        const dataHome = makeDataHome();
+        const server = await startServer(dataHome, directory);
+        initRpcClient(directory);
+        const screen = { session: "ses_A", dialog: false };
+        const shown: string[] = [];
+        startNotificationSocket({
+            getSessionId: () => screen.session,
+            isDialogOpen: () => screen.dialog,
+            onNotification: ({ payload }) => {
+                shown.push(String(payload.title));
+                return show(String(payload.title));
+            },
+        });
+        await waitFor(() => isTuiConnected("ses_A"), "the terminal's hello");
+        const answer = (title: string) =>
+            answerSession({
+                command: title,
+                sessionId: "ses_A",
+                type: "action",
+                payload: { action: "show-result-dialog", title },
+                onUnshown: () => undefined,
+            });
+        const waiting = () =>
+            __waitingAnswersForTests("ses_A").map(({ payload }) => String(payload.title));
+        return { server, screen, shown, answer, waiting };
+    }
+
+    test("an answer waits while the terminal shows another session, and comes when it is back", async () => {
+        const { screen, shown, answer, waiting } = await answeringTerminal("/repo-answer-route");
+        // The server still has this terminal on ses_A, so its socket takes the frame.
+        screen.session = "ses_B";
+        answer("list");
+        await Bun.sleep(100);
+        expect(shown).toEqual([]);
+        expect(waiting()).toEqual(["list"]);
+        // Back before the watcher has looked, so no other hello would bring it.
+        screen.session = "ses_A";
+        await waitFor(() => waiting().length === 0, "the acknowledgement");
+        expect(shown).toEqual(["list"]);
+    });
+
+    test("an answer takes no open dialog's place, and comes when that has closed", async () => {
+        const { screen, shown, answer, waiting } = await answeringTerminal("/repo-answer-dialog");
+        screen.dialog = true;
+        answer("first");
+        // Only an answer waits for the dialog. Progress is of use at once or not at all.
+        expect(notifySession("toast", { title: "progress" }, "ses_A")).toBe(true);
+        await waitFor(() => shown.length > 0, "the progress toast");
+        // Longer than the watcher takes for a look.
+        await Bun.sleep(1_200);
+        expect(shown).toEqual(["progress"]);
+        expect(waiting()).toEqual(["first"]);
+        screen.dialog = false;
+        await waitFor(() => waiting().length === 0, "the acknowledgement");
+        expect(shown).toEqual(["progress", "first"]);
+    });
+
+    test("an answer shown while its socket went down is acknowledged on the next one and not shown again", async () => {
+        let release: (() => void) | undefined;
+        const loaded = new Promise<boolean>((resolve) => {
+            release = () => resolve(true);
+        });
+        const { server, shown, answer, waiting } = await answeringTerminal(
+            "/repo-answer-reconnect",
+            () => loaded,
+        );
+        answer("status");
+        await waitFor(() => shown.length === 1, "the first showing");
+        const { sockets } = server as unknown as { sockets: Set<{ close(): void }> };
+        for (const socket of sockets) socket.close();
+        await waitFor(() => !isTuiConnected("ses_A"), "the drop");
+        await waitFor(() => isTuiConnected("ses_A"), "the next socket");
+        expect(waiting()).toEqual(["status"]);
+        release?.();
+        await waitFor(() => waiting().length === 0, "the acknowledgement on the next socket");
+        expect(shown).toEqual(["status"]);
     });
 });

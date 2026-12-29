@@ -13,6 +13,10 @@ use std::time::{Duration, Instant};
 use host_runtime::{Client, ClientRoute, RequestOptions, RouteIdentity, RouteTarget, TargetKind};
 use serde_json::{Value, json};
 
+#[path = "cargo_build.rs"]
+pub mod cargo_build;
+use cargo_build::without_the_tests_package;
+
 pub const BUDGET: Duration = Duration::from_secs(20);
 pub const CONTROL_FILE: &str = "direct-host-control.sock";
 pub const REDACTION_SENTINEL: &str = "u5-redaction-sentinel-DO-NOT-LOG";
@@ -28,12 +32,12 @@ pub fn workspace_root() -> PathBuf {
 }
 
 /// `EIDNARA_DIRECT_HOST_FIXTURE_BIN` names a prebuilt fixture, such as a release build for a
-/// measurement campaign; otherwise the debug example is built.
+/// measurement campaign; otherwise the debug example is built, once a process.
 pub fn fixture_binary() -> PathBuf {
-    match std::env::var_os("EIDNARA_DIRECT_HOST_FIXTURE_BIN") {
-        Some(path) => PathBuf::from(path),
-        None => example_binary("direct_host_fixture", "direct-host-fixture"),
-    }
+    static BUILT: OnceLock<PathBuf> = OnceLock::new();
+    let build = || example_binary("direct_host_fixture", "direct-host-fixture");
+    let named = std::env::var_os("EIDNARA_DIRECT_HOST_FIXTURE_BIN").map(PathBuf::from);
+    named.unwrap_or_else(|| BUILT.get_or_init(build).clone())
 }
 
 /// Builds one of the daemon's examples under `features` and returns its
@@ -45,7 +49,7 @@ pub fn example_binary(example: &str, features: &str) -> PathBuf {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
     let workspace = workspace_root();
-    let output = Command::new("cargo")
+    let output = without_the_tests_package(Command::new("cargo"))
         .args([
             "build",
             "-p",
@@ -90,6 +94,8 @@ pub struct Launch {
     root: PathBuf,
     backend: Option<Backend>,
     env: Vec<(String, String)>,
+    stderr: Stdio,
+    descriptors: Option<u64>,
 }
 
 impl Launch {
@@ -98,6 +104,8 @@ impl Launch {
             root,
             backend: None,
             env: Vec::new(),
+            stderr: Stdio::piped(),
+            descriptors: None,
         }
     }
 
@@ -106,8 +114,8 @@ impl Launch {
         self
     }
 
-    /// The daemon reads `/history_summarizer/*` keys from the user tier under
-    /// `XDG_CONFIG_HOME`; this points that at `config_home`.
+    /// The daemon reads the user tier under `XDG_CONFIG_HOME`; this points that at `config_home`. Without it the
+    /// fixture has no user tier, whatever the invoking user's configuration sets.
     pub fn config_home(mut self, config_home: &Path) -> Self {
         self.env.push((
             "XDG_CONFIG_HOME".to_string(),
@@ -119,6 +127,18 @@ impl Launch {
     /// One more variable in the fixture's environment.
     pub fn env(mut self, key: &str, value: &str) -> Self {
         self.env.push((key.to_string(), value.to_string()));
+        self
+    }
+
+    /// Gives the fixture `stderr` as its standard error in place of the captured pipe.
+    pub fn stderr(mut self, stderr: Stdio) -> Self {
+        self.stderr = stderr;
+        self
+    }
+
+    /// Starts the fixture under the soft limit `descriptors` on open files in place of the test's own.
+    pub fn descriptor_limit(mut self, descriptors: u64) -> Self {
+        self.descriptors = Some(descriptors);
         self
     }
 
@@ -143,8 +163,32 @@ impl Launch {
             .iter()
             .map(|(key, value)| (key.as_str(), value.as_str()))
             .collect();
-        FixtureProcess::start_at_inner_env(self.root, None, &args, &env)
+        FixtureProcess::start_at_inner_env(
+            self.root,
+            None,
+            self.descriptors,
+            &args,
+            &env,
+            self.stderr,
+        )
     }
+}
+
+/// A command that runs `program` under the soft limit `descriptors` on open files, set by a shell ahead of it. The
+/// shell becomes the program, so the command's process is the program's.
+pub fn under_descriptor_limit(descriptors: u64, program: &Path) -> Command {
+    under_descriptor_limits(descriptors, None, program)
+}
+
+/// [`under_descriptor_limit`] under the soft limit `soft`, with the hard limit lowered to `hard` where one is given:
+/// the program raises its soft limit no further than that.
+pub fn under_descriptor_limits(soft: u64, hard: Option<u64>, program: &Path) -> Command {
+    // The soft limit first: a shell refuses a hard limit below the soft one that stands.
+    let hard = hard.map_or_else(String::new, |hard| format!(" && ulimit -H -n {hard}"));
+    let lowered = format!("ulimit -S -n {soft}{hard} && exec \"$0\" \"$@\"");
+    let mut shell = Command::new("/bin/sh");
+    shell.args(["-c", &lowered]).arg(program);
+    shell
 }
 
 /// `FixtureProcess` owns one direct-host fixture process and its captured output streams.
@@ -159,14 +203,29 @@ pub struct FixtureProcess {
     stderr_thread: Option<JoinHandle<()>>,
 }
 
+/// Writes a user tier that names a summarizer model under `root`, and returns the config home that holds it.
+pub fn write_summarizer_user_tier(root: &Path) -> PathBuf {
+    let config_home = root.join("config-home");
+    std::fs::create_dir_all(config_home.join("eidnara")).expect("user tier directory");
+    std::fs::write(
+        config_home.join("eidnara/eidnara.jsonc"),
+        r#"{ "history_summarizer": { "model": "test/model" } }"#,
+    )
+    .expect("user tier");
+    config_home
+}
+
 impl FixtureProcess {
     pub fn start() -> Self {
-        Self::start_in(tempfile::tempdir().expect("fixture state root"))
+        // Owner-only from its first moment: discovery refuses a root that others can write, as an open umask makes one.
+        let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+        let root = tempfile::Builder::new().permissions(owner_only).tempdir();
+        Self::start_in(root.expect("fixture state root"))
     }
 
     pub fn start_in(root: tempfile::TempDir) -> Self {
         let path = root.path().to_path_buf();
-        Self::start_at_inner(path, Some(root), &[])
+        Self::start_at_inner_env(path, Some(root), None, &[], &[], Stdio::piped())
     }
 
     pub fn start_at(root: PathBuf) -> Self {
@@ -174,42 +233,35 @@ impl FixtureProcess {
     }
 
     pub fn start_folding_at(root: PathBuf) -> Self {
-        let config_home = root.join("config-home");
-        std::fs::create_dir_all(config_home.join("eidnara")).expect("user tier directory");
-        std::fs::write(
-            config_home.join("eidnara").join("eidnara.jsonc"),
-            r#"{ "history_summarizer": { "model": "test/model" } }"#,
-        )
-        .expect("user tier");
+        let config_home = write_summarizer_user_tier(&root);
         Launch::at(root).config_home(&config_home).start()
-    }
-
-    fn start_at_inner(
-        root: PathBuf,
-        root_owner: Option<tempfile::TempDir>,
-        extra: &[String],
-    ) -> Self {
-        Self::start_at_inner_env(root, root_owner, extra, &[])
     }
 
     fn start_at_inner_env(
         root: PathBuf,
         root_owner: Option<tempfile::TempDir>,
+        descriptors: Option<u64>,
         extra: &[String],
         env: &[(&str, &str)],
+        stderr: Stdio,
     ) -> Self {
-        let mut child = Command::new(fixture_binary())
+        let mut program = descriptors.map_or_else(
+            || Command::new(fixture_binary()),
+            |descriptors| under_descriptor_limit(descriptors, &fixture_binary()),
+        );
+        let mut child = program
             .arg("--state-root")
             .arg(&root)
             .args(extra)
+            .env("XDG_CONFIG_HOME", root.join("no-user-tier"))
             .envs(env.iter().copied())
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
+            .stderr(stderr)
             .spawn()
             .expect("start direct host fixture");
         let stdout_pipe = child.stdout.take().expect("fixture stdout");
-        let stderr_pipe = child.stderr.take().expect("fixture stderr");
+        let stderr_pipe = child.stderr.take();
         let stdout = Arc::new(Mutex::new(Vec::new()));
         let stderr = Arc::new(Mutex::new(Vec::new()));
         let (ready_tx, ready_rx) = mpsc::sync_channel(1);
@@ -225,17 +277,22 @@ impl FixtureProcess {
             }
         });
         let stderr_lines = Arc::clone(&stderr);
-        let stderr_thread = std::thread::spawn(move || {
-            for line in BufReader::new(stderr_pipe).lines() {
-                let Ok(line) = line else { break };
-                stderr_lines
-                    .lock()
-                    .expect("fixture stderr mutex")
-                    .push(line);
-            }
+        let stderr_thread = stderr_pipe.map(|pipe| {
+            std::thread::spawn(move || {
+                for line in BufReader::new(pipe).lines() {
+                    let Ok(line) = line else { break };
+                    stderr_lines
+                        .lock()
+                        .expect("fixture stderr mutex")
+                        .push(line);
+                }
+            })
         });
         let line = ready_rx.recv_timeout(BUDGET).unwrap_or_else(|error| {
             let status = child.try_wait().expect("fixture status");
+            // A fixture that is not ready is ended and reaped here: nothing else holds it once this panics.
+            let _ = child.kill();
+            let _ = child.wait();
             let diagnostics = stderr.lock().expect("fixture stderr mutex").join("\n");
             panic!("fixture readiness failed ({error}; status={status:?}): {diagnostics}")
         });
@@ -255,7 +312,7 @@ impl FixtureProcess {
             stdout,
             stderr,
             stdout_thread: Some(stdout_thread),
-            stderr_thread: Some(stderr_thread),
+            stderr_thread,
         }
     }
 
@@ -374,11 +431,12 @@ impl FixtureProcess {
         assert!(status.success(), "SIGTERM delivery failed");
     }
 
-    /// SIGKILL terminates the fixture before its exit handlers run.
-    pub fn kill(&mut self) {
+    /// SIGKILL terminates the fixture before its exit handlers run. Returns how it ended, which names another end than the
+    /// signal where the fixture had ended by itself.
+    pub fn kill(&mut self) -> ExitStatus {
         let mut child = self.child.take().expect("fixture child");
         child.kill().expect("send SIGKILL");
-        child.wait().expect("reap the fixture");
+        child.wait().expect("reap the fixture")
     }
 
     pub fn shutdown(self) -> CapturedOutput {
@@ -499,11 +557,13 @@ pub fn identity(root: &Path, harness: &str, session: &str) -> RouteIdentity {
         project_root: root.join("project"),
         harness: harness.to_owned(),
         session: session.to_owned(),
+        principal: None,
         consumer_module_id: None,
         consumer_launch_nonce: None,
         consumer_capabilities: Vec::new(),
         admission_facts: None,
         credential_fingerprints: std::collections::BTreeMap::new(),
+        provider_addresses: Default::default(),
     }
 }
 
@@ -572,7 +632,7 @@ pub fn send_body(prompt: &str) -> Value {
             "prompt": prompt,
             "model": {"provider": "fixture", "model": "deterministic"},
             "tools": [],
-            "generation": {"max_output_tokens": 1_024, "temperature": 0.1}
+            "generation": {"max_output_tokens": 1_024}
         }
     })
 }

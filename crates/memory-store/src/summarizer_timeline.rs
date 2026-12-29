@@ -12,6 +12,9 @@ pub const RECENT_FIRINGS_CAPACITY: usize = 8;
 /// The largest no-fire detail an entry keeps, in serialized JSON string bytes without the quotes, cut at a character boundary.
 pub const NO_FIRE_DETAIL_MAX_BYTES: usize = 128;
 
+/// The most an entry keeps of a refused answer, measured and cut as [`NO_FIRE_DETAIL_MAX_BYTES`] is.
+pub const REFUSED_ANSWER_MAX_BYTES: usize = 256;
+
 /// Which daemon entry path started a firing.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -136,6 +139,73 @@ pub enum FiringOutcome {
     ReattachConnectFailed,
 }
 
+/// Why a model of the summarizer chain gave no summary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ModelFailureCause {
+    /// The host refused the run for its credential or for the address of the session's calls: the daemon has no credential for the provider, or another one than the session, or makes no call by what the session's route stated of the address.
+    CredentialMissing,
+    /// The provider did not authorize the call: it refused the credential, or the credential has no access to the model.
+    CredentialRefused,
+    /// The daemon's AWS profile needs a new login.
+    AwsLogin,
+    /// The daemon's AWS profile gave no credential for another reason, which can pass or lie in the profile.
+    AwsCredentials,
+    /// The daemon makes no calls to this provider.
+    ProviderUnsupported,
+    /// The provider was not reached, was busy, over a limit, or gave no answer in time.
+    Unavailable,
+    /// The call was refused for good, as for a model that the provider does not know.
+    Refused,
+    /// The host refused the run for its harness, of which it can lack a verified copy.
+    HarnessUnavailable,
+    /// The request is longer than the model takes.
+    TooLong,
+    /// The model answered, and validation refused the answer, or the provider ended it, as by its content filter.
+    UnusableAnswer,
+    /// The run ended without a reason that names one of the others.
+    Unknown,
+}
+
+/// The most models a session's failures name.
+pub const MODEL_FAILURES_CAPACITY: usize = 4;
+
+/// The largest model reference an entry keeps, in serialized JSON string bytes without the quotes, cut at a character boundary.
+pub const FAILED_MODEL_MAX_BYTES: usize = 512;
+
+/// A model that gave no summary, as the configuration names it, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelFailure {
+    pub model: String,
+    pub cause: ModelFailureCause,
+    /// Whether the provider's content filter ended the answer. A field and no cause of its own: an earlier release passes over a field that it does not know, and could not read the row with such a cause.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub content_filter: bool,
+    /// Whether the request was over the host's bound in bytes, so that no model was asked. `cause` is `too_long` there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub over_host_bound: bool,
+}
+
+impl ModelFailure {
+    /// Keeps at most [`FAILED_MODEL_MAX_BYTES`] of `model`. It is redacted ahead of the cut, since a redaction can make a text longer and the store runs one over the whole row.
+    pub fn new(model: &str, cause: ModelFailureCause) -> Self {
+        ModelFailure {
+            model: crate::redacted_prefix_within_serialized_bytes(model, FAILED_MODEL_MAX_BYTES),
+            cause,
+            content_filter: false,
+            over_host_bound: false,
+        }
+    }
+}
+
+/// The models that a firing without a summary tried, in the chain's order, up to [`MODEL_FAILURES_CAPACITY`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ModelFailures {
+    /// The digest of the whole model chain that the firing ran under, by which a pass knows a chain that the configuration has replaced.
+    pub model_chain_digest: String,
+    pub models: Vec<ModelFailure>,
+}
+
 /// One firing's durable record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecentFiring {
@@ -162,6 +232,9 @@ pub struct RecentFiring {
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub activated_by_first_fold: bool,
     pub outcome: Option<FiringOutcome>,
+    /// How the answer began that validation refused. It can hold words of the conversation, so it stands in the session's own row, which a deletion of the session takes, and in no log line. An answer to a client goes through [`HistorySummarizerDurableState::without_refused_answers`]. The store redacts the text before it cuts it to [`REFUSED_ANSWER_MAX_BYTES`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub refused_answer: Option<String>,
 }
 
 /// Per-session counts. `firings`, `published`, and `superseded_before_activation` commit with the transition they count; `validation_rejected`, `invalidated`, and `connect_failed` are written after the failure and can be lost to a crash in between.
@@ -320,6 +393,7 @@ impl RecentFiring {
             activated_at_ms: None,
             activated_by_first_fold: false,
             outcome: None,
+            refused_answer: None,
         }
     }
 }
@@ -332,6 +406,40 @@ mod tests {
     fn fired(state: &mut HistorySummarizerDurableState, at: i64) {
         state.firing_seq += 1;
         state.record_fire(FiringTrigger::default(), at, None);
+    }
+
+    /// The marks stand beside the cause and only where they are true, and a row of an earlier release, which has none, reads
+    /// as one without them.
+    #[test]
+    fn a_failures_marks_stand_beside_its_cause_and_only_where_they_are_true() {
+        let unusable = ModelFailure::new("openai/a", ModelFailureCause::UnusableAnswer);
+        let long = ModelFailure::new("openai/a", ModelFailureCause::TooLong);
+        for (failure, stored) in [
+            (
+                unusable.clone(),
+                r#"{"model":"openai/a","cause":"unusable_answer"}"#,
+            ),
+            (
+                ModelFailure {
+                    content_filter: true,
+                    ..unusable
+                },
+                r#"{"model":"openai/a","cause":"unusable_answer","content_filter":true}"#,
+            ),
+            (
+                ModelFailure {
+                    over_host_bound: true,
+                    ..long
+                },
+                r#"{"model":"openai/a","cause":"too_long","over_host_bound":true}"#,
+            ),
+        ] {
+            assert_eq!(serde_json::to_string(&failure).unwrap(), stored);
+            assert_eq!(
+                serde_json::from_str::<ModelFailure>(stored).unwrap(),
+                failure
+            );
+        }
     }
 
     #[test]
@@ -560,6 +668,8 @@ mod tests {
             outcome: Some(FiringOutcome::Abandoned {
                 class: AbandonClass::CallerFenceRejected,
             }),
+            // Six serialized bytes each.
+            refused_answer: Some("\u{1}".repeat(REFUSED_ANSWER_MAX_BYTES / 6)),
         };
         let meta = ModuleMeta {
             history_summarizer: HistorySummarizerDurableState {

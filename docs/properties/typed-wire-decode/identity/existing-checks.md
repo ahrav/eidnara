@@ -557,6 +557,17 @@ for a tail message that a frozen unit targets (`frozen_unit_targets_mid`),
 which refuses the pass with `TransformError::FrozenTargetDrift`. Citations of the
 deleted symbols here are historical at their stated baseline.
 
+Update, 2026-12-26: owner-queue row 434 deletes
+`TransformError::FrozenTargetDrift`, `TransformError::FrozenRedTargetVanish`,
+and `frozen_unit_targets_mid`. An edited block under a frozen unit no longer
+refuses the pass, and neither does a reduced block that is gone from its live
+message. `crates/daemon/src/transform.rs#enforce_block_identity` names the
+frozen units of these blocks, and the pass lets go of them. Units of the
+unchanged blocks of the same message stay. The lineage anchor is
+exempt, as before. The provisional tail is compared once, where an earlier pass
+stored its identity, and nothing is adopted for it.
+The check that a row above lists as `FrozenRedTargetVanish` is gone with it.
+
 ## Dated note (2026-10-12, #993)
 
 Dated note, 2026-10-12, #993 (spec #988 milestone U3): the transform request

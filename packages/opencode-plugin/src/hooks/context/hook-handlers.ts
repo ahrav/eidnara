@@ -77,30 +77,6 @@ export type DeferredMaterializationSessions = Set<string>;
 
 export type LastHeuristicsTurnId = Map<string, string>;
 
-export function getLiveNotificationParams(
-    sessionId: string,
-    liveModelBySession: LiveModelBySession,
-    variantBySession: VariantBySession,
-    agentBySession?: AgentBySession,
-    toastDurationMs?: number,
-): {
-    agent?: string;
-    variant?: string;
-    providerId?: string;
-    modelId?: string;
-    toastDurationMs?: number;
-} {
-    const model = liveModelBySession.get(sessionId);
-    const variant = variantBySession.get(sessionId);
-    const agent = agentBySession?.get(sessionId);
-    return {
-        ...(agent ? { agent } : {}),
-        ...(variant ? { variant } : {}),
-        ...(model ? { providerId: model.providerID, modelId: model.modelID } : {}),
-        ...(typeof toastDurationMs === "number" ? { toastDurationMs } : {}),
-    };
-}
-
 export function createChatMessageHook(args: {
     checkpointUser?: (sessionId: string, output: unknown) => void;
     liveModelBySession: LiveModelBySession;
@@ -140,6 +116,8 @@ export function createChatMessageHook(args: {
 }
 
 export function createEventHook(args: {
+    /** Hears each update of a part of OpenCode's `question` tool, before anything is awaited. */
+    checkpointAnswers?: (part: unknown) => void;
     checkpointMemory?: (sessionId: string) => Promise<void>;
     eventHandler: (input: { event: { type: string; properties?: unknown } }) => Promise<void>;
     contextUsageMap: BoundedSessionMap<ContextUsageEntry>;
@@ -163,6 +141,12 @@ export function createEventHook(args: {
     protectedTags: number;
 }) {
     return async (input: { event: { type: string; properties?: unknown } }) => {
+        // Ahead of the first wait, so that an answer is in the session's line before a prompt whose hook
+        // the host calls next. The part names its session; the v1 shape of the event does not.
+        if (input.event.type === "message.part.updated") {
+            const updated = input.event.properties as { part?: { tool?: unknown } } | undefined;
+            if (updated?.part?.tool === "question") args.checkpointAnswers?.(updated.part);
+        }
         await args.eventHandler(input);
 
         if (input.event.type === "message.updated") {
@@ -170,9 +154,11 @@ export function createEventHook(args: {
             // The turn's transform and tool calls changed daemon state after the last poll; the sidebar refresh this event triggers must read the daemon, not a status cached before them.
             if (assistantInfo) clearSessionPollCaches(assistantInfo.sessionID);
             // An edit of an older response must not move the live model off the newest response.
+            // Neither must a summary, whose compactor can run on another model.
             if (
                 assistantInfo?.providerID &&
-                assistantInfo?.modelID &&
+                assistantInfo.modelID &&
+                !assistantInfo.summary &&
                 !isOlderThanNewestResponse(
                     args.contextUsageMap,
                     assistantInfo.sessionID,
@@ -246,7 +232,7 @@ export function createCommandExecuteBeforeHook(commandHandler: {
 }
 
 export function createToolExecuteAfterHook(args: {
-    /** Sessions created with a `parentID`; the hook skips task-list capture for them. */
+    /** Sessions that OpenCode named with a `parentID`; the hook skips task-list capture for them. */
     subagentSessions: ReadonlySet<string>;
     client?: PluginContext["client"];
     todoStateSet?: (input: {

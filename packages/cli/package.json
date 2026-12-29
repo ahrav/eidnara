@@ -2,7 +2,7 @@
   "name": "@eidnara/cli",
   "version": "0.1.0",
   "type": "module",
-  "description": "Eidnara command line: setup and doctor for OpenCode, Pi, and OMP, and daemon lifecycle",
+  "description": "Eidnara command line: setup and doctor for OpenCode and Pi, and daemon lifecycle",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -16,7 +16,7 @@
     "dist"
   ],
   "scripts": {
-    "build": "bun run clean && bun build src/index.ts --outfile dist/index.js --target node --format esm --external @eidnara/shm-native --external jsonc-parser",
+    "build": "bun run clean && bun build src/index.ts --outfile dist/index.js --target node --format esm --external '*/dispatch.js' && bun build src/dispatch.ts --outfile dist/dispatch.js --target node --format esm --external @eidnara/shm-native --external jsonc-parser && cp ../../release/harness-closures/pi-*.json dist/",
     "typecheck": "tsc --noEmit",
     "test": "bun test",
     "lint": "biome check .",
@@ -24,6 +24,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@clack/core": "^1.5.0",
     "@clack/prompts": "^1.6.0",
     "@eidnara/shm-native": "0.1.0",
     "comment-json": "^5.0.0",

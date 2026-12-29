@@ -53,25 +53,55 @@ property-catalog records `cf-fixture-script-qualification` and
 `validate-mode-manifest` fails when a test file lacks an entry or an entry
 lacks a file. A file whose every test is `it.skip` must carry a
 `quarantined` reason in its entry; the validator refuses a fully skipped
-file without one, refuses a marked file that has live tests again, and
-prints the quarantines it validated so a green `test:rust` never hides
-them. The retained set is:
-
-```
-compression-fidelity-delivery   compression-fidelity-memory   compression-fidelity-pi
-compression-fidelity-qualification   compression-fidelity-forwarding
-cache-invariants            rust-fm-oc-2                 rust-park-self-heal
-cache-stability             rust-fm-oc-3                 rust-removal-self-heal
-incident-pool-green         rust-fm-oc-5                 rust-smoke
-rust-eidnara-reduce-roundtrip   rust-fold-under-pressure     rust-steady-state-byte-identity
-rust-duplicate-tool-use-id  rust-history_summarizer-producer      rust-tail-mutation-readopt
-rust-multi-frame-delta      rust-stale-preference        thinking-block-safety
-pi-smoke                    source-capture-opencode      source-capture-pi
-```
-
-Twenty-one Rust-mode tests plus `compression-fidelity-pi` and `pi-smoke`.
+file without one and refuses a marked file that has live tests again. Run
+with no argument (`bun scripts/validate-mode-manifest.ts`), it prints the
+count of entries and each quarantine with its reason. `bun run
+validate-mode-manifest` passes `--mode rust` and prints the retained set
+instead, the manifest's own list, one file a line, with no quarantine.
+`run-test-selection.ts --part payload` runs the files that name
+`PAYLOAD_DIR_ENV`, which dial the built payload package, and `--part fixture`
+every other one, so a new file belongs to exactly one part. CI gives each part
+a runner of its own.
 `rust-stale-preference` runs only
 under `EIDNARA_EVAL_S0_BUDGET_MS`, like the S0 campaign.
+
+### Standalone release checks
+
+Run the four [release checks](release-checks/README.md) separately with the exact release artifacts. They are outside the mode manifest and are not part of `test:rust`.
+
+### The walks of `whole-history`
+
+Each walk is one conversation with a real daemon. Behind each request it asks whether
+every message is there, as itself or under a summary. A summary begins at 85 percent of
+the model's window, or at 800 blocks that none covers. So a loss that hangs on a full
+window shows itself only in a walk that fills one.
+
+| Walk | Messages at its start | Window filled to |
+| --- | --- | --- |
+| grows, in OpenCode and in Pi | 1, on to 1,000 | next to nothing |
+| grows in OpenCode while each summary fails | 1, on to 1,000 | next to nothing |
+| a subagent of OpenCode | 1, on to 300 | next to nothing |
+| fifty messages in one step | 399, on to 451 | next to nothing |
+| OpenCode compacts by itself (4) | 301 or 449, and 361 more | next to nothing |
+| Eidnara meets a long conversation, in OpenCode and in Pi | 1,000 | next to nothing |
+| recomp, in OpenCode and in Pi (3) | 500 | next to nothing |
+| back from another first prompt, in Pi (2) | 500 | next to nothing |
+| undo in OpenCode, three times | 501, then 480 behind each undo | next to nothing |
+| OpenCode takes compaction over and gives it back | 499 | next to nothing |
+| edit, summary there, and back, in OpenCode (4) | 501 | 86 percent |
+| the same past 800 blocks, in OpenCode | 1,301 | next to nothing |
+| the same with a smaller model on the second branch, in OpenCode | 501 | 86 percent |
+| the same in Pi, whole and with evicted messages (3) | 500 | 90 percent |
+| the same in Pi past 800 blocks | 1,300 | next to nothing |
+| the same in Pi, which writes down each time what the user leaves | 500 | 90 percent |
+| the same in Pi, with a night behind the first turn of the return | 500 | 90 percent |
+| the same in Pi, with a cold cache behind the first turn of the return | 500 | 90 percent |
+| the same in Pi with a smaller model, back by it and by the larger one (2) | 500 | 90 percent |
+| edit and back in Pi, behind a compaction by an earlier build | 500 | 90 percent |
+| edit or return while a summary is under way, in OpenCode (2) | 501 | 86 percent |
+
+A number in brackets says how many walks a line stands for. A new walk gets its line here,
+and it has to be red on a daemon with the fault that it looks for.
 
 ## Source capture reconciliation
 
@@ -157,9 +187,24 @@ owner-only `opencode-delivery.<case>.<scenario>.<stage>.json` record. CI sets
 `EIDNARA_E2E_REQUIRE_FIDELITY=1`, which turns a missing Rust prerequisite
 into a failure of the qualification file.
 
+`standing-rules-pi` and `standing-rules-opencode` follow what a user states once to where it has to hold: a rule
+is typed in one session, read for memory by a scripted extractor behind the harness's own sign-in, and approved.
+A later session of the same project never says it again. Its first request and two behind a published fold have to
+show it whole in the section on rules of their `<project-memory>` block. The replay of recorded sessions,
+which counts what stands in the first request of a Pi session, sees none of the rest.
+`standing-rules-older-store` has an earlier release read the rule, copies its store behind the stopped daemon, and
+asks this build on the copy. What fails ahead of the tests, in `beforeAll`, was not read and says nothing of a rule.
+The shared part is `src/standing-rules.ts`.
+
 ## Prerequisites and skipping
 
-Every Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`.
+Every fixture-backed Rust-mode test is wrapped in `describe.skipIf(!rustPrereqs.ok)`, with four
+exceptions that are gated on the payload variable alone: the payload suites
+(`installed-start`, `payload-fused-search`, `payload-gateway-memory`) and
+`fixture-production-search`. They skip only while `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty (an
+empty value names no payload and skips them as an unset one does). Once it names a directory, a
+missing payload file or a missing Rust prerequisite fails each of the four in `beforeAll`, and a
+missing OpenCode or Pi fails the payload suites.
 `detectRustModePrereqs()` (`src/rust-runner/hermetic-host.ts`) requires
 Linux, `cargo`, the workspace's `direct_host_fixture` example, and a
 shared-memory channel the current runtime can start. The plugin reaches the
@@ -180,22 +225,36 @@ at or above the floor `packages/pi-plugin/package.json` declares in
 `engines.node` (Pi's CLI runs under Node and loads the extension into it),
 and the built Pi extension. With
 `EIDNARA_E2E_REQUIRE_PI=1` an unmet prerequisite fails the file instead of
-skipping it; the `native-addon` job sets it because it provides all three, so a skip
-there would mean a resolution or layout regression.
+skipping it; the `fixture` part of the `native-addon` job sets it because it provides
+all three, so a skip there would mean a resolution or layout regression.
 
-The Bedrock-only files also need the pinned OpenCode (`opencode` on `PATH`
+The Bedrock-only files and those on standing rules also need the pinned OpenCode (`opencode` on `PATH`
 resolving to the `opencode.exe` the OpenCode release closure pins), `node`
 on `PATH` matching the Pi closure's interpreter pin, and `npm` with registry
 access: the first run installs `@earendil-works/pi-coding-agent` at the
-pinned version under the system temp directory, and its shrinkwrap
-reproduces the release closure's files. A different binary skips both files,
-and `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure.
+pinned version with `npm install --global` into `eidnara/e2e` under
+`$XDG_CACHE_HOME` (or `~/.cache`), a directory the invoking user owns with
+mode `0700`. The release closure pins the package's `package.json`,
+its `dist/bundle/`, and three packages beside the bundle (`jiti`, `typebox`,
+`@silvia-odwyer/photon-node`), each an exact version in the package's
+`dependencies`, at the paths a global install gives them under the package's
+own `node_modules`. The bundle also names `quickjs-wasi`, `kerberos`,
+`bufferutil`, `utf-8-validate` and `@earendil-works/pi-tui`; the closure omits
+them, and the daemon's `--print --no-tools` run reaches none of them. Every
+existing directory above the cache must belong to the invoking user or root
+and be closed to other users' writes unless it is sticky. The install goes
+into a fresh directory beside its prefix, is checked there, and is renamed to
+the prefix when the cache has none. A later run uses the prefix while it is
+private and every file the closure pins from it matches its pin; any other
+prefix stops the run with the path to delete. A different binary skips these
+files, and `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure.
 
 ## Commands
 
 ```bash
 bun run test                      # unit tests for the harness, scripts, and incident pool
 bun run test:rust                 # the retained Rust-mode suite (skips when prerequisites are unmet)
+bun run test:rust --part fixture  # its files that need no built payload; `payload` for the others
 bun run test:incidents:rust       # the incident pool over the Rust harness
 bun run validate-mode-manifest    # every test file has an entry and every entry a file
 bun run validate:incident-history # catalog, adjudications, and source inventory agree
@@ -218,6 +277,24 @@ Environment:
   exits 2 for any other value.
 - `EIDNARA_E2E_REQUIRE_PI=1` makes `pi-smoke` fail rather than skip when a Pi
   prerequisite is missing.
+- `EIDNARA_E2E_RELEASE_FIXTURE` and `EIDNARA_E2E_RELEASE_PI_PLUGIN` name an earlier release for
+  `standing-rules-older-store`: its `direct_host_fixture`, built with the `direct-host-fixture` feature, and its
+  `packages/pi-plugin` with `dist` in it, behind a `bun run build` of that whole tree. Without them the
+  file prints `NOT READ` and skips, and `EIDNARA_E2E_REQUIRE_RELEASE=1` turns that into a failure.
+- `EIDNARA_E2E_WHOLE_HISTORY=1` makes `whole-history` look at a growing OpenCode
+  conversation behind each of its thousand messages, and not behind about every
+  thirtieth. It is meant for a nightly run and the one ahead of a release.
+  Every run of the file prints a table behind its tests: in which states of its
+  history a conversation stood, which move followed, and where none ever did.
+- `EIDNARA_E2E_LOST_DAEMON=1` makes `whole-history` make each move once more while the
+  daemon stands still for four seconds, while it is gone, and behind a new start of it.
+  It prints a line for each: what went out, how much of the model's window it takes, how many
+  messages stood in it themselves, what the user was told of a wait, and when a pass applied again.
+  A request over the estimated window, no applied pass within eight probes, or a stopped Pi prompt
+  reaching the scripted provider while the daemon is slow or gone fails the drill. Pi's own compaction
+  calls are not user requests. OpenCode drives the messages adapter directly, including its stop
+  entry point, not the event hook or a real OpenCode Escape. CI makes a prompt, an edit and the way
+  back alone, while the daemon is gone.
 - `EIDNARA_E2E_DIRECT_HOST_FIXTURE_BIN` and `EIDNARA_E2E_EVAL_RUNNER_BIN`
   override the daemon example binaries (defaults
   `target/debug/examples/direct_host_fixture` and
@@ -246,6 +323,25 @@ Environment:
   recall@5 and recall@10 of the legacy snapshot scan and of the production
   route for paraphrased questions over generic project memories, as one
   `[paraphrase-recall]` JSON line.
+- The same variable runs `tests/payload-gateway-memory.test.ts`, which starts
+  the payload daemon with no harness, writes one memory with each plugin's
+  `eidnara_memory` tool in one Git repository, and finds and reads both
+  through a `gateway` process of the payload's launcher, whose Find must leave
+  out a memory of another workspace that the launcher's seeding mode wrote. It
+  needs `git` on `PATH`, and a missing payload file, OpenCode, or Pi fails it.
+- The same variable runs `tests/installed-start.test.ts`, the one test in which
+  a harness starts its own daemon. It copies the files that the packages
+  publish into an install of its own, since a plugin takes the payload from a
+  real directory in its install and from no link, and writes no
+  `host.connection_file`. The plugins are registered as setup registers them:
+  OpenCode names the package directory, and Pi the `packages` of its settings.
+  OpenCode's first message starts the daemon, and Pi
+  and a second OpenCode join it; on a second data root Pi's first message
+  starts it, and OpenCode joins. The start of a harness that joins brings the daemon
+  the copy of that harness which it runs summaries with. The suite needs the OpenCode and Node
+  versions that `release/harness-closures/` names, and `npm`, which installs the Pi
+  named there once into the cache; the daemon can run no Pi of another layout. Each
+  of its two daemons copies the payload once more.
 
 ### Production search in the direct-host fixture
 
@@ -305,8 +401,11 @@ The route in use is observable four ways:
 - each result the route ranks renders `match=fused lanes=<lanes>`. A search
   the route cannot serve, before admission or while the lane starts, carries
   `Memory: the fused search route is unavailable (<reason>); results come
-  from the legacy snapshot scan.`, as every search on the default fixture
-  does with the reason `disabled`.
+  from the legacy snapshot scan.`. On the default fixture a search that asks the
+  route has the reason `disabled`, and its note opens with `Memory: the
+  daemon's ranking is off for this session (disabled)`. Prose of more than 16
+  words goes to the snapshot scan without asking the route and carries no note,
+  so a missing note does not show that the route served; `match=fused` does.
 
 ## Incident pool
 
@@ -331,12 +430,16 @@ until the runtime can start the shared-memory channel.
 
 ## CI
 
-The `native-addon` job installs OpenCode 1.19.6 and Node 24.18.0; the Pi suites run the
+The `native-addon` job installs OpenCode 1.19.6 and Node 24.24.0; the Pi suites run the
 Pi 1.10.0 the pi-plugin package pins, and the Bedrock-only files install the release
-closure's Pi 0.80.2 for model execution. It builds the daemon examples, exports their
-paths through the variables above, and runs `validate-mode-manifest` and `test:rust` with
-`EIDNARA_E2E_REQUIRE_PI=1` after its payload smoke, with
-`EIDNARA_E2E_PAYLOAD_DIR` naming the payload that smoke built.
+closure's Pi, the same 1.10.0, for model execution. It runs twice, once for each part of the
+suite, builds the daemon examples the part needs, exports their paths through the variables
+above, and sets `EIDNARA_E2E_PAYLOAD_DIR` in both. The
+`payload` part runs `test:rust --part payload` and the mutation drills after its payload
+smoke built that directory. The `fixture` part builds no payload, so a file that dials one
+without `PAYLOAD_DIR_ENV` fails there. It sets `EIDNARA_E2E_REQUIRE_PI=1` and
+`EIDNARA_E2E_REQUIRE_FIDELITY=1`, and runs `validate-mode-manifest` and
+`test:rust --part fixture`.
 
 ## Eidnara on/off evaluation
 
@@ -356,13 +459,27 @@ and tokens per caller, and memory.
   forwards probes, native compaction, and every Eidnara model call to Bedrock
   with the caller's AWS credentials. A scripted turn spends no model time, so
   its wall time is harness and plugin overhead.
-- Arms (`src/ab-eval/arms.ts`): `pi-off`, `pi-on`, `pi-onraw`, `oc-off`,
-  `oc-on`. The three Pi arms launch the release closure's Pi 0.80.2, which is below the
-  pi-plugin package's Pi 1.8.0 floor, so their results are not evidence for Pi 1.8. The `on` arms strip the temperature from every Eidnara model call
-  at the gateway, since Opus 5.5 on Bedrock refuses the parameter; `pi-onraw`
-  forwards those calls with the temperature the plugin set. On every arm the
-  gateway removes the harness's `thinking` request field from each forwarded
-  call. Eidnara arms run the release `direct_host_fixture` with the pinned
+- Arms (`src/ab-eval/arms.ts`): `pi-off`, `pi-on`, `pi-onraw`, `pi-keyed`,
+  `oc-off`, `oc-on`, `oc-keyed`. Each Pi arm launches the closure's pinned `dist/bundle/cli.js` of that Pi 1.10.0 install,
+  the release the pi-plugin package pins, with Node's compile cache and jiti's transpile cache off as the
+  daemon's Pi child runs. On `pi-on` and `oc-on` the
+  closure gateway strips a temperature from the daemon's model calls, since
+  Opus 5.6 on Bedrock takes the value 1 and refuses lower ones. `pi-onraw`
+  forwards those calls as they come. The daemon asks for no temperature, so the
+  two differ only for a build from before that. On every arm the gateway removes
+  a `thinking` request field of type `enabled`, which the model refuses, and
+  forwards one of type `adaptive`
+  unchanged. The model needs the data retention mode `aws_review`, or the legacy
+  `provider_data_share`, set for the `bedrock-runtime` endpoint in the gateway's
+  region (`AWS_REGION`, else `us-west-2`), unless the account has zero data
+  retention approval for it. Without that, Bedrock refuses each forwarded call
+  with a `ValidationException`. `pi-keyed` and `oc-keyed` load nothing of Eidnara.
+  They give the harness two tools over a plain log of the turns the arm lived:
+  `lookup` returns the turn of an id, and `search` the turns that hold every word
+  of a query, newest first. A tool server beside the harness reads the log,
+  `arms/<arm>/keyed/turns.jsonl`, and the calls it answered stand in
+  `results/<arm>/keyed-calls.jsonl`. The log holds the turns alone: what `lookup`
+  and `search` themselves returned is not logged again. Eidnara arms run the release `direct_host_fixture` with the pinned
   harness closures: `target/release/examples/direct_host_fixture`, or the
   `--fixture-bin` path, built with `cargo build -p daemon --example
   direct_host_fixture --features direct-host-fixture --locked --release`, and

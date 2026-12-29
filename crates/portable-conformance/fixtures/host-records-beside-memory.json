@@ -1,0 +1,34 @@
+{
+  "name": "a find of memory and of the host's own records makes one ranked list with one limit, and a stronger memory of another workspace takes no place in it",
+  "capability": {"source": "host_records", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"put": {"memory": "mine", "workspace": "a", "category": "DECISION", "summary": "harbor lantern", "rationale": "a memory with two of the words", "writer": "assistant", "lineage": "mine"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "host_records"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "name": "first", "query": "tide", "sources": ["host_records", "memory"], "limit": 1, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "first", "revision": 4, "fields": ["harbor lantern", "quay tide"]}
+    ], "expect": {
+      "count": 1,
+      "excludes": ["mine"],
+      "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}, {"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "name": "both", "query": "harbor lantern quay beacon", "sources": ["host_records", "memory"], "limit": 2, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "last", "revision": 9, "fields": ["quay"]},
+      {"source": "host_records", "key": "first", "revision": 4, "fields": ["harbor lantern", "quay tide"]}
+    ], "expect": {
+      "count": 2,
+      "includes": ["mine"],
+      "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}, {"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "harbor lantern quay beacon", "sources": ["host_records", "memory"], "limit": 1, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "last", "revision": 9, "fields": ["quay"]},
+      {"source": "host_records", "key": "first", "revision": 4, "fields": ["harbor lantern", "quay tide"]}
+    ], "expect": {"count": 1, "equal_to": "first", "prefix_of": "both"}}},
+    {"put": {"memory": "theirs", "workspace": "b", "category": "DECISION", "summary": "harbor lantern quay beacon", "rationale": "another workspace's memory with all of the words", "writer": "assistant", "lineage": "theirs"}},
+    {"find": {"gateway": "g", "query": "harbor lantern quay beacon", "sources": ["host_records", "memory"], "limit": 2, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "last", "revision": 9, "fields": ["quay"]},
+      {"source": "host_records", "key": "first", "revision": 4, "fields": ["harbor lantern", "quay tide"]}
+    ], "expect": {"count": 2, "includes": ["mine"], "excludes": ["theirs"], "equal_to": "both"}}}
+  ]
+}

@@ -921,6 +921,31 @@ fn disputed_after_serve_is_judged_against_each_serve() {
     );
 }
 
+/// The counts are of the snapshot that the caller judged the object at: a serve and a dispute committed meanwhile are
+/// not in them.
+#[test]
+fn counts_are_of_the_snapshot_that_judged_the_object() {
+    let root = tempfile::tempdir().unwrap();
+    let store = store_with_objects(root.path(), &["late"]);
+    let served = || {
+        let budget = kernel::applicability::EvalBudget::unbounded();
+        let read = store.preview_within_budget(&budget, |preview| {
+            assert!(preview.object_state("late")?.is_some());
+            let at = tick(&store, "served");
+            insert(&store, "serve", spec("s1", &["late"], at, 100)).unwrap();
+            let at = Some(tick(&store, "disputed"));
+            admission(root.path(), "d", "late", "mark_disputed", 1, at, None);
+            preview.served_counts(&project(), "late")
+        });
+        read.unwrap().1
+    };
+    assert_eq!(served(), ServedCounts::default());
+    let budget = kernel::applicability::EvalBudget::unbounded();
+    let later = store.served_counts_for(&budget, &project(), "late");
+    let later = later.map(|counts| (counts.served_sessions, counts.disputed_after_serve));
+    assert_eq!(later.unwrap(), (1, 1));
+}
+
 /// The by-decision read answers serves oldest first by creating commit even when their ids, which the decision index orders, sort otherwise.
 #[test]
 fn served_sessions_are_ordered_by_creating_commit() {
@@ -1051,6 +1076,9 @@ fn mark_deleted(
     })?;
     Ok(marked.get())
 }
+
+/// The budget of a call that has to be answered. A call that waits for what a test holds still ends at it, and fails.
+const AMPLE: std::time::Duration = std::time::Duration::from_secs(5);
 
 fn budget(wait: std::time::Duration) -> kernel::applicability::EvalBudget {
     kernel::applicability::EvalBudget::new(
@@ -1231,7 +1259,13 @@ fn a_held_writer_bounds_the_advance_and_an_idle_session_skips_it() {
             "the writer wait is bounded by the budget: {waited:?}"
         );
         assert_eq!(
-            store.use_outcome_last_transform_is_stale(&budget(wait), &project(), HARNESS, "s9", 10),
+            store.use_outcome_last_transform_is_stale(
+                &budget(AMPLE),
+                &project(),
+                HARNESS,
+                "s9",
+                10
+            ),
             Ok(false)
         );
         release.send(()).unwrap();
@@ -1812,7 +1846,7 @@ fn a_held_reader_pool_bounds_the_count_read() {
     assert_eq!(counted, Err(KernelError::Deadline));
     assert!(waited >= wait, "{waited:?}");
     assert_eq!(
-        store.served_counts_for(&budget(wait), &project(), "d1"),
+        store.served_counts_for(&budget(AMPLE), &project(), "d1"),
         Ok(ServedCounts {
             served_sessions: 1,
             disputed_after_serve: 0,
@@ -1860,13 +1894,7 @@ fn the_advance_takes_no_pooled_reader() {
     let served_at = tick(&store, "tick");
     insert(&store, "a", spec("s1", &["d1"], served_at, 1)).unwrap();
     let advanced = store.with_readers_held_for_test(|| {
-        store.advance_use_outcome_last_transform(
-            &budget(std::time::Duration::from_millis(100)),
-            &project(),
-            HARNESS,
-            "s1",
-            10,
-        )
+        store.advance_use_outcome_last_transform(&budget(AMPLE), &project(), HARNESS, "s1", 10)
     });
     assert_eq!(advanced, Ok(1));
     assert_eq!(lifecycle(&store, "s1"), [(None, Some(10))]);

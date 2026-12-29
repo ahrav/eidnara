@@ -112,7 +112,7 @@ doctests cover `ReceiveLease`, not the ring endpoints.
 
 Where stated: `docs/shm-transport.md:7` ("A transport failure is
 terminal for the affected connection"), `:47`,
-`docs/host-wire-protocol.md:563` ("No setup or runtime failure changes
+`docs/host-wire-protocol.md:572` ("No setup or runtime failure changes
 transport or replays an uncertain request"), `contract_tests.rs:265-266`
 ("Publication failure after admission retires the whole channel ... nothing is
 replayed").
@@ -178,7 +178,7 @@ exactly one of the five - `"setup_failure"` at `ring_transport.rs:187` is the
 only occurrence of any of the five string literals anywhere under `crates/`. The
 other four exist only in TypeScript: `types.ts:69-73` declares the closed set,
 `shared-memory-failure.ts:10-30` produces four of them, `client.ts:1588-1592`
-lists all five, and `host-lifecycle/policy.ts:869`, `:871` maps two into
+lists all five, and `host-lifecycle/policy.ts:873`, `:875` maps two into
 report fields. See lead L3.
 
 Existing check: `shm-frame-channel.test.ts:49-57` covers nine
@@ -428,7 +428,7 @@ an absence of looking.** `docs/shm-transport.md` was audited line by
 line; its transport-selector, alternate-backend, compatibility-reader and
 degraded-path statements are all *negative* claims (`:7`) that the deletion made
 true, not descriptions of surviving machinery.
-`docs/host-wire-protocol.md:583-585` explicitly states "There is no provider
+`docs/host-wire-protocol.md:592-594` explicitly states "There is no provider
 registration socket or transport-selection handshake", `:250-286` retains
 `Hello`/`HelloAck` only as reserved-and-role-invalid numeric assignments, and
 `:932-936` files the historical package behaviour as provenance with the

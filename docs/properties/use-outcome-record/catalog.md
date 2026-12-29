@@ -1,5 +1,7 @@
 # Use-outcome record
 
+<!-- line anchors: pinned -->
+
 This part catalogs the use-outcome record of the adaptive-discovery plan P3,
 specified by [#1145](https://github.com/ahrav/eidnara/issues/1145) and landed
 by tickets [#1154](https://github.com/ahrav/eidnara/issues/1154) (U1, the
@@ -20,11 +22,10 @@ re-verified against the #1157 branch tip, the commit that carries this
 revision of the directory. A specification reference that moved or
 pointed at a test rather than production code is corrected in the record's
 evidence file. `Exercised` cites tests that run in the #1157 PR's recorded
-gate run. The `canonical_memory.rs` line numbers this catalog cites, in
-`uo-composition-revision-digests-exactly-the-rendered-rows`,
-`uo-p-served-ids-equal-frozen-composition`, and
-`uo-known-as-of-is-the-tip-bound-read-sequence`, are the exception: they
-are the lines of `70f28772b`. The five tests of that file that
+gate run, and the passages on a route whose memory is off are of #1810. The
+definitions in `canonical_memory.rs` are cited by name and resolve in the
+current tree. The line numbers into `crates/kernel/src/open.rs` are those of
+`1a18b44f8`. The five tests of `canonical_memory.rs` that
 `existing-checks.md` names as added by later changes are outside the #1157
 gate run, and that run held
 `rows_past_the_memory_budget_are_neither_injected_nor_digested` with its
@@ -75,7 +76,7 @@ Check semantics: 31 `always`, 1 `always-or-unreached`, 2 `always(!X)`. No record
 | [`uo-served-rows-are-the-frozen-m0-rows-between-hard-folds`](#uo-served-rows-are-the-frozen-m0-rows-between-hard-folds) | existing | safety | `always` | default-production | partial | active |
 | [`uo-composition-revision-digests-exactly-the-rendered-rows`](#uo-composition-revision-digests-exactly-the-rendered-rows) | existing | safety | `always` | default-production | yes | active |
 | [`uo-composition-freeze-persists-at-every-hard-fold-site`](#uo-composition-freeze-persists-at-every-hard-fold-site) | existing | safety | `always` | default-production | partial | active |
-| [`uo-subagent-pass-serves-no-composition-under-eidnara-folds`](#uo-subagent-pass-serves-no-composition-under-eidnara-folds) | existing | safety | `always-or-unreached` | explicit-config-only | yes | active |
+| [`uo-subagent-pass-serves-no-composition-under-eidnara-folds`](#uo-subagent-pass-serves-no-composition-under-eidnara-folds) | existing | safety | `always-or-unreached` | explicit-config-only | partial | invalidated |
 | [`uo-known-as-of-is-the-tip-bound-read-sequence`](#uo-known-as-of-is-the-tip-bound-read-sequence) | existing | safety | `always` | default-production | partial | active |
 | [`uo-memory-disabled-route-takes-no-canonical-read`](#uo-memory-disabled-route-takes-no-canonical-read) | existing | safety | `always` | explicit-config-only | yes | active |
 | [`uo-consent-gate-source-is-the-route-frozen-config`](#uo-consent-gate-source-is-the-route-frozen-config) | existing | safety | `always` | default-production | partial | active |
@@ -84,7 +85,7 @@ Check semantics: 31 `always`, 1 `always-or-unreached`, 2 `always(!X)`. No record
 | [`uo-disposition-events-append-rows-and-newest-by-commit-seq-wins`](#uo-disposition-events-append-rows-and-newest-by-commit-seq-wins) | existing | safety | `always` | default-production | yes | active |
 | [`uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts`](#uo-capture-expiry-retires-at-most-a-page-per-call-under-reserved-receipts) | existing | safety | `always` | default-production | yes | active |
 | [`uo-expiry-keeps-pinned-and-cited-evidence`](#uo-expiry-keeps-pinned-and-cited-evidence) | existing | safety | `always` | default-production | yes | active |
-| [`uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate`](#uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate) | existing | safety | `always` | default-production | yes | active |
+| [`uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate`](#uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate) | existing | safety | `always` | default-production | partial | active |
 | [`uo-route-teardown-purges-process-state-but-deletes-no-durable-row`](#uo-route-teardown-purges-process-state-but-deletes-no-durable-row) | existing | safety | `always` | default-production | partial | active |
 | [`uo-per-session-pass-timestamps-die-with-the-session`](#uo-per-session-pass-timestamps-die-with-the-session) | existing | safety | `always` | default-production | yes | active |
 | [`uo-kernel-opens-only-at-the-compiled-baseline-identity`](#uo-kernel-opens-only-at-the-compiled-baseline-identity) | existing | safety | `always` | default-production | yes | active |
@@ -116,13 +117,19 @@ Reachability: default-production
 Status: active
 Exercised: partial - the canonical-memory integration test runs a third,
 non-HARD pass and observes the same `project_memory`; no test asserts m0 byte
-equality across a disposition commit between folds
-Guarantee: Between two HARD folds of a session, the served `<project-memory>`
-rows are the composition frozen into session meta at the last HARD fold (m0),
-not the result of a later Kernel read.
-Check: `always` - on every pass whose plan is not `Hard` or `MigrateHard`, the
-served m0 bytes and `meta.project_memory` equal those of the last HARD fold; the
-semantics are `always` because the rule holds on every pass.
+equality across a disposition commit between folds; the memory-off deferral is
+driven at the transform
+Guarantee: An ordinary primary replay of an eligible frozen m0 serves its
+frozen composition, not the result of a later Kernel read. A folding pass of a
+route whose memory is off that defers while the m0 rebuild is owed serves no row
+of it.
+Check: `always` - when the pass replays m0 rather than freezing or removing
+it, the served bytes and `meta.project_memory` must agree with that frozen
+unit, except where `crates/daemon/src/transform.rs#memory_disable_due` holds on
+the folding path of a primary: that answer serves an m0 composed without memory
+and carries no `project_memory`, while the stored unit and composition stay.
+Creating or rebuilding a folding subagent's block is not a replay
+or a HARD.
 Fault/timing angle: A disposition commit that lands between a HARD fold and the
 next pass.
 Required faults and enabling state: A session with a HARD fold over a Canonical
@@ -130,16 +137,16 @@ composition, then a Kernel commit that changes the visible rows, then a non-HARD
 pass.
 Confidence: high -
 [evidence](evidence/uo-served-rows-are-the-frozen-m0-rows-between-hard-folds.md).
-the m0 unit is built only in `Hard | MigrateHard` arms
-(`crates/daemon/src/transform.rs:3159`); the per-pass Kernel read feeds the
-revision signal that requests a HARD fold
-(`project_memory_revision_change_requests_a_hard_fold`
-(`crates/daemon/src/transform.rs:14109`)).
+The primary HARD arms freeze m0 in `crates/daemon/src/transform.rs#apply_additive_only`
+and `crates/daemon/src/transform.rs#apply_once`; a read can request a HARD
+rather than change m0 during replay. The child freeze is a separate branch.
 Existing check:
-`transform_composes_project_memory_from_canonical_rows_and_observes_absence`
-(`crates/daemon/tests/transform_canonical_memory.rs:48`) (third pass keeps
-`project_memory`); `project_memory_revision_change_requests_a_hard_fold`
-(`crates/daemon/src/transform.rs:14109`). Status: unaudited.
+`crates/daemon/tests/transform_canonical_memory.rs#transform_composes_project_memory_from_canonical_rows_and_observes_absence`
+(third pass keeps `project_memory`);
+`crates/daemon/src/transform.rs#project_memory_revision_change_requests_a_hard_fold`;
+`crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`
+(the answer holds no memory while the stored unit and composition stay).
+Status: unaudited.
 Impact: A record keyed by a later read would name findings the session never
 received.
 Open questions: None.
@@ -186,27 +193,27 @@ input order of two rows of one id in two categories, or the presence,
 wording, and order of the `ALSO_IN_MEMORY` lines.
 Confidence: high -
 [evidence](evidence/uo-composition-revision-digests-exactly-the-rendered-rows.md).
-read at `crates/daemon/src/canonical_memory.rs:61-134`; the revision is a
+read at `crates/daemon/src/canonical_memory.rs#with_row_handle`; the revision is a
 `DefaultHasher` `u64`, which is why #1154 keys the record by a separate
 served-set digest.
 Existing check: `revision_changes_only_when_the_rendered_inputs_change`
-(`crates/daemon/src/canonical_memory.rs:2155`);
+(`crates/daemon/src/canonical_memory.rs#revision_changes_only_when_the_rendered_inputs_change`);
 `rows_the_renderer_drops_do_not_move_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2480`);
+(`crates/daemon/src/canonical_memory.rs#rows_the_renderer_drops_do_not_move_the_revision`);
 `bytes_past_the_render_cap_do_not_move_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2497`);
+(`crates/daemon/src/canonical_memory.rs#bytes_past_the_render_cap_do_not_move_the_revision`);
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-(`crates/daemon/src/canonical_memory.rs:2518-2519`);
+(`crates/daemon/src/canonical_memory.rs#rows_past_the_memory_budget_are_neither_injected_nor_digested`);
 `the_revision_reads_the_current_work_section_in_the_supplied_order`
-(`crates/daemon/src/canonical_memory.rs:2446`);
+(`crates/daemon/src/canonical_memory.rs#the_revision_reads_the_current_work_section_in_the_supplied_order`);
 `the_revision_reads_the_named_files_in_the_supplied_order`
-(`crates/daemon/src/canonical_memory.rs:2385`);
+(`crates/daemon/src/canonical_memory.rs#the_revision_reads_the_named_files_in_the_supplied_order`);
 `the_revision_leaves_out_a_named_files_last_change`
-(`crates/daemon/src/canonical_memory.rs:2600`);
+(`crates/daemon/src/canonical_memory.rs#the_revision_leaves_out_a_named_files_last_change`);
 `rows_of_one_id_enter_the_revision_in_category_order`
-(`crates/daemon/src/canonical_memory.rs:2647`);
+(`crates/daemon/src/canonical_memory.rs#rows_of_one_id_enter_the_revision_in_category_order`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2980`). Status: unaudited.
+(`crates/daemon/src/canonical_memory.rs#the_element_is_served_as_no_object_and_enters_the_revision`). Status: unaudited.
 Impact: A spurious revision change can request an unnecessary HARD fold. If
 the project, session, harness, role, and served IDs are unchanged and an
 earlier serve wrote its receipt, the serve replays that receipt instead of
@@ -228,31 +235,33 @@ composition and reports its freeze, and a handled Kernel failure injected after
 the Memory Store commit leaves the composition and response equal to a
 fault-free run (R13); a crash and restart between the two stores is not
 constructed
-Guarantee: Every pass whose plan is `Hard` or `MigrateHard` assigns the pinned
-read's composition to session meta at one of three sites, made durable by the
-pass's memory-store commit.
-Check: `always` - after a committed HARD pass, `meta.project_memory` equals the
-composition of that pass's pinned read.
+Guarantee: Every `Hard` or `MigrateHard` pass assigns the pinned read's
+composition at one of three HARD sites, made durable by the pass's memory-store
+commit. A folding subagent can also freeze a nonempty block on the first
+pass the store keeps or when it must rebuild its block, without a HARD.
+Check: `always` - a committed freeze stores the composition of its pinned
+read. A committed replay is not a new freeze; a discarded attempt hands off
+no serve.
 Fault/timing angle: A CAS conflict that discards an attempt after the
 assignment; a crash after the memory-store commit.
 Required faults and enabling state: A HARD fold on each engine, a pressure
 refold on the folding engine, and a CAS conflict inside one pass.
 Confidence: high -
 [evidence](evidence/uo-composition-freeze-persists-at-every-hard-fold-site.md).
-the three assignments are `crates/daemon/src/transform.rs:3159`,
-`crates/daemon/src/transform.rs:4784`, and
-`crates/daemon/src/transform.rs:4939`. Reachability per site: the additive site
-is default-production; the two folding sites are explicit-config-only
-(`eidnara_folds`).
+`crates/daemon/src/transform.rs#freeze_project_memory` is called by
+`crates/daemon/src/transform.rs#apply_additive_only` at its HARD site and by
+`crates/daemon/src/transform.rs#apply_once` at the fold, the pressure refold,
+and the separate folding-subagent block creation and rebuild site.
+Only the additive site is
+reachable without `eidnara_folds`.
 Existing check:
-`canonical_memory_composes_the_project_memory_block_and_pins_the_snapshot`
-(`crates/daemon/src/transform.rs:14002`);
+`crates/daemon/src/transform.rs#canonical_memory_composes_the_project_memory_block_and_pins_the_snapshot`;
 `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
-(`crates/daemon/tests/transform_canonical_memory.rs:48`);
+(`crates/daemon/tests/transform_canonical_memory.rs#transform_composes_project_memory_from_canonical_rows_and_observes_absence`);
 `a_failed_write_changes_nothing_the_harness_receives_and_a_later_fold_repairs_it`
 (`crates/daemon/src/use_outcome_writer_tests.rs:282`);
-`a_pressure_refold_reports_its_frozen_composition`
-(`crates/daemon/src/transform.rs:21113`). Status: unaudited.
+`crates/daemon/src/transform.rs#a_pressure_refold_reports_its_frozen_composition`.
+Status: unaudited.
 Impact: A site that skipped the assignment would leave the writer (#1155) with
 no composition to record.
 Open questions:
@@ -266,40 +275,42 @@ Open questions:
 
 Type: safety
 Reachability: explicit-config-only
-Status: active
-Exercised: yes - a subagent pass under `eidnara_folds` folds no HARD, answers
-with no `<project-memory>` block and no composition, and records no serve; under
-native authority it records a `subagent` serve
-Guarantee: Under `eidnara_folds`, a subagent pass plans `Soft` or `Defer`,
-enters no HARD arm, and is served no new composition; under native authority the
-additive engine applies no subagent plan rule.
-Check: `always-or-unreached` - the forcing rule runs only on the folding engine;
-when it runs, no subagent pass assigns a composition.
-Fault/timing angle: A subagent request on each engine.
-Required faults and enabling state: A route with `eidnara_folds` (compaction on,
-a model chain) and a subagent request; the same request under native authority.
+Status: invalidated
+Exercised: partial - the role witness checks the first kept pass of a folding
+subagent with a nonempty block: a non-HARD answer, canonical composition and
+one record. A withdrawal witness checks the rebuilt bytes, not the writer's
+handoff count on replay.
+Guarantee: The no-composition claim is retired by D83. A folding subagent still
+plans only `Soft` or `Defer` and enters no HARD arm. The first pass the store
+keeps, including after a reset, can freeze a nonempty project-memory block.
+Where a read that reached each memory lacks a rule of the stored block, or the
+session moved to another project, the pass rebuilds from its own read or
+removes the block when none remains. An empty block freezes and
+records nothing. Disabling memory or automatic delivery removes the block
+and composition when the pass sees the change.
+Check: `always-or-unreached` - check that a committed freeze with an available
+snapshot at a nonzero sequence is eligible for a `subagent` serve. An
+unchanged replay does not initiate another serve. The additive engine can
+still enter a HARD arm for a subagent.
+Fault/timing angle: A first kept pass, then a read proving a withdrawal.
+Required faults and enabling state: Start under folding authority with a
+nonempty read and then on a separate start with no deliverable rows. Withdraw
+an included rule, repeat without a withdrawal, and exercise native authority
+and automatic delivery off.
 Confidence: medium -
 [evidence](evidence/uo-subagent-pass-serves-no-composition-under-eidnara-folds.md).
-the folding engine sets the subagent plan at
-`crates/daemon/src/transform.rs:4280` and steps Soft with reduction units at
-`crates/daemon/src/transform.rs:4519`; the additive engine reads `is_subagent`
-only as scheduler inputs (`crates/daemon/src/transform.rs:3017`), so a subagent
-pass on the default engine can enter a HARD arm (lead L1).
+`crates/daemon/src/transform.rs#apply_once` freezes outside the HARD arms at
+initial creation or rebuild. `crates/daemon/src/transform.rs#subagent_block_stands`
+checks the project and the inventory. Recording depends on the writer outcome, not just on rendering.
 Existing check:
-`a_subagent_pass_under_native_authority_reports_native_authority`
-(`crates/daemon/src/fold_authority_handler_tests.rs:143`);
-`subagent_first_active_render_commits_tagged_bytes_before_replay`
-(`crates/daemon/src/transform.rs:24002`);
-`the_session_role_follows_the_pass_subagent_flag_on_each_engine`
-(`crates/daemon/src/use_outcome_writer_tests.rs:420`). Status: unaudited.
-Impact: The record's `subagent` rows would be attributed to the wrong engine.
-Open questions:
-- OQ3-13: is the additive engine's subagent serve intended? Owner: product owner
-  with #1142 (needs human input).
-- Correction: a native subagent lineage switch routes to `apply_once`
-  (`crates/daemon/src/transform.rs:3400`) and answers a passthrough
-  (`crates/daemon/src/transform.rs:3415-3421`), so "no subagent
-  rule applies under native authority" holds for the plan, not for routing.
+`crates/daemon/src/use_outcome_writer_tests.rs#the_session_role_follows_the_pass_subagent_flag_on_each_engine`.
+Status: unaudited.
+Impact: A folding subagent's use-outcome row would be attributed to the wrong
+engine under the old claim.
+Open questions: Does a replay test observe writer handoff directly, not only
+row counts after deduplication?
+The historical native-authority routing exception is recorded in the
+[evidence](evidence/uo-subagent-pass-serves-no-composition-under-eidnara-folds.md).
 
 ### uo-known-as-of-is-the-tip-bound-read-sequence
 
@@ -307,8 +318,9 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: partial - the integration test asserts `known_as_of` equals the tip
-at two reads; no test binds the read to an earlier tip while a later commit
-lands (R8)
+at the read of a store at rest, and at the read behind a served pass, whose
+record can move the tip, that it is no older than the tip ahead of that pass;
+no test binds the read to an earlier tip while a later commit lands (R8)
 Guarantee: The composition's `known_as_of` is the Kernel tip captured before the
 visible-row read, and the read is bound at that tip.
 Check: `always` - `known_as_of` equals the tip the read was bound at, and every
@@ -320,14 +332,14 @@ commit.
 Confidence: high -
 [evidence](evidence/uo-known-as-of-is-the-tip-bound-read-sequence.md).
 `read_project_memory_with` captures the tip and passes it as the requested snapshot
-(`read_at_tip` (`crates/daemon/src/canonical_memory.rs:401`)); the route
+(`read_at_tip` (`crates/daemon/src/canonical_memory.rs#read_at_tip`)); the route
 returns `known_as_of` from the visible read
-(`crates/daemon/src/kernel_routes/read.rs:544`).
+(`crates/daemon/src/kernel_routes/read.rs:635`).
 Existing check:
 `transform_composes_project_memory_from_canonical_rows_and_observes_absence`
-(`crates/daemon/tests/transform_canonical_memory.rs:48`) (assertions
+(`crates/daemon/tests/transform_canonical_memory.rs#transform_composes_project_memory_from_canonical_rows_and_observes_absence`) (assertions
 `crates/daemon/tests/transform_canonical_memory.rs:161` and
-`crates/daemon/tests/transform_canonical_memory.rs:198`). Status: unaudited.
+`crates/daemon/tests/transform_canonical_memory.rs:201-204`). Status: unaudited.
 Impact: `served_commit_seq` (C5) would name a sequence the served rows did not
 reflect, and the strict-greater dispute join would miscount.
 Open questions:
@@ -352,9 +364,9 @@ Required faults and enabling state: A route bound with `/memory/enabled: false`.
 Confidence: high -
 [evidence](evidence/uo-memory-disabled-route-takes-no-canonical-read.md).
 `project_memory_read` wraps the read in `cfg.memory_enabled.then(...)`
-(`project_memory_read` (`crates/daemon/src/lib.rs:5666`)).
+(`project_memory_read` (`crates/daemon/src/lib.rs#project_memory_read`)).
 Existing check: `a_memory_disabled_pass_takes_no_canonical_read`
-(`crates/daemon/tests/transform_canonical_memory.rs:351`). Status: unaudited.
+(`crates/daemon/tests/transform_canonical_memory.rs#a_memory_disabled_pass_takes_no_canonical_read`). Status: unaudited.
 Impact: A disabled route that still read and recorded would breach the consent
 rule (C2).
 Open questions: None.
@@ -365,38 +377,51 @@ Type: safety
 Reachability: default-production
 Status: active
 Exercised: partial - a pass under a disabled frozen config records nothing; a
-wrapup under a live config that differs from the binding records no serve; a
-real config reload is not constructed (R14 seam)
-Guarantee: A pass reads `memory.enabled` from the config frozen at `route.open`;
-the wrapup fire reads the live effective config.
-Check: `always` - the consent value a pass uses equals its binding's frozen
-config whatever the live config says.
+pass that carries `memory_enabled` as `false` on a route whose memory is on
+composes and reads nothing; a wrapup under a live config that differs from the
+binding records no serve; a real config reload is not constructed (R14 seam)
+Guarantee: A pass reads `memory.enabled` from the config frozen at `route.open`,
+and a pass that carries `memory_enabled` as `false` composes no project memory
+and reads no record, as on a route whose memory is off; the wrapup fire reads
+the live effective config.
+Check: `always` - the consent value a pass uses is on exactly when its binding's
+frozen config has memory on and the pass does not carry `memory_enabled` as
+`false`, whatever the live config says.
 Fault/timing angle: A config reload between bind and a later pass or wrapup.
 Required faults and enabling state: A route bound with memory on, then a reload
-that turns it off (and the reverse), then a pass and a wrapup.
+that turns it off (and the reverse), then a pass and a wrapup; a route bound with
+memory on, then a pass that carries `memory_enabled` as `false`.
 Confidence: medium -
 [evidence](evidence/uo-consent-gate-source-is-the-route-frozen-config.md). bind
-freezes `effective_config` into the binding (`crates/daemon/src/lib.rs:13858-13868`);
-wrapup reads the live config (`prepare_wrapup_fire`
-(`crates/daemon/src/lib.rs:6175`)). R14 applied: the config seam is
+freezes `effective_config` into the binding
+(`crates/daemon/src/lib.rs#bind_session`);
+a pass joins the member into its own copy of that binding
+(`crates/daemon/src/lib.rs#handle_transform_typed`); wrapup reads the live config (`prepare_wrapup_fire`
+(`crates/daemon/src/lib.rs#prepare_wrapup_fire`)). R14 applied: the config seam is
 `SessionBinding.config` versus `effective_config` at the two call sites.
 Existing check:
 `history_summarizer_diagnostics_omit_project_memory_when_memory_is_disabled_or_not_fired`
-(`crates/daemon/src/lib.rs:41603`); `only_an_available_composition_is_recorded`
+(`crates/daemon/src/lib.rs#history_summarizer_diagnostics_omit_project_memory_when_memory_is_disabled_or_not_fired`); `only_an_available_composition_is_recorded`
 (`crates/daemon/src/use_outcome_writer_tests.rs:181`);
 `a_wrapup_under_a_config_that_differs_from_the_binding_records_no_serve`
-(`crates/daemon/src/use_outcome_writer_tests.rs:600`). Status: unaudited.
+(`crates/daemon/src/use_outcome_writer_tests.rs#a_wrapup_under_a_config_that_differs_from_the_binding_records_no_serve`);
+`a_pass_that_carries_memory_off_composes_reads_and_hands_off_nothing`
+(`crates/daemon/src/memory_off_tests.rs#a_pass_that_carries_memory_off_composes_reads_and_hands_off_nothing`).
+Status: unaudited.
 Impact: The record could be written under a consent value the route never had.
 Open questions:
 - Lead L5: the pass and the wrapup read consent from different sources. Owner:
   daemon owner (needs human input).
 - Gap G4: the summarizer reattach path reads `memory_enabled` from the live
-  effective config (`crates/daemon/src/lib.rs:5373`, used at
-  `crates/daemon/src/lib.rs:5525`), a third consent source beside the frozen
-  binding and the live wrapup config; the fire path states the frozen-config
-  rule in its own comment (`crates/daemon/src/lib.rs:6057`). Recorded, not
-  fixed; whether the reattach should follow the frozen config is an owner
-  decision (needs human input).
+  effective config
+  (`crates/daemon/src/lib.rs#maybe_spawn_reattach`), a third consent source beside the frozen
+  binding and the live wrapup config; a recovering pass that carries
+  `memory_enabled` as `false` turns memory off there in its copy of that load, which
+  `a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers`
+  (`crates/daemon/src/lib.rs#a_pass_that_carries_memory_off_settles_the_reserved_firing_it_recovers`)
+  checks; the fire path states the frozen-config rule in its own comment
+  (`crates/daemon/src/lib.rs#prepare_history_summarizer_fire`). Recorded, not fixed; whether the reattach
+  should follow the frozen config is an owner decision (needs human input).
 
 ### uo-disputed-decision-is-hidden-on-auto-inject-and-labeled-on-explicit-search
 
@@ -415,10 +440,10 @@ Required faults and enabling state: A decision admitted, then a committed
 Confidence: high -
 [evidence](evidence/uo-disputed-decision-is-hidden-on-auto-inject-and-labeled-on-explicit-search.md).
 `visibility_row` maps `Disputed` to `ExplicitLabeled` (`visibility_row`
-(`crates/kernel/src/admission.rs:4686`)); `surface_visibility` hides it on every
-surface but explicit search (`crates/kernel/src/admission.rs:4559`).
+(`crates/kernel/src/admission.rs:5309`)); `surface_visibility` hides it on every
+surface but explicit search (`crates/kernel/src/admission.rs:5018`).
 Existing check: `visibility_matrix_and_sensitivity_ceiling_are_total`
-(`crates/kernel/src/admission.rs:5445`);
+(`crates/kernel/src/admission.rs:5904`);
 `every_non_active_disposition_has_the_contracted_surface_row`
 (`crates/kernel/tests/kernel_admission.rs:2890`);
 `dispositions_and_sensitivity_only_reduce_visibility`
@@ -443,8 +468,8 @@ SQL.
 Confidence: high -
 [evidence](evidence/uo-admission-reads-require-a-non-null-commit-seq.md). the
 predicates filter `commit_seq IS NOT NULL`
-(`crates/kernel/src/admission.rs:748`); the production writer binds the envelope
-sequence at `crates/kernel/src/admission.rs:1910`. The use-outcome dispute join
+(`crates/kernel/src/admission.rs:752`); the production writer binds the envelope
+sequence at `crates/kernel/src/admission.rs:1914`. The use-outcome dispute join
 and citation predicate filter the same way
 (`crates/kernel/src/use_outcome.rs:180`).
 Existing check:
@@ -471,12 +496,12 @@ Required faults and enabling state: A `mark_stale` and a `mark_disputed`
 committed together.
 Confidence: high -
 [evidence](evidence/uo-disposition-events-append-rows-and-newest-by-commit-seq-wins.md).
-`LATEST_SUBJECT_DECISION_PREDICATE` (`crates/kernel/src/admission.rs:748`) and
+`LATEST_SUBJECT_DECISION_PREDICATE` (`crates/kernel/src/admission.rs:752`) and
 its single-row seek.
 Existing check: `both_latest_decision_formulations_choose_the_same_row`
 (`crates/kernel/tests/kernel_admission.rs:2252`);
 `an_event_that_names_a_disposition_keeps_its_own_outcome`
-(`crates/kernel/src/admission.rs:5775`). Status: unaudited.
+(`crates/kernel/src/admission.rs:6234`). Status: unaudited.
 Impact: The dispute join counts event existence (C12), so this record bounds
 what a reader sees, not the join.
 Open questions:
@@ -506,9 +531,9 @@ Confidence: high -
 (`crates/kernel/src/local_file.rs:476`).
 Existing check:
 `harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it`
-(`crates/daemon/tests/harness_sources.rs:3356`);
+(`crates/daemon/tests/harness_sources.rs:3655`);
 `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-(`crates/daemon/tests/harness_sources.rs:3500`);
+(`crates/daemon/tests/harness_sources.rs:3799`);
 `a_replayed_expiry_receipt_is_not_counted_as_a_retirement`
 (`crates/kernel/src/local_file.rs:737`). Status: unaudited.
 Impact: The use-outcome sweep (#1154) reuses this loop shape; a defect here
@@ -534,7 +559,7 @@ Confidence: high -
 `crates/kernel/src/local_file.rs:523`; `crates/kernel/src/slice/write.rs:42`.
 Existing check:
 `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-(`crates/daemon/tests/harness_sources.rs:3500`);
+(`crates/daemon/tests/harness_sources.rs:3799`);
 `retiring_evidence_invalidates_uncited_evidence_and_refuses_cited_evidence`
 (`crates/kernel/tests/kernel_source_descriptors.rs:1895`);
 `a_capture_pinned_after_it_was_selected_for_expiry_is_kept`
@@ -553,35 +578,72 @@ Open questions:
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: yes - three source-capture tests cover the order, a Kernel that is
-starting, and a stop between the stores; the use-outcome step runs in the same
-Kernel step
+Exercised: partial - six source-capture tests cover the order, a Kernel that
+is starting, a stop between the stores and between two pages, a failed and a
+slow hand-over, a hand-in of another session during a hand-over, and the size
+of a page, three of them with the evidence of the session's captures; the
+use-outcome step runs in the same Kernel step. Unexercised: a stop between a
+page's commit and the hand-over, a hand-over behind a lock of another process,
+and a panic: under the gate it makes no hand-over, and behind the gated block
+the hand-over is made already
 Guarantee: `session.delete` holds the capture commit gate, retires the session's
-Kernel sources in pages, then deletes the Memory Store rows; a Kernel failure
-returns before the Memory Store is touched.
+Kernel sources in pages, each source with its evidence where no other live row
+cites it, then the uncited evidence of sources that ended earlier, then deletes
+the Memory Store rows; a failed inventory read, page commit or use-outcome mark
+returns before the Memory Store is touched. Each artifact's hand-over to the
+collector comes behind the release of the gate and ahead of the answer, on the
+way that completes and on each early return, and not in a panic; it is best
+effort and changes no answer.
 Check: `always` - after `ok` the Kernel step and the memory delete both ran in
-that order; after `kernel_unavailable` the memory rows are intact.
-Fault/timing angle: A stop between the stores, then a retry; a Kernel that is
-starting.
-Required faults and enabling state: A session with captured sources; the
-`stop_after_retirement` hook.
+that order, and evidence that a live or a retired descriptor of the session
+names was retired unless, as its page's commit or the last inventory read it, a
+live row outside the session's sources cited it; after `kernel_unavailable` the
+memory rows are intact. Evidence whose descriptor's commit failed has none and
+stays until its retention ends.
+Fault/timing angle: A stop between the stores or between two pages, then a
+retry; a Kernel that is starting. A stop between a page's commit and the
+hand-over leaves the artifacts to the collector's own run,
+since a retry lists no retired evidence. A capture of another session that
+waits for the gate while the deletion hands over.
+Required faults and enabling state: A session with captured sources, a tool call
+of it that ran again, and one capture that a live memory cites; the
+`stop_after_retirement` hook. For the hand-over: a registered consumer that has
+passed the descriptors, an unlink that is refused, slowed or held
+(`ArtifactStorageStep::Unlink`), and a bound route of another session.
 Confidence: high -
 [evidence](evidence/uo-session-delete-retires-kernel-sources-before-memory-rows-under-the-capture-gate.md).
-handler `handle_session_delete_value` (`crates/daemon/src/lib.rs:7121`); gate
-`crates/daemon/src/lib.rs:2831`; Kernel step `retire_captured_sources`
-(`crates/daemon/src/lib.rs:7084-7088`); memory delete
-`crates/daemon/src/lib.rs:7174`.
+handler `handle_session_delete_value` (`crates/daemon/src/lib.rs#handle_session_delete_value`); gate
+`capture_commit_gate`, taken there; Kernel step `retire_captured_sources`
+(`crates/daemon/src/lib.rs#retire_captured_sources`), one page of it
+`crates/daemon/src/source_capture.rs#retire_page`; the memory
+delete follows it in the same handler. The hand-over is
+`crates/daemon/src/source_capture.rs#hand_over`, which the drop of
+`crates/daemon/src/lib.rs#ArtifactHandOver` makes where the gated block ends.
 Existing check:
 `session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`
-(`crates/daemon/src/source_capture_tests.rs:1575`);
+(`crates/daemon/src/source_capture_tests.rs#session_delete_retires_captured_sources_and_a_retry_recovers_a_stop_between_stores`);
 `session_delete_with_the_kernel_starting_deletes_nothing`
-(`crates/daemon/src/source_capture_tests.rs:1645`);
+(`crates/daemon/src/source_capture_tests.rs#session_delete_with_the_kernel_starting_deletes_nothing`);
 `session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages`
-(`crates/daemon/src/source_capture_tests.rs:1717`);
+(`crates/daemon/src/source_capture_tests.rs#session_delete_retires_only_its_own_captures_and_recovers_a_stop_between_pages`);
+`a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete`
+(`crates/daemon/src/source_capture_tests.rs#a_failed_or_a_slow_hand_over_fails_nothing_of_a_session_delete`);
+`a_hand_in_of_another_session_is_answered_while_a_session_delete_hands_over`
+(`crates/daemon/src/source_capture_tests.rs#a_hand_in_of_another_session_is_answered_while_a_session_delete_hands_over`);
+`a_session_delete_ends_at_most_128_descriptors_in_one_commit`
+(`crates/daemon/src/source_capture_tests.rs#a_session_delete_ends_at_most_128_descriptors_in_one_commit`);
+`session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bound`
+(`crates/daemon/src/source_capture_tests.rs#session_retirement_crosses_inventory_snapshots_and_stops_at_its_page_bound`);
+`session_retirement_pages_are_keyed_by_session_and_ids`
+(`crates/daemon/src/source_capture_tests.rs#session_retirement_pages_are_keyed_by_session_and_ids`);
 `session_delete_waits_for_the_capture_gate_off_the_runtime_worker`
-(`crates/daemon/src/lib.rs:28018`);
+(`crates/daemon/src/lib.rs#session_delete_waits_for_the_capture_gate_off_the_runtime_worker`);
 `a_delete_marks_the_records_before_the_memory_rows_go_and_a_retry_keeps_the_first_time`
-(`crates/daemon/src/use_outcome_lifecycle_tests.rs:41`). Status: unaudited.
+(`crates/daemon/src/use_outcome_lifecycle_tests.rs:41`);
+`a_rebuild_behind_a_session_delete_holds_nothing_of_its_text` and
+`a_deleted_sessions_object_stands_under_the_hold_of_a_current_projection`
+(`crates/daemon/tests/workspace_lifecycle/evidence.rs`), beside a search
+projection. Status: unaudited.
 Impact: #1156 places the `deleted_at` write in this Kernel step; a reordering
 would let the record miss the delete.
 Open questions: None.
@@ -604,12 +666,12 @@ Required faults and enabling state: A route closed without `session.delete`
 after a HARD fold.
 Confidence: high -
 [evidence](evidence/uo-route-teardown-purges-process-state-but-deletes-no-durable-row.md).
-`unbind_route` (`crates/daemon/src/lib.rs:4807`) calls `purge_session_state`
-(`crates/daemon/src/lib.rs:4857`), which clears in-memory maps only.
+`unbind_route` (`crates/daemon/src/lib.rs#unbind_route`) calls `purge_session_state`
+(`crates/daemon/src/lib.rs#purge_session_state`), which clears in-memory maps only.
 Existing check: `route_teardown_keeps_an_admitted_checkpoint_alive`
-(`crates/daemon/src/lib.rs:26856`);
+(`crates/daemon/src/lib.rs#route_teardown_keeps_an_admitted_checkpoint_alive`);
 `route_teardown_releases_the_staged_upload_while_the_session_stays_bound`
-(`crates/daemon/tests/kernel_routes.rs:3862`);
+(`crates/daemon/tests/kernel_routes.rs:3867`);
 `a_route_torn_down_after_a_hard_fold_leaves_its_records_live`
 (`crates/daemon/src/use_outcome_lifecycle_tests.rs:215`). Status: unaudited.
 Impact: A teardown that wrote `deleted_at` would mark a live session deleted
@@ -632,12 +694,13 @@ Required faults and enabling state: A session with committed passes, then
 `session.delete`.
 Confidence: high -
 [evidence](evidence/uo-per-session-pass-timestamps-die-with-the-session.md).
-field `crates/memory-store/src/lib.rs:2514`; writes
-`crates/daemon/src/transform.rs:3299`; delete `delete_session`
-(`crates/memory-store/src/lib.rs:9000`).
+The timestamps live in `crates/memory-store/src/lib.rs#ModuleMeta`.
+`crates/daemon/src/transform.rs#apply_additive_only` and
+`crates/daemon/src/transform.rs#apply_once` set the last committed pass time;
+`crates/memory-store/src/lib.rs#delete_session` removes the session row.
 Existing check:
 `delete_session_sweeps_every_session_table_once_and_scopes_notes`
-(`crates/memory-store/src/lib.rs:22511`);
+(`crates/memory-store/src/lib.rs:22548`);
 `a_delete_marks_the_records_before_the_memory_rows_go_and_a_retry_keeps_the_first_time`
 (`crates/daemon/src/use_outcome_lifecycle_tests.rs:41`). Status: unaudited.
 Impact: The use-outcome `last_transform_at` column (#1156) is the Kernel-side
@@ -661,8 +724,8 @@ Required faults and enabling state: A family at another baseline, with a valid
 marker naming that baseline.
 Confidence: high -
 [evidence](evidence/uo-kernel-opens-only-at-the-compiled-baseline-identity.md).
-`classify_existing_family` (`crates/kernel/src/open.rs:796`);
-`classify_open_kernel` (`crates/kernel/src/open.rs:852`). Disposition B:
+`classify_existing_family` (`crates/kernel/src/open.rs:1421`);
+`classify_open_kernel` (`crates/kernel/src/open.rs:1538`). Disposition B:
 re-verified against the Batch K1 digest as #1162 extends it
 `7a3a869af2d00c1767c0e578ef065b4241255920c2510d0063f8d28361d26b03`.
 Existing check: `every_conclusive_kernel_mismatch_is_refused_and_left_untouched`
@@ -722,13 +785,13 @@ out-of-vocabulary egress string by SQL.
 Confidence: high -
 [evidence](evidence/uo-sensitive-class-denies-remote-and-unknown-egress-is-local-only.md).
 `denies_destination` (`crates/kernel/src/envelope.rs:71`);
-`crates/kernel/src/cas/mod.rs:109`.
+`crates/kernel/src/cas/mod.rs:108`.
 Existing check: `eligibility_matrix_includes_secret_unknown_and_tombstone`
 (`crates/kernel/tests/kernel_cas.rs:452`);
 `egress_facts_carry_the_eligibility_verdict_and_the_stored_class`
 (`crates/kernel/tests/kernel_cas.rs:545`);
 `unrecognized_stored_classes_read_back_restrictive`
-(`crates/kernel/src/cas/mod.rs:797`);
+(`crates/kernel/src/cas/mod.rs:814`);
 `a_serve_creates_no_registry_or_evidence_row_and_its_class_denies_remote`
 (`crates/kernel/tests/kernel_use_outcome.rs:382`). Status: unaudited.
 Impact: A use-outcome row presented to egress would leave the host.
@@ -756,7 +819,7 @@ Confidence: medium -
 `source_capture` block has no state flag
 (`crates/daemon/src/source_capture.rs:695`).
 Existing check: `the_capture_report_reaches_host_status_field_for_field`
-(`crates/daemon/src/source_capture_tests.rs:861`);
+(`crates/daemon/src/source_capture_tests.rs:897`);
 `packages/cli/src/commands/review.test.ts:901`;
 `packages/cli/src/commands/review.test.ts:952`. Status: unaudited.
 Impact: A zero read as "no harm observed" when the store was not ready.
@@ -775,17 +838,19 @@ an observational route; `review.use_outcome` answers an observational route the
 same counts
 Guarantee: `review.*` reads authorize by the connection bearer key and the
 route's project binding; the wire has no owner principal, and an observational
-`cli` route reads the same answers.
-Check: `always` - two routes bound to one project answer the same bytes for the
-same read, whatever their harness.
+`cli` route reads the same answers as another route under the same memory switch.
+Check: `always` - two routes bound to one project under one memory switch answer
+the same bytes for the same `review.list`, `review.read` or `review.use_outcome`,
+whatever their harness; `review.candidates` asks for an equal
+`contradiction_candidates.enabled` as well.
 Fault/timing angle: none
 Required faults and enabling state: An observational route and an ordinary route
 bound to one project.
 Confidence: high -
 [evidence](evidence/uo-review-reads-authorize-by-bearer-and-project-binding-not-owner.md).
-`kernel_route_scope` (`crates/daemon/src/kernel_routes/mod.rs:422`);
-`bind_review` (`crates/daemon/src/memory_reviewer/wire.rs:203`);
-`crates/daemon/src/lib.rs:280`.
+`kernel_route_scope` (`crates/daemon/src/kernel_routes/mod.rs:441`);
+`bind_review` (`crates/daemon/src/memory_reviewer/wire.rs#bind_review`);
+`crates/daemon/src/lib.rs#is_observational`.
 Existing check:
 `review_operations_are_disabled_without_module_authority_and_list_and_read_receipts_under_it`
 (`crates/daemon/tests/memory_reviewer_wire.rs:15`);
@@ -928,7 +993,7 @@ and before n; a null row and another lineage by SQL.
 Confidence: high -
 [evidence](evidence/uo-p-disputed-after-serve-from-committed-events-only.md).
 the join is `crates/kernel/src/use_outcome.rs:198-236`, using the admission
-lineage text through `crates/kernel/src/admission.rs:983`.
+lineage text through `crates/kernel/src/admission.rs:987`.
 Existing check:
 `disputed_after_serve_counts_only_later_committed_disputes_on_the_same_lineage`
 (`crates/kernel/tests/kernel_use_outcome.rs:401`);
@@ -1066,23 +1131,22 @@ Existing check: `a_hard_fold_records_its_frozen_composition_once_per_served_set`
 `an_equal_digest_replays_and_another_harness_or_role_conflicts`
 (`crates/daemon/src/use_outcome_writer_tests.rs:131`);
 `an_equal_served_set_at_a_later_known_as_of_replays`
-(`crates/daemon/src/use_outcome_writer_tests.rs:487`);
+(`crates/daemon/src/use_outcome_writer_tests.rs#an_equal_served_set_at_a_later_known_as_of_replays`);
 `a_discarded_attempt_leaves_no_serve_and_the_retry_records_one`
 (`crates/daemon/src/use_outcome_writer_tests.rs:343`);
-`the_real_failure_paths_count_their_outcomes_and_bound_the_wait`
-(`crates/daemon/src/use_outcome_writer_tests.rs:819`);
-`a_recorded_served_set_replays_while_another_writer_holds_the_writer`
-(`crates/daemon/src/use_outcome_writer_tests.rs:919`);
+`crates/daemon/src/use_outcome_writer_tests.rs#the_real_failure_paths_count_their_outcomes_and_bound_the_wait`;
+`crates/daemon/src/use_outcome_writer_tests.rs#a_recorded_served_set_replays_while_another_writer_holds_the_writer`;
 `every_kernel_error_maps_to_a_closed_outcome`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1047`);
+(`crates/daemon/src/use_outcome_writer_tests.rs#every_kernel_error_maps_to_a_closed_outcome`);
 `an_emergency_pass_that_reruns_records_one_serve`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1066`);
+(`crates/daemon/src/use_outcome_writer_tests.rs#an_emergency_pass_that_reruns_records_one_serve`);
 `only_an_unready_kernel_leaves_the_pass_to_retry_its_serve`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1094`);
+(`crates/daemon/src/use_outcome_writer_tests.rs#only_an_unready_kernel_leaves_the_pass_to_retry_its_serve`);
 `a_hard_fold_answers_while_another_writer_holds_the_kernel_writer`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1181`);
+(`crates/daemon/src/use_outcome_writer_tests.rs#a_hard_fold_answers_while_another_writer_holds_the_kernel_writer`);
 `a_fold_past_the_writes_in_flight_counts_a_deadline_and_a_later_fold_repairs_it`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1217`); Kernel half:
+(`crates/daemon/src/use_outcome_writer_tests.rs#a_fold_past_the_writes_in_flight_counts_a_deadline_and_a_later_fold_repairs_it`);
+Kernel half:
 `duplicate_and_malformed_serves_are_refused_without_rows`
 (`crates/kernel/tests/kernel_use_outcome.rs:215`),
 `a_repeated_serve_intent_replays_and_a_rebound_key_conflicts`
@@ -1134,21 +1198,22 @@ retry.
 Confidence: high -
 [evidence](evidence/uo-p-served-ids-equal-frozen-composition.md). the ids and
 digest come from the pinned snapshot the same fold froze (`served_ids`
-(`crates/daemon/src/canonical_memory.rs:137`), `served_set_digest`
-(`crates/daemon/src/canonical_memory.rs:147`)), and the Kernel refuses ids that
+(`crates/daemon/src/canonical_memory.rs#served_ids`), `served_set_digest`
+(`crates/daemon/src/canonical_memory.rs#served_set_digest`)), and the Kernel refuses ids that
 disagree with the digest.
 Existing check: `a_hard_fold_records_its_frozen_composition_once_per_served_set`
 (`crates/daemon/src/use_outcome_writer_tests.rs:70`);
 `a_dispute_between_folds_records_the_next_served_set_without_it`
-(`crates/daemon/src/use_outcome_writer_tests.rs:528`);
+(`crates/daemon/src/use_outcome_writer_tests.rs#a_dispute_between_folds_records_the_next_served_set_without_it`);
 `the_served_set_digest_names_the_rendered_ids_and_not_their_bytes`
-(`crates/daemon/src/canonical_memory.rs:2117`);
+(`crates/daemon/src/canonical_memory.rs#the_served_set_digest_names_the_rendered_ids_and_not_their_bytes`);
 `rows_past_the_memory_budget_are_neither_injected_nor_digested`
-(`crates/daemon/src/canonical_memory.rs:2518-2519`);
+(`crates/daemon/src/canonical_memory.rs#rows_past_the_memory_budget_are_neither_injected_nor_digested`);
 `the_element_is_served_as_no_object_and_enters_the_revision`
-(`crates/daemon/src/canonical_memory.rs:2980`);
+(`crates/daemon/src/canonical_memory.rs#the_element_is_served_as_no_object_and_enters_the_revision`);
 `a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`
-(`crates/daemon/src/use_outcome_writer_tests.rs:1246`); Kernel half:
+(`crates/daemon/src/use_outcome_writer_tests.rs#a_fold_whose_boundary_read_fails_after_its_commit_records_its_serve`);
+Kernel half:
 `duplicate_and_malformed_serves_are_refused_without_rows`
 (`crates/kernel/tests/kernel_use_outcome.rs:215`),
 `session_roles_round_trip_and_the_served_set_digest_is_order_free`
@@ -1172,7 +1237,7 @@ Required faults and enabling state: A route bound with `/memory/enabled: false`,
 then HARD folds on both engines.
 Confidence: high - [evidence](evidence/uo-p-no-row-when-memory-disabled.md). a
 disabled route takes no read, so `env.project_memory` is `None` and
-`record_use_outcome` (`crates/daemon/src/lib.rs:9952`) returns before any write.
+`record_use_outcome` (`crates/daemon/src/lib.rs#record_use_outcome`) returns before any write.
 Existing check: `only_an_available_composition_is_recorded`
 (`crates/daemon/src/use_outcome_writer_tests.rs:181`). Status: unaudited.
 Impact: Consent violation (R5).
@@ -1209,13 +1274,14 @@ Required faults and enabling state: A Kernel starting or a refused tip or
 visible-row read at read time, then a HARD fold.
 Confidence: high - [evidence](evidence/uo-p-no-row-for-withheld-composition.md).
 the writer acts only on `CanonicalMemoryRead::Available` (`record_use_outcome`
-(`crates/daemon/src/lib.rs:9952`)).
+(`crates/daemon/src/lib.rs#record_use_outcome`)).
 Existing check: `only_an_available_composition_is_recorded`
 (`crates/daemon/src/use_outcome_writer_tests.rs:181`);
 `a_withheld_read_then_an_available_read_of_the_same_rows_records_once`
-(`crates/daemon/src/use_outcome_writer_tests.rs:565`);
+(`crates/daemon/src/use_outcome_writer_tests.rs#a_withheld_read_then_an_available_read_of_the_same_rows_records_once`);
 `the_real_failure_paths_count_their_outcomes_and_bound_the_wait`
-(`crates/daemon/src/use_outcome_writer_tests.rs:819`); Kernel half:
+(`crates/daemon/src/use_outcome_writer_tests.rs#the_real_failure_paths_count_their_outcomes_and_bound_the_wait`);
+Kernel half:
 `served_set_answers_records_and_distinguishes_no_record_from_an_empty_serve`
 (`crates/kernel/tests/kernel_use_outcome.rs:164`). Status: unaudited.
 Impact: A record claiming a serve that did not render.
@@ -1234,22 +1300,24 @@ Open questions:
 Type: safety
 Reachability: default-production
 Status: active
-Exercised: yes - a subagent pass records `subagent` on the additive engine and
-nothing on the folding engine; a primary pass records `primary` on each engine
+Exercised: yes - one `subagent` serve is asserted on each engine, with a
+nonempty block on the first kept folding pass; primaries record `primary`
+on both.
 Guarantee: The stored `session_role` is `subagent` exactly when the writing
 pass's effective subagent flag was true.
 Check: `always` - the stored role equals the flag of the pass that wrote the
 serve.
 Fault/timing angle: none
-Required faults and enabling state: A subagent request on the additive engine
-with a Canonical read; a primary on each engine.
+Required faults and enabling state: A child on each engine with a committed
+freeze of an available composition; a primary on each engine.
 Confidence: high -
-[evidence](evidence/uo-p-producer-matches-request-subagent-flag.md). the role
-comes from the pass's `is_subagent`
-(`crates/daemon/src/use_outcome_writer.rs:471-475`). Reachability per engine (B1):
-`subagent` rows arise only on the additive engine.
-Existing check: `the_session_role_follows_the_pass_subagent_flag_on_each_engine`
-(`crates/daemon/src/use_outcome_writer_tests.rs:420`); Kernel half:
+[evidence](evidence/uo-p-producer-matches-request-subagent-flag.md). The role
+comes from the pass's `is_subagent`. The folding child can record at a
+committed initial or rebuilt block freeze without a HARD; the additive
+child takes the HARD path.
+Existing check:
+`crates/daemon/src/use_outcome_writer_tests.rs#the_session_role_follows_the_pass_subagent_flag_on_each_engine`;
+Kernel half:
 `session_roles_round_trip_and_the_served_set_digest_is_order_free`
 (`crates/kernel/tests/kernel_use_outcome.rs:812`). Status: unaudited.
 Impact: Harm attributed to the wrong session kind.
@@ -1285,7 +1353,7 @@ it starting; a route close without delete.
 Confidence: high -
 [evidence](evidence/uo-p-deleted-at-iff-session-delete-kernel-step.md). the step
 runs inside the capture gate after the descriptor retirement and before the
-memory delete (`delete_kernel_step` (`crates/daemon/src/lib.rs:7029`)); the
+memory delete (`delete_kernel_step` (`crates/daemon/src/lib.rs#delete_kernel_step`)); the
 envelope selects the session's live records under the writer
 (`mark_use_outcomes_deleted` (`crates/kernel/src/use_outcome.rs:426`)), and the
 set-once trigger refuses a changed value (`crates/kernel/src/schema.rs:194`).
@@ -1347,8 +1415,9 @@ Required faults and enabling state: A committing then a non-committing pass; a
 Kernel unavailable at the write.
 Confidence: high -
 [evidence](evidence/uo-p-last-transform-at-monotone-per-committing-pass.md). the
-committed pass on a memory-enabled route whose serve did not take the touch
-makes it once its response is built (`after_pass`, `AfterPass::run`): after
+committed pass whose memory is on, by its route and by the member it carries,
+and whose serve did not take the touch makes it once its response is built
+(`after_pass`, `AfterPass::run`): after
 the pass's breadcrumbs it checks the session's live records and updates them
 with a Kernel wait of its own (`touch_after_serve`), in an after-pass job when
 a slot is free and on the pass's own thread when none is; a pass that handed its
@@ -1429,7 +1498,8 @@ Open questions:
   would bound it; the row count a session can reach is an owner decision
   (needs human input).
 - A session rebound to a route with memory disabled keeps its records untouched
-  by those passes, because such a route takes no Kernel read (C2).
+  by those passes, because such a route takes no Kernel read (C2); a pass that
+  carries `memory_enabled` as `false` leaves them untouched for the same reason.
 - A pass with an earlier clock selects no record, because the update filters on
   a stored value before `now`; the trigger never sees a decrease, and the pass
   ignores any write failure (C11).
@@ -1443,23 +1513,28 @@ Exercised: partial - the routed read answers (2, 1) for two serves with a
 contradiction between them, skips a retired serve, answers (0, 0) for a decision
 never served, and answers an unready Kernel with its state and no count; the
 Kernel read answers `Deadline` under a held reader pool; the CLI accepts 2^53,
-refuses 2^53 + 1, and renders every other answer unavailable. The route's answer
+refuses 2^53 + 1, and renders every other answer unavailable; a route whose
+memory is off answers (0, 0) for a served decision, with and without an open
+Kernel. The route's answer
 for a read that fails while the Kernel is Ready has no daemon test.
-Guarantee: Served and disputed-after-serve counts per decision are exact
-unsigned integers at one Kernel snapshot; a Kernel that is not Ready answers
-its `unavailable` kernel state with no integer on the wire, which the CLI
-renders as `unavailable`.
-Check: `always` - k unretired records of which j have a later dispute answer (k,
-j); an unready Kernel answers no integer; the client accepts 2^53 and refuses
+Guarantee: On a route whose memory is on, served and disputed-after-serve
+counts per decision are exact unsigned integers at one Kernel snapshot; a
+Kernel that is not Ready answers its `unavailable` kernel state with no integer
+on the wire, which the CLI renders as `unavailable`. On a route whose memory is
+off the counts are 0, whatever the Kernel's state.
+Check: `always` - on a route whose memory is on, k unretired records of which j
+have a later dispute answer (k, j), and an unready Kernel answers no integer; a
+route whose memory is off answers (0, 0) for a decision with a record; the client accepts 2^53 and refuses
 2^53 + 1.
 Fault/timing angle: none
 Required faults and enabling state: A Kernel starting; one decision served to
-two sessions with one later dispute.
+two sessions with one later dispute; a served decision asked for on a route whose
+memory is off.
 Confidence: high -
 [evidence](evidence/uo-p-counts-exact-and-unavailable-not-zero.md). one
 statement counts the by-decision rows at one snapshot (`served_counts_for`
 (`crates/kernel/src/use_outcome.rs:661`)); the handler answers counts or the
-kernel state (`crates/daemon/src/memory_reviewer/wire.rs:308`); the client
+kernel state (`crates/daemon/src/memory_reviewer/wire.rs#handle_review_use_outcome`); the client
 decodes each count with `exactCount` and renders any other answer unavailable
 (`packages/cli/src/commands/review-wire.ts:344`).
 Existing check:
@@ -1480,7 +1555,10 @@ Existing check:
 `a_held_reader_pool_bounds_the_count_read`
 (`crates/kernel/tests/kernel_use_outcome.rs:1802`) and
 `review_use_outcome_reads_the_kernel_under_a_bounded_budget`
-(`crates/daemon/tests/memory_reviewer_wire.rs:795`). Status: unaudited.
+(`crates/daemon/tests/memory_reviewer_wire.rs:795`); the route whose memory is
+off:
+`crates/daemon/src/memory_off_tests.rs#a_route_whose_memory_is_off_hands_out_and_stores_nothing`.
+Status: unaudited.
 Impact: A zero misread as "no harm observed".
 Open questions:
 - OQ3-2 and OQ3-15 resolved at #1157 ticketing: a `review.use_outcome` method

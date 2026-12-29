@@ -54,22 +54,22 @@ landing.
 
 | Location | Test | What it asserts | Records | Status |
 |---|---|---|---|---|
-| `crates/kernel/src/admission.rs:4608` | `a_dispute_with_evidence_never_raises_standing_across_the_grid` | over every consistent maturity pair, disposition, dispute event, and evidence flag: `Deny`, historical kept, effective not raised, restrictiveness not lowered, prior kept on a relaxing request | standing | unaudited |
-| `crates/kernel/tests/kernel_slice.rs:2161` | `evidence_cited_in_offers_each_live_citing_scope_once_and_stops_at_the_first_accepted` | live decisions, observations, and decision events offer their scopes once each; unscoped and retired citers offer none; the walk ends at the accepted scope; retired and unknown ids are cited nowhere | liveness, visibility | unaudited |
-| `crates/kernel/tests/kernel_slice.rs:2316` | `evidence_cited_in_matches_the_citation_model_under_seeded_citers` | over 24 seeded rounds of interleaved scoped, unscoped, live, and retired decisions, observations, and decision events, the answer equals the model for every accepted scope set; each scope is offered at most once and only when a live citer carries it; no scope before the last is accepted; a refusal offered every citing scope | visibility | unaudited |
+| `crates/kernel/src/admission.rs:5593` | `a_dispute_with_evidence_never_raises_standing_across_the_grid` | over every consistent maturity pair, disposition, dispute event, and evidence flag: `Deny`, historical kept, effective not raised, restrictiveness not lowered, prior kept on a relaxing request | standing | unaudited |
+| `crates/kernel/tests/kernel_slice.rs:2337` | `evidence_cited_in_offers_each_live_citing_scope_once_and_stops_at_the_first_accepted` | live decisions, observations, and decision events offer their scopes once each; unscoped and retired citers offer none; the walk ends at the accepted scope; retired and unknown ids are cited nowhere | liveness, visibility | unaudited |
+| `crates/kernel/tests/kernel_slice.rs:2492` | `evidence_cited_in_matches_the_citation_model_under_seeded_citers` | over 24 seeded rounds of interleaved scoped, unscoped, live, and retired decisions, observations, and decision events, the answer equals the model for every accepted scope set; each scope is offered at most once and only when a live citer carries it; no scope before the last is accepted; a refusal offered every citing scope | visibility | unaudited |
 
 ## TypeScript tests (`packages/opencode-plugin/src/shared/memory-mark-command.test.ts`)
 
 | Line | Test | What it asserts | Records | Status |
 |---|---|---|---|---|
-| 106 | a dispute takes `--evidence`, `--path` split at the last `@`, or both, in any order | parse shapes | form, identity | unaudited |
-| 137 | a dispute without evidence, and evidence on another event, print usage | requirement at the parser | requirement | unaudited |
-| 148 | a flag without a value, a repeated flag, or a malformed path is refused | parser refusals, including U+001F | form, identity | unaudited |
-| 167 | the usage states the evidence requirement, the refusals, and the preview's limit | usage text | preview (G2 limit) | unaudited |
-| 185 | the evidence rides the preview and the commit byte for byte under the user source kind | both bodies carry the operation and `source_kind: "user"`; `cause` names the flags | reporter, identity | unaudited |
-| 212 | two disputes with different evidence in one session are two commits; the same evidence replays | identity | identity | unaudited |
-| 271 | the fake refuses the reference shapes the route refuses | five path shapes the route refuses are refused at the preview step by the fake kernel | form (fake parity) | unaudited |
-| 325 | a dispute the daemon refuses for its evidence is reported by name and writes nothing | refused preview, no receipt, one call | preview | unaudited |
+| 234 | a dispute takes `--evidence`, `--path` split at the last `@`, or both, in any order | parse shapes | form, identity | unaudited |
+| 265 | a dispute without evidence, and evidence on another event, print usage | requirement at the parser | requirement | unaudited |
+| 276 | a flag without a value, a repeated flag, or a malformed path is refused | parser refusals, including U+001F | form, identity | unaudited |
+| 295 | the usage states the evidence requirement, the refusals, and the preview's limit | usage text | preview (G2 limit) | unaudited |
+| 313 | the evidence rides the preview and the commit byte for byte under the user source kind | both bodies carry the operation and `source_kind: "user"`; `cause` names the flags | reporter, identity | unaudited |
+| 340 | two disputes with different evidence in one session are two commits; the same evidence replays | identity | identity | unaudited |
+| 399 | the fake refuses the reference shapes the route refuses | five path shapes the route refuses are refused at the preview step by the fake kernel | form (fake parity) | unaudited |
+| 453 | a dispute the daemon refuses for its evidence is reported by name and writes nothing | refused preview, no receipt, one call | preview | unaudited |
 
 The fake kernel mirrors the form rule, including the daemon's
 confined-path rule and the percent-escape refusal (`disputeEvidenceWellFormed`,
@@ -94,22 +94,22 @@ its contract test is
 
 | Location | Test | What it asserts | Records | Status |
 |---|---|---|---|---|
-| `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1341` | is a gated mutation: tool-call identity, agent, and allowlist | no tool-call id, `context_researcher`, and an allowlist without `dispute` each refuse with no transport call | requirement, reporter | unaudited |
-| `tools.test.ts:1359` | is in the exposed schema exactly when the allowlist names it | the `dispute` enum member, its fields, and the description paragraph appear only when allowed | requirement | unaudited |
-| `tools.test.ts:1376` | sends the evidence under the tool identity, actor, cause, and assistant source kind | preview and commit bodies carry the operation, `source_kind: "assistant"`, no asserted class, `agent:opencode`, and the tool-call cause | reporter, identity, form | unaudited |
-| `tools.test.ts:1454` | an aborted tool call sends nothing | a pre-aborted signal refuses at the preview with no send | preview | unaudited |
-| `tools.test.ts:1464` | an abort while the commit is unbound stops the rebind and the resend | one commit attempt, no rebind, object unchanged | preview, identity | unaudited |
-| `tools.test.ts:1491` | never relaxes a disposition through the memory's stored approval | `denied`, disposition kept, no commit call | reporter | unaudited |
-| `tools.test.ts:1514` | a retry with the same tool-call id replays; a new tool-call id is a second write | same id replays without `visibilityChanged`; a new id adds one receipt | identity | unaudited |
-| `tools.test.ts:1534` | refuses missing evidence and unsupported events before sending; renders denials and refusals | five invalid shapes refuse with no send; denied and refused results render | requirement, form | unaudited |
-| `packages/pi-plugin/src/tools/eidnara-memory.test.ts:422` | is absent from the default schema and refused by the default allowlist | the default allowlist omits `dispute` | requirement | unaudited |
-| `eidnara-memory.test.ts:433` | refuses an action outside the canonical set even when a caller's allowlist names it | the canonical-set check runs beside the allowlist | requirement | unaudited |
-| `eidnara-memory.test.ts:449` | files a dispute under agent:pi and the assistant source kind when allowed | preview and commit bodies carry `agent:pi`, `source_kind: "assistant"`, and no asserted class | reporter, identity | unaudited |
-| `eidnara-memory.test.ts:487` | needs a stable tool-call identity and sends an evidence id as evidence_id | no identity refuses; `evidenceId` rides as `evidence_id` | identity, form | unaudited |
-| `eidnara-memory.test.ts:509` | refuses a dispute without evidence before sending anything | the same five invalid shapes refuse with no send | requirement | unaudited |
+| `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1469` | is a gated mutation: tool-call identity, agent, and allowlist | no tool-call id, `context_researcher`, and an allowlist without `dispute` each refuse with no transport call | requirement, reporter | unaudited |
+| `tools.test.ts:1487` | is in the exposed schema exactly when the allowlist names it | the `dispute` enum member, its fields, and the description paragraph appear only when allowed | requirement | unaudited |
+| `tools.test.ts:1504` | sends the evidence under the tool identity, actor, cause, and assistant source kind | preview and commit bodies carry the operation, `source_kind: "assistant"`, no asserted class, `agent:opencode`, and the tool-call cause | reporter, identity, form | unaudited |
+| `tools.test.ts:1582` | an aborted tool call sends nothing | a pre-aborted signal refuses at the preview with no send | preview | unaudited |
+| `tools.test.ts:1592` | an abort while the commit is unbound stops the rebind and the resend | one commit attempt, no rebind, object unchanged | preview, identity | unaudited |
+| `tools.test.ts:1619` | is refused on a memory that rests on a stored approval | refused (`admission_policy`), disposition kept, no commit call | reporter | unaudited |
+| `tools.test.ts:1636` | a retry with the same tool-call id replays; a new tool-call id is a second write | same id replays without `visibilityChanged`; a new id adds one receipt | identity | unaudited |
+| `tools.test.ts:1656` | refuses missing evidence and unsupported events before sending; renders denials and refusals | five invalid shapes refuse with no send; denied and refused results render | requirement, form | unaudited |
+| `packages/pi-plugin/src/tools/eidnara-memory.test.ts:423` | is absent from the default schema and refused by the default allowlist | the default allowlist omits `dispute` | requirement | unaudited |
+| `eidnara-memory.test.ts:438` | refuses an action outside the canonical set even when a caller's allowlist names it | the canonical-set check runs beside the allowlist | requirement | unaudited |
+| `eidnara-memory.test.ts:454` | files a dispute under agent:pi and the assistant source kind when allowed | preview and commit bodies carry `agent:pi`, `source_kind: "assistant"`, and no asserted class | reporter, identity | unaudited |
+| `eidnara-memory.test.ts:492` | needs a stable tool-call identity and sends an evidence id as evidence_id | no identity refuses; `evidenceId` rides as `evidence_id` | identity, form | unaudited |
+| `eidnara-memory.test.ts:514` | refuses a dispute without evidence before sending anything | the same five invalid shapes refuse with no send | requirement | unaudited |
 
-The shared-runner tests this PR adds (`memory-mark-command.test.ts:601`,
-`:633`, `:660`, `:672`, `:706`) are listed in
+The shared-runner tests this PR adds (`memory-mark-command.test.ts:1337`,
+`:1369`, `:1391`, `:1403`, `:1437`) are listed in
 `../disposition-path/existing-checks.md` under "PR A checks".
 
 ## None found
@@ -117,8 +117,8 @@ The shared-runner tests this PR adds (`memory-mark-command.test.ts:601`,
 - No test constructs a retirement queued on the writer while a dispute
   holds it. For the cited evidence row this state is not constructible:
   `retire_evidence` refuses evidence a live row cites
-  (`crates/kernel/src/slice/write.rs:585-608`). The reachable form is a
-  citer retirement queued behind the dispute; `kernel_routes.rs:6422`
+  (`crates/kernel/src/slice/write.rs:598-621`). The reachable form is a
+  citer retirement queued behind the dispute; `kernel_routes.rs:6424`
   constructs its sequential form only.
 - No test cites evidence through an asserted-edge citer, and no Rust code
   under `crates/` writes `asserted_edges`.
@@ -127,7 +127,7 @@ The shared-runner tests this PR adds (`memory-mark-command.test.ts:601`,
 - No test reads `durable_text_redactions` after a landed dispute.
 - No test sends different evidence under one tool-call id; A8's tool-arm
   refusal follows from the receipt mechanism (`operation_key_reused`) and
-  `tools.test.ts:1514` covers same-id replay and new-id second write only.
+  `tools.test.ts:1636` covers same-id replay and new-id second write only.
 
 ## Suspiciously quiet areas
 

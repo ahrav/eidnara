@@ -1,5 +1,7 @@
 # publish-admits-awaiting-producer-phase-at-commit
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Checking whether every route into the store's publish goes through validation
@@ -72,8 +74,9 @@ contract, and there is no comment on the phase gate.
 In-repo callers of `publish_history_summarizer_chunk`:
 
 - `crates/daemon/src/history_summarizer.rs:529`, the direct call.
-- `crates/daemon/src/lib.rs:3313`, inside `WrapupSnapshotPublicationFence`.
-- `crates/daemon/src/lib.rs:3350`, inside `ReattachSnapshotPublicationFence`.
+- `crates/daemon/src/lib.rs#WrapupSnapshotPublicationFence`.
+- `ReattachSnapshotPublicationFence` of the same file, which is gone since: a run
+  that was taken up goes by the direct call.
 
 All three receive a `HistorySummarizerPublishRequest` built at `history_summarizer.rs:513-526`,
 which is only reached from `publish_validated_chunk`, which is only called from

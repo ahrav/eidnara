@@ -173,7 +173,7 @@ pub enum AcceptanceRefusal {
     Invalid,
 }
 
-/// A refused acceptance, or a store failure that decided nothing.
+/// A refused acceptance, or a store failure that acknowledges nothing; behind [`KernelError::Io`] a repeat can find the proposal settled.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum AcceptanceError {
     #[error(transparent)]
@@ -189,7 +189,9 @@ impl From<KernelError> for AcceptanceError {
 }
 
 impl KernelStore {
-    /// The settlement already recorded for the proposal `run` and `proposal` name, or `None`. A read, so a caller can answer a settled proposal before it touches any expirable state.
+    /// The settlement already recorded for the proposal `run` and `proposal` name, or `None`. It takes no writer, so a caller can answer a settled proposal before it touches any expirable state.
+    ///
+    /// A settlement proves its commit, so the tip is recorded as acknowledged ahead of that answer: a write of the record of acknowledged commits, behind a wait of a quarter of a second at most for its lock. Where the record cannot take that write, also where its lock is not released in time, the answer is [`AcceptanceError::Store`] of [`KernelError::Io`], and a repeat answers once it does. `None` writes nothing.
     pub fn review_settlement(
         &self,
         run: &MemoryReviewerHoldBinding,
@@ -202,7 +204,10 @@ impl KernelStore {
             .transaction_with_behavior(TransactionBehavior::Deferred)
             .map_err(map_sqlite)?;
         recorded_receipt(&tx, &PreparedIntent::new(intent)?)?
-            .map(|receipt| decode(&receipt.result))
+            .map(|receipt| {
+                self.record_acknowledged_tip(&tx)?;
+                decode(&receipt.result)
+            })
             .transpose()
     }
 
@@ -230,6 +235,8 @@ impl KernelStore {
             if super::open::database_incarnation_id_via(&tx)? != acceptance.run.kernel_incarnation {
                 return Err(AcceptanceRefusal::Unavailable.into());
             }
+            // Each answer below from a stored receipt, a refusal among them, rests on that receipt's commit.
+            self.record_acknowledged_tip(&tx)?;
             let caller_receipt = match recorded_receipt(&tx, &caller) {
                 Err(KernelError::Conflict) => return Err(AcceptanceRefusal::Conflict.into()),
                 other => other?,
@@ -260,7 +267,7 @@ impl KernelStore {
         let mut applied = None;
         let receipt = commit_intent_with_writer(
             &mut writer,
-            self.lease_epoch(),
+            self,
             caller,
             |envelope| {
                 let (recorded, encoded) = apply(envelope, acceptance, &settlement_key, &settlement)
@@ -940,6 +947,57 @@ const fn decision_derived(class: OccurrenceClass) -> bool {
     )
 }
 
+/// Overwrites the payload of the proposal whose acceptance wrote the decision `object_id`, found by the settlement
+/// that the decision's own creating commit recorded. A proposal's id can come again behind the cleanup, so the row is
+/// taken only while it holds the payload that was settled. A second acceptance still replays the settlement, which is
+/// answered ahead of the payload; a read of the proposal finds other bytes than its reference names.
+pub(super) fn overwrite_accepted_text(
+    tx: &rusqlite::Transaction<'_>,
+    object_id: &str,
+) -> Result<(), KernelError> {
+    let settlement: Option<(String, i64)> = tx
+        .query_row_cached(
+            "SELECT CAST(r.result_payload AS TEXT),r.commit_seq
+             FROM decisions d JOIN operation_receipts r ON r.commit_seq=d.created_commit_seq
+             WHERE d.object_id=?1 AND r.producer=?2",
+            [object_id, SETTLEMENT_PRODUCER],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(map_sqlite)?;
+    let Some((settlement, commit_seq)) = settlement else {
+        return Ok(());
+    };
+    let settlement = decode(&settlement).map_err(|_| KernelError::Io)?;
+    let wrote = match &settlement.effect {
+        SettlementEffect::Created { object_id, .. }
+        | SettlementEffect::Revised { object_id, .. } => object_id,
+        _ => return Err(KernelError::Io),
+    };
+    if wrote != object_id || settlement.commit_seq != commit_seq {
+        return Err(KernelError::Io);
+    }
+    let stored: Option<Vec<u8>> = tx
+        .query_row_cached(
+            "SELECT payload FROM candidates WHERE candidate_id=?1",
+            [&settlement.proposal_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(map_sqlite)?;
+    if stored.is_some_and(|payload| identity_digest(&payload) == settlement.payload_digest) {
+        tx.execute_cached(
+            "UPDATE candidates SET payload=CAST(?1 AS BLOB) WHERE candidate_id=?2",
+            [
+                crate::OPERATOR_REDACTION_PLACEHOLDER,
+                &settlement.proposal_id,
+            ],
+        )
+        .map_err(map_sqlite)?;
+    }
+    Ok(())
+}
+
 /// The proposal's text: staging admits create and revise only with text, so a sealed row without it is corruption.
 fn proposal_text(proposal: &ReviewProposal) -> Result<String, AcceptanceError> {
     proposal
@@ -1030,6 +1088,11 @@ fn revise(
         .map_err(map_sqlite)?
         .ok_or(KernelError::Io)?;
     if decision_kind == APPROVAL_DECISION_KIND {
+        return changed();
+    }
+    // A fact an earlier build stored past the commit's lineage bound takes no successor, so its revise no longer
+    // applies: a changed input, not a store failure the caller would retry.
+    if predecessor.object.source_id.len() > crate::slice::MAX_DECISION_LINEAGE_BYTES {
         return changed();
     }
     fresh(envelope, &ids.object_id)?;

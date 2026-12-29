@@ -1,27 +1,40 @@
-import { closeSync, existsSync, openSync, readdirSync, readSync, statSync } from "node:fs";
+import {
+    closeSync,
+    existsSync,
+    lstatSync,
+    openSync,
+    readdirSync,
+    readSync,
+    statSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { isAbsolute, join, parse } from "node:path";
 
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    findTierFile,
+    leadsNowhere,
+    resolveEidnaraProjectConfigPath,
+    resolveEidnaraUserConfigPath,
 } from "@eidnara/opencode/config/config-paths";
+import type { ShownSettings } from "@eidnara/opencode/config/schema/shown-settings";
 import { getProjectEidnaraHistorySummarizerDir } from "@eidnara/opencode/shared/data-path";
-import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import {
+    decodeQuotedKey,
     escapeRegex,
     isSecretKey,
-    keepsScalarValue,
+    isSecretScalar,
     redactSecretText,
     sanitizePathString,
 } from "@eidnara/opencode/shared/redaction";
 import { loadPiConfig } from "@eidnara/pi/config";
+import { readConfigurationTier, type TierRefusal } from "./configuration-tier";
 import {
     type HistorySummarizerDumpMeta,
     type HistorySummarizerDumpSummary,
     listDumpsInDir,
 } from "./history_summarizer-dumps";
-import { readJsoncLenient } from "./jsonc-config";
 import {
     getEidnaraHistorySummarizerDir,
     getEidnaraLogPath,
@@ -30,7 +43,8 @@ import {
     getPiUserExtensionsPath,
     hasPiAgentDir,
 } from "./paths";
-import { detectPiBinary, getPiVersion, isEidnaraPiPackageEntry } from "./pi-helpers";
+import { detectPiBinary, eidnaraPiPackageEntry, getPiVersion } from "./pi-helpers";
+import { readPiSettings } from "./pi-settings";
 import { standaloneVersion } from "./semver";
 
 /** Pi-named aliases of the shared history_summarizer-dump shapes. */
@@ -41,6 +55,10 @@ export interface PiConfigDiagnostic {
     path: string;
     exists: boolean;
     parseError?: string;
+    refusal?: TierRefusal;
+    /** What the file sets, by the keys of the schema: what a public report can tell. */
+    shown: ShownSettings;
+    /** What the file holds, masked. */
     flags: Record<string, unknown>;
 }
 
@@ -145,38 +163,6 @@ function getSelfVersion(): string {
     return "unknown";
 }
 
-/**
- * Text like `client_secret: value` is judged by the shared key vocabulary; booleans and
- * null stay, a number may be a PIN. A bare `key=` names a secret the way the shared text
- * redactor reads it, while `key:` keeps the prose carve-out (`press any key: continue`).
- */
-const SIMPLE_ESCAPES: Record<string, string> = {
-    n: "\n",
-    r: "\r",
-    t: "\t",
-    b: "\b",
-    f: "\f",
-    v: "\v",
-    "0": "\0",
-};
-
-/** Decodes JavaScript string escapes and removes line continuations. */
-function decodeQuotedKey(raw: string): string {
-    return raw.replace(
-        /\\(?:(\r\n|[\n\r\u2028\u2029])|u\{([0-9A-Fa-f]{1,6})\}|u([0-9A-Fa-f]{4})|x([0-9A-Fa-f]{2})|(.))/g,
-        (match, lineBreak?: string, braced?: string, u4?: string, x2?: string, ch?: string) => {
-            if (lineBreak !== undefined) return "";
-            if (braced !== undefined) {
-                const codePoint = Number.parseInt(braced, 16);
-                return codePoint <= 0x10ffff ? String.fromCodePoint(codePoint) : match;
-            }
-            if (u4 !== undefined) return String.fromCharCode(Number.parseInt(u4, 16));
-            if (x2 !== undefined) return String.fromCharCode(Number.parseInt(x2, 16));
-            return SIMPLE_ESCAPES[ch ?? ""] ?? ch ?? "";
-        },
-    );
-}
-
 const LINE_END_PATTERN = /\r?\n|$/g;
 
 /** Index just past the bracket closing the structure opened at `start`; an unbalanced structure ends with its line. */
@@ -199,10 +185,16 @@ function structuredValueEnd(text: string, start: number): number {
 
 // The key may be quoted, as in a JSON object literal: `{"password": 123456}`.
 // Quoted keys and values may contain spaces, escapes, or backslash line continuations;
-// a bare key is an identifier. A `{`/`[` value matches only its opening bracket.
+// a bare key is an identifier. A `{`/`[` value matches only its opening bracket. The marks that
+// Markdown sets behind a colon (`**password:** x`) are not the value.
 const KEYED_VALUE_PATTERN =
-    /(?:"((?:[^"\\\r\n]|\\(?:\r\n|[\s\S]))+)"|'((?:[^'\\\r\n]|\\(?:\r\n|[\s\S]))+)'|\b([A-Za-z][A-Za-z0-9_.-]*))(\s*[:=]\s*)("(?:[^"\\\r\n]|\\(?:\r\n|[\s\S]))*"|'(?:[^'\\\r\n]|\\(?:\r\n|[\s\S]))*'|[{[]|[^\s&;,}\]]+)/g;
+    /(?:"((?:[^"\\\r\n]|\\(?:\r\n|[\s\S]))+)"|'((?:[^'\\\r\n]|\\(?:\r\n|[\s\S]))+)'|\b([A-Za-z][A-Za-z0-9_.-]*))(\s*[:=](?:[*`]{1,3}(?=\s))?\s*)("(?:[^"\\\r\n]|\\(?:\r\n|[\s\S]))*"|'(?:[^'\\\r\n]|\\(?:\r\n|[\s\S]))*'|[{[]|[^\s&;,}\]]+)/g;
 
+/**
+ * Text like `client_secret: value` is judged by the shared key vocabulary; booleans and
+ * null stay, a number may be a PIN. A bare `key=` names a secret the way the shared text
+ * redactor reads it, while `key:` keeps the prose carve-out (`press any key: continue`).
+ */
 function redactKeyedText(value: string): string {
     let out = "";
     let last = 0;
@@ -276,7 +268,9 @@ function shouldRedactKey(key: string): boolean {
 
 /** Prompt fields hold arbitrary private prose; the report keeps only presence and length. */
 function isPromptKey(key: string): boolean {
-    return /^(prompt|system_prompt|description|tool_descriptions|skip_signatures)$/.test(key);
+    return /^(prompt|system_prompt|template|description|tool_descriptions|skip_signatures)$/.test(
+        key,
+    );
 }
 
 function redactProse(value: unknown): unknown {
@@ -295,12 +289,12 @@ function redactProse(value: unknown): unknown {
 
 export function sanitizeValue(value: unknown, key = ""): unknown {
     if (value === null || typeof value === "boolean") return value;
-    // A number under a password-like key is a PIN; one under `max_tokens` is a count (`keepsScalarValue`).
-    if (typeof value === "number") {
-        return shouldRedactKey(key) && !keepsScalarValue(key, String(value)) ? "<REDACTED>" : value;
+    // A number under a password-like key is a PIN; one under `max_tokens` is a count (`isSecretScalar`).
+    if (typeof value === "number" || typeof value === "string") {
+        if (isSecretScalar(key, String(value))) return "<REDACTED>";
     }
-    if (shouldRedactKey(key)) return "<REDACTED>";
     if (typeof value === "number") return value;
+    if (shouldRedactKey(key)) return "<REDACTED>";
     if (isPromptKey(key)) return redactProse(value);
     if (typeof value === "string") return sanitizeString(value);
     if (Array.isArray(value)) return value.map((entry) => sanitizeValue(entry));
@@ -317,23 +311,11 @@ export function sanitizeValue(value: unknown, key = ""): unknown {
 }
 
 /**
- * `detectConfigFile` applies the Pi loader's precedence: `.jsonc`, then `.json`,
- * and the `.jsonc` path when neither exists.
- */
-function getUserConfigPath(): string | null {
-    const basePath = eidnaraUserConfigBasePath();
-    return basePath === undefined ? null : detectConfigFile(basePath).path;
-}
-
-function getProjectConfigPath(cwd: string): string {
-    return detectConfigFile(eidnaraProjectConfigBasePath(cwd)).path;
-}
-
-/**
  * The Pi loader reads its candidate files with a blocking `readFileSync`, so a
  * FIFO at any of them would stall diagnostics until a writer appeared. The
  * candidates are checked first and the loader is skipped when one is not a
- * regular file.
+ * regular file. The text of a load that throws, as for an unknown key, stands
+ * among the warnings, so that the rest of the report is made.
  */
 function loadPiConfigUnlessBlocking(cwd: string): {
     loadedFromPaths: string[];
@@ -341,10 +323,10 @@ function loadPiConfigUnlessBlocking(cwd: string): {
 } {
     const userBase = eidnaraUserConfigBasePath();
     const projectBase = eidnaraProjectConfigBasePath(cwd);
-    // The loader opens only the first existing path of each tier, `.jsonc` before `.json`.
+    // The loader opens this one path of each tier.
     const selected = [userBase, projectBase]
         .filter((base): base is string => base !== undefined)
-        .map((base) => [`${base}.jsonc`, `${base}.json`].find((path) => existsSync(path)))
+        .map(findTierFile)
         .filter((path): path is string => path !== undefined);
     const blocking = selected.filter((path) => {
         try {
@@ -354,7 +336,14 @@ function loadPiConfigUnlessBlocking(cwd: string): {
             return false;
         }
     });
-    if (blocking.length === 0) return loadPiConfig({ cwd });
+    if (blocking.length === 0) {
+        try {
+            return loadPiConfig({ cwd });
+        } catch (error) {
+            const refusal = error instanceof Error ? error.message : String(error);
+            return { loadedFromPaths: [], warnings: [refusal] };
+        }
+    }
     return {
         loadedFromPaths: [],
         warnings: blocking.map(
@@ -364,13 +353,14 @@ function loadPiConfigUnlessBlocking(cwd: string): {
 }
 
 /** Parse errors carry the absolute config path, so they are sanitized like any other path. */
-function readConfigDiagnostic(path: string): PiConfigDiagnostic {
-    const parsed = readJsoncLenient(path);
+function readConfigDiagnostic(path: string, tier: "user" | "project"): PiConfigDiagnostic {
+    const { written, parseError, ...told } = readConfigurationTier(path, tier);
     return {
         path,
-        exists: existsSync(path),
-        ...(parsed.parseError ? { parseError: sanitizeString(parsed.parseError) } : {}),
-        flags: sanitizeValue(parsed.value) as Record<string, unknown>,
+        exists: existsSync(path) || leadsNowhere(path),
+        ...(parseError ? { parseError: sanitizeString(parseError) } : {}),
+        ...told,
+        flags: sanitizeValue(written) as Record<string, unknown>,
     };
 }
 
@@ -449,11 +439,7 @@ export type PiSessionDiscovery =
     | { status: "ok" | "partial"; sessions: PiRecentSessionSummary[] }
     | { status: "unavailable"; sessions: [] };
 
-/**
- * Pi stores session JSONL files under `~/.pi/agent/sessions/<slug>/*.jsonl`.
- * OMP keeps the same `<slug>/<timestamp>_<id>.jsonl` layout under its own
- * root, so the OMP doctor passes `getOmpSessionsRoot()`.
- */
+/** Pi stores session JSONL files under `~/.pi/agent/sessions/<slug>/*.jsonl`. */
 export function collectPiRecentSessions(
     sessionsRoot: string = getPiSessionsRoot(),
 ): PiSessionDiscovery {
@@ -574,12 +560,13 @@ export function collectPiHistorySummarizerDumps(
 }
 
 /**
- * One `stat` decides both fields, so a file removed or made unreadable between
- * two probes cannot abort the report; it reads as absent.
+ * One `lstat` decides both fields, so a file removed or made unreadable between
+ * two probes cannot abort the report; it reads as absent. So does a link: nothing reads the log
+ * through one, and what it points to is no log of ours.
  */
 function statLogFile(path: string): PiDiagnosticReport["logFile"] {
     try {
-        const stat = statSync(path);
+        const stat = lstatSync(path);
         // Opening a FIFO with no writer blocks, so only a regular file counts as readable.
         if (!stat.isFile()) return { path, exists: false, sizeKb: 0 };
         return { path, exists: true, sizeKb: Math.round(stat.size / 1024) };
@@ -594,14 +581,14 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<PiDiagnos
     // package fields report absence rather than a working-directory-relative guess.
     const agentDir = hasPiAgentDir() ? getPiAgentDir() : null;
     const settingsPath = agentDir === null ? null : getPiUserExtensionsPath();
-    const settingsParsed = settingsPath === null ? { value: {} } : readJsoncLenient(settingsPath);
+    const settingsParsed = settingsPath === null ? { value: {} } : readPiSettings(settingsPath);
     const packages = packageEntries(settingsParsed.value);
-    const userConfigPath = getUserConfigPath();
-    const projectConfigPath = getProjectConfigPath(cwd);
+    const userConfigPath = resolveEidnaraUserConfigPath() ?? null;
+    const projectConfigPath = resolveEidnaraProjectConfigPath(cwd);
     const loaded = loadPiConfigUnlessBlocking(cwd);
     const logFile = statLogFile(getEidnaraLogPath("pi"));
     const otherPiExtensions = packages
-        .filter((entry) => agentDir === null || !isEidnaraPiPackageEntry(entry, agentDir))
+        .filter((entry) => agentDir === null || eidnaraPiPackageEntry(entry, agentDir) === null)
         .map(describePackageEntry);
     const discovery: PiSessionDiscovery =
         agentDir === null
@@ -629,7 +616,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<PiDiagnos
                 : {}),
             hasEidnaraPackage:
                 agentDir !== null &&
-                packages.some((entry) => isEidnaraPiPackageEntry(entry, agentDir)),
+                packages.some((entry) => eidnaraPiPackageEntry(entry, agentDir)?.state === "loads"),
             packages: sanitizeValue(packages) as unknown[],
         },
         configPaths: {
@@ -637,8 +624,8 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<PiDiagnos
             userConfig: userConfigPath,
             projectConfig: projectConfigPath,
         },
-        userConfig: userConfigPath === null ? null : readConfigDiagnostic(userConfigPath),
-        projectConfig: readConfigDiagnostic(projectConfigPath),
+        userConfig: userConfigPath === null ? null : readConfigDiagnostic(userConfigPath, "user"),
+        projectConfig: readConfigDiagnostic(projectConfigPath, "project"),
         loadedConfigPaths: loaded.loadedFromPaths.map(sanitizeString),
         loadWarnings: loaded.warnings.map(sanitizeString),
         conflicts: {
@@ -660,9 +647,23 @@ function oneLine(value: string): string {
     return value.replace(/\s*[\r\n]+\s*/g, " ");
 }
 
+/** Where Pi loads a package from. The name of another package can tell whom the user works for. */
+function packageKind(source: string): string {
+    if (/^npm:/i.test(source)) return "an npm package";
+    return /^(?:git[:+@]|ssh:|https?:)/i.test(source) ? "a git repository" : "a local path";
+}
+
 export function renderDiagnosticsMarkdown(report: PiDiagnosticReport): string {
     const configPaths = sanitizeValue(report.configPaths);
-    const settings = sanitizeValue(report.settings);
+    const others = report.conflicts.otherPiExtensions;
+    const settings = sanitizeValue({
+        ...report.settings,
+        packages: report.settings.packages.map((entry) => {
+            const source = describePackageEntry(entry);
+            return others.includes(source) ? packageKind(source) : entry;
+        }),
+    });
+    const conflicts = { ...report.conflicts, otherPiExtensions: others.map(packageKind) };
     const history_summarizerDumps = sanitizeValue(report.history_summarizerDumps);
 
     return [
@@ -709,7 +710,7 @@ export function renderDiagnosticsMarkdown(report: PiDiagnosticReport): string {
         "### Pi extension conflicts",
         "No known conflicting Pi extensions are currently registered. Other Pi packages are informational only.",
         "```json",
-        JSON.stringify(report.conflicts, null, 2),
+        JSON.stringify(conflicts, null, 2),
         "```",
         "",
         "### HistorySummarizer dumps",

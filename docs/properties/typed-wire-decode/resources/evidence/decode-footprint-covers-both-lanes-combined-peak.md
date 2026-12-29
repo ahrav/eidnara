@@ -95,7 +95,7 @@ decision does not become an additional runtime predicate.
 
 - Sources examined: `crates/daemon/tests/parse_charge_covers_typed_decode.rs:28-29`.
 - Findings: The counter is a floor and excludes allocator rounding. The host
-  contract at `crates/host-runtime/src/config.rs:65-72` bounds named logical
+  contract at `crates/host-runtime/src/config.rs:68-75` bounds named logical
   payloads rather than exact RSS.
 - Missing evidence: Final candidate layout-peak and logical-pool observations.
 - Conclusion: resolved on semantics. Preserve that budget model; no new exact

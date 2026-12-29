@@ -43,6 +43,8 @@ pub const BEDROCK_CREDENTIAL_NAME: &str = "AWS_ACCESS_KEY_ID";
 /// The Anthropic Messages version Bedrock's `InvokeModel` body carries.
 pub const BEDROCK_ANTHROPIC_VERSION: &str = "bedrock-2023-05-31";
 pub const BEDROCK_PORT: u16 = 443;
+/// Bedrock's name in a route's `identity.provider_addresses`.
+pub const BEDROCK_PROVIDER: &str = "amazon-bedrock";
 /// The SigV4 service name Bedrock signs under.
 pub const BEDROCK_SERVICE: &str = "bedrock";
 /// How long a signed request stays within the provider's clock-skew window: a request is signed at most this long before its attempt deadline, so the provider never judges a stale request time.
@@ -107,9 +109,6 @@ pub enum SendError {
     RequestTooLarge,
     #[error("output_tokens")]
     OutputTokens,
-    /// The temperature is non-finite or outside the provider's `0.0..=1.0`.
-    #[error("temperature")]
-    Temperature,
     /// The credential is not a valid header value, or its identifier is empty.
     #[error("credential")]
     Credential,
@@ -121,7 +120,7 @@ pub enum SendError {
     Tls,
     #[error("handshake")]
     Handshake,
-    /// The connection could not take the request; it has been consumed and nothing was sent.
+    /// The connection could not take the request, or the host answered it with a refusal ahead of a run; it has been consumed and no model was sent anything.
     #[error("not_ready")]
     NotReady,
     #[error("transport")]
@@ -542,28 +541,42 @@ impl Provider {
         }
     }
 
-    /// The model a response must report for its text to be released when `requested`, the
-    /// record's `model`, was asked for. Both providers report it: Anthropic the model id the body
-    /// names, and Bedrock the base model behind the path's model id.
+    /// The provider's name in a route's `identity.provider_addresses`.
+    pub fn route_name(&self) -> &'static str {
+        match &self.0 {
+            ProviderKind::Anthropic(_) => "anthropic",
+            ProviderKind::Bedrock(_) => BEDROCK_PROVIDER,
+        }
+    }
+
+    /// The model a response must name for its text to be released when `requested`, the
+    /// record's `model`, was asked for. Both providers report one: Anthropic the model id the body
+    /// names, or its dated form, and Bedrock the base model behind the path's model id.
     pub fn expected_model<'a>(&self, requested: &'a str) -> &'a str {
         match &self.0 {
             ProviderKind::Anthropic(_) | ProviderKind::Bedrock(_) => requested,
         }
     }
 
+    /// Whether an answer that names `reported` came from `expected`, the model of [`Self::expected_model`].
+    /// Anthropic can answer a name under its dated id. On Bedrock the approval fixes the whole model id
+    /// in the path, and the record's `model` holds neither its vendor nor its version, so an answer that
+    /// names another version is told from the right one by the exact name alone.
+    pub(crate) fn is_answered_by(&self, expected: &str, reported: &str) -> bool {
+        match &self.0 {
+            ProviderKind::Anthropic(_) => {
+                super::host_execution::is_requested_model(expected, reported)
+            }
+            ProviderKind::Bedrock(_) => reported == expected,
+        }
+    }
+
     /// The serialized body this provider accepts for `request`, refused when it asks for more
-    /// output than [`MAX_OUTPUT_TOKENS`], exceeds [`MAX_REQUEST_BYTES`], or carries a temperature
-    /// JSON cannot represent exactly (non-finite) or the provider does not accept (outside
-    /// `0.0..=1.0`). Bedrock's body names no model and no stream; its path names the model.
+    /// output than [`MAX_OUTPUT_TOKENS`] or exceeds [`MAX_REQUEST_BYTES`]. Bedrock's body names no
+    /// model and no stream; its path names the model.
     fn body(&self, request: &MessagesRequest) -> Result<RequestBody, SendError> {
         if request.max_tokens == 0 || request.max_tokens > MAX_OUTPUT_TOKENS {
             return Err(SendError::OutputTokens);
-        }
-        if request
-            .temperature
-            .is_some_and(|temperature| !(0.0..=1.0).contains(&temperature))
-        {
-            return Err(SendError::Temperature);
         }
         let body = write_body(request, matches!(self.0, ProviderKind::Bedrock(_)))?;
         if body.len() > MAX_REQUEST_BYTES {
@@ -707,17 +720,16 @@ pub struct Message {
     pub content: String,
 }
 
-/// One Messages request. It is serialized with `stream: false` and no `tools`; the model, the token cap, and the one sampling value are the whole configurable profile, and an omitted `temperature` is serialized as an omission.
+/// One Messages request. It is serialized with `stream: false` and no `tools`; the model and the token cap are the whole configurable profile, and the body sets no sampling value.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MessagesRequest {
     pub model: String,
     pub system: Option<String>,
     pub messages: Vec<Message>,
     pub max_tokens: u32,
-    pub temperature: Option<f64>,
 }
 
-/// The Messages body for `request` as compact JSON, with the fields in this order: `model` (Anthropic) or `anthropic_version` (Bedrock), `system` when present, `messages`, `max_tokens`, `temperature` when present, and `stream: false` (Anthropic). Strings are escaped by [`push_json_string`] and numbers are written by `serde_json`, so the bytes are the ones `serde_json` writes for the same fields.
+/// The Messages body for `request` as compact JSON, with the fields in this order: `model` (Anthropic) or `anthropic_version` (Bedrock), `system` when present, `messages`, `max_tokens`, and `stream: false` (Anthropic). Strings are escaped by [`push_json_string`] and numbers are written by `serde_json`, so the bytes are the ones `serde_json` writes for the same fields.
 fn write_body(request: &MessagesRequest, bedrock: bool) -> Result<Vec<u8>, SendError> {
     // Escapes lengthen typical text by a few percent; an eighth more than the raw text holds most bodies without regrowing.
     let text: usize = request
@@ -753,10 +765,6 @@ fn write_body(request: &MessagesRequest, bedrock: bool) -> Result<Vec<u8>, SendE
     }
     out.extend_from_slice(b"],\"max_tokens\":");
     serde_json::to_writer(&mut out, &request.max_tokens).map_err(|_| SendError::RequestTooLarge)?;
-    if let Some(temperature) = request.temperature {
-        out.extend_from_slice(b",\"temperature\":");
-        serde_json::to_writer(&mut out, &temperature).map_err(|_| SendError::RequestTooLarge)?;
-    }
     if !bedrock {
         out.extend_from_slice(b",\"stream\":false");
     }
@@ -1221,8 +1229,6 @@ mod tests {
             system: Option<&'a str>,
             messages: &'a [Message],
             max_tokens: u32,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            temperature: Option<f64>,
             stream: bool,
         }
         #[derive(Serialize)]
@@ -1232,8 +1238,6 @@ mod tests {
             system: Option<&'a str>,
             messages: &'a [Message],
             max_tokens: u32,
-            #[serde(skip_serializing_if = "Option::is_none")]
-            temperature: Option<f64>,
         }
         if bedrock {
             serde_json::to_vec(&Bedrock {
@@ -1241,7 +1245,6 @@ mod tests {
                 system: request.system.as_deref(),
                 messages: &request.messages,
                 max_tokens: request.max_tokens,
-                temperature: request.temperature,
             })
         } else {
             serde_json::to_vec(&Anthropic {
@@ -1249,7 +1252,6 @@ mod tests {
                 system: request.system.as_deref(),
                 messages: &request.messages,
                 max_tokens: request.max_tokens,
-                temperature: request.temperature,
                 stream: false,
             })
         }
@@ -1267,7 +1269,6 @@ mod tests {
                 0..4,
             ),
             max_tokens in 1u32..=MAX_OUTPUT_TOKENS,
-            temperature in proptest::option::of(0.0f64..=1.0),
         ) {
             let request = MessagesRequest {
                 model,
@@ -1280,7 +1281,6 @@ mod tests {
                     })
                     .collect(),
                 max_tokens,
-                temperature,
             };
             for bedrock in [false, true] {
                 proptest::prop_assert_eq!(
@@ -1288,23 +1288,6 @@ mod tests {
                     reference_body(&request, bedrock)
                 );
             }
-        }
-    }
-
-    #[test]
-    fn every_temperature_writes_as_serde_json_does() {
-        for temperature in [0.0, 0.1, 0.25, 0.7, 1.0, 1e-7, 0.123_456_789_012_345_67] {
-            let request = MessagesRequest {
-                model: "m".to_string(),
-                system: None,
-                messages: Vec::new(),
-                max_tokens: 1,
-                temperature: Some(temperature),
-            };
-            assert_eq!(
-                write_body(&request, true).unwrap(),
-                reference_body(&request, true)
-            );
         }
     }
 

@@ -49,18 +49,19 @@ Verified at HEAD.
 - `crates/memory-store/src/lib.rs:1322-1336` (`ProjectMemoryComposition`):
   `#[serde(tag = "kind")]` with variants `canonical` and `withheld`, so the two
   records differ on the wire and in the durable blob, not only in Rust.
-- `crates/daemon/src/transform.rs:2622`, `:4266`, `:4437`: every HARD arm
-  (compaction-off, compaction-on, and the re-cut arm) writes
-  `meta.project_memory = ctx.project_memory_composition()` next to the frozen
-  m0 bytes, inside the same `TransformCommit`. The accessor (`:561`) maps a
+- `crates/daemon/src/transform.rs#freeze_project_memory`: every HARD arm
+  (compaction-off, compaction-on, and the re-cut arm) assigns
+  `meta.project_memory = ctx.project_memory_composition()` through it next to the
+  frozen m0 bytes, inside the same `TransformCommit`. The accessor
+  (`crates/daemon/src/transform.rs#project_memory_composition`) maps a
   `None` context read to `None`, so a memory-disabled pass records no
   composition.
 - `crates/daemon/src/transform.rs:1748-1755` (`compose_m0_for_context`) and
   the additive path pass `ctx.project_memory_rows()` to the renderer, so a
   withheld read renders no block because it has no rows, not because a
   separate flag suppresses it.
-- `crates/daemon/src/lib.rs:8019`: the read is taken once per pass through
-  `Handler::project_memory_read` (`lib.rs:4834`), which returns `None` when
+- `crates/daemon/src/lib.rs#project_memory_read`: the read is taken once per pass
+  through it, which returns `None` when
   memory is disabled so the kernel store is not consulted, before the
   `run_transform` closure; every attempt of that pass clones the same value
   into its `ProducerContext`, so the m1 revision signal, m0, and additive m0
@@ -100,7 +101,9 @@ rematerialized when the store became ready.
 - The distinction reaches the m1 revision signal through
   `ProjectMemoryComposition::revision()` (`None` when withheld), so a served
   read with rows changes the external revision and forces the HARD that
-  rematerializes m0 (`transform.rs:13346` pins this). The digest covers only
+  rematerializes m0
+  (`crates/daemon/src/transform.rs#project_memory_revision_change_requests_a_hard_fold`
+  pins this). The digest covers only
   the rows the block renders, so a change to a row the budget excludes, or a
   flip of the read cap's `truncated` flag, leaves the revision alone
   (`canonical_memory.rs` tests `rows_past_the_memory_budget_are_neither_injected_nor_digested`
@@ -117,8 +120,8 @@ rematerialized when the store became ready.
    cases and `Canonical { .. }` for the empty case.
 3. Assert the withheld record is not equal to the empty record.
 
-`withheld_canonical_read_composes_no_block_and_differs_from_empty_memory`
-(`transform.rs:13282`) constructs exactly this at the injected-context seam;
+`crates/daemon/src/transform.rs#withheld_canonical_read_composes_no_block_and_differs_from_empty_memory`
+constructs exactly this at the injected-context seam;
 `a_stalled_consumer_leaves_project_memory_served_from_current_canonical_rows`
 (`tests/transform_canonical_memory.rs`) is the control for the served arm: it
 withholds nothing, and it registers a consumer trailing the
@@ -155,8 +158,12 @@ the store tip.
   served. The m1 revision signal of that pass hashes `None`, so the next
   eligible pass folds to a served m0 without the block and writes `Withheld`.
 - Missing evidence: none.
-- Conclusion: resolved with answer; the record always describes the served
-  bytes.
+- Conclusion: resolved with answer; the record always describes the stored m0.
+  It describes the served bytes as well, except on a folding pass of a route
+  whose memory is off that defers while the m0 rebuild is owed
+  (`crates/daemon/src/transform.rs#memory_disable_due`): that answer serves an
+  m0 composed without memory and carries no record
+  (`crates/daemon/src/transform/memory_epoch.rs#a_pass_with_memory_off_that_defers_serves_no_memory`).
 
 ### Q: Is `Canonical { known_as_of: 0, .. }` reachable in production?
 

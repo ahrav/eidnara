@@ -67,7 +67,7 @@ export interface PromptAttemptInfo {
 }
 
 export interface PromptRetryOptions {
-    /** `timeoutMs` applies separately to each attempt's prompt phase and fetch-and-validate phase. */
+    /** `timeoutMs` applies separately to each attempt's prompt phase and fetch-and-validate phase. 0 sets no limit, as in Pi's runner. */
     timeoutMs?: number;
     /**
      * External abort signal cancels the in-flight prompt and the fetch-and-validate phase;
@@ -187,7 +187,7 @@ function parseModelSuggestion(
 }
 
 // Without `throwOnError`, the SDK client resolves HTTP errors as `{ error }` instead of rejecting.
-function resolvedSdkError(result: unknown): unknown {
+export function resolvedSdkError(result: unknown): unknown {
     if (result && typeof result === "object" && "error" in result) {
         return (result as { error?: unknown }).error;
     }
@@ -211,7 +211,7 @@ async function runWithDeadline<T>(
         throw new Error(EXTERNAL_ABORT_MESSAGE);
     }
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const timer = timeoutMs > 0 ? setTimeout(() => controller.abort(), timeoutMs) : undefined;
     const onExternalAbort = () => controller.abort();
     signal?.addEventListener("abort", onExternalAbort);
     const cancelled = new Promise<never>((_resolve, reject) => {

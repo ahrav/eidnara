@@ -175,7 +175,7 @@ impl CandidatePass {
     fn finish(mut self, started: Instant, interrupt: &Arc<AtomicBool>) -> Count {
         let counts = Arc::clone(&self.active.counts);
         // The texts move out; the charge stays with `settled` until the pass ends.
-        // Equal texts in one batch cite the same evidence row, so the pass scores each `evidence_id` once.
+        // Units of equal text, role and typed record (`SourceUnit::not_typed`) in one batch cite the same evidence row, so the pass scores each `evidence_id` once.
         let mut cited = HashSet::new();
         let descriptors: Vec<Descriptor> = std::mem::take(&mut self.settled.units)
             .into_iter()
@@ -416,7 +416,7 @@ fn score_descriptors(
                 return unscored(index + 1, Count::Deadline);
             }
             Err(error) => {
-                eprintln!("daemon: contradiction candidate write failed: {error}");
+                reportln!("daemon: contradiction candidate write failed: {error}");
                 return unscored(index + 1, Count::StoreUnavailable);
             }
         }

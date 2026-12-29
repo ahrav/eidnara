@@ -512,10 +512,19 @@ async fn a_call_uses_a_file_the_last_typed_message_names() {
     messages.extend(read("a1", 2, NOTES));
     messages.push(ck("s4-u1", 3, "Thanks."));
     assert_eq!(pass(&handler, &fork, &window("s4", &messages)), 0);
+
+    // The window can also end ahead of the message typed in the fork, which then follows it. The
+    // same rows as the whole session are its own turn.
+    messages.pop();
+    let mut request = window("s4", &messages);
+    request.suffix_follows = true;
+    assert_eq!(pass(&handler, &fork, &request), 0);
     assert_eq!(
         stored_paths(&handler, &project),
         ["docs/plan.md", "docs/plan.md"]
     );
+    request.suffix_follows = false;
+    assert_eq!(pass(&handler, &fork, &request), 1);
 }
 
 /// A session records files while its working directory is the project root, where the
@@ -754,16 +763,7 @@ async fn a_record_needs_a_primary_pi_session_with_capture_and_a_typed_message() 
 async fn a_pass_observed_before_a_deletion_writes_no_record() {
     let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
     handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
-    let said = format!("Read {NOTES} first.");
-    let observe = |session: &str| {
-        let binding = session_binding(&project, session);
-        let mut messages = vec![ck(&format!("{session}-u1"), 1, &said)];
-        messages.extend(read("a1", 2, NOTES));
-        let observed = handler
-            .observe_named_files(&binding, &window(session, &messages))
-            .expect("the window shows a use");
-        (binding, observed)
-    };
+    let observe = |session: &str| observed_use(&handler, &project, session);
     let keep = |binding: &SessionBinding, observed: &named_files::Observed| {
         handler.named_files.keep(
             &binding.kernel_project,
@@ -810,6 +810,142 @@ async fn a_pass_observed_before_a_deletion_writes_no_record() {
     let (binding, observed) = observe("s2");
     let record = keep(&binding, &observed).expect("the file exists");
     assert_eq!(write(&handler, record), 1);
+}
+
+/// A `session.delete` that is refused, on a route of a root without the session's lineage, fences no pass: the record of a pass observed ahead of it is written. The control is the deletion over the session's own route in `a_pass_observed_before_a_deletion_writes_no_record`.
+#[tokio::test]
+async fn a_pass_observed_before_a_refused_deletion_writes_its_record() {
+    let (handler, dir, project) = project_with(&[(NOTES, BODY)]).await;
+    handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+    // The session's lineage is on the project: a live transform route of it there.
+    let lineage = ("writer".to_string(), canonical_root(&project));
+    let routes = &handler.transform_route_channels;
+    routes.lock().unwrap().insert(test_route(WRITER), lineage);
+    let other = dir.path().join("other-project");
+    std::fs::create_dir_all(&other).unwrap();
+    let at_the_other_root = test_route(WRITER + 1);
+    handler.bind_route(at_the_other_root, session_binding(&other, "writer"));
+    let (binding, observed) = observed_use(&handler, &project, "writer");
+    let record = handler
+        .named_files
+        .keep(
+            &binding.kernel_project,
+            &binding.session,
+            &observed,
+            now_ms(),
+        )
+        .expect("the file exists");
+    let request = json!({"method": "session.delete", "session_id": "writer"});
+    let refused = handler
+        .dispatch_value_for_test(at_the_other_root, request)
+        .await;
+    assert_eq!(error_frame(refused).0, "session_unresolved");
+    assert_eq!(write(&handler, record), 1);
+}
+
+/// The record's write takes a gate that an earlier holder's panic poisoned, holds it while its commit waits for
+/// the Kernel's writer, and is kept. Where it panics at that gate or gives it up nobody holds the gate. The gate
+/// keeps the id of a session deleted ahead of the panic, and its poison lifts no fence: the record of a pass
+/// observed ahead of a deletion over its route still writes nothing.
+#[tokio::test]
+async fn a_file_is_recorded_behind_a_panic_under_the_capture_commit_gate() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    poison_the_gate_behind_a_deletion(&handler, &project).await;
+    let (binding, observed) = observed_use(&handler, &project, "s1");
+    let kernel = handler.kernel.kernel_store().unwrap();
+    let (release, holder) = memory_auto_delivery_tests::hold_writer(&kernel);
+    handler.keep_named_files(&binding, &observed, now_ms());
+    until_the_gate_is_held(&handler).await;
+    drop(release);
+    holder.join().unwrap();
+    settle(&handler).await;
+    assert_eq!(stored_records(&handler, &project).len(), 1);
+    assert_the_gate_kept_the_deleted_session(&handler).await;
+
+    handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+    let (binding, observed) = observed_use(&handler, &project, "writer");
+    let record = handler
+        .named_files
+        .keep(
+            &binding.kernel_project,
+            &binding.session,
+            &observed,
+            now_ms(),
+        )
+        .expect("the file exists");
+    let request = json!({"method": "session.delete", "session_id": "writer"});
+    let deleted = handler
+        .core
+        .handle_session_delete_value(test_route(WRITER), &request)
+        .await;
+    assert_eq!(tool_body(deleted)["ok"], json!(true));
+    assert!(handler.capture_commit_gate.is_poisoned());
+    assert_eq!(write(&handler, record), 0);
+    assert_eq!(stored_records(&handler, &project).len(), 1);
+}
+
+/// The binding of `session`, and what the daemon observes of a pass of it that used [`NOTES`].
+fn observed_use(
+    handler: &Handler,
+    project: &Path,
+    session: &str,
+) -> (SessionBinding, named_files::Observed) {
+    let binding = session_binding(project, session);
+    let said = format!("Read {NOTES} first.");
+    let mut messages = vec![ck(&format!("{session}-u1"), 1, &said)];
+    messages.extend(read("a1", 2, NOTES));
+    let observed = handler
+        .observe_named_files(&binding, &window(session, &messages))
+        .expect("the window shows a use");
+    (binding, observed)
+}
+
+/// A pass that runs while a deletion waits for a memo, its store commit behind it, records no file and stores no
+/// text. A pass behind the deletion records. Where the count advances ahead of the wait, the record is written, and
+/// where the deletion takes the checkpoints' memo first, the checkpoint stores the deleted session's text.
+#[tokio::test]
+async fn a_pass_beside_a_delete_that_waits_for_a_memo_writes_nothing() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+    let keep = |binding: &SessionBinding, observed: &named_files::Observed| {
+        handler
+            .named_files
+            .keep(
+                &binding.kernel_project,
+                &binding.session,
+                observed,
+                now_ms(),
+            )
+            .expect("the file exists")
+    };
+    let messages = [capture_ingress(
+        "m1",
+        "assistant",
+        "Production listens on 8080.",
+        1,
+    )];
+    let beside = async {
+        let (binding, observed) = observed_use(&handler, &project, "writer");
+        let checkpoint = handler
+            .capture_checkpoint(
+                handler.store().unwrap(),
+                &binding,
+                &capture_transform_request(&messages),
+                1,
+                &metered_decode::unbounded_reserve(),
+            )
+            .expect("an unseen fragment needs the store");
+        (keep(&binding, &observed), checkpoint)
+    };
+    let behind = async |(record, checkpoint): (_, crate::memory_capture::CaptureCheckpoint)| {
+        assert_eq!(write(&handler, record), 0);
+        assert!(stored_records(&handler, &project).is_empty());
+        assert_eq!(checkpoint.run().await, 0);
+    };
+    let deleted = (WRITER, project.as_path(), "writer");
+    around_a_delete_at_the_native_memo(&handler, deleted, beside, behind).await;
+    let (binding, observed) = observed_use(&handler, &project, "writer");
+    assert_eq!(write(&handler, keep(&binding, &observed)), 1);
 }
 
 /// A `session.delete` that ends between its Kernel step and its memory-store step fences
@@ -1475,16 +1611,16 @@ async fn serve_pi(
     session: &str,
     rows: &[Value],
 ) -> Result<Value, String> {
-    serve_pi_from(handler, channel, session, rows, Value::Null).await
+    serve_pi_with(handler, channel, session, rows, json!({})).await
 }
 
-/// [`serve_pi`] for a window that declares `boundary` as the anchor its rows follow.
-async fn serve_pi_from(
+/// [`serve_pi`] for a request that also carries `members`.
+async fn serve_pi_with(
     handler: &Handler,
     channel: u16,
     session: &str,
     rows: &[Value],
-    boundary: Value,
+    members: Value,
 ) -> Result<Value, String> {
     let shared: Vec<Arc<Value>> = rows.iter().cloned().map(Arc::new).collect();
     let messages = codec::pi::decode_pi_rows(&shared).unwrap().messages;
@@ -1493,14 +1629,65 @@ async fn serve_pi_from(
     request["native_messages"] = json!(rows);
     request["session_id"] = json!(session);
     request["working_directory"] = json!("");
-    request["boundary"] = boundary;
-    request.as_object_mut().unwrap().remove("base_revision");
+    let body = request.as_object_mut().unwrap();
+    body.remove("base_revision");
+    body.extend(members.as_object().unwrap().clone());
     match handler
         .handle_transform_applied_for_test(test_route(channel), request)
         .await
     {
         PreparedOutcome::Error { code, .. } => Err(code),
         served => Ok(tool_body(served)),
+    }
+}
+
+/// The user named the file while capture was off, and the agent read it: no record, also once
+/// capture is on again. A row that says no sure time of its input records nothing behind an off
+/// time and as before without one: the message that a handler changed, whose row has no `type`,
+/// and the one that the plugin could lay to no input.
+#[tokio::test]
+async fn a_file_that_was_named_while_capture_was_off_is_not_recorded() {
+    let message = || json!({ "type": "message", "parentId": null });
+    let with = |members: Value| {
+        let mut row = message();
+        let members = members.as_object().unwrap().clone();
+        row.as_object_mut().unwrap().extend(members);
+        row
+    };
+    for (since, made_at, members, records) in [
+        (Some(1), 1, message(), 0),
+        (Some(0), 1, message(), 1),
+        (Some(1), 2, message(), 1),
+        (Some(1), 2, with(json!({ "typedAt": 1 })), 0),
+        (Some(1), 2, with(json!({ "typedAt": "1" })), 0),
+        (Some(1), 2, json!({}), 0),
+        (None, 2, json!({}), 1),
+        (Some(1), 3, with(json!({ "userTyped": false })), 0),
+        (None, 3, with(json!({ "userTyped": false })), 1),
+        (
+            Some(1),
+            3,
+            with(json!({ "userTyped": false, "typedAt": 2 })),
+            1,
+        ),
+    ] {
+        let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+        handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+        let store = handler.store().unwrap();
+        let mark = memory_store::CaptureMark {
+            on_since_ms: since,
+            ..Default::default()
+        };
+        store.keep_capture_mark(mark).unwrap();
+        let mut turn = pi_turn(true);
+        turn[0]["message"]["timestamp"] = json!(made_at);
+        let case = format!("since {since:?}, made at {made_at}, {members}");
+        let opener = turn[0].as_object_mut().unwrap();
+        opener.extend(members.as_object().unwrap().clone());
+        let served = serve_pi(&handler, WRITER, "writer", &turn).await.unwrap();
+        assert_eq!(served["status"], "ok", "{served}");
+        settle(&handler).await;
+        assert_eq!(stored_records(&handler, &project).len(), records, "{case}");
     }
 }
 
@@ -1533,8 +1720,8 @@ async fn a_pi_turn_served_over_the_routes_is_recorded_and_delivered() {
 
     // A window that follows an anchor the session's coverage does not hold is observed, shows
     // the read, and is refused when its window is resolved: the refused pass hands off nothing.
-    let unknown = json!({ "mid": "1a2b3c4d", "sequence": 99 });
-    let refused = serve_pi_from(&handler, WRITER, "writer", &pi_turn(true), unknown)
+    let unknown = json!({ "boundary": { "mid": "1a2b3c4d", "sequence": 99 } });
+    let refused = serve_pi_with(&handler, WRITER, "writer", &pi_turn(true), unknown)
         .await
         .unwrap();
     assert_eq!(refused["status"], "boundary_unknown", "{refused}");
@@ -1583,10 +1770,26 @@ async fn a_pi_turn_served_over_the_routes_is_recorded_and_delivered() {
     assert!(!served.contains("Tag the release"), "{served}");
 }
 
+/// A pass that carries `memory_enabled` as `false` records no named file; the same pass with no
+/// member records the file its calls used.
+#[tokio::test]
+async fn a_pass_that_carries_memory_off_records_no_named_file() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+    for (members, recorded) in [(json!({ "memory_enabled": false }), 0), (json!({}), 1)] {
+        let served = serve_pi_with(&handler, WRITER, "writer", &pi_turn(true), members)
+            .await
+            .unwrap();
+        assert_eq!(served["status"], "ok", "{served}");
+        settle(&handler).await;
+        assert_eq!(stored_records(&handler, &project).len(), recorded);
+    }
+}
+
 /// Stores a memory under `id` with the shape capture gives a statement of the user that
 /// session `session` made, or, with `captured` false, the same text as another writer's row.
 /// Returns the commit that recorded it.
-fn store_statement(
+pub(super) fn store_statement(
     handler: &Handler,
     project: &Path,
     (id, session, text): (&str, &str, &str),
@@ -1686,7 +1889,7 @@ fn delivered_facts(handler: &Handler, project: &Path, session: &str) -> Vec<(Str
     facts
 }
 
-fn record_use(handler: &Handler, project: &Path, session: &str, path: &str) {
+pub(super) fn record_use(handler: &Handler, project: &Path, session: &str, path: &str) {
     named_files::record(
         &handler.kernel.kernel_store().unwrap(),
         &session_binding(project, session).kernel_project,
@@ -1696,6 +1899,55 @@ fn record_use(handler: &Handler, project: &Path, session: &str, path: &str) {
         Instant::now() + Duration::from_secs(5),
     )
     .unwrap();
+}
+
+/// The records of the files are read under caps of their own. A read that those cut short while it
+/// reached each fact still proves that a statement was withdrawn, and says nothing of one that stands.
+#[tokio::test]
+async fn a_read_that_cuts_the_files_alone_short_disproves_a_withdrawn_statement() {
+    let (handler, _dir, project) = project_with(&[("src/a.rs", "a"), ("src/b.rs", "b")]).await;
+    let bound = session_binding(&project, "child").kernel_project;
+    let read =
+        || match canonical_memory::read_project_memory(&handler.kernel, &bound, "child", 4_000.0) {
+            canonical_memory::CanonicalMemoryRead::Available(read) => read,
+            canonical_memory::CanonicalMemoryRead::Withheld(outcome) => panic!("{outcome:?}"),
+        };
+    for (id, text) in [("mem_kept", "Use pnpm."), ("mem_gone", "Never use npm.")] {
+        store_statement(&handler, &project, (id, "writer", text), false);
+    }
+    for (session, path) in [("s1", "src/a.rs"), ("s2", "src/b.rs")] {
+        record_use(&handler, &project, session, path);
+    }
+    let whole = read();
+    assert!(!whole.truncated());
+    let served = whole.memory_inventory();
+    assert_eq!(served.lines.len(), 2);
+
+    let of_files = canonical_memory::Capped::NamedFiles;
+    canonical_memory::cap_for_test(of_files, &bound, (1, 1 << 20));
+    let cut = read();
+    assert!(
+        cut.truncated(),
+        "the cap cuts the records of the files short"
+    );
+    assert!(!cut.disproves(&served), "both statements stand");
+
+    block_order_tests::withdraw(&handler, "mem_gone");
+    let cut = read();
+    assert!(cut.truncated());
+    let facts = delivered_facts(&handler, &project, "child");
+    assert_eq!(facts.len(), 1, "the read of the facts is whole: {facts:?}");
+    assert!(cut.disproves(&served));
+
+    // The control: a read whose own cap leaves a fact out proves nothing.
+    store_statement(
+        &handler,
+        &project,
+        ("mem_new", "writer", "Use Hugo."),
+        false,
+    );
+    canonical_memory::cap_reads_for_test(&bound, (1, 1 << 20));
+    assert!(!read().disproves(&served));
 }
 
 const USED: &str = "(the agent used it in 1 earlier session, last on 1970-01-02";
@@ -2048,30 +2300,61 @@ async fn a_store_that_holds_a_row_under_the_domains_id_still_records() {
     assert!(stored_records(&full, &project).is_empty());
 }
 
-/// The parent closes the read end of the child's stderr pipe, so reporting the commit
-/// failure panics after `write` releases `capture_commit_gate`. The gate stays unpoisoned.
+/// The child's stderr is a pipe whose read end is closed before it starts, so the report of the
+/// commit failure is refused. `write` still answers, and `capture_commit_gate` stays unpoisoned.
+/// The same child beside a stderr that is read reports the failure, so the refused report was made:
+/// a `write` that reports nothing passes the child whose reports are refused and fails the one
+/// whose reports are read.
 #[tokio::test]
-async fn a_failed_write_reports_after_it_releases_the_gate() {
+async fn a_failed_write_answers_where_its_report_is_refused() {
     const CHILD: &str = "EIDNARA_NAMED_FILE_REPORT_TEST_CHILD";
+    const READ: &str = "its reports are read";
+    const END: &str = "end of the child's reports";
     if std::env::var_os(CHILD).is_none() {
         // libtest's exact test name starts at the first module after the crate name in `module_path!()`.
         let module = module_path!()
             .split_once("::")
             .map_or(module_path!(), |(_, rest)| rest);
-        let mut child = std::process::Command::new(std::env::current_exe().unwrap())
-            .arg("--exact")
-            .arg(format!(
-                "{module}::{}",
-                stringify!(a_failed_write_reports_after_it_releases_the_gate)
-            ))
-            .arg("--nocapture")
-            .env(CHILD, "1")
+        let child = |role: &str| {
+            let mut child = std::process::Command::new(std::env::current_exe().unwrap());
+            child
+                .arg("--exact")
+                .arg(format!(
+                    "{module}::{}",
+                    stringify!(a_failed_write_answers_where_its_report_is_refused)
+                ))
+                .arg("--nocapture")
+                .env(CHILD, role);
+            child
+        };
+        let mut shown = child(READ)
+            .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())
             .spawn()
             .unwrap();
-        drop(child.stderr.take());
-        let output = child.wait_with_output().unwrap();
+        let mut log = std::io::BufReader::new(shown.stderr.take().unwrap());
+        let mut logged = String::new();
+        while !logged.ends_with(&format!("{END}\n")) {
+            if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+                break;
+            }
+        }
+        // `wait_with_output` closes the child's standard input first.
+        let shown = shown.wait_with_output().unwrap();
+        let stdout = String::from_utf8_lossy(&shown.stdout);
+        assert!(shown.status.success(), "{stdout}\n{logged}");
+        assert!(
+            logged.contains("daemon: named file records: 1 writes failed\n"),
+            "{logged}"
+        );
+
+        let (reader, refusing) = std::io::pipe().unwrap();
+        drop(reader);
+        let output = child("its reports are refused")
+            .stderr(refusing)
+            .output()
+            .unwrap();
         let stdout = String::from_utf8_lossy(&output.stdout);
         assert!(output.status.success(), "{stdout}");
         assert!(
@@ -2079,6 +2362,14 @@ async fn a_failed_write_reports_after_it_releases_the_gate() {
             "the child must run exactly this test:\n{stdout}"
         );
         return;
+    }
+    let shown = std::env::var_os(CHILD).is_some_and(|role| role == READ);
+    if shown {
+        // The child's own bound: its parent reads until the last report below or the child's end.
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(20));
+            std::process::exit(1);
+        });
     }
     let (full, _dir, project) = project_with(&[(NOTES, BODY)]).await;
     let taken = (0..8).map(|index| format!("nfd_{index}"));
@@ -2101,9 +2392,14 @@ async fn a_failed_write_reports_after_it_releases_the_gate() {
             now_ms(),
         )
         .expect("the file exists");
-    let written = std::thread::scope(|scope| scope.spawn(|| write(&full, record)).join());
-    assert!(written.is_err(), "the report panics on the closed stream");
+    assert_eq!(write(&full, record), 0);
     assert!(full.capture_commit_gate.lock().is_ok());
+    if shown {
+        // The writer's queue keeps order, so the report of the failure stands ahead of this one. The process
+        // stays until the parent has read it: an exit drops what is still queued.
+        reportln!("{END}");
+        let _ = std::io::stdin().read_line(&mut String::new());
+    }
 }
 
 /// Over the routes: a Pi result whose row states no outcome shows no use. A result without
@@ -2182,5 +2478,59 @@ async fn a_file_named_in_a_commands_comment_is_recorded_and_the_note_says_named(
     assert!(
         block.contains("\ntools/check.sh (the agent used it in 1 earlier session, last on "),
         "{block}"
+    );
+}
+
+/// The delete of the project's memory overwrites a record of a file, and a fresh block does not name it. The commit
+/// that wrote the record, repeated behind the delete as a pass that was queued ahead of it repeats it, is a replay
+/// and stores nothing.
+#[tokio::test]
+async fn a_deleted_projects_file_is_overwritten_and_its_repeated_record_stores_nothing() {
+    let (handler, _dir, project) = project_with(&[(NOTES, BODY)]).await;
+    handler.bind_route(test_route(WRITER), session_binding(&project, "writer"));
+    let store = handler.kernel.kernel_store().unwrap();
+    let binding = session_binding(&project, "s1");
+    let record = || {
+        let deadline = Instant::now() + Duration::from_secs(5);
+        named_files::record(
+            &store,
+            &binding.kernel_project,
+            "s1",
+            NOTES,
+            1_000,
+            deadline,
+        )
+        .unwrap();
+    };
+    record();
+    assert_eq!(delivered_paths(&handler, &project, "reader"), [NOTES]);
+    let request = kernel_route_fixtures::commit_request(
+        &project,
+        "writer",
+        "delete",
+        vec![json!({"op": "erase_project", "operator_id": "operator-1"})],
+        Vec::new(),
+    );
+    let answer = handler
+        .dispatch_value_for_test(test_route(WRITER), request)
+        .await;
+    // This handler has no data home, so it cannot tell of a projection.
+    assert_eq!(tool_body(answer)["erase"]["cause"], "search_projection");
+    let tip = store.tip().unwrap();
+    record();
+    assert_eq!(store.tip().unwrap(), tip);
+    assert!(delivered_paths(&handler, &project, "reader").is_empty());
+    let rows: Vec<(String, String)> = rusqlite::Connection::open(store.db_path_for_test())
+        .unwrap()
+        .prepare("SELECT object_id,CAST(decision_payload AS TEXT) FROM decisions")
+        .unwrap()
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(
+        rows[0].0.starts_with("nfu_") && !rows[0].1.contains("release-notes"),
+        "{rows:?}"
     );
 }

@@ -15,6 +15,7 @@
  */
 
 import { access } from "node:fs/promises";
+import { evaluateWire } from "../host-lifecycle/compatibility";
 import { type AwsSourceSelection, selectAwsSource } from "./aws-source";
 import {
     type ConnectionDiagnosticEvent,
@@ -41,6 +42,8 @@ import {
     SocketTimeoutError,
 } from "./errors";
 import { bytesFrameBody, type DirectFrameBody, ReceiveLease, utf8FrameBody } from "./frame-channel";
+import { isProviderAddress } from "./provider-address-form";
+import { readRouteAnswer } from "./route-answer";
 import {
     belongsToConnection,
     createRouteHandle,
@@ -60,6 +63,7 @@ import type {
     HostStatusSnapshot,
     ManagedCallOptions,
     ManagedRouteKind,
+    ProviderAddresses,
     PublicationDiagnostics,
     RequestOptions,
     RouteTarget,
@@ -76,6 +80,8 @@ const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 const DEFAULT_ROUTE_OPEN_DEADLINE_MS = 30_000;
 /** `shutdown()` uses a separate deadline for route and connection Goodbye. */
 const DEFAULT_SHUTDOWN_DEADLINE_MS = 5_000;
+/** The pause before a route Goodbye that had no place among the waiting frames is tried again. */
+const GOODBYE_LOOK_AGAIN_MS = 100;
 /** Channel-0 control bodies are capped below the frame limit (wire doc 7.1). */
 const MAX_CONTROL_BODY_LEN = 65_536;
 /**
@@ -154,6 +160,20 @@ interface ActiveConnection {
      * the route handle; one drain can deliver both frames before the opener's continuation runs.
      */
     readonly earlyRouteGoodbyes: Map<number, number>;
+    /** The routes that are closed here and whose Goodbye is not in the ring yet, in the order of their closes. */
+    readonly goodbyes: WaitingGoodbye[];
+}
+
+interface WaitingGoodbye {
+    readonly handle: RouteHandle;
+    /** Settles when the Goodbye is in the ring, when the ring refused it, or when the connection has ended. */
+    readonly over: Promise<void>;
+    readonly end: () => void;
+}
+
+/** What a `route.open` shows: the caller's identity, and what `routeOpen` was given of the harness's addresses. */
+interface ShownIdentity extends BindIdentity {
+    provider_addresses?: ProviderAddresses;
 }
 
 interface CachedManagedRoute {
@@ -447,7 +467,7 @@ export class HostClient {
         this.requestTimeoutMs = options.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
         this.routeOpenDeadlineMs = options.routeOpenDeadlineMs ?? DEFAULT_ROUTE_OPEN_DEADLINE_MS;
         this.shutdownDeadlineMs = options.shutdownDeadlineMs ?? DEFAULT_SHUTDOWN_DEADLINE_MS;
-        this.defaultIdentity = options.identity;
+        this.defaultIdentity = options.identity && ownIdentity(options.identity);
         this.defaultTargetKind = options.targetKind ?? DEFAULT_MANAGED_TARGET_KIND;
         this.credentialSource = options.credentialSource;
         this.awsSource = options.awsSource;
@@ -513,6 +533,7 @@ export class HostClient {
 
     /**
      * routeOpen makes one attempt under one bounded deadline and returns a connection-bound immutable handle.
+     * `sendBy` is an end for its connecting and writing alone, and can shorten the time for these and never lengthen it: an attempt that is written is answered or given up at its own deadline, which began with it.
      * Retry policy belongs to callers; managed call() owns an allowlisted retry loop.
      * `credentialSource` fixes the environment used to derive credential fingerprints; absent, the
      * client's own source is read at bind time.
@@ -520,26 +541,36 @@ export class HostClient {
     async routeOpen(
         target: RouteTarget,
         identity: BindIdentity,
-        options: Pick<RequestOptions, "expectedDaemonId"> & {
+        options: Pick<RequestOptions, "expectedDaemonId" | "sendBy"> & {
             credentialSource?: Record<string, string | undefined>;
             awsSource?: AwsSourceSelection;
+            /** The providers that the harness calls elsewhere, or may; see `MOVED_CLAIM`. */
+            moved?: readonly string[];
+            /** Where the harness calls each provider that the caller states one for. An entry outside the form of `provider-address-form.ts` is not sent. */
+            addresses?: ProviderAddresses;
             /** `null` omits the ambient `EIDNARA_MODULE_ID` / `EIDNARA_LAUNCH_NONCE` pair for this bind only; absent, the pair is read from the process environment. */
             consumerIdentity?: null;
         } = {},
     ): Promise<RouteHandle> {
+        const opened = ownIdentity(identity);
+        // Cut ahead of the start of the deadline, so that it does not end behind it.
+        const sendBy = options.sendBy?.stage(this.routeOpenDeadlineMs);
         const deadline = Deadline.start(this.routeOpenDeadlineMs, this.clock);
-        const active = await this.ensureConnection(deadline, options.expectedDaemonId);
+        const active = await this.ensureConnection(sendBy ?? deadline, options.expectedDaemonId);
+        const shown = this.identityForConnection(
+            active,
+            opened,
+            options.credentialSource,
+            options.awsSource,
+            options.moved,
+        );
         return this.controlRouteOpen(
             active,
             target,
-            this.identityForConnection(
-                active,
-                identity,
-                options.credentialSource,
-                options.awsSource,
-            ),
+            { ...shown, provider_addresses: options.addresses ?? {} },
             options.consumerIdentity === null ? undefined : this.envConsumerIdentity(),
             deadline,
+            sendBy,
         );
     }
 
@@ -651,9 +682,10 @@ export class HostClient {
         const body = utf8FrameBody(
             JSON.stringify(params === undefined ? { method } : { method, params }),
         );
+        const identity = options.identity ? ownIdentity(options.identity) : this.defaultIdentity;
         let replaySpent = false;
         for (;;) {
-            const handle = await this.managedRouteHandle(moduleId, options, deadline);
+            const handle = await this.managedRouteHandle(moduleId, identity, options, deadline);
             try {
                 const active = this.requireLiveHandle(handle);
                 const terminal = await this.awaitRequest(active.generation, {
@@ -742,7 +774,12 @@ export class HostClient {
 
     /**
      * Route teardown removes exactly the supplied route generation.
-     * Route teardown evicts caches, sends route Goodbye, and awaits the write within the shutdown deadline.
+     * Route teardown evicts caches at once, sends route Goodbye, and awaits the write within the shutdown deadline.
+     * The connection sends its route Goodbyes one at a time, each behind the frames that already wait for capacity: the queue
+     * takes 32 control frames, and a 33rd retires the connection for every holder. A Goodbye has a place among those frames
+     * only from when the one before it is in the ring, and later requests can pass it until then. The caller waits until its
+     * deadline at most. A Goodbye that is not in the ring by then stays in the list and is sent when the ring has room, so
+     * the host does not keep the route for the rest of the connection.
      */
     async closeRoute(handle: RouteHandle): Promise<void> {
         const conn = this.requireLiveHandle(handle);
@@ -751,8 +788,42 @@ export class HostClient {
             cached.closed = true;
             this.routes.delete(key);
         }
-        conn.generation.enqueueRouteGoodbye(handle.channel, handle.epoch);
-        await conn.generation.flushWrites(Deadline.start(this.shutdownDeadlineMs, this.clock));
+        const deadline = Deadline.start(this.shutdownDeadlineMs, this.clock);
+        let end = (): void => {};
+        const over = new Promise<void>((resolve) => {
+            end = resolve;
+        });
+        conn.goodbyes.push({ handle, over, end });
+        if (conn.goodbyes.length === 1) void this.sendGoodbyes(conn);
+        await settleWithinDeadline(over, deadline);
+    }
+
+    /**
+     * Sends the Goodbyes of `goodbyes` in order, each after the ring has taken the one before it. Only this method removes a
+     * Goodbye from the list, and it does so after `over` has settled. So it runs while the list holds a Goodbye, and
+     * `closeRoute` starts it only for a list that was empty: a second run would send the first Goodbye twice.
+     */
+    private async sendGoodbyes({ generation, goodbyes }: ActiveConnection): Promise<void> {
+        const ended = (): boolean => this.closeStarted || generation.isRetired();
+        for (let first = goodbyes[0]; first !== undefined; first = goodbyes[0]) {
+            if (ended()) {
+                // The end of the connection ends its routes.
+                first.end();
+            } else if (!generation.takesControl()) {
+                // Waiting data can hold all the memory, or waiting control frames all 32 places. An empty queue holds neither, and
+                // a newer frame could take the room during a pause. The pause is for bytes that are held outside the queue: with
+                // an empty queue the flush ends at once.
+                await generation.flushWrites(Deadline.start(this.shutdownDeadlineMs, this.clock));
+                if (!ended() && !generation.takesControl()) await this.sleep(GOODBYE_LOOK_AGAIN_MS);
+                continue;
+            } else {
+                const { channel, epoch } = first.handle;
+                // A frame that the ring itself refused is lost, as any other control frame is, and does not hold up the ones behind it.
+                if (!generation.enqueueRouteGoodbye(channel, epoch, first.end)) first.end();
+                await first.over;
+            }
+            goodbyes.shift();
+        }
     }
 
     /**
@@ -843,10 +914,20 @@ export class HostClient {
         // Reconnect rereads the file and reauthenticates; credentials are not cached across generations.
         let snapshot: ConnectionSnapshot;
         try {
-            snapshot = await readConnectionFile(this.connectionFile, {
-                deadline: stage,
-                afterOpen: this.connectionFileAfterOpen,
-            });
+            // The reader looks at the stage between its file calls alone, and one of those can hang. The setup ends with its stage
+            // all the same, so whoever closes a client that is still dialing waits no longer; a snapshot that comes later is dropped.
+            snapshot = await raceAgainstStage(
+                readConnectionFile(this.connectionFile, {
+                    deadline: stage,
+                    afterOpen: this.connectionFileAfterOpen,
+                }),
+                stage,
+                () =>
+                    new ConnectionFileError(
+                        "connection file snapshot deadline expired",
+                        "deadline_expired",
+                    ),
+            );
         } catch (error) {
             // Only `ConnectionFileError` with code `deadline_expired` makes `flight` replaceable.
             if (error instanceof ConnectionFileError && error.code === "deadline_expired") {
@@ -882,6 +963,7 @@ export class HostClient {
             snapshot,
             liveRoutes: new Map(),
             earlyRouteGoodbyes: new Map(),
+            goodbyes: [],
         };
         try {
             await generation.start(stage);
@@ -903,6 +985,8 @@ export class HostClient {
     }
 
     private onGenerationRetired(conn: ActiveConnection, info: RetirementInfo): void {
+        // The channel drops the Goodbyes that wait, so nobody has to wait for them.
+        for (const { end } of conn.goodbyes) end();
         if (this.active === conn) {
             this.active = null;
             for (const [key, cached] of this.routes) {
@@ -1053,6 +1137,7 @@ export class HostClient {
             epoch: params.epoch,
             body: params.body,
             deadline: params.deadline,
+            ...(params.options.sendBy === undefined ? {} : { sendBy: params.options.sendBy }),
             mode: params.mode ?? "unary",
             ...(params.maxStreamItems === undefined
                 ? {}
@@ -1077,12 +1162,8 @@ export class HostClient {
             }
             return terminal;
         } catch (error) {
-            if (cleanup !== null && error instanceof HostCallError) {
-                if (error.kind === "outcome_unknown" && params.channel !== 0) {
-                    generation.enqueueCancel(params.channel, params.epoch, pending.correlation);
-                }
-                error.cleanup = cleanup;
-            }
+            // The abort itself has sent the `Cancel` of a request that can be with the daemon.
+            if (cleanup !== null && error instanceof HostCallError) error.cleanup = cleanup;
             throw error;
         } finally {
             signal?.removeEventListener("abort", onAbort);
@@ -1095,7 +1176,7 @@ export class HostClient {
         bodyText: string,
         expectedOp: string,
         deadline: Deadline,
-        options: Pick<RequestOptions, "expectedDaemonId" | "exactIntegers"> = {},
+        options: Pick<RequestOptions, "expectedDaemonId" | "exactIntegers" | "sendBy"> = {},
     ): Promise<Record<string, unknown>> {
         const body = Buffer.from(bodyText, "utf8");
         if (body.length > MAX_CONTROL_BODY_LEN) {
@@ -1141,11 +1222,12 @@ export class HostClient {
     private controlRouteOpen(
         active: ActiveConnection,
         target: RouteTarget,
-        identity: BindIdentity,
+        identity: ShownIdentity,
         consumerIdentity: ConsumerIdentity | undefined,
         deadline: Deadline,
+        sendBy?: Deadline,
     ): Promise<RouteHandle> {
-        const run = this.runRouteOpen(active, target, identity, consumerIdentity, deadline);
+        const run = this.runRouteOpen(active, target, identity, consumerIdentity, deadline, sendBy);
         const tracked = run.then(
             () => undefined,
             () => undefined,
@@ -1162,14 +1244,16 @@ export class HostClient {
     private async runRouteOpen(
         active: ActiveConnection,
         target: RouteTarget,
-        identity: BindIdentity,
+        identity: ShownIdentity,
         consumerIdentity: ConsumerIdentity | undefined,
         deadline: Deadline,
+        sendBy: Deadline | undefined,
     ): Promise<RouteHandle> {
         const bodyText = routeOpenBody(target, identity, consumerIdentity);
+        const options = sendBy === undefined ? {} : { sendBy };
         let parsed: Record<string, unknown>;
         try {
-            parsed = await this.controlRequest(active, bodyText, "route.open", deadline);
+            parsed = await this.controlRequest(active, bodyText, "route.open", deadline, options);
         } catch (error) {
             // KTD9: an ambiguous channel-0 route.open (possible send, no
             // terminal) has no handle and Cancel is illegal on channel 0,
@@ -1186,7 +1270,8 @@ export class HostClient {
             if (typeof channel !== "number" || typeof epoch !== "number") {
                 throw new RangeError("route.open response carried no numeric route handle");
             }
-            handle = createRouteHandle(channel, epoch, active.token);
+            const answer = readRouteAnswer(parsed, identity.credential_fingerprints);
+            handle = createRouteHandle(channel, epoch, active.token, answer);
         } catch (error) {
             // The host may have bound a route the client cannot name, so it cannot send route Goodbye for it. Retiring
             // the generation obliges the host to settle every route on it instead of stranding the binding.
@@ -1237,18 +1322,17 @@ export class HostClient {
 
     private async managedRouteHandle(
         moduleId: string,
+        identity: BindIdentity | undefined,
         options: ManagedCallOptions,
         deadline: Deadline,
     ): Promise<RouteHandle> {
-        const baseIdentity = options.identity ?? this.defaultIdentity;
-        if (!baseIdentity) {
+        if (!identity) {
             throw new HostCallError(
                 "terminal",
                 "managed call requires a BindIdentity in HostClient.connect({ identity }) or call(..., { identity })",
                 "missing_identity",
             );
         }
-        const identity = baseIdentity;
         const kind = options.targetKind ?? this.defaultTargetKind;
         const target = { kind, module_id: moduleId } as Extract<
             RouteTarget,
@@ -1519,6 +1603,7 @@ export class HostClient {
         identity: BindIdentity,
         credentialSource: Record<string, string | undefined> | undefined = this.credentialSource,
         awsSource: AwsSourceSelection | undefined = this.awsSource,
+        moved: readonly string[] = [],
     ): BindIdentity {
         if (
             credentialSource === undefined ||
@@ -1531,6 +1616,7 @@ export class HostClient {
             identity.harness,
             credentialSource,
             awsSource ?? ENVIRONMENT_SOURCE,
+            moved,
         );
         const { credential_fingerprints: _supplied, ...base } = identity;
         return Object.keys(fingerprints).length === 0
@@ -1552,9 +1638,13 @@ function encodeBody(body: unknown): DirectFrameBody {
 /* */
 function routeOpenBody(
     target: RouteTarget,
-    identity: BindIdentity,
+    identity: ShownIdentity,
     consumerIdentity: ConsumerIdentity | undefined,
 ): string {
+    // A caller states nothing of an address outside the form, and the host would refuse the whole route for one.
+    const addresses = Object.entries(identity.provider_addresses ?? {}).filter((entry) =>
+        isProviderAddress(...entry),
+    );
     const canonicalTarget =
         target.kind === "internal_service"
             ? { kind: target.kind, module_id: target.module_id, service_id: target.service_id }
@@ -1563,9 +1653,11 @@ function routeOpenBody(
         project_root: identity.project_root,
         harness: identity.harness,
         session: identity.session,
+        ...(identity.principal === undefined ? {} : { principal: identity.principal }),
         ...(identity.credential_fingerprints === undefined
             ? {}
             : { credential_fingerprints: identity.credential_fingerprints }),
+        ...(addresses.length === 0 ? {} : { provider_addresses: Object.fromEntries(addresses) }),
     };
     return JSON.stringify(
         consumerIdentity
@@ -1687,6 +1779,18 @@ function requireOpArray(value: unknown, field: string, allowEmpty: boolean): str
 }
 
 function parseHostStatusResponse(parsed: Record<string, unknown>): HostStatusSnapshot {
+    const word = parsed.wire_digest;
+    const named =
+        typeof word === "string" && /^[0-9a-f]{64}$/.test(word) ? { wireDigest: word } : {};
+    try {
+        return { ...parseReadiness(parsed), ...named };
+    } catch (error) {
+        if (parsed.op !== "host.status" || evaluateWire(named.wireDigest).ok) throw error;
+        return { health: "failing", metrics: { components: {} }, ...named };
+    }
+}
+
+function parseReadiness(parsed: Record<string, unknown>): HostStatusSnapshot {
     if (parsed.op !== "host.status") {
         throw new HostCallError(
             "terminal",
@@ -1833,6 +1937,16 @@ function toManagedCallError(error: unknown): HostCallError {
     );
 }
 
+/**
+ * A copy of `identity` that no later write of the caller reaches. An operation takes it ahead of its first wait, so the
+ * route it opens, the key it keeps the route under and a replay all name one principal.
+ */
+function ownIdentity(identity: BindIdentity): BindIdentity {
+    const fingerprints = identity.credential_fingerprints;
+    if (fingerprints === undefined) return { ...identity };
+    return { ...identity, credential_fingerprints: { ...fingerprints } };
+}
+
 function credentialFingerprintKey(identity: BindIdentity): string {
     return JSON.stringify(
         Object.entries(identity.credential_fingerprints ?? {})
@@ -1860,6 +1974,7 @@ function routeCacheKey(
         identity.project_root,
         identity.harness,
         identity.session,
+        identity.principal === undefined ? [] : [identity.principal],
         credentialFingerprintKey(identity),
         consumerIdentity ? [consumerIdentity.module_id, consumerIdentity.launch_nonce] : null,
     ]);

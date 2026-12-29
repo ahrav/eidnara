@@ -452,7 +452,7 @@ pub fn should_execute(
         return BaseDecision::Defer;
     }
 
-    let effective_context_limit = context_limit.or_else(|| {
+    let effective_context_limit = context_limit.or({
         if usage.percentage > 0.0 && usage.input_tokens > 0.0 {
             Some(usage.input_tokens / (usage.percentage / 100.0))
         } else {
@@ -671,7 +671,7 @@ pub fn parse_reported_limit(message: &str) -> Option<ReportedContextLimit> {
 /// Unix-millisecond time. The caller must persist returned latch and deferred
 /// intent state before the next decision.
 pub fn decide(inputs: &SchedulerInputs) -> SchedulerOutcome {
-    let effective_context_limit = inputs.context_limit.or_else(|| {
+    let effective_context_limit = inputs.context_limit.or({
         if inputs.usage.percentage > 0.0 && inputs.usage.input_tokens > 0.0 {
             Some(inputs.usage.input_tokens / (inputs.usage.percentage / 100.0))
         } else {

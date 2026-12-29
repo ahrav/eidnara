@@ -393,9 +393,7 @@ impl<'a> ReplacementBuilder<'a> {
             store: GenerationStore::open(Some(data_home))?,
             _transaction: transaction,
             data_home: data_home.to_path_buf(),
-            home: data_home
-                .join(crate::projection_lifecycle::CONTROL_DIR)
-                .join("replacement"),
+            home: crate::projection_lifecycle::replacement_home(data_home),
             spec,
             capture: intent.replacement_capture.map(|capture| *capture),
             hold_deadline: None,

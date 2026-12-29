@@ -17,8 +17,9 @@
 //! role, the daemon's own synthetic and summary rows left out: a
 //! prompt the user types, a template the user invokes, or a prompt an
 //! extension sends in the user's name. A text part of it names files when it
-//! is text someone typed ([`crate::chunk_text::is_typed_text`]), the test
-//! the summarizer's lift evidence applies to a user message.
+//! is text someone typed ([`crate::chunk_text::is_typed_text`]), one of the
+//! tests of the summarizer's lift evidence, which also reads the adapters'
+//! marks and the message's prose layout.
 //! The daemon reads the paths the message names and the calls use from that
 //! window alone, keeps no state of the turn, and records each such path once
 //! for the session when the path names a regular file of the project.
@@ -35,9 +36,10 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 
-use crate::canonical_memory::CanonicalMemory;
-use crate::kernel_routes::read::{MAX_READ_ROW_BYTES, MAX_READ_ROWS, RowSelection};
+use crate::canonical_memory::{CanonicalMemory, Capped, read_caps};
+use crate::kernel_routes::read::RowSelection;
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
+use crate::memory_capture::switch::CaptureWord;
 use crate::memory_render::NAMED_FILES_SECTION;
 use crate::tool_vocabulary::{self, PiOperand};
 use crate::{HandlerCore, SessionBinding};
@@ -72,13 +74,12 @@ const SOURCE_ID: &str = "named_file_use";
 pub(crate) const SOURCE_KIND: &str = "named_file_recorder";
 
 /// Whether `id` is an id the recorder derives: a record's object id or
-/// decision id, or an object id of its domain's row. `kernel.commit` and
-/// artifact ingest refuse a caller's row under one, which would keep the
-/// recorder's own write of that id from committing.
+/// decision id, or an object id its domain's row takes beside
+/// `domain:named-files`, which is reserved with every domain's row.
+/// `kernel.commit` and artifact ingest refuse a caller's row under one, which
+/// would keep the recorder's own write of that id from committing.
 pub(crate) fn is_reserved_id(id: &str) -> bool {
-    id.strip_prefix(kernel_routes::commit::DOMAIN_OBJECT_PREFIX) == Some(DOMAIN_ID)
-        || id.starts_with(DOMAIN_ROW_PREFIX)
-        || ID_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
+    id.starts_with(DOMAIN_ROW_PREFIX) || ID_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
 }
 const DECISION_KIND: &str = "named_file_use";
 
@@ -186,6 +187,8 @@ impl Default for NamedFiles {
 #[derive(Debug)]
 pub(crate) struct Observed {
     paths: Vec<String>,
+    /// When the user's message was said, as its harness has it, or typed, where the plugin sent it later.
+    said_at_ms: Option<i64>,
     /// The memo's deletion count before the window was read.
     deletes: u64,
 }
@@ -539,17 +542,19 @@ impl NamedFileRecord {
     pub(crate) fn write(
         self,
         kernel: &KernelOpenCoordinator,
-        gate: &Mutex<()>,
+        gate: &crate::memory_capture::CommitGate,
         files: &NamedFiles,
     ) -> usize {
         let Ok(store) = kernel.kernel_store() else {
-            eprintln!("daemon: named file records dropped: the Kernel is unavailable");
+            reportln!("daemon: named file records dropped: the Kernel is unavailable");
             return 0;
         };
         let owner = NamedFiles::owner(&self.project, &self.session);
         let (mut written, mut failed) = (0, 0);
         {
-            let _gate = gate.lock().expect("capture publication mutex");
+            let _gate = gate
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
             if files.memo().deletes != self.deletes {
                 return 0;
             }
@@ -577,10 +582,10 @@ impl NamedFileRecord {
                 }
             }
         }
-        // The job releases `gate` before reporting failures, so other jobs can
-        // acquire `gate` even if the write to standard error blocks.
+        // The job reports failures after it releases `gate`, which orders the
+        // deletion check, the commits and the memo with other jobs.
         if failed > 0 {
-            eprintln!("daemon: named file records: {failed} writes failed");
+            reportln!("daemon: named file records: {failed} writes failed");
         }
         written
     }
@@ -734,6 +739,18 @@ impl NamedFiles {
         .unwrap();
     }
 
+    /// Leaves the memo as a holder that panics under it leaves it.
+    #[cfg(test)]
+    pub(crate) fn poison_for_test(&self) {
+        std::thread::scope(|scope| {
+            let holder = scope.spawn(|| {
+                let _held = self.memo.lock();
+                panic!("a holder of the memo panics in this test");
+            });
+            assert!(holder.join().is_err());
+        });
+    }
+
     /// Takes every place `session` has in `project`.
     #[cfg(test)]
     pub(crate) fn fill_session_for_test(&self, project: &ProjectBinding, session: &str) {
@@ -744,9 +761,15 @@ impl NamedFiles {
     }
 
     /// Forgets the paths `session` recorded and advances the deletion count.
-    /// The caller holds the gate the record writes take.
+    /// The caller holds the gate the record writes take. `session.delete` calls
+    /// this ahead of either store's change, which fences earlier passes also
+    /// where the delete is refused, and again once the store has committed.
+    /// Both calls advance past a poisoned memo, which every other user reports.
     pub(crate) fn delete_session(&self, session: &str) {
-        self.memo().delete_session(session);
+        self.memo
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .delete_session(session);
     }
 
     /// The record of what an admitted pass showed: the first
@@ -793,7 +816,7 @@ impl NamedFiles {
             return None;
         }
         let Ok(slot) = Arc::clone(&self.slots).try_acquire_owned() else {
-            eprintln!("daemon: named file records dropped: every write slot is taken");
+            reportln!("daemon: named file records dropped: every write slot is taken");
             return None;
         };
         Some(NamedFileRecord {
@@ -813,14 +836,17 @@ impl HandlerCore {
     /// the project root shows: the project paths that the last message of
     /// the user names and that a call after it used, except the paths the
     /// session has recorded. The rows before that message can be another
-    /// session's, which a fork copies, so they show nothing. Reads the
-    /// window and the memo and changes nothing.
+    /// session's, which a fork copies, so they show nothing. Neither does a
+    /// window that a suffix follows: its last message of the user is not the
+    /// session's, and can be one of those. Reads the window and the memo and
+    /// changes nothing.
     pub(crate) fn observe_named_files(
         &self,
         binding: &SessionBinding,
         request: &crate::transform::TransformRequest,
     ) -> Option<Observed> {
         if request.is_subagent
+            || request.suffix_follows
             || binding.harness != "pi"
             || !crate::memory_capture::capture_enabled(binding)
             || request.working_directory.as_deref() != Some("")
@@ -855,7 +881,12 @@ impl HandlerCore {
             return None;
         }
         let paths = used_by_calls(project.root(), calls, &native[opener + 1..], &named);
-        (!paths.is_empty()).then_some(Observed { paths, deletes })
+        let made_at_ms = request.messages[opener].ck.meta.created_at_ms;
+        (!paths.is_empty()).then_some(Observed {
+            paths,
+            said_at_ms: said_at(&native[opener], made_at_ms),
+            deletes,
+        })
     }
 
     /// Starts the write of what an admitted pass showed, as a tracked job on
@@ -877,9 +908,35 @@ impl HandlerCore {
         let kernel = Arc::clone(&self.kernel);
         let gate = Arc::clone(&self.capture_commit_gate);
         let files = Arc::clone(&self.named_files);
+        let consent = self
+            .capture_consent
+            .for_session(&binding.config.session_keys);
+        let said_at_ms = observed.said_at_ms;
         let _ = self
             .admission()
-            .spawn_blocking(move || record.write(&kernel, &gate, &files));
+            .spawn_blocking(move || match consent.word() {
+                CaptureWord::Yes { read_from, .. } if read_from.takes(said_at_ms) => {
+                    record.write(&kernel, &gate, &files)
+                }
+                _ => 0,
+            });
+    }
+}
+
+/// When the message of the Pi user row `row`, which Pi stamped `made_at_ms`, was
+/// said, and `None` where nothing sure says it. Pi stamps a prompt behind its
+/// input, so the plugin sends the input's time where it is the earlier one. A
+/// row without its entry's `type` was changed, or its entry could not be read,
+/// and brings no such time. Neither does one whose text the plugin does not
+/// offer as the user's and could not lay to an input. A `typedAt` that is no
+/// time says nothing either.
+fn said_at(row: &Value, made_at_ms: Option<i64>) -> Option<i64> {
+    if !crate::memory_capture::is_entry_row(row) {
+        return None;
+    }
+    match crate::harness_sources::pi_typed_at(row, "user").ok()? {
+        None if row.get("userTyped").is_some() => None,
+        typed_at_ms => typed_at_ms.into_iter().chain(made_at_ms).min(),
     }
 }
 
@@ -899,14 +956,15 @@ fn day(at_ms: i64) -> String {
 /// ([`changes::last_changes`]). The read holds the newest
 /// records under the read's row and byte bounds, counts the rows this
 /// recorder wrote, and looks for the files of the first [`MAX_CHECKED`]
-/// paths.
+/// paths. It also returns the paths that pass those checks after the first
+/// [`MAX_DELIVERED`] lines.
 pub(crate) fn delivered(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
     session: &str,
     tip: i64,
     wait: &changes::PassWait,
-) -> Result<(Vec<CanonicalMemory>, bool), kernel::KernelError> {
+) -> Result<(Vec<CanonicalMemory>, Vec<String>, bool), kernel::KernelError> {
     #[derive(serde::Deserialize)]
     struct Use {
         session: String,
@@ -923,7 +981,7 @@ pub(crate) fn delivered(
         Surface::ExplicitSearch,
         Some(tip),
         RowSelection::DomainDecisions(DOMAIN_ID),
-        (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
+        read_caps(Capped::NamedFiles, project),
     )?;
     let mut files: HashMap<&str, File> = HashMap::new();
     for row in &read.rows {
@@ -957,7 +1015,7 @@ pub(crate) fn delivered(
         file.sessions.insert(used.session);
     }
     if files.is_empty() {
-        return Ok((Vec::new(), read.truncated));
+        return Ok((Vec::new(), Vec::new(), read.truncated));
     }
     let mut ordered: Vec<(&str, File)> = files.into_iter().collect();
     ordered.sort_by(|(left_path, left), (right_path, right)| {
@@ -969,17 +1027,18 @@ pub(crate) fn delivered(
             .then_with(|| left_path.cmp(right_path))
     });
     let Some(root) = open_root(project.root()) else {
-        return Ok((Vec::new(), read.truncated));
+        return Ok((Vec::new(), Vec::new(), read.truncated));
     };
-    let listed: Vec<(&str, File)> = ordered
+    let mut listed: Vec<(&str, File)> = ordered
         .into_iter()
         .take(MAX_CHECKED)
         .filter(|(path, _)| is_recordable(path) && is_project_file(root.as_fd(), path))
-        .take(MAX_DELIVERED)
         .collect();
+    let past = listed.split_off(listed.len().min(MAX_DELIVERED));
+    let unlisted = past.into_iter().map(|(path, _)| path.to_owned()).collect();
     let paths: Vec<&str> = listed.iter().map(|(path, _)| *path).collect();
     let changed = changes::last_changes(
-        changes::History::shared(),
+        changes::History::shared,
         project.root(),
         root.as_fd(),
         &paths,
@@ -995,7 +1054,8 @@ pub(crate) fn delivered(
                 object_id: file.id,
                 category: NAMED_FILES_SECTION.to_owned(),
                 content: format!(
-                    "{path} (the agent used it in {} earlier session{}, last on {}{LAST_CHANGE_CLAUSE}{})",
+                    "{} (the agent used it in {} earlier session{}, last on {}{LAST_CHANGE_CLAUSE}{})",
+                    crate::served_text::served(path),
                     file.sessions.len(),
                     if file.sessions.len() == 1 { "" } else { "s" },
                     day(file.last_ms),
@@ -1004,7 +1064,7 @@ pub(crate) fn delivered(
             })
         })
         .collect();
-    Ok((lines, read.truncated))
+    Ok((lines, unlisted, read.truncated))
 }
 
 /// What opens the clause of a `NAMED_FILES` line that says when the file
@@ -1021,6 +1081,12 @@ pub(crate) fn revised_part(line: &str) -> &str {
         .map_or(line, |(revised, _)| revised)
 }
 
+/// The path a `NAMED_FILES` line lists: the line up to its first space, since a recordable path
+/// holds none.
+pub(crate) fn listed_path(line: &str) -> &str {
+    line.split_once(' ').map_or(line, |(path, _)| path)
+}
+
 /// The UTC minute of `at_ms`, as `2026-03-01T09:30Z`, for a time in the
 /// years 0000 to 9999, which that form writes with four digits. Any other
 /// time is [`UNDATED`].
@@ -1030,12 +1096,20 @@ fn minute(at_ms: i64) -> String {
         .filter(|at| (0..=9999).contains(&at.year()))
         .map_or_else(
             || UNDATED.to_owned(),
-            |at| at.format("%Y-%m-%dT%H:%MZ").to_string(),
+            |at| at.format(MINUTE_FORM).to_string(),
         )
 }
 
+/// The form of the UTC minute [`minute`] writes.
+const MINUTE_FORM: &str = "%Y-%m-%dT%H:%MZ";
+
 /// What stands for a time no four-digit year holds.
 const UNDATED: &str = "at an unknown time";
+
+/// Whether `text` is a minute as [`minute`] writes it.
+pub(crate) fn is_recorded_minute(text: &str) -> bool {
+    text == UNDATED || chrono::NaiveDateTime::parse_from_str(text, MINUTE_FORM).is_ok()
+}
 
 /// The words of a line's last-change clause after [`LAST_CHANGE_CLAUSE`]:
 /// the minute of the commit that gave the file its bytes; no time for a
@@ -1063,10 +1137,12 @@ const HISTORY_UNREAD: &str = "at a time the read history does not show";
 pub(crate) const CHARGED_CLAUSE: &str = "; last changed 2888-08-28T18:58Z on disk)";
 
 /// A statement of the user that a read serves: its id, the commit that
-/// first recorded it, and the length of its stored text.
+/// first recorded it, the commit that wrote its row, and the length of its
+/// stored text.
 pub(crate) struct UserStatement {
     id: String,
     stated_seq: i64,
+    row_seq: i64,
     stored_len: usize,
 }
 
@@ -1093,6 +1169,7 @@ pub(crate) fn user_statements(response: &kernel_routes::read::ReadResponse) -> V
                 .then(|| UserStatement {
                     id: decision.object_id.clone(),
                     stated_seq: crate::memory_capture::stated_commit(decision),
+                    row_seq: row.object.created_commit_seq,
                     stored_len: decision.payload.summary.len(),
                 })
         })
@@ -1130,17 +1207,19 @@ pub(crate) fn date_statements(
 /// holds for the commit that first recorded it. A line another mark
 /// already rewrote, which is longer than the stored text, is left as that
 /// mark wrote it: a contest mark dates its statement itself. A statement
-/// whose commit `recorded_ms` holds no time for keeps its stored text.
+/// whose commit `recorded_ms` holds no time for, or whose commit is later
+/// than the one that wrote its row, keeps its stored text.
 pub(crate) fn mark_recorded(
     response: &mut kernel_routes::read::ReadResponse,
     statements: &[UserStatement],
     recorded_ms: &HashMap<i64, i64>,
 ) {
     for statement in statements {
-        let (Some(decision), Some(at_ms)) = (
-            response.decisions.get_mut(&statement.id),
-            recorded_ms.get(&statement.stated_seq),
-        ) else {
+        let recorded = recorded_ms
+            .get(&statement.stated_seq)
+            .filter(|_| statement.stated_seq <= statement.row_seq);
+        let (Some(decision), Some(at_ms)) = (response.decisions.get_mut(&statement.id), recorded)
+        else {
             continue;
         };
         if decision.payload.summary.len() == statement.stored_len {
@@ -1939,7 +2018,8 @@ mod bounds_tests {
                     &secret,
                     &Observed {
                         paths: names.clone(),
-                        deletes: 0
+                        said_at_ms: None,
+                        deletes: 0,
                     },
                     7
                 )
@@ -1948,7 +2028,11 @@ mod bounds_tests {
         );
         let mut paths = vec!["docs/absent.md".to_owned(), secret];
         paths.extend(names.iter().cloned());
-        let observed = Observed { paths, deletes: 0 };
+        let observed = Observed {
+            paths,
+            said_at_ms: None,
+            deletes: 0,
+        };
         let taken: Vec<_> = (0..4)
             .map(|_| Arc::clone(&files.slots).try_acquire_owned().unwrap())
             .collect();

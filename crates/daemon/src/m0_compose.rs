@@ -1,15 +1,23 @@
 //! This module reads a session's durable state.
 //! The durable state includes history_segments, the user profile, and project docs; the caller supplies the pass's canonical memory rows.
-//! This module composes frozen m0 bytes and watermarks that HARD persists.
+//! A HARD pass persists m0 bytes and watermarks together. A `Defer` plan with `memory_disable_due` serves freshly
+//! composed m0 bytes for one response and preserves the stored composition.
 //!
 //! This module produces bytes but does not classify HARD versus SOFT.
 //! `apply_once` feeds these bytes into the cache core.
 //! This module returns identical bytes for identical store contents, `now_ms`, and `budget`.
 //! The caller supplies frozen `now_ms`; this module never reads a live clock.
 
+use context_core::redaction::{
+    Detection, MAX_REDACTABLE_BYTES, MAX_REDACTION_MARKER_BYTES, RedactionErrorKind,
+    try_redact_durable_text,
+};
 use retrieval::packing::skip_and_continue;
 
-use memory_store::{MemoryStore, MemoryStoreError};
+use memory_store::{
+    ARCHIVE_EPISODE_TYPE, MAX_DURABLE_TEXT_BYTES, MemoryStore, MemoryStoreError,
+    StoredHistorySegment,
+};
 
 use crate::canonical_memory::CanonicalMemory;
 use crate::decay_render::{
@@ -21,9 +29,9 @@ use crate::memory_render::{
     render_delivered_memory_block_with, render_m0_counted, render_memory_line,
     render_memory_line_without_number,
 };
-use crate::project_docs::read_project_docs_canonical;
+use crate::project_docs::{LAST_FILE_CLOSE, WITHHELD_PROJECT_DOCS, read_project_docs_canonical};
+use crate::served_text::served;
 
-/// Frozen m0 bytes and watermarks persisted atomically by a HARD pass.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct M0Composition {
     /// `m0_bytes` contains docs, the profile, decayed history_segments, and memories.
@@ -38,9 +46,6 @@ pub struct M0Composition {
     pub first_covered_ordinal: Option<u64>,
     /// `folded_history_segment_seq` advances only on a HARD.
     pub folded_history_segment_seq: i64,
-    /// `docs_hash` records the project-docs version included in m0; it does not trigger HARD.
-    /// The next natural HARD re-reads current docs.
-    pub docs_hash: String,
     /// The legacy sequences this composition read, to persist in `ModuleMeta`.
     pub legacy_history_segment_seqs: Vec<i64>,
 }
@@ -71,6 +76,8 @@ pub struct M0ComposeInputs<'a> {
     pub temporal_awareness: bool,
     /// The persisted legacy sequence list; `None` captures it with one scan.
     pub legacy_history_segment_seqs: Option<&'a [i64]>,
+    /// The highest sequence m0 renders; `None` renders every stored segment, as a HARD does.
+    pub through_history_segment_seq: Option<i64>,
 }
 
 /// What one trim of a block charges for the handles of the lines it
@@ -428,6 +435,8 @@ pub(crate) fn trim_user_profile_to_budget(
     let mut used = 0usize;
     profile
         .into_iter()
+        // The budget counts what is given out.
+        .map(|content| served(&content).into_owned())
         .filter(|content| {
             let cost = estimate_tokens(&format!("- {content}")) + 4;
             if (used + cost) as f64 > budget_tokens.max(1.0) {
@@ -457,6 +466,7 @@ fn render_m0_with_decay_pressure_retry(
                 user_profile: inputs.user_profile,
                 covered_system_messages: inputs.covered_system_messages,
                 history_segments: inputs.history_segments,
+                names_left_out: inputs.names_left_out,
                 history_budget_tokens: inputs.history_budget_tokens,
                 decay_pressure_multiplier,
             },
@@ -480,6 +490,106 @@ fn render_m0_with_decay_pressure_retry(
     m0.0
 }
 
+/// `m0` without the text of its project documents, where the store does not keep it with them. The daemon's log says so.
+/// Where it does, a mask that begins in the documents ends with them ([`masked_to_the_docs_end`]).
+///
+/// The commit stores one placeholder in the place of a unit whose scan fails, and every pass serves it. m0 is one unit,
+/// so an overlong quoted value in a document would cost the model its history and its memories as well. A unit that is
+/// too long fails the commit, and the pass with it. Without the documents m0 is what the same session has when
+/// `project_docs.files` names none. Any other text that the store keeps stays as it is, for the commit redacts it and
+/// records what it found. Of a mask that was ended here the store records nothing.
+pub(crate) fn scannable_m0(m0: String, docs_block: &str, session_id: &str) -> String {
+    let (m0, withheld) = without_unkept_docs(m0, docs_block);
+    if let Some(reason) = withheld {
+        reportln!("{}", withheld_docs_line(session_id, reason));
+    }
+    m0
+}
+
+/// The harness chose the id, so it is written on one line, without what could forge another.
+fn withheld_docs_line(session_id: &str, reason: RedactionErrorKind) -> String {
+    format!(
+        "daemon: the project documents are left out of m0 session={} reason={reason:?}",
+        session_id.escape_debug()
+    )
+}
+
+/// [`scannable_m0`], with the failure for which the documents were left out.
+fn without_unkept_docs(m0: String, docs_block: &str) -> (String, Option<RedactionErrorKind>) {
+    let Some(rest) = m0
+        .strip_prefix(docs_block)
+        .filter(|_| !docs_block.is_empty())
+    else {
+        return (m0, None);
+    };
+    let failure = match kept_by_the_store(&m0) {
+        Ok(masks) => {
+            let ended = masked_to_the_docs_end(&m0, docs_block.len(), &masks)
+                // What the mask hid can be a text that no scan reads, and the mask is better then.
+                .filter(|ended| kept_by_the_store(ended).is_ok());
+            return (ended.unwrap_or(m0), None);
+        }
+        Err(failure) => failure,
+    };
+    let without = format!("{WITHHELD_PROJECT_DOCS}{rest}");
+    let is_better = match kept_by_the_store(&without) {
+        Ok(_) => true,
+        // A placeholder for all of it is better than an m0 that fails the pass.
+        Err(of_the_rest) => {
+            failure == RedactionErrorKind::InputLimit
+                && of_the_rest != RedactionErrorKind::InputLimit
+        }
+    };
+    if is_better {
+        (without, Some(failure))
+    } else {
+        (m0, None)
+    }
+}
+
+/// `m0` with the mask that runs over `docs_end`, where its project documents end, put at that end. `None` where none
+/// does.
+///
+/// A quoted value whose closing mark is missing runs on to the next mark, which can be the first one of the history or
+/// of the memories. In one piece with them the mask takes the summaries ahead of that mark along. A value of a document
+/// does not go on in another section, so the rest of its document is masked, and the missing mark is set behind it. An
+/// open one would pair with the next again, and take the marks of a secret that stands there apart.
+fn masked_to_the_docs_end(m0: &str, docs_end: usize, masks: &[Detection]) -> Option<String> {
+    let over = masks
+        .iter()
+        .find(|mask| mask.offset < docs_end && docs_end < mask.offset + mask.length)?;
+    let shown = &m0[..over.offset];
+    let mark = ["\"", "'"]
+        .into_iter()
+        .find(|mark| shown.ends_with(mark))
+        .unwrap_or_default();
+    Some(format!(
+        "{shown}<REDACTED:{}>{mark}{LAST_FILE_CLOSE}{}",
+        over.secret_type,
+        &m0[docs_end..]
+    ))
+}
+
+/// Asks of `text` what the commit asks of a unit: its length, the scan of all of it in one piece, and the length that the
+/// masks leave. `InputLimit` stands for both lengths, and the store refuses such a text. Where another failure comes
+/// back, it keeps one placeholder. A text that it keeps comes back with what it masks there.
+pub(crate) fn kept_by_the_store(text: &str) -> Result<Vec<Detection>, RedactionErrorKind> {
+    // The scan takes no text that is over the bound of the store.
+    const { assert!(MAX_REDACTABLE_BYTES == MAX_DURABLE_TEXT_BYTES) };
+    let stored = try_redact_durable_text(text).map_err(|error| error.kind())?;
+    if stored.text.len() > MAX_DURABLE_TEXT_BYTES {
+        return Err(RedactionErrorKind::InputLimit);
+    }
+    Ok(stored.detections)
+}
+
+/// Whether `text` is within the bound of the store, as it is and with its masks. A text is not scanned for it where that
+/// holds though each of its bytes were a finding by itself, with the longest marker there is.
+pub(crate) fn has_room_in_the_store(text: &str) -> bool {
+    text.len() <= MAX_DURABLE_TEXT_BYTES / MAX_REDACTION_MARKER_BYTES
+        || kept_by_the_store(text) != Err(RedactionErrorKind::InputLimit)
+}
+
 /// Composes m0 from durable state and the pass's pinned canonical memory rows.
 ///
 /// `memories` are already trimmed to the pass's memory budget by the reader
@@ -492,18 +602,18 @@ pub fn compose_m0(
     tokens: impl TokenCount + Copy,
 ) -> Result<M0Composition, MemoryStoreError> {
     // Read only rows the curve can render: newest non-legacy rows up to the budget's horizon,
-    // plus every legacy row. Older rows archive at every retry multiplier, so the bytes match a
-    // full read. Appends enforce range order, so coverage comes from the two ends.
+    // plus every legacy row, and of the others their messages. Older rows archive at every retry multiplier, so the
+    // bytes match a full read. Appends enforce range order, so coverage comes from the two ends.
     let fold = store.load_history_segment_fold_planned(
         inputs.session_id,
         inputs.legacy_history_segment_seqs,
+        inputs.through_history_segment_seq,
         PRESSURE_WINDOW,
         |newest| {
             let importances: Vec<i32> = newest.iter().map(|row| row.importance).collect();
             fold_plan(&importances, inputs.history_budget_tokens)
         },
     )?;
-    let history_segments = fold.history_segments;
     let (boundary_id, coverage_ordinal, first_covered_ordinal, folded_history_segment_seq) =
         match (&fold.newest, &fold.oldest) {
             (Some(newest), Some(oldest)) => (
@@ -534,6 +644,17 @@ pub fn compose_m0(
     };
     crate::project_docs::leave_reads(inputs.document_reads, &mut docs);
 
+    // A row that the store did not hand out stands here as an archive: it renders nothing and moves no other row's tier,
+    // and the block names its messages.
+    let mut history_segments = fold.history_segments;
+    history_segments.extend(fold.unread.into_iter().map(|run| StoredHistorySegment {
+        sequence: run.sequence,
+        start_message: run.start_message,
+        end_message: run.end_message,
+        episode_type: Some(ARCHIVE_EPISODE_TYPE.to_string()),
+        ..StoredHistorySegment::default()
+    }));
+    history_segments.sort_by_key(|row| row.sequence);
     let decay_history_segments = render_owned_rows(history_segments, inputs.temporal_awareness);
     let mut m0_bytes = render_m0_with_decay_pressure_retry(
         &M0Inputs {
@@ -541,6 +662,7 @@ pub fn compose_m0(
             user_profile: &user_profile,
             covered_system_messages: inputs.covered_system_messages,
             history_segments: &decay_history_segments,
+            names_left_out: true,
             history_budget_tokens: inputs.history_budget_tokens,
             decay_pressure_multiplier: 1.0,
         },
@@ -551,6 +673,7 @@ pub fn compose_m0(
         m0_bytes.push_str("\n\n");
         m0_bytes.push_str(&project_memory);
     }
+    let m0_bytes = scannable_m0(m0_bytes, &docs.rendered_block, inputs.session_id);
 
     Ok(M0Composition {
         m0_bytes,
@@ -558,9 +681,187 @@ pub fn compose_m0(
         coverage_ordinal,
         first_covered_ordinal,
         folded_history_segment_seq,
-        docs_hash: docs.canonical_hash,
         legacy_history_segment_seqs: fold.legacy_seqs,
     })
+}
+
+#[cfg(test)]
+mod scannable_m0_tests {
+    use super::*;
+
+    const HISTORY: &str = "<session-history>\n## 1. The \"quoted\" title\n</session-history>";
+    const MEMORY: &str = "<project-memory>\nmem_1: Keep the public contract.\n</project-memory>";
+
+    /// Text over 32 KiB, the length of one match that the scanner follows.
+    fn long_text() -> String {
+        "plain filler line without any credential words 0123\n".repeat(800)
+    }
+
+    /// `name=value`, joined here: a scan of this file takes the two in one line for a secret.
+    fn assigned(name: &str, value: &str) -> String {
+        [name, "=", value].concat()
+    }
+
+    fn secret() -> String {
+        ["hunter", "two"].join("-")
+    }
+
+    /// A quoted value that is longer than the scanner follows, with its closing quotation mark.
+    fn unscanned() -> String {
+        assigned("token", &format!("\"\n{}\"\n", long_text()))
+    }
+
+    /// m0 of a session with these documents, and of the same session with none.
+    fn m0_with(docs_block: &str) -> (String, String) {
+        let without = [HISTORY, MEMORY].join("\n\n");
+        let m0 = scannable_m0(format!("{docs_block}\n\n{without}"), docs_block, "ses");
+        (m0, without)
+    }
+
+    /// `line` over and over, `len` bytes of it.
+    fn filled(line: &str, len: usize) -> String {
+        line.chars().cycle().take(len).collect()
+    }
+
+    const BOUND: usize = MAX_DURABLE_TEXT_BYTES;
+
+    #[test]
+    fn documents_that_cannot_be_scanned_with_the_rest_leave_the_m0_of_a_session_without_any() {
+        let closed = unscanned();
+        let open = assigned("token", &format!("\"\n{}", long_text()));
+        for (text, alone) in [
+            // The value stands in the documents whole.
+            (closed.clone(), false),
+            // Its closing quote is the first one of the history.
+            (open.clone(), true),
+            // One of each: the first hides the second from a scan of the documents.
+            (format!("{closed}{open}"), false),
+        ] {
+            let docs = format!("<project-docs>\n{text}</project-docs>");
+            assert_eq!(kept_by_the_store(&docs).is_ok(), alone);
+            let (m0, without) = m0_with(&docs);
+            assert_eq!(m0, format!("{WITHHELD_PROJECT_DOCS}\n\n{without}"));
+            assert!(kept_by_the_store(&m0).is_ok());
+        }
+    }
+
+    /// The documents of one file with this text.
+    fn docs_of(text: &str) -> String {
+        format!("<project-docs>\n<file name=\"A.md\">\n{text}{LAST_FILE_CLOSE}")
+    }
+
+    #[test]
+    fn a_mask_that_begins_in_the_documents_ends_with_them() {
+        for mark in ["\"", "'"] {
+            let open = assigned("token", &format!("{mark}one\n\nMore of the document."));
+            // The first mark of what follows, and a secret between its own two behind it.
+            let secret = assigned("password", &format!("{mark}{}{mark}", secret()));
+            let rest = format!("\n\nThe first task, {mark}quoted{mark}. {secret}");
+            let docs = docs_of(&open);
+            let (m0, failure) = without_unkept_docs(format!("{docs}{rest}"), &docs);
+            assert_eq!(failure, None);
+            let shown = context_core::redaction::redact_durable_text(&m0).text;
+            let lead = docs_of(&assigned("token", mark));
+            let lead = lead.strip_suffix(LAST_FILE_CLOSE).unwrap();
+            assert!(shown.starts_with(lead), "{shown}");
+            let start = format!(">{mark}{LAST_FILE_CLOSE}\n\nThe first task, {mark}quoted{mark}. ");
+            assert!(shown.contains(&start), "{shown}");
+            for hidden in ["More of the document", "hunter"] {
+                assert!(!shown.contains(hidden), "{shown}");
+            }
+        }
+    }
+
+    /// The open mark pairs with the one ahead of a value that no scan can follow. With a mark of its own it would lay that
+    /// value open to the scan, and the store would keep one placeholder for all of m0.
+    #[test]
+    fn a_mask_that_hides_what_no_scan_can_read_stays_as_it_is() {
+        let docs = docs_of(&assigned("token", "\"one"));
+        let m0 = format!("{docs}\n\n{}", unscanned());
+        assert!(kept_by_the_store(&m0).is_ok());
+        assert!(without_unkept_docs(m0.clone(), &docs) == (m0, None));
+    }
+
+    #[test]
+    fn an_m0_that_fails_without_its_documents_too_stays_for_the_stores_placeholder() {
+        let docs = "<project-docs>\nread me\n</project-docs>";
+        let m0 = format!("{docs}\n\n{}\n{MEMORY}", unscanned());
+        assert_eq!(without_unkept_docs(m0.clone(), docs), (m0.clone(), None));
+        assert_eq!(
+            context_core::redaction::redact_durable_text(&m0).text,
+            "<REDACTED:secret>"
+        );
+    }
+
+    /// Each candidate is asked for its length ahead of the scan and behind the masks, as the commit asks it. The failure
+    /// that comes back is the one of the m0 with its documents.
+    #[test]
+    fn an_m0_that_the_store_refuses_for_its_length_gives_its_documents_up() {
+        let filler = filled("plain filler line\n", BOUND);
+        let docs = format!("<project-docs>\n{}\n</project-docs>", &filler[..100_000]);
+        // Each mask is longer than the secret that it stands for.
+        let secrets = (assigned("password", &secret()) + "\n").repeat(1_000);
+        let unscanned = unscanned();
+        for (case, start, whole) in [
+            ("one byte over the bound", "", BOUND + 1),
+            (
+                "at the bound, and over it with its masks",
+                secrets.as_str(),
+                BOUND,
+            ),
+            // A placeholder for the rest is better than a pass that fails.
+            (
+                "a rest that no scan can read",
+                unscanned.as_str(),
+                BOUND + 1,
+            ),
+        ] {
+            let rest = format!("{start}{filler}");
+            let rest = &rest[..whole - docs.len()];
+            let (m0, failure) = without_unkept_docs(format!("{docs}{rest}"), &docs);
+            assert!(m0 == format!("{WITHHELD_PROJECT_DOCS}{rest}"), "{case}");
+            assert_eq!(failure, Some(RedactionErrorKind::InputLimit), "{case}");
+        }
+
+        let long = format!("<project-docs>\n{unscanned}</project-docs>");
+        let (m0, failure) = without_unkept_docs(format!("{long}\n\n{MEMORY}"), &long);
+        assert_eq!(m0, format!("{WITHHELD_PROJECT_DOCS}\n\n{MEMORY}"));
+        assert_eq!(failure, Some(RedactionErrorKind::MatchLimit));
+    }
+
+    /// The line that stands for the documents can be longer than they are. The store puts its placeholder in the place of
+    /// this m0, and it would refuse the other.
+    #[test]
+    fn an_m0_that_would_be_too_long_without_its_documents_keeps_them() {
+        let docs = "<project-docs>\nread me\n</project-docs>";
+        let mut m0 = format!("{docs}\n\n{}", unscanned());
+        m0.push_str(&filled("plain filler line\n", BOUND - m0.len()));
+        assert_eq!(kept_by_the_store(&m0), Err(RedactionErrorKind::MatchLimit));
+        assert!(without_unkept_docs(m0.clone(), docs) == (m0, None));
+    }
+
+    #[test]
+    fn the_line_of_the_log_holds_the_id_of_any_session_on_one_line() {
+        let line = |id| withheld_docs_line(id, RedactionErrorKind::MatchLimit);
+        assert_eq!(
+            line("ses_1"),
+            "daemon: the project documents are left out of m0 session=ses_1 reason=MatchLimit"
+        );
+        assert_eq!(
+            line("a\nb\r\u{1b}[31m"),
+            "daemon: the project documents are left out of m0 session=a\\nb\\r\\u{1b}[31m reason=MatchLimit"
+        );
+    }
+
+    /// The commit redacts it, and records what it found.
+    #[test]
+    fn a_text_that_can_be_scanned_stays_as_it_is() {
+        let line = assigned("password", &secret());
+        let docs = format!("<project-docs>\n{line}\n</project-docs>");
+        let (m0, without) = m0_with(&docs);
+        assert_eq!(m0, format!("{docs}\n\n{without}"));
+        assert_eq!(scannable_m0(without.clone(), "", "ses"), without);
+    }
 }
 
 #[cfg(test)]
@@ -1022,7 +1323,7 @@ mod trim_memories_tests {
 #[cfg(test)]
 mod bounded_read_tests {
     use context_core::decay::{Tier, rendered_tier};
-    use memory_store::{ModuleMeta, StoredHistorySegment};
+    use memory_store::ModuleMeta;
 
     use super::*;
     use crate::decay_render::DecayRenderHistorySegment;
@@ -1054,6 +1355,7 @@ mod bounded_read_tests {
             document_reads: None,
             temporal_awareness: true,
             legacy_history_segment_seqs: legacy,
+            through_history_segment_seq: None,
         }
     }
 
@@ -1067,6 +1369,7 @@ mod bounded_read_tests {
                 user_profile: &[],
                 covered_system_messages: &[],
                 history_segments: &mapped,
+                names_left_out: true,
                 history_budget_tokens: budget,
                 decay_pressure_multiplier: 1.0,
             },
@@ -1132,6 +1435,81 @@ mod bounded_read_tests {
             tokenizer::estimate_tokens,
         )
         .expect("compose m0")
+    }
+
+    /// A passphrase in quotes is told by both of its quotes, and the cut of a legacy body takes the second one along.
+    #[test]
+    fn a_history_segment_is_masked_ahead_of_the_cut_of_its_body() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open(dir.path());
+        let segment = StoredHistorySegment {
+            sequence: 1,
+            start_message: 1,
+            end_message: 2,
+            start_message_id: "a#0".into(),
+            end_message_id: "b#0".into(),
+            title: "A title".into(),
+            content: "U: a body".into(),
+            legacy: 1,
+            ..Default::default()
+        };
+        store.replace_history_segments(SESSION, &[segment]).unwrap();
+        // The store masks what it takes in, so the older text is written past it.
+        let quoted = ["passphrase: \"correct", " horse battery\""].concat();
+        let body = format!("U: {}{quoted}", "word ".repeat(78));
+        store
+            .execute_tag_sql_for_test(&format!("UPDATE history_segments SET content='{body}'"))
+            .unwrap();
+        let m0 = bounded_m0(&store, 100_000.0, None).m0_bytes;
+        assert!(m0.contains("word word") && m0.contains('…'), "{m0}");
+        assert!(!m0.contains("correct"), "{m0}");
+    }
+
+    /// Where two dates begin alike, the second one is shortened by its first eight bytes, which can hold the name that
+    /// tells a secret.
+    #[test]
+    fn the_dates_of_a_history_segment_are_masked_ahead_of_their_shortening() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open(dir.path());
+        let segment = StoredHistorySegment {
+            sequence: 1,
+            start_message: 1,
+            end_message: 2,
+            start_message_id: "a#0".into(),
+            end_message_id: "b#0".into(),
+            title: "A title".into(),
+            content: "a body".into(),
+            p1: Some("a body".into()),
+            start_date: Some("2026-06-08".into()),
+            end_date: Some("2026-06-09".into()),
+            ..Default::default()
+        };
+        store.replace_history_segments(SESSION, &[segment]).unwrap();
+        let m0 = || bounded_m0(&store, 100_000.0, None).m0_bytes;
+        assert!(m0().contains("2026-06-08→09"), "{}", m0());
+
+        let secret = crate::served_text::tests::secret();
+        store
+            .execute_tag_sql_for_test(&format!(
+                "UPDATE history_segments SET start_date='GPG_PASSPHRASE={secret} set',
+                     end_date='GPG_PASSPHRASE={secret}8 late'"
+            ))
+            .unwrap();
+        let shown =
+            "GPG_PASSPHRASE=<REDACTED:password> set→GPG_PASSPHRASE=<REDACTED:password> late";
+        let m0 = m0();
+        assert!(m0.contains(shown) && !m0.contains(&secret), "{m0}");
+    }
+
+    #[test]
+    fn the_budget_of_the_user_profile_counts_what_is_given_out() {
+        let secret = "Zx9!kq7".repeat(20);
+        let stored = vec![format!("signs with GPG_PASSPHRASE={secret} set")];
+        let shown = "signs with GPG_PASSPHRASE=<REDACTED:password> set";
+        assert_eq!(
+            trim_user_profile_to_budget(stored, 80.0, str::len),
+            [shown.to_owned()]
+        );
     }
 
     fn assert_bounded_matches_full(store: &MemoryStore, budget: f64) -> M0Composition {
@@ -1297,6 +1675,57 @@ mod bounded_read_tests {
         }
     }
 
+    /// Those of a row that the store did not even hand out and those of an archive. None where every summary is there,
+    /// also where the rows' numbers have a hole, as a client can seed them, and where a message without text is under none.
+    #[test]
+    fn m0_names_the_messages_whose_summaries_it_leaves_out() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = open(dir.path());
+        SyntheticHistory::mixed(3_000).seed(&store, SESSION);
+        let m0 = assert_bounded_matches_full(&store, 6_000.0).m0_bytes;
+        assert!(m0.starts_with("<session-history>\nMessages 1-"), "{m0}");
+        assert_eq!(m0.matches(" have no summary here.").count(), 1, "{m0}");
+
+        let m0_of = |rows: &[StoredHistorySegment]| {
+            store.replace_history_segments(SESSION, rows).unwrap();
+            assert_bounded_matches_full(&store, 60_000.0).m0_bytes
+        };
+        let rows = SyntheticHistory::mixed(4).rows();
+        let sparse = [
+            rows[0].clone(),
+            StoredHistorySegment {
+                start_message: 4,
+                start_message_id: "m4#0".into(),
+                ..rows[1].clone()
+            },
+            StoredHistorySegment {
+                sequence: 9,
+                ..rows[3].clone()
+            },
+        ];
+        for whole in [&rows[..], &sparse[..]] {
+            let m0 = m0_of(whole);
+            assert!(m0.starts_with("<session-history>\n## 1-2 "), "{m0}");
+            assert!(!m0.contains("have no summary"), "{m0}");
+        }
+
+        let mut archived = rows;
+        archived[1] = StoredHistorySegment {
+            sequence: 2,
+            start_message: 3,
+            end_message: 4,
+            start_message_id: "m3#0".into(),
+            end_message_id: "m4#0".into(),
+            title: "archive".into(),
+            importance: 1,
+            episode_type: Some(ARCHIVE_EPISODE_TYPE.to_string()),
+            ..Default::default()
+        };
+        let m0 = m0_of(&archived);
+        let line = "<session-history>\nMessages 3-4 have no summary here.\n\n## 1-2 ";
+        assert!(m0.starts_with(line), "{m0}");
+    }
+
     /// Archive rows between and after ordinary rows, more of them than the pressure window at
     /// the tail, leave the bounded fold byte-identical to the full read at every budget.
     #[test]
@@ -1414,7 +1843,8 @@ mod bounded_read_tests {
             );
             let rows_produced: u64 = work.iter().map(|w| w.rows).sum();
             assert!(
-                rows_produced as usize <= PRESSURE_WINDOW + k + history.legacy_count() + 2,
+                // Two more for each place with rows that were not handed out: legacy rows part the older ones.
+                rows_produced as usize <= PRESSURE_WINDOW + k + 3 * history.legacy_count() + 4,
                 "budget {budget}: {rows_produced} rows for K = {k}"
             );
 
@@ -1781,6 +2211,7 @@ mod correction_compose_tests {
                 document_reads: None,
                 temporal_awareness: true,
                 legacy_history_segment_seqs: None,
+                through_history_segment_seq: None,
             },
             &[],
             RowHandle::ObjectId,
@@ -2496,6 +2927,51 @@ mod numbered_block_tests {
             trim_block_to_budget_with(&[], &offered, &[], budget, estimate, RowHandle::Number),
             kept
         );
+    }
+
+    /// What a statement costs that comes into a full block, at the two budgets to which a change that admits more is
+    /// held. The lasting statements are served ahead of work in progress, so work goes first, its last line ahead, and
+    /// behind that the last statement of the order. The named file has a share of its own and stays.
+    #[test]
+    fn a_statement_that_comes_into_a_full_block_costs_work_and_then_the_last_statement() {
+        // Each has the same words, so that none is let in for being shorter than the one before it.
+        let text = "User stated: each module keeps its settings in a file of its own.";
+        let every: Vec<_> = (0..400).map(|n| row(n, "PROJECT_RULES", text)).collect();
+        let current = work(60);
+        for budget in [1_350.0, 4_000.0] {
+            // The daemon serves the newest first, so each one more stands at the head of those before it.
+            let block = |count: usize| {
+                let kept = trim_block_to_budget_with(
+                    &files(),
+                    &every[every.len() - count..],
+                    &current,
+                    budget,
+                    tokenizer::estimate_tokens,
+                    RowHandle::Number,
+                );
+                [NAMED_FILES_SECTION, "PROJECT_RULES", CURRENT_WORK_SECTION].map(|category| {
+                    let of = kept.iter().filter(|row| row.category == category);
+                    of.map(|row| row.object_id.clone()).collect::<Vec<_>>()
+                })
+            };
+            let (mut work_gone, mut statements_gone) = (0, 0);
+            let mut before = block(1);
+            for count in 2..=every.len() {
+                let after = block(count);
+                let [file, statements, open] = &after;
+                let newest = &every[every.len() - count].object_id;
+                assert_eq!(statements.first(), Some(newest), "{budget} {count}");
+                assert_eq!(file, &before[0], "{budget} {count}");
+                assert!(before[2].starts_with(open), "{budget} {count}");
+                assert!(before[1].starts_with(&statements[1..]), "{budget} {count}");
+                let gone = before[1].len() + 1 - statements.len();
+                assert!(gone == 0 || open.is_empty(), "{budget} {count}: {gone}");
+                statements_gone += gone;
+                work_gone += before[2].len() - open.len();
+                before = after;
+            }
+            assert!(work_gone > 0 && statements_gone > 0, "{budget}");
+        }
     }
 
     /// The same rows cost fewer tokens numbered, and a budget that leaves

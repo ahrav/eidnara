@@ -91,6 +91,7 @@ export function transformPassFields(args: TransformPassInputs): Record<string, u
         prompt_surface_tool_descriptions: args.passInputs.prompt_surface_tool_descriptions ?? {},
         prompt_surface_guidance_override: args.passInputs.prompt_surface_guidance_override,
         effective_execute_threshold: args.passInputs.effective_execute_threshold,
+        memory_enabled: args.passInputs.memory_enabled !== false,
         auto_search_enabled: args.passInputs.auto_search_enabled === true,
         auto_search_score_threshold: args.passInputs.auto_search_score_threshold,
         auto_search_min_prompt_chars: args.passInputs.auto_search_min_prompt_chars,
@@ -139,7 +140,10 @@ export function resolveHistoryBudgetTokens(
     );
 }
 
-export function passUsage(usage: ContextUsage, limit: number): Record<string, number> {
+export function passUsage(
+    usage: Pick<ContextUsage, "inputTokens">,
+    limit: number,
+): Record<string, number> {
     return {
         current_total_input_tokens: usage.inputTokens,
         context_limit_tokens: limit,

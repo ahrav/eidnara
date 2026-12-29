@@ -38,7 +38,7 @@ consumer.
   yields an empty list, `next_due` is never called, and the loop waits
   [`IDLE_POLL`][sched-idle] (60 s) between ticks.
 - Config acceptance runs [`is_valid_conditional_note_cron`][valid] on the schedule
-  ([`config.rs:1727`][sched-accept]), so only a parseable expression reaches
+  ([`config.rs:1729`][sched-accept]), so only a parseable expression reaches
   the scheduler.
 - The scheduler tests build the state directly. The [`project`][sched-fixture]
   helper activates `MODULE` memories authority on a real store
@@ -119,7 +119,7 @@ route in `MODULE` authority. No existing test records the marker.
 [sched-authority]: ../../../../../crates/daemon/src/lib.rs#L15129-L15134
 [sched-filter]: ../../../../../crates/daemon/src/lib.rs#L15153
 [sched-default]: ../../../../../crates/daemon/src/config.rs#L318
-[sched-accept]: ../../../../../crates/daemon/src/config.rs#L1727
+[sched-accept]: ../../../../../crates/daemon/src/config.rs#L1729
 [valid]: ../../../../../crates/daemon/src/conditional_note_evaluation.rs#L622-L632
 [occurrence]: ../../../../../crates/daemon/src/conditional_note_evaluation.rs#L630-L632
 [note-due]: ../../../../../crates/daemon/src/conditional_note_evaluation.rs#L642-L671

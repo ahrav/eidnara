@@ -18,13 +18,16 @@
 
 import { type ChildProcess, spawn } from "node:child_process";
 import * as path from "node:path";
+import type { BedrockSettings } from "../bedrock";
 import type { AwsProfileSource } from "../host-client/aws-source";
+import type { NetworkLeftOut } from "../network-report";
 import {
     ContractViolation,
     type DaemonResultV1,
     exitAgreesWithResult,
     parseDaemonResult,
 } from "./contract";
+import { EXTRA_CA_VARIABLE } from "./network-settings";
 
 /** The fixed collision-free child descriptor for the retained launcher. */
 export const LAUNCHER_CHILD_FD = 3;
@@ -85,6 +88,13 @@ export class NativeLaunchError extends Error {
     }
 }
 
+/**
+ * How long a start may run on behind its answer. The first one copies the daemon's files, and a slow disk needs more
+ * than the minute of a start for that. A copy that is cut off begins from nothing, so it is never done there. The
+ * launcher ends itself at the same time (`LATE_START_SECONDS` in `eidnara-host.rs`), for a harness that has ended.
+ */
+export const LATE_START_MS = 10 * 60_000;
+
 export interface NativeLaunchOptions {
     command: NativeLifecycleCommand;
     /**
@@ -103,6 +113,12 @@ export interface NativeLaunchOptions {
     envelope?: unknown;
     /** Wall-clock budget for the whole call, measured from entry. */
     deadlineMs: number;
+    /**
+     * For a `start` alone: until when, measured from entry, a child may go on that has not ended by `deadlineMs`. The
+     * call fails with `timeout` at `deadlineMs` all the same, and tells the child so by `SIGUSR1` a moment ahead, for
+     * which only a start listens. Without it the child is killed there. It is no less than `deadlineMs`.
+     */
+    killAfterMs?: number;
     /** Additional child environment. `XDG_DATA_HOME` is owned by `dataRoot` and may not appear here. */
     env?: Record<string, string>;
     /** Host platform override for the retained-descriptor exec path; tests only. */
@@ -114,18 +130,52 @@ export interface NativeHarnessCandidate {
     source_roots: Record<string, string>;
 }
 
+/** The user's proxy and certificates for the daemon's two children. The names are a closed set, and no value of them may reach a log. */
+export interface NativeNetworkSettings {
+    variables?: Record<string, string>;
+    extra_ca_file?: string;
+    /** The settings that did not fit, by name. */
+    left_out?: Record<
+        string,
+        Extract<NetworkLeftOut, "value_too_long" | "path_not_absolute" | "no_room">
+    >;
+}
+
 export interface NativeStartupEnvelope {
     schema: 2;
     opencode?: NativeHarnessCandidate;
     pi?: NativeHarnessCandidate;
     credentials?: Record<string, string>;
     aws_source?: AwsProfileSource;
+    bedrock?: BedrockSettings;
+    network?: NativeNetworkSettings;
 }
 
 const MAX_STDOUT_BYTES = 256 * 1024;
 const STDIO_FLUSH_GRACE_MS = 250;
 /** The host rejects stdin envelopes larger than 64 KiB (`spawn.rs` `MAX_ENVELOPE_BYTES`). */
 const MAX_ENVELOPE_BYTES = 64 * 1024;
+
+/**
+ * `envelope` with the user's network settings. Where they do not fit the launcher's bound beside the rest, each is left
+ * out by name, so that they stop no start that would go without them.
+ */
+export function withNetworkSettings(
+    envelope: NativeStartupEnvelope,
+    network: NativeNetworkSettings | undefined,
+): NativeStartupEnvelope {
+    if (network === undefined) return envelope;
+    const names = Object.keys(network.variables ?? {});
+    if (network.extra_ca_file !== undefined) names.push(EXTRA_CA_VARIABLE);
+    const noRoom = Object.fromEntries(names.map((name) => [name, "no_room" as const]));
+    const forms = [network, { left_out: { ...network.left_out, ...noRoom } }].map((settings) => ({
+        ...envelope,
+        network: settings,
+    }));
+    const fits = (form: NativeStartupEnvelope): boolean =>
+        Buffer.byteLength(JSON.stringify(form)) <= MAX_ENVELOPE_BYTES;
+    return forms.find(fits) ?? envelope;
+}
 /**
  * Largest delay `setTimeout` honors. Node and Bun coerce a larger value to 1ms
  * with a `TimeoutOverflowWarning`.
@@ -152,8 +202,28 @@ function retainedFdExecPath(platform: NodeJS.Platform): string | null {
     return platform === "linux" ? `/proc/self/fd/${LAUNCHER_CHILD_FD}` : null;
 }
 
-/** `deadlineAt` uses the `performance.now()` timebase. */
-function collectChild(child: ChildProcess, deadlineAt: number): Promise<CollectedExit> {
+/** The child goes on by itself. Nothing of it keeps this process from ending, and it is killed at `killAt`. */
+function letGo(child: ChildProcess, killAt: number): void {
+    child.unref();
+    for (const stream of [child.stdin, child.stdout, child.stderr]) stream?.destroy();
+    const late = setTimeout(() => child.kill("SIGKILL"), Math.max(0, killAt - performance.now()));
+    late.unref();
+    child.once("exit", () => clearTimeout(late));
+}
+
+/**
+ * How long ahead of the answer a start is told that it is answered for. It ends its daemon as
+ * soon as it asks for that (`was_answered_for` in `eidnara-host.rs`), and one that has let it stand just before says so
+ * within this time.
+ */
+const TELL_AHEAD_MS = 250;
+
+/** `deadlineAt` and `killAt` use the `performance.now()` timebase. */
+function collectChild(
+    child: ChildProcess,
+    deadlineAt: number,
+    killAt: number | undefined,
+): Promise<CollectedExit> {
     return new Promise((resolve, reject) => {
         let stdoutLen = 0;
         const stdoutChunks: Buffer[] = [];
@@ -162,13 +232,31 @@ function collectChild(child: ChildProcess, deadlineAt: number): Promise<Collecte
         let settled = false;
         let stdioGrace: ReturnType<typeof setTimeout> | null = null;
         // Computed after `spawn` returned, so the synchronous spawn cost is charged to the budget.
-        const timer = setTimeout(
-            () => {
-                timedOut = true;
+        const left = Math.max(0, deadlineAt - performance.now());
+        const teller =
+            killAt === undefined
+                ? undefined
+                : setTimeout(
+                      () => child.kill("SIGUSR1"),
+                      left - Math.min(TELL_AHEAD_MS, left / 10),
+                  );
+        const timer = setTimeout(() => {
+            timedOut = true;
+            if (killAt === undefined) {
                 child.kill("SIGKILL");
-            },
-            Math.max(0, deadlineAt - performance.now()),
-        );
+                return;
+            }
+            settled = true;
+            letGo(child, killAt);
+            resolve({
+                exitCode: null,
+                signal: null,
+                stdout: Buffer.alloc(0),
+                timedOut,
+                outputCapExceeded,
+                stdoutReadFailed: false,
+            });
+        }, left);
         child.stdout?.on("data", (chunk: Buffer) => {
             stdoutLen += chunk.length;
             if (stdoutLen > MAX_STDOUT_BYTES) {
@@ -188,9 +276,7 @@ function collectChild(child: ChildProcess, deadlineAt: number): Promise<Collecte
         child.stderr?.on("error", () => {});
         // Stderr is tainted diagnostics: drain it so a child writing more than
         // one pipe buffer cannot block, and discard every byte — it never
-        // reaches an error or result. Draining keeps the read end open for the
-        // child's whole run; closing it early would make the next child-side
-        // write take EPIPE/SIGPIPE and turn a healthy run into a signal exit.
+        // reaches an error or result.
         child.stderr?.resume();
         // `error` also fires when a later `kill` cannot be delivered; by then a
         // process exists and may have begun its command.
@@ -201,6 +287,7 @@ function collectChild(child: ChildProcess, deadlineAt: number): Promise<Collecte
         child.on("error", (error) => {
             if (settled) return;
             settled = true;
+            clearTimeout(teller);
             clearTimeout(timer);
             if (stdioGrace !== null) clearTimeout(stdioGrace);
             reject(
@@ -225,13 +312,15 @@ function collectChild(child: ChildProcess, deadlineAt: number): Promise<Collecte
         child.on("close", (exitCode, signal) => {
             if (settled) return;
             settled = true;
+            clearTimeout(teller);
             clearTimeout(timer);
             if (stdioGrace !== null) clearTimeout(stdioGrace);
             resolve({
                 exitCode,
                 signal,
                 stdout: Buffer.concat(stdoutChunks),
-                timedOut,
+                // A start that the word met ahead of its handler ends by it.
+                timedOut: timedOut || (teller !== undefined && signal === "SIGUSR1"),
                 outputCapExceeded,
                 // `destroy(error)` records the stream error in `errored`, even when no `error` event is emitted.
                 stdoutReadFailed: (child.stdout?.errored ?? null) !== null,
@@ -276,6 +365,16 @@ export async function runNativeLifecycle(
             "native lifecycle deadline is not a positive duration within the timer bound",
         );
     }
+    const late = options.killAfterMs;
+    if (
+        late !== undefined &&
+        !(options.command === "start" && late >= options.deadlineMs && late <= MAX_TIMER_DELAY_MS)
+    ) {
+        throw new NativeLaunchError(
+            "usage_error",
+            "the time for a late child is a start's alone, from its deadline to the timer bound",
+        );
+    }
     // Path inputs are checked here for the same reason, because the child is
     // spawned with `cwd: "/"`: a relative value silently changes meaning rather
     // than failing. `target/debug/eidnara-host` becomes `/target/debug/...` and
@@ -289,7 +388,7 @@ export async function runNativeLifecycle(
     if (options.payloadDir !== undefined && !path.isAbsolute(options.payloadDir)) {
         throw new NativeLaunchError("usage_error", "native payload directory is not absolute");
     }
-    // `host_runtime::data_dir_path` ignores a relative `XDG_DATA_HOME` and answers `no_data_dir`.
+    // The host refuses an `XDG_DATA_HOME` that is set and not absolute, and answers `no_data_dir`.
     if (!path.isAbsolute(options.dataRoot)) {
         throw new NativeLaunchError("usage_error", "native lifecycle data root is not absolute");
     }
@@ -361,6 +460,9 @@ export async function runNativeLifecycle(
             env,
             cwd: "/",
             stdio,
+            // One that may go on behind the answer has a session of its own, so the end of the harness's terminal, and
+            // Ctrl+C or Ctrl+Z typed there, do not reach it.
+            detached: late !== undefined,
         });
     } catch {
         throw new NativeLaunchError("spawn_failed", "native spawn threw synchronously");
@@ -375,7 +477,8 @@ export async function runNativeLifecycle(
     } else {
         child.stdin?.end(serializedEnvelope);
     }
-    const collected = await collectChild(child, deadlineAt);
+    const killAt = late === undefined ? undefined : startedAt + late;
+    const collected = await collectChild(child, deadlineAt, killAt);
     if (collected.timedOut) {
         throw new NativeLaunchError("timeout", "native lifecycle command exceeded its deadline");
     }

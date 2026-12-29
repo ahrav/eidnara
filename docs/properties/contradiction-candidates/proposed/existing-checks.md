@@ -112,13 +112,17 @@ refuses a store at the prior baseline untouched (`:496`).
 | `the_budgeted_scope_read_answers_as_the_unbudgeted_one_and_stops_at_its_deadline` | `crates/kernel/tests/kernel_scope.rs:460` | `scope_terms_within_budget` equals `scope_terms`, answers `None` for a missing scope, and returns `Deadline` on an expired budget and on a fully held reader pool | sweep | unaudited |
 | `every_standing_equals_the_claim_facts_of_its_claim_at_every_snapshot`, `standing_refusals_match_the_claim_facts_refusals` | `crates/kernel/tests/kernel_claim_standing.rs:111`, `:168` | the sweep's claim standing read equals the registry row, decision row, own admission row, and served standing of claim facts at every snapshot, and refuses as claim facts does | sweep | unaudited |
 
-Also: `crates/daemon/src/config.rs:2867` and `:3085` (default, tier, and
-resolved-config freezing; current-tree lines, corrected by symbol from 2826 and
-3044), `crates/daemon/src/lib.rs:21707` (bound route and
-status block), `crates/host-runtime/src/control.rs:2017` (host forwarding
-allowlist against `docs/host-wire-protocol.md`), and
+Also: `contradiction_candidates_default_off_and_only_the_user_tier_enables_them`
+(`crates/daemon/src/config.rs:3086`) and
+`the_daemon_level_flag_follows_the_user_tier_and_a_resolved_config_keeps_its_value`
+(`crates/daemon/src/config.rs:3304`),
+`a_route_keeps_the_candidate_flag_it_was_bound_with_and_health_reports_the_block`
+(`crates/daemon/src/lib.rs:21945`),
+`the_candidate_block_is_sanitized_field_by_field_and_documented`
+(`crates/host-runtime/src/control.rs:2060`, the host's forwarding allowlist
+against `docs/host-wire-protocol.md`), and
 `a_delete_as_read_spares_a_row_rewritten_since_the_read`
-(`crates/memory-store/tests/contradiction_candidates.rs:791`).
+(`crates/memory-store/tests/contradiction_candidates.rs:858`).
 
 ## S-B trigger and S-C candidate set (`crates/daemon/src/candidate_pass_tests.rs`, #1167)
 
@@ -173,8 +177,8 @@ checks are named with their files.
 | `the_confirm_path_never_reads_the_candidate_table` | `:2770` | `commit.rs` and `dispute.rs` name no candidate store method (lexical) | confirm linkage | unaudited |
 | `a_publication_without_consent_runs_no_candidate_table_statement` | `:2788` | consent-off publications succeed with the table hidden and every counter zero; a consenting publication's pass fails on it | flag off (pass arm) | unaudited |
 | `a_pasted_block_reads_as_not_live_and_the_sweep_removes_its_row` | `:3029` | a row that names a live pasted block (`PASTED_TEXT`) reads `not_live` and the sweep removes it; the statement's row beside it is read and kept | read terminals, sweep | unaudited |
-| `eidnara_memory candidates` | `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1582` | default read without a tool-call id; request body; confirm form; terminals by name; extra-key refusal; dispute-admission note; foreign-decision and paging refusals | read serves (client), confirm linkage | unaudited |
-| `Pi eidnara_memory candidates` | `packages/pi-plugin/src/tools/eidnara-memory.test.ts:532` | default schema with paging fields; `disabled` rendered; dispute-admission note from the Pi allowlist | read terminals, flag off (read arm) | unaudited |
+| `eidnara_memory candidates` | `packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1704` | read with its switch on, without a tool-call id; request body; confirm form; terminals by name; extra-key refusal; dispute-admission note; foreign-decision and paging refusals | read serves (client), confirm linkage | unaudited |
+| `Pi eidnara_memory candidates` | `packages/pi-plugin/src/tools/eidnara-memory.test.ts:537` | no action and no paging field in the default schema, both with the switch on; `disabled` rendered; dispute-admission note from the Pi allowlist | read terminals, flag off (read arm) | unaudited |
 | `review.candidates is a listed method whose items and terminals are the ones the parser admits` | `packages/cli/src/commands/review-wire.contract.test.ts:120` | section 7.8 lists the method; its item keys and terminals equal the parser's | read serves (wire) | unaudited |
 
 ## Suspiciously quiet areas

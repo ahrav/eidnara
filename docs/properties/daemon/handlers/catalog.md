@@ -146,8 +146,8 @@ recognisable, or says what stands in for one.
 | `handle_memory_classifier_run_task` → `MemoryClassifierRuntime::run_memory_classifier_task` (symbol anchors, verified at this branch's HEAD; the function was rewritten after the lens read) | MemoryClassifier receipt and attempt rows in the MemoryClassifier ledger (`begin_memory_classifier_receipt` before any producer, `begin_memory_classifier_attempt` before each start, `complete_memory_classifier_receipt` on every settled arm), plus one `memory_classification` observation per memory through `MemoryClassifierRuntime::record_classifications` | 1 receipt write before the model call, 1 attempt write per model, 1 kernel commit after an accepted result, then 1 receipt completion; the kernel commit precedes the completion | `command_id`, 1..=256 bytes (`handle_memory_classifier_run_task`), under the session's ledger session and the route's authority project, plus an `authority_generation` fence and a `leased_project` check (`run_memory_classifier_task`); the receipt binding digests `object_ids`, model chain, timeout, and template, schema, and prompt versions; the kernel commit key adds the route and authority-project digests (`classify_kernel_operation_key`) | Replayed receipt response (`replay_dream_task_response`, `read_dream_task_response`), `memory_classifier_request_conflict`, `memory_classifier_outcome_unknown`, or the request failure the receipt recorded |
 
 Read-only handlers in scope, listed for completeness and carrying no records:
-`handle_authority_status_value` (`:7134-7167`), `handle_mirror_pull_value`
-(`:7429-7449`), `handle_prompt_surface_manifest_value` (`:7558-7605`),
+`handle_authority_status_value` (`:7134-7167`),
+`handle_prompt_surface_manifest_value` (`:7558-7605`),
 `handle_status_value` (`:7888-7976`), `handle_session_status_value`
 (`:6163-6429`). Listing them is a scope statement, not an argument that their
 consistency needs no property; `portfolio-evaluation.md` queues that as gap G3.
@@ -669,7 +669,7 @@ constructed (`lib.rs`, `MemoryClassifierRuntime::run_memory_classifier_task`), s
 receipt replays and an `in_progress` one goes to `resume_memory_classifier_receipt`
 before any connect. The digest includes the kernel scope of the bound root,
 sorted `object_ids`, model chain, requested timeout, await ceiling, output-token
-limit, temperature, template and schema versions, and system-prompt hash, but
+limit, template and schema versions, and system-prompt hash, but
 not memory bodies or a recovery timeout; the receipt is keyed by authority
 project, and several roots can hold one project, so a completed receipt does not
 answer a request from another root's scope. `ClassifyRequest::parse` rejects caller-rendered `prompt_body` and
@@ -761,8 +761,9 @@ the budget and a chain whose first model fails. The probe bound needs the
 scripted producer's `status` blocked under a `timeout_ms` both request legs
 share, since the digest covers `timeout_ms`.
 Confidence: high - [evidence](evidence/memory_classifier-dispatched-attempt-always-settles-through-the-receipt.md).
-The default route dispatches `memory_classifier.run_task` without a feature or configuration
-gate (`crates/daemon/src/lib.rs`, `dispatch_value_with_inbound_bytes`). The
+The default route dispatches `memory_classifier.run_task` without a feature gate
+(`crates/daemon/src/lib.rs`, `dispatch_value_with_inbound_bytes`); its handler refuses a route
+whose memory is off with `authority_not_module`, ahead of the store. The
 exhausted-chain, success, and unknown receipt completions distinguish all three
 transition results; the known-result
 fallback accepts only `Applied` and otherwise tries unknown settlement
@@ -960,7 +961,7 @@ Exercised: partial - `status_diagnostics_surface_pending_history_summarizer_side
 Guarantee: A history_summarizer side-channel delivery that the module attempts and fails is reportable, with the attempted and succeeded counts distinguished.
 Check: `always` - whenever `drain_history_summarizer_side_channels` reports `failed > 0` for a session, some surface reports that drain's `attempted` and `succeeded` as **separate values**. `always` because the reporting obligation attaches to every drain that fails, not to one per campaign. The separation is a correction applied this disposition (F5): the earlier form asked only that some surface report a nonzero pending or failed count, and a pending count is a backlog depth that cannot separate a pass which attempted ten and succeeded zero from one that attempted ten and succeeded ten, which is exactly the loss the `Impact` line describes. The store already computes all three counters per row (`memory-store:9572`, `:9575`, `:9581`), so the check compares a surface against values that exist and are discarded.
 Fault/timing angle: No interleaving needed. `:8252` binds the result to `let _`, discarding `attempted`, `succeeded`, and `failed`, which the store computes per row at `crates/memory-store/src/lib.rs:9572-9581`. A drain that fails every row on every pass produces no per-pass signal.
-Required faults and enabling state: A due history_summarizer side-channel row plus a delivery failure. The store has a test seam for exactly this, `fail_next_history_summarizer_side_channel_for_test` (`memory-store:5249`), used at `:30041`.
+Required faults and enabling state: A due history_summarizer side-channel row plus a delivery failure. The store has a test seam for exactly this, `fail_next_history_summarizer_side_channel_for_test` (`memory-store:5249`), used at `:30126`.
 Confidence: high - [evidence](evidence/h4c-side-channel-drain-result-is-discarded-by-the-caller.md). Read the store function signature and its counter arithmetic; read the module call site and confirmed `let _`. Read the status test and confirmed the operator surface exists, which bounds this finding rather than inflating it.
 Existing check: `:30037` covers the operator surface via `status`. No check covers the discarded per-drain result.
 Impact: Bounded by the operator surface, so this is an observability gap rather than silent loss. What is lost is the per-pass rate: `attempted` versus `succeeded` on a given pass cannot be recovered from a pending count, so a drain that is failing on every pass and one that succeeded look identical from the transform path. METHOD.md's effect-accounting rule wants attempted and acknowledged tracked separately; the store does track them and the module drops both.
@@ -1011,7 +1012,7 @@ Check: `always` - every `todo_state.set` response distinguishes `Updated` from `
 Fault/timing angle: None. This is a pure response-shaping gap, visible on the second delivery of any identical request with no fault at all.
 Required faults and enabling state: None. Two identical `todo_state.set` requests.
 Confidence: high - [evidence](evidence/h4c-todo-state-set-cannot-distinguish-a-repeat-from-a-first-write.md). Read the collapsed match arm at `:5966-5968`, the store's two-variant enum at `crates/memory-store/src/lib.rs:2738-2741`, and the `Noop` predicate at `crates/memory-store/src/lib.rs:6737-6740`, which requires both `owner_message_id` and `state_hash` to match. Confirmed the discarded `row_version` in `Updated { row_version }`.
-Existing check: `:27182` asserts the current collapsed behaviour, so a fix would need that assertion updated. Recording that explicitly: the existing test locks in the shape this record questions.
+Existing check: `:27267` asserts the current collapsed behaviour, so a fix would need that assertion updated. Recording that explicitly: the existing test locks in the shape this record questions.
 Impact: Lowest severity in this part, and deliberately kept because the question asked is idempotency observability. The store's no-op is genuinely content-keyed, so no double-apply exists. What the caller loses is the `row_version` from `Updated`, which it could otherwise use as a local fence, and the ability to detect that its owner or hash did not match what it expected.
 Open questions:
 
@@ -1284,7 +1285,7 @@ reachability classes all differ.
 Type: liveness
 Reachability: default-production - same paging evidence; abandonment needs only
 a sender that stops mid-series, which the plugin's own retry path can produce
-(`rust-mode-transform.test.ts:1718` observes a failed page id mid-series).
+(`rust-mode-transform.test.ts:1846` observes a failed page id mid-series).
 Status: active
 Exercised: not yet - no test stops a page series and then asserts the staged
 bytes were released without a route teardown.
@@ -1536,7 +1537,10 @@ Type: safety
 Reachability: default-production - the guard read at `lib.rs:9446-9460` and the
 store at `:9558-9568` are both on the unconditional paged-transform path.
 Status: active
-Exercised: not yet - no test redrives a final page across a restart.
+Exercised: partial - a final page sent again inside one process, while the first
+call applies, also held between its look-up and its staging, and behind its end;
+no test sends a committed series again where no response is retained, across a
+restart or inside one process.
 Guarantee: a final transform page that was applied once produces at most one
 durable cache-state effect, however many times it is redriven, including across
 a restart.
@@ -1544,8 +1548,9 @@ Check: `always` per identity, with a **ceiling of one** as the primary oracle an
 attempted and acknowledged counted separately as the cheap screen, per METHOD.md's
 effect-accounting rule. For one `(session, transform_page_id, generation)`
 identity: the number of committed cache-state transitions is **at most one**, and
-separately it is at least the number of acknowledged final-page responses and at
-most the number of attempted final-page deliveries. The explicit ceiling is a
+separately it is at least one where an acknowledged response reports
+`committed: true`, and at most the number of attempted final-page deliveries. The
+explicit ceiling is a
 correction applied this disposition (F11): the record's own scenario is one commit,
 a lost acknowledgement, and a redrive, which is two attempts and zero
 acknowledgements, so the bounds alone permit `0 <= 2 <= 2` and cannot fail on the
@@ -1555,30 +1560,56 @@ the record had the sentence and not the assertion.
 Fault/timing angle: the window is between the durable commit inside
 `handle_transform_unpaged_value` (`:9528-9536`) and the caller observing the
 response. A restart inside that window loses the acknowledgement and the guard
-at the same time.
+at the same time. Inside one process the look-up of the retained response and
+the staging are one decision under one guard of the page coordinator's mutex, in
+`crates/daemon/src/lib.rs#handle_transform_page_value`, so a retry of the same
+final page on the same route finds the first call applying and is refused
+`in_progress`, or finds it ended and is answered its retained response. While a
+newer series of the session is pending, the retry is refused and applies nothing;
+a page 0 also discards that series while it is still collecting.
+Where no response is retained there is no guard, without a restart as well: a
+response past the completed budget, evicted for another session's, or replaced by
+the response of a later series; an apply that ended in an error or a stream, or
+was abandoned before `finish_apply`; and a discard during or after the apply (the session's last route
+closes or is bound to another session, `session.delete`).
 Required faults and enabling state: a paged series whose final page commits;
-response lost or restart before the caller records success; caller redrives the
-final page against a fresh process.
+response lost or restart before the caller records success; caller sends the
+series again from page 0 under the same identity against a fresh process; and a
+change of the session's state in between that lets a second pass commit, as a
+segment the History Summarizer publishes.
 Confidence: medium - [evidence](evidence/stagelc-restart-drops-the-only-page-level-replay-guard.md).
 Verified that the `completed` slot is the only page-level replay guard, that it
-is in-memory, and that it is cleared by `shutdown` (`:12097`). What I did **not**
-verify is whether the durable CAS inside `handle_transform_unpaged_value` makes
-the second application a no-op; that method is `lib.rs:8007-8615` and its
-atomicity is the per-handler lens's territory. The record is therefore stated as an
-obligation with an open question rather than as a defect. Also verified that
+is in-memory, and that it is cleared by `shutdown` (`:12097`). The durable CAS
+inside `handle_transform_unpaged_value` does not reject a second application:
+the pass loads the row anew and runs again, and it can commit, as it does where
+the History Summarizer published the session's first segment in between. Also
+verified that
 `completed` is stored only for `PreparedOutcome::Response` (`:9537-9540`), so an
 errored or streamed final page leaves no guard even without a restart.
-Existing check: none found for the cross-restart case.
-Impact: if the terminal handler's own CAS does not reject the replay, a redriven
-final page applies a second cache-state transition against a generation the
-caller believes it already consumed. Confirming or refuting this needs the
-per-handler lens's finding on the CAS predicate.
+Existing check: `crates/daemon/src/lib.rs#a_retry_between_the_look_up_and_the_staging_of_a_one_page_pass_applies_nothing_twice`
+holds a retry between its look-up and its staging while the first call applies,
+for a series of one page and of two, and asserts one pass, `in_progress` for the
+held retry, and behind the first call's end the first call's bytes, and a refusal
+on another route. It rejects a look-up and a staging under two guards where its
+hook stands between them: the retry is then applied as a second pass. With the
+hook ahead of both it fails on the held retry's answer, the first call's bytes,
+since such a hold stands outside the look-up and the staging. It does not reject
+two guards that keep the hook under either of them or behind the staging. `crates/daemon/src/lib.rs#a_completed_paged_pass_is_answered_again_on_its_own_route_alone`
+sends the final page again behind the first call, and
+`crates/daemon/src/transform_unit/tests.rs#aborted_page_waiter_keeps_applying_and_staged_bytes_until_worker_finishes`
+while it applies. None found for a committed series whose response is not
+retained, across a restart or inside one process.
+Impact: the terminal handler's own CAS does not reject the replay, so a series
+sent again without a guard runs a second pass and answers with another
+`output_revision`. Where the History Summarizer published a segment in between,
+that pass can fold it: a second cache-state transition against a generation the
+caller believes it already consumed.
 Open questions:
 
 - Does the cache-state CAS in `handle_transform_unpaged_value` reject a second
-  application at the same `shadow_generation`? If yes this record downgrades to
-  a redundancy note; if no it is a double-apply. (unresolved, needs the 4c
-  per-handler atomicity finding)
+  application at the same `shadow_generation`? (resolved: no, a second pass runs
+  and can commit, so this can be a double-apply; see the evidence file's investigation
+  log)
 - `PreparedOutcome::Streamed` stores no `completed` slot (`:9539`). Is a paged
   transform ever answered by a stream? If so the in-process replay guard is
   absent on that path too. (unresolved, needs the response-assembly finding from

@@ -1,5 +1,7 @@
 # kd-e02-native-memory-epoch-hard
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Existing-behavior record KD-E02 of #1060's Property Catalog section A
@@ -9,6 +11,13 @@ Surface: daemon and store.
 
 Exercised status: yes - a real canonical write in a Pi-under-native
 sequence, the witness the specification assigned to U1.
+
+The record is invalidated. #1565 keeps a native `pi` or `opencode-aisdk` m0
+across a project-memory epoch, and KD-E05
+([evidence](kd-e05-native-memory-epoch-hold.md)) states that hold as the
+pass's own read proves it. Every profile other than `pi` and
+`opencode-aisdk`, and the folding path, keep this record's HARD. The evidence
+below is historical.
 
 ## Evidence trail
 
@@ -64,3 +73,15 @@ row written between passes; a state-sync epoch bump.
   clears it.
 - Missing evidence: None.
 - Conclusion: resolved with answer.
+
+### Q: What replaces the HARD on a native pass?
+
+- Sources examined: `docs/host-wire-protocol.md` Section 7.9, the hold;
+  KD-E05.
+- Findings: An additive `pi` or `opencode-aisdk` pass keeps m0 while its own
+  read shows every line of m0's inventory. A disable, a project move, a
+  withheld read of an m0 that holds kernel memory, a line the read does not
+  show and an oversized inventory at an epoch still take the HARD, and a
+  missing or unreadable inventory takes it once on every additive profile.
+- Missing evidence: None.
+- Conclusion: resolved with answer: KD-E05 succeeds this record.

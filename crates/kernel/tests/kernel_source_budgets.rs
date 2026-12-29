@@ -51,6 +51,10 @@ fn assert_all_refuse(
         Err(KernelError::Deadline)
     );
     assert_eq!(
+        store.outbox_lag_excluding_within_budget(1, &[], &budget()),
+        Err(KernelError::Deadline)
+    );
+    assert_eq!(
         store.database_incarnation_id_within_budget(&budget()),
         Err(KernelError::Deadline)
     );

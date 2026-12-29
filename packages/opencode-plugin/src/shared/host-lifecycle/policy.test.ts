@@ -1,20 +1,49 @@
-import { describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { describe, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
+import {
+    chmodSync,
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    openSync,
+    readFileSync,
+    rmSync,
+    writeFileSync,
+} from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
+import { pathToFileURL } from "node:url";
+import kernelHealthBlocks from "../../../../../crates/daemon/tests/fixtures/kernel-health-blocks.json";
 import hostRelease from "../../../../../release/host-release.json";
+import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
+import { waitFor } from "../../testing/rpc-websocket";
+import { refusingInstall, UPDATED_SENTENCE } from "../../testing/updated-package";
 import type { CatalogEntry } from "../host-client";
+import { log } from "../logger";
+import { shellQuote } from "../shell-quote";
 import type { PlatformReaders } from "./bootstrap";
+import { WIRE_DIGEST } from "./compatibility";
 import { parseDaemonResult } from "./contract";
-import { buildManagedCredentialEnvelope, managedStartupDefaults } from "./managed-policy";
+import * as hostLifecycle from "./index";
+import {
+    buildManagedCredentialEnvelope,
+    kernelReadiness,
+    managedProbes,
+    managedStartupDefaults,
+} from "./managed-policy";
 import type { NativeStartupEnvelope } from "./native-launcher";
 import {
     aggregateForTarget,
+    configLocationEnv,
     HostLifecyclePolicy,
+    OBSERVATION_HARD_BUDGET_MS,
     OUTER_AGGREGATE_MS,
     STORAGE_HARD_BUDGET_MS,
+    type StorageReadiness,
     type WaiterDetachedError,
+    zoneName,
 } from "./policy";
+import { setSessionOutdated, unconfirmedDaemon } from "./unconfirmed-daemon";
 
 function tempDir(prefix: string): string {
     return mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -26,6 +55,14 @@ function authenticatedPeerAt(daemonVer: string) {
 }
 
 let counter = 0;
+
+/** What `status` and `doctor` add for a daemon that runs and gave no report. */
+const NO_REPORT = {
+    id: "readiness.transport",
+    status: "warn",
+    reason: "host_status_unobserved",
+    remediation: "inspect_daemon_process",
+} as const;
 
 function startResultJson(command: string): string {
     const mutating = command === "start" || command === "restart";
@@ -112,7 +149,7 @@ function fakeBinary(
     const sleep = options.sleepSeconds ? `sleep ${options.sleepSeconds}\n` : "";
     writeFileSync(
         binary,
-        `#!/bin/sh\necho "$1" >> ${invocationLog}\n${sleep}case "$1" in\n` +
+        `#!/bin/sh\necho "$1" >> ${shellQuote(invocationLog)}\n${sleep}case "$1" in\n` +
             // The real binary accepts the `probe` argv but answers `status`,
             // the contracted name for the read-only observation. A fixture that
             // echoed `probe` back would only prove the client agrees with
@@ -167,6 +204,7 @@ const compatibleCatalog = [
 function compatibleObservation() {
     return {
         authenticatedPeer: authenticatedPeerAt(hostRelease.versions.daemon),
+        wireDigest: WIRE_DIGEST,
         catalog: compatibleCatalog,
         epochs: { ...hostRelease.epochs },
     };
@@ -272,12 +310,14 @@ describe("pre-native outcomes", () => {
     });
 
     test("an invalid AWS selector becomes a startup refusal", () => {
-        expect(managedStartupDefaults({ HOME: "/home/u", AWS_PROFILE: "" })).toEqual({
+        expect(managedStartupDefaults({ HOME: "/home/u", AWS_PROFILE: "corp" })).toEqual({
             startupRefusal: "harness_unavailable",
         });
-        expect(managedStartupDefaults({ OPENAI_API_KEY: "k" })).toEqual({
-            defaultStartupEnvelope: { schema: 2, credentials: { OPENAI_API_KEY: "k" } },
-        });
+        const key = "k";
+        for (const env of [{}, { AWS_PROFILE: "" }])
+            expect(managedStartupDefaults({ ...env, OPENAI_API_KEY: key }, {})).toEqual({
+                defaultStartupEnvelope: { schema: 2, credentials: { OPENAI_API_KEY: key } },
+            });
     });
 
     test("a startup refusal fails start and restart locally and leaves stop and status native", async () => {
@@ -338,6 +378,35 @@ describe("observational commands without a trusted bootstrap (U3 scenario 21)", 
         }
     });
 
+    test("doctor names the package that cannot be used, and what its step knew; status does not", async () => {
+        const root = tempDir("eidnara-policy-package-");
+        try {
+            const directory = path.join(root, "eidnara", "host-bootstrap", "0.1.0");
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                bootstrapFailure: "native_payload_invalid",
+                stagingFault: { directory, fault: "it is open to other users" },
+            });
+            const doctor = await policy.doctor();
+            expect(doctor).toMatchObject({
+                command: "doctor",
+                ok: false,
+                state: "stopped",
+                reason: "native_payload_invalid",
+                remediation: "reinstall_eidnara",
+            });
+            expect(policy.obstacle(doctor)).toContain(`into '${directory}': it is open to other`);
+            // The result is what `--json` prints, and it holds no path.
+            expect(JSON.stringify(doctor)).not.toContain(root);
+            const status = await policy.status();
+            expect(status.reason).toBe("not_running");
+            expect(policy.obstacle(status)).toBeUndefined();
+            expect(policy.obstacle({ ...doctor, ok: true })).toBeUndefined();
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test("residual roots are wedged/native_probe_unavailable and untouched", async () => {
         const root = tempDir("eidnara-policy-residual-");
         try {
@@ -351,6 +420,15 @@ describe("observational commands without a trusted bootstrap (U3 scenario 21)", 
             expect(status.reason).toBe("native_probe_unavailable");
             expect(status.remediation).toBe("run_daemon_restart");
             expect(readFileSync(path.join(coordination, "transaction.lock"))).toEqual(before);
+            // Nothing is wrong with the package: this build has only not run here, and the text names the step.
+            const known = policy.obstacle(status) ?? "";
+            expect(known).toContain("has not started or stopped a daemon here yet");
+            expect(known).toContain("run `eidnara daemon stop`");
+            const damaged = policyFor({
+                env: { XDG_DATA_HOME: root },
+                bootstrapFailure: "native_payload_invalid",
+            });
+            expect(damaged.obstacle(await damaged.status())).toBeUndefined();
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
@@ -405,9 +483,9 @@ describe("native invocation mapping", () => {
                 sso_cache_root: "/home/u/.aws/sso/cache",
             },
         });
-        expect(() => buildManagedCredentialEnvelope({ HOME: "/home/u", AWS_PROFILE: "" })).toThrow(
-            /AWS_PROFILE/,
-        );
+        expect(() =>
+            buildManagedCredentialEnvelope({ HOME: "/home/u", AWS_PROFILE: "corp" }),
+        ).toThrow(/AWS_REGION/);
     });
 
     test("native current validation precedes one deferred certified package lookup", async () => {
@@ -416,7 +494,7 @@ describe("native invocation mapping", () => {
         const binary = path.join(root, "fallback-eidnara-host.sh");
         writeFileSync(
             binary,
-            `#!/bin/sh\necho "$*" >> ${invocationLog}\n` +
+            `#!/bin/sh\necho "$*" >> ${shellQuote(invocationLog)}\n` +
                 `if [ "$2" != "--payload-dir" ]; then echo '${missingPayloadResultJson()}'; exit 1; fi\n` +
                 `echo '${startResultJson("start")}'\nexit 0\n`,
         );
@@ -457,7 +535,7 @@ describe("native invocation mapping", () => {
         // The retry's two seconds fit a fresh aggregate but not the residual.
         writeFileSync(
             binary,
-            `#!/bin/sh\necho "$*" >> ${invocationLog}\n` +
+            `#!/bin/sh\necho "$*" >> ${shellQuote(invocationLog)}\n` +
                 `if [ "$2" != "--payload-dir" ]; then sleep 1; echo '${missingPayloadResultJson()}'; exit 1; fi\n` +
                 `sleep 2\necho '${startResultJson("start")}'\nexit 0\n`,
         );
@@ -557,6 +635,156 @@ describe("native invocation mapping", () => {
         }
     });
 
+    test.each([
+        ["idle", "healthy", "pass"],
+        ["unsupported", "local_embeddings_unsupported", "skip"],
+    ] as const)("status and doctor pass a daemon whose embedding lane is %s", async (state, reason, status) => {
+        const root = tempDir("eidnara-policy-readiness-idle-");
+        const { binary } = fakeBinary(root);
+        try {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                readinessProbe: async () => ({
+                    ...compatibleObservation(),
+                    readiness: {
+                        transport: { state: "ready", reason: "healthy" },
+                        storage: { state: "ready", reason: "healthy" },
+                        local_embeddings: { state, reason },
+                    },
+                }),
+            });
+
+            for (const result of [await policy.status(), await policy.doctor()]) {
+                expect(result.ok).toBe(true);
+                expect(result.reason).toBe("healthy");
+                expect(result.versions.wire).toBe(WIRE_DIGEST);
+                expect(result.readiness?.local_embeddings?.state).toBe(state);
+                expect(
+                    result.checks.find((check) => check.id === "readiness.local_embeddings"),
+                ).toEqual({ id: "readiness.local_embeddings", status, reason, remediation: null });
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("status of another build's daemon tells its Bedrock address and keeps the refusal", async () => {
+        const root = tempDir("eidnara-policy-foreign-");
+        const { binary } = fakeBinary(root);
+        const wire = "0".repeat(64);
+        const native = JSON.parse(startResultJson("status"));
+        const refused = {
+            ...native,
+            ok: false,
+            reason: "incompatible_daemon",
+            remediation: "align_versions",
+            readiness: null,
+            versions: { ...native.versions, wire },
+        };
+        writeFileSync(binary, `#!/bin/sh\necho '${JSON.stringify(refused)}'\nexit 1\n`);
+        const settings = {
+            network: { taken: [], left_out: {} },
+            bedrock_endpoint: "https://gw.corp",
+        };
+        const readiness = { transport: { state: "ready", reason: "healthy" } } as const;
+        try {
+            for (const isRead of [true, false]) {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                    readinessProbe: async () => {
+                        if (!isRead) throw new Error("the daemon is full");
+                        const seen = { wireDigest: wire, evaluatedThrough: "daemon" } as const;
+                        return { ...compatibleObservation(), ...seen, ...settings, readiness };
+                    },
+                });
+                const status = await policy.status();
+                const told = isRead ? settings : {};
+                expect(status).toMatchObject({ ok: false, reason: "incompatible_daemon", ...told });
+                expect(status.versions.wire).toBe(wire);
+                const ids = status.checks.map((check) => check.id);
+                expect(ids.includes("readiness.transport")).toBe(isRead);
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("status and doctor ask for the payload of their own build, and tell another one's report beside the refusal", async () => {
+        const root = tempDir("eidnara-policy-another-payload-");
+        const { binary } = fakeBinary(root);
+        const own = "a".repeat(64);
+        const healthy = startResultJson("status");
+        const check = {
+            id: "artifact.current_generation",
+            status: "fail",
+            reason: "native_payload_invalid",
+            remediation: "reinstall_eidnara",
+        } as const;
+        const refused = JSON.stringify({
+            ...JSON.parse(healthy),
+            ok: false,
+            reason: check.reason,
+            remediation: check.remediation,
+            checks: [check],
+        });
+        writeFileSync(
+            binary,
+            `#!/bin/sh\ncase "$*" in\n*" --payload-manifest-digest ${own}") echo '${refused}'; exit 1 ;;\nesac\necho '${healthy}'\n`,
+        );
+        const readiness = { storage: { state: "ready", reason: "healthy" } } as const;
+        try {
+            for (const payloadManifestDigest of [own, undefined]) {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                    readinessProbe: async () => ({ ...compatibleObservation(), readiness }),
+                    ...(payloadManifestDigest === undefined ? {} : { payloadManifestDigest }),
+                });
+                const isAnother = payloadManifestDigest !== undefined;
+                for (const result of [await policy.status(), await policy.doctor()]) {
+                    expect(result.state).toBe("running");
+                    expect(result.ok).toBe(!isAnother);
+                    expect(result.reason).toBe(isAnother ? check.reason : "healthy");
+                    const ids = result.checks.map(({ id }) => id);
+                    expect(ids.includes(check.id)).toBe(isAnother);
+                    expect(ids).toContain("readiness.storage");
+                }
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("status and doctor pass no component that calls itself healthy in a state that is not", async () => {
+        const root = tempDir("eidnara-policy-readiness-contradiction-");
+        const { binary } = fakeBinary(root);
+        try {
+            for (const state of ["unavailable", "idle"]) {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                    readinessProbe: async () => ({
+                        ...compatibleObservation(),
+                        readiness: {
+                            transport: { state: "ready", reason: "healthy" },
+                            storage: { state, reason: "healthy" },
+                            local_embeddings: { state: "idle", reason: "healthy" },
+                        },
+                    }),
+                });
+                for (const result of [await policy.status(), await policy.doctor()]) {
+                    expect(result.ok).toBe(false);
+                    const failed = result.checks.filter((check) => check.status === "fail");
+                    expect(failed.map((check) => check.id)).toEqual(["readiness.storage"]);
+                }
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test("status and doctor classify kernel readiness as pass, warn, or fail", async () => {
         const cases = [
             {
@@ -564,6 +792,12 @@ describe("native invocation mapping", () => {
                 status: "pass",
                 ok: true,
                 remediation: null,
+            },
+            {
+                kernel: { state: "ready", reason: "kernel_commit_refused_for_storage" },
+                status: "warn",
+                ok: true,
+                remediation: "inspect_storage",
             },
             {
                 kernel: { state: "ready", reason: "kernel_lagging" },
@@ -633,6 +867,163 @@ describe("native invocation mapping", () => {
         }
     });
 
+    test("a latched artifact store fails status and doctor with its reason and the remedy of a restart", async () => {
+        const latchedMetrics = {
+            components: {
+                context: {
+                    metrics: {
+                        storage_state: "ready",
+                        kernel: kernelHealthBlocks.kernel_ingestion_fail_closed,
+                    },
+                },
+            },
+        };
+        const root = tempDir("eidnara-policy-kernel-latched-");
+        const { binary } = fakeBinary(root);
+        try {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                readinessProbe: async () => ({
+                    ...compatibleObservation(),
+                    readiness: {
+                        transport: { state: "ready", reason: "healthy" },
+                        storage: { state: "ready", reason: "healthy" },
+                        // A failing reason that ranks behind the latch leaves the latch the result's reason.
+                        local_embeddings: {
+                            state: "degraded",
+                            reason: "local_embeddings_degraded",
+                        },
+                        kernel: kernelReadiness(latchedMetrics),
+                    },
+                }),
+            });
+            for (const result of [await policy.status(), await policy.doctor()]) {
+                expect(result.ok).toBe(false);
+                expect(result.state).toBe("running");
+                expect(result.reason).toBe("kernel_ingestion_fail_closed");
+                expect(result.remediation).toBe("run_daemon_restart");
+                expect(result.checks.find((check) => check.id === "readiness.kernel")).toEqual({
+                    id: "readiness.kernel",
+                    status: "fail",
+                    reason: "kernel_ingestion_fail_closed",
+                    remediation: "run_daemon_restart",
+                });
+                expect(() => parseDaemonResult(JSON.stringify(result))).not.toThrow();
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("a limit on open files that is too low reaches the result and changes no verdict", async () => {
+        const root = tempDir("eidnara-policy-open-files-");
+        const { binary } = fakeBinary(root);
+        try {
+            const open_files = { limit: 700, needed: 864 };
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                readinessProbe: async () => ({
+                    ...compatibleObservation(),
+                    open_files,
+                    readiness: {
+                        transport: { state: "ready", reason: "healthy" },
+                        storage: { state: "ready", reason: "healthy" },
+                        local_embeddings: { state: "ready", reason: "healthy" },
+                    },
+                }),
+            });
+            for (const result of [await policy.status(), await policy.doctor()]) {
+                expect(result.ok).toBe(true);
+                expect(result.open_files).toEqual(open_files);
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("the summarizer's failed runs reach the result and change no verdict", async () => {
+        const root = tempDir("eidnara-policy-summarizer-");
+        const { binary } = fakeBinary(root);
+        try {
+            const summarizer_failures = {
+                pi: {
+                    model_chain_digest: "0a".repeat(32),
+                    models: [{ position: 1, cause: "refused" }],
+                },
+            };
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                readinessProbe: async () => ({
+                    ...compatibleObservation(),
+                    summarizer_failures,
+                    readiness: {
+                        transport: { state: "ready", reason: "healthy" },
+                        storage: { state: "ready", reason: "healthy" },
+                        local_embeddings: { state: "ready", reason: "healthy" },
+                    },
+                }),
+            });
+            for (const result of [await policy.status(), await policy.doctor()]) {
+                expect(result.ok).toBe(true);
+                expect(result.summarizer_failures).toEqual(summarizer_failures);
+                expect(parseDaemonResult(JSON.stringify(result)).summarizer_failures).toEqual(
+                    summarizer_failures,
+                );
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("the capture queue reaches the result, and neither it nor its absence changes a verdict", async () => {
+        const root = tempDir("eidnara-policy-capture-queue-");
+        const { binary } = fakeBinary(root);
+        const queue = {
+            waiting: 3,
+            leased: 1,
+            retrying: 2,
+            paused: 1,
+            prepared: 0,
+            oldest_pending_age_ms: 93_600_000,
+            next_pause_end_in_ms: 1_767_000,
+            stored: 12,
+            given_up: 1,
+            ended: 0,
+            refused: 16,
+            sampled_at_ms: 1_798_337_218_984,
+        };
+        try {
+            for (const memory_capture of [queue, undefined]) {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                    readinessProbe: async () => ({
+                        ...compatibleObservation(),
+                        ...(memory_capture === undefined ? {} : { memory_capture }),
+                        readiness: {
+                            transport: { state: "ready", reason: "healthy" },
+                            storage: { state: "ready", reason: "healthy" },
+                            local_embeddings: { state: "ready", reason: "healthy" },
+                        },
+                    }),
+                });
+                for (const result of [await policy.status(), await policy.doctor()]) {
+                    expect(result.ok).toBe(true);
+                    expect(result.checks.filter(({ status }) => status === "fail")).toEqual([]);
+                    expect("memory_capture" in result).toBe(memory_capture !== undefined);
+                    expect(parseDaemonResult(JSON.stringify(result)).memory_capture).toEqual(
+                        memory_capture,
+                    );
+                }
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
     test("the AWS credential observation is advisory and never changes the readiness verdict", async () => {
         const root = tempDir("eidnara-policy-aws-credentials-");
         const { binary } = fakeBinary(root);
@@ -649,6 +1040,8 @@ describe("native invocation mapping", () => {
                     readinessProbe: async () => ({
                         ...compatibleObservation(),
                         aws_credentials: aws_credentials as never,
+                        bedrock_endpoint: "https://gw.corp",
+                        network: { taken: ["NO_PROXY"], left_out: {} },
                         readiness: {
                             transport: { state: "ready", reason: "healthy" },
                             storage: { state: "ready", reason: "healthy" },
@@ -660,6 +1053,8 @@ describe("native invocation mapping", () => {
                     expect(result.ok).toBe(true);
                     expect(result.reason).toBe("healthy");
                     expect(result.aws_credentials).toEqual(aws_credentials as never);
+                    expect(result.bedrock_endpoint).toBe("https://gw.corp");
+                    expect(result.network).toEqual({ taken: ["NO_PROXY"], left_out: {} });
                     expect(parseDaemonResult(JSON.stringify(result)).aws_credentials).toEqual(
                         aws_credentials as never,
                     );
@@ -811,7 +1206,7 @@ describe("native invocation mapping", () => {
         }
     });
 
-    test("a failing readiness probe keeps the observation it already proved", async () => {
+    test("a failing readiness probe keeps the observation it already proved and says it got no report", async () => {
         // The native probe child already answered and was validated, so a
         // readiness failure on top of it must not be reported as an internal
         // error for a daemon this call verifiably observed. Same rule the
@@ -830,13 +1225,13 @@ describe("native invocation mapping", () => {
                 expect(result.ok).toBe(true);
                 expect(result.state).toBe("running");
                 expect(result.reason).not.toBe("internal_error");
-                // The native result's own readiness survives untouched, and no
-                // probe-derived component is invented on top of it.
+                // The native result's own readiness survives untouched, and the only
+                // probe-derived check is the warning that the daemon gave no report.
                 expect(result.readiness?.storage).toBeUndefined();
                 expect(result.readiness?.local_embeddings).toBeUndefined();
-                expect(result.checks.some((check) => check.id.startsWith("readiness."))).toBe(
-                    false,
-                );
+                const added = result.checks.filter(({ id }) => id.startsWith("readiness."));
+                expect(added).toEqual([NO_REPORT]);
+                expect(() => parseDaemonResult(JSON.stringify(result))).not.toThrow();
             }
         } finally {
             rmSync(root, { recursive: true, force: true });
@@ -850,7 +1245,8 @@ describe("native invocation mapping", () => {
         // would start a probe that can only fail.
         const root = tempDir("eidnara-policy-readiness-residual-");
         const CHILD_MS = 1_000;
-        const AGGREGATE_MS = 20_000;
+        // Under the probe's own bound plus the child's runtime, so that the residual decides.
+        const AGGREGATE_MS = 5_500;
         const { binary } = fakeBinary(root, { sleepSeconds: CHILD_MS / 1_000 });
         const budgets: number[] = [];
         try {
@@ -875,6 +1271,28 @@ describe("native invocation mapping", () => {
             expect(budgets[0]).toBeLessThan(AGGREGATE_MS - CHILD_MS + 1);
             // And a real budget was handed over, not the old 1ms floor.
             expect(budgets[0]).toBeGreaterThan(1);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 20_000);
+
+    test("the readiness probe of a silent daemon gets its own bound, not the whole aggregate", async () => {
+        const root = tempDir("eidnara-policy-readiness-bound-");
+        const { binary } = fakeBinary(root);
+        const budgets: number[] = [];
+        try {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                outerAggregateMs: 60_000,
+                readinessProbe: async (budgetMs) => {
+                    budgets.push(budgetMs);
+                    throw new Error("no answer");
+                },
+            });
+            await policy.status();
+            await policy.doctor();
+            expect(budgets).toEqual([OBSERVATION_HARD_BUDGET_MS, OBSERVATION_HARD_BUDGET_MS]);
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
@@ -948,7 +1366,8 @@ describe("native invocation mapping", () => {
                 const elapsed = performance.now() - startedAt;
                 // The aggregate deadline drops only readiness; native status remains healthy.
                 expect(elapsed).toBeLessThan(750 + 500);
-                expect(result).toEqual(await unprobed[command]());
+                const native = await unprobed[command]();
+                expect(result).toEqual({ ...native, checks: [...native.checks, NO_REPORT] });
                 expect(result.ok).toBe(true);
                 expect(result.reason).toBe("healthy");
             }
@@ -1032,7 +1451,7 @@ describe("native invocation mapping", () => {
         const binary = path.join(root, "restart-eidnara-host.sh");
         writeFileSync(
             binary,
-            `#!/bin/sh\necho "$*" >> ${invocationLog}\necho '${restartResultJson()}'\nexit 0\n`,
+            `#!/bin/sh\necho "$*" >> ${shellQuote(invocationLog)}\necho '${restartResultJson()}'\nexit 0\n`,
         );
         chmodSync(binary, 0o700);
         let lookups = 0;
@@ -1309,7 +1728,7 @@ describe("native invocation mapping", () => {
         const binary = path.join(root, "restart-envelope-eidnara-host.sh");
         writeFileSync(
             binary,
-            `#!/bin/sh\ncat > ${envelopeLog}\necho '${restartResultJson()}'\nexit 0\n`,
+            `#!/bin/sh\ncat > ${shellQuote(envelopeLog)}\necho '${restartResultJson()}'\nexit 0\n`,
         );
         chmodSync(binary, 0o700);
         try {
@@ -1334,6 +1753,66 @@ describe("native invocation mapping", () => {
 });
 
 describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
+    test("a latched artifact store starts nothing more: one start, no stop, restart, or second start", async () => {
+        const root = tempDir("eidnara-policy-demand-latched-");
+        const { binary, invocationLog } = fakeBinary(root);
+        let storagePolls = 0;
+        try {
+            // The shared probes the Pi adapter and the OpenCode plugin both build, over a daemon whose status
+            // carries the latch: its demand start reads storage readiness alone.
+            const probes = managedProbes({
+                compatibility: async () => ({
+                    snapshot: compatibleObservation(),
+                    status: {
+                        health: "ok",
+                        metrics: {
+                            components: {
+                                context: {
+                                    metrics: {
+                                        storage_state: "ready",
+                                        kernel: kernelHealthBlocks.kernel_ingestion_fail_closed,
+                                    },
+                                },
+                            },
+                        },
+                    },
+                }),
+                storage: async () => {
+                    storagePolls += 1;
+                    return "ready";
+                },
+            });
+            let readinessProbes = 0;
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                compatibilityProbe: probes.compatibilityProbe,
+                storageProbe: probes.storageProbe,
+                readinessProbe: async () => {
+                    readinessProbes += 1;
+                    throw new Error("a demand start reads no kernel readiness");
+                },
+            });
+            const outcomes = await Promise.all(
+                (["context", "local_embeddings"] as const).map((capability) =>
+                    policy.demandStart({ origin: "managed-default", capability }),
+                ),
+            );
+            for (const outcome of outcomes) {
+                expect(outcome.result.ok).toBe(true);
+                expect(outcome.result.reason).toBe("started");
+            }
+            // The context demand reads storage ready, so neither integration refuses its start on the latch.
+            expect(outcomes.map((outcome) => outcome.storage)).toEqual(["ready", null]);
+            expect(invocations(invocationLog).filter((command) => command !== "probe")).toEqual([
+                "start",
+            ]);
+            expect(storagePolls).toBe(0);
+            expect(readinessProbes).toBe(0);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
     test("compatibility mismatch blocks readiness without stop, restart, or a second start", async () => {
         const cases = [
             {
@@ -1612,7 +2091,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         });
         writeFileSync(
             binary,
-            `#!/bin/sh\necho "$1" >> ${invocationLog}\n` +
+            `#!/bin/sh\necho "$1" >> ${shellQuote(invocationLog)}\n` +
                 `if [ "$(wc -l < ${invocationLog})" -gt 1 ]; then echo '${alreadyRunning}'; else echo '${startResultJson("start")}'; fi\nexit 0\n`,
         );
         chmodSync(binary, 0o700);
@@ -1689,7 +2168,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         });
         writeFileSync(
             binary,
-            `#!/bin/sh\necho "$1" >> ${invocationLog}\n` +
+            `#!/bin/sh\necho "$1" >> ${shellQuote(invocationLog)}\n` +
                 `if [ "$1" = "restart" ]; then echo '${failedRestart}'; exit 1; fi\n` +
                 `echo '${startResultJson("start")}'\nexit 0\n`,
         );
@@ -1720,13 +2199,102 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         }
     }, 20_000);
 
+    test.each([
+        ["data_dir_insecure", "secure_data_directory"],
+        ["data_dir_too_long", "set_data_directory"],
+        ["no_data_dir", "set_data_directory"],
+    ] as const)(
+        "a stop that a refused data root ended does not invalidate a pending probe: %s",
+        async (reason, remediation) => {
+            const root = tempDir("eidnara-policy-probe-refused-root-");
+            const invocationLog = path.join(root, "refused-root-invocations.log");
+            const binary = path.join(root, "refused-root-eidnara-host.sh");
+            const refusedStop = JSON.stringify({
+                ...JSON.parse(startResultJson("stop")),
+                ok: false,
+                state: "unavailable",
+                reason,
+                remediation,
+                readiness: null,
+            });
+            writeFileSync(
+                binary,
+                `#!/bin/sh\necho "$1" >> ${shellQuote(invocationLog)}\n` +
+                    `if [ "$1" = "stop" ]; then echo '${refusedStop}'; exit 1; fi\n` +
+                    `echo '${startResultJson("start")}'\nexit 0\n`,
+            );
+            chmodSync(binary, 0o700);
+            let release: (() => void) | undefined;
+            try {
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                    compatibilityProbe: () =>
+                        new Promise((resolve) => {
+                            release = () => resolve(compatibleObservation());
+                        }),
+                });
+                const demand = policy.demandStart({
+                    origin: "managed-default",
+                    capability: "context",
+                });
+                while (release === undefined)
+                    await new Promise((resolve) => setTimeout(resolve, 10));
+                const stopped = await policy.stop();
+                expect(stopped.reason).toBe(reason);
+                expect(stopped.effects).toBeNull();
+
+                release();
+                const outcome = await demand;
+                expect(outcome.result.reason).toBe("started");
+                expect(invocations(invocationLog)).toEqual(["start", "stop"]);
+            } finally {
+                rmSync(root, { recursive: true, force: true });
+            }
+        },
+        20_000,
+    );
+
+    test("the second call of a start does not run a launcher that the disk refused behind the first", async () => {
+        const root = tempDir("eidnara-policy-refused-launcher-");
+        const invocationLog = path.join(root, "refused-invocations.log");
+        const binary = path.join(root, "refused-eidnara-host.sh");
+        writeFileSync(
+            binary,
+            `#!/bin/sh\necho "$*" >> ${shellQuote(invocationLog)}\necho '${missingPayloadResultJson()}'\nexit 1\n`,
+        );
+        chmodSync(binary, 0o700);
+        const fd = openSync(binary, "r");
+        try {
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: {
+                    kind: "retained-fd",
+                    fd,
+                    retained: { fd, path: binary, sha256: "0".repeat(64), directory: root },
+                    payloadManifestDigest: undefined,
+                },
+                payloadDirFallback: () => {
+                    chmodSync(binary, 0o400);
+                    return "/qualified/package";
+                },
+            });
+            const result = await policy.start();
+            expect(result).toMatchObject({ ok: false, reason: "native_payload_invalid" });
+            expect(invocations(invocationLog)).toEqual(["start"]);
+            expect(policy.hasLaunchTarget).toBe(false);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 20_000);
+
     test("a fallback lookup that exhausts the budget after a found payload is a timeout", async () => {
         const root = tempDir("eidnara-policy-fallback-exhausts-");
         const invocationLog = path.join(root, "exhaust-invocations.log");
         const binary = path.join(root, "exhaust-eidnara-host.sh");
         writeFileSync(
             binary,
-            `#!/bin/sh\necho "$*" >> ${invocationLog}\necho '${missingPayloadResultJson()}'\nexit 1\n`,
+            `#!/bin/sh\necho "$*" >> ${shellQuote(invocationLog)}\necho '${missingPayloadResultJson()}'\nexit 1\n`,
         );
         chmodSync(binary, 0o700);
         try {
@@ -1880,6 +2448,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
             expect(expectations).toEqual([new Uint8Array([7])]);
             expect(outcome.result.ok).toBe(true);
             expect(outcome.storage).toBe("unavailable");
+            expect(outcome.storageReported).toBe(false);
             expect(outcome.authenticatedDaemonId).toEqual(new Uint8Array([7]));
             expect(invocations(invocationLog)).toEqual(["start"]);
         } finally {
@@ -1893,7 +2462,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         const binary = path.join(root, "converge-eidnara-host.sh");
         writeFileSync(
             binary,
-            `#!/bin/sh\necho "$1" >> ${invocationLog}\n` +
+            `#!/bin/sh\necho "$1" >> ${shellQuote(invocationLog)}\n` +
                 `if [ "$1" = "start" ]; then echo '${harnessUnavailableResultJson()}'; exit 1; fi\n` +
                 `echo '${restartResultJson()}'\nexit 0\n`,
         );
@@ -2206,36 +2775,118 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         }
     }, 20_000);
 
-    test("an envelope whose serialization spends the deadline never spawns a start", async () => {
-        const root = tempDir("eidnara-policy-slow-envelope-key-");
-        const { binary, invocationLog } = fakeBinary(root);
-        try {
+    test("a start begins for a caller whose time went into its preparation, and for none who came without", async () => {
+        const real = performance.now.bind(performance);
+        for (const slow of ["the policy", "the settings", "the key"]) {
+            const root = tempDir("eidnara-policy-spent-preparation-");
+            const { binary, invocationLog } = fakeBinary(root, { sleepSeconds: 1 });
             const policy = policyFor({
                 env: { XDG_DATA_HOME: root },
                 launchTarget: { kind: "test-binary", path: binary },
+                storageProbe: async () => "ready",
             });
-            // The coalescing key serializes the envelope before any start exists.
-            const slowEnvelope = {
-                toJSON() {
-                    const until = performance.now() + 300;
-                    while (performance.now() < until) {
-                        // spin
-                    }
-                    return { schema: 2 };
+            let ahead = 0;
+            const takesLong = (part: string): void => {
+                if (part === slow) ahead += 4_000;
+            };
+            const clock = spyOn(performance, "now").mockImplementation(() => real() + ahead);
+            const factory = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockImplementation(
+                () => {
+                    takesLong("the policy");
+                    return policy;
                 },
-            } as unknown as NativeStartupEnvelope;
-            await expect(
-                policy.demandStart({
-                    origin: "managed-default",
-                    capability: "context",
-                    deadlineMs: 150,
-                    startupEnvelope: slowEnvelope,
-                }),
-            ).rejects.toMatchObject({ name: "WaiterDetachedError", cause_kind: "deadline" });
-            // A caller that had already expired must not have launched a child.
-            expect(invocations(invocationLog)).toEqual([]);
-            expect(policy.inflightStartCount).toBe(0);
+            );
+            const starter = () =>
+                createLazyManagedDemandStart({
+                    declaringModuleUrl: pathToFileURL(path.join(root, "dist", "index.js")).href,
+                    parentPackageName: "@eidnara/opencode",
+                    startedEnvironment: () => {
+                        takesLong("the settings");
+                        return {};
+                    },
+                });
+            const demand = { origin: "managed-default", capability: "context" } as const;
+            const slowly = {
+                ...demand,
+                deadlineMs: 3_000,
+                startupEnvelope: {
+                    toJSON() {
+                        takesLong("the key");
+                        return { schema: 2 };
+                    },
+                } as unknown as NativeStartupEnvelope,
+            };
+            const late = { name: "WaiterDetachedError", cause_kind: "deadline" };
+            try {
+                for (const deadlineMs of [0, -5, Number.NaN, Number.POSITIVE_INFINITY])
+                    await expect(starter()({ ...slowly, deadlineMs })).rejects.toMatchObject(late);
+                await expect(
+                    starter()({ ...slowly, signal: AbortSignal.abort() }),
+                ).rejects.toMatchObject({ ...late, cause_kind: "aborted" });
+                expect([slow, policy.inflightStartCount]).toEqual([slow, 0]);
+
+                const start = starter();
+                await expect(start(slowly)).rejects.toMatchObject(late);
+                expect([slow, policy.inflightStartCount]).toEqual([slow, 1]);
+                clock.mockImplementation(real);
+                const joined = await start({ ...demand, startupEnvelope: { schema: 2 } });
+                expect(joined).toMatchObject({ ok: true, reason: "started", storage: "ready" });
+                expect(invocations(invocationLog)).toEqual(["start"]);
+            } finally {
+                factory.mockRestore();
+                clock.mockRestore();
+                rmSync(root, { recursive: true, force: true });
+            }
+        }
+    }, 20_000);
+
+    test("a start that fails is one line of the log, with nobody left to wait for it and with two who do", async () => {
+        const root = tempDir("eidnara-policy-failed-start-line-");
+        const binary = path.join(root, "refusing-eidnara-host.sh");
+        writeFileSync(
+            binary,
+            `#!/bin/sh\nsleep 0.3\necho '${harnessUnavailableResultJson()}'\nexit 1\n`,
+        );
+        chmodSync(binary, 0o700);
+        const policy = policyFor({
+            env: { XDG_DATA_HOME: root },
+            launchTarget: { kind: "test-binary", path: binary },
+        });
+        const warned = spyOn(log, "warn").mockImplementation(() => undefined);
+        const demand = { origin: "managed-default", capability: "context" } as const;
+        const line = (reason: string) => [
+            `[managed-start] a start of the daemon failed: ${reason}`,
+        ];
+        try {
+            await expect(policy.demandStart({ ...demand, deadlineMs: 20 })).rejects.toMatchObject({
+                cause_kind: "deadline",
+            });
+            expect(warned.mock.calls).toEqual([]);
+            while (policy.inflightStartCount > 0) await Bun.sleep(5);
+            expect(warned.mock.calls).toEqual([line("harness_unavailable")]);
+
+            const waiting = await Promise.all([
+                policy.demandStart(demand),
+                policy.demandStart(demand),
+            ]);
+            expect(waiting.map(({ result }) => result.reason)).toEqual([
+                "harness_unavailable",
+                "harness_unavailable",
+            ]);
+            expect(warned.mock.calls.slice(1)).toEqual([line("harness_unavailable")]);
+
+            // What a start throws can hold a path.
+            const thrown = spyOn(policy, "start").mockRejectedValue(new Error(root));
+            await expect(policy.demandStart(demand)).resolves.toMatchObject({
+                result: { reason: "startup_timeout" },
+            });
+            expect(warned.mock.calls.slice(2)).toEqual([line("internal_error")]);
+
+            thrown.mockResolvedValue(parseDaemonResult(startResultJson("start")));
+            await policy.demandStart(demand);
+            expect(warned).toHaveBeenCalledTimes(3);
         } finally {
+            warned.mockRestore();
             rmSync(root, { recursive: true, force: true });
         }
     }, 20_000);
@@ -2323,7 +2974,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         const binary = path.join(root, "stateful-eidnara-host.sh");
         writeFileSync(
             binary,
-            `#!/bin/sh\ncat >> ${stdinLog}\necho >> ${stdinLog}\nsleep 1\necho '${startResultJson("start")}'\nexit 0\n`,
+            `#!/bin/sh\ncat >> ${shellQuote(stdinLog)}\necho >> ${shellQuote(stdinLog)}\nsleep 1\necho '${startResultJson("start")}'\nexit 0\n`,
         );
         chmodSync(binary, 0o700);
         try {
@@ -2516,6 +3167,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
             });
             expect(outcome.result.ok).toBe(true);
             expect(outcome.storage).toBe("unavailable");
+            expect(outcome.storageReported).toBe(false);
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
@@ -2542,6 +3194,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
             );
             expect(outcome.result.reason).toBe("started");
             expect(outcome.storage).toBe("unavailable");
+            expect(outcome.storageReported).toBe(false);
             expect(outcome.authenticatedDaemonId).toEqual(new Uint8Array([7]));
         } finally {
             rmSync(root, { recursive: true, force: true });
@@ -2567,7 +3220,43 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
             });
             expect(outcome.result.reason).toBe("started");
             expect(outcome.storage).toBe("unavailable");
+            expect(outcome.storageReported).toBe(false);
         } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 20_000);
+
+    test("only a daemon-reported unavailable store reaches onStorageUnavailable", async () => {
+        const root = tempDir("eidnara-policy-storage-reported-");
+        const { binary } = fakeBinary(root);
+        let probe: () => Promise<StorageReadiness> = async () => {
+            throw new Error("host.status did not answer");
+        };
+        const policy = policyFor({
+            env: { XDG_DATA_HOME: root },
+            launchTarget: { kind: "test-binary", path: binary },
+            storageProbe: () => probe(),
+        });
+        const factory = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue(
+            policy,
+        );
+        const reported: string[] = [];
+        try {
+            const start = createLazyManagedDemandStart({
+                declaringModuleUrl: pathToFileURL(path.join(root, "dist", "index.js")).href,
+                parentPackageName: "@eidnara/opencode",
+                onStorageUnavailable: () => reported.push("storage_unavailable"),
+            });
+            const demand = { origin: "managed-default" as const, capability: "context" as const };
+
+            expect((await start(demand)).storage).toBe("unavailable");
+            expect(reported).toEqual([]);
+
+            probe = async () => "unavailable";
+            expect((await start(demand)).storage).toBe("unavailable");
+            expect(reported).toEqual(["storage_unavailable"]);
+        } finally {
+            factory.mockRestore();
             rmSync(root, { recursive: true, force: true });
         }
     }, 20_000);
@@ -2600,6 +3289,62 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         } finally {
             rmSync(root, { recursive: true, force: true });
         }
+    }, 20_000);
+
+    test("a storage probe that rejects after its waiter detached raises no unhandled rejection", async () => {
+        const unhandled: unknown[] = [];
+        const onUnhandled = (reason: unknown): void => {
+            unhandled.push(reason);
+        };
+        process.on("unhandledRejection", onUnhandled);
+        const root = tempDir("eidnara-policy-storage-late-reject-");
+        const { binary } = fakeBinary(root);
+        const laterRejection = () =>
+            new Promise<never>((_resolve, reject) => {
+                setTimeout(() => reject(new Error("host.status did not answer")), 20);
+            });
+        try {
+            const controller = new AbortController();
+            const aborted = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                storageProbe: () => {
+                    controller.abort();
+                    return laterRejection();
+                },
+            });
+            await expect(
+                aborted.demandStart({
+                    origin: "managed-default",
+                    capability: "context",
+                    signal: controller.signal,
+                }),
+            ).rejects.toMatchObject({ name: "WaiterDetachedError", cause_kind: "aborted" });
+
+            const expired = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                storageProbe: () => {
+                    const until = performance.now() + 1_200;
+                    while (performance.now() < until) {
+                        // spin
+                    }
+                    return laterRejection();
+                },
+            });
+            await expect(
+                expired.demandStart({
+                    origin: "managed-default",
+                    capability: "context",
+                    deadlineMs: 1_000,
+                }),
+            ).rejects.toMatchObject({ name: "WaiterDetachedError", cause_kind: "deadline" });
+            await new Promise((resolve) => setTimeout(resolve, 100));
+        } finally {
+            process.off("unhandledRejection", onUnhandled);
+            rmSync(root, { recursive: true, force: true });
+        }
+        expect(unhandled).toEqual([]);
     }, 20_000);
 
     test("a storage probe that answers after the caller deadline still detaches", async () => {
@@ -2680,7 +3425,7 @@ describe("native result labeling and indeterminate effects", () => {
             const expected = {
                 start: { reason: "startup_timeout", state: "stopped" },
                 restart: { reason: "startup_timeout", state: "stopped" },
-                // `shutdown_timeout` requires `stopping`; `stopped` fails parser validation.
+                // A synthesized `shutdown_timeout` takes `stopping`, which asserts no daemon observation; `stopped` fails parser validation.
                 stop: { reason: "shutdown_timeout", state: "stopping" },
                 // A read-only probe ran out of time; no startup was attempted.
                 status: { reason: "native_probe_unavailable", state: "stopped" },
@@ -2699,4 +3444,248 @@ describe("native result labeling and indeterminate effects", () => {
             rmSync(root, { recursive: true, force: true });
         }
     }, 20_000);
+});
+
+describe("a start whose copy is not done at its minute", () => {
+    test("goes on behind its answer, and who waited or came beside it is told so", async () => {
+        const root = tempDir("eidnara-policy-late-copy-");
+        const store = path.join(root, "eidnara", "lifecycle", "generations");
+        const [copy, whole] = [path.join(store, "tmp-0123456789abcdef"), path.join(store, "whole")];
+        mkdirSync(store, { recursive: true, mode: 0o700 });
+        chmodSync(path.join(root, "eidnara"), 0o700);
+        const busy = { state: "stopped", reason: "lifecycle_busy", remediation: "wait_and_retry" };
+        const binary = path.join(root, "copying-host.sh");
+        writeFileSync(
+            binary,
+            "#!/bin/sh\ntrap '' USR1\n" +
+                `if [ -e ${copy} ]; then echo '${JSON.stringify({ ...JSON.parse(missingPayloadResultJson()), ...busy })}'; exit 1; fi\n` +
+                `mkdir ${copy}\nsleep 0.8\nmv ${copy} ${whole}\n`,
+        );
+        chmodSync(binary, 0o700);
+        const policy = (outerAggregateMs: number) =>
+            policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+                outerAggregateMs,
+            });
+        const copies = "A copy of the daemon's files is not finished.";
+        const warned = spyOn(log, "warn").mockImplementation(() => undefined);
+        try {
+            const first = policy(300);
+            const late = await first.demandStart({
+                origin: "managed-default",
+                capability: "context",
+            });
+            expect(late.result.reason).toBe("startup_timeout");
+            while (first.inflightStartCount > 0) await Bun.sleep(5);
+            const second = policy(5_000);
+            const refused = await second.start();
+            expect(refused.reason).toBe("lifecycle_busy");
+            for (const [asked, result] of [
+                [first, late.result],
+                [second, refused],
+            ] as const)
+                expect(asked.obstacle(result)).toStartWith(copies);
+            expect(warned.mock.calls).toEqual([
+                [
+                    expect.stringContaining(
+                        `[managed-start] a start of the daemon failed: startup_timeout. ${copies}`,
+                    ),
+                ],
+            ]);
+
+            while (!existsSync(whole)) await Bun.sleep(10);
+            // A name that no launcher gives says nothing.
+            mkdirSync(path.join(store, "tmp-0123"));
+            expect(second.obstacle(refused)).toBeUndefined();
+            rmSync(whole, { recursive: true });
+            // A restart has stopped a daemon or will, so none runs on behind its answer.
+            expect((await policy(300).restart()).reason).toBe("startup_timeout");
+            await Bun.sleep(900);
+            expect(existsSync(whole)).toBe(false);
+        } finally {
+            warned.mockRestore();
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 20_000);
+});
+
+describe("an update behind this process", () => {
+    const demand = { origin: "managed-default", capability: "context" } as const;
+    type Install = ReturnType<typeof refusingInstall>;
+
+    /** What a refused start says where no daemon runs, once `act` has had the install. */
+    async function saidAfter(act: (install: Install) => unknown): Promise<string | undefined> {
+        const root = tempDir("eidnara-policy-update-");
+        try {
+            await act(refusingInstall(root));
+            return unconfirmedDaemon("stopped", "native_payload_invalid");
+        } finally {
+            setSessionOutdated(false);
+            rmSync(root, { recursive: true, force: true });
+        }
+    }
+
+    test.each([
+        ["another manifest", ({ update }: Install) => update(), UPDATED_SENTENCE],
+        ["the manifest it began with", () => undefined, undefined],
+        [
+            "that manifest without its last newline, which no digest counts",
+            ({ manifest }: Install) =>
+                writeFileSync(manifest, readFileSync(manifest, "utf8").trimEnd()),
+            undefined,
+        ],
+        [
+            "that manifest with a second last newline, of which the digest counts one",
+            ({ manifest }: Install) =>
+                writeFileSync(manifest, `${readFileSync(manifest, "utf8")}\n`),
+            UPDATED_SENTENCE,
+        ],
+        ["no manifest", ({ manifest }: Install) => rmSync(manifest), undefined],
+        [
+            "a directory in the manifest's place",
+            ({ manifest }: Install) => {
+                rmSync(manifest);
+                mkdirSync(manifest);
+            },
+            undefined,
+        ],
+    ])("a refused start finds %s", async (_name, change, said) => {
+        for (const reason of ["native_payload_invalid", "incompatible_daemon"] as const) {
+            const found = await saidAfter(async (install) => {
+                install.refuse("stopped", reason);
+                change(install);
+                expect((await install.policy().demandStart(demand)).result.reason).toBe(reason);
+            });
+            expect([reason, found]).toEqual([reason, said]);
+        }
+    });
+
+    test("ten policies that start at once on a new root and are refused for the build tell of no update", async () => {
+        const found = await saidAfter(async (install) => {
+            install.refuse("stopped", "native_payload_invalid");
+            const starts = Array.from({ length: 10 }, () => install.policy().demandStart(demand));
+            const reasons = (await Promise.all(starts)).map(({ result }) => result.reason);
+            expect(reasons).toEqual(Array(10).fill("native_payload_invalid"));
+        });
+        expect(found).toBeUndefined();
+    });
+
+    test("only a start that is refused for the build looks at the manifest, and an update that is taken back counts no more", async () => {
+        const found = await saidAfter(async (install) => {
+            const policy = install.policy();
+            const before = readFileSync(install.manifest);
+            install.update();
+            install.refuse("stopped", "insufficient_storage");
+            await policy.demandStart(demand);
+            expect(unconfirmedDaemon("stopped", "incompatible_daemon")).toBeUndefined();
+            install.refuse("running", "incompatible_daemon");
+            await policy.demandStart(demand);
+            expect(unconfirmedDaemon("running", "incompatible_daemon")).toBe(UPDATED_SENTENCE);
+            expect(unconfirmedDaemon(undefined, "incompatible_daemon")).toBeUndefined();
+            rmSync(install.manifest);
+            await policy.demandStart(demand);
+            expect(unconfirmedDaemon("running", "incompatible_daemon")).toBe(UPDATED_SENTENCE);
+            writeFileSync(install.manifest, before);
+            await policy.demandStart(demand);
+        });
+        expect(found).toBeUndefined();
+    });
+
+    test("demands that wait for one start share its look", async () => {
+        const found = await saidAfter(async (install) => {
+            const policy = install.policy();
+            install.update();
+            install.refuse("stopped", "native_payload_invalid");
+            const reads = spyOn(fs, "openSync");
+            try {
+                const waits = [policy.demandStart(demand), policy.demandStart(demand)];
+                await Promise.all(waits);
+                const looks = reads.mock.calls.filter(([file]) => file === install.manifest);
+                expect(looks).toHaveLength(1);
+            } finally {
+                reads.mockRestore();
+            }
+        });
+        expect(found).toBe(UPDATED_SENTENCE);
+    });
+
+    test("a caller that leaves ahead of the answer does not end the look", async () => {
+        const found = await saidAfter(async (install) => {
+            install.update();
+            install.refuse("stopped", "native_payload_invalid");
+            const gone = install.policy().demandStart({ ...demand, deadlineMs: 1 });
+            await expect(gone).rejects.toThrow();
+            const said = () => unconfirmedDaemon("stopped", "native_payload_invalid");
+            await waitFor(() => said() !== undefined, "the look");
+        });
+        expect(found).toBe(UPDATED_SENTENCE);
+    });
+
+    test("a start that a compatible daemon comes of ends it", async () => {
+        const found = await saidAfter(async (install) => {
+            const { binary } = fakeBinary(path.dirname(path.dirname(install.manifest)));
+            setSessionOutdated(true);
+            const { result } = await install
+                .policy({
+                    launchTarget: { kind: "test-binary", path: binary },
+                    compatibilityProbe: async () => compatibleObservation(),
+                })
+                .demandStart(demand);
+            expect(result.ok).toBe(true);
+        });
+        expect(found).toBeUndefined();
+    });
+
+    test("a daemon that starts and is of another build counts as a refused start", async () => {
+        const found = await saidAfter(async (install) => {
+            const { binary } = fakeBinary(path.dirname(path.dirname(install.manifest)));
+            install.update();
+            const { result } = await install
+                .policy({
+                    launchTarget: { kind: "test-binary", path: binary },
+                    compatibilityProbe: async () => ({
+                        ...compatibleObservation(),
+                        wireDigest: "of another build",
+                    }),
+                })
+                .demandStart(demand);
+            expect(result.reason).toBe("incompatible_daemon");
+        });
+        expect(found).toBe(UPDATED_SENTENCE);
+    });
+});
+
+describe("the zone handed to the daemon", () => {
+    test("the zone is that of the start, whatever has been set since", () => {
+        const now = { HOME: "/home/u", TZ: "Asia/Tokyo", PATH: "/bin" };
+        expect(configLocationEnv(now, { TZ: "America/Los_Angeles" })).toEqual({
+            HOME: "/home/u",
+            TZ: "America/Los_Angeles",
+        });
+        expect(configLocationEnv(now, {})).toEqual({ HOME: "/home/u" });
+        expect(configLocationEnv({ HOME: "relative" }, { TZ: "Europe/Berlin" })).toEqual({
+            TZ: "Europe/Berlin",
+        });
+    });
+
+    test("a zone is a name, also where a colon or the path of its file stands for it, and no other file is named", () => {
+        for (const [value, name] of [
+            ["Europe/Berlin", "Europe/Berlin"],
+            [":Europe/Berlin", "Europe/Berlin"],
+            ["/usr/share/zoneinfo/Europe/Berlin", "Europe/Berlin"],
+            [":/usr/share/zoneinfo/posix/Europe/Berlin", "Europe/Berlin"],
+            ["/nix/store/tz/share/zoneinfo/UTC", "UTC"],
+            ["CET-1CEST,M3.5.0,M10.5.0/3", "CET-1CEST,M3.5.0,M10.5.0/3"],
+            [undefined, undefined],
+            ["", undefined],
+            [":", undefined],
+            ["/usr/share/zoneinfo/", undefined],
+            ["/etc/localtime", undefined],
+            [":/home/u/zone", undefined],
+            ["../../home/u/zone", undefined],
+            ["/usr/share/zoneinfo/../../../home/u/zone", undefined],
+        ])
+            expect([value, zoneName(value)]).toEqual([value, name]);
+    });
 });

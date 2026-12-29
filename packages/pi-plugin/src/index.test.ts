@@ -61,7 +61,7 @@ describe("Pi compaction gate", () => {
         summary: "<session-history>m0</session-history>",
         firstKeptEntryId: "entry-9",
         tokensBefore: 1_000,
-        details: { sequence: 3 },
+        details: { sequence: 3, eidnaraSummarySha256: "digest" },
     };
 
     it("answers with the eviction of the acknowledged boundary, or cancels without one", async () => {

@@ -1,5 +1,7 @@
 # Window protocol (M1)
 
+<!-- line anchors: pinned -->
+
 > Dated note, 2026-10-12, #989 (spec #988 amendment A1): the host wire has one
 > unversioned contract, so every clause here that names a protocol version,
 > numbered revision, version-skew refusal, or retired-field refusal is
@@ -745,43 +747,29 @@ interior-omission case (WP-P17), and "declines when the host moves the
 discovered anchor before the window is copied" construct the plugin side and ran
 in the #883 (head `d7712d75`) and #884 (head `f8734c12`) `bun run check:repo`
 gates.
-Guarantee: A non-null boundary names the first message of the complete host
-suffix submitted in both representations, while null submits the whole host
-array, or, while the consumer's configuration lets Eidnara fold and that
-array exceeds half the window cap, its newest half-cap suffix, headed by the
-same pinned message on every pass until the first anchor exists; a consumer
-whose configuration withdraws fold authority submits its whole array, and a
-consumer whose half-cap suffix is answered under native authority declines
-that pass and submits its whole array on each later null pass while its
-latest transformed response names native authority
-(`docs/host-wire-protocol.md:1311`, `:1370`).
+Guarantee: A window is contiguous in the host array. It starts at the
+message a non-null boundary names, or at the first message of the host with
+null. It goes to the end of the host, or, while the consumer's configuration
+lets Eidnara fold, the session is not known for a subagent's, and the latest
+transformed response does not name native authority, to the message that
+carries it to the window cap and past the results of its tool calls; the
+request then carries `suffix_follows`, and every host message behind the
+window is published behind the daemon's output, unchanged (Section 7.10.3 of
+`docs/host-wire-protocol.md`).
 Check: `always` - At capture and send, native membership is exactly
-`host[boundaryIndex..capturedLength)`, CK represents that same ordered suffix,
-and the first mid equals the declared mid; ids inside the window are unique;
-sequence is a JavaScript safe integer. With a null boundary and no sizing
-hook, or with the latest transformed response naming native authority,
-membership is the whole host array; while Eidnara folds and the hook is
-supplied it is the whole array or the wire's newest half-cap suffix, whose
-head `windowStart` moves later past a tool result whose call is outside the
-suffix, or, when every newer slot is such a result, back to the message
-carrying the calls, which can carry the suffix past half the cap
-(`transform-session-client.ts:885-890`; `docs/host-wire-protocol.md:1384`;
-`packages/pi-plugin/src/transform/pi-transform.test.ts:1144`). The
-implementation's folding cold window is `host[:lead] + host[head:]`, the
-cold lead slots (`coldLead`, one for a leading Pi compaction summary)
-followed by the pinned suffix, which is not a contiguous suffix when `lead`
-is non-zero; that is the contract-versus-code disagreement in Open
-questions, not part of the guarantee. The pin is reset, not kept, across a
-native-authority transition: the response naming native authority clears
-`pinnedHead` (`:1673-1674`), and once a later response names another
-authority `coldHead` selects a fresh head from the grown array
-(`rust-mode-window.test.ts:1389`: the first suffix starts at `host[1]`, the
-later one at `grown[3]`), while the wire text keeps "the same pinned message
-on every pass until the first anchor exists"; that is the second
-disagreement in Open questions. Input admissibility must hold on every
-request. Falsifier: capture the first and last tail messages but omit a
-middle one; without the sizing hook, submit a half-cap suffix; publish a
-cold suffix the daemon answered under native authority.
+`host[boundaryIndex..end)`, and the first mid equals the declared mid; ids
+inside the window are unique; sequence is a JavaScript safe integer. `end` is
+the host's length without the sizing hook, for a session that is known for a
+subagent's, under native authority, on the second attempt behind
+`boundary_unknown`, and where the window stays under the cap; otherwise it is
+what `windowEnd` of
+`packages/opencode-plugin/src/hooks/context/transform-session-client.ts`
+gives, and `suffix_follows` is `true` exactly where `end` is less than the
+host's length. At publication the array is the daemon's output and then
+`host[end..]`. Input admissibility must hold on every request. Falsifier:
+capture the first and last tail messages but omit a middle one; start a null
+window at any message but the first; publish a window that ends early without
+the messages behind it.
 Fault/timing angle: Interior omission, duplicate id, or oversized input is
 mistaken for a smaller valid window.
 Required faults and enabling state: Covered prefix, multiple tail messages,
@@ -794,20 +782,22 @@ the admission cap is indirect: #884's "serves the last applied output plus the
 appended messages on a capture_bytes decline"
 (`rust-mode-transform.test.ts:3653`) declines an oversized capture rather than
 sending a smaller window. The trusted-producer assumption is contract C7.
-Authority qualifier, verified at `07ea883b5` (#1060): the record said "null
+The rest of this field describes the suffix and the pin, which D78 of
+`docs/DECISIONS.md` took out; it is kept as the record of #1060. Authority
+qualifier, verified at `07ea883b5` (#1060): the record said "null
 submits the whole host array" while the wire document and `coldHead` narrowed
 a null window above half the cap to its newest suffix; the record is
 corrected. The wire now states the authority-conditional rule
-(`docs/host-wire-protocol.md:1311`, `:1370`, `:1384`); Pi supplies the sizing
+(`docs/host-wire-protocol.md:1324`, `:1383`, `:1397`); Pi supplies the sizing
 hook only while the session's project lets Eidnara fold
 (`packages/pi-plugin/src/index.ts:571`, `:586`,
-`packages/pi-plugin/src/transform/pi-transform.ts:302-311`; #1069) and
+`packages/pi-plugin/src/transform/pi-transform.ts:326-335`; #1069) and
 OpenCode only when `compactionOff` is not `true`
 (`packages/opencode-plugin/src/hooks/context/opencode-transform-adapter.ts:397`;
 #1070); without it `coldHead` clears any head an earlier folding pass
 pinned and submits the whole array
 (`packages/opencode-plugin/src/hooks/context/transform-session-client.ts:847-860`;
-`packages/pi-plugin/src/transform/pi-transform.test.ts:1161`,
+`packages/pi-plugin/src/transform/pi-transform.test.ts:1170`,
 `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts:881`).
 A session whose stored authority is still native under a folding
 configuration dispatches one cold suffix; the client reads
@@ -818,10 +808,10 @@ and sends the whole array on each later null pass while that state holds
 `pi-delivery.test.ts:390`). One qualifier comes from the code, not the wire
 text: the folding cold window is not a contiguous suffix when lead slots
 exist. Pi sets `coldLead: 1` for a leading compaction summary
-(`packages/pi-plugin/src/transform/pi-transform.ts:264`), and `coldSource`
+(`packages/pi-plugin/src/transform/pi-transform.ts:281`), and `coldSource`
 serves `host[:lead]` then `host[head:]` (`transform-session-client.ts:893-900`),
 while the wire text says "its newest half-cap suffix"
-(`docs/host-wire-protocol.md:1311`, `:1370`). The guarantee states the wire
+(`docs/host-wire-protocol.md:1324`, `:1383`). The guarantee states the wire
 rule; the lead-slot behavior is the open disagreement below. The
 knowledge-delivery records are in `docs/properties/fold-authority/` (KD-E03,
 KD-P06, KD-P08).
@@ -838,7 +828,7 @@ boundaryIndex + i", `:228` "rejects a duplicate id inside the window and ignores
 one outside it", and `:845` "declines when the host moves the discovered anchor
 before the window is copied" (#883); authority qualifier, at `07ea883b5`:
 `packages/pi-plugin/src/transform/pi-delivery.test.ts:341`, `:390`,
-`packages/pi-plugin/src/transform/pi-transform.test.ts:1161` (#1069),
+`packages/pi-plugin/src/transform/pi-transform.test.ts:1170` (#1069),
 `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1342`,
 `:1389`, `:1417`, and `:1444`,
 `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts:881`
@@ -846,24 +836,7 @@ before the window is copied" (#883); authority qualifier, at `07ea883b5`:
 Impact: High. An omitted tail message becomes silent context loss.
 Open questions:
 - C7 states the trusted-producer assumption; the daemon does not prove host
-  completeness.
-- The wire text names the folding null window as the newest half-cap
-  suffix (`docs/host-wire-protocol.md:1311`, `:1370`) while the code serves
-  the cold lead slots ahead of that suffix
-  (`transform-session-client.ts:893-900`), so a folding Pi cold import that
-  starts with a compaction summary is not wire-conformant at `07ea883b5`.
-  Unresolved, needs the wire document owner to either state the lead slots
-  in the wire and every peer in one change or have the consumers drop them
-  (needs human input).
-- The wire text says the folding suffix is headed by the same pinned
-  message on every pass until the first anchor exists
-  (`docs/host-wire-protocol.md:1311`, `:1370`), while the client clears the pin
-  when a response names native authority
-  (`transform-session-client.ts:1652-1653`) and pins a fresh head on the
-  first folding pass after that authority settles
-  (`rust-mode-window.test.ts:1389`). Unresolved, needs the wire document
-  owner to state the pin's reset across the authority transition or the
-  client to keep it (needs human input).
+  completeness. `suffix_follows` is such a statement of the consumer.
 
 ### wp-p02-anchor-resolution-uses-authoritative-snapshot
 
@@ -2053,3 +2026,55 @@ corrected; the anchors into the transform client and its test were current.
 The two WP-E06 witnesses located at `328ab11c` that no longer exist keep
 their line numbers at that tree, written without the anchor form. Every other
 anchor of this catalog is as of its earlier recorded head.
+
+## Dated note (2026-12-25, D78)
+
+Dated note, 2026-12-25, the change of D78 in `docs/DECISIONS.md`: a null window
+starts at the host's first message, and no consumer narrows from the newest end.
+Every clause here and in the 2026-10-21 note that names the half-cap suffix, its
+pinned head, `coldHead`, `coldSource`, `windowStart`, the lead slots, or the
+decline of a cold suffix under native authority is invalidated. The two
+disagreements that WP-P01 held open, the lead slots ahead of the suffix and the
+reset of the pin, are gone with the code they were about. A pass whose window
+ends early and that is answered under native authority is published with the
+messages behind the window. WP-P02: where a window that a suffix follows would
+resolve as a revert, or the newest stored segment ends outside it, the daemon
+answers `boundary_unknown` and writes nothing
+(`crates/daemon/src/transform.rs#leaves_absence_open`). The checks are listed in
+the note of the same date in [existing-checks.md](existing-checks.md).
+
+## Dated note (2026-12-26, a stale pair)
+
+The clause of WP-P02 that made a declared row newer than rendered
+`invalid_params`, and the clause of WP-P01 that made a mismatched pair so, are
+invalidated: another consumer's reset can give the sequence away, and both are
+`Unknown` (`crates/daemon/src/window_coverage.rs#resolve`). A window that does
+not start at the declared mid stays `invalid_params`.
+
+## Dated note (2026-12-25, D78, edits of the array)
+
+Dated note, 2026-12-25, the change that asks each window whether its history
+segments still stand (D78 in `docs/DECISIONS.md`). A revert folds in the pass
+that sees it: the removal, the epoch and the pending reconcile are one write,
+and the pass resolves anew behind it. Every clause of WP-E01, WP-E02 and WP-P06
+that has a revert answered by a `SOFT+` with `reconcile_pending` true, and a
+`HARD` in the next pass, is invalidated, except for a revert that
+carries `lineage_switched`, or whose lineage anchor fails its check: that one
+removes nothing and waits a pass. WP-E01's core predicate is unchanged; what
+gates it is that the window is counted from the row that the core names.
+WP-P02: a rendered row whose message is in the window under another number, or
+behind a message that the session has never held, gives `Revert` through the
+newest row that stands, also for a null window, which no longer cuts at an older
+row while the rendered one stays. A pair that the anchor pages do not list gives
+`Unknown`, so a declared row newer than the rendered one is no `invalid_params`
+any more. A window that a suffix follows gives `Revert` where the window itself
+speaks against the row, and `boundary_unknown` only where nothing in it does.
+WP-P06: a run under way is withdrawn as well where a message that it does not
+read stands under a number of its range
+(`crates/daemon/src/transform.rs#withdraw_selection_outside_window`), and a
+publication that commits first goes again in the pass whose window lacks its
+last message. In [fault-map.md](fault-map.md), the marker of WP-FM01 is no
+`SOFT+` with `reconcile_pending` true any more: the pass that meets the revert
+answers `HARD`, with `revert_epoch` one higher and the later segments gone. The
+checks are listed in the note of the same name in
+[existing-checks.md](existing-checks.md).

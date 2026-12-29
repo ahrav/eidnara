@@ -669,6 +669,7 @@ pub fn read_selection(
             representation: Representation::CommitMessage,
             text: text.to_owned(),
             role: COMMIT_ROLE.to_owned(),
+            not_typed: false,
             outcome: None,
         });
     }

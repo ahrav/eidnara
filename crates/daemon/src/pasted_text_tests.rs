@@ -233,6 +233,16 @@ fn labeled_row(text: &str) -> (String, kernel::SurfaceVisibility, String) {
     )
 }
 
+/// The stored row of [`RELAYED`], the quotation the test extractor names
+/// another source's words.
+fn relayed_row(text: &str) -> (String, kernel::SurfaceVisibility, String) {
+    (
+        "CONSTRAINTS".to_owned(),
+        kernel::SurfaceVisibility::Labeled,
+        format!("Relayed text: {text}"),
+    )
+}
+
 #[tokio::test]
 async fn a_pasted_block_is_stored_for_search_with_the_paragraph_before_it() {
     let (handler, state, _store, _dir, project) = pasted_text_handler(true).await;
@@ -272,7 +282,7 @@ async fn a_pasted_block_is_stored_for_search_with_the_paragraph_before_it() {
         stored,
         [
             pasted_row(PASTED_REPORT),
-            labeled_row(RELAYED),
+            relayed_row(RELAYED),
             (
                 "PROJECT_RULES".to_owned(),
                 kernel::SurfaceVisibility::Visible,
@@ -295,6 +305,13 @@ async fn a_pasted_block_is_stored_for_search_with_the_paragraph_before_it() {
         [format!("User stated: {rule}")],
         "a later session's block holds the rule and no pasted block"
     );
+    // The one rule is judged, since it does not fit the session's block.
+    let binding = capture_binding(&project, "pi");
+    let config = DaemonConfig {
+        memory_budget_tokens: 1.0,
+        ..binding.config.clone()
+    };
+    handler.bind_route(test_route(7), SessionBinding { config, ..binding });
     let next =
         json!({"method":"memory.capture.next","session_id":"ses","model":"custom-native/model"});
     assert_eq!(
@@ -362,7 +379,7 @@ async fn a_stored_pasted_block_is_offered_to_no_extraction_and_moves_no_id() {
         .await;
         // Only the user's own message stores its block: a Pi bash
         // execution and an assistant message hold a block as well.
-        let mut expected = vec![labeled_row(LEAD_IN), labeled_row(RELAYED)];
+        let mut expected = vec![labeled_row(LEAD_IN), relayed_row(RELAYED)];
         if pasted_text {
             expected.insert(1, pasted_row(PASTED_REPORT));
         }
@@ -386,8 +403,8 @@ async fn a_stored_pasted_block_is_offered_to_no_extraction_and_moves_no_id() {
         assert_eq!(
             offered,
             [
-                format!("User stated: {LEAD_IN}"),
-                format!("User stated: {RELAYED}")
+                format!("Relayed text: {RELAYED}"),
+                format!("User stated: {LEAD_IN}")
             ],
             "the request offers the extractor's memories, each with its id, and no pasted block"
         );
@@ -468,6 +485,29 @@ async fn a_pasted_block_is_stored_as_the_redacted_text_or_not_at_all() {
                 ["retrying the upload step"; 38].join("\n")
             )),
         ]
+    );
+}
+
+/// A Google OAuth access token a user pastes in a block is redacted in the
+/// stored row, which keeps the rest of the block and the paragraph before it.
+#[tokio::test]
+async fn a_pasted_google_oauth_token_is_stored_redacted_with_the_text_around_it() {
+    let (handler, _state, _store, _dir, project) = pasted_text_handler(true).await;
+    let token = ["ya29.", "a0AfH6SMBq7Zt3Kp1", "Lm9Xw2Vb7Ny4Rc6Hd0"].concat();
+    let text = format!(
+        "The upload job printed this before it stopped:\n```\naccount ci-upload {token}\nexit status 7\n```"
+    );
+    capture_round(
+        &handler,
+        json!([{"id":"native-user-1","role":"user","text":text}]),
+        |_| json!([]),
+    )
+    .await;
+    assert_eq!(
+        searchable_memories(&handler, &project),
+        [pasted_row(
+            "The upload job printed this before it stopped:\n```\naccount ci-upload <GOOGLE_OAUTH_TOKEN_REDACTED>\nexit status 7\n```"
+        )]
     );
 }
 
@@ -564,9 +604,11 @@ fn the_key_is_read_from_the_users_configuration_file_at_each_call() {
             .set_modified(std::time::SystemTime::now() - Duration::from_secs(age_seconds))
             .unwrap();
     };
-    let base = home.path().to_str().unwrap().to_owned();
-    let key =
-        crate::memory_capture::PastedTextKey::of_user_tier(move || (Some(base.clone()), None));
+    let base = home.path().as_os_str().to_owned();
+    let key = crate::memory_capture::UserConsent::of_user_tier(
+        move || (Some(base.clone()), None),
+        ConfigCache::pasted_text_enabled,
+    );
     assert_eq!(key.enabled(), DaemonConfig::default().memory_pasted_text);
     write("true", 50);
     assert!(key.enabled());
@@ -603,7 +645,7 @@ async fn session_deletion_leaves_a_pasted_block_as_it_leaves_any_captured_memory
     assert!(!matches!(deleted, PreparedOutcome::Error { .. }));
     assert_eq!(
         searchable_memories(&handler, &project),
-        [pasted_row(PASTED_REPORT), labeled_row(RELAYED)]
+        [pasted_row(PASTED_REPORT), relayed_row(RELAYED)]
     );
 }
 
@@ -669,7 +711,7 @@ async fn a_whole_message_stores_its_pasted_block_and_a_fragment_stores_none() {
             "{text}"
         );
     }
-    assert_eq!(*relayed, labeled_row(RELAYED));
+    assert_eq!(*relayed, relayed_row(RELAYED));
     // One request over the route's bound is refused whole.
     let request = json!({"method":"memory.capture","session_id":"ses","model":"test/model","messages":[
         {"id":"native-user-4","role":"user","text":report_of("yearly", 64 * 1024 + 1)},
@@ -678,28 +720,6 @@ async fn a_whole_message_stores_its_pasted_block_and_a_fragment_stores_none() {
         handler.handle_memory_capture(test_route(7), &request).await,
         PreparedOutcome::Error { ref code, .. } if code == "invalid_params"
     ));
-}
-
-#[tokio::test]
-async fn a_message_the_transform_checkpoint_enqueues_stores_its_pasted_block() {
-    let (handler, _state, store, _dir, project) = pasted_text_handler(true).await;
-    let messages = [capture_ingress("native-user-1", "user", PASTED_REPORT, 1)];
-    assert_eq!(
-        handler
-            .checkpoint_transform_sources(
-                Arc::clone(&store),
-                &capture_binding(&project, "pi"),
-                &capture_transform_request(&messages),
-                1,
-            )
-            .await,
-        1
-    );
-    extraction_round(&handler, relayed_memory).await;
-    assert_eq!(
-        searchable_memories(&handler, &project),
-        [pasted_row(PASTED_REPORT)]
-    );
 }
 
 #[tokio::test]
@@ -796,6 +816,7 @@ fn capture_waits(handler: &HandlerCore, plan_commit_budget: Duration) {
         crate::memory_capture::CaptureWaits {
             plan_commit_budget,
             commit_wait: Duration::from_secs(2),
+            ..crate::memory_capture::CaptureWaits::for_test()
         },
     );
 }
@@ -827,8 +848,43 @@ async fn a_plan_frozen_with_the_key_on_stores_no_pasted_block_once_the_key_is_of
     assert_eq!((status.completed, status.failed), (2, 0));
     assert_eq!(
         searchable_memories(&handler, &project),
-        [labeled_row(RELAYED)],
+        [relayed_row(RELAYED)],
         "the plan's pasted block is not written; its job completes"
+    );
+}
+
+/// A plan an earlier build froze holds a relayed quotation under `User stated:`, the label that
+/// build gave every quotation of a user message. It is published as frozen: the row is stored and
+/// served under the words of the plan, with no label chosen again from the speaker its rationale
+/// records.
+#[tokio::test]
+async fn a_plan_frozen_before_the_relayed_label_is_published_as_frozen() {
+    let (handler, _state, store, _dir, project) = pasted_text_handler(false).await;
+    capture_waits(&handler, Duration::ZERO);
+    capture_round(
+        &handler,
+        json!([{"id":"native-user-2","role":"user","text":RELAYED}]),
+        relayed_memory,
+    )
+    .await;
+    let plans = frozen_plans(&store);
+    assert_eq!(plans.len(), 1);
+    assert!(plans[0].contains("Relayed text: "), "{}", plans[0]);
+    // The plan as the earlier build froze it.
+    store
+        .execute_tag_sql_for_test(
+            "UPDATE memory_capture_jobs
+             SET prepared_json = replace(prepared_json, 'Relayed text: ', 'User stated: ')
+             WHERE prepared_json IS NOT NULL",
+        )
+        .unwrap();
+    capture_waits(&handler, Duration::from_secs(3));
+    assert_eq!(drain_plans(&handler, &store).await, "ready");
+    let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!((status.completed, status.failed), (1, 0));
+    assert_eq!(
+        searchable_memories(&handler, &project),
+        [labeled_row(RELAYED)]
     );
 }
 
@@ -900,7 +956,7 @@ async fn a_plan_committed_with_the_key_on_completes_as_committed_once_the_key_is
         relayed_memory,
     )
     .await;
-    let committed = [pasted_row(PASTED_REPORT), labeled_row(RELAYED)];
+    let committed = [pasted_row(PASTED_REPORT), relayed_row(RELAYED)];
     assert_eq!(searchable_memories(&handler, &project), committed);
     assert_eq!(frozen_plans(&store).len(), 2);
     // With the key off, the same plans replay their receipts: nothing is

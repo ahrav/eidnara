@@ -77,8 +77,11 @@ export function describeOpenCodeInstallations(
 export function getAvailableModels(
     binary?: string | null,
     timeoutMs = OPENCODE_MODELS_PROBE_TIMEOUT_MS,
+    /** Without its plugins OpenCode fetches none, and leaves out the models that a plugin adds. */
+    withoutPlugins = false,
 ): string[] {
-    const output = runOpenCode(["models"], binary, timeoutMs);
+    const args = withoutPlugins ? ["models", "--pure"] : ["models"];
+    const output = runOpenCode(args, binary, timeoutMs);
     if (output === null) return [];
     return output
         .split("\n")

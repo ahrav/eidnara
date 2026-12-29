@@ -139,6 +139,8 @@ pub struct SelectionContext {
     /// `prior_input_sample` records the prior emergency-drop input-token reading, or 0 if none; `has_prior_drop` records whether any emergency drop occurred.
     pub prior_input_sample: f64,
     pub has_prior_drop: bool,
+    /// The lowest ceiling that `prior_input_sample` was handled against; `None` where the session has none saved.
+    pub prior_ceiling_tokens: Option<f64>,
     /// Caller-owned IDs marked for dropping.
     /// `agent_drop_ids` contains canonical flat block IDs.
     pub agent_drop_ids: Vec<String>,
@@ -441,6 +443,38 @@ pub fn filter_reasoning_ineligible_decisions(
                 .get(decision.target_id.as_str())
                 .is_none_or(|arc_id| !ineligible_arcs.contains(*arc_id))
         })
+        .collect()
+}
+
+/// Whether the agent's request can drop a block of this kind.
+fn takes_agent_drop(kind: &SelKind) -> bool {
+    !matches!(
+        kind,
+        SelKind::Media | SelKind::Opaque | SelKind::Reasoning | SelKind::RedactedReasoning
+    )
+}
+
+/// The blocks that the agent's request can drop, by the rules of [`select_reductions_with_outcome`]. A request for
+/// another one waits: for a protected block until newer tags take its place, and for one in a step of reasoning and tool
+/// calls alone until a fold covers it.
+pub(crate) fn droppable_block_ids(
+    items: &[SelItem],
+    frozen: &HashSet<String>,
+    protected: &HashSet<String>,
+) -> HashSet<String> {
+    let kept_arcs = reasoning_ineligible_arc_ids(items);
+    items
+        .iter()
+        .filter(|item| {
+            takes_agent_drop(&item.kind)
+                && !frozen.contains(&item.id)
+                && !protected.contains(&item.id)
+                && item
+                    .arc_id
+                    .as_ref()
+                    .is_none_or(|arc_id| !kept_arcs.contains(arc_id))
+        })
+        .map(|item| item.id.clone())
         .collect()
 }
 
@@ -798,7 +832,14 @@ fn select_emergency<'a>(
     if !ctx.current_total_input_tokens.is_finite() || ctx.current_total_input_tokens <= 0.0 {
         return HashSet::new();
     }
-    if ctx.has_prior_drop && ctx.current_total_input_tokens == ctx.prior_input_sample {
+    // The count is that of the last answer, whatever was dropped since, so a repeat selects nothing. A
+    // lower ceiling is no repeat. Neither is a sample saved without one, which costs one more selection.
+    if ctx.has_prior_drop
+        && ctx.current_total_input_tokens == ctx.prior_input_sample
+        && ctx
+            .prior_ceiling_tokens
+            .is_some_and(|prior| ctx.ceiling_tokens >= prior)
+    {
         return HashSet::new();
     }
 
@@ -915,12 +956,7 @@ pub fn select_reductions_with_outcome(
     let two_pass_batch_can_apply = two_pass_batch_can_apply(ctx);
     let live_ids: HashSet<&str> = items
         .iter()
-        .filter(|item| {
-            !matches!(
-                item.kind,
-                SelKind::Media | SelKind::Opaque | SelKind::Reasoning | SelKind::RedactedReasoning
-            )
-        })
+        .filter(|item| takes_agent_drop(&item.kind))
         .map(|item| item.id.as_str())
         .collect();
     let arcs = group_arcs(items, frozen_keys);
@@ -1292,6 +1328,7 @@ mod tests {
             scheduler_pressure_execute: pass == PassClass::Execute,
             prior_input_sample: 0.0,
             has_prior_drop: false,
+            prior_ceiling_tokens: None,
             agent_drop_ids: Vec::new(),
             agent_drop_command_ids: HashMap::new(),
             first_applied_agent_drop_ids: HashSet::new(),
@@ -1549,6 +1586,8 @@ mod tests {
                 scheduler_pressure_execute: case.ctx.scheduler_pressure_execute,
                 prior_input_sample: case.ctx.prior_input_sample,
                 has_prior_drop: case.ctx.has_prior_drop,
+                // A golden repeat is one under the same ceiling.
+                prior_ceiling_tokens: case.ctx.has_prior_drop.then_some(case.ctx.ceiling_tokens),
                 agent_drop_ids: case.ctx.agent_drop_ids.clone(),
                 agent_drop_command_ids: HashMap::new(),
                 first_applied_agent_drop_ids: HashSet::new(),
@@ -2419,6 +2458,37 @@ mod tests {
         assert_eq!(
             reasoning_ineligible_arc_ids(&items),
             HashSet::from([target_arc.to_string()])
+        );
+    }
+
+    #[test]
+    fn what_an_agent_can_drop_leaves_out_each_block_whose_request_waits() {
+        let text = |id: &str| text_with_id(id, 1, 20);
+        let step = |mid: &str| {
+            let arc = format!("{mid}#1");
+            let input = serde_json::json!({ "query": "shards" });
+            vec![
+                reasoning_with_id(&format!("{mid}#0"), &arc, 1, 100),
+                tool_call_with_ids(&arc, &arc, 1, "eidnara_search", input, 50),
+                tool_result_with_ids(&format!("{mid}-result#0"), &arc, 1, "eidnara_search", 300),
+            ]
+        };
+        // The step of `said` keeps a text beside its reasoning, and that of `thought` nothing.
+        let items: Vec<SelItem> = [step("thought"), step("said")]
+            .into_iter()
+            .flatten()
+            .chain([
+                text("said#2"),
+                text("old#0"),
+                text("frozen#0"),
+                text("new#0"),
+            ])
+            .collect();
+        let ids =
+            |ids: &[&str]| -> HashSet<String> { ids.iter().map(|id| id.to_string()).collect() };
+        assert_eq!(
+            droppable_block_ids(&items, &ids(&["frozen#0"]), &ids(&["new#0"])),
+            ids(&["said#1", "said-result#0", "said#2", "old#0"])
         );
     }
 

@@ -45,9 +45,9 @@ receipt consumed by later delivery rows does not.
   turn a refused answer into a typed failure and hand the receipt to
   `delivered` only when the sink status is `Accepted`; `fixture-success` is the
   fallback for a prompt with no presented records.
-- [Control tests](../../../../../packages/e2e-tests/src/rust-runner/hermetic-host.test.ts#L121-L365)
+- [Control tests](../../../../../packages/e2e-tests/src/rust-runner/hermetic-host.test.ts#L133-L409)
   cover readiness, reply validation, permissions, redaction, counters, and
-  cleanup. The [script test](../../../../../packages/e2e-tests/src/rust-runner/hermetic-host.test.ts#L367-L555)
+  cleanup. The [script test](../../../../../packages/e2e-tests/src/rust-runner/hermetic-host.test.ts#L411-L616)
   constructs a valid alias binding, unknown IDs, an over-bound and an oversized
   selection, a mismatched request, and queue exhaustion, and asserts the typed
   failures. Status: `unaudited`.
@@ -63,8 +63,9 @@ receipt consumed by later delivery rows does not.
   gates the actual fold scenario and otherwise checks that the flag is false.
   [The flag](../../../../../packages/e2e-tests/src/rust-scenario-support.ts#L12-L18)
   is `EIDNARA_E2E_FOLD=1`; the live scenario checks nonempty history at lines 82-86.
-- [Current CI](../../../../../.github/workflows/ci.yml#L977-L1005) builds the
-  fixture, sets `EIDNARA_E2E_REQUIRE_FIDELITY=1`, and runs `test:rust`, which
+- [Current CI](../../../../../.github/workflows/ci.yml), the `fixture` part of
+  `.github/workflows/ci.yml#native-addon`, builds the fixture, sets
+  `EIDNARA_E2E_REQUIRE_FIDELITY=1`, and runs `test:rust --part fixture`, which
   includes the qualification test through `mode-manifest.json`. The fold flag
   stays unset there. No specific CI run is claimed here.
 

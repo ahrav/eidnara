@@ -20,7 +20,16 @@ use std::{
     path::PathBuf,
 };
 
+#[cfg(unix)]
+mod access_list;
+mod ancestry;
+#[cfg(unix)]
+pub use access_list::may_carry_access_list;
+pub use ancestry::{MANAGED_DIR_NAMES, is_held_strictly, others_cannot_rename};
+
 const EPOCH_WIDTH: usize = 20;
+/// The random characters at the end of a temporary lease file's name.
+const CREATION_SUFFIX: usize = 6;
 
 /// Accepts missing sidecars and hardens existing Unix regular-file sidecars.
 ///
@@ -121,10 +130,12 @@ fn non_regular_file(path: &std::path::Path) -> std::io::Error {
 /// lease for one key. On Unix the directory must be owned by the running user with no group
 /// or other write bit, and each ancestor must be owned by the running user or root and be
 /// either not writable by group or other or sticky, since a sticky directory lets only an
-/// entry's owner rename it. Windows has no equivalent mode semantics; there every component
+/// entry's owner rename it. [`others_cannot_rename`] has the one exception, for the group of a
+/// user whose private one it is by its number, and a directory that carries an access list gets
+/// none ([`may_carry_access_list`]). Windows has no equivalent mode semantics; there every component
 /// of the path must be a plain directory rather than a reparse point, since a symbolic link
 /// or junction on the way is an entry its owner can retarget while a holder's file handle
-/// pins only the final file. Directory ACLs are not evaluated. On other targets the check
+/// pins only the final file, and directory ACLs are not evaluated. On other targets the check
 /// is a no-op.
 fn require_private_directory(dir: &std::path::Path) -> std::io::Result<()> {
     #[cfg(unix)]
@@ -253,7 +264,8 @@ fn require_private_directory_for(dir: &std::path::Path, euid: u32) -> std::io::R
 
 /// A directory that holds an entry on the way to the lease directory must be owned by the
 /// running user or root and be either not writable by group or other or sticky, since a
-/// sticky directory lets only an entry's owner rename it.
+/// sticky directory lets only an entry's owner rename it, or pass by the exception for a private
+/// group ([`passes_by_a_private_group`]).
 #[cfg(unix)]
 fn require_ancestor_private(
     ancestor: &std::path::Path,
@@ -273,9 +285,12 @@ fn require_ancestor_private(
         ));
     }
     let mode = meta.permissions().mode();
-    let writable_by_others = mode & 0o022 != 0;
-    let sticky = mode & 0o1000 != 0;
-    if writable_by_others && !sticky {
+    // SAFETY: `getegid` reads the effective group id and has no preconditions.
+    let egid = unsafe { libc::getegid() };
+    let user = (euid, egid);
+    if !others_cannot_rename(mode, (meta.uid(), meta.gid()), user, true)
+        && !passes_by_a_private_group(ancestor, user)
+    {
         return Err(std::io::Error::new(
             std::io::ErrorKind::PermissionDenied,
             format!(
@@ -287,6 +302,27 @@ fn require_ancestor_private(
         ));
     }
     Ok(())
+}
+
+/// Whether a directory that is not private by its mode passes by the exception of [`others_cannot_rename`]. The mode and
+/// the access list are read on one descriptor. A directory that the user cannot open does not tell, so it does not pass.
+#[cfg(unix)]
+fn passes_by_a_private_group(directory: &std::path::Path, user: (u32, u32)) -> bool {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    if is_held_strictly(directory) {
+        return false;
+    }
+    let opened = OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
+        .open(directory);
+    let Ok(opened) = opened else {
+        return false;
+    };
+    opened
+        .metadata()
+        .is_ok_and(|meta| others_cannot_rename(meta.mode(), (meta.uid(), meta.gid()), user, false))
+        && !may_carry_access_list(&opened)
 }
 
 /// Every symlink among the components of `path`, and of each symlink's target in turn, must
@@ -495,7 +531,7 @@ fn require_path_still_names(file: &File, path: &std::path::Path) -> std::io::Res
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
             format!(
-                "lease path {} was replaced while the lease was being acquired",
+                "lease path {} was replaced: it names another file than the locked one",
                 path.display()
             ),
         ));
@@ -542,6 +578,19 @@ fn create_lease_root(dir: &std::path::Path) -> std::io::Result<()> {
     builder.create(dir)
 }
 
+/// Creates the file at `path`, which must not exist, owner-only from its creation. Handed to `tempfile`, the creation
+/// answers the system's error as it is, where `tempfile_in` wraps it in one that hides its number.
+fn create_owner_only(path: &std::path::Path) -> std::io::Result<File> {
+    let mut options = OpenOptions::new();
+    options.read(true).write(true).create_new(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    options.open(path)
+}
+
 fn open_lease_file(path: &std::path::Path) -> std::io::Result<File> {
     let parent = path.parent().ok_or_else(|| {
         std::io::Error::new(
@@ -560,14 +609,29 @@ fn open_lease_file(path: &std::path::Path) -> std::io::Result<File> {
             Err(error) => return Err(error),
         }
 
-        let mut temp = tempfile::NamedTempFile::new_in(parent)?;
+        let mut temp = tempfile::Builder::new()
+            .prefix(&creation_prefix(path))
+            .rand_bytes(CREATION_SUFFIX)
+            .make_in(parent, create_owner_only)
+            .map_err(|error| epoch_path_error(path, "create", error))?;
         persist_epoch(temp.as_file_mut(), 0)?;
+        // Synced before the rename, so a power cut never leaves the published name with no bytes.
+        temp.as_file().sync_all()?;
         match temp.persist_noclobber(path) {
-            // The handle `persist` returns was opened by `tempfile` under its own sharing
-            // and flags, so the published file is reopened through `lease_open_options`
-            // at once; a file removed in between is retried like a lost race.
+            // The handle `persist` returns was opened by `create_owner_only` without the lease's
+            // sharing and flags, so the published file is reopened through `lease_open_options`;
+            // a file removed in between is retried like a lost race.
             Ok(created) => {
                 drop(created);
+                // The sync makes the name last. Without it a cut can take the name, and the
+                // next open makes a new file. So a directory this user may not open is left
+                // unsynced; a sync that fails fails this acquisition, and the file stands for
+                // the next. Other systems than Unix open no directory as a file.
+                #[cfg(unix)]
+                match File::open(parent) {
+                    Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {}
+                    directory => directory?.sync_all()?,
+                }
                 match lease_open_options().open(path) {
                     Ok(file) => {
                         protect_open_file(&file, path)?;
@@ -577,7 +641,12 @@ fn open_lease_file(path: &std::path::Path) -> std::io::Result<File> {
                     Err(error) => return Err(error),
                 }
             }
-            Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {}
+            // The holder of the published file may already have removed the temporary one.
+            Err(error)
+                if matches!(
+                    error.error.kind(),
+                    std::io::ErrorKind::AlreadyExists | std::io::ErrorKind::NotFound
+                ) => {}
             Err(error) => return Err(error.error),
         }
     }
@@ -589,6 +658,11 @@ fn open_lease_file(path: &std::path::Path) -> std::io::Result<File> {
             path.display()
         ),
     ))
+}
+
+/// The start of each temporary name under which the lease file at `path` is created.
+fn creation_prefix(path: &std::path::Path) -> String {
+    format!(".{}.", path.file_name().unwrap_or_default().display())
 }
 
 /// Shared lease roots require namespaced keys.
@@ -651,6 +725,9 @@ pub enum LeaseError {
         key.module_id, key.backend, key.scope_key
     )]
     Held { key: LeaseKey },
+    /// A call on the lease's file or directory failed, or what they hold or allow is refused. The daemon tries an open
+    /// again only where the error has a number of the system's, on itself or on its direct source, so one that names the
+    /// file of a refused call keeps the system's error as its source.
     #[error("lease io: {0}")]
     Io(#[source] std::io::Error),
 }
@@ -683,7 +760,7 @@ impl FileLeaseStore {
             .join(format!("{}.lease", fnv1a_hex(&key.identity())))
     }
 
-    /// Acquires an exclusive lease and increments its persisted writer epoch.
+    /// Acquires an exclusive lease and increments its persisted writer epoch. An empty sidecar is refused; [`FileLeaseStore::acquire_above`] recovers one.
     ///
     /// # Errors
     ///
@@ -695,7 +772,7 @@ impl FileLeaseStore {
 
     /// Acquires an exclusive lease with an epoch greater than the persisted epoch and `epoch_floor`.
     ///
-    /// Empty sidecar recovery uses `epoch_floor` as its sole lower bound, which must cover every epoch previously authorized for the key; malformed nonempty state fails closed.
+    /// Empty sidecar recovery uses `epoch_floor` as its sole lower bound, which must cover every epoch previously authorized for the key, unless the caller stamps nothing with the returned epoch before it raises it above its resource's fence ([`HeldFileLease::raise_above`]), or removes the resource; malformed nonempty state fails closed.
     ///
     /// # Errors
     ///
@@ -737,6 +814,7 @@ impl FileLeaseStore {
 
         Ok(HeldFileLease {
             epoch,
+            exclusive: true,
             file,
             key: key.clone(),
         })
@@ -746,7 +824,8 @@ impl FileLeaseStore {
     ///
     /// Shared holders coexist and block exclusive acquisition. Use this to protect a
     /// shared resource from exclusive mutation without serializing readers. Its epoch
-    /// is the last persisted writer epoch at acquisition, not a write fence.
+    /// is the last persisted writer epoch at acquisition, not a write fence. An empty
+    /// sidecar holds no epoch and reads as 0; [`FileLeaseStore::acquire_above`] recovers it.
     ///
     /// # Errors
     ///
@@ -769,16 +848,62 @@ impl FileLeaseStore {
             LeaseError::Io(error)
         })?;
 
-        let epoch = read_epoch(&mut file).map_err(|error| {
+        let epoch = read_epoch_or(&mut file, Some(0)).map_err(|error| {
             let _ = file.unlock();
             LeaseError::Io(epoch_path_error(&path, "read", error))
         })?;
 
         Ok(HeldFileLease {
             epoch,
+            exclusive: false,
             file,
             key: key.clone(),
         })
+    }
+
+    /// Removes the temporary files that interrupted creations of `held`'s lease file left: each regular file named `.<lease file name>.` and six ASCII letters or digits that is no longer than an epoch and holds `0` digits or NUL bytes alone, or nothing. An empty file proves no maker, since a creation can end ahead of its write. A `.tmp` file of an earlier build names no lease file and stays.
+    ///
+    /// The file `held` locks must be the one that stands at this store's path for its key: a creation that still runs has then lost its race. A directory that may not be listed keeps its files, and the answer is `Ok`; the caller's own sync of the directory needs the same permission.
+    ///
+    /// # Errors
+    ///
+    /// Returns an I/O error for a guard of another lease file, from a listing that failed for a reason other than a denied permission, or from a look at a file or its removal that failed for a reason other than the file being absent.
+    pub fn remove_interrupted_creations(&self, held: &HeldFileLease) -> std::io::Result<()> {
+        let path = self.lease_path(&held.key);
+        require_path_still_names(&held.file, &path)?;
+        let prefix = creation_prefix(&path);
+        let entries = match std::fs::read_dir(&self.base_dir) {
+            Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => return Ok(()),
+            entries => entries?,
+        };
+        for entry in entries {
+            let entry = entry?;
+            let name = entry.file_name();
+            let suffix = name.to_str().and_then(|name| name.strip_prefix(&prefix));
+            if !suffix.is_some_and(|suffix| {
+                suffix.len() == CREATION_SUFFIX
+                    && suffix.bytes().all(|byte| byte.is_ascii_alphanumeric())
+            }) {
+                continue;
+            }
+            // A database may have such a name too. A creation writes the digit `0` alone, and a cut can give its bytes back as NUL: what holds anything else is not one.
+            let removed = entry.metadata().and_then(|found| {
+                if found.is_file()
+                    && found.len() <= EPOCH_WIDTH as u64
+                    && std::fs::read(entry.path())?
+                        .iter()
+                        .all(|byte| matches!(byte, b'0' | 0))
+                {
+                    std::fs::remove_file(entry.path())?;
+                }
+                Ok(())
+            });
+            match removed {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(error),
+                _ => {}
+            }
+        }
+        Ok(())
     }
 }
 
@@ -787,6 +912,7 @@ impl FileLeaseStore {
 #[must_use = "bind the guard for as long as the file lease must remain held"]
 pub struct HeldFileLease {
     epoch: u64,
+    exclusive: bool,
     file: File,
     key: LeaseKey,
 }
@@ -795,6 +921,22 @@ impl HeldFileLease {
     /// Shared acquisition returns an observation-only epoch, not a write fence.
     pub fn epoch(&self) -> u64 {
         self.epoch
+    }
+
+    /// Raises the epoch above the held one, the persisted one and `epoch_floor` under the lock already held, so no other holder comes between what the caller read under this lease and the raise.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`LeaseError::Io`] for a shared lease and when the lease file cannot be read or updated; [`HeldFileLease::epoch`] is then as it was.
+    pub fn raise_above(&mut self, epoch_floor: u64) -> Result<(), LeaseError> {
+        if !self.exclusive {
+            let shared = "a shared lease raises no epoch";
+            let kind = std::io::ErrorKind::InvalidInput;
+            return Err(LeaseError::Io(std::io::Error::new(kind, shared)));
+        }
+        let floor = epoch_floor.max(self.epoch);
+        self.epoch = bump_epoch_above(&mut self.file, Some(floor)).map_err(LeaseError::Io)?;
+        Ok(())
     }
 
     /// These fields determine the persisted lock-path identity.
@@ -877,15 +1019,18 @@ fn read_epoch(file: &mut (impl Read + Seek)) -> std::io::Result<u64> {
         .ok_or_else(|| invalid_epoch("lease epoch is outside the u64 range"))
 }
 
+/// The persisted epoch, or `empty_epoch` for a file of no bytes. `None` refuses such a file.
+fn read_epoch_or(file: &mut File, empty_epoch: Option<u64>) -> std::io::Result<u64> {
+    match empty_epoch {
+        Some(epoch) if file.metadata()?.len() == 0 => Ok(epoch),
+        _ => read_epoch(file),
+    }
+}
+
 /// Caller holds the exclusive lock; recovery derives the epoch from persisted state or `recovery_floor`.
 fn bump_epoch_above(file: &mut File, recovery_floor: Option<u64>) -> std::io::Result<u64> {
-    let epoch_floor = recovery_floor.unwrap_or(0);
-    let prev = match recovery_floor {
-        Some(floor) if file.metadata()?.len() == 0 => floor,
-        _ => read_epoch(file)?,
-    };
-    let next = prev
-        .max(epoch_floor)
+    let next = read_epoch_or(file, recovery_floor)?
+        .max(recovery_floor.unwrap_or(0))
         .checked_add(1)
         .ok_or_else(|| invalid_epoch("lease epoch is exhausted"))?;
     persist_epoch(file, next)?;
@@ -894,10 +1039,15 @@ fn bump_epoch_above(file: &mut File, recovery_floor: Option<u64>) -> std::io::Re
 
 /// Caller ensures `epoch` exceeds every valid epoch already represented by the
 /// file. With ordered writes, a partial most-significant-first overwrite cannot
-/// leave a lower parseable epoch; it may leave invalid content.
+/// leave a lower parseable epoch; it may leave invalid content. An empty file
+/// represents no epoch and gets one write, so a process that ends at it leaves
+/// the file empty or whole. A short write there can leave a low epoch, which
+/// each store raises above its fence as it does 0; a family's removal opens no
+/// store under it. An end between the two writes of the next update of such a
+/// remainder, as of any file of 1 to 19 bytes, leaves content no mode reads.
 fn persist_epoch(file: &mut (impl Write + Seek), epoch: u64) -> std::io::Result<()> {
     let current_len = file.seek(SeekFrom::End(0))?;
-    if current_len < EPOCH_WIDTH as u64 {
+    if (1..EPOCH_WIDTH as u64).contains(&current_len) {
         file.write_all(&[b'x'; EPOCH_WIDTH][current_len as usize..])?;
     }
     file.seek(SeekFrom::Start(0))?;
@@ -1132,6 +1282,8 @@ mod tests {
             ("trailing-space", b"1 ".to_vec()),
             ("hex", b"0x1f".to_vec()),
             ("digit-separator", b"1_0".to_vec()),
+            // A power cut can keep a file's length and give its bytes back as NUL: such a file is not an empty one.
+            ("nul-bytes", vec![0; EPOCH_WIDTH]),
         ];
 
         for (name, state) in cases {
@@ -1140,12 +1292,110 @@ mod tests {
             let path = seed_epoch(&store, &k, &state);
 
             assert_invalid_data(store.acquire(&k), name, "exclusive", &path);
-            assert_invalid_data(store.acquire_shared(&k), name, "shared", &path);
-            if !state.is_empty() {
+            if state.is_empty() {
+                let shared = store.acquire_shared(&k).expect("share an empty sidecar");
+                assert_eq!(shared.epoch(), 0);
+            } else {
+                assert_invalid_data(store.acquire_shared(&k), name, "shared", &path);
                 assert_invalid_data(store.acquire_above(&k, 100), name, "floor", &path);
             }
             assert_eq!(std::fs::read(&path).expect("read epoch"), state);
         }
+    }
+
+    /// A writer that finds its epoch at or below its resource's fence raises it under the lock it holds. A shared
+    /// holder never writes the epoch.
+    #[test]
+    fn an_exclusive_lease_is_raised_in_place_and_a_shared_one_is_not() {
+        let (store, _dir) = tmp_store();
+        let k = key("raised");
+        let mut writer = store.acquire(&k).expect("a fresh lease");
+        writer.raise_above(41).expect("the raise");
+        assert_eq!(writer.epoch(), 42);
+        assert!(matches!(store.acquire(&k), Err(LeaseError::Held { .. })));
+        drop(writer);
+
+        let mut reader = store.acquire_shared(&k).expect("a shared lease");
+        assert!(reader.raise_above(99).is_err());
+        assert_eq!(reader.epoch(), 42);
+        assert_eq!(
+            std::fs::read(store.lease_path(&k)).expect("read epoch"),
+            b"00000000000000000042"
+        );
+    }
+
+    /// A guard whose file lost its bytes, or holds an older epoch, is never raised to an epoch at or below its own.
+    /// The test writes the locked file through another handle, which a Windows lock refuses.
+    #[cfg(unix)]
+    #[test]
+    fn a_raise_never_lowers_the_guard_and_a_failed_one_leaves_it() {
+        let (store, _dir) = tmp_store();
+        let k = key("lost-bytes");
+        let path = store.lease_path(&k);
+        let mut writer = store.acquire_above(&k, 41).expect("a lease above a floor");
+        assert_eq!(writer.epoch(), 42);
+        for (bytes, epoch) in [("", 43), ("7", 44)] {
+            std::fs::write(&path, bytes).expect("the file under the guard");
+            writer.raise_above(0).expect("the raise");
+            assert_eq!(writer.epoch(), epoch);
+        }
+
+        assert!(writer.raise_above(u64::MAX).is_err());
+        assert_eq!(writer.epoch(), 44);
+        // A handle that cannot write fails the raise at its write.
+        writer.file = File::open(&path).expect("a read-only handle");
+        assert!(writer.raise_above(0).is_err());
+        assert_eq!(writer.epoch(), 44);
+        let bytes = std::fs::read(&path).expect("read epoch");
+        assert_eq!(bytes, b"00000000000000000044");
+    }
+
+    /// A directory that can be written and not listed held a lease file before its creation was synced. Its sync is
+    /// skipped, since it cannot be opened, and the first acquisition succeeds as each later one does.
+    #[cfg(unix)]
+    #[test]
+    fn a_lease_directory_that_cannot_be_opened_takes_a_fresh_lease_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let (store, dir) = tmp_store();
+        let mode = |mode| {
+            std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(mode))
+                .expect("the directory's mode")
+        };
+        mode(0o300);
+        let opened = File::open(dir.path());
+        let first = store.acquire(&key("unlistable")).map(|lease| lease.epoch());
+        mode(0o700);
+        assert!(opened.is_err(), "the mode does not bind this user");
+        assert_eq!(first.expect("the first acquisition"), 1);
+    }
+
+    /// A guard proves that a creation has lost its race only where its own file is the one that stands. A guard of
+    /// the same key in another directory proves nothing of this one.
+    #[test]
+    fn a_guard_of_another_directory_removes_no_temporary_file() {
+        let (store, dir) = tmp_store();
+        let (other, _other_dir) = tmp_store();
+        let k = key("two-roots");
+        let name = format!("{}Ab3xY9", creation_prefix(&store.lease_path(&k)));
+        let running = dir.path().join(name);
+        std::fs::write(&running, b"").expect("a creation that still runs");
+        // A cut can keep the length of a file and give its bytes back as zero bytes.
+        let cut = running.with_extension("Cut4y7");
+        std::fs::write(&cut, b"0\0\0").expect("a creation that a cut ended");
+
+        let foreign = other.acquire(&k).expect("the other directory's lease");
+        assert!(store.remove_interrupted_creations(&foreign).is_err());
+        let own = store.acquire(&k).expect("this directory's lease");
+        // The two files now stand side by side, so a check that the path names some file passes.
+        let refused = store
+            .remove_interrupted_creations(&foreign)
+            .expect_err("the foreign guard");
+        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(running.exists());
+        store
+            .remove_interrupted_creations(&own)
+            .expect("the removal");
+        assert!(!running.exists() && !cut.exists());
     }
 
     #[test]
@@ -1174,6 +1424,39 @@ mod tests {
             .and_then(|source| source.downcast_ref::<std::io::Error>())
             .expect("original io::Error reachable from LeaseError");
         assert_eq!(underlying.raw_os_error(), Some(errno));
+    }
+
+    /// The first acquisition makes the lease file. A directory that takes no new file refuses it with the system's
+    /// error, which a caller tells by its number, and the next acquisition makes the file once the directory takes one.
+    #[cfg(unix)]
+    #[test]
+    fn a_refused_creation_of_the_lease_file_keeps_the_systems_error_number() {
+        use std::os::unix::fs::PermissionsExt;
+        let (store, dir) = tmp_store();
+        let mode = |mode| {
+            let permissions = std::fs::Permissions::from_mode(mode);
+            std::fs::set_permissions(dir.path(), permissions).expect("the directory's mode");
+        };
+        mode(0o500);
+        let probe = File::create(dir.path().join("probe"));
+        let refused = store.acquire_shared(&key("first")).map(drop);
+        mode(0o700);
+        if probe.is_ok() {
+            return; // The mode stops no privileged user.
+        }
+        let Err(LeaseError::Io(error)) = &refused else {
+            panic!("the creation is refused: {refused:?}");
+        };
+        let source = std::error::Error::source(error)
+            .and_then(|source| source.downcast_ref::<std::io::Error>());
+        assert_eq!(
+            source.and_then(std::io::Error::raw_os_error),
+            Some(libc::EACCES),
+            "{error:?}"
+        );
+        let path = store.lease_path(&key("first")).display().to_string();
+        assert!(error.to_string().contains(&path), "{error}");
+        drop(store.acquire_shared(&key("first")).expect("the lease"));
     }
 
     #[test]
@@ -1249,15 +1532,30 @@ mod tests {
         }
 
         let cases = [
+            // An empty file has no epoch to fall below. What a short write leaves of it is the callers' to raise.
             Case {
                 seed: b"",
-                previous: 41,
+                previous: 0,
                 next: 42,
                 expected_bytes: b"00000000000000000042",
-                expected_parseable: 0,
+                expected_parseable: EPOCH_WIDTH - 1,
             },
             Case {
                 seed: b"41",
+                previous: 41,
+                next: 42,
+                expected_bytes: b"00000000000000000042",
+                expected_parseable: 1,
+            },
+            Case {
+                seed: b"9",
+                previous: 9,
+                next: 10,
+                expected_bytes: b"00000000000000000010",
+                expected_parseable: 1,
+            },
+            Case {
+                seed: b"0000000000000000041",
                 previous: 41,
                 next: 42,
                 expected_bytes: b"00000000000000000042",
@@ -1287,7 +1585,12 @@ mod tests {
         ];
 
         for case in cases {
-            let total_write_len = (EPOCH_WIDTH - case.seed.len()) + EPOCH_WIDTH;
+            let padding = if case.seed.is_empty() {
+                0
+            } else {
+                EPOCH_WIDTH - case.seed.len()
+            };
+            let total_write_len = padding + EPOCH_WIDTH;
             let mut parseable = 0usize;
             for limit in 0..total_write_len {
                 let mut writer = ShortWriter {
@@ -1372,6 +1675,68 @@ mod tests {
         std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700))
             .expect("restore directory mode");
         assert_eq!(store.acquire(&k).expect("acquire once private").epoch(), 1);
+    }
+
+    /// The ids of the account that runs the test decide which answer is right for a directory above the lease directory.
+    /// One with the name of a directory that Eidnara makes is refused under every account, and so is the lease
+    /// directory itself.
+    #[cfg(unix)]
+    #[test]
+    fn a_group_writable_ancestor_serves_a_user_with_a_private_group_alone() {
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+
+        let outer = tempfile::tempdir().expect("outer");
+        let set_mode = |path: &std::path::Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("a mode");
+        };
+        let root = outer.path().join("share");
+        let made = root.join("eidnara");
+        let base = made.join("memory");
+        std::fs::create_dir_all(&base).expect("dirs");
+        for directory in [&made, &base] {
+            set_mode(directory, 0o700);
+        }
+        let acquired = |base: &std::path::Path| {
+            FileLeaseStore::new(base)
+                .expect("absolute root")
+                .acquire(&key("private-group"))
+                .is_ok()
+        };
+
+        set_mode(&root, 0o775);
+        // SAFETY: both calls read an id of the process and have no preconditions.
+        let (uid, gid) = unsafe { (libc::geteuid(), libc::getegid()) };
+        let group = std::fs::metadata(&root).expect("root meta").gid();
+        let private_group = ![0, 65_534].contains(&uid) && uid == gid && uid == group;
+        let elsewhere = root.join("elsewhere");
+        std::fs::create_dir(&elsewhere).expect("a directory of another name");
+        set_mode(&elsewhere, 0o700);
+        for directory in [&base, &elsewhere] {
+            assert_eq!(
+                acquired(directory),
+                private_group,
+                "{directory:?}: uid {uid}, gid {gid}, group {group}"
+            );
+        }
+
+        // The group bits of the mode are the mask of the list, and stand as they stood.
+        #[cfg(target_os = "linux")]
+        {
+            access_list::give_access_list(&root);
+            let mode = std::fs::metadata(&root)
+                .expect("root meta")
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o775);
+            assert!(!acquired(&base), "a directory with an access list");
+        }
+
+        set_mode(&root, 0o700);
+        assert!(acquired(&base));
+        set_mode(&elsewhere, 0o770);
+        assert!(!acquired(&elsewhere), "the lease directory itself");
+        set_mode(&made, 0o775);
+        assert!(!acquired(&base), "a directory that Eidnara makes");
     }
 
     /// An ancestor another principal can rename in is refused unless it is sticky, since a
@@ -1488,6 +1853,15 @@ mod tests {
             .acquire_shared(&key("a"))
             .expect("shared acquisition through the same root");
         drop(shared);
+
+        // The lease's file is owner-only from its creation: the open behind it narrows the mode, so only the handle of
+        // the creation shows what was asked for. A name that stands is refused.
+        let path = root.join("created");
+        let created = create_owner_only(&path).expect("the creation");
+        let mode = created.metadata().expect("metadata").permissions().mode() & 0o777;
+        assert_eq!(mode, 0o600, "created with mode {mode:o}");
+        let again = create_owner_only(&path).expect_err("a name that stands is refused");
+        assert_eq!(again.kind(), std::io::ErrorKind::AlreadyExists);
     }
 
     /// A lease directory named through the running user's own final symlink is accepted:
@@ -1872,7 +2246,7 @@ mod tests {
         drop(g2);
     }
 
-    // Unix-only: the child uses fcntl.flock. On Windows, the same-process tests
+    // Unix-only: the child takes a `flock`. On Windows, the same-process tests
     // exercise the real LockFileEx shared/exclusive semantics, because
     // LockFileEx locks are per-handle (two handles in one process behave like
     // two processes for contention purposes).
@@ -1884,6 +2258,28 @@ mod tests {
         // flock/LockFileEx semantics are per-open-file-description, so the
         // same-process tests above could in principle pass with per-fd
         // semantics that differ across processes; this pins the real contract.
+        //
+        // The child is this test binary running only this test. It holds a
+        // SHARED lock on the lease file, taken on the bare file and not
+        // through the store, until the parent closes its stdin. Blocking on
+        // stdin instead of a fixed sleep removes the scheduler-timing
+        // dependency (a stalled parent cannot outlive the child's hold). The
+        // test harness owns the child's stdout, so readiness goes to stderr.
+        const HOLDER_LOCK_PATH: &str = "LEASE_SHARED_HOLDER_LOCK_PATH";
+        if let Some(lock_path) = std::env::var_os(HOLDER_LOCK_PATH) {
+            use std::os::fd::AsRawFd;
+            // A plain `flock`, independent of the standard-library lock the store takes.
+            let file = File::open(lock_path).expect("open the lease file");
+            // SAFETY: `flock` takes a descriptor this branch owns and no pointer.
+            let locked = unsafe { libc::flock(file.as_raw_fd(), libc::LOCK_SH | libc::LOCK_NB) };
+            assert_eq!(locked, 0, "{}", std::io::Error::last_os_error());
+            eprintln!("held");
+            std::io::stdin()
+                .read_line(&mut String::new())
+                .expect("wait for the parent");
+            return;
+        }
+
         let (store, dir) = tmp_store();
         let k = key("xproc");
 
@@ -1897,28 +2293,26 @@ mod tests {
             entry.path()
         };
 
-        // The child holds a SHARED flock on the lease file until the parent
-        // closes its stdin. `flock(1)` from util-linux is absent on macOS, so a
-        // tiny python child does it — python is available on every dev/CI
-        // platform we run. Blocking on stdin instead of a fixed sleep removes
-        // the scheduler-timing dependency (a stalled parent cannot outlive the
-        // child's hold).
-        let mut child = std::process::Command::new("python3")
-            .arg("-c")
-            .arg(format!(
-                "import fcntl,sys\nf=open({lock_path:?},'r+')\nfcntl.flock(f,fcntl.LOCK_SH)\nprint('held',flush=True)\nsys.stdin.readline()",
-            ))
+        let mut child = std::process::Command::new(std::env::current_exe().expect("test binary"))
+            .args([
+                "--exact",
+                "tests::shared_lease_across_processes_blocks_exclusive",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(HOLDER_LOCK_PATH, &lock_path)
             .stdin(std::process::Stdio::piped())
-            .stdout(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::piped())
             .spawn()
             .expect("spawn shared-holder child");
 
         // Wait until the child confirms it holds the shared lock.
         {
             use std::io::BufRead;
-            let stdout = child.stdout.take().expect("child stdout");
+            let stderr = child.stderr.take().expect("child stderr");
             let mut line = String::new();
-            std::io::BufReader::new(stdout)
+            std::io::BufReader::new(stderr)
                 .read_line(&mut line)
                 .expect("child readiness line");
             assert_eq!(line.trim(), "held");
@@ -1939,7 +2333,7 @@ mod tests {
 
         // Closing stdin unblocks the child, which exits and drops its shared lock.
         drop(child.stdin.take());
-        child.wait().expect("child exit");
+        assert!(child.wait().expect("child exit").success());
         let g = store.acquire(&k).expect("exclusive after child released");
         drop(g);
     }

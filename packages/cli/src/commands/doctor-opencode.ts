@@ -2,27 +2,43 @@ import { execSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
 import { basename } from "node:path";
-import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
+import {
+    type loadPluginConfigDetailed,
+    loadSessionConfigDetailed,
+    sessionConfigRoot,
+    sessionOwnFile,
+} from "@eidnara/opencode/config";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
 } from "@eidnara/opencode/config/config-paths";
 import {
+    checkNesting,
     describeFoldAuthority,
     type FoldAuthority,
+    findTierFile,
     foldAuthorityOf,
+    normalizeSummarizerChain,
+    readTierFile,
+    screenUserTier,
 } from "@eidnara/opencode/config/fold-authority";
+import { keysWithoutEffectText } from "@eidnara/opencode/config/keys-without-effect";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
-import { type ConflictResult, detectConflicts } from "@eidnara/opencode/shared/conflict-detector";
+import {
+    type ConflictResult,
+    detectConflicts,
+    projectConfigDisabled,
+} from "@eidnara/opencode/shared/conflict-detector";
 import { fixConflicts } from "@eidnara/opencode/shared/conflict-fixer";
 import {
     DAEMON_RESTART_STEP,
     RESTART_OTHER_INSTANCES_STEP,
 } from "@eidnara/opencode/shared/fold-authority-status";
-import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
-import { sanitizeDiagnosticText } from "@eidnara/opencode/shared/redaction";
+import { doctorProjectLines } from "@eidnara/opencode/shared/memory-project";
+import { openFilesText } from "@eidnara/opencode/shared/open-files";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
+import { lastFailedRun, summarizerDoctorText } from "@eidnara/opencode/shared/summarizer-failure";
 import { parse } from "comment-json";
 import {
     isDevPathPluginEntry,
@@ -33,8 +49,11 @@ import {
     collectDiagnostics,
     pluginRegisteredInLoadedLayers,
     readProjectOpenCodeConfigs,
+    registeredPluginRoot,
     resolveUserLevelPaths,
 } from "../lib/diagnostics-opencode";
+import { endWithoutFailure } from "../lib/doctor-end";
+import { confirmPublicIssue, publicIssueArguments, readReport, titleOf } from "../lib/issue-body";
 import { parseJsoncObject } from "../lib/jsonc-config";
 import { EXCLUDE_SESSION_RECORDS } from "../lib/log-records";
 import { bundleIssueReport } from "../lib/logs-opencode";
@@ -43,7 +62,8 @@ import {
     describeOpenCodeInstallations,
     type OpenCodeInstallationReport,
 } from "../lib/opencode-helpers";
-import { getEidnaraLogPath } from "../lib/paths";
+import { describePastedText, describeSwitchesOff } from "../lib/pasted-text";
+import { getEidnaraLogPath, userConfigFiles, userConfigPaths } from "../lib/paths";
 import {
     confirm,
     intro,
@@ -54,9 +74,23 @@ import {
     spinner,
     text,
 } from "../lib/prompts";
+import { copiedRelease } from "../lib/runner-copy";
 import { printableLine } from "../lib/terminal-text";
 import { compareVersionStrings } from "../lib/version";
 import {
+    keylessModelNotice,
+    uncallableModelWarning,
+    waitingExtractionWarning,
+    waitsWhileOffNotice,
+} from "../lib/waiting-extraction";
+import {
+    buildSuffix,
+    type DaemonStorageObservation,
+    harnessStorageCheck,
+    observeDaemonStorage,
+} from "./daemon";
+import {
+    goesOnWithCopy,
     OPENCODE_MINIMUM_VERSION,
     QUALIFIED_OPENCODE_VERSION,
     unpinnedOpenCodeMessage,
@@ -84,12 +118,15 @@ function nativeEnablementOnly(result: ConflictResult): ConflictResult {
 function resolveFoldAuthorityForDoctor(cwd: string): {
     enabled: boolean;
     authority: FoldAuthority;
+    /** What the load gave, for the line on pasted blocks; `undefined` where it threw. */
+    loaded: ReturnType<typeof loadPluginConfigDetailed> | undefined;
 } {
     try {
-        const { config, admission } = loadPluginConfigDetailed(cwd);
+        const loaded = loadSessionConfigDetailed(cwd);
         return {
-            enabled: config.enabled !== false,
-            authority: foldAuthorityOf({ config, admission }),
+            enabled: loaded.config.enabled !== false,
+            authority: foldAuthorityOf(loaded),
+            loaded,
         };
     } catch (error) {
         return {
@@ -98,7 +135,25 @@ function resolveFoldAuthorityForDoctor(cwd: string): {
                 kind: "unresolved",
                 reason: error instanceof Error ? error.message : String(error),
             },
+            loaded: undefined,
         };
+    }
+}
+
+/** Whether OpenCode's own auto-compaction is off by its files and variables. `false` too where nobody can look. */
+function nativeAutoCompactionOff(cwd: string): boolean {
+    try {
+        return !detectConflicts(cwd, { compactionEnabled: false }).nativeCompaction.auto;
+    } catch {
+        return false;
+    }
+}
+
+function configuredConnectionFile(cwd: string): string | undefined {
+    try {
+        return loadSessionConfigDetailed(cwd).config.host?.connection_file;
+    } catch {
+        return undefined;
     }
 }
 
@@ -117,7 +172,7 @@ function getSelfVersion(): string {
 
 function isGhInstalled(): boolean {
     try {
-        execSync("gh --version", { stdio: "pipe" });
+        execSync("gh --version", { env: process.env, stdio: "pipe" });
         return true;
     } catch {
         return false;
@@ -125,15 +180,16 @@ function isGhInstalled(): boolean {
 }
 
 function openBrowser(url: string): void {
+    const options = { env: process.env, stdio: "ignore" } as const;
     try {
         if (process.platform === "darwin") {
-            const child = spawnSync("open", [url], { stdio: "ignore" });
+            const child = spawnSync("open", [url], options);
             if (child.status === 0) return;
         } else if (process.platform === "linux") {
-            const child = spawnSync("xdg-open", [url], { stdio: "ignore" });
+            const child = spawnSync("xdg-open", [url], options);
             if (child.status === 0) return;
         } else if (process.platform === "win32") {
-            const child = spawnSync("cmd", ["/c", "start", "", url], { stdio: "ignore" });
+            const child = spawnSync("cmd", ["/c", "start", "", url], options);
             if (child.status === 0) return;
         }
     } catch {
@@ -141,13 +197,32 @@ function openBrowser(url: string): void {
     }
 }
 
-async function runIssueFlow(cwd: string): Promise<number> {
+/** The model chain that `loaded` configures. A configuration that does not load or is refused has a chain that nobody knows, which is not one without models. */
+function configuredChain(
+    loaded: ReturnType<typeof loadPluginConfigDetailed> | undefined,
+): string[] | undefined {
+    return loaded === undefined || loaded.admission.status === "unresolved"
+        ? undefined
+        : normalizeSummarizerChain(loaded.config.history_summarizer);
+}
+
+/** Why the last try to summarize a session of OpenCode failed, by the daemon's report. */
+function summarizerFailureText(
+    storage: Awaited<ReturnType<DaemonStorageObservation>>,
+    loaded: ReturnType<typeof loadPluginConfigDetailed> | undefined,
+): string | undefined {
+    return summarizerDoctorText(storage?.summarizerFailures, "OpenCode", configuredChain(loaded));
+}
+
+async function runIssueFlow(cwd: string, observe: DaemonStorageObservation): Promise<number> {
     intro("Eidnara Issue Report");
 
-    const title = await text("Issue title", {
-        placeholder: "Short summary of the problem",
-        validate: (value) => (value.trim() ? undefined : "Title is required"),
-    });
+    const title = titleOf(
+        await text("Issue title", {
+            placeholder: "Short summary of the problem",
+            validate: (value) => (titleOf(value) ? undefined : "Title is required"),
+        }),
+    );
     const description = await text("Issue description", {
         placeholder: "Describe what happened, what you expected, and repro steps",
         validate: (value) => (value.trim() ? undefined : "Description is required"),
@@ -192,39 +267,44 @@ async function runIssueFlow(cwd: string): Promise<number> {
             sessionFilter = choice === "__all__" ? null : choice;
         }
 
-        // A selected session from another project gets that project's config,
-        // effective modes, and conflicts, not the current directory's.
-        const selected = report.recentSessions.find(
-            (session) => session.sessionId === sessionFilter,
-        );
-        if (selected !== undefined && selected.directory !== cwd) {
-            s.start(`Collecting diagnostics for ${selected.directory}`);
-            report = await collectDiagnostics(selected.directory);
+        // Every section tells of one directory: that of the selected session, where OpenCode gives it to the plugin, or
+        // else the current one.
+        const directory =
+            report.recentSessions.find((session) => session.sessionId === sessionFilter)
+                ?.directory ?? cwd;
+        if (directory !== cwd) {
+            s.start(`Collecting diagnostics for ${directory}`);
+            report = await collectDiagnostics(directory);
             s.stop("Diagnostics collected for the selected session");
         }
 
         s.start("Bundling issue report");
-        const bundled = await bundleIssueReport(report, description, title, sessionFilter);
-        // The bundle already sanitizes its copy; the same text goes to `gh` and the browser URL.
-        const publicTitle = sanitizeDiagnosticText(title);
+        // This can take seconds.
+        const storage = await harnessStorageCheck(
+            observe,
+            configuredConnectionFile(directory),
+            () => registeredPluginRoot(directory),
+        );
+        const chain = configuredChain(resolveFoldAuthorityForDoctor(directory).loaded);
+        const bundled = await bundleIssueReport(report, description, title, {
+            sessionFilter,
+            startedIn: cwd,
+            daemon: {
+                storage,
+                chain,
+                lastFailedRun: lastFailedRun(storage?.summarizerFailures, "OpenCode", chain),
+            },
+        });
         s.stop(`Report written to ${bundled.path}`);
 
-        const shouldSubmit = await confirm("Submit this issue on GitHub now?", true);
-        if (shouldSubmit && isGhInstalled()) {
-            const result = spawnSync(
-                "gh",
-                [
-                    "issue",
-                    "create",
-                    "-R",
-                    "ahrav/eidnara",
-                    "--title",
-                    publicTitle,
-                    "--body-file",
-                    bundled.path,
-                ],
-                { encoding: "utf-8", stdio: ["ignore", "pipe", "pipe"] },
-            );
+        const agreed = await confirmPublicIssue({ confirm, log }, bundled);
+        if (agreed !== undefined && isGhInstalled()) {
+            const result = spawnSync("gh", publicIssueArguments(agreed.title), {
+                input: agreed.body,
+                encoding: "utf-8",
+                env: process.env,
+                stdio: ["pipe", "pipe", "pipe"],
+            });
 
             if (result.status === 0) {
                 log.success(result.stdout.trim());
@@ -233,17 +313,19 @@ async function runIssueFlow(cwd: string): Promise<number> {
             }
 
             log.warn(result.stderr.trim() || "gh issue create failed");
-        } else if (shouldSubmit && !isGhInstalled()) {
+        } else if (agreed !== undefined) {
             log.warn("gh CLI not found — falling back to browser");
         }
 
-        const url = `https://github.com/ahrav/eidnara/issues/new?title=${encodeURIComponent(publicTitle)}&template=bug_report.yml`;
+        // Behind a no the file can have been changed as well.
+        const { title: byHand } = agreed ?? readReport(bundled.path) ?? {};
+        const url = `https://github.com/ahrav/eidnara/issues/new?${byHand === undefined ? "" : `title=${encodeURIComponent(byHand)}&`}template=bug_report.yml`;
         log.info(
             `Open this URL and paste the contents of ${bundled.path} into the Diagnostics field:`,
         );
         log.info(url);
         // A declined submission leaves the report on disk without launching anything.
-        if (shouldSubmit) {
+        if (agreed !== undefined) {
             openBrowser(url);
         }
         outro("Issue report ready");
@@ -282,14 +364,26 @@ function isUnverifiableLocalPluginEntry(entry: unknown): boolean {
 }
 
 export async function runDoctor(
-    options: { force?: boolean; issue?: boolean; cwd?: string } = {},
+    options: {
+        force?: boolean;
+        issue?: boolean;
+        cwd?: string;
+        daemonStorage?: DaemonStorageObservation;
+    } = {},
 ): Promise<number> {
     const cwd = options.cwd ?? process.cwd();
     if (options.issue) {
-        return runIssueFlow(cwd);
+        return runIssueFlow(cwd, options.daemonStorage ?? observeDaemonStorage());
     }
 
+    // Eidnara's own files are the plugin's, which it reads at the checkout's root; OpenCode's stand under `cwd`.
+    const root = sessionConfigRoot(cwd);
     intro("Eidnara Doctor");
+    const storage = await harnessStorageCheck(
+        options.daemonStorage ?? observeDaemonStorage(),
+        configuredConnectionFile(cwd),
+        () => registeredPluginRoot(cwd),
+    );
 
     let fixed = 0;
     let passCount = 0;
@@ -297,26 +391,28 @@ export async function runDoctor(
     let failCount = 0;
     // Failures that a `--force` repair verifiably cleared; the exit code excludes them.
     let repairedCount = 0;
+    // The words are doctor's for Pi: a screen reader says no sign, and a search finds a word.
     const pass = (msg: string) => {
-        log.success(msg);
+        log.success(`PASS ${msg}`);
         passCount++;
     };
     const warn = (msg: string) => {
-        log.warn(msg);
+        log.warn(`WARN ${msg}`);
         warnCount++;
     };
     const fail = (msg: string) => {
-        log.error(msg);
+        log.error(`FAIL ${msg}`);
         failCount++;
     };
 
     // The doctor only reports plugin entries; `setup` owns every write to these files.
+    // `undefined` says that the file holds no entry, which `reportPluginEntries` tells of all files at once.
     const reportPluginEntry = (
         configPath: string,
         configName: string,
         what: string,
         registeredInAnotherLayer = false,
-    ): boolean => {
+    ): boolean | undefined => {
         let config: Record<string, unknown>;
         try {
             config = parse(readRegularFileSync(configPath)) as Record<string, unknown>;
@@ -324,6 +420,10 @@ export async function runDoctor(
             fail(
                 `Could not parse ${configName} to verify the ${what} entry: ${error instanceof Error ? error.message : String(error)}`,
             );
+            // The file can hold the value that counts, so `--force` turns nothing off on the word of the others. The sidebar's
+            // files are looked into behind the repair.
+            openCodeSupported = false;
+            unsupportedReason = `${configName} could not be parsed`;
             return false;
         }
         const rawPlugins: unknown[] = Array.isArray(config?.plugin) ? config.plugin : [];
@@ -336,17 +436,7 @@ export async function runDoctor(
             matchesPluginEntry(candidate, PLUGIN_NAME),
         );
         const localEntry = rawPlugins.find((candidate) => isDevPathPluginEntry(candidate));
-        if (packageNameEntry === undefined && localEntry === undefined) {
-            if (registeredInAnotherLayer) {
-                pass(
-                    `${what} registered in another loaded OpenCode config layer (not in ${configName})`,
-                );
-                return true;
-            }
-            fail(`${what} ${PLUGIN_NAME} is not registered in ${configName}`);
-            log.info(`  Run 'setup' to register the ${what}`);
-            return false;
-        }
+        if (packageNameEntry === undefined && localEntry === undefined) return undefined;
         if (packageNameEntry !== undefined) {
             fail(
                 localEntry === undefined
@@ -354,10 +444,34 @@ export async function runDoctor(
                     : `${configName} lists ${what} by the package name ${pluginEntryName(packageNameEntry)} beside ${pluginEntryName(localEntry)}; OpenCode tries to install the package name from the npm registry, where ${PLUGIN_NAME} is not published`,
             );
             log.info(`  Run 'setup' to register the installed ${PLUGIN_NAME} package`);
+            // Setup replaces the entry in the files that it writes, and in no other.
+            if (configPath !== paths.opencodeConfig && configPath !== paths.tuiConfig)
+                log.info(`  Take the package name out of ${configName} by hand`);
             return localEntry !== undefined || registeredInAnotherLayer;
         }
         pass(`${what} registered in ${configName} (${pluginEntryName(localEntry)})`);
         return true;
+    };
+    const reportPluginEntries = (
+        files: typeof opencodeFiles,
+        what: string,
+        registeredInAnotherLayer = false,
+    ): boolean => {
+        // Files of two directories can have one name, so each is named by its path.
+        const nameOf = files.length === 1 ? basename : shownFilePath;
+        const found = files.flatMap(({ path, present }) =>
+            present ? [reportPluginEntry(path, nameOf(path), what, registeredInAnotherLayer)] : [],
+        );
+        // What is wrong with an entry or a file has been told already.
+        if (found.some((entry) => entry !== undefined)) return found.includes(true);
+        const names = files.map((file) => nameOf(file.path)).join(" or ");
+        if (registeredInAnotherLayer) {
+            pass(`${what} registered in another loaded OpenCode config layer (not in ${names})`);
+            return true;
+        }
+        fail(`${what} ${PLUGIN_NAME} is not registered in ${names}`);
+        log.info(`  Run 'setup' to register the ${what}`);
+        return false;
     };
 
     // OpenCode Desktop, an unreadable version, a release below the plugin minimum, and a
@@ -407,7 +521,13 @@ export async function runDoctor(
             );
         } else {
             pass(`OpenCode version meets minimum ${OPENCODE_MINIMUM_VERSION} requirement`);
-            if (activeInstallation.version !== QUALIFIED_OPENCODE_VERSION) {
+            const isPinned = activeInstallation.version === QUALIFIED_OPENCODE_VERSION;
+            const copied = isPinned
+                ? undefined
+                : copiedRelease("opencode", configuredConnectionFile(root));
+            if (copied !== undefined) {
+                pass(goesOnWithCopy(activeInstallation.version, copied));
+            } else if (!isPinned) {
                 openCodeSupported = false;
                 unsupportedReason = `the daemon's harness closure pins OpenCode ${QUALIFIED_OPENCODE_VERSION}`;
                 fail(unpinnedOpenCodeMessage(activeInstallation.version));
@@ -419,22 +539,26 @@ export async function runDoctor(
         }
     }
 
-    log.info(`Eidnara CLI v${getSelfVersion()}`);
+    log.info(`Eidnara CLI v${getSelfVersion()}${buildSuffix()}`);
 
     // A UID without a passwd entry and no `HOME` has no user-level paths; the
     // project-level checks below still run against `cwd`.
     const userLevel = resolveUserLevelPaths();
     const paths = userLevel.configPaths;
     const userPathsAvailable = userLevel.error === undefined;
+    const users = userConfigPaths(paths);
+    const opencodeFiles = userConfigFiles("opencode", users);
+    const tuiFiles = userConfigFiles("tui", users);
+    const pathsOf = (files: typeof tuiFiles) => files.map((file) => file.path).join(" or ");
 
     if (!userPathsAvailable) {
         fail(
             `User-level configuration paths are unavailable (${userLevel.error}); checking project-level configuration only`,
         );
-    } else if (paths.opencodeConfigFormat === "none") {
-        fail(`No opencode.json found at ${paths.opencodeConfig}`);
+    } else if (!opencodeFiles.some((file) => file.present)) {
+        fail(`No opencode.json found at ${pathsOf(opencodeFiles)}`);
     } else {
-        pass(`OpenCode config: ${paths.opencodeConfig}`);
+        for (const file of opencodeFiles) if (file.present) pass(`OpenCode config: ${file.path}`);
     }
 
     // Both loader tiers are checked; a project-only config is a supported layout.
@@ -447,42 +571,56 @@ export async function runDoctor(
     const eidnaraConfigTiers = (
         [
             ...(userTierBase !== null
-                ? [{ label: "user", base: userTierBase, isProjectConfig: false }]
+                ? [{ label: "user", base: userTierBase, isProjectConfig: false } as const]
                 : []),
-            { label: "project", base: eidnaraProjectConfigBasePath(cwd), isProjectConfig: true },
+            { label: "project", base: eidnaraProjectConfigBasePath(root), isProjectConfig: true },
         ] as const
     ).flatMap((tier) => {
-        const detected = detectConfigFile(tier.base);
-        return detected.format === "none"
+        const path = findTierFile(tier.base);
+        return path === undefined
             ? []
-            : [{ label: tier.label, path: detected.path, isProjectConfig: tier.isProjectConfig }];
+            : [{ label: tier.label, path, isProjectConfig: tier.isProjectConfig }];
     });
 
-    if (eidnaraConfigTiers.length === 0) {
+    // The daemon still goes by a session's own file below the root, as the loader's warning says.
+    const ownFile = sessionOwnFile(cwd, root);
+    if (eidnaraConfigTiers.length === 0 && ownFile === undefined) {
         warn(`No eidnara.jsonc found — using defaults`);
         log.info("  Run 'setup' to create one with model recommendations");
     }
     for (const tier of eidnaraConfigTiers) {
         const fileName = basename(tier.path);
         pass(`Eidnara ${tier.label} config: ${shownFilePath(tier.path)}`);
+        let failed = "cannot be read";
         try {
-            const raw = readRegularFileSync(tier.path);
+            const { rawText, rejections } = readTierFile(tier.path, tier.label);
+            if (rejections.length > 0) throw new Error(rejections.join("; "));
+            failed = "parse failed";
+            checkNesting(rawText, 1);
             const substituted = substituteConfigVariables({
-                text: raw,
+                // The keys that take literals alone go out first, as in the loader.
+                text: tier.isProjectConfig ? rawText : screenUserTier(rawText).text,
                 configPath: tier.path,
                 isProjectConfig: tier.isProjectConfig,
             }).text;
-            parseJsoncObject(substituted);
+            checkNesting(substituted);
+            const { plain } = parseJsoncObject(substituted);
             pass(`Eidnara ${tier.label} ${fileName} parses as valid JSONC`);
+            const withoutEffect = tier.isProjectConfig ? undefined : keysWithoutEffectText(plain);
+            if (withoutEffect !== undefined) warn(withoutEffect);
         } catch (err) {
             fail(
-                `Eidnara ${tier.label} ${fileName} parse failed: ${err instanceof Error ? err.message : String(err)}`,
+                `Eidnara ${tier.label} ${fileName} ${failed}: ${err instanceof Error ? err.message : String(err)}`,
             );
         }
+        const off = describeSwitchesOff(tier.path, tier.label);
+        if (off !== undefined) log.info(off);
     }
-    if (eidnaraConfigTiers.length > 0) {
+    const ownOff = ownFile === undefined ? undefined : describeSwitchesOff(ownFile, "project");
+    if (ownOff !== undefined) log.info(ownOff);
+    if (eidnaraConfigTiers.length > 0 || ownFile !== undefined) {
         try {
-            const result = loadPluginConfigDetailed(cwd).config;
+            const result = loadSessionConfigDetailed(cwd).config;
             const warnings = result.configWarnings ?? [];
             if (warnings.length > 0) {
                 // The issue report carries no loader warnings, so the doctor is where they surface.
@@ -500,23 +638,19 @@ export async function runDoctor(
         }
     }
 
-    // OpenCode merges the project's `opencode.json(c)` over the user config, so a plugin
+    // OpenCode merges the project's `opencode.json(c)` with the user config, so a plugin
     // registered only there is loaded as well; setup honors the same layout.
     const projectOpencode = readProjectOpenCodeConfigs(cwd);
     for (const parseError of projectOpencode.parseErrors) {
         fail(`Could not parse a project opencode config: ${parseError}`);
     }
-    // The host merges the user siblings, `OPENCODE_CONFIG`, `OPENCODE_CONFIG_CONTENT`, and the
-    // project files, so a registration in any of them counts even when the detected user config
-    // lacks the entry.
+    // The host merges the files of `openCodeConfigLayerPaths` and `OPENCODE_CONFIG_CONTENT`, so a
+    // registration in any of them counts even when the user files lack the entry.
     const registeredInLoadedLayers = pluginRegisteredInLoadedLayers(cwd);
     let serverPluginRegistered = false;
-    if (paths.opencodeConfigFormat !== "none") {
-        const configName =
-            paths.opencodeConfigFormat === "jsonc" ? "opencode.jsonc" : "opencode.json";
-        serverPluginRegistered = reportPluginEntry(
-            paths.opencodeConfig,
-            configName,
+    if (opencodeFiles.some((file) => file.present)) {
+        serverPluginRegistered = reportPluginEntries(
+            opencodeFiles,
             "Plugin",
             registeredInLoadedLayers,
         );
@@ -529,14 +663,13 @@ export async function runDoctor(
         serverPluginRegistered = true;
     }
 
-    const { enabled, authority } = resolveFoldAuthorityForDoctor(cwd);
+    const { enabled, authority, loaded } = resolveFoldAuthorityForDoctor(cwd);
+    for (const line of doctorProjectLines(cwd, loaded?.config.allow_home_project)) log.info(line);
     const compactionEnabled = authority.kind === "eidnara";
     log.info(`Fold authority: ${describeFoldAuthority(authority)}`);
     log.info(
         `A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, ${RESTART_OTHER_INSTANCES_STEP}. If an OpenCode instance started the daemon from a different configuration root, ${DAEMON_RESTART_STEP}.`,
     );
-    // With `enabled: false` the plugin skips every hook, so nothing here would
-    // replace native compaction, DCP, or the OMO hooks; they are left in place.
     let conflictResult: ReturnType<typeof detectConflicts> | null = null;
     let conflictDetectionError: string | null = null;
     if (enabled && authority.kind !== "unresolved") {
@@ -547,6 +680,9 @@ export async function runDoctor(
             conflictDetectionError = error instanceof Error ? error.message : String(error);
         }
     }
+
+    /** The conflicts that stand when doctor is through, so those behind a repair. */
+    let standing = conflictResult;
 
     // Doctor uses the file-based compaction check because it has no OpenCode server handle.
     log.info(
@@ -560,11 +696,16 @@ export async function runDoctor(
         fail(
             `The Eidnara configuration does not load, so the fold authority is unresolved and OpenCode's compaction settings are left as they are: ${authority.reason}`,
         );
+        if (enabled && nativeAutoCompactionOff(cwd)) {
+            warn(
+                "OpenCode's auto-compaction is off in its configuration as well, so a new session has no compaction at all until the Eidnara configuration is right and OpenCode is started anew",
+            );
+        }
     } else if (conflictDetectionError !== null) {
         fail(`Conflict detection unavailable: ${conflictDetectionError}`);
     } else if (conflictResult === null) {
         pass(
-            "Eidnara is disabled (enabled: false); native compaction, DCP, and OMO hooks are left in place",
+            "Eidnara is disabled (enabled: false); doctor leaves OpenCode's compaction settings, DCP, and OMO hooks as found",
         );
     } else if (conflictResult.disposition !== "none") {
         const disabling = conflictResult.disposition === "disable";
@@ -608,6 +749,7 @@ export async function runDoctor(
                 );
             }
             const remaining = detectConflicts(cwd, { compactionEnabled });
+            standing = remaining;
             if (disabling) {
                 repairedCount = conflictResult.reasons.filter(
                     (reason) => !remaining.reasons.includes(reason),
@@ -626,15 +768,30 @@ export async function runDoctor(
     } else {
         pass("No conflicts detected (compaction, DCP, OMO hooks)");
     }
+    const inOpenCode = !serverPluginRegistered
+        ? "doctor found no entry in OpenCode's configuration that loads Eidnara"
+        : projectConfigDisabled()
+          ? "OPENCODE_DISABLE_PROJECT_CONFIG is set, and OpenCode's sessions save nothing under it"
+          : standing?.disposition === "disable"
+            ? "a conflict named above turns Eidnara off"
+            : undefined;
+    log.info(describePastedText(loaded, inOpenCode));
+    const waiting = waitingExtractionWarning(loaded, inOpenCode);
+    if (waiting !== undefined) warn(waiting);
+    const waitsWhileOff = waitsWhileOffNotice(loaded, inOpenCode);
+    if (waitsWhileOff !== undefined) log.info(waitsWhileOff);
+    const keyless = keylessModelNotice(loaded?.config ?? {}, process.env, "OpenCode");
+    if (keyless !== undefined) log.info(keyless);
+    const uncallable = uncallableModelWarning(loaded?.config ?? {}, "OpenCode");
+    if (uncallable !== undefined) warn(uncallable);
 
-    if (userPathsAvailable && paths.tuiConfigFormat === "none") {
+    if (userPathsAvailable && !tuiFiles.some((file) => file.present)) {
         fail(
-            `TUI sidebar plugin ${PLUGIN_NAME} is not registered (no tui.json at ${paths.tuiConfig})`,
+            `TUI sidebar plugin ${PLUGIN_NAME} is not registered (no tui.json at ${pathsOf(tuiFiles)})`,
         );
         log.info("  Run 'setup' to register the TUI sidebar plugin");
     } else if (userPathsAvailable) {
-        const tuiConfigName = paths.tuiConfigFormat === "jsonc" ? "tui.jsonc" : "tui.json";
-        reportPluginEntry(paths.tuiConfig, tuiConfigName, "TUI sidebar plugin");
+        reportPluginEntries(tuiFiles, "TUI sidebar plugin");
     }
 
     const logPath = getEidnaraLogPath("opencode");
@@ -688,11 +845,19 @@ export async function runDoctor(
         log.info(`OMO config found: ${paths.omoConfig}`);
     }
 
+    if (storage?.status === "pass") pass(storage.message);
+    else if (storage?.status === "warn") warn(storage.message);
+    else if (storage?.status === "fail") fail(storage.message);
+    else if (storage !== undefined) log.info(storage.message);
+    const noSummaries = summarizerFailureText(storage, loaded);
+    if (noSummaries !== undefined) warn(noSummaries);
+    if (storage?.openFiles !== undefined) warn(openFilesText(storage.openFiles));
+
     console.log("");
     log.message(`Summary: PASS ${passCount} / WARN ${warnCount} / FAIL ${failCount}`);
     const unresolved = failCount - repairedCount;
     if (unresolved === 0 && fixed === 0) {
-        outro("Everything looks good! ✨");
+        outro(endWithoutFailure(warnCount, "Everything looks good! ✨"));
         return 0;
     }
     if (unresolved === 0) {

@@ -27,6 +27,10 @@ use sha2::{Digest, Sha256};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
+use crate::history_summarizer_chunk::blank_controls;
+use crate::kernel_routes::STORE_JOBS;
+use crate::model_usage::Call;
+
 use super::broker::{
     Alias, EvidenceBroker, QuestionTemplate, ReferenceExpectation, Refusal, RefusalCode,
     RenderedBuffer, RunBinding, decision_derived, originating_decision, refuse,
@@ -153,6 +157,8 @@ pub struct Coordinator {
     pub inspection_limit: usize,
     /// Who decides stage 1 of a memory review. `None` on the owner-activated route, which has no host route to a decider; there the review model decides each review it is sent.
     pub stage_one: Option<StageOne>,
+    /// [`Disclosure::admits`] of the owner-activated route. `None` on the host route, where the host checks each call by the route it is made on.
+    pub admits: Option<Arc<super::disclosure::Admits>>,
 }
 
 /// Stage 1 of one project's memory reviews: who answers it, where its records and failures are kept, and how long a run pauses after a failed request.
@@ -252,6 +258,9 @@ pub enum InvestigationError {
     Capacity,
     #[error("cancelled")]
     Cancelled,
+    /// [`Coordinator::admits`] refused the next request, and the run leaves its receipt in progress. The worker gives the claim back, so a later pass takes the receipt over at the next generation and runs the job again, until the earlier of the run's execution cutoff and the job's queue deadline.
+    #[error("withdrawn")]
+    Withdrawn,
     /// No startup approval covers the sender; nothing was sent.
     #[error("unavailable")]
     Unavailable,
@@ -276,7 +285,7 @@ pub enum InvestigationError {
 
 /// What one supervised attempt yielded.
 enum Attempt {
-    Text(String),
+    Text(String, Option<Call>),
     /// The provider reported the model refused to answer; the run settles as the model declining.
     Declined,
     /// The request failed or was refused after being charged; the round is spent.
@@ -426,7 +435,9 @@ impl Coordinator {
                 resuming,
             });
         }
-        // A subject or linked reference the run cannot resolve for a remote model settles the run on that refusal; nothing is sent.
+        // A subject or linked reference the run cannot resolve for a remote model settles the run on that refusal; nothing is sent. A memory review passes a linked reference the store has retired, as evidence that is gone, behind a reference that stands: its decider reads what stands, and keeps the memory without a request where no later reference is left. The selection puts the memory's own source first, so a memory whose source is gone keeps the refusal.
+        let passes_gone = context.question == QuestionTemplate::MemoryStatement;
+        let gone = |code, kept: usize| passes_gone && kept > 0 && Unread::of(code) == Unread::Gone;
         let mut protected = Vec::new();
         let mut starting = Vec::with_capacity(context.input.starting_references.len());
         let subject = match resolve_subject(&self.store, &context.input.subject, context.binding)
@@ -434,7 +445,19 @@ impl Coordinator {
                 protected.extend(evidence);
                 // Starting references are descriptor object ids the producer linked; each becomes an alias the model may read, never rendered unasked.
                 for object_id in &context.input.starting_references {
-                    let (expectation, evidence) = resolve_descriptor(&self.store, object_id, None)?;
+                    let kept = starting.len();
+                    let (expectation, evidence) =
+                        match resolve_descriptor(&self.store, object_id, None) {
+                            Err(InvestigationError::Refused(code)) if gone(code, kept) => continue,
+                            resolved => resolved?,
+                        };
+                    // A linked claim that stands no more as the user's later word is gone as well.
+                    if let Some(evidence_id) = expectation.evidence_id().filter(|_| passes_gone)
+                        && !super::review_cycle::claim_stands(&self.store, evidence_id)
+                            .map_err(|_| InvestigationError::Kernel(RefusalCode::Store))?
+                    {
+                        continue;
+                    }
                     protected.extend(evidence);
                     starting.push(expectation);
                 }
@@ -660,8 +683,8 @@ impl Run<'_> {
             if cancel.is_cancelled() {
                 return Err(InvestigationError::Cancelled);
             }
-            let text = match attempt {
-                Attempt::Text(text) => text,
+            let (text, credit) = match attempt {
+                Attempt::Text(text, credit) => (text, credit),
                 Attempt::Spent => continue,
                 Attempt::Declined => return self.settle_now(RunResult::Declined).await,
                 Attempt::Exhausted => return self.settle_now(RunResult::Exhausted).await,
@@ -673,6 +696,9 @@ impl Run<'_> {
             let step = match Step::parse(&text, &broker, targets_memory) {
                 Ok(step) => step,
                 Err(code) => {
+                    if let Some(credit) = credit {
+                        credit.refuse();
+                    }
                     push_notice(&broker, &mut self.transcript, None, code);
                     continue;
                 }
@@ -682,7 +708,7 @@ impl Run<'_> {
                     // Batch execution can finish while lease renewal remains pending on the blocking pool.
                     if !cancel.is_cancelled() {
                         let renewal = Arc::clone(&self.renewal);
-                        self.side_renewal = Some(tokio::task::spawn_blocking(move || {
+                        self.side_renewal = Some(STORE_JOBS.spawn_blocking(move || {
                             let _ = renewal.renew();
                         }));
                     }
@@ -812,7 +838,7 @@ impl Run<'_> {
                             alias: alias.as_str().to_string(),
                             writer: fact.writer,
                             time: fact.time(),
-                            text: String::from_utf8_lossy(read.buffer.bytes()).into_owned(),
+                            text: shown(&String::from_utf8_lossy(read.buffer.bytes())),
                         };
                         match fact.relation {
                             Relation::Source => review.source.push(reference),
@@ -878,7 +904,7 @@ impl Run<'_> {
             .next();
         Ok(decision.map(|decision| ReviewState {
             said_by: Writer::of_statement(&decision.payload.summary),
-            memory: decision.payload.summary.clone(),
+            memory: shown(&decision.payload.summary),
             category: decision.decision_kind.clone(),
             work_in_progress: crate::memory_capture::states_current_work(&decision),
             source: Vec::new(),
@@ -888,7 +914,7 @@ impl Run<'_> {
 
     /// Records a stage-1 decision the host made without a request, and logs it in the form of a decider's line.
     fn decided_by_host(&self, stage: &StageOne, decision: Stage1) {
-        eprintln!(
+        reportln!(
             "daemon: memory_reviewer stage 1 job={} decider=none model=none request=none decision={} changes=none relation=none work_ended=none strongest=none later={}",
             &self.context.job.causal_identity[..16.min(self.context.job.causal_identity.len())],
             decision.as_str(),
@@ -906,7 +932,7 @@ impl Run<'_> {
 
     /// Ends a review that would be kept while the policy withheld a later reference from the model: the review settles on that reference's refusal, and the log says so.
     fn unread_later(&self, code: RefusalCode) -> Classified {
-        eprintln!(
+        reportln!(
             "daemon: memory_reviewer review ended on a later reference the model was not shown: job={} refusal={code}",
             &self.context.job.causal_identity[..16.min(self.context.job.causal_identity.len())],
         );
@@ -974,6 +1000,7 @@ impl Run<'_> {
             approval,
             claim_id: &self.context.claim.claim_id,
             now_ms: &now_ms,
+            admits: None,
         };
         let by_classifier = classifier.is_some();
         // Each arm yields the decision, the answers as the log names them, and the request's digest.
@@ -1076,7 +1103,7 @@ impl Run<'_> {
                 if !moves && let Some(rejection) = Rejection::of(&refusal) {
                     return Err(InvestigationError::Rejected(rejection));
                 }
-                eprintln!(
+                reportln!(
                     "daemon: memory_reviewer stage 1 request ended without an answer: job={} decider={} model={} {refusal}",
                     &self.context.job.causal_identity
                         [..16.min(self.context.job.causal_identity.len())],
@@ -1099,7 +1126,7 @@ impl Run<'_> {
                 return Ok(Classified::Spent);
             }
         };
-        eprintln!(
+        reportln!(
             "daemon: memory_reviewer stage 1 job={} decider={} model={} request={} decision={} {shown} later={}",
             &self.context.job.causal_identity[..16.min(self.context.job.causal_identity.len())],
             decider.kind(),
@@ -1275,6 +1302,7 @@ impl Run<'_> {
                 approval: coordinator.approval.as_ref(),
                 claim_id: &self.context.claim.claim_id,
                 now_ms: &|| (coordinator.now_ms)(),
+                admits: None,
             };
             let disclosed = disclosure.disclose(&prepared, cancel, deadline).await;
             let settled = match &disclosed {
@@ -1296,6 +1324,7 @@ impl Run<'_> {
                 let now_ms = Arc::clone(&coordinator.now_ms);
                 let claim_id = self.context.claim.claim_id.clone();
                 let project = self.context.job.project.clone();
+                let admits = coordinator.admits.clone();
                 let outcome = Arc::clone(&outcome);
                 move |sink: EventSink, token: CancellationToken| {
                     Box::pin(async move {
@@ -1309,6 +1338,7 @@ impl Run<'_> {
                             approval: approval.as_ref(),
                             claim_id: &claim_id,
                             now_ms: &move || now_ms(),
+                            admits: admits.as_ref(),
                         };
                         let disclosed = disclosure.disclose(&prepared, &token, deadline).await;
                         let terminal = match &disclosed {
@@ -1374,6 +1404,10 @@ impl Run<'_> {
             (_, Some(Err(refusal))) if let Some(rejection) = Rejection::of(&refusal) => {
                 Err(InvestigationError::Rejected(rejection))
             }
+            // A refused request was not sent, so the budget that ran out beside it settles nothing.
+            (InternalOutcome::Cutoff, Some(Err(DisclosureRefusal::Withdrawn))) => {
+                Err(InvestigationError::Withdrawn)
+            }
             (InternalOutcome::Cutoff, _) => Ok(Attempt::Exhausted),
             (InternalOutcome::Shutdown | InternalOutcome::Cancelled, _) => {
                 Err(InvestigationError::Cancelled)
@@ -1384,10 +1418,13 @@ impl Run<'_> {
             // Only an affirmative completion admits the text as a step. A cut answer or an unknown stop is not one even when the text parses: the model is told and the budget decides whether another is made. A provider refusal is the model declining.
             (_, Some(Ok(disclosed))) => match disclosed.text.stop_reason {
                 Some(StopReason::EndTurn | StopReason::StopSequence) => {
-                    Ok(Attempt::Text(disclosed.text.text))
+                    Ok(Attempt::Text(disclosed.text.text, disclosed.credit))
                 }
                 Some(StopReason::Refusal) => Ok(Attempt::Declined),
                 Some(StopReason::MaxTokens) => {
+                    if let Some(credit) = disclosed.credit {
+                        credit.refuse();
+                    }
                     let broker = self.broker.lock().await;
                     push_notice(&broker, &mut self.transcript, None, RefusalCode::TooLarge);
                     Ok(Attempt::Spent)
@@ -1406,6 +1443,7 @@ impl Run<'_> {
             (_, Some(Err(refusal))) => Ok(match refusal {
                 DisclosureRefusal::Unavailable => return Err(InvestigationError::Unavailable),
                 DisclosureRefusal::Cancelled => return Err(InvestigationError::Cancelled),
+                DisclosureRefusal::Withdrawn => return Err(InvestigationError::Withdrawn),
                 // A disclosed input no longer stands, or the hold is gone: another request would refuse the same way.
                 DisclosureRefusal::Revalidation(refusal) => Attempt::Refused(refusal.code),
                 DisclosureRefusal::Hold(code) => Attempt::Refused(code),
@@ -1555,6 +1593,11 @@ impl Relation {
     }
 }
 
+/// `text` as the review model reads it too, whose whole prompt goes the same way (`prepare_body`).
+fn shown(text: &str) -> String {
+    blank_controls(text).unwrap_or_else(|| text.to_owned())
+}
+
 /// What the host knows about one linked reference of a memory: who wrote it, when, and where it stands relative to the memory's source.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct ReferenceFact {
@@ -1592,7 +1635,7 @@ impl ReferenceFact {
     }
 }
 
-/// The facts of each of a memory's linked references, in order. The writer is the source class the Kernel admitted the descriptor under, and the time is the message's own, which a message descriptor carries as its revision. A descriptor the Kernel holds no admission for is a source of unrecorded origin.
+/// The facts of each of a memory's linked references, in order. The writer is the source class the Kernel admitted the descriptor under, or for a later statement's claim the statement's own label, and the time is the message's own, which a message descriptor carries as its revision. A descriptor the Kernel holds no admission for is a source of unrecorded origin.
 fn reference_facts(
     store: &KernelStore,
     subject: &ReferenceExpectation,
@@ -1640,6 +1683,21 @@ fn reference_facts(
                 // A message's revision is its own time in milliseconds, and the run orders messages alone. The selection has ordered every reference it linked, a tool result by the end of its call (`review_cycle::source_time`).
                 let written = (*class == OccurrenceClass::Messages).then_some(*source_revision);
                 (writer, written, cited.contains(evidence_id))
+            }
+            // A later statement linked by its own claim: who said it is read from its label, as for the memory under review, and a claim carries no message time.
+            ReferenceExpectation::CanonicalSource {
+                originating_decision_id,
+                ..
+            } => {
+                let statement = store.decisions_for_objects_as_of_within_budget(
+                    std::slice::from_ref(originating_decision_id),
+                    tip,
+                    &budget,
+                )?;
+                let writer = statement.first().map_or(Writer::Unrecorded, |statement| {
+                    Writer::of_statement(&statement.payload.summary)
+                });
+                (writer, None, false)
             }
             _ => (Writer::Unrecorded, None, false),
         });

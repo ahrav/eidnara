@@ -6,7 +6,7 @@ pub(super) fn native_config() -> DaemonConfig {
     config
 }
 
-fn bind_with(handler: &Handler, project: &Path, channel: u16, config: DaemonConfig) {
+pub(super) fn bind_with(handler: &Handler, project: &Path, channel: u16, config: DaemonConfig) {
     let mut bound = binding(project.to_str().unwrap(), "ses");
     bound.config = config;
     handler.bind_route(test_route(channel), bound);
@@ -48,6 +48,15 @@ async fn status_summary(handler: &Handler, channel: u16) -> String {
 
 async fn quiet_transform(handler: &Handler, messages: Vec<IngressMessage>) -> Value {
     call_transform_request(handler, request_with_usage(messages, 1_000, 50_000)).await
+}
+
+/// Establish the authority on a fresh row with no eligible head for a summary. A low usage number
+/// on a long history would still leave the test's next write racing a possible firing.
+async fn adopt_eidnara_without_firing(handler: &Handler, store: &MemoryStore) {
+    let response = quiet_transform(handler, vec![ck("m1", 1, "first turn")]).await;
+    assert_eq!(response["status"], "ok", "{response}");
+    assert_eq!(response["history_summarizer"]["fired"], false, "{response}");
+    assert_eq!(stored_authority(store), Some(true));
 }
 
 #[tokio::test(flavor = "current_thread")]
@@ -252,6 +261,7 @@ async fn a_quiescent_bind_changes_authority_in_both_directions_through_the_reset
 
     bind_with(&handler, &project, 7, default_test_config());
     let _ = quiet_transform(&handler, big_messages()).await;
+    join_transform_firing(&handler).await;
     let eidnara = store.load("ses").unwrap();
     assert_eq!(eidnara.meta.eidnara_folds, Some(true));
     assert_eq!(
@@ -311,12 +321,96 @@ async fn a_sibling_binding_keeps_the_change_pending_until_a_quiescent_bind() {
     assert_eq!(stored_authority(&store), Some(true));
 }
 
+/// The configuration can name native folds while the last applied authority still has Eidnara fold the session.
+#[tokio::test(flavor = "current_thread")]
+async fn status_names_the_failed_models_by_the_applied_authority() {
+    use memory_store::summarizer_timeline::{ModelFailure, ModelFailureCause, ModelFailures};
+    let producer = Arc::new(ProducerState::default());
+    let (handler, store, _dir, project) = handler_with_store(producer, default_test_config());
+    adopt_eidnara_without_firing(&handler, &store).await;
+    let fail = |store: &MemoryStore| {
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.history_summarizer.model_failures = Some(ModelFailures {
+            model_chain_digest: history_summarizer::model_chain_digest(
+                &default_test_config().model_chain,
+            ),
+            models: vec![ModelFailure::new(
+                "test/model",
+                ModelFailureCause::Unavailable,
+            )],
+        });
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+    };
+    fail(&store);
+
+    let named = async |channel: u16| {
+        let status = call_dispatch_request_on_channel(
+            &handler,
+            channel,
+            json!({ "method": "session.status", "session_id": "ses" }),
+        )
+        .await;
+        status["history_summarizer"].get("model_failures").is_some()
+    };
+    bind_with(&handler, &project, 8, native_config());
+    assert!(
+        status_summary(&handler, 8)
+            .await
+            .contains("fold authority pending native")
+    );
+    assert!(named(8).await, "Eidnara still folds the session");
+
+    handler.unbind_route(test_route(7));
+    bind_with(&handler, &project, 8, native_config());
+    let _ = call_transform_request_on_channel(&handler, 8, request(big_messages())).await;
+    assert_eq!(stored_authority(&store), Some(false));
+    fail(&store);
+    bind_with(&handler, &project, 7, default_test_config());
+    assert!(
+        !named(7).await,
+        "the harness folds it until a pass applies the change"
+    );
+    // The change is applied behind the status's read of the session: its answer keeps to the row that it read.
+    let switched = Arc::clone(&store);
+    *handler
+        .status_snapshot_hook
+        .lock()
+        .expect("status snapshot hook mutex") = Some(Box::new(move || {
+        let loaded = switched.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.eidnara_folds = Some(true);
+        switched
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+    }));
+    assert!(!named(7).await, "the harness folded the row that was read");
+    assert!(named(7).await, "Eidnara folds the row of the next answer");
+
+    // A row that no pass has stamped: what it folded says who folds, and only without that the route's configuration.
+    let unstamp = |folded_history_segment_seq: i64| {
+        let loaded = store.load("ses").unwrap();
+        let mut meta = loaded.meta;
+        meta.eidnara_folds = None;
+        meta.folded_history_segment_seq = folded_history_segment_seq;
+        store
+            .commit("ses", loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+    };
+    unstamp(1);
+    assert!(named(8).await, "the row holds Eidnara's folds");
+    unstamp(0);
+    assert!(!named(8).await, "the route names native folds");
+    assert!(named(7).await, "the route names Eidnara");
+}
+
 #[tokio::test(flavor = "current_thread")]
 async fn a_busy_summarizer_keeps_the_change_pending_across_a_restart() {
     let producer = Arc::new(ProducerState::default());
     let (handler, store, _dir, project) = handler_with_store(producer, default_test_config());
-    let _ = quiet_transform(&handler, big_messages()).await;
-    assert_eq!(stored_authority(&store), Some(true));
+    adopt_eidnara_without_firing(&handler, &store).await;
     let loaded = store.load("ses").unwrap();
     let mut busy = loaded.meta.clone();
     busy.history_summarizer.state = HistorySummarizerPhase::AwaitingProducer;
@@ -353,11 +447,13 @@ async fn an_ordinary_recomp_reset_preserves_the_adopted_authority() {
 
 #[tokio::test(flavor = "current_thread")]
 async fn legacy_rows_adopt_by_their_fold_artifacts() {
-    let producer = Arc::new(ProducerState::default());
-    let (handler, store, _dir, project) = handler_with_store(producer, default_test_config());
-    let _ = call_transform(&handler, big_messages()).await;
-    wait_for_idle(&store).await;
+    let (handler, store, _dir, project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let first = call_transform(&handler, big_messages()).await;
+    assert_eq!(first["history_summarizer"]["fired"], true, "{first}");
+    join_transform_firing(&handler).await;
     let _ = quiet_transform(&handler, big_messages()).await;
+    join_transform_firing(&handler).await;
     let folded = store.load("ses").unwrap();
     let folded_identities = store.all_block_identities_for_test("ses");
     assert!(!folded_identities.is_empty());
@@ -848,9 +944,9 @@ async fn a_sibling_bound_during_the_change_keeps_it_pending() {
     );
 }
 
-fn restarted(dir: &tempfile::TempDir) -> (Handler, Arc<MemoryStore>) {
+pub(super) async fn restarted(dir: &tempfile::TempDir) -> (Handler, Arc<MemoryStore>) {
     let data_home = dir.path().join("data");
-    let store = Arc::new(reopen_store_after_restart(data_home.to_str().unwrap()));
+    let store = Arc::new(reopen_store_after_restart(data_home.to_str().unwrap()).await);
     let handler = Handler::with_producer_factory_and_config(
         Arc::new(TestProducerFactory {
             state: Arc::new(ProducerState::default()),
@@ -866,12 +962,13 @@ async fn authority_changes_survive_restarts_and_serve_first_passes() {
     let (handler, store, dir, project) =
         handler_with_store(Arc::new(ProducerState::default()), default_test_config());
     let _ = quiet_transform(&handler, big_messages()).await;
+    join_transform_firing(&handler).await;
     let folded = store.load("ses").unwrap();
     assert_eq!(folded.meta.eidnara_folds, Some(true));
     assert!(!store.all_block_identities_for_test("ses").is_empty());
     drop((handler, store));
 
-    let (handler, store) = restarted(&dir);
+    let (handler, store) = restarted(&dir).await;
     bind_with(&handler, &project, 7, native_config());
     let _ = call_transform(&handler, big_messages()).await;
     let native = store.load("ses").unwrap();
@@ -879,11 +976,12 @@ async fn authority_changes_survive_restarts_and_serve_first_passes() {
     assert_eq!(native.meta.revert_epoch, folded.meta.revert_epoch + 1);
     drop((handler, store));
 
-    let (handler, store) = restarted(&dir);
+    let (handler, store) = restarted(&dir).await;
     bind_with(&handler, &project, 7, default_test_config());
     let slice = big_messages_from(40);
     let response = quiet_transform(&handler, slice).await;
     assert_eq!(response["status"], "ok", "{response}");
+    join_transform_firing(&handler).await;
     let eidnara = store.load("ses").unwrap();
     assert_eq!(eidnara.meta.eidnara_folds, Some(true));
     assert_eq!(eidnara.meta.revert_epoch, native.meta.revert_epoch + 1);
@@ -1044,7 +1142,7 @@ async fn run_authority_history(seed: u64, operations: usize) {
             }
             AuthorityOp::Restart => {
                 drop((handler, store));
-                (handler, store) = restarted(&dir);
+                (handler, store) = restarted(&dir).await;
                 model.bound.clear();
             }
         }
@@ -1062,9 +1160,8 @@ async fn bounded_operation_histories_follow_the_authority_model() {
 async fn session_status_names_a_stalled_eidnara_summarizer_in_the_authority_prefix() {
     let (handler, store, _dir, _project) =
         handler_with_store(Arc::new(ProducerState::default()), default_test_config());
-    let _ = quiet_transform(&handler, big_messages()).await;
+    adopt_eidnara_without_firing(&handler, &store).await;
     let loaded = store.load("ses").unwrap();
-    assert_eq!(loaded.meta.eidnara_folds, Some(true));
     let mut stalled = loaded.meta.clone();
     stalled.history_summarizer.last_no_fire = Some("no_models".to_string());
     store
@@ -1086,6 +1183,89 @@ async fn session_status_names_a_stalled_eidnara_summarizer_in_the_authority_pref
     );
 }
 
+/// The user's own file decides over each new summary of a session that Eidnara folds, whatever the daemon went by before.
+/// A request at the wall waits for no summary that is not made. The session keeps Eidnara's folding, the status and a
+/// wrapup say why, and a later request that finds the file right begins one.
+#[tokio::test(flavor = "current_thread")]
+async fn a_folded_session_gets_no_new_summary_that_the_users_file_does_not_allow() {
+    for (document, no_fire, stalled, said) in [
+        (
+            "{",
+            "config_unread",
+            "configuration unread",
+            "cannot be read",
+        ),
+        (
+            r#"{"enabled":false}"#,
+            "eidnara_off",
+            "Eidnara off",
+            "; enabled is off",
+        ),
+        (
+            r#"{"compaction":{"enabled":false}}"#,
+            "compaction_off",
+            "compaction off",
+            "compaction.enabled is off",
+        ),
+        (
+            r#"{"history_summarizer":{"disable":"true"}}"#,
+            "no_models",
+            "no models",
+            "history_summarizer.disable turns the summarizer off",
+        ),
+    ] {
+        let producer = Arc::new(ProducerState::default());
+        let (mut handler, store, _dir, project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        let home = tempfile::tempdir().unwrap();
+        let file = home.path().join("eidnara/eidnara.jsonc");
+        std::fs::create_dir(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, document).unwrap();
+        let core = Arc::get_mut(&mut handler.core).expect("the handler is not shared yet");
+        let base = Some(home.path().as_os_str().to_owned());
+        core.summary_consent = crate::memory_capture::UserConsent::of_user_file(
+            move || (base.clone(), None),
+            &core.capture_switch,
+        )
+        .of_summaries();
+        bind_with(&handler, &project, 7, default_test_config());
+        let _ = quiet_transform(&handler, big_messages()).await;
+        assert_eq!(stored_authority(&store), Some(true), "{document}");
+
+        let at_the_wall = request_with_usage(big_messages(), 48_000, 50_000);
+        let response = call_transform_request(&handler, at_the_wall).await;
+
+        let diagnostics = &response["history_summarizer"];
+        assert_eq!(diagnostics["no_fire"], json!(no_fire), "{response}");
+        assert_eq!(response["timings"]["emergency_wait"], json!(0.0));
+        assert_eq!(stored_authority(&store), Some(true), "the folds stay");
+        let status = status_summary(&handler, 7).await;
+        let stall = format!("eidnara, summarizer stalled ({stalled} at the last pass)");
+        assert!(status.contains(&stall), "{status}");
+        cache_wrapup_messages(&handler, wrapup_messages(80, 800));
+        let request = json!({
+            "method": "session.wrapup",
+            "session_id": "ses",
+            "command_id": "no-summary"
+        });
+        let wrapup = tool_body(handler.dispatch_value(test_route(7), request).await);
+        assert!(
+            wrapup["summary"].as_str().unwrap().contains(said),
+            "{wrapup}"
+        );
+        assert_eq!(producer.starts.load(Ordering::SeqCst), 0, "{document}");
+        assert_eq!(producer.connects.load(Ordering::SeqCst), 0, "{document}");
+
+        std::fs::write(&file, "{}").unwrap();
+        let response = call_transform(&handler, big_messages()).await;
+        assert_eq!(
+            response["history_summarizer"]["fired"],
+            json!(true),
+            "{response}"
+        );
+    }
+}
+
 #[test]
 fn status_paths_are_percent_encoded_for_the_summary() {
     assert_eq!(
@@ -1095,5 +1275,29 @@ fn status_paths_are_percent_encoded_for_the_summary() {
     assert_eq!(
         status_path(Path::new("/home/u/.config/eidnara/eidnara.jsonc")),
         "encoded:/home/u/.config/eidnara/eidnara.jsonc"
+    );
+}
+
+/// A task still queued when a test drops its handler owns the store's lease and releases it after a timer of its own; the restart helper's timer wait between two tries lets the one runtime thread drive that task, so the next try opens the store. On the paused clock the owner's timer fires at half the helper's interval whatever the host's load, and the helper's deadline runs on the wall clock: a helper that yields once, or waits less than the hold, and then blocks leaves the owner waiting until that deadline, and the correct helper opens after one retry.
+#[tokio::test(flavor = "current_thread", start_paused = true)]
+async fn the_store_reopen_yields_to_a_queued_task_that_holds_the_lease() {
+    let (handler, store, dir, _project) =
+        handler_with_store(Arc::new(ProducerState::default()), default_test_config());
+    let owner = tokio::spawn({
+        let store = Arc::clone(&store);
+        async move {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+            drop(store)
+        }
+    });
+    drop((handler, store));
+    let data_home = dir.path().join("data");
+    let started = tokio::time::Instant::now();
+    let _reopened = reopen_store_after_restart(data_home.to_str().unwrap()).await;
+    assert!(owner.is_finished(), "the queued owner ran first");
+    let waited = started.elapsed();
+    assert!(
+        (Duration::from_millis(20)..Duration::from_millis(40)).contains(&waited),
+        "one retry on the paused clock, waited {waited:?}"
     );
 }

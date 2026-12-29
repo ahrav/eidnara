@@ -8,9 +8,10 @@ use memory_store::{
 
 use crate::boundary::completed_tool_arc_crosses_boundary;
 use crate::history_summarizer::{
-    HistorySummarizerStateError, completion_wait_budget, settle_reservation,
+    HistorySummarizerStateError, active_backoff_until, completion_wait_budget, settle_reservation,
 };
 use crate::history_summarizer_chunk::tool_arcs;
+use crate::window_coverage::Resolution;
 use crate::wire::{FlatBlock, FlatProjection};
 
 pub const WINDOW_CAP_BLOCKS: usize = 800;
@@ -82,6 +83,7 @@ struct WindowMessage<'a> {
     size: WindowSize,
     mid: &'a str,
     last_block_id: &'a str,
+    is_host_summary: bool,
 }
 
 fn window_messages(projection: &FlatProjection) -> Vec<WindowMessage<'_>> {
@@ -97,6 +99,7 @@ fn window_messages(projection: &FlatProjection) -> Vec<WindowMessage<'_>> {
                 size: WindowSize::block(block),
                 mid: &block.mid,
                 last_block_id: block.id(),
+                is_host_summary: block.is_host_summary(),
             }),
         }
     }
@@ -130,29 +133,66 @@ pub fn persisted_mids(
 
 /// The archive over the messages after `covered_end`. It ends on the message before the newest
 /// suffix that fits within half the cap, since the HARD that folds it serves only the messages
-/// after its end. An unpersisted message or a tool arc it would split moves the end later, or
-/// earlier when no later edge exists, so a live tool call keeps its arc served whole. A tool
-/// call at or after the half-cap edge with no result yet is live; an older one is abandoned.
+/// after its end. An unpersisted message, a host summary message, or a tool arc it would split
+/// moves the end later, or earlier when no later edge exists, so a live tool call keeps its arc
+/// served whole. A tool call at or after the half-cap edge with no result yet is live; an older
+/// one is abandoned.
 pub fn archive_cut(
     projection: &FlatProjection,
     covered_end: Option<u64>,
     persisted: impl Fn(&str) -> bool,
 ) -> Option<ArchiveCut> {
-    cut_keeping(projection, covered_end, persisted, HALF_CAP)
+    cut_keeping(projection, covered_end, false, persisted, HALF_CAP)
+}
+
+/// [`archive_cut`] of a window whose last message may end the run: more messages of the session stand behind it, and
+/// the next window begins on it once the run is published. It ends one only where no earlier message can.
+pub fn archive_cut_through_last(
+    projection: &FlatProjection,
+    covered_end: Option<u64>,
+    persisted: impl Fn(&str) -> bool,
+) -> Option<ArchiveCut> {
+    cut_keeping(projection, covered_end, true, persisted, HALF_CAP)
+}
+
+/// Whether a window begins behind the newest summary of its session, which ends on message `newest_end`: there is none
+/// yet, or the request named that one, with `named_end`, as its boundary. A run can have been published while the
+/// request was on its way, and the next window begins behind that one, wherever this one ends.
+pub fn begins_behind_newest(
+    resolution: Resolution,
+    named_end: Option<i64>,
+    newest_end: Option<u64>,
+) -> bool {
+    newest_end.is_none_or(|newest| {
+        resolution == Resolution::Normal
+            && named_end.is_some_and(|named| u64::try_from(named) == Ok(newest))
+    })
 }
 
 /// The cut a cold first pass folds through: the edge before its newest quarter of the cap,
-/// moved by the same identity and tool-arc rules as [`archive_cut`].
+/// moved by the same rules as [`archive_cut`].
 pub fn cold_import_cut(
     projection: &FlatProjection,
+    suffix_follows: bool,
     persisted: impl Fn(&str) -> bool,
 ) -> Option<ArchiveCut> {
-    cut_keeping(projection, None, persisted, COLD_IMPORT_KEEP)
+    cut_keeping(
+        projection,
+        None,
+        suffix_follows,
+        persisted,
+        COLD_IMPORT_KEEP,
+    )
 }
 
+/// The cut that keeps the newest messages within `keep`, and the newest one always. Where a suffix
+/// follows, the last message of the window is not the newest one of the session: the cut ends on it
+/// where no earlier message can end one, or that window would never move on. Such a window can fit
+/// within `keep` too, as the consumer counts by itself, and the cut leaves its last message alone then.
 fn cut_keeping(
     projection: &FlatProjection,
     covered_end: Option<u64>,
+    suffix_follows: bool,
     persisted: impl Fn(&str) -> bool,
     keep: WindowSize,
 ) -> Option<ArchiveCut> {
@@ -167,7 +207,9 @@ fn cut_keeping(
         kept_from -= 1;
         kept = kept + messages[kept_from].size;
     }
-    if kept_from <= first {
+    // The edge ahead of what is kept, where a message stands ahead of it.
+    let edge = kept_from.checked_sub(1).filter(|edge| *edge >= first);
+    if edge.is_none() && !suffix_follows {
         return None;
     }
     let blocks: Vec<FlatBlock> = projection
@@ -177,10 +219,11 @@ fn cut_keeping(
         .cloned()
         .collect();
     let arcs = tool_arcs(&blocks);
-    let live_open_from = messages[kept_from - 1].ordinal;
+    let live_open_from = messages[edge.unwrap_or(first)].ordinal;
     let valid = |index: usize| {
         let ordinal = messages[index].ordinal;
-        persisted(messages[index].mid)
+        !messages[index].is_host_summary
+            && persisted(messages[index].mid)
             && !arcs
                 .completed
                 .iter()
@@ -190,9 +233,11 @@ fn cut_keeping(
                 .iter()
                 .any(|invocation| *invocation >= live_open_from && *invocation <= ordinal)
     };
-    let cut = (kept_from - 1..newest)
+    let from = edge.unwrap_or(newest);
+    let cut = (from..newest)
         .find(|index| valid(*index))
-        .or_else(|| (first..kept_from - 1).rev().find(|index| valid(*index)))?;
+        .or_else(|| (first..from).rev().find(|index| valid(*index)))
+        .or_else(|| (suffix_follows && valid(newest)).then_some(newest))?;
     Some(ArchiveCut {
         start: messages[first].ordinal,
         end: messages[cut].ordinal,
@@ -207,13 +252,12 @@ pub enum ArchiveCause {
     IdleBackoff,
 }
 
+/// Why a window at the cap is archived: the run in flight is past its budget, or a cooldown still runs. Read `now_ms` after loading `summarizer`, as the cooldown's read asks.
 pub fn archive_cause(
     summarizer: &HistorySummarizerDurableState,
     now_ms: i64,
 ) -> Option<ArchiveCause> {
-    let in_backoff = summarizer
-        .failure_backoff_at_ms
-        .is_some_and(|backoff_at_ms| now_ms < backoff_at_ms);
+    let in_backoff = active_backoff_until(summarizer, now_ms).is_some();
     if summarizer.state == HistorySummarizerPhase::Idle {
         return in_backoff.then_some(ArchiveCause::IdleBackoff);
     }
@@ -233,6 +277,7 @@ pub struct Archived {
     pub cause: ArchiveCause,
 }
 
+/// Archives the older span of a window at the cap where [`archive_cause`] names a cause. Read `now_ms` after loading `loaded`: the one value judges the cooldown and the run's budget, dates the archive's rows, and settles the reservation of a run it ends.
 pub fn archive_window(
     store: &MemoryStore,
     loaded: &LoadedState,
@@ -284,7 +329,7 @@ pub fn archive_window(
     if let Some(reservation) = &published.abandoned_reservation
         && let Err(error) = settle_reservation(store, session_id, project_path, reservation, now_ms)
     {
-        eprintln!(
+        reportln!(
             "daemon: history_summarizer archive left reservation {} unsettled session={session_id}: {error}",
             reservation.causal_identity
         );
@@ -305,6 +350,7 @@ mod tests {
         CausalInputs, MemoryReviewerJobOutcome, MemoryReviewerJobState, ProducerBinding,
         ReserveOutcome, ReviewTarget,
     };
+    use memory_store::summarizer_timeline::AbandonClass;
     use memory_store::{
         CacheStateSelect, HistorySummarizerAbandonReason, HistorySummarizerChunkRange,
         HistorySummarizerDurableState, HistorySummarizerPhase, MemoryReviewerReservation,
@@ -312,7 +358,7 @@ mod tests {
     };
 
     use super::*;
-    use crate::history_summarizer::persist_history_summarizer_state;
+    use crate::history_summarizer::{abandon, persist_history_summarizer_state};
     use crate::transform::tests::{assistant_tool_call, item, tool_result, wire_item};
     use crate::wire::{IngressMessage, project_messages};
 
@@ -340,7 +386,7 @@ mod tests {
     #[test]
     fn a_cold_cut_keeps_the_newest_quarter_of_the_cap() {
         let window = window_with(HALF_CAP_BLOCKS as u64, |_| None);
-        let cut = cold_import_cut(&window, |_| true).unwrap();
+        let cut = cold_import_cut(&window, false, |_| true).unwrap();
         assert_eq!((cut.start, cut.end), (1, (HALF_CAP_BLOCKS / 2) as u64));
         assert!(window_after(&window, cut.end).within(COLD_IMPORT_KEEP));
         assert!(!window_after(&window, cut.end - 1).within(COLD_IMPORT_KEEP));
@@ -458,6 +504,141 @@ mod tests {
         assert_eq!(cut_of(&window, Some(LAST_ARCHIVED)), None);
     }
 
+    /// One message can reach the cap alone, and so can one call with its answers. What stands behind the window is newer.
+    #[test]
+    fn a_cut_ends_on_the_last_message_of_a_window_that_a_suffix_follows_where_no_earlier_one_can() {
+        let texts = vec!["text"; WINDOW_CAP_BLOCKS];
+        let alone = projection(vec![wire_item("user", "m1", 1, &texts)]);
+        let arc = window_with(2, |ordinal| {
+            Some(match ordinal {
+                1 => assistant_tool_call("m1", 1, "call"),
+                _ => tool_result("m2", 2, "call", "ok"),
+            })
+        });
+        let open = window_with(2, |ordinal| {
+            (ordinal == 1).then(|| assistant_tool_call("m1", 1, "open"))
+        });
+        // One turn with as many calls, each answered by a message of its own: up to the last one a call has its answer behind.
+        let call_of = |ordinal: u64| assistant_tool_call("m1", 1, &format!("call-{ordinal}"));
+        let mut calls = call_of(2);
+        for ordinal in 3..=LAST {
+            let further = call_of(ordinal);
+            calls
+                .ck
+                .content_mut()
+                .extend(further.ck.content().iter().cloned());
+        }
+        let many = window_with(LAST, |ordinal| {
+            Some(match ordinal {
+                1 => calls.clone(),
+                _ => tool_result(
+                    &format!("m{ordinal}"),
+                    ordinal,
+                    &format!("call-{ordinal}"),
+                    "ok",
+                ),
+            })
+        });
+        for (case, window, last) in [
+            ("one message", &alone, Some((1, 1))),
+            ("a call and its answer", &arc, Some((1, 2))),
+            ("a turn of some hundred calls", &many, Some((1, LAST))),
+            ("a call without an answer", &open, None),
+        ] {
+            let cut_at = |suffix_follows, is_persisted: bool| {
+                let cap = if suffix_follows {
+                    archive_cut_through_last(window, None, |_| is_persisted)
+                } else {
+                    archive_cut(window, None, |_| is_persisted)
+                };
+                let cold = cold_import_cut(window, suffix_follows, |_| is_persisted);
+                [cap, cold].map(|cut| cut.map(|cut| (cut.start, cut.end)))
+            };
+            assert_eq!(cut_at(true, true), [last; 2], "{case}");
+            assert_eq!(cut_at(true, false), [None; 2], "{case}");
+            assert_eq!(cut_at(false, true), [None; 2], "{case}");
+        }
+    }
+
+    /// The consumer counts by itself, so what it takes for the cap can be less than half of it here.
+    #[test]
+    fn a_small_window_that_a_suffix_follows_keeps_its_last_message_where_it_can() {
+        let plain = window_with(3, |_| None);
+        let summary = window_with(3, |ordinal| {
+            (ordinal == 3).then(|| {
+                let mut message = text(3);
+                message.ck.meta.summary = true;
+                message
+            })
+        });
+        for (case, window, persisted, end) in [
+            ("each can end it", &plain, &["m1", "m2", "m3"][..], Some(2)),
+            (
+                "the last is a summary",
+                &summary,
+                &["m1", "m2", "m3"],
+                Some(2),
+            ),
+            ("the last is not stored", &plain, &["m1", "m2"], Some(2)),
+            ("only the first is stored", &plain, &["m1"], Some(1)),
+            ("only the last is stored", &plain, &["m3"], Some(3)),
+        ] {
+            let is_persisted = |mid: &str| persisted.contains(&mid);
+            let ends = [
+                archive_cut_through_last(window, None, is_persisted),
+                cold_import_cut(window, true, is_persisted),
+            ]
+            .map(|cut| cut.map(|cut| cut.end));
+            assert_eq!(ends, [end; 2], "{case}");
+            assert_eq!(archive_cut(window, None, is_persisted), None, "{case}");
+            assert_eq!(cold_import_cut(window, false, is_persisted), None, "{case}");
+        }
+    }
+
+    #[test]
+    fn a_window_begins_behind_the_newest_summary_where_its_request_named_that_one() {
+        let keep_through_seq = Some(1);
+        for (resolution, named, newest, begins) in [
+            (Resolution::FirstPass, None, None, true),
+            (Resolution::Normal, Some(4), Some(4), true),
+            // A run was published since.
+            (Resolution::FirstPass, None, Some(4), false),
+            (Resolution::Normal, Some(4), Some(9), false),
+            (Resolution::StaleSlice { cut: 5 }, Some(9), Some(9), false),
+            (
+                Resolution::Revert { keep_through_seq },
+                Some(4),
+                Some(4),
+                false,
+            ),
+        ] {
+            assert_eq!(
+                begins_behind_newest(resolution, named, newest),
+                begins,
+                "{resolution:?} {named:?} {newest:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_cut_ends_on_no_host_summary_message() {
+        let summary = |ordinal: u64| {
+            let mut message = text(ordinal);
+            message.ck.meta.summary = true;
+            message
+        };
+        let one = window_with(LAST, |ordinal| {
+            (ordinal == LAST_ARCHIVED).then(|| summary(ordinal))
+        });
+        assert_eq!(cut_of(&one, None), Some((1, LAST_ARCHIVED + 1)));
+        let all_later = window_with(LAST, |ordinal| {
+            (ordinal >= LAST_ARCHIVED).then(|| summary(ordinal))
+        });
+        assert_eq!(cut_of(&all_later, None), Some((1, LAST_ARCHIVED - 1)));
+        let every = window_with(LAST, |ordinal| Some(summary(ordinal)));
+        assert_eq!(cut_of(&every, None), None);
+    }
+
     #[test]
     fn the_cut_ends_outside_every_tool_arc_and_on_a_persisted_message() {
         let call = LAST_ARCHIVED;
@@ -565,6 +746,64 @@ mod tests {
             archive_cause(&HistorySummarizerDurableState::default(), 0),
             None
         );
+    }
+
+    #[test]
+    fn a_stored_backoff_end_holds_up_to_an_hour_ahead_and_no_further() {
+        for (ahead_ms, cause) in [
+            (3_600_000, Some(ArchiveCause::IdleBackoff)),
+            (3_600_001, None),
+        ] {
+            let idle = HistorySummarizerDurableState {
+                failure_backoff_at_ms: Some(NOW + ahead_ms),
+                ..HistorySummarizerDurableState::default()
+            };
+            assert_eq!(archive_cause(&idle, NOW), cause, "{ahead_ms}");
+        }
+    }
+
+    /// The next firing fails at `NOW` with a 60-second cooldown, while the state holds a source deadline `ahead_ms` ahead.
+    fn abandoned_behind_a_source_deadline(ahead_ms: i64) -> HistorySummarizerDurableState {
+        let firing = HistorySummarizerDurableState {
+            state: HistorySummarizerPhase::Firing,
+            source_retry_at_ms: Some(NOW + ahead_ms),
+            ..HistorySummarizerDurableState::default()
+        };
+        abandon(&firing, NOW + 60_000, AbandonClass::Invalidated)
+    }
+
+    #[test]
+    fn a_source_deadline_stored_a_day_ahead_holds_no_backoff_behind_the_next_failure() {
+        const DAY_AND_A_MINUTE_MS: i64 = 86_460_000;
+        let abandoned = abandoned_behind_a_source_deadline(DAY_AND_A_MINUTE_MS);
+        assert_eq!(
+            abandoned.failure_backoff_at_ms,
+            Some(NOW + DAY_AND_A_MINUTE_MS)
+        );
+        assert_eq!(archive_cause(&abandoned, NOW + 61_000), None);
+    }
+
+    #[test]
+    fn a_source_deadline_within_the_hour_holds_the_backoff_for_its_whole_length() {
+        let abandoned = abandoned_behind_a_source_deadline(300_000);
+        let backoff = Some(ArchiveCause::IdleBackoff);
+        assert_eq!(archive_cause(&abandoned, NOW + 61_000), backoff);
+        assert_eq!(archive_cause(&abandoned, NOW + 299_999), backoff);
+        assert_eq!(archive_cause(&abandoned, NOW + 300_000), None);
+        // The abandon kept no deadline beside the end it stored, so no later failure stores this one again.
+        assert_eq!(abandoned.source_retry_at_ms, None);
+    }
+
+    /// A run at work holds a source deadline beside no stored end. Until an abandon stores it the deadline is no cooldown: the window is archived for the run's budget alone.
+    #[test]
+    fn a_source_deadline_that_a_run_at_work_holds_is_no_cause_to_archive() {
+        let awaiting = HistorySummarizerDurableState {
+            state: HistorySummarizerPhase::AwaitingProducer,
+            fired_at_ms: Some(NOW),
+            source_retry_at_ms: Some(NOW + 300_000),
+            ..HistorySummarizerDurableState::default()
+        };
+        assert_eq!(archive_cause(&awaiting, NOW + 1), None);
     }
 
     fn store_with(
@@ -734,7 +973,6 @@ mod tests {
                 &PendingPublication {
                     validated_json: "{}".to_string(),
                     aliases_json: "{}".to_string(),
-                    chunk_transcript: "U: retained".to_string(),
                     boundary_dates: BTreeMap::new(),
                     publication_floor_ordinal: 41,
                     collect_user_memory_candidates: false,

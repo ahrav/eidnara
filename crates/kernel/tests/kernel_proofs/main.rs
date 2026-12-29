@@ -1,7 +1,8 @@
 //! This binary runs the kernel replay/repair correctness proofs.
 //!
 //! Modules: `harness` (proof harness), `model` (randomized operation model),
-//! `canonical_state_proofs` (negative controls for the shared canonical-state digest),
+//! `canonical_state_proofs` (negative controls for the shared canonical-state digest, and
+//! the resume behind a restore marker written by hand),
 //! `fixtures` (spec builders), `obligations` (per-obligation proofs).
 //!
 //! The obligation numbering runs O1 through O10 and skips O4; this binary does not

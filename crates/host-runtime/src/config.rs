@@ -21,7 +21,9 @@ pub(crate) const EGRESS_RESERVED_BYTES: u64 = MAX_BODY_LEN as u64 + HEADER_LEN a
 /// the block physically returns, so a connection can never owe more terminals than its reserved
 /// terminal inventory can carry while one block stays free for a pre-admission rejection. The
 /// value is the terminal class count of `ring_transport::ring_profile()` less one;
-/// `aggregate_overflow_is_rejected_before_activation` pins it against the geometry.
+/// `aggregate_overflow_is_rejected_before_activation` pins it against the geometry. A `host.status`
+/// answer takes one credit too and holds it until its block returns, so an answer that fits one
+/// terminal slice is encoded from the terminal encoding bytes beside the admitted terminals'.
 pub const TERMINAL_CREDITS_PER_CONNECTION: usize = 63;
 
 /// Largest terminal frame the error serializer can produce: a 128-byte code and a 4,096-byte
@@ -30,10 +32,12 @@ pub const TERMINAL_CREDITS_PER_CONNECTION: usize = 63;
 /// serializer, and the 32 KiB terminal block class holds it with room to spare.
 pub(crate) const TERMINAL_FRAME_BYTES: u64 = 25_426;
 
-/// Private encoding bytes reserved per connection for terminal and rejection bodies: one slice
+/// Private encoding bytes reserved per connection for terminal and rejection bodies, and for
+/// `host.status` answers that fit one slice: one slice
 /// per credit plus one for the pre-admission rejection path. These bytes are charged from their
 /// own budget, never from the ordinary egress floor, so a saturated egress pool cannot starve an
-/// error terminal.
+/// error terminal. The `host.shutdown` success response (42 bytes) is charged to the same budget
+/// and has no slice of its own in this sizing.
 pub(crate) const TERMINAL_RESERVED_BYTES_PER_CONNECTION: u64 =
     (TERMINAL_CREDITS_PER_CONNECTION as u64 + 1) * TERMINAL_FRAME_BYTES;
 
@@ -74,12 +78,17 @@ pub const UNSTAGED_PAYLOAD_MANIFEST_DIGEST: &str =
 pub struct HostLimits {
     /// The host closes excess unauthenticated sockets without reading client bytes.
     pub max_handshakes: usize,
-    /// `max_connections` cannot exceed [`crate::ring_transport::affordable_connections`], the default.
+    /// Connections of all clients together, beside those of `own_connections`. The two cannot exceed
+    /// [`crate::ring_transport::affordable_connections`], and the default is what that leaves.
     pub max_connections: usize,
+    /// Connections that clients in the process of the host have for themselves ([`crate::Client::connect_own`]). No other
+    /// client gets one, and with one or more of them such a client takes none of `max_connections`.
+    pub own_connections: usize,
     /// `max_routes` limits live routes across all connections and cannot exceed the `u16` channel namespace.
     /// namespace).
     pub max_routes: usize,
-    /// `max_pending_requests` limits consumer requests admitted but not yet settled across all connections.
+    /// `max_pending_requests` limits consumer requests admitted but not yet settled across all connections, apart from
+    /// `host.shutdown`, which each connection bounds for itself.
     pub max_pending_requests: usize,
     pub max_handler_tasks: usize,
     /// The cap includes inbound bodies, handler-owned request bodies, parser scratch, request-derived input ownership, encoded frames, writer queues, and handler-declared retained bytes.
@@ -98,9 +107,11 @@ impl Default for HostLimits {
     fn default() -> Self {
         let connections =
             usize::try_from(crate::ring_transport::affordable_connections()).unwrap_or(usize::MAX);
+        let own_connections = 1;
         Self {
             max_handshakes: 32,
-            max_connections: connections,
+            max_connections: connections.saturating_sub(own_connections).max(1),
+            own_connections,
             max_routes: 1024,
             max_pending_requests: 1024,
             max_handler_tasks: 256,
@@ -117,6 +128,11 @@ impl Default for HostLimits {
 }
 
 impl HostLimits {
+    /// The connections that can stand at once, those of the host's own process among them.
+    pub fn all_connections(&self) -> usize {
+        self.max_connections.saturating_add(self.own_connections)
+    }
+
     pub fn validate(&self) -> Result<(), ConfigError> {
         let zeros = [
             ("max_handshakes", self.max_handshakes),
@@ -145,14 +161,14 @@ impl HostLimits {
                 maximum: u16::MAX as usize,
             });
         }
-        // Ring admission refuses more connections than the resident arena ceiling affords, so the connection gate and ring admission share one bound.
+        // Ring admission refuses more connections than the ceiling on committed ring bytes affords, so the connection gate and ring admission share one bound.
         let affordable =
             usize::try_from(crate::ring_transport::affordable_connections()).unwrap_or(usize::MAX);
-        if self.max_connections > affordable {
+        if self.all_connections() > affordable {
             return Err(ConfigError::LimitTooLarge {
                 name: "max_connections",
                 configured: self.max_connections,
-                maximum: affordable,
+                maximum: affordable.saturating_sub(self.own_connections),
             });
         }
         if self.max_resident_bytes < MIN_RESIDENT_BYTES {
@@ -182,21 +198,21 @@ impl HostLimits {
 /// sparse and private copies are bounded by the resident pools.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResidentAggregate {
-    /// Mapped bytes plus private ledgers for `max_connections` pools, from the transport's
+    /// Mapped bytes plus private ledgers for the pools of all connections, from the transport's
     /// checked layout charges.
     pub transport_bytes: u64,
     /// `max_resident_bytes`: ingress admission, egress, and scratch slices.
     pub host_bytes: u64,
-    /// Dedicated terminal encoding bytes for `max_connections`, outside `host_bytes`.
+    /// Dedicated terminal encoding bytes for all connections, outside `host_bytes`.
     pub terminal_bytes: u64,
     /// `transport_bytes + host_bytes + terminal_bytes`.
     pub total: u64,
 }
 
 impl HostLimits {
-    /// Terminal encoding bytes reserved for `max_connections` connections.
+    /// Terminal encoding bytes reserved for all connections.
     pub fn terminal_reserved_bytes(&self) -> Result<u64, ConfigError> {
-        u64::try_from(self.max_connections)
+        u64::try_from(self.all_connections())
             .ok()
             .and_then(|connections| connections.checked_mul(TERMINAL_RESERVED_BYTES_PER_CONNECTION))
             .ok_or(ConfigError::AggregateOverflow)
@@ -209,7 +225,7 @@ impl HostLimits {
             .charges()
             .committed_bytes()
             .ok_or(ConfigError::AggregateOverflow)?;
-        let transport_bytes = u64::try_from(self.max_connections)
+        let transport_bytes = u64::try_from(self.all_connections())
             .ok()
             .and_then(|connections| connections.checked_mul(per_connection))
             .ok_or(ConfigError::AggregateOverflow)?;
@@ -239,6 +255,16 @@ pub struct HostTiming {
     /// The host retires a peer that stops reading instead of allowing it to pin shared egress budget indefinitely.
     /// budget indefinitely.
     pub frame_deadline: Duration,
+    /// A writer whose oldest unwritten frame that holds egress bytes (or, with its pending set
+    /// full, of any charge) has stood this long while a charge of another connection waits on the
+    /// shared egress budget, or while the host drains for a shutdown, is retired as its holder
+    /// (protocol §7.6). Under such a wait this, and
+    /// not `frame_deadline`, is the time a peer has to take such a frame, so set it above the time
+    /// a supported client needs for one largest frame. A value above `frame_deadline` has no
+    /// effect: the frame deadline retires the writer first. `shutdown_deadline` still ends a drain,
+    /// for a peer inside this bound too. With the number of connections it also
+    /// bounds how long a frame waits for its bytes ([`Self::budget_wait`]).
+    pub stall_bound: Duration,
     /// The budget covers the bind, route-gone, initialization, and health callbacks and the shutdown
     /// of an incarnation that recorded `running`; expiry is host-fatal.
     /// A wait step that a suspension wakes more than 1 s late charges the callback's poll CPU time,
@@ -247,10 +273,30 @@ pub struct HostTiming {
     pub lifecycle_callback_deadline: Duration,
     /// The route-close budget settles or cancels one route's admitted work.
     pub route_close_budget: Duration,
+    /// How long a client waits for a connection where each is taken, before it is told so, counted from the accept. A
+    /// connection that ends gives its place back a moment later. It is spent from the client's own two seconds for the
+    /// whole setup, so keep it well below them. It has to be shorter than `transport_setup_deadline`, which the wait for
+    /// the memory of the rings spends as well. Zero is no wait.
+    pub place_wait: Duration,
     pub transport_setup_deadline: Duration,
     /// The shutdown deadline covers the whole graceful-shutdown drain.
     pub shutdown_deadline: Duration,
     pub health_interval: Duration,
+}
+
+impl HostTiming {
+    /// How long a frame, on its way in or out, waits for bytes of a budget that all connections
+    /// share before its own connection is retired (protocol §7.6). Each of the `others` can hold
+    /// those bytes for the stall bound, one behind the other, and is then retired; where the frame
+    /// deadline is the shorter of the two, it ends a holder first. What the stall bound does not
+    /// end, such as a handler that has not sent yet, has the frame deadline on top.
+    pub fn budget_wait(&self, others: usize) -> Duration {
+        let others = u32::try_from(others).unwrap_or(u32::MAX);
+        self.stall_bound
+            .min(self.frame_deadline)
+            .saturating_mul(others)
+            .saturating_add(self.frame_deadline)
+    }
 }
 
 impl Default for HostTiming {
@@ -258,8 +304,10 @@ impl Default for HostTiming {
         Self {
             auth_deadline: Duration::from_secs(2),
             frame_deadline: Duration::from_secs(30),
+            stall_bound: Duration::from_secs(2),
             lifecycle_callback_deadline: Duration::from_secs(30),
             route_close_budget: Duration::from_secs(5),
+            place_wait: Duration::from_secs(1),
             transport_setup_deadline: Duration::from_secs(2),
             shutdown_deadline: Duration::from_secs(10),
             health_interval: Duration::from_secs(30),
@@ -306,6 +354,9 @@ pub struct HostConfig {
     pub data_dir: Option<PathBuf>,
     /// The host publishes `daemon_ver` and echoes it in the authentication `ServerProof`.
     pub daemon_ver: String,
+    /// Tests set a different `wire_digest`, or `None`, to simulate another build's host.
+    #[cfg(feature = "test-support")]
+    pub wire_digest: Option<String>,
     /// `payload_manifest_digest` must contain 64 lowercase hex characters and defaults to `UNSTAGED_PAYLOAD_MANIFEST_DIGEST`.
     /// [`UNSTAGED_PAYLOAD_MANIFEST_DIGEST`].
     pub payload_manifest_digest: String,
@@ -321,6 +372,8 @@ impl Default for HostConfig {
         Self {
             data_dir: None,
             daemon_ver: format!("{DAEMON_VER_PREFIX}{}", env!("CARGO_PKG_VERSION")),
+            #[cfg(feature = "test-support")]
+            wire_digest: Some(crate::wire_digest().to_owned()),
             payload_manifest_digest: UNSTAGED_PAYLOAD_MANIFEST_DIGEST.to_owned(),
             init: HostInit::default(),
             limits: HostLimits::default(),
@@ -331,6 +384,15 @@ impl Default for HostConfig {
 }
 
 impl HostConfig {
+    /// The connection file and the `host.status` response share this `wire_digest`.
+    pub(crate) fn published_wire_digest(&self) -> Option<String> {
+        #[cfg(feature = "test-support")]
+        let word = self.wire_digest.clone();
+        #[cfg(not(feature = "test-support"))]
+        let word = Some(crate::wire_digest().to_owned());
+        word
+    }
+
     pub fn validate(&self) -> Result<(), ConfigError> {
         self.limits.validate()?;
         if self.daemon_ver.is_empty() {
@@ -355,6 +417,7 @@ impl HostConfig {
             daemon_id: [u8::MAX; DAEMON_ID_LEN],
             pid: u32::MAX,
             daemon_ver: self.daemon_ver.clone(),
+            wire_digest: self.published_wire_digest(),
         })
         .expect("fixed publication shape serializes")
         .len();
@@ -369,6 +432,7 @@ impl HostConfig {
         let durations = [
             ("auth_deadline", self.timing.auth_deadline),
             ("frame_deadline", self.timing.frame_deadline),
+            ("stall_bound", self.timing.stall_bound),
             (
                 "lifecycle_callback_deadline",
                 self.timing.lifecycle_callback_deadline,
@@ -388,6 +452,9 @@ impl HostConfig {
             if value > MAX_CONFIG_DURATION {
                 return Err(ConfigError::DurationTooLarge { name });
             }
+        }
+        if self.timing.place_wait >= self.timing.transport_setup_deadline {
+            return Err(ConfigError::PlaceWaitTooLong);
         }
         if let Some(liveness) = &self.liveness {
             if liveness.ping_interval.is_zero() || liveness.pong_deadline.is_zero() {
@@ -423,6 +490,8 @@ pub enum ConfigError {
     DurationTooLarge {
         name: &'static str,
     },
+    /// A setup whose deadline ends within the wait for a place closes the socket without a word.
+    PlaceWaitTooLong,
     EmptyDaemonVer,
     /// `daemon_ver` is bound into every handshake proof, so peers expect the published prefix.
     DaemonVerMissingPrefix {
@@ -465,6 +534,10 @@ impl std::fmt::Display for ConfigError {
                 f,
                 "host duration {name} exceeds the supported maximum of {} seconds",
                 MAX_CONFIG_DURATION.as_secs()
+            ),
+            Self::PlaceWaitTooLong => write!(
+                f,
+                "host duration place_wait must be shorter than transport_setup_deadline"
             ),
             Self::EmptyDaemonVer => write!(f, "daemon_ver must be nonempty"),
             Self::DaemonVerMissingPrefix { expected } => {
@@ -601,7 +674,7 @@ mod tests {
         assert_eq!(aggregate.host_bytes, MIN_RESIDENT_BYTES);
         assert_eq!(
             aggregate.terminal_bytes,
-            limits.max_connections as u64 * TERMINAL_RESERVED_BYTES_PER_CONNECTION
+            limits.all_connections() as u64 * TERMINAL_RESERVED_BYTES_PER_CONNECTION
         );
         assert_eq!(
             aggregate.total,
@@ -627,7 +700,7 @@ mod tests {
         let aggregate = exact.checked_aggregate().expect("default aggregate");
         assert_eq!(
             aggregate.terminal_bytes,
-            exact.max_connections as u64 * 64 * TERMINAL_FRAME_BYTES,
+            exact.all_connections() as u64 * 64 * TERMINAL_FRAME_BYTES,
             "63 credits plus one pre-admission rejection slice per connection"
         );
         assert_eq!(
@@ -751,6 +824,66 @@ mod tests {
             config.validate(),
             Err(ConfigError::ZeroDuration { .. })
         ));
+
+        // A zero stall bound would retire a writer for any unwritten egress frame the moment
+        // another connection's charge waits; a validation that left the bound out admits it.
+        let mut config = HostConfig::default();
+        config.timing.stall_bound = Duration::ZERO;
+        assert!(matches!(
+            config.validate(),
+            Err(ConfigError::ZeroDuration {
+                name: "stall_bound"
+            })
+        ));
+    }
+
+    /// The wire document states the stall bound's default (Section 7.6), and the daemon's
+    /// stopped-reader test allows a round that bound and a margin of 1.5 s, so a default of 3 s
+    /// passes there. A default that leaves the stated 2 s fails here, and so does a document that
+    /// no longer states it.
+    #[test]
+    fn the_stall_bound_defaults_to_the_two_seconds_the_wire_document_states() {
+        assert!(
+            include_str!("../../../docs/host-wire-protocol.md")
+                .contains("(`stall_bound`, default 2 s)")
+        );
+        assert_eq!(HostTiming::default().stall_bound, Duration::from_secs(2));
+    }
+
+    /// The wire document states what a frame waits for the bytes of a shared budget at most with the
+    /// defaults (Section 7.6): the stall bound once for each other connection, and the frame deadline. A
+    /// frame deadline below the stall bound ends a holder first, so it counts in its place.
+    #[test]
+    fn the_wait_for_a_shared_budget_grows_with_the_connections_as_the_wire_document_states() {
+        let mut timing = HostTiming::default();
+        let others = HostLimits::default().all_connections() - 1;
+        let wait = timing.budget_wait(others);
+        assert_eq!(wait, Duration::from_secs(62));
+        assert!(
+            include_str!("../../../docs/host-wire-protocol.md").contains(&format!(
+                "{others} others, {} s with the defaults",
+                wait.as_secs()
+            ))
+        );
+        timing.frame_deadline = Duration::from_millis(100);
+        assert_eq!(timing.budget_wait(others), Duration::from_millis(1_700));
+    }
+
+    /// A host that waited for a place until its setup deadline would close the socket and say nothing.
+    #[test]
+    fn the_wait_for_a_place_ends_inside_the_deadline_of_the_setup() {
+        let mut config = HostConfig::default();
+        let setup = config.timing.transport_setup_deadline;
+        for (wait, valid) in [
+            (Duration::ZERO, true),
+            (setup - Duration::from_millis(1), true),
+            (setup, false),
+            (Duration::MAX, false),
+        ] {
+            config.timing.place_wait = wait;
+            let refused = (!valid).then_some(ConfigError::PlaceWaitTooLong);
+            assert_eq!(config.validate().err(), refused, "{wait:?}");
+        }
     }
 
     #[test]

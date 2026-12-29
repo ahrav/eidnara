@@ -52,7 +52,7 @@ wire-visible field, literal, or error-code change.
   whole-process peaks.
 
 The host describes named logical payload accounting, not exact process RSS
-(`crates/host-runtime/src/config.rs:65-72`). R4 preserves that declared budget
+(`crates/host-runtime/src/config.rs:68-75`). R4 preserves that declared budget
 and existing ownership policies. Its observation ledger covers the complete
 interval under those rules; it neither defines a new RSS model nor excuses
 an omitted transient allocation.
@@ -250,7 +250,7 @@ The default handler retains its meter through settlement at
 meter, contradicting A1's unqualified charge-before-probe statement at
 `docs/properties/hot-path-optimization/latency-audit/catalog.md:159-165`.
 This ordering discrepancy is verified; its allocation magnitude is unmeasured.
-Existing check: `crates/host-runtime/src/config.rs:481-502` checks pool splits;
+Existing check: `crates/host-runtime/src/config.rs:484-505` checks pool splits;
 `crates/daemon/src/lib.rs:23347-23389` checked active projection leases until
 #828 deleted the projection cache and that test; the pool-split check is
 unaudited. No complete transient allocation-to-pool check is found.

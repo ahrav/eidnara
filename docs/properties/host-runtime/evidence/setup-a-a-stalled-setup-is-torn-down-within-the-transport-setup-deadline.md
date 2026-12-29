@@ -55,7 +55,7 @@ The value and the teardown, in `crates/host-runtime/src/connection.rs`:
   `root.cancel()` and returns, which drops the permits and releases the ring charge
   through the mechanism recorded in
   `setup-a-an-abandoned-setup-strands-no-ring-charge`.
-- `crates/host-runtime/src/config.rs:227` ships `transport_setup_deadline: Duration::
+- `crates/host-runtime/src/config.rs:230` ships `transport_setup_deadline: Duration::
   from_secs(2)` in `HostTiming::default`.
 
 ## Failure scenario

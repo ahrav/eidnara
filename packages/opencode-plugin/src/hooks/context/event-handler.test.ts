@@ -1,6 +1,6 @@
 /// <reference types="bun-types" />
 
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { existsSync, mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +15,8 @@ import {
 } from "../../plugin/sidebar-snapshot-cache";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { _resetHarnessForTesting, setHarness } from "../../shared/harness";
+import * as logger from "../../shared/logger";
+import { createModelLimits, type ModelLimits } from "../../shared/models-dev-cache";
 import type { SidebarSnapshot } from "../../shared/rpc-types";
 import { Database } from "../../shared/sqlite";
 import { closeQuietly } from "../../shared/sqlite-helpers";
@@ -26,6 +28,7 @@ import {
     isOlderThanNewestResponse,
 } from "./event-handler";
 import { DEFAULT_CONTEXT_LIMIT, resolveContextLimit } from "./event-resolvers";
+import { createLiveSessionState, MAX_TRACKED_SESSIONS, recordSession } from "./live-session-state";
 import { closeReadOnlySessionDb } from "./read-session-db";
 import type { RawMessage } from "./read-session-raw";
 import { buildTrueRawTokenIndex } from "./read-session-true-raw-tokens";
@@ -41,15 +44,11 @@ const ZERO_SNAPSHOT: SidebarSnapshot = {
     systemPromptTokens: 0,
     history_segmentCount: 0,
     memoryCount: 0,
-    memoryBlockCount: 0,
     pendingOpsCount: 0,
     history_summarizerRunning: false,
     history_segmentInProgress: false,
-    sessionNoteCount: 0,
-    readyConditionalNoteCount: 0,
     cacheTtl: "5m",
     lastTransformError: null,
-    lastMemoryClassifierRunAt: null,
     projectIdentity: null,
     history_segmentTokens: 0,
     factTokens: 0,
@@ -63,7 +62,6 @@ const ZERO_SNAPSHOT: SidebarSnapshot = {
     executeThresholdClamped: false,
     newWorkTokens: 0,
     totalInputTokens: 0,
-    recompProgress: null,
     memoryState: null,
     compaction_enabled: true,
 };
@@ -105,7 +103,7 @@ function injectPluginMarker(): void {
 }
 
 interface Harness {
-    deps: EventHandlerDeps;
+    deps: EventHandlerDeps & { modelLimits: ModelLimits };
     calls: {
         cache: string[];
         deleted: Array<{ sessionId: string; directory?: string }>;
@@ -115,13 +113,16 @@ interface Harness {
 
 function buildHarness(): Harness {
     const calls: Harness["calls"] = { cache: [], deleted: [] };
-    const deps: EventHandlerDeps = {
+    const deps = {
         contextUsageMap: new BoundedSessionMap<ContextUsageEntry>(8),
+        modelLimits: createModelLimits(),
         internalChildSessions: new Set<string>(),
         subagentSessions: new Set<string>(),
+        sessionOrigins: new BoundedSessionMap<string | number>(8),
+        deletedSessions: new Set<string>(),
         onSessionCacheInvalidated: (id) => calls.cache.push(id),
         onSessionDeleted: (sessionId, directory) => calls.deleted.push({ sessionId, directory }),
-    };
+    } satisfies EventHandlerDeps as Harness["deps"];
     const handler = createEventHandler(deps);
     return {
         deps,
@@ -212,6 +213,69 @@ describe("createEventHandler — session.created", () => {
     });
 });
 
+describe("createEventHandler: a session's record", () => {
+    it.each([
+        "session.created",
+        "session.updated",
+    ])("%s tells every reader of a parent, but not of another session's nor of a deleted one's", async (type) => {
+        const { deps, handle } = buildHarness();
+        const info = { id: "child-1", parentID: "parent-1", title: "eidnara-x" };
+        const recorded = () => [
+            deps.sessionOrigins?.peek(info.id),
+            deps.subagentSessions?.has(info.id),
+            deps.internalChildSessions?.has(info.id),
+        ];
+
+        await handle(type, { sessionID: "other", info });
+        deps.deletedSessions?.add(info.id);
+        await handle(type, { sessionID: info.id, info });
+        expect(recorded()).toEqual([undefined, false, false]);
+
+        deps.deletedSessions?.delete(info.id);
+        await handle(type, { sessionID: info.id, info });
+        expect(recorded()).toEqual(["parent-1", true, true]);
+    });
+
+    it.each([
+        ["Review the change", "eidnara-review", false],
+        ["eidnara-review", "Review the change", true],
+    ])("lets the first title, %s, say what the child is, and not %s behind it", async (first, later, internal) => {
+        const { deps, handle } = buildHarness();
+        const titled = (title: string) => ({
+            sessionID: "child-1",
+            info: { id: "child-1", parentID: "parent-1", title },
+        });
+        await handle("session.created", titled(first));
+        // The map of the harness holds eight, so the child's own record is gone from it.
+        for (let index = 0; index < 8; index++) {
+            const id = `root-${index}`;
+            const time = { created: 1, updated: 1 };
+            const root = { id, projectID: "project", directory: "/project", title: "Root", time };
+            await handle("session.created", { sessionID: id, info: root });
+        }
+        expect(deps.sessionOrigins?.peek("child-1")).toBeUndefined();
+        await handle("session.updated", titled(later));
+        expect(deps.internalChildSessions?.has("child-1")).toBe(internal);
+        expect(deps.subagentSessions?.has("child-1")).toBe(true);
+    });
+
+    it("forgets the child that was seen longest ago, in every store", async () => {
+        const live = createLiveSessionState();
+        const see = (id: string) =>
+            recordSession(live, id, { id, parentID: "parent-1", title: "eidnara-review" });
+        const known = (id: string) => [
+            live.sessionOrigins.peek(id),
+            live.subagentSessions.has(id),
+            live.internalChildSessions.has(id),
+        ];
+        for (let index = 0; index < MAX_TRACKED_SESSIONS; index++) see(`child-${index}`);
+        see("child-0");
+        see("one-more");
+        expect(known("child-0")).toEqual(["parent-1", true, true]);
+        expect(known("child-1")).toEqual([undefined, false, false]);
+    });
+});
+
 describe("createEventHandler — message.updated", () => {
     it("drops a user message's cached token estimate so a same-length edit is re-counted", async () => {
         const { handle } = buildHarness();
@@ -255,9 +319,104 @@ describe("createEventHandler — message.updated", () => {
         expect(entry).toBeDefined();
         expect(entry?.usage.inputTokens).toBe(32_000);
         expect(entry?.hasUsageTokens).toBe(true);
-        const limit = resolveContextLimit("no-such-provider", "no-such-model");
+        const limit = resolveContextLimit("no-such-provider", "no-such-model", undefined);
         expect(limit).toBe(DEFAULT_CONTEXT_LIMIT);
         expect(entry?.usage.percentage).toBeCloseTo((32_000 / limit) * 100, 6);
+    });
+
+    it("records the percentage against the limit that OpenCode gives the model in this directory", async () => {
+        const { deps, handle } = buildHarness();
+        deps.modelLimits.table = new Map([
+            ["no-such-provider/no-such-model", { contextLimit: 64_000 }],
+        ]);
+        await handle("message.updated", assistantUpdated({ input: 32_000 }));
+        expect(deps.contextUsageMap.get(SESSION)?.usage.percentage).toBe(50);
+    });
+
+    describe("while the first answer's refresh of the limits is under way", () => {
+        const answered = (id: string, input: number) => {
+            const { info } = assistantUpdated({ input });
+            return { info: { ...info, id } };
+        };
+        /** The first answer has come, and OpenCode has not named the limits yet. */
+        async function waiting() {
+            const { deps, handle } = buildHarness();
+            const metadata = Promise.withResolvers<unknown>();
+            deps.client = { config: { providers: () => metadata.promise } };
+            const first = handle("message.updated", answered("msg-1", 32_000));
+            // The handler is through before the limits are there.
+            expect(await Promise.race([first.then(() => "done"), Bun.sleep(50)])).toBe("done");
+            const usage = deps.contextUsageMap.get(SESSION)?.usage;
+            expect(usage).toEqual({ percentage: 25, inputTokens: 32_000 });
+            return {
+                deps,
+                handle,
+                usage,
+                release: async () => {
+                    const models = { "no-such-model": { limit: { context: 64_000 } } };
+                    const providers = [{ id: "no-such-provider", models }];
+                    metadata.resolve({ data: { providers } });
+                    await Bun.sleep(0);
+                },
+            };
+        }
+
+        it("counts the share anew once they are there, in an object of its own", async () => {
+            const { deps, usage, release } = await waiting();
+            await release();
+            const now = deps.contextUsageMap.get(SESSION)?.usage;
+            expect(now).toEqual({ percentage: 50, inputTokens: 32_000 });
+            // A pass that holds the earlier object keeps what it has read.
+            expect(usage?.percentage).toBe(25);
+        });
+
+        it("counts every other session anew as well, the one that a poll recovered among them", async () => {
+            const { deps, handle, release } = await waiting();
+            const { info } = answered("msg-2", 16_000);
+            await handle("message.updated", { info: { ...info, sessionID: "ses-beside" } });
+            const model = { providerID: "no-such-provider", modelID: "no-such-model" };
+            const recovered = {
+                usage: { percentage: 6.25, inputTokens: 8_000 },
+                updatedAt: 1,
+                model,
+            };
+            deps.contextUsageMap.set("ses-recovered", recovered);
+            const noModel = { usage: { percentage: 1, inputTokens: 8_000 }, updatedAt: 1 };
+            deps.contextUsageMap.set("ses-without-model", noModel);
+            await release();
+            const shares = ["ses-beside", "ses-recovered", "ses-without-model"].map(
+                (session) => deps.contextUsageMap.peek(session)?.usage.percentage,
+            );
+            expect(shares).toEqual([25, 12.5, 1]);
+        });
+
+        it("counts nothing anew where OpenCode names no limits", async () => {
+            const { deps, handle } = buildHarness();
+            deps.client = { config: { providers: async () => ({ data: { providers: [] } }) } };
+            await handle("message.updated", answered("msg-1", 32_000));
+            const usage = deps.contextUsageMap.get(SESSION)?.usage;
+            await Bun.sleep(0);
+            expect(deps.contextUsageMap.get(SESSION)?.usage).toBe(usage as never);
+        });
+
+        it("leaves a newer answer", async () => {
+            const { deps, handle, release } = await waiting();
+            await handle("message.updated", answered("msg-2", 48_000));
+            await release();
+            const entry = deps.contextUsageMap.get(SESSION);
+            expect([entry?.messageID, entry?.usage.inputTokens]).toEqual(["msg-2", 48_000]);
+        });
+
+        it.each([
+            ["session.compacted", { sessionID: SESSION }],
+            ["message.removed", { sessionID: SESSION, messageID: "msg-1" }],
+            ["session.deleted", { info: { id: SESSION } }],
+        ])("brings nothing back behind %s", async (type, properties) => {
+            const { deps, handle, release } = await waiting();
+            await handle(type, properties);
+            await release();
+            expect(deps.contextUsageMap.get(SESSION)).toBeUndefined();
+        });
     });
 
     it("retains the reported cache counts beside the summed input, including genuine zeros", async () => {
@@ -510,6 +669,33 @@ describe("createEventHandler — message.removed", () => {
         expect(deps.contextUsageMap.get(SESSION)?.newestResponseID).toBeUndefined();
     });
 
+    it("keeps the newest response through the updates and the removal of a compaction's summary", async () => {
+        const removed: unknown[] = [];
+        const { deps, handle } = buildHarness();
+        deps.onNewestResponseRemoved = (sessionId, model) => removed.push([sessionId, model]);
+        insertAssistantRow("msg-1", 500, FIRST_MODEL, 40_000);
+        await handle("message.updated", assistantUpdated({ input: 40_000 }));
+        const entry = structuredClone(deps.contextUsageMap.get(SESSION));
+        expect(entry?.messageID).toBe("msg-1");
+
+        for (const input of [0, 900])
+            await handle("message.updated", {
+                info: {
+                    role: "assistant",
+                    id: "msg-2",
+                    sessionID: SESSION,
+                    summary: true,
+                    ...NEXT_MODEL,
+                    tokens: { input },
+                },
+            });
+        expect(deps.contextUsageMap.get(SESSION)).toEqual(entry);
+        await handle("message.removed", { sessionID: SESSION, messageID: "msg-2" });
+        expect(deps.contextUsageMap.get(SESSION)?.usage).toEqual(entry?.usage);
+        expect(removed).toEqual([[SESSION, FIRST_MODEL]]);
+        expect(isOlderThanNewestResponse(deps.contextUsageMap, SESSION, "msg-1")).toBe(false);
+    });
+
     it("treats an edit to the usage response as older while a newer zero-usage response exists", async () => {
         const { deps, handle } = buildHarness();
 
@@ -563,6 +749,52 @@ describe("createEventHandler — session.compacted", () => {
             applyStickySnapshotCache(scope, { ...ZERO_SNAPSHOT, history_segmentInProgress: true })
                 .inputTokens,
         ).toBe(0);
+    });
+});
+
+describe("createEventHandler: a request that was too long", () => {
+    it("writes a fact for it, and none for another error", async () => {
+        const facts = spyOn(logger, "logFact");
+        try {
+            const { handle } = buildHarness();
+            await handle("session.error", { sessionID: SESSION, error: { message: "boom" } });
+            expect(facts).not.toHaveBeenCalled();
+            const message = "prompt is too long: 210000 tokens > 200000 maximum";
+            await handle("session.error", { sessionID: SESSION, error: { message } });
+            expect(facts.mock.calls).toEqual([["overflow", { reported_limit: 200_000 }, SESSION]]);
+        } finally {
+            facts.mockRestore();
+        }
+    });
+});
+
+describe("createEventHandler: the end of a turn", () => {
+    it("reports an idle session and a stop by the user, and no other error", async () => {
+        const { deps, handle } = buildHarness();
+        const over: string[] = [];
+        deps.onTurnOver = (sessionId) => over.push(sessionId);
+        const error = (name: string) => ({ sessionID: SESSION, error: { name, data: {} } });
+        await handle("session.error", error("APIError"));
+        await handle("session.compacted", { sessionID: SESSION });
+        expect(over).toEqual([]);
+        await handle("session.error", error("MessageAbortedError"));
+        await handle("session.idle", { sessionID: SESSION });
+        expect(over).toEqual([SESSION, SESSION]);
+    });
+
+    it("reports a message of the user ahead of the end of its turn, though nobody waits for either", async () => {
+        const { deps, handle } = buildHarness();
+        const told: string[] = [];
+        deps.onPromptShown = (_, messageId) => told.push(messageId);
+        deps.onTurnOver = () => told.push("over");
+        const updated = (id: string, role: string) =>
+            handle("message.updated", { info: { id, role, sessionID: SESSION } });
+        await Promise.all([
+            updated("m-prompt", "user"),
+            updated("m-answer", "assistant"),
+            handle("session.idle", { sessionID: SESSION }),
+        ]);
+        expect(told).toEqual(["m-prompt", "over"]);
     });
 });
 

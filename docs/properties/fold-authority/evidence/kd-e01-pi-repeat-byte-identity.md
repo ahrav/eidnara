@@ -1,5 +1,7 @@
 # kd-e01-pi-repeat-byte-identity
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Existing-behavior record KD-E01 of #1060's Property Catalog section A
@@ -43,9 +45,12 @@ whole-output keep distinguishes them. A repeat that reported
 
 ## Timing windows and dependencies
 
-A repeat beside a render change (a memory write, an epoch bump) ends
-byte-stable replay on purpose; KD-E02 covers that. A lost retained output
-forces the input recipe.
+A repeat beside a render change ends byte-stable replay on purpose, and each
+HARD cause KD-E05 lists recomposes m0, which can change its bytes, as a memory
+write and an epoch bump did at `07ea883b5` (KD-E02). Since #1565 a native m0 holds across
+a memory epoch while the pass's own read shows m0's lines (KD-E05), so that
+epoch alone keeps the replay byte-stable. A lost retained output forces the
+input recipe.
 
 ## What a test must construct
 

@@ -571,7 +571,7 @@ call site.
 [ci-miri]: ../../../../../.github/workflows/ci.yml#L597-L635
 [ci-valgrind]: ../../../../../.github/workflows/ci.yml#L637-L658
 [nextest]: ../../../../../.config/nextest.toml#L4-L7
-[a-root]: ../../../../../AGENTS.md#L5-L6
+[a-root]: ../../../../../AGENTS.md#L5-L7
 [a-storage]: ../../../../../crates/storage/AGENTS.md#L3
 [a-shm]: ../../../../../crates/shm-transport/AGENTS.md#L3
 [a-props]: ../../../AGENTS.md

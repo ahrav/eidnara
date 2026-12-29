@@ -52,7 +52,7 @@ tests the manifest's `st_size` at `:1031` and returns
 `GenerationError::UnsupportedStateSchema`, with the comment at `:1030` naming
 `is_quarantined_schema` as what it matches. The capped reads that follow (`:910`,
 `:1034`, `:1537`) can still fail for other reasons and then report
-`invalid(...)`, which `crates/daemon/src/bin/eidnara-host.rs:347` maps to
+`invalid(...)`, which `crates/daemon/src/bin/eidnara-host.rs:353` maps to
 `native_payload_invalid`, but a file whose only fault is size never reaches them.
 The pre-write refusal at `:1255` stops this release writing such a manifest at
 all.
@@ -117,7 +117,7 @@ constants agree.
 - Sources examined: `lifecycle.rs:64-65`, `:257-284`, `:467-491`, `:803-830`;
   `generation.rs:148-149`, `:894-898`, `:1027-1031`, `:1270-1273`, `:1544-1556`;
   `crates/host-runtime/src/instance.rs:852-865` for `read_all_fd`'s over-cap error;
-  `eidnara-host.rs:344-350` for the error-to-reason mapping; every workspace
+  `eidnara-host.rs:350-356` for the error-to-reason mapping; every workspace
   occurrence of both identifiers.
 - Findings: the values and the false comment are as quoted, ratio 16. The
   asymmetry the source catalog recorded, generation read paths reporting corrupt

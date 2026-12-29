@@ -1,24 +1,25 @@
 // A static `import { Database } from "bun:sqlite"` crashes the Node CLI before `try/catch` can run.
 // Node's ESM loader rejects `bun:` specifiers during resolution.
 // If the DB cannot be read, the report still includes all other diagnostics.
-import { existsSync, statSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import { createRequire } from "node:module";
 import { join } from "node:path";
-import { loadPluginConfigDetailed } from "@eidnara/opencode/config";
+import { loadSessionConfigDetailed, sessionConfigRoot } from "@eidnara/opencode/config";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
+    findTierFile,
 } from "@eidnara/opencode/config/config-paths";
 import {
     describeFoldAuthority,
     type FoldAuthority,
     foldAuthorityOf,
 } from "@eidnara/opencode/config/fold-authority";
+import type { ShownSettings } from "@eidnara/opencode/config/schema/shown-settings";
 import {
     type ConflictDisposition,
     type ConflictResult,
     detectConflicts,
-    NO_FOLD_AUTHORITY_REASON,
     pluginEntriesOutside,
     projectConfigDisabled,
     projectOpenCodeConfigPaths,
@@ -27,7 +28,6 @@ import {
     getDataDir,
     getProjectEidnaraHistorySummarizerDir,
 } from "@eidnara/opencode/shared/data-path";
-import { detectConfigFile } from "@eidnara/opencode/shared/jsonc-parser";
 import { markdownCodeSpan } from "@eidnara/opencode/shared/markdown-code-span";
 import { resolveOpenCodeDatabaseCandidates } from "@eidnara/opencode/shared/opencode-database-path";
 import {
@@ -37,7 +37,8 @@ import {
 } from "@eidnara/opencode/shared/redaction";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { parse as parseJsonc } from "comment-json";
-import { isDevPathPluginEntry } from "../adapters/opencode";
+import { devPathPluginRoot, isDevPathPluginEntry } from "../adapters/opencode";
+import { NO_SETTINGS, readConfigurationTier, type TierRefusal } from "./configuration-tier";
 import { type HistorySummarizerDumpSummary, listDumpsInDir } from "./history_summarizer-dumps";
 import { codeFenceFor } from "./issue-body";
 import { detectOpenCodeInstallations } from "./opencode-detect";
@@ -47,6 +48,8 @@ import {
     detectConfigPaths,
     getEidnaraHistorySummarizerDir,
     getEidnaraLogPath,
+    userConfigFiles,
+    userConfigPaths,
 } from "./paths";
 
 export type {
@@ -62,6 +65,10 @@ export interface EidnaraConfigTier {
     path: string;
     exists: boolean;
     parseError?: string;
+    refusal?: TierRefusal;
+    /** What the file sets, by the keys of the schema: what a public report can tell. */
+    shown: ShownSettings;
+    /** What the file holds, masked. */
     flags: Record<string, unknown>;
 }
 
@@ -72,6 +79,8 @@ export interface ProjectOpenCodeConfigReport {
     hasPlugin: boolean;
     parseErrors: string[];
 }
+
+export type ConflictName = keyof ConflictResult["conflicts"];
 
 export interface DiagnosticReport {
     timestamp: string;
@@ -89,9 +98,9 @@ export interface DiagnosticReport {
     configPathsError?: string;
     /** Project-tier fields were collected for this directory; bundles for another directory must be re-collected. */
     projectDirectory: string;
-    /** Registration in the user-level `opencode.json(c)` under the OpenCode config dir. */
+    /** Registration in a user-level `opencode.json(c)`: the person's own, or that of the directory `OPENCODE_CONFIG_DIR` names. */
     opencodeConfigHasPlugin: boolean;
-    /** A malformed or unreadable `opencode.json(c)` reports `false` for `opencodeConfigHasPlugin`; the error explains why. */
+    /** Why some of these files could not be read. Another of them can hold the registration all the same. */
     opencodeConfigParseError?: string;
     /**
      * Whether any layer the host loads registers the plugin: user siblings, `OPENCODE_CONFIG`,
@@ -103,13 +112,18 @@ export interface DiagnosticReport {
     projectOpencodeConfig: ProjectOpenCodeConfigReport;
     /** User tier under `$XDG_CONFIG_HOME/eidnara/`. */
     eidnaraConfig: EidnaraConfigTier;
-    /** Project tier under `<cwd>/.eidnara/`; its overrides win over the user tier. */
+    /** Project tier under `.eidnara/` at the root of the checkout that holds `cwd`; its overrides win over the user tier. */
     projectConfig: EidnaraConfigTier;
     conflicts: {
         disposition: ConflictDisposition;
         reasons: string[];
-        /** With `enabled: false` no integration is a conflict, since the plugin skips every hook. */
-        eidnaraEnabled: boolean;
+        /** The conflicts that `reasons` describes, by their names in our source. */
+        found: ConflictName[];
+        /**
+         * With `enabled: false` the plugin leaves context and memory management to the host and its integrations. `null`
+         * where the configuration does not load, so that nobody knows.
+         */
+        eidnaraEnabled: boolean | null;
         /** `compactionEnabled` stores the resolved Eidnara compaction mode used by the writer and fixer. */
         compactionEnabled: boolean;
         foldAuthority: FoldAuthority;
@@ -226,30 +240,44 @@ export function describeProbeText(text: string): string {
         .trim();
 }
 
-/** Without a resolvable user config directory (no home), only the layers that can be located count. */
 /**
- * Whether any config layer the host loads (both user siblings, `OPENCODE_CONFIG`,
- * `OPENCODE_CONFIG_CONTENT`, and the project files) registers the plugin by a local entry.
+ * The local entries that register the plugin in a config layer the host loads (the files of `openCodeConfigLayerPaths`
+ * and `OPENCODE_CONFIG_CONTENT`), each with its package directory. Without a resolvable user config
+ * directory (no home), only the layers that can be located count.
  */
-export function pluginRegisteredInLoadedLayers(cwd: string): boolean {
+function registeredPlugins(cwd: string): { root: string; relative: boolean }[] {
     let entries: unknown[];
     try {
         entries = pluginEntriesOutside(cwd);
     } catch {
-        return false;
+        return [];
     }
     // OpenCode resolves a package-name entry from the npm registry, where the plugin is not published.
-    return entries.some((entry) => isDevPathPluginEntry(entry, cwd));
+    return entries.flatMap((entry) => {
+        const root = devPathPluginRoot(entry, cwd);
+        const relative = /^\.\.?[\\/]/.test(String(Array.isArray(entry) ? entry[0] : entry));
+        return root === undefined ? [] : [{ root, relative }];
+    });
 }
 
-function readUserOpenCodeConfigs(configDir: string): {
+/**
+ * The package directory of the plugin that the host loads, or `undefined` where nobody can tell which copy it is. The
+ * host resolves a relative entry beside the file that holds it, and here an entry no longer says which file that is.
+ */
+export function registeredPluginRoot(cwd: string): string | undefined {
+    const plugins = registeredPlugins(cwd);
+    return plugins.some((plugin) => plugin.relative) ? undefined : plugins[0]?.root;
+}
+
+export function pluginRegisteredInLoadedLayers(cwd: string): boolean {
+    return registeredPlugins(cwd).length > 0;
+}
+
+function readConfigs(paths: string[]): {
     values: Array<Record<string, unknown> | null>;
     error?: string;
 } {
-    if (!configDir) return { values: [] };
-    const parsed = ["opencode.json", "opencode.jsonc"].map((name) =>
-        readConfig(join(configDir, name)),
-    );
+    const parsed = paths.map(readConfig);
     const errors = parsed.flatMap((entry) => (entry.error ? [entry.error] : []));
     return {
         values: parsed.map((entry) => entry.value),
@@ -258,30 +286,36 @@ function readUserOpenCodeConfigs(configDir: string): {
 }
 
 /** A FIFO or directory at a config path is a parse error rather than a blocking read. */
-function readConfig(path: string): { value: Record<string, unknown> | null; error?: string } {
+function readConfig(path: string): {
+    value: Record<string, unknown> | null;
+    error?: string;
+} {
     let raw: string;
     try {
         raw = readRegularFileSync(path);
     } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return { value: null };
-        return { value: null, error: error instanceof Error ? error.message : String(error) };
+        const reason = error instanceof Error ? error.message : String(error);
+        return { value: null, error: reason };
     }
     try {
         const value = parseJsonc(raw) as Record<string, unknown>;
         return { value };
     } catch (error) {
-        return { value: null, error: error instanceof Error ? error.message : String(error) };
+        const reason = error instanceof Error ? error.message : String(error);
+        return { value: null, error: reason };
     }
 }
 
-function readEidnaraConfigTier(basePath: string): EidnaraConfigTier {
-    const detected = detectConfigFile(basePath);
-    const parsed = readConfig(detected.path);
+function readEidnaraConfigTier(basePath: string, tier: "user" | "project"): EidnaraConfigTier {
+    const found = findTierFile(basePath);
+    const path = found ?? `${basePath}.jsonc`;
+    const { written, ...told } = readConfigurationTier(path, tier);
     return {
-        path: detected.path,
-        exists: detected.format !== "none",
-        ...(parsed.error ? { parseError: parsed.error } : {}),
-        flags: (sanitizeValue(parsed.value ?? {}) as Record<string, unknown>) ?? {},
+        path,
+        exists: found !== undefined,
+        ...told,
+        flags: (sanitizeValue(written) as Record<string, unknown>) ?? {},
     };
 }
 
@@ -364,7 +398,7 @@ type SessionDiscovery =
 
 async function collectRecentSessions(): Promise<SessionDiscovery> {
     const unavailable: SessionDiscovery = { status: "unavailable", sessions: [] };
-    // `getDataDir` applies the daemon's rules: a relative `XDG_DATA_HOME` is ignored and an
+    // `getDataDir` applies the plugin's rules: a relative `XDG_DATA_HOME` is ignored and an
     // absolute `HOME` is required, so a checkout cannot redirect the lookup. Without a data
     // directory or a database there are no sessions to report.
     let candidates: string[];
@@ -464,39 +498,59 @@ export function resolveUserLevelPaths(): { configPaths: ConfigPaths; error?: str
 }
 
 function readUserEidnaraConfigTier(): EidnaraConfigTier {
+    const none = { path: "", exists: false, shown: NO_SETTINGS, flags: {} };
     try {
         const basePath = eidnaraUserConfigBasePath();
-        if (basePath === undefined) return { path: "", exists: false, flags: {} };
-        return readEidnaraConfigTier(basePath);
+        return basePath === undefined ? none : readEidnaraConfigTier(basePath, "user");
     } catch {
-        return { path: "", exists: false, flags: {} };
+        return none;
     }
 }
+
+const CONFLICTS: Readonly<Record<ConflictName, true>> = {
+    compactionAuto: true,
+    compactionPrune: true,
+    noFoldAuthority: true,
+    dcpPlugin: true,
+    omoPreemptiveCompaction: true,
+    omoContextWindowMonitor: true,
+    omoAnthropicRecovery: true,
+};
+/** Every name of a conflict that `detectConflicts` can find. */
+export const CONFLICT_NAMES = Object.keys(CONFLICTS) as readonly ConflictName[];
 
 export async function collectDiagnostics(cwd = process.cwd()): Promise<DiagnosticReport> {
     const pluginVersion = getSelfVersion();
     const userLevel = resolveUserLevelPaths();
     const configPaths = userLevel.configPaths;
-    // The host merges `opencode.json` and `opencode.jsonc` from the user config directory, so a
-    // registration in either counts; parse errors from both are reported.
-    const opencodeConfig = readUserOpenCodeConfigs(configPaths.configDir);
-    const tuiConfig = configPaths.tuiConfig ? readConfig(configPaths.tuiConfig) : { value: null };
+    // The host merges `opencode.json` and `opencode.jsonc` from each user config directory, so a
+    // registration in any counts; parse errors from all are reported.
+    const userPaths = userLevel.error === undefined ? userConfigPaths(configPaths) : [];
+    const opencodeConfig = readConfigs(
+        userPaths.flatMap(({ configDir }) =>
+            ["opencode.json", "opencode.jsonc"].map((name) => join(configDir, name)),
+        ),
+    );
+    const tuiConfig = readConfigs(userConfigFiles("tui", userPaths).map((file) => file.path));
     const eidnaraConfig = readUserEidnaraConfigTier();
-    const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(cwd));
+    const root = sessionConfigRoot(cwd);
+    const projectConfig = readEidnaraConfigTier(eidnaraProjectConfigBasePath(root), "project");
 
     const logPath = getEidnaraLogPath("opencode");
-    // The log can be rotated or removed between the existence check and the stat; a vanished log is reported as absent.
+    // A link is measured as itself: nothing reads the log through one, and what it points to is no log of ours.
     let logFileSize: number | null = null;
     try {
-        logFileSize = statSync(logPath).size;
+        logFileSize = lstatSync(logPath).size;
     } catch {
         logFileSize = null;
     }
 
     let foldAuthority: FoldAuthority;
     let eidnaraEnabled = true;
+    let configurationLoads = false;
     try {
-        const { config, admission } = loadPluginConfigDetailed(cwd);
+        const { config, admission } = loadSessionConfigDetailed(cwd);
+        configurationLoads = true;
         eidnaraEnabled = config.enabled !== false;
         foldAuthority = foldAuthorityOf({ config, admission });
     } catch (error) {
@@ -505,38 +559,35 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
             reason: error instanceof Error ? error.message : String(error),
         };
     }
-    const compactionEnabled = foldAuthority.kind === "eidnara";
+    const mode = {
+        compactionEnabled: foldAuthority.kind === "eidnara",
+        authorityUnknown: foldAuthority.kind === "unresolved",
+    };
     // `detectConflicts` reads the `.omo` config through an unguarded home lookup; a host without a
     // home directory must still get the rest of the report.
     let conflictResult: Pick<
         ConflictResult,
         "disposition" | "reasons" | "unresolved" | "nativeCompaction"
-    >;
+    > & { conflicts: Partial<ConflictResult["conflicts"]> };
     let conflictsError: string | undefined;
     try {
-        conflictResult = detectConflicts(cwd, { compactionEnabled });
+        conflictResult = detectConflicts(cwd, mode);
     } catch (error) {
         conflictsError = error instanceof Error ? error.message : String(error);
         conflictResult = {
             disposition: "none",
             reasons: [],
             unresolved: [],
+            conflicts: {},
             nativeCompaction: { auto: false, prune: false },
         };
     }
-    // With `enabled: false` the plugin skips every hook, so DCP and the OMO
-    // hooks are not conflicts; the doctor skips this detector in that mode too.
-    // The native-folds warning and its repair targets assume a resolved authority.
-    const authorityKnown = foldAuthority.kind !== "unresolved";
-    const reasons = !eidnaraEnabled
-        ? []
-        : authorityKnown
-          ? [...conflictResult.reasons, ...conflictResult.unresolved]
-          : conflictResult.reasons.filter((reason) => reason !== NO_FOLD_AUTHORITY_REASON);
-    const disposition =
-        !eidnaraEnabled || (!authorityKnown && conflictResult.disposition === "warn")
-            ? "none"
-            : conflictResult.disposition;
+    // With `enabled: false`, the plugin leaves context and memory management to the host and its integrations.
+    const reasons = eidnaraEnabled ? [...conflictResult.reasons, ...conflictResult.unresolved] : [];
+    const found = CONFLICT_NAMES.filter(
+        (name) => eidnaraEnabled && conflictResult.conflicts[name] === true,
+    );
+    const disposition = eidnaraEnabled ? conflictResult.disposition : "none";
     const discovery = await collectRecentSessions();
     const recentSessions = discovery.sessions;
     const opencodeInstallations = describeOpenCodeInstallations(detectOpenCodeInstallations());
@@ -565,7 +616,7 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
         ),
         pluginRegisteredInLoadedLayers: pluginRegisteredInLoadedLayers(cwd),
         ...(opencodeConfig.error ? { opencodeConfigParseError: opencodeConfig.error } : {}),
-        tuiConfigHasPlugin: configHasPluginEntry(tuiConfig.value, cwd),
+        tuiConfigHasPlugin: tuiConfig.values.some((value) => configHasPluginEntry(value, cwd)),
         ...(tuiConfig.error ? { tuiConfigParseError: tuiConfig.error } : {}),
         projectOpencodeConfig: readProjectOpenCodeConfigs(cwd),
         eidnaraConfig,
@@ -573,8 +624,9 @@ export async function collectDiagnostics(cwd = process.cwd()): Promise<Diagnosti
         conflicts: {
             disposition,
             reasons,
-            eidnaraEnabled,
-            compactionEnabled,
+            found,
+            eidnaraEnabled: configurationLoads ? eidnaraEnabled : null,
+            compactionEnabled: mode.compactionEnabled,
             foldAuthority,
             nativeCompaction: conflictResult.nativeCompaction,
             ...(conflictsError ? { detectionError: conflictsError } : {}),
@@ -707,7 +759,7 @@ export function renderDiagnosticsMarkdown(report: DiagnosticReport): string {
                 ? ` (detection failed: ${sanitizeDiagnosticText(report.conflicts.detectionError)})`
                 : ""
         }`,
-        `- Eidnara enabled: ${report.conflicts.eidnaraEnabled}`,
+        `- Eidnara enabled: ${report.conflicts.eidnaraEnabled ?? "unknown"}`,
         `- Eidnara compaction mode: ${report.conflicts.compactionEnabled ? "on" : "off"}`,
         `- Fold authority: ${markdownCodeSpan(sanitizeDiagnosticText(describeFoldAuthority(report.conflicts.foldAuthority)))}`,
         `- Native compaction: auto=${report.conflicts.nativeCompaction?.auto ?? "unknown"}, prune=${report.conflicts.nativeCompaction?.prune ?? "unknown"}`,

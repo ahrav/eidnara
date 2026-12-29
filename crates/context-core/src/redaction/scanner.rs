@@ -1,4 +1,5 @@
 use std::cmp::Reverse;
+use std::ops::Range;
 
 use secret_scanner::{Finding, RuleSource};
 
@@ -16,6 +17,9 @@ fn provider_label(rule_id: &str) -> Option<(&'static str, &'static str)> {
         "magic-aws-access-key-id" => ("aws_access_key_id", "<AWS_ACCESS_KEY_ID_REDACTED>"),
         "magic-slack-token" => ("slack_token", "<SLACK_TOKEN_REDACTED>"),
         "magic-google-api-key" => ("google_api_key", "<GOOGLE_API_KEY_REDACTED>"),
+        "magic-value-google-oauth-token" => ("google_oauth_token", "<GOOGLE_OAUTH_TOKEN_REDACTED>"),
+        "magic-value-npm-token" => ("npm_token", "<NPM_TOKEN_REDACTED>"),
+        "magic-value-gitlab-token" => ("gitlab_token", "<GITLAB_TOKEN_REDACTED>"),
         "magic-bearer-token" => ("bearer", "<REDACTED:bearer>"),
         "magic-jwt" => ("jwt", "<JWT_REDACTED>"),
         _ => return None,
@@ -27,6 +31,12 @@ fn form_label(rule_id: &str) -> Option<(&'static str, &'static str)> {
         "magic-value-basic-authorization" => ("basic", "<REDACTED:basic>"),
         "magic-value-url-userinfo" => ("url_password", "<REDACTED:url_password>"),
         "magic-value-password-assignment"
+        | "magic-value-passphrase-assignment"
+        | "magic-value-passphrase-digits"
+        | "magic-value-passphrase-field"
+        | "magic-value-passphrase-option"
+        | "magic-value-passphrase-quoted"
+        | "magic-value-pwd-assignment"
         | "magic-value-client-attached"
         | "magic-value-client-option" => ("password", "<REDACTED:password>"),
         "magic-value-private-key-body" => ("private_key", "<REDACTED:private_key>"),
@@ -65,7 +75,7 @@ const KEYED_PRECEDENCE: u8 = 0;
 const PROVIDER_PRECEDENCE: u8 = 1;
 const GENERIC_PRECEDENCE: u8 = 2;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub(super) struct Replacement {
     start: usize,
     end: usize,
@@ -73,6 +83,26 @@ pub(super) struct Replacement {
     specificity: u8,
     secret_type: String,
     replacement: String,
+}
+
+impl Replacement {
+    /// The part of the span inside `range`, counted from its start; `None` where they share nothing.
+    pub(super) fn within(&self, range: &Range<usize>) -> Option<Self> {
+        let (start, end) = (self.start.max(range.start), self.end.min(range.end));
+        (start < end).then(|| Self {
+            start: start - range.start,
+            end: end - range.start,
+            ..self.clone()
+        })
+    }
+
+    pub(super) fn moved(self, to: impl Fn(usize) -> usize) -> Self {
+        Self {
+            start: to(self.start),
+            end: to(self.end),
+            ..self
+        }
+    }
 }
 
 /// Describes each finding in `input` as a replacement positioned at `base +
@@ -91,6 +121,7 @@ pub(super) fn describe_findings(
     let mut replacements = Vec::with_capacity(findings.len());
     for finding in findings {
         let value = finding.value_span;
+        debug_assert!(value.start() < value.end(), "{}", finding.rule_id);
         input
             .get(value.start()..value.end())
             .ok_or_else(invalid_span)?;
@@ -144,6 +175,20 @@ pub(super) fn merge(mut replacements: Vec<Replacement>) -> Vec<Replacement> {
             }
             _ => merged.push(replacement),
         }
+    }
+    merged
+}
+
+/// The replacements that reach into `range`, each cut to it and positioned from its start.
+///
+/// Overlapping replacements are merged first: the part of a cluster inside the range keeps the
+/// label its winner gives the whole.
+pub(super) fn within(replacements: Vec<Replacement>, range: Range<usize>) -> Vec<Replacement> {
+    let mut merged = merge(replacements);
+    merged.retain(|found| found.start < range.end && found.end > range.start);
+    for found in &mut merged {
+        found.start = found.start.max(range.start) - range.start;
+        found.end = found.end.min(range.end) - range.start;
     }
     merged
 }
@@ -218,7 +263,7 @@ fn describe(
         end,
         specificity: GENERIC_PRECEDENCE,
         secret_type: "secret".to_owned(),
-        replacement: "<REDACTED:secret>".to_owned(),
+        replacement: super::SECRET_PLACEHOLDER.to_owned(),
     })
 }
 
@@ -234,17 +279,10 @@ fn render_merged(input: &str, replacements: Vec<Replacement>) -> Result<Redactio
             .sum::<usize>();
     let mut text = String::with_capacity(bound);
     let reserved = text.capacity();
+    write_merged(input, &replacements, |piece| text.push_str(piece))?;
+    debug_assert!(text.capacity() == reserved, "rendering must not reallocate");
     let mut detections = Vec::with_capacity(replacements.len());
-    let mut cursor = 0;
     for replacement in replacements {
-        // Merged spans never overlap, so `replacement.start >= cursor`; a span with
-        // `replacement.start < cursor` makes this range invalid and fails closed.
-        text.push_str(
-            input
-                .get(cursor..replacement.start)
-                .ok_or_else(invalid_span)?,
-        );
-        text.push_str(&replacement.replacement);
         detections.push(Detection {
             detector_id: DETECTOR_ID,
             secret_type: replacement.secret_type,
@@ -254,11 +292,32 @@ fn render_merged(input: &str, replacements: Vec<Replacement>) -> Result<Redactio
                 .checked_sub(replacement.start)
                 .ok_or_else(invalid_span)?,
         });
+    }
+    Ok(Redaction { text, detections })
+}
+
+/// Hands `input` with each span of `merged` replaced to `write`, piece by piece. `merged` is as
+/// [`render_merged`] wants it.
+pub(super) fn write_merged(
+    input: &str,
+    merged: &[Replacement],
+    mut write: impl FnMut(&str),
+) -> Result<(), RedactionError> {
+    let mut cursor = 0;
+    for replacement in merged {
+        // Merged spans never overlap, so `replacement.start >= cursor`; a span with
+        // `replacement.start < cursor` makes this range invalid and fails closed.
+        write(
+            input
+                .get(cursor..replacement.start)
+                .ok_or_else(invalid_span)?,
+        );
+        debug_assert!(replacement.replacement.len() <= super::MAX_REDACTION_MARKER_BYTES);
+        write(&replacement.replacement);
         cursor = replacement.end;
     }
-    text.push_str(input.get(cursor..).ok_or_else(invalid_span)?);
-    debug_assert!(text.capacity() == reserved, "rendering must not reallocate");
-    Ok(Redaction { text, detections })
+    write(input.get(cursor..).ok_or_else(invalid_span)?);
+    Ok(())
 }
 
 const fn invalid_span() -> RedactionError {
@@ -412,7 +471,7 @@ mod tests {
         }
         assert_eq!(
             names.len(),
-            27,
+            36,
             "overlay rule count changed; update the classifier table"
         );
     }
@@ -432,7 +491,7 @@ mod tests {
             assert_persistable_label(secret_type);
         }
         assert_eq!(
-            providers, 10,
+            providers, 13,
             "provider label count changed; re-check the shape"
         );
         // The key-derived fallback label takes the same column.
@@ -441,7 +500,7 @@ mod tests {
             .into_iter()
             .filter_map(form_label)
             .collect();
-        assert_eq!(forms.len(), 6);
+        assert_eq!(forms.len(), 12);
         for (secret_type, _) in forms {
             assert_persistable_label(secret_type);
         }
@@ -465,7 +524,7 @@ mod tests {
     /// hard-codes, or redacted text reads as unredacted.
     #[test]
     fn every_replacement_is_a_recognized_redaction_token() {
-        use super::super::contains_redaction_token;
+        use super::super::{contains_redaction_token, without_redaction_tokens};
 
         for name in overlay_rule_names() {
             let key = KEYED_RULE_IDS.contains(&name).then_some("password");
@@ -475,6 +534,7 @@ mod tests {
                 "{name}: {} is not recognized as a redaction token",
                 replacement.replacement
             );
+            assert_eq!(without_redaction_tokens(&replacement.replacement), " ");
         }
         let generic = describe("age-secret-key", RuleSource::Upstream, None, 0, 4).unwrap();
         assert!(contains_redaction_token(&generic.replacement));

@@ -16,8 +16,9 @@ write on the failure path) no longer exists.
 Verified by reading the merged working tree. Symbol anchors below refer to
 `crates/daemon/src/lib.rs` unless another path is given; merge-time line offsets
 are not retained. `dispatch_value_with_inbound_bytes` reaches
-`handle_memory_classifier_run_task` without a feature or configuration gate. This is
-default-production reachability, subject to the route's authority checks.
+`handle_memory_classifier_run_task` without a feature gate. This is
+default-production reachability, subject to the route's memory switch, which the
+handler asks ahead of the store, and its authority checks.
 
 - `handle_memory_classifier_run_task` validates the request shape (`ClassifyRequest::parse`:
   kernel object ids, a model chain, and a timeout; a
@@ -34,8 +35,8 @@ default-production reachability, subject to the route's authority checks.
   (which would dispatch) is refused over budget.
 - The digest in `run_memory_classifier_task` includes the bound root's kernel scope id,
   the sorted `object_ids`, model chain, requested timeout, await ceiling,
-  output-token limit, temperature, template and schema versions, and
-  system-prompt hash (digest version 3). It does not include the canonical
+  output-token limit, template and schema versions, and
+  system-prompt hash (digest version 4). It does not include the canonical
   memory bodies or a recovery timeout. A completed receipt with matching inputs
   and binding replays its outcome without reading changed memory text; the
   receipt is keyed by authority project, so the scope in the digest is what

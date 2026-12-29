@@ -151,6 +151,12 @@ impl EnvSnapshot {
     }
 }
 
+/// The claim of a session whose harness calls the provider at another address than the provider's own, or has not said
+/// where it calls it. A host calls each provider itself. No HMAC gives this value, so it is the claim of no credential,
+/// a host's or another session's.
+pub(super) const MOVED_CLAIM: &str =
+    "0000000000000000000000000000000000000000000000000000000000000000";
+
 pub fn presented_claim_matches(
     expected: &str,
     presented: &BTreeMap<String, String>,

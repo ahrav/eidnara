@@ -58,12 +58,11 @@ export function usageText(): string {
         "",
         "  Doctor options:",
         "    doctor --force   Repair configuration conflicts",
-        "    doctor --issue   Collect diagnostics and open a GitHub issue",
+        "    doctor --issue   Write a redacted report, and post it as a public issue if you say so",
         "",
         "  Harness selection:",
         "    --harness opencode    Target OpenCode only",
         "    --harness pi          Target Pi only",
-        "    --harness omp         Target Oh My Pi (OMP) only",
         "    (default: auto-detect, prompt if multiple installed)",
         "",
         "  Usage:",
@@ -152,7 +151,8 @@ export async function dispatchCli(
             });
         }
     } catch (error) {
-        if (isPromptCancelledError(error)) return 0;
+        // The command did not do what it was called for, so nothing that waits for its success goes on.
+        if (isPromptCancelledError(error)) return 1;
         throw error;
     }
 

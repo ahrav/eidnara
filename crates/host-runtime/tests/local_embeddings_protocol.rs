@@ -31,9 +31,13 @@ async fn spawn_query(
 }
 
 async fn yield_until(predicate: impl Fn() -> bool) {
-    for _ in 0..10_000 {
+    for attempt in 0..10_000 {
         if predicate() {
             return;
+        }
+        // A frame crosses other threads, which need wall time under load, and the paused clock gives none.
+        if attempt >= 1_000 {
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
         tokio::task::yield_now().await;
     }
@@ -71,7 +75,8 @@ async fn bounded_query_waiters_are_fifo_and_reject_bound_plus_one() {
         query_retry_after_ms: 73,
         ..waiter_limits(2)
     };
-    let host = LocalEmbeddingsHost::start(ready_component(engine.clone(), limits)).await;
+    let component = ready_component(engine.clone(), limits);
+    let host = LocalEmbeddingsHost::start(component.clone()).await;
     let (clock_running, clock_task) = keep_paused_clock_manual();
     let lane = test_lane();
 
@@ -79,13 +84,9 @@ async fn bounded_query_waiters_are_fifo_and_reject_bound_plus_one() {
     yield_until(|| engine.calls.load(std::sync::atomic::Ordering::SeqCst) == 1).await;
     // Each waiter uses a separate connection, so spawn order does not determine admission order.
     let second = spawn_query(&host, &lane, "second", 30_000).await;
-    for _ in 0..100 {
-        tokio::task::yield_now().await;
-    }
+    yield_until(|| component.waiting_queries_for_test() == 1).await;
     let third = spawn_query(&host, &lane, "third", 30_000).await;
-    for _ in 0..100 {
-        tokio::task::yield_now().await;
-    }
+    yield_until(|| component.waiting_queries_for_test() == 2).await;
     let fourth = spawn_query(&host, &lane, "fourth", 30_000).await;
     yield_until(|| fourth.is_finished()).await;
     let rejected = fourth.await.expect("fourth query task");
@@ -187,16 +188,15 @@ async fn a_waiting_query_takes_the_slot_ahead_of_a_waiting_batch_text() {
     let engine = DeterministicEngine::new();
     let gate = engine.block_calls();
     let limits = waiter_limits(2);
-    let host = LocalEmbeddingsHost::start(ready_component(engine.clone(), limits)).await;
+    let component = ready_component(engine.clone(), limits);
+    let host = LocalEmbeddingsHost::start(component.clone()).await;
     let (clock_running, clock_task) = keep_paused_clock_manual();
     let lane = test_lane();
 
     let first = spawn_query(&host, &lane, "query-first", 30_000).await;
     yield_until(|| engine.calls.load(std::sync::atomic::Ordering::SeqCst) == 1).await;
     let second = spawn_query(&host, &lane, "query-second", 30_000).await;
-    for _ in 0..100 {
-        tokio::task::yield_now().await;
-    }
+    yield_until(|| component.waiting_queries_for_test() == 1).await;
 
     let mut batch_client = host.client().await;
     let (batch_channel, batch_epoch) = open_local_embeddings_route(&mut batch_client).await;
@@ -214,9 +214,7 @@ async fn a_waiting_query_takes_the_slot_ahead_of_a_waiting_batch_text() {
     }
     let third = spawn_query(&host, &lane, "query-third", 30_000).await;
     // The third query must be queued before the slot frees, or the batch text is the only waiter.
-    for _ in 0..100 {
-        tokio::task::yield_now().await;
-    }
+    yield_until(|| component.waiting_queries_for_test() == 2).await;
 
     DeterministicEngine::release_calls(&gate);
     for query in [first, second, third] {
@@ -362,7 +360,8 @@ async fn route_loss_drops_queued_query_without_engine_work_and_releases_slot() {
     let engine = DeterministicEngine::new();
     let gate = engine.block_calls();
     let limits = waiter_limits(1);
-    let host = LocalEmbeddingsHost::start(ready_component(engine.clone(), limits)).await;
+    let component = ready_component(engine.clone(), limits);
+    let host = LocalEmbeddingsHost::start(component.clone()).await;
     let (clock_running, clock_task) = keep_paused_clock_manual();
     let lane = test_lane();
 
@@ -387,9 +386,7 @@ async fn route_loss_drops_queued_query_without_engine_work_and_releases_slot() {
     )
     .await
     .expect("send queued query");
-    for _ in 0..100 {
-        tokio::task::yield_now().await;
-    }
+    yield_until(|| component.waiting_queries_for_test() == 1).await;
     let probe = spawn_query(&host, &lane, "probe", 30_000).await;
     let probe_terminal = probe.await.expect("probe query task");
     assert_eq!(probe_terminal.ty, TY_ERROR);
@@ -398,9 +395,7 @@ async fn route_loss_drops_queued_query_without_engine_work_and_releases_slot() {
         .await
         .expect("close queued query route");
     drop(lost);
-    for _ in 0..100 {
-        tokio::task::yield_now().await;
-    }
+    yield_until(|| component.waiting_queries_for_test() == 0).await;
     assert_eq!(engine.calls.load(std::sync::atomic::Ordering::SeqCst), 1);
 
     let replacement = spawn_query(&host, &lane, "replacement", 30_000).await;

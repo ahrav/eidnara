@@ -14,7 +14,8 @@ Repository: `eidnara`; base `rp27/u3c-dense-lane` at
 - `crates/daemon/src/edit_receipts.rs`: `ReceiptStore::prepare`, `apply`, and
   `confirm` implement the state machine; `ReceiptLimits::validate` refuses an
   unapproved retention; the three handlers bind scope through
-  `kernel_request` and answer `disabled` without a limit set.
+  `kernel_request_behind_switch` and answer `disabled` without a limit set or on a
+  route whose memory is off.
 - `docs/host-wire-protocol.md` Section 7.8 fixes the literals.
 - `crates/daemon/tests/edit_receipts.rs` `a_restart_leaves_forwarded_and_unforwarded_keys_unknown_until_read_back`.
 - `crates/daemon/tests/edit_receipts.rs` `a_lost_acknowledgment_is_sticky_unknown_and_a_fenced_confirm_is_a_conflict`.

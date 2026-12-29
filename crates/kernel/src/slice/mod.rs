@@ -9,22 +9,35 @@ use super::Sensitivity;
 pub use alignment::{ALIGNMENT_DEPENDENCY_KIND, AlignmentRebuild, AlignmentRow, AlignmentSnapshot};
 pub use read::{
     DecisionPage, DecisionRow, LINKED_EVENT_WINDOW, LinkedEvidence, ObservationRow, PagedDecision,
-    SliceSnapshot,
+    PayloadScan, SliceSnapshot, StoredDecision,
 };
 pub use write::{
     APPROVAL_REVOKE_KIND, DECISION_CHANGE_KINDS, DECISION_CORRECT_KIND, DECISION_EVENT_APPEND_KIND,
-    DECISION_INSERT_KIND, DECISION_RETIRE_KIND,
+    DECISION_INSERT_KIND, DECISION_RETIRE_KIND, EvidenceStanding, OPERATOR_REMEDIATION_KIND,
 };
 
-pub(crate) use alignment::{rebuild_alignment_tx, rebuild_alignment_with_writer};
+pub(crate) use alignment::{
+    rebuild_alignment_after_begin, rebuild_alignment_tx, rebuild_alignment_with_writer,
+};
 pub(crate) use read::{load_observation_for_object, snapshot_tip};
-pub(crate) use write::{EVIDENCE_CITED_SQL, require_live};
+pub(crate) use write::{EVIDENCE_CITED_SQL, MAX_DECISION_LINEAGE_BYTES, require_live};
 
 /// Human-readable content stored with a decision.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, Serialize)]
 pub struct DecisionPayload {
     pub summary: String,
     pub rationale: String,
+}
+
+/// Who wrote a decision and whom it applies to: two optional members of its stored payload beside those of [`DecisionPayload`],
+/// each absent where none was named and on every row written before the members existed. Who can read the decision
+/// is neither of them: its scope says that.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DecisionAttribution {
+    /// The principal in whose name this revision was written.
+    pub author: Option<String>,
+    /// The one principal the decision applies to; absent where it applies to its whole project.
+    pub applies_to: Option<String>,
 }
 
 /// Complete input for inserting a versioned decision and its object identity.

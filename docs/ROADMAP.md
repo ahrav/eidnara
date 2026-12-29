@@ -22,7 +22,7 @@ these hold on `main`:
 - 2026-12-04: the incident wrappers' npm cache is on `main`; the `native addon package` job passed on its first
   attempt in both CI runs of #1259 (D4).
 - 2026-12-04: the install path was run from release tarballs on a clean HOME with Pi 0.80.2, and a second session
-  applied a rule the first had stated (`w2/mvp/STATUS.md`).
+  applied a rule the first had stated.
 - The project records and their gate rule (D6).
 - The capture readings are measured on the combined build and stay off (D11).
 - 2026-12-04: a refused judging request is asked again in halves (D3).
@@ -34,17 +34,205 @@ these hold on `main`:
 - 2026-12-12: the project-documents listing stays on after its held-out grade (D19).
 - 2026-12-13: the plugin runs on OpenCode 1.19.6, and `eidnara setup --harness opencode` writes a `file://` entry
   to the installed bundle (#1290).
+- 2026-12-23: a fold on Pi writes no project memory into Pi's own session file (#1551). The user is told when a session
+  in the home directory or a refused Kernel store runs without memory (#1545).
+- 2026-12-24: the user can list the stored memories in both harnesses, and in OpenCode the answer to a memory command
+  writes no row in the session (#1561, D41).
+- 2026-12-24: Eidnara removes a deleted OpenCode session's Memory Store rows where its plugin is on, but not a deleted
+  Pi session's rows
+  (#1562), and it does not capture an OpenCode session before OpenCode has named it (#1570).
+  OpenCode's memory extraction runs without sharing and without the user's MCP servers (#1566).
+- 2026-12-24: a session that Eidnara does not fold keeps its first block when project memory grows, and a correction
+  rebuilds that block (#1565). A long session keeps its memory block, since Eidnara's own addition is judged by
+  itself (#1571).
+- 2026-12-24: the daemon's model calls run on Pi 1.10.0 (#1567). Either harness may start the daemon first; model calls
+  for one that joins it later can wait for the next daemon start. Setup registers the installed Pi package by its
+  path, since the `@eidnara` packages are not published (#1559).
+- 2026-12-24: the error of a failed Pi child run is redacted where it is shown (#1578).
+- 2026-12-24: Gemini models run through the daemon on Pi 1.10.0 (#1582). In OpenCode the sidebar, the status dialog and
+  the toasts work with `HTTP_PROXY` set (#1569).
+- 2026-12-24: one harness process keeps one connection to the daemon (#1613), and five OpenCode and Pi processes share
+  one daemon with their memory tools working (#1625). A connection file that the user names is read again when its
+  daemon was replaced (#1649).
+- 2026-12-24: a start checks the installed payload by its file sizes and stages nothing twice (#1623, #1615), and the
+  first pass of a process has three seconds (#1623). OpenCode's plugin starts two seconds sooner (#1676).
+- 2026-12-24: a session's first block survives a restart of the daemon while its memory is unchanged (#1653). Pi's
+  eviction stays with the pass that was published last (#1624).
+- 2026-12-24: the answers of Eidnara's commands in OpenCode are no messages of the session (#1647).
+- 2026-12-24: a memory search of more than sixteen words is answered by its first sixteen (#1650).
+- 2026-12-24: a model call on Pi that is refused for its temperature is asked again without it (#1635).
+- 2026-12-24: setup for Pi keeps the user's choices, and setup offers a summarizer of the daemon's own providers alone
+  (#1662). Doctor says whether pasted blocks can be kept (#1668), and a start names the daemon of another install
+  (#1634).
+- 2026-12-24: Oh My Pi is no harness of Eidnara (#1633).
+- 2026-12-25: a request that runs out of its time ends alone, and the connection that it shares with others stays
+  (#1706). One rule says who may use that connection, close it and wait for it (#1707).
+- 2026-12-25: memory on Pi works with an OpenAI API key where there is no ChatGPT login (#1712), and `/eidnara-aug`
+  stays with the provider that the configuration names (#1709).
+- 2026-12-25: doctor says which Node.js runs Pi and which one the daemon needs (#1710). A citation in the records can
+  name a definition in place of a line, and fails once the definition is gone (#1708).
+- 2026-12-25: a rule counts from any plain paragraph of a user's message, not only from a message of one block (#1725).
+- 2026-12-25: a long session keeps its beginning. What has no summary yet stays in the request, and a session that is
+  long already when Eidnara meets it is summarized from its first message on (#1740, #1743, D78, D79). `/eidnara-recomp`
+  is off until it can write the summaries anew without a loss.
+- 2026-12-25: the status and doctor say why a session has no summary (#1741) and which directory keeps the daemon from
+  starting (#1715). Behind a refusal for length in OpenCode a notice says what helps, and the next request makes room
+  (#1743).
+- 2026-12-25: a vendor's token, a passphrase and a database's password are masked before a message is stored (#1728,
+  #1744), and an issue report goes out only after a yes that the user chooses (#1733).
+- 2026-12-25: the user's configuration file may be a link (#1716), and memory is off while a configuration file gives no
+  object (#1744). The daemon's own calls run on Pi 1.11.0 as well (#1720).
+- 2026-12-25: a long stretch of work is summarized in parts, each ending where the text that the summarizer was shown
+  ends, and the model is told when the user ran a command (#1744).
+- 2026-12-25: a ranked page of `kernel.read` matches and ranks by the text that it shows, so whether a guess at a masked
+  secret is right does not show in the answer (#1749).
+- 2026-12-25: contract release 1 of the portable memory interface, tag `contract-release-1`, pins the build of 9e3cff10a
+  (#1598).
+- 2026-12-26: a user with umask 002 has a daemon, OpenCode may come from its own install script, and an upgrade of a
+  harness does not stop the folding by itself (#1753, D47).
+- 2026-12-26: a summary that was paid for is kept where a request commits at the same moment, no chunk ends between a
+  tool call and its result, and a refused summary leaves a rest (#1755).
+- 2026-12-26: the daemon serves sixteen terminals at once in place of five, and tells the next one so (#1756, D52).
+- 2026-12-26: each directory of one OpenCode has its own model limits and settings (#1757).
+- 2026-12-26: a text that an older build stored is masked on each road out of the daemon, and `eidnara_search` chooses,
+  orders and cuts by the masked text (#1758, D77).
+- 2026-12-26: a piece of a long message is scanned with the text beside it, so a secret that a cut runs through leaves
+  its mark on both sides (#1762, D45).
+- 2026-12-26: a full log is set aside, so each harness keeps two at most, and a line names the cause of an error (#1763).
+- 2026-12-26: a note with a condition still shows it once it is ready (#1770). Eight small faults of the wrapup, the
+  memory tool and the text compression are cured (#1780), and a refused data directory is named with what helps (#1781).
+- 2026-12-26: a summary has a place of its own at the daemon beside sixteen terminals (#1785), and a project document that
+  cannot be checked for secrets no longer takes the history and the memories out of the request (#1786).
+- 2026-12-26: a return to an earlier branch of a session loses no prompt, and a summarizer run that meets its time limit
+  always counts (#1787, D78).
+- 2026-12-26: Pi reads at its opening what the last session left, and a shown list of memories stays out of the session
+  file (#1788, D70).
+- 2026-12-26: the text that Pi keeps in the place of old turns holds every summary that stands for them, and neither the
+  profile nor the notes (#1790). A public issue report is made of facts, and the log masks each record at one place
+  (#1791).
+- 2026-12-26: Pi and OpenCode have summaries from one daemon, whichever of the two started it (#1792).
+- 2026-12-26: a summary that is saved while a request is prepared no longer takes history and memory out of it, and
+  long sessions of both harnesses are walked in tests (#1799).
+- 2026-12-26: memory stays on in five cases in which it ended or was missing (#1805), and the prompts behind a turn that
+  you stopped have it (#1806).
+- 2026-12-26: a request that is too long without the daemon waits for it, 90 seconds at most (#1811), and a notice says
+  when two requests in a row went out without the summaries (#1812).
+- 2026-12-26: a session with other keys than the daemon has the project's memory and its tools (#1833). Where the
+  history cannot be checked for secrets, the whole conversation goes out while it fits (#1834).
+- 2026-12-26: the daemon's model calls take your proxy, your certificates and your Bedrock gateway (#1850).
+- 2026-12-26: #1776, the cure of ticket #1678, is taken back by #1849 for what the standing check read with it. The
+  numbers stand below, under "After the MVP".
+- 2026-12-26: a new rule that looks like an old one is kept beside it, rules in Japanese and Chinese reach later sessions,
+  and a rejected rule stays rejected in a large project (#1864). Eidnara asks the model that you named, or none (#1865).
+- 2026-12-27: one message that a model does not answer no longer keeps the others from being read (#1839).
+- 2026-12-27: an edited message counts, a request waits for a summary by what goes out, and one very long message is
+  summarized by itself (#1885). A summary goes in the request that sees its messages moved, and OpenCode's own summary
+  call takes none away (#1886).
+- 2026-12-27: a rule that was quarantined stays out when it is stated again (#1894), and README names each reset (#1895).
+  In OpenCode, a request that found no room no longer leaves the next one without an edited message (#1896).
+- 2026-12-27: the agent searches the summaries of its session, and the history names the messages that have none (#1902).
+  README says how to turn capture off and from when on it counts (#1900).
+- 2026-12-27: no review and no correction undoes a mark that the user set (#1916), a setting that stands twice is told
+  (#1917), and the daemon starts at the first message on a busy disk too (#1918). A summary knows which commands ran
+  (#1919).
+- 2026-12-27: what another plugin writes into the first prompt of an OpenCode session stays when a summary stands for that
+  prompt (#1924, #1925).
+- 2026-12-27: release `eidnara-2026.12.27` is cut from 9bf1e8da9. It cures the messages that a long session of
+  `contract-release-1` could lose without a word.
+- 2026-12-27: a subagent of OpenCode has the project's rules (#1933), and the daemon keeps no second copy of what was said
+  (#1934).
+- 2026-12-27: capture that you turn off ends in open sessions too (#1935). The status counts what waits to be read, and
+  `/eidnara-memory-mark drop-waiting` drops it (#1945).
+- 2026-12-27: a session that calls its provider through a gateway has nothing sent past it (#1949), and a session that
+  you delete in OpenCode while the daemon is off is deleted once it runs again (#1950).
+- 2026-12-27: release `eidnara-2026.12.27.2` is cut from 56769b1cb. A session that calls its provider through a gateway
+  has nothing sent past it (#1949, #1959).
+- 2026-12-27: `history_summarizer.disable` ends each model call of the daemon (#1974, #1978), the prompt behind
+  `/eidnara-aug` stands on no command line (#1975), setup names no summarizer by Enter alone (#1976), and a no at the root
+  of a checkout holds below it (#1982).
+- 2026-12-27: each review rests while memory is off (#1984). A session without a daemon or without summaries says why and
+  what helps (#1972, #1983), and a start reads its large files once (#1979).
+- 2026-12-27: what a user types as an answer or as a comment on a line is read for memory, and what a plugin or a program
+  wrote is not (#1995). An undone plan leaves with its turn, and a rejected rule stays away behind a reset (#1996, #1998).
+- 2026-12-27: the first start on a slow disk goes on behind its minute (#1997), an old daemon that still runs is named
+  (#1999), a daemon at rest no longer reads 575 MB every thirty seconds (#2001), and a project's file can only tighten how
+  older text is shortened (#2002). One test holds every switch that keeps text back against each caller of a model (#2003).
+- 2026-12-27: a Pi from its own installer has summaries (#2007).
+- 2026-12-28: a message that a harness hands in as it ends is stored also where the store is busy (#2015). Release
+  `eidnara-2026.12.28` is cut from 6b9105fe6. In the replay of the captured conventions it brings some 5 of 100 fewer
+  rules into a later session than the release before, and the cause is not found. Its page has the readings.
+- 2026-12-28: what a user typed last is kept in a kill of Pi and a quit of OpenCode, a notice that comes once waits for its
+  turn, memories are sorted only where they can outgrow a block, and setup and the statuses say what is so (#2038).
+- 2026-12-28: release `eidnara-2026.12.28.2` is cut from 873e59cb3, and `eidnara-2026.12.28.3` from 0e915779a. A session
+  that could be given no more summaries and memory says so and says why, and in most cases goes on by itself.
+- 2026-12-28: the seventh release is cut from a932e6fb7. A section sign and its number stay in the agent's answers in
+  OpenCode (#2180). Words of the user stay in older messages beside another plugin's marker (#2141, #2171). The memory
+  list, the mark and the status say when a rule is stale (#2124). A command deletes all memory of one project and refuses
+  a folder below its root (#2194). The page of each release has its readings and its known limits.
 
 ## Next, in order
 
-1. Deliver the campaign rsw-mem1's landed work as pull requests (D15), each with its held-out grades when they stand.
-2. The campaign's strict reader of the pasted-text key on `main`, with the key's default on, which D16's evidence
-   supports on both held-out long-project sets. A port on 2026-12-12 took five review rounds and a second attempt on
-   2026-12-14 (#1291) took three, and each round confirmed high-severity findings (D16). The next attempt reads the
-   user's file with one reader whose form leaves no member of the document unread, by construction.
-3. Take the first item of the list below.
+1. Take the pieces that the campaign rsw-mem1 left behind (D131), the cures of faults that users have first.
+2. Take the first item of the list below.
+3. The next change that is worth an evaluator's run: a statement keeps the sentence ahead of it that says what it is
+   about. Today "Merge nothing into it after that." reaches a later session without the name of the branch. It changes
+   the extractor's prompt and the words that are stored. It is written on `draft/statement-lead` and lands only where a
+   run beside `main` meets the gate of its entry D28, which stands on that branch.
+
+## Ahead of each release
+
+- No release is tagged unless `packages/e2e-tests/tests/installed-start.test.ts` is green with the built payload. In
+  that test a harness starts the daemon from an install, as it does for a user.
+- The replay of the captured conventions shows no step back (first item of the three below).
 
 ## After the MVP
+
+### Ahead of the rest: the loss that the outside run of 2026-12-24 found
+
+The outside run of 11 December was repeated on `main` a17fa66db with 7,167 sessions. Rules of the project that later
+sessions followed, Pi alone against Pi with Eidnara: 37 and 45 of 100, where build `4c1ab0a65` had read 33 and 71. On
+GPT-6.2 Sol: 36 and 43, where it had read 35 and 68. Claude Code, Codex and Pi alone read within 4 points of their first
+readings. The run is exploratory: one check of its scorer missed its bound by one count, and the build and the program
+that drives the runs changed at once.
+
+The cause is one merge, #1531 of 2026-12-22, which brought the rule of #1526: a rule counted only where the whole
+message was one block of text. #1725 takes it back. Three measurements
+agree.
+
+- A replay of that run's messages through 13 builds between the two, with scripted answers and a live extractor: of
+  2,788 conventions, 1,585 reached a session's first request on `4c1ab0a65`, 1,515 to 1,677 on the later builds it tried up to
+  #1552, 719 on #1531 and 720 to 835 on the builds it tried behind it. The extractor proposed 939 of the 1,083 lost ones; the
+  store did not admit them. With #1725 two replays read 1,625 and 1,534.
+- The installed product on 37 messages of real users with 54 statements that the set's labels call lasting rules, and an
+  extractor that names each one word for word: 27 stand in the next session on `4c1ab0a65`, 21 on a17fa66db, and with
+  #1725 the same 27 as on `4c1ab0a65`. A second reader calls 15 of the 54 lasting rules, and 9 of these arrive on each of
+  the three builds.
+- The stores and requests of both runs: the rule explains 643 of the net loss of 743 followed rules with Opus 5.5, and
+  all 703 with GPT-6.2 Sol. Where the block held a rule, the agent followed it in 93 to 97 of 100 cases.
+
+Behind the cure, five of the run's long chains ran again with a live agent on the build of #1725: the agent followed the
+rule in 458 of 700 cases, 65.4 percent. On a17fa66db it was 38.8 percent, and on `4c1ab0a65` 72.2, the mean of four
+repeats that read between 456 and 533. So the cured build reads at the lower end of that range. On 9e3cff10a, the commit
+of contract release 1, the same five chains ran three times: 469 of 704, 469 of 702 and 540 of 703 cases, 70.1 percent
+together. No arm without memory ran beside them, and no chain reached a summary.
+
+No build of `main` was read by an evaluator between the two runs, so no check could show the loss. Three things follow.
+
+1. The replay runs on each day on which the memory path changed, each week, and ahead of each release. It costs about
+   5 USD. It holds a build against the mean of two replays on the build of #1725, 1,579.5 conventions, and takes a fall of
+   244 for a step back. Its readings so far, all without a step back: 1,485 on be305f87a, 1,651 on a1d471f5c, 1,649 on
+   2c9e4a7f7, 1,572 on 34f2169d2, 1,593 on 1dce6a2cc, and 1,669 on 9e3cff10a, the commit of contract release 1. The changes of #1787 and #1788 read 1,582. With
+   #1776 in the tree the replay read 1,461, 1,688 and 1,461 on that change's own branch and 1,483, 1,427 and 1,606 on
+   `main` at 34770675e, a mean of 1,521. By a rule that was written ahead of the readings of `main` it was reverted. Behind
+   the revert, 4ecec05ee read 1,685 and 1,518, and 9bf1e8da9, the commit of `eidnara-2026.12.27`, 1,572 and 1,665.
+   It reads the first request of a session in Pi. A loss that begins behind that request, or in OpenCode alone, does not
+   show in it, and tests of their own have to hold these.
+2. The count over the 37 messages, with the labels of both readers, goes into the repository, and a change to capture, approval or the memory block states
+   it before and after.
+3. A change that admits more is checked with a store that fills the block, at 4,000 and at 1,350 tokens, for the rows that
+   it pushes out. Which rows those are is a rule of the daemon's: work in progress first, then the last statement of the
+   order (`a_statement_that_comes_into_a_full_block_costs_work_and_then_the_last_statement` in
+   `crates/daemon/src/m0_compose.rs`).
 
 ### First: findings of the outside run of 2026-12-12
 
@@ -62,14 +250,16 @@ and GPT-6.2 Sol. Its findings come first, in the order the maintainer would take
    12,300 characters, and a blind judge rated 869 of 1,008 sampled entries as finished, other or obsolete work.
 3. Time to first request: its median was 1.60 s with Eidnara against 0.27 s for Pi alone, and time to first token
    4.09 s against 2.63 s on Opus. Some first passes on a cold daemon decline with a module-transport deadline and
-   carry no block. Each turn's first `memory.capture.next` holds the session's serial lane in the module transport
-   while the daemon publishes frozen capture plans, and the pass's discovery read waits behind it inside its
-   1,000 ms budget. A separate lane for capture calls removes the wait but can deliver a statement published on that
-   call one turn later; publishing frozen plans at the end of a turn keeps delivered content as it is. A sum of the
-   warm path's per-operation costs, an estimate and not a measurement, is about 0.1 ms, so nearly all of the 1.33 s
-   difference is waiting. #1298 waits for a narrowed design (D21).
+   carry no block. Each turn's first `memory.capture.next` held the session's serial lane in the module transport
+   while the daemon published frozen capture plans, and the pass's discovery read waited behind it inside its
+   1,000 ms budget. Capture calls have a lane of their own now (D70), which removes the wait but can deliver a
+   statement published on that call one turn later; publishing frozen plans at the end of a turn would keep delivered
+   content as it was. The medians are from before that. A sum of the warm path's per-operation costs, an estimate and
+   not a measurement, is about 0.1 ms, so nearly all of the 1.33 s difference is waiting. #1298 waits for a narrowed
+   design (D21).
 4. A store shared by several people: one person's hand-off rule reached another person's work in 537 of 1,830
-   cells, against 53 for Claude Code. A statement carries no speaker scope.
+   cells, against 53 for Claude Code. A statement carries no speaker scope unless its
+   session names a principal.
 5. Recall of the agent's own earlier answers: 3 of 24 judge points with Eidnara against 14 of 24 for Pi alone.
 6. A speed reading of the Pi plugin's prompt observation when its cached record is invalidated by a compaction, a
    context edit or a branch change (#1285, limits).
@@ -77,13 +267,13 @@ and GPT-6.2 Sol. Its findings come first, in the order the maintainer would take
 ### Then: the long-project evaluator's failing probes
 
 In the order the maintainer would take them. Counts are failing probes on the held-out side of the long-project
-evaluator, of 1,268 failing among 3,709 at the default budget with the build of D1 as measured before its review
-(`w2/lp/REPORT.md`, parts d and h; `docs/DECISIONS.md` says where the `w2/` reports are); items without a count are
+evaluator, of 1,268 failing among 3,709 at the default budget with the build of D1 as measured before its review (the
+long-project evaluation of 2026-12-04; `docs/DECISIONS.md` says where the reports are); items without a count are
 unsized.
 
 1. Capture of a pasted log with its lead-in sentence: 536 probes have no stored row. Taken by #1266 (D16).
-2. Tokens per block row: the `mem_<32 hex>` handle costs 23 tokens a row, a third of the block (`w2/lp/REPORT.md`,
-   part l); 99 probes fail with their row out at the budget.
+2. Tokens per block row: the `mem_<32 hex>` handle costs 23 tokens a row, a third of the block (the long-project
+   evaluation of 2026-12-04); 99 probes fail with their row out at the budget.
 3. Changed statements: 104 failing probes of that type, of which 33 are applied wrongly (30 before the element and
    the marks). A mark that follows a replacement and the session review (#1251) both act here.
 4. Statements stored in a search-only kind: 173 failing probes across the probe types, 78 of them natural standing
@@ -94,6 +284,42 @@ unsized.
 5. The daemon's guidance text on Pi (D9): unsized; its probes can run on stores that are already fed.
 6. The history fold: 12 failing probes; it needs harder evaluation items before a loop can size it.
 
+### Not built until somebody can say how often it happens: summaries set aside in place of deleted
+
+Where a user takes back OpenCode's or Pi's own compaction, the agent can go on with the harness's summary in place of
+the messages ahead of it. In Pi a return to a branch can make the summarizer read its turns again. A cure of the first
+removed the summaries on the word of the plugin and did not land, since it could remove good ones. The loss is mild, and
+`/fork` is a way out. Nothing counts how often either happens. The next form sets summaries aside where they are deleted
+today, and brings them back without a model call. It adds no table and no column, since the store opens no file of
+another schema (`crates/storage/AGENTS.md`). Any form has to pass these:
+
+1. A relative `OPENCODE_DB`, or the database of another OpenCode channel, changes nothing.
+2. An id that the decoder made up is not taken for one of the harness.
+3. Nothing is moved ahead of the checks of the request's window.
+4. An emergency refold does not act a second time on what the request said once.
+5. No answer behind a full recut names an origin that is gone.
+6. A history that a state sync brought counts as one of unknown origin.
+7. OpenCode's own summary call shows a part of the session. It neither chooses nor removes a set by what it leaves out.
+8. A set comes back only over the same messages in the same order, each unchanged and none between them that is new. Its
+   two ends do not show that.
+9. A late summary, or a late request of another terminal, does not act on the set that took the place.
+
+### To be measured first: the user's last words, before a model has read them
+
+A rule in the last message of a session waits in the daemon's queue, word for word, until a model has read it. The
+next session's block says nothing of it until then. It could hold the sentences themselves, at most some 400 tokens,
+under a heading that says that no model has sorted them yet and that they can hold a task which is done.
+
+- Whom it serves: users whose key the daemon does not have, as behind a sign-in of Pi; `pi -p`, scripts and containers
+  that end with the harness; users whose summarizer fails for days; and users who have named no summarizer, for whom
+  Eidnara keeps no statement today.
+- What it may show: sentences that pass the block's own test of place and form, which needs no model. Nothing of a
+  session that is open, of the same session when it is resumed, of a deleted one, of one with capture off, or of one
+  with other keys than the daemon's (D51).
+- The measure comes ahead of the form: some forty short sessions with a live agent, in which the unread message is a
+  task that is done and the next prompt is about something else. One agent that begins that task again is too many.
+  Beside it stands how many rules of last messages reach the next session's first request, with it and without.
+
 ## Maintenance debts
 
 - No CI job runs clippy for aarch64, so a lint error on that target reached `main` and was fixed by #1299. A
@@ -101,7 +327,17 @@ unsized.
 - The docs of the copy-in prefetch in `crates/shm-transport/src/lease.rs` leave out that it runs on x86_64 outside
   Miri alone.
 - One OpenCode 1.18.22 turn with Opus 5.5 thinking failed with "Invalid `signature` in `thinking` block" after the
-  plugin rewrote earlier message content.
+  plugin rewrote earlier message content. A rewrite ahead of a signed thinking block fails the turn on both harnesses.
+  The first fix grew to 62 files over seven rounds and stopped; the next starts from a written design of one guard
+  at each host's publication point, read by a reader of another model family before code (revision 3, in code).
+- Three changes wait on design notes after a first form was declined: a host identity fixed at install and a session
+  visit token, so Pi's terminal asks and OMP dispatches; a capture pause the daemon keeps per session and firing,
+  ordered by append sequence; and the daemon decides a checkout root's memory opt-out once per route and reports it,
+  and the plugin reads that verdict.
+- The native addon job's `OpenCode source capture reconciles against the SQL reader > accounts every expected unit of
+  the R1 mix` failed once on #1400 with two units unclassified and passed on a rerun.
+- Test files hold 54 literals in the shapes secret scanners match (AWS key IDs, an age key, Slack tokens) as
+  redaction fixtures; building them by concatenation keeps scanners quiet.
 - Two OpenCode plugin tests fail under load and pass on a rerun: `promptSyncWithModelSuggestionRetry > timeout path
   leaves no live timers behind`, and `EidnaraRpcClient > stops sending RPC calls to a cached port once the server's
   process exits` (#1285's native addon job).
@@ -127,10 +363,12 @@ unsized.
   installs whatever the registry serves that day.
 - The packages are not on the npm registry (D10).
 - The scheduled CI job that builds with the latest dependency versions has failed on its weekly runs since
-  2026-09-28. On 2026-11-30 the cause was `napi-derive`, which did not compile against the latest `syn`.
+  2026-09-28. On 2026-11-30 the cause was `napi-derive`, which did not compile against the latest `syn`:
+  `napi-derive-backend` had moved to `syn` 3 within 6.1. `packages/shm-native/Cargo.toml` now holds that crate at
+  6.1.3. The entry goes when the job has passed.
 - The payload package ships no third-party notices for the Rust crates linked into `eidnara-host` and the addon.
   Generating them is a blocker for publishing the packages (D10).
-- The plugin log under the temporary directory grows without a bound.
+- The daemon bounds its log at a start alone: what one daemon writes until its end has no bound.
 - `eidnara daemon start` reports `harness_unavailable` without the reason when the credential source does not
   resolve.
 - One case of the delivery campaign in the `native addon package` job (C1.S5) failed once on #1260 with
@@ -139,3 +377,12 @@ unsized.
   before its commit gate opens (30 ms and 100 ms against a 400 ms hold); no CI run has failed on them.
 - A review flagged the HTTP client of the pinned Bun 1.3.14, which `scripts/host-inputs.ts` downloads with; the
   claim is unverified, and every download is checked against the locked SHA-256.
+
+## The portable memory interface
+
+Any harness that can call a tool or a library reaches Eidnara's memory through a versioned public contract. The
+first milestone is a release that publishes the contract, shared fixtures, a reference client, conformance tests,
+and a pinned build that installs, through which a caller binds behind a trusted gateway and finds and reads
+existing memory (D24).
+What follows, in no set order: a tool-only harness and a native host, ranking over a host's own records, retention
+classes, explicit writes and corrections, scopes and sharing, optional capabilities, and an evaluation.

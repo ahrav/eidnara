@@ -80,7 +80,7 @@ An operator deploys with `health_interval` raised to 5 minutes to reduce probe
 load on a host whose components are expensive to interrogate. One component's
 storage lease is held by a draining predecessor, so it reports
 `storage_state: "starting"` - which
-`docs/host-wire-protocol.md:685` explicitly sanctions: "Waiting for a
+`docs/host-wire-protocol.md:695` explicitly sanctions: "Waiting for a
 predecessor's storage lease reports `degraded` without making transport
 unready."
 
@@ -162,8 +162,8 @@ component report - not on the override itself.
 ### Q: should the fast cadence be bounded, or is the unbounded form intended?
 
 - Sources examined: `runtime.rs:981-983`, `:1129-1133`,
-  `docs/host-wire-protocol.md:679-685`.
-- Findings: the comment at `:1368-1370` deliberately declines a deadline for
+  `docs/host-wire-protocol.md:689-695`.
+- Findings: the comment at `:1381-1383` deliberately declines a deadline for
   activation, reasoning that post-publication budgets belong to the components.
   That justifies the *activation* being unbounded. It does not address the probe
   cadence that tracks it, and the specification says nothing about a probe

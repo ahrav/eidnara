@@ -15,11 +15,13 @@ use tokio_util::task::TaskTracker;
 
 use crate::config::{HostConfig, HostLimits, HostTiming, LivenessPolicy};
 use crate::connection::{GenerationCore, run_connection};
-use crate::dispatch::{close_route_decision, force_close_all_routes, send_connection_goodbye};
+use crate::dispatch::{
+    RunnerAnswers, close_route_decision, force_close_all_routes, send_connection_goodbye,
+};
 use crate::handler::{
     HealthReport, HealthStatus, HostHandler, ResourceDeclaration, RouteClass, TargetKind,
 };
-use crate::instance::{ConnectionKey, InstanceError, InstanceGuard};
+use crate::instance::{ConnectionKey, InstanceError, InstanceGuard, SETUP_SOCKET_NAME};
 use crate::routing::RouteRegistry;
 use crate::wire::ByteBudget;
 
@@ -106,8 +108,8 @@ pub struct HostShared<H> {
     /// This budget funds request scratch and request-derived ownership that can outlive the creating request.
     pub scratch_budget: ByteBudget,
     pub egress_budget: ByteBudget,
-    /// Dedicated encoding bytes for terminal and rejection bodies, sized per connection by
-    /// `TERMINAL_RESERVED_BYTES_PER_CONNECTION`.
+    /// Dedicated encoding bytes for terminal and rejection bodies and the `host.shutdown` success
+    /// response, sized per connection by `TERMINAL_RESERVED_BYTES_PER_CONNECTION`.
     pub terminal_budget: ByteBudget,
     /// General-class admission pools equal the configured limits minus all reserved-class declarations.
     /// Reserved work cannot draw from the general-class pools.
@@ -119,6 +121,12 @@ pub struct HostShared<H> {
     pub reserved_task_permits: Arc<Semaphore>,
     pub handshake_permits: Arc<Semaphore>,
     pub connection_permits: Arc<Semaphore>,
+    /// For clients of this process alone.
+    pub own_permits: Arc<Semaphore>,
+    /// One question at a time to the handler about a missing runner, for the answer to a `route.open`.
+    pub runner_questions: Arc<Semaphore>,
+    /// What such a question last said, for a route whose own one is late.
+    pub runner_answers: Arc<RunnerAnswers>,
     pub tracker: TaskTracker,
     /// Route closes that run beside their connection's read loop (route `Goodbye` closes) and
     /// the deferred closes for work that outlived the close budget; graceful shutdown joins them
@@ -129,6 +137,8 @@ pub struct HostShared<H> {
     abort_handles: Mutex<AbortRegistry>,
     /// The shutdown-callback latch prevents abandon cleanup from spawning a second callback while the graceful callback still runs.
     shutdown_callback_ran: AtomicBool,
+    /// `shutdown_callback_returned` stays unset after a callback panic or cancellation, so cleanup keeps the instance guard.
+    shutdown_callback_returned: CancellationToken,
     pub shutdown: CancellationToken,
     /// `host.shutdown` uses a commit latch shared by every connection.
     pub shutdown_latch: Arc<crate::lifecycle::ShutdownLatch>,
@@ -139,6 +149,7 @@ pub struct HostShared<H> {
     pub auth_key: ConnectionKey,
     pub daemon_id: [u8; 16],
     pub daemon_ver: String,
+    pub wire_digest: Option<String>,
 }
 
 impl<H: HostHandler> HostShared<H> {
@@ -315,26 +326,56 @@ impl AbortRegistry {
     }
 }
 
+/// The instance guard of a cleanup that `run` does not wait for, held undropped beside the runtime that runs the cleanup.
+/// `HeldLock` owns the lock's rule for those cleanups: a cleanup releases the instance lock only once it has run to its end behind a handler shutdown callback that returned.
+/// The lock stands until the process exits where no runtime is current, where the runtime's drop cancels the cleanup, and behind a callback that panicked or was cancelled; a blocking job can still hold a store in each case.
+/// `PrePublicationCleanup::finish`, the one cleanup that `run` waits for, applies the same rule inline.
+struct HeldLock {
+    guard: std::mem::ManuallyDrop<InstanceGuard>,
+    runtime: tokio::runtime::Handle,
+}
+
+impl HeldLock {
+    /// `guard` is held undropped ahead of the look for a runtime; `None` means no runtime can run a cleanup.
+    fn hold(guard: InstanceGuard) -> Option<Self> {
+        let guard = std::mem::ManuallyDrop::new(guard);
+        let runtime = tokio::runtime::Handle::try_current().ok()?;
+        Some(Self { guard, runtime })
+    }
+
+    /// Runs `cleanup`, which resolves to whether the shutdown callback returned, and releases the lock only behind `true`.
+    fn release_behind(self, cleanup: impl Future<Output = bool> + Send + 'static) {
+        let Self { guard, runtime } = self;
+        runtime.spawn(async move {
+            if cleanup.await {
+                drop(std::mem::ManuallyDrop::into_inner(guard));
+            }
+        });
+    }
+}
+
 /// The instance lock remains held until every tracked task finishes.
 /// Abort-exempt lifecycle callbacks can retain the handler.
 /// The cleanup task runs handler shutdown and waits without blocking `run`'s return.
 /// The host waits for tracked callbacks and handler shutdown without deadlines to preserve the single-instance fence.
 /// Otherwise, a successor acquiring the same data directory could initialize concurrently.
-/// Process exit releases the instance lock.
+/// Dropping the runtime cancels the cleanup task while a blocking job of that runtime can still hold a store.
+/// A cancelled cleanup task leaves `guard` undropped, so the instance lock stays held until the process exits.
 fn retain_lock_until_drained<H: HostHandler>(shared: Arc<HostShared<H>>, guard: InstanceGuard) {
-    if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-        runtime.spawn(async move {
+    if let Some(lock) = HeldLock::hold(guard) {
+        lock.release_behind(async move {
             shared.tracker.wait().await;
             // A dispatch task that outlived the forced-close deadline left its route without
             // route-gone; every task has stopped now, so the sweep completes those routes.
             force_close_all_routes(&shared).await;
             run_handler_shutdown(&shared).await;
             if let Some(message) = shared.fatal.take() {
-                eprintln!("eidnara-host: deferred handler shutdown failed: {message}");
+                crate::reportln!("eidnara-host: deferred handler shutdown failed: {message}");
             }
             shared.tracker.wait().await;
+            shared.shutdown_callback_returned.cancelled().await;
             drop(shared);
-            drop(guard);
+            true
         });
     }
 }
@@ -411,9 +452,14 @@ impl<H: HostHandler> PrePublicationCleanup<H> {
             self.handler.take().expect("armed startup cleanup"),
         ));
         let shutdown = self.shutdown.as_mut().expect("started startup cleanup");
-        let _ = shutdown.await;
+        let returned = shutdown.await.is_ok();
         drop(self.shutdown.take());
-        drop(self.guard.take());
+        // `HeldLock`'s rule, inline because `run` waits for this cleanup: a callback that panicked or was cancelled keeps the lock.
+        if returned {
+            drop(self.guard.take());
+        } else {
+            std::mem::forget(self.guard.take());
+        }
     }
 
     fn disarm(mut self) -> (InstanceGuard, Arc<H>) {
@@ -431,25 +477,18 @@ impl<H: HostHandler> Drop for PrePublicationCleanup<H> {
         };
         // Unwinding demotes the phase before draining shutdown.
         guard.begin_stopping();
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+        // `HeldLock` frees the lock only behind a shutdown callback that returned, as it does behind publication.
+        if let Some(lock) = HeldLock::hold(guard) {
             let init = self.init.take();
             let shutdown = self.shutdown.take();
             let handler = self.handler.take();
-            runtime.spawn(async move {
+            lock.release_behind(async move {
                 if let Some(init) = init {
                     init.abort();
                     let _ = init.await;
                 }
-                match shutdown {
-                    Some(shutdown) => {
-                        let _ = shutdown.await;
-                    }
-                    None => {
-                        let _ =
-                            spawn_handler_shutdown(handler.expect("armed startup cleanup")).await;
-                    }
-                }
-                drop(guard);
+                let spawn = || spawn_handler_shutdown(handler.expect("armed startup cleanup"));
+                shutdown.unwrap_or_else(spawn).await.is_ok()
             });
         }
     }
@@ -494,8 +533,9 @@ impl<H: HostHandler> Drop for AbandonGuard<H> {
         guard.begin_stopping();
         // `force_close_all_routes` completes route-gone callbacks before the handler drops.
         // `AbandonGuard` moves `InstanceGuard` into the cleanup task so the lock releases after route-gone callbacks.
-        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
-            runtime.spawn(async move {
+        // If runtime shutdown cancels the cleanup task, `guard` keeps the instance lock held while blocking jobs run.
+        if let Some(lock) = HeldLock::hold(guard) {
+            lock.release_behind(async move {
                 force_close_all_routes(&shared).await;
                 shared.tracker.close();
                 // `tracker.wait()` has no deadline because releasing the lock while an abort-exempt callback owns the handler permits concurrent initialization.
@@ -504,8 +544,9 @@ impl<H: HostHandler> Drop for AbandonGuard<H> {
                 run_handler_shutdown(&shared).await;
                 // The tracked callback task is never aborted; `InstanceGuard` must outlive a callback that exceeds its deadline.
                 shared.tracker.wait().await;
+                shared.shutdown_callback_returned.cancelled().await;
                 drop(shared);
-                drop(guard);
+                true
             });
         }
     }
@@ -647,6 +688,7 @@ fn build_target_index(
 ///
 /// After publication, `run` returns only after shutdown drains or a fatal failure.
 /// After publication, `guard` drops only after `shared.tracker` drains.
+/// The instance lock can stand until the process exits: a cleanup releases it only behind a `shutdown` callback that returned, and a cleanup that finds no runtime, or whose runtime drops under it, never releases it.
 pub async fn run<H: HostHandler>(
     handler: H,
     config: HostConfig,
@@ -698,8 +740,8 @@ pub async fn run_with_publish_hook<H: HostHandler>(
 
     let handler = Arc::new(handler);
     // The callback receives the bearer key; a panic inside it must not print its payload.
-    let key = *guard.key().bytes();
-    crate::panic_boundary::redact_sync(|| handler.install_connection_key(key));
+    let (key, daemon_id) = (*guard.key().bytes(), *guard.daemon_id());
+    crate::panic_boundary::redact_sync(|| handler.install_connection_key(key, daemon_id));
     let manifests = crate::panic_boundary::redact_sync(|| handler.manifests());
     let declarations = crate::panic_boundary::redact_sync(|| handler.resource_declarations());
     let (targets, reservations) = build_target_index(&manifests, &declarations)?;
@@ -774,7 +816,7 @@ pub async fn run_with_publish_hook<H: HostHandler>(
             ));
         };
         match joined {
-            Ok(Ok(Ok(()))) => {}
+            Ok(Ok(Ok(()))) => drop(cleanup.init.take()), // The handle is spent: a cleanup that polls it again panics.
             Ok(Ok(Err(err))) => {
                 // `PrePublicationCleanup::finish` keeps `guard` held until shutdown stops work that failed initialization may have started.
                 cleanup.finish().await;
@@ -811,13 +853,14 @@ pub async fn run_with_publish_hook<H: HostHandler>(
         if shutdown.is_cancelled() {
             return Ok(None);
         }
-        let setup_socket = cleanup.guard_mut().dir_path().join("setup.sock");
+        let setup_socket = cleanup.guard_mut().dir_path().join(SETUP_SOCKET_NAME);
         let listener =
             crate::setup_socket::bind_owner_only(&setup_socket).map_err(HostError::Io)?;
         cleanup
             .guard_mut()
             .register_setup_socket(&setup_socket)
             .map_err(HostError::Instance)?;
+        cleanup.guard_mut().wire_digest = config.published_wire_digest();
         cleanup
             .guard_mut()
             .publish(&setup_socket, &config.daemon_ver)
@@ -863,11 +906,12 @@ pub async fn run_with_publish_hook<H: HostHandler>(
 
     drop(manifests);
 
-    let ring_limits = crate::ring_transport::process_limits(config.limits.max_connections)
-        .map_err(|err| HostError::InitFailed(err.to_string()))?;
-    let ring = Arc::new(crate::ring_transport::RingTransport::for_ring_profile(
-        ring_limits,
-    ));
+    let ring = crate::ring_transport::RingTransport::for_host(
+        config.limits.max_connections,
+        config.limits.own_connections,
+    )
+    .map_err(|err| HostError::InitFailed(err.to_string()))?;
+    let ring = Arc::new(ring);
     if let Some(hook) = publish_hook {
         ring.set_publish_hook(hook);
     }
@@ -907,11 +951,15 @@ pub async fn run_with_publish_hook<H: HostHandler>(
         reserved_task_permits: Arc::new(Semaphore::new(reservations.tasks)),
         handshake_permits: Arc::new(Semaphore::new(config.limits.max_handshakes)),
         connection_permits: Arc::new(Semaphore::new(config.limits.max_connections)),
+        own_permits: Arc::new(Semaphore::new(config.limits.own_connections)),
+        runner_questions: Arc::new(Semaphore::new(1)),
+        runner_answers: Arc::default(),
         tracker: TaskTracker::new(),
         deferred_closes: TaskTracker::new(),
         deferred_trackers: Mutex::new(Vec::new()),
         abort_handles: Mutex::new(AbortRegistry::new()),
         shutdown_callback_ran: AtomicBool::new(false),
+        shutdown_callback_returned: CancellationToken::new(),
         shutdown: shutdown.clone(),
         shutdown_latch: Arc::new(crate::lifecycle::ShutdownLatch::new()),
         draining: AtomicBool::new(false),
@@ -921,6 +969,7 @@ pub async fn run_with_publish_hook<H: HostHandler>(
         auth_key,
         daemon_id,
         daemon_ver: config.daemon_ver.clone(),
+        wire_digest: config.published_wire_digest(),
     });
 
     let mut abandon_guard = AbandonGuard {
@@ -1130,6 +1179,10 @@ async fn shutdown_sequence<H: HostHandler>(
     guard: &mut InstanceGuard,
 ) -> bool {
     let deadline = Instant::now() + shared.timing.shutdown_deadline;
+    // The drain waits for each writer to finish, so it is a wait of the stall rule, also where no other connection
+    // waits: a peer that leaves a frame with egress bytes, or its full pending set, unread for the stall bound is
+    // retired then. The deadline above still ends the whole drain, and comes first for a frame taken late.
+    let _drain = shared.egress_budget.wait_to_drain();
 
     // `accept_loop` has returned before shutdown freezes admission.
     // route opens and new routed dispatch observe `draining`.
@@ -1248,11 +1301,13 @@ async fn run_handler_shutdown<H: HostHandler>(shared: &Arc<HostShared<H>>) -> bo
     let handler = Arc::clone(&shared.handler);
     let polls = crate::lifecycle_deadline::PollTime::default();
     let callback_polls = polls.clone();
+    let returned = shared.shutdown_callback_returned.clone();
     let mut task = shared.spawn_lifecycle(async move {
         let callback = crate::panic_boundary::redact_sync(|| handler.shutdown());
         callback_polls
             .timing(crate::panic_boundary::redact(callback))
             .await;
+        returned.cancel();
     });
     match crate::lifecycle_deadline::within_timed(
         shared.timing.lifecycle_callback_deadline,

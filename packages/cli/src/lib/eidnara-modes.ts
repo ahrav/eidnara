@@ -1,5 +1,8 @@
 import { type ConfigAdmission, loadUserTierConfigDetailed } from "@eidnara/opencode/config";
 import { isCompactionEnabled } from "@eidnara/opencode/config/agent-disable";
+import { MAX_CONFIG_TIER_BYTES } from "@eidnara/opencode/config/config-paths";
+import { checkNesting, isMissingTier } from "@eidnara/opencode/config/fold-authority";
+import { memorySwitchIn } from "@eidnara/opencode/config/project-security";
 import { parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { isRecord } from "@eidnara/opencode/shared/record-type-guard";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
@@ -14,7 +17,7 @@ export interface EidnaraModes {
 
 /**
  * Reads the shared user config only: setup edits global host settings, so a project-tier opt-out must not switch a native manager back on for every other project.
- * `planned.summarizerModel` supplies the `history_summarizer.model` setup writes, so the compaction mode reflects the post-setup config.
+ * `planned.summarizerModel` supplies the `history_summarizer.model` setup writes, and setup deletes `disable` with it, so the compaction mode reflects the post-setup config.
  */
 export function readEidnaraModes(
     configPath: string | undefined,
@@ -25,7 +28,11 @@ export function readEidnaraModes(
     const history_summarizer =
         planned.summarizerModel === undefined
             ? config.history_summarizer
-            : { ...config.history_summarizer, model: planned.summarizerModel };
+            : {
+                  ...config.history_summarizer,
+                  model: planned.summarizerModel,
+                  disable: undefined,
+              };
     return {
         enabled,
         compactionEnabled: compactionEnabledFor({ ...config, history_summarizer }),
@@ -46,17 +53,17 @@ export function projectModeOverrides(
 ): ProjectModeReport {
     let project: unknown;
     try {
-        project = parseConfigJsonc(readRegularFileSync(projectConfigPath));
+        const text = readRegularFileSync(projectConfigPath, MAX_CONFIG_TIER_BYTES);
+        checkNesting(text);
+        project = parseConfigJsonc(text);
     } catch (error) {
-        return (error as NodeJS.ErrnoException).code === "ENOENT"
-            ? { kind: "none" }
-            : { kind: "unreadable" };
+        return isMissingTier(error, projectConfigPath) ? { kind: "none" } : { kind: "unreadable" };
     }
     if (!isRecord(project)) return { kind: "unreadable" };
     // `project-security.ts` discards a project-tier `enabled` and the `enabled` leaf of its `compaction` block, each with a warning.
-    // `constrainProjectMemorySwitches` in `project-security.ts` drops a project `memory.enabled: true` over a user `false`, so only a project `false` over a shared `true` changes the memory mode.
-    const memory = isRecord(project.memory) ? project.memory.enabled : undefined;
-    return memory === false && shared.memoryEnabled ? { kind: "memory-opt-out" } : { kind: "none" };
+    // `constrainProjectMemorySwitches` in `project-security.ts` drops a project `memory.enabled: true` over a user `false`, so only a project's no over a shared `true` changes the memory mode.
+    const memory = memorySwitchIn(project, "enabled") ?? true;
+    return memory !== true && shared.memoryEnabled ? { kind: "memory-opt-out" } : { kind: "none" };
 }
 
 const PROJECT_PATH_MAX_LENGTH = 300;
@@ -81,7 +88,7 @@ export function projectModeWarning(
     return `Project config ${displayedProjectPath(projectConfigPath)} overrides memory.enabled: false; ${optOutEffect}`;
 }
 
-/** With `enabled: false` the plugin skips every hook, so a native manager must stay on whatever the compaction setting says. */
+/** With `enabled: false` Eidnara compaction counts as off whatever the compaction setting says, and callers leave each native manager as found. */
 export function compactionEnabledFor(config: {
     enabled?: unknown;
     compaction?: unknown;

@@ -268,6 +268,27 @@ fn the_published_baseline_digest_is_the_one_every_open_checks() {
     assert_eq!(memory_store::baseline_digest(), stored);
 }
 
+/// The digest that the Memory Stores of earlier builds hold: the `format_marker` row of the `store.db` that each of
+/// six builds of the default branch laid down, from `1dec4b678` (24 November 2026, the merge of #1242) to
+/// `f0b847577` (23 December 2026), read with `sqlite3` and not through this crate. Every byte of `baseline.sql` is of
+/// the identity, so a build whose text differs, by a comment alone among them, refuses each of those stores
+/// (`a_file_with_a_different_baseline_is_refused_as_a_baseline_mismatch`). A change of the baseline changes this
+/// literal, and the text it replaces is frozen as `fixtures/prior_baseline.sql` is.
+const DIGEST_IN_THE_STORES_OF_EARLIER_BUILDS: &str =
+    "9cb222e4c7be5d34bb2ea6a59a89a9b67d42aa6290843c837dffe0c3d8a4522d";
+
+/// Fails a build whose `baseline.sql` differs from the one the stores of earlier builds were laid down under and
+/// that names no new digest: one that differs by a comment alone passes every other test here, which lay their stores
+/// down under its own text, and refuses the store of every user.
+#[test]
+fn this_build_opens_the_stores_that_earlier_builds_laid_down() {
+    assert_eq!(
+        memory_store::baseline_digest(),
+        DIGEST_IN_THE_STORES_OF_EARLIER_BUILDS,
+        "the storage crate's baseline.sql or this crate's changed: every existing store.db is refused by this build"
+    );
+}
+
 /// `notes` triggers require scalar functions that only `MemoryStore::open` registers,
 /// so a raw connection cannot mutate `notes`.
 #[test]
@@ -478,8 +499,8 @@ fn a_file_with_a_different_baseline_is_refused_as_a_baseline_mismatch() {
     assert!(
         matches!(
             &error,
-            MemoryStoreError::Store(StoreError::Baseline(message))
-                if message.contains("does not match the baseline digest")
+            MemoryStoreError::Store(StoreError::OtherBaseline { cause, .. })
+                if cause.contains("does not match the baseline digest")
         ),
         "{error}"
     );
@@ -513,11 +534,235 @@ fn a_store_created_under_the_prior_baseline_refuses_to_open_untouched() {
         panic!("a prior-baseline store must not open");
     };
     assert!(
-        matches!(&error, MemoryStoreError::Store(StoreError::Baseline(_))),
+        matches!(
+            &error,
+            MemoryStoreError::Store(StoreError::OtherBaseline { .. })
+        ),
         "{error}"
     );
     assert_eq!(
         std::fs::read(dir.path().join("memory.sqlite")).unwrap(),
         before
     );
+}
+
+/// A nonempty file that does not begin with the engine's header is refused in the baseline's words ahead of the engine,
+/// which would report it in the words of any failed call, or fill it where it holds a single byte; the refusal keeps
+/// every byte. An empty file opens as a new store.
+#[test]
+fn a_file_that_is_no_database_is_refused_ahead_of_the_engine() {
+    for bytes in [
+        b"x".to_vec(),
+        b"no database".repeat(64),
+        vec![0; 4096],
+        b"SQLite format 3".to_vec(),
+        b"SQLite format 3 ".to_vec(),
+    ] {
+        let dir = tempfile::tempdir().unwrap();
+        let descriptor = MemoryStore::test_descriptor(dir.path(), "eidnara-test");
+        let path = dir.path().join("memory.sqlite");
+        std::fs::write(&path, &bytes).unwrap();
+        let Err(error) = MemoryStore::open(&descriptor) else {
+            panic!("a file of another kind must not open");
+        };
+        assert!(
+            matches!(&error, MemoryStoreError::Store(StoreError::Baseline(_))),
+            "{error:?}"
+        );
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "store: database does not match the baseline: {}: file is not a database",
+                path.display()
+            )
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        for entry in std::fs::read_dir(dir.path()).unwrap() {
+            let name = entry.unwrap().file_name().into_string().unwrap();
+            assert!(
+                name == "memory.sqlite" || name.ends_with(".lease"),
+                "the refusal made {name} beside the store"
+            );
+        }
+    }
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::write(dir.path().join("memory.sqlite"), b"").unwrap();
+    MemoryStore::open_for_test(dir.path(), "eidnara-test");
+}
+
+/// A holder of the store's lease can be replacing its file, so what stands there meanwhile is not judged: the open
+/// answers the held lease, which the daemon waits out, and opens the store once those bytes are gone and the lease is
+/// free.
+#[test]
+fn a_held_lease_is_answered_ahead_of_a_file_that_is_no_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let descriptor = MemoryStore::test_descriptor(dir.path(), "eidnara-test");
+    let path = dir.path().join("memory.sqlite");
+    let store = MemoryStore::open(&descriptor).unwrap();
+    for suffix in ["", "-wal", "-shm"] {
+        std::fs::remove_file(format!("{}{suffix}", path.display())).unwrap();
+    }
+    std::fs::write(&path, "no database".repeat(64)).unwrap();
+    let held = MemoryStore::open(&descriptor).map(drop);
+    assert!(
+        matches!(&held, Err(MemoryStoreError::Store(StoreError::Lease(error)))
+            if error.to_string().contains("held by a conflicting live lease")),
+        "{held:?}"
+    );
+    std::fs::remove_file(&path).unwrap();
+    drop(store);
+    MemoryStore::open(&descriptor).expect("the store opens once its lease is free");
+}
+
+/// A relative path is refused as one, whatever stands there: the file it names depends on the working directory, so its
+/// bytes are not looked at.
+#[test]
+fn a_relative_path_is_refused_ahead_of_the_look_at_its_file() {
+    let mut descriptor = MemoryStore::test_descriptor(std::path::Path::new(""), "eidnara-test");
+    descriptor.backend = storage::StorageBackend::Sqlite {
+        path: "Cargo.toml".to_owned(),
+    };
+    assert!(std::path::Path::new("Cargo.toml").is_file());
+    let refused = MemoryStore::open(&descriptor).map(drop);
+    assert!(
+        matches!(&refused, Err(MemoryStoreError::Store(StoreError::Io(error)))
+            if error.kind() == std::io::ErrorKind::InvalidInput),
+        "{refused:?}"
+    );
+}
+
+/// A store's file that cannot be read says nothing of what it holds: the open answers the system's error, and the store
+/// opens once the file can be read.
+#[cfg(unix)]
+#[test]
+fn a_store_whose_header_cannot_be_read_is_not_refused_as_no_database() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let descriptor = MemoryStore::test_descriptor(dir.path(), "eidnara-test");
+    drop(MemoryStore::open(&descriptor).unwrap());
+    let path = dir.path().join("memory.sqlite");
+    let mode = |mode| {
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    mode(0o000);
+    if std::fs::File::open(&path).is_ok() {
+        return; // The mode stops no read of a privileged user's.
+    }
+    let refused = MemoryStore::open(&descriptor).map(drop);
+    assert!(
+        matches!(&refused, Err(MemoryStoreError::Store(StoreError::Io(error))) if error.raw_os_error().is_some()),
+        "{refused:?}"
+    );
+    mode(0o600);
+    MemoryStore::open(&descriptor).expect("the store opens once its file can be read");
+}
+
+/// The open waits on no FIFO at the store's path, and refuses it ahead of the look at the header.
+#[cfg(unix)]
+#[test]
+fn a_fifo_at_the_stores_path_is_refused_without_waiting_on_it() {
+    let dir = tempfile::tempdir().unwrap();
+    let descriptor = MemoryStore::test_descriptor(dir.path(), "eidnara-test");
+    let made = std::process::Command::new("mkfifo")
+        .arg(dir.path().join("memory.sqlite"))
+        .status();
+    assert!(made.expect("mkfifo runs").success());
+    let (answer, answered) = std::sync::mpsc::channel();
+    std::thread::spawn(move || answer.send(MemoryStore::open(&descriptor).map(drop)));
+    let refused = answered
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .expect("the open waits on no FIFO");
+    assert!(
+        matches!(&refused, Err(MemoryStoreError::Store(StoreError::Baseline(cause)))
+            if cause.ends_with("is not a regular file")),
+        "{refused:?}"
+    );
+}
+
+/// A journal can restore the first page as a log can, so a file beside one is left to the engine, whose word that it is
+/// no database names the store's file.
+#[test]
+fn a_file_beside_a_journal_is_left_to_the_engine() {
+    let dir = tempfile::tempdir().unwrap();
+    let descriptor = MemoryStore::test_descriptor(dir.path(), "eidnara-test");
+    let path = dir.path().join("memory.sqlite");
+    std::fs::write(&path, "no database".repeat(64)).unwrap();
+    std::fs::write(dir.path().join("memory.sqlite-journal"), b"").unwrap();
+    let refused = MemoryStore::open(&descriptor).map(drop);
+    assert!(
+        matches!(
+            &refused,
+            Err(MemoryStoreError::Store(StoreError::Damaged { path: named, cause }))
+                if *named == path && cause == "file is not a database"
+        ),
+        "{refused:?}"
+    );
+}
+
+/// The open resumes the capture queue behind the storage crate's own open. Damage that this statement is the first to
+/// meet is told as damage too, with the store's file. By then the open has written its epoch to the store.
+#[test]
+fn a_store_whose_capture_queue_is_damaged_is_refused_by_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let descriptor = MemoryStore::test_descriptor(dir.path(), "eidnara-test");
+    let path = dir.path().join("memory.sqlite");
+    drop(MemoryStore::open(&descriptor).unwrap());
+    let page: i64 = inspect(dir.path())
+        .query_row(
+            "SELECT rootpage FROM sqlite_schema WHERE name = 'memory_capture_jobs'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let page = page as usize * 4096;
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes[page - 4096..page].fill(0xff);
+    std::fs::write(&path, bytes).unwrap();
+    let refused = MemoryStore::open(&descriptor).map(drop);
+    assert!(
+        matches!(
+            &refused,
+            Err(MemoryStoreError::Store(StoreError::Damaged { path: named, cause }))
+                if *named == path && cause == "database disk image is malformed"
+        ),
+        "{refused:?}"
+    );
+}
+
+/// A power loss can leave the main file's first page as zeros while the log that holds the page stands whole. The
+/// engine rebuilds the page from the log, so such a store opens with what it held.
+#[cfg(unix)]
+#[test]
+fn a_store_whose_log_holds_its_first_page_opens_behind_a_lost_header() {
+    let dir = tempfile::tempdir().unwrap();
+    let (live, copy) = (dir.path().join("live"), dir.path().join("copy"));
+    std::fs::create_dir(&copy).unwrap();
+    let store = MemoryStore::open_for_test(&live, "eidnara-test");
+    store
+        .bind_authority_route("00112233445566778899aabbccddeeff", "git:proj", "/repo")
+        .unwrap();
+    for suffix in ["", "-wal"] {
+        let name = format!("memory.sqlite{suffix}");
+        std::fs::copy(live.join(&name), copy.join(&name)).unwrap();
+    }
+    drop(store);
+    let main = std::fs::File::options()
+        .write(true)
+        .open(copy.join("memory.sqlite"))
+        .unwrap();
+    assert!(
+        main.metadata().unwrap().len() > 0,
+        "the main file has pages"
+    );
+    std::os::unix::fs::FileExt::write_all_at(&main, &[0; 100], 0).unwrap();
+
+    drop(MemoryStore::open_for_test(&copy, "eidnara-test"));
+    let bound: String = inspect(&copy)
+        .query_row(
+            "SELECT project FROM authority_route_bindings WHERE route_project_root = '/repo'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(bound, "git:proj");
 }

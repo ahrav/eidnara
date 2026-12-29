@@ -87,7 +87,8 @@ pub(super) fn identity(value: &str) -> Result<String, KernelError> {
     }
 }
 
-pub(super) fn is_clean_identity(value: &str) -> bool {
+/// Whether a writer takes `value` as an id: the secret scan finds nothing in it and could read all of it.
+pub fn is_clean_identity(value: &str) -> bool {
     value.len() <= MAX_REDACTABLE_BYTES && detect_windowed_durable_text(value) == Ok(false)
 }
 

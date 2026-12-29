@@ -38,10 +38,10 @@ pub fn install() {
         let previous = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
             if callback_is_polling() {
-                // `eprintln!` panics when stderr is closed, and a panic inside the hook aborts
-                // the process, so the write failure is ignored instead.
-                use std::io::Write;
-                let _ = writeln!(std::io::stderr().lock(), "{REDACTED_DIAGNOSTIC}");
+                // The log's writer takes the line. A write here waits where standard error does, on the
+                // thread that polls the callback, and `eprintln!` panics when stderr is closed, which
+                // aborts the process from inside the hook.
+                crate::stderr_line(REDACTED_DIAGNOSTIC.to_owned());
             } else {
                 previous(info);
             }

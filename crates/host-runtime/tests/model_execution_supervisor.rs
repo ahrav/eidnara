@@ -1,4 +1,4 @@
-//! These tests use paused Tokio time and backend gates to verify deterministic ModelExecution supervisor behavior without wall-clock sleeps.
+//! These tests verify ModelExecution supervisor behavior with backend gates and, where they can, paused Tokio time; the others wait in real time.
 
 // ModelExecution conformance drives a LocalEmbeddings primary, which ships only for `linux-x64-gnu`.
 #![cfg(target_os = "linux")]
@@ -10,9 +10,12 @@ use std::time::Duration;
 use host_runtime::CancellationToken;
 use host_runtime::CompositeComponent;
 use host_runtime::model_execution::ModelExecutionComponent;
-use host_runtime::model_execution::backend::{BackendError, BackendTerminal, ErrorClass, Harness};
+use host_runtime::model_execution::backend::{
+    BackendError, BackendEvent, BackendTerminal, ErrorClass, FinishReason, Harness, SinkStatus,
+};
 use host_runtime::model_execution::config::{self, ModelExecutionLimits, TERMINAL_RETENTION};
 use host_runtime::model_execution::protocol::{self, SendRequest};
+use host_runtime::model_execution::provider_address;
 use host_runtime::model_execution::subprocess::group_registry::{
     self, GroupRecord, OwnResidue, StateRoot,
 };
@@ -20,6 +23,7 @@ use host_runtime::model_execution::subprocess::{PrivateDir, merge_cleanup};
 use host_runtime::model_execution::supervisor::{
     SessionKey, Subscription, Supervisor, SupervisorMetrics,
 };
+use host_runtime::model_execution::usage::{RunObservation, TokenUsage};
 
 use support::model_execution::{
     ScriptedBackend, open_model_execution_route, send_call, send_params, start_model_execution_host,
@@ -41,7 +45,6 @@ fn send_pair(prompt: &str) -> (SendRequest, Vec<u8>) {
         provider: "prov".to_owned(),
         model: "model-a".to_owned(),
         max_output_tokens: 1_000,
-        temperature: Some(0.1),
     };
     let body = serde_json::to_vec(&serde_json::json!({
         "method": "session.send",
@@ -79,6 +82,217 @@ async fn drain_bytes(mut subscription: Subscription) -> Vec<Vec<u8>> {
 
 fn unit_json(bytes: &[u8]) -> serde_json::Value {
     serde_json::from_slice(bytes).expect("unit is JSON")
+}
+
+fn tally(input: u64) -> TokenUsage {
+    TokenUsage::from_wire(&serde_json::json!({
+        "input": input, "output": 7, "cache_read": 4, "cache_write": 0
+    }))
+    .unwrap()
+}
+
+#[tokio::test]
+async fn an_encoded_terminal_can_be_adopted_after_settlement_once() {
+    let reported = tally(12);
+    let error = BackendError {
+        class: ErrorClass::Permanent,
+        message: "test transport stopped".to_owned(),
+        retry_after_secs: None,
+        provider_code: None,
+    };
+    for (outcome, terminal_kind, observation) in [
+        (
+            BackendTerminal::Completed {
+                finish_reason: FinishReason::Completed,
+            },
+            "run_finished",
+            RunObservation::Observed(Some(reported)),
+        ),
+        (
+            BackendTerminal::Failed(error.clone()),
+            "error",
+            RunObservation::Observed(Some(reported)),
+        ),
+        (
+            BackendTerminal::SourceFailed(error),
+            "error",
+            RunObservation::Unsent,
+        ),
+    ] {
+        let backend = ScriptedBackend::with_behavior(move |_, events, _| {
+            let outcome = outcome.clone();
+            Box::pin(async move {
+                if let RunObservation::Observed(Some(reported)) = observation {
+                    assert!(events.mark_dispatched());
+                    events.emit(BackendEvent::ReportedUsage(reported));
+                }
+                outcome
+            })
+        });
+        let supervisor = Supervisor::new(backend);
+        let run = send(&supervisor, "owned", "one request");
+        let replay = drain_bytes(supervisor.subscribe(&key("owned")).unwrap()).await;
+        let terminal = unit_json(replay.last().unwrap());
+        assert_eq!(terminal["unit"]["type"], terminal_kind);
+        assert_eq!(terminal["unit"]["run_id"], run);
+        match observation {
+            RunObservation::Observed(Some(_)) => assert_eq!(
+                terminal.pointer("/unit/usage"),
+                Some(
+                    &serde_json::json!({"input": 12, "output": 7, "cache_read": 4, "cache_write": 0})
+                )
+            ),
+            _ => assert!(terminal.pointer("/unit/usage").is_none()),
+        }
+        assert!(supervisor.claim_usage(&key("another"), &run).is_none());
+        assert_eq!(send(&supervisor, "owned", "one request"), run);
+        let receipt = supervisor.claim_usage(&key("owned"), &run).unwrap();
+        assert_eq!(receipt.observation(), Some(observation));
+        assert!(supervisor.claim_usage(&key("owned"), &run).is_none());
+        supervisor.delete(&key("owned")).await.unwrap();
+        assert_eq!(receipt.observation(), Some(observation));
+    }
+}
+
+#[tokio::test]
+async fn the_replacement_attempt_does_not_inherit_a_report() {
+    for winner in [None, Some(tally(3))] {
+        let backend = ScriptedBackend::with_behavior(move |_, events, _| {
+            Box::pin(async move {
+                assert!(events.mark_dispatched());
+                events.emit(BackendEvent::ReportedUsage(tally(99)));
+                events.emit(BackendEvent::AttemptReplaced);
+                assert!(events.mark_dispatched());
+                if let Some(winner) = winner {
+                    events.emit(BackendEvent::ReportedUsage(winner));
+                }
+                BackendTerminal::Completed {
+                    finish_reason: FinishReason::Completed,
+                }
+            })
+        });
+        let supervisor = Supervisor::new(backend);
+        let run = send(&supervisor, "owned", "one request");
+        let receipt = supervisor.claim_usage(&key("owned"), &run).unwrap();
+        assert!(receipt.observation().is_none());
+        let replay = drain_bytes(supervisor.subscribe(&key("owned")).unwrap()).await;
+        let terminal = unit_json(replay.last().unwrap());
+        let expected = winner.map(|winner| serde_json::json!(winner));
+        assert_eq!(terminal.pointer("/unit/usage"), expected.as_ref());
+        assert_eq!(
+            receipt.observation(),
+            Some(RunObservation::Observed(winner))
+        );
+    }
+}
+
+#[tokio::test]
+async fn both_replay_limits_keep_the_tally_but_not_the_rejected_text() {
+    let tally = tally(12);
+    for (per_run, retained, reason) in [
+        (
+            12 * 1024,
+            config::MAX_RETAINED_BYTES,
+            "replay exceeded the per-run retained cap",
+        ),
+        (
+            config::MAX_RUN_REPLAY_BYTES,
+            20 * 1024,
+            "aggregate retained budget is exhausted",
+        ),
+    ] {
+        let backend = ScriptedBackend::with_behavior(move |_, events, _| {
+            Box::pin(async move {
+                assert!(events.mark_dispatched());
+                assert_eq!(
+                    events.emit(BackendEvent::ReportedUsage(tally)),
+                    SinkStatus::Accepted
+                );
+                assert_eq!(
+                    events.emit(BackendEvent::AssistantText {
+                        text: "x".repeat(24 * 1024),
+                        finish_reason: None,
+                    }),
+                    SinkStatus::Closed
+                );
+                BackendTerminal::Completed {
+                    finish_reason: FinishReason::Completed,
+                }
+            })
+        });
+        let supervisor = Supervisor::with_limits(
+            backend,
+            ModelExecutionLimits {
+                max_run_replay_bytes: per_run,
+                max_retained_bytes: retained,
+                ..ModelExecutionLimits::default()
+            },
+        );
+        let run = send(&supervisor, "owned", "one request");
+        let replay = drain_bytes(supervisor.subscribe(&key("owned")).unwrap()).await;
+        assert_eq!(
+            replay.len(),
+            2,
+            "the rejected text and usage are not replay frames"
+        );
+        let terminal = unit_json(replay.last().unwrap());
+        assert_eq!(terminal["unit"]["type"], "error");
+        assert_eq!(terminal["unit"]["error"]["message"], reason);
+        assert_eq!(terminal["unit"]["usage"], serde_json::json!(tally));
+        let receipt = supervisor.claim_usage(&key("owned"), &run).unwrap();
+        assert_eq!(
+            receipt.observation(),
+            Some(RunObservation::Observed(Some(tally)))
+        );
+    }
+}
+
+#[tokio::test]
+async fn a_held_report_survives_deletion_without_a_late_answer() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let reported = tally(12);
+    let emitted = Arc::new(AtomicBool::new(false));
+    let backend = ScriptedBackend::with_behavior({
+        let emitted = Arc::clone(&emitted);
+        move |_, events, cancel| {
+            let emitted = Arc::clone(&emitted);
+            Box::pin(async move {
+                assert!(events.mark_dispatched());
+                assert_eq!(
+                    events.emit(BackendEvent::ReportedUsage(reported)),
+                    SinkStatus::Accepted
+                );
+                emitted.store(true, Ordering::Release);
+                cancel.cancelled().await;
+                assert_eq!(
+                    events.emit(BackendEvent::AssistantText {
+                        text: "a late answer".to_owned(),
+                        finish_reason: None,
+                    }),
+                    SinkStatus::Closed
+                );
+                BackendTerminal::Completed {
+                    finish_reason: FinishReason::Completed,
+                }
+            })
+        }
+    });
+    let supervisor = Supervisor::new(backend);
+    let run = send(&supervisor, "owned", "one request");
+    let receipt = supervisor.claim_usage(&key("owned"), &run).unwrap();
+    until(
+        || emitted.load(Ordering::Acquire),
+        "backend reports before terminal",
+    )
+    .await;
+    assert!(receipt.observation().is_none());
+    supervisor.delete(&key("owned")).await.unwrap();
+    assert_eq!(supervisor.status(&key("owned"), &run), Ok("missing"));
+    assert_eq!(
+        receipt.observation(),
+        Some(RunObservation::Observed(Some(reported)))
+    );
 }
 
 fn assert_baseline(metrics: SupervisorMetrics, limits: &ModelExecutionLimits, sessions: usize) {
@@ -124,7 +338,7 @@ fn default_limits_and_resource_declaration_match_the_fixed_caps() {
     let resources = component.resources();
     assert_eq!(resources.reserved_pending_requests, 96);
     assert_eq!(resources.reserved_handler_tasks, 96);
-    // `Supervisor` charges its 64 MiB retention budget only for retained run data; route metadata, backend capture, tombstones, environment snapshots, and adapter-owned spawn variables are outside that budget.
+    // `Supervisor` charges its 64 MiB retention budget only for retained run data; route metadata, backend capture, tombstones, environment snapshots, adapter-owned spawn variables, and the address kept for each of two harnesses and four providers are outside that budget.
     // Each term reads its owner (`SubprocessLimits::default`, the identity bounds, the key overhead) so a change to any owner changes the expected value here.
     let capture = host_runtime::model_execution::subprocess::SubprocessLimits::default();
     let identity_bytes =
@@ -145,6 +359,7 @@ fn default_limits_and_resource_declaration_match_the_fixed_caps() {
             + (1 + 3 * limits.max_backend_processes as u64) * config::MAX_ENV_SNAPSHOT_BYTES as u64
             + 3 * limits.max_backend_processes as u64
                 * (config::MAX_OPENCODE_CONFIG_BYTES as u64 + 8 * 1024)
+            + 2 * 4 * provider_address::MAX_ADDRESS_BYTES as u64
     );
     assert_eq!(capture.max_stdout_bytes, 4 * 1024 * 1024);
     assert_eq!(capture.max_stderr_bytes, 64 * 1024);
@@ -152,7 +367,7 @@ fn default_limits_and_resource_declaration_match_the_fixed_caps() {
     assert_eq!(config::MAX_ROUTE_SESSION_BYTES, 256);
     // One fingerprint row per supported provider: anthropic, amazon-bedrock, gemini, openai.
     assert_eq!(config::MAX_ROUTE_CREDENTIAL_FINGERPRINTS, 4);
-    assert_eq!(resources.retained_resident_bytes, 292_782_080);
+    assert_eq!(resources.retained_resident_bytes, 292_814_848);
     assert_eq!(resources.route_class, host_runtime::RouteClass::Reserved);
 }
 
@@ -634,11 +849,13 @@ async fn cancel_covers_queued_and_running_runs_and_stays_idempotent() {
     let running = send(&supervisor, "s-running", "p1");
     until(|| backend.starts() == 1, "first run starts").await;
     let queued = send(&supervisor, "s-queued", "p2");
+    let accounting = supervisor.claim_usage(&key("s-queued"), &queued).unwrap();
 
     supervisor
         .cancel(&key("s-queued"), &queued)
         .await
         .expect("cancel queued");
+    assert_eq!(accounting.observation(), Some(RunObservation::Unsent));
     assert_eq!(
         supervisor.status(&key("s-queued"), &queued),
         Ok("cancelled")
@@ -1617,10 +1834,11 @@ async fn shutdown_counts_a_failed_removal_whose_entry_remains_once() {
     let component = component_with_removals_that_outlasted_their_waits(root.clone()).await;
     let dir = PrivateDir::create(&root, "model_execution-pi").expect("private run dir");
     let path = dir.path().to_owned();
-    // A regular file under the directory's name fails the recursive removal and stays where it is.
+    // A regular file under the directory's name is not the directory the guard made, so the removal leaves it where it is.
     std::fs::remove_dir(&path).expect("empty private run dir");
     std::fs::write(&path, b"").expect("file in the directory's place");
-    dir.cleanup().expect_err("a regular file is no directory");
+    let refused = dir.cleanup().expect_err("a regular file is no directory");
+    assert_eq!(refused.kind, std::io::ErrorKind::Other);
     assert_eq!(
         group_registry::own_residue(&root).expect("registry reads"),
         OwnResidue {
@@ -1720,10 +1938,10 @@ fn a_published_symlink_and_a_record_past_the_read_cap_fail_the_registry_read() {
     };
     clear();
 
-    // A symlink to a directory resolves to no record and is passed over; one to a regular file is read and refused.
+    // A symlink is no record, whatever it leads to: one to a directory is refused as one to a regular file is.
     let linked = registry.join("linked");
     std::os::unix::fs::symlink(state.path(), &linked).expect("symlink to a directory");
-    clear();
+    assert!(group_registry::own_residue(&root).is_err());
     std::fs::remove_file(&linked).expect("symlink removed");
     let target = state.path().join("target");
     std::fs::write(&target, &record_text).expect("link target");
@@ -2014,21 +2232,41 @@ fn entries_another_host_owns_are_no_residue_of_this_one() {
         (pid, start),
         (&*own_pid.to_string(), &*own_start.to_string())
     );
+    // The first three names identify other owners by PID, process start time, or boot ID. The last matches this owner's fields, but its malformed nonce invalidates the run-directory name.
     for foreign in [
         format!("{prefix}-{boot}-{}-{start}-{nonce}", own_pid + 1),
         format!("{prefix}-{boot}-{pid}-{}-{nonce}", own_start + 1),
-        format!("{prefix}-x{boot}-{pid}-{start}-{nonce}"),
+        format!("{prefix}-x{}-{pid}-{start}-{nonce}", &boot[1..]),
+        format!("{prefix}-{boot}-{pid}-{start}-backup"),
     ] {
         std::fs::create_dir(dir.path().with_file_name(foreign)).expect("foreign run dir");
     }
     assert_eq!(
         group_registry::own_residue(&root).expect("registry reads"),
         own,
-        "entries that differ in boot, PID, or start time name another owner"
+        "entries that differ in boot, PID, or start time name another owner, and a malformed name has none"
     );
 
     dir.cleanup().expect("own run dir removed");
     record.remove().expect("own record removed");
+    assert_eq!(
+        group_registry::own_residue(&root).expect("registry reads"),
+        OwnResidue::default()
+    );
+}
+
+/// The writer's nonce is random, so one directory shows one nonce. A writer that left the nonce unpadded would write a name with no owner once in 16 directories, which the residue count and the startup sweep would then pass over; 256 directories miss that with a chance of (15/16)^256, under one in ten million.
+#[test]
+fn every_run_directory_this_process_made_is_its_residue() {
+    let (_dir, root) = own_state_root();
+    let dirs: Vec<_> = (0..256)
+        .map(|_| PrivateDir::create(&root, "model_execution-pi").expect("private run dir"))
+        .collect();
+    let residue = group_registry::own_residue(&root).expect("registry reads");
+    assert_eq!(residue.run_dirs, dirs.len());
+    for dir in dirs {
+        dir.cleanup().expect("own run dir removed");
+    }
     assert_eq!(
         group_registry::own_residue(&root).expect("registry reads"),
         OwnResidue::default()
@@ -2865,6 +3103,267 @@ async fn shutdown_cancels_a_run_waiting_on_the_source_and_joins_the_refresh() {
         .await
         .unwrap()
         .expect("a settled refresh shuts down cleanly");
+}
+
+/// The name of a run directory that a host of another boot left behind.
+const ORPHANED_RUN_DIR: &str = "model_execution-test-orphan-ffffffffffffffff-2-1-000000000000dead";
+
+/// A run directory of another boot, which the startup sweep removes: it stands until the sweep has run.
+/// Its files keep the sweep at work far longer than a sweep test needs to look again, so a wait that ends with the sweep's start still finds the directory.
+fn orphaned_run_dir(root: &StateRoot) -> std::path::PathBuf {
+    let orphan = root.run_root().expect("run root").join(ORPHANED_RUN_DIR);
+    std::fs::create_dir(&orphan).expect("another boot's run directory");
+    for file in 0..2_000 {
+        std::fs::write(orphan.join(file.to_string()), []).expect("a file of the run directory");
+    }
+    orphan
+}
+
+/// Occupies one thread of `runtime`'s blocking pool until the returned sender is used or dropped.
+/// Declare the sender after the runtime: a failed assertion then frees the thread ahead of the runtime's drop, which waits for it.
+fn occupy_blocking_thread(runtime: &tokio::runtime::Runtime) -> std::sync::mpsc::Sender<()> {
+    let (entered, occupied) = std::sync::mpsc::channel();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    runtime.spawn_blocking(move || {
+        entered.send(()).expect("the test waits for the thread");
+        let _ = held.recv();
+    });
+    occupied
+        .recv_timeout(Duration::from_secs(5))
+        .expect("the blocking thread is occupied");
+    release
+}
+
+/// Whether the instance lock and the lifetime lock of the data root are free.
+/// The host holds and frees the two together, so a sample that the probe still reads as split fails the test.
+fn locks_free(data_root: &std::path::Path) -> bool {
+    let probe =
+        host_runtime::probe_lifecycle(Some(data_root), &host_runtime::ProbeFreshness::default())
+            .expect("probe");
+    let free = (probe.instance_lock_free, probe.lifetime_lock_free);
+    assert_eq!(free.0, free.1, "the two locks disagree: {free:?}");
+    free.0
+}
+
+/// Starts a host whose ModelExecution sweeps `state`; `None` keeps the harness's initialization deadline.
+fn start_sweeping_host(
+    runtime: &tokio::runtime::Runtime,
+    data_root: &std::path::Path,
+    state: StateRoot,
+    initialize_deadline: Option<Duration>,
+) -> Result<support::CompositeTestHost, host_runtime::HostError> {
+    let composite = host_runtime::StaticComposite::new(
+        support::local_embeddings::EchoPrimary,
+        support::StubComponent::new("local_embeddings", "management_surface"),
+        ModelExecutionComponent::new(ScriptedBackend::completing("unused") as Arc<_>, state),
+    )
+    .expect("distinct component ids");
+    runtime.block_on(support::CompositeTestHost::try_start(composite, |config| {
+        config.data_dir = Some(data_root.to_path_buf());
+        if let Some(deadline) = initialize_deadline {
+            config.timing.lifecycle_callback_deadline = deadline;
+        }
+    }))
+}
+
+/// The startup sweep of crash-orphaned groups stays on the blocking pool when its initialization misses the deadline.
+/// The component's shutdown joins it, so the host's cleanup holds the instance lock and the lifetime lock until it has ended.
+/// The held round occupies the runtime's one blocking thread, which keeps the sweep in the pool's queue.
+/// The runtime has one worker, the test's thread: it polls the initialization, which queues the sweep, before it looks at the deadline's timer, and the cleanup runs while the test drives it.
+#[test]
+fn the_sweep_of_an_aborted_initialization_ends_before_the_locks_are_released() {
+    let one_blocking_thread = || {
+        tokio::runtime::Builder::new_current_thread()
+            .max_blocking_threads(1)
+            .enable_all()
+            .build()
+            .expect("runtime")
+    };
+    let tick = Duration::from_millis(1);
+
+    // The control round: the pool is free, so the sweep runs inside the initialization.
+    {
+        let (data_root, state) = own_state_root();
+        let orphan = orphaned_run_dir(&state);
+        let runtime = one_blocking_thread();
+        let host = start_sweeping_host(&runtime, data_root.path(), state, None)
+            .expect("the host publishes");
+        assert!(!orphan.exists(), "the sweep ran inside the initialization");
+        runtime.block_on(host.shutdown()).expect("the host stops");
+        assert!(locks_free(data_root.path()), "the stop frees both locks");
+    }
+
+    // The held round.
+    let (data_root, state) = own_state_root();
+    let orphan = orphaned_run_dir(&state);
+    let runtime = one_blocking_thread();
+    let release = occupy_blocking_thread(&runtime);
+    let deadline = Some(Duration::from_millis(500));
+    let failure = start_sweeping_host(&runtime, data_root.path(), state, deadline)
+        .err()
+        .expect("the start misses its deadline")
+        .to_string();
+    assert!(failure.contains("initialize deadline expired"), "{failure}");
+    let watched = std::time::Instant::now();
+    loop {
+        let watch_ended = watched.elapsed() >= Duration::from_secs(1);
+        assert!(orphan.exists(), "the held sweep has yet to run");
+        assert!(
+            !locks_free(data_root.path()),
+            "the instance lock and the lifetime lock are free while the sweep is still to run"
+        );
+        if watch_ended {
+            break;
+        }
+        runtime.block_on(async { tokio::time::sleep(tick).await });
+    }
+    release.send(()).expect("the thread still waits");
+    let released = std::time::Instant::now();
+    while !locks_free(data_root.path()) {
+        assert!(
+            released.elapsed() < Duration::from_secs(5),
+            "the locks are released once the sweep has ended"
+        );
+        runtime.block_on(async { tokio::time::sleep(tick).await });
+    }
+    assert!(!orphan.exists(), "the sweep ran ahead of the release");
+}
+
+/// The component's shutdown waits for the sweep of an abandoned initialization with no deadline of Tokio's clock: the watch runs a day past the longest deadline a configuration can hold, so a wait that the settle grace or a deadline of the host bounds fails here.
+/// The runtime that started the sweep stands to the end with nothing driving its tasks, so a wait that one of its tasks had to end would hang here.
+#[test]
+fn shutdown_waits_for_an_abandoned_sweep_past_every_grace() {
+    let (_dir, root) = own_state_root();
+    let orphan = orphaned_run_dir(&root);
+    let component =
+        ModelExecutionComponent::new(ScriptedBackend::completing("unused") as Arc<_>, root);
+    let starting = tokio::runtime::Builder::new_current_thread()
+        .max_blocking_threads(1)
+        .build()
+        .expect("the starting runtime");
+    // The one blocking thread is busy, so the sweep waits in the pool's queue.
+    let release = occupy_blocking_thread(&starting);
+    starting.block_on(async {
+        tokio::select! {
+            biased;
+            swept = host_runtime::SecondaryComponent::initialize(&component) => {
+                panic!("the sweep ended while it was held: {swept:?}")
+            }
+            () = std::future::ready(()) => {}
+        }
+    });
+
+    let stopping = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .start_paused(true)
+        .build()
+        .expect("the stopping runtime");
+    stopping.block_on(async {
+        let mut shutdown = std::pin::pin!(CompositeComponent::shutdown(&component));
+        let started = tokio::time::Instant::now();
+        // The clock is paused, so the watch costs the test no time.
+        let watch = host_runtime::config::MAX_CONFIG_DURATION + Duration::from_secs(24 * 60 * 60);
+        if let Ok(outcome) = tokio::time::timeout(watch, &mut shutdown).await {
+            let waited = started.elapsed();
+            panic!("the shutdown gave up on the sweep after {waited:?}: {outcome:?}")
+        }
+        assert!(orphan.exists(), "the held sweep has yet to run");
+        release.send(()).expect("the blocking thread is released");
+        // The sweep runs on the other runtime's thread, so a paused clock would run ahead of it.
+        tokio::time::resume();
+        tokio::time::timeout(Duration::from_secs(5), shutdown)
+            .await
+            .expect("the shutdown ends behind the sweep")
+            .expect("the shutdown is clean");
+        assert!(
+            !orphan.exists(),
+            "the sweep ran ahead of the shutdown's end"
+        );
+    });
+}
+
+/// A pool with no thread whose first one cannot start keeps the sweep's job in its queue, and a later thread takes that job.
+/// A failed start must neither wait for it nor leave the locks held, and the job must sweep nothing once they are free.
+#[test]
+fn a_sweep_whose_thread_could_not_start_neither_holds_the_failed_start_nor_runs_behind_it() {
+    let (data_root, state) = own_state_root();
+    let orphan = orphaned_run_dir(&state);
+    // Tokio asks for a thread's name behind the job's push to the queue, so a panic there leaves the job queued with no thread, as a refusal does.
+    // It also poisons the pool's lock: the later thread can panic when its first idle wait ends, behind the jobs that this test reads.
+    let refused = std::sync::atomic::AtomicBool::new(false);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .thread_name_fn(move || {
+            assert!(
+                refused.swap(true, std::sync::atomic::Ordering::SeqCst),
+                "no first thread"
+            );
+            "a later thread".to_owned()
+        })
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let failure = start_sweeping_host(&runtime, data_root.path(), state, None)
+        .err()
+        .expect("the sweep's thread could not start")
+        .to_string();
+    assert!(failure.contains("initialize panic"), "{failure}");
+    assert!(
+        locks_free(data_root.path()),
+        "the failed start frees both locks"
+    );
+    // One later thread empties the queue in order, the sweep's job first.
+    runtime
+        .block_on(async { tokio::task::spawn_blocking(|| ()).await })
+        .expect("a later thread starts");
+    assert!(orphan.exists(), "the sweep ran behind the failed start");
+}
+
+/// A sweep's error is the initialization's answer, through the job that waits for its token: a start fails where the sweep of process groups or the sweep of run directories could not clear the registry.
+#[tokio::test]
+async fn a_sweep_that_fails_fails_the_initialization() {
+    type Entry = fn(&StateRoot) -> std::path::PathBuf;
+    let cases: [(Entry, &str); 2] = [
+        // The entry's byte, 0xff, is not UTF-8, so the group sweep's read of the record fails: it keeps the file and answers an error.
+        (
+            |root| root.path().join("unreadable-record"),
+            "could not sweep crash-orphaned process groups",
+        ),
+        // A file under the name of another boot's run directory is not the run-directory sweep's to remove.
+        (
+            |root| root.run_root().expect("run root").join(ORPHANED_RUN_DIR),
+            "could not sweep crash-orphaned run directories",
+        ),
+    ];
+    for (entry, failure) in cases {
+        let (_dir, root) = own_state_root();
+        std::fs::write(entry(&root), [0xff]).expect("an entry the sweep fails on");
+        let component =
+            ModelExecutionComponent::new(ScriptedBackend::completing("unused") as Arc<_>, root);
+        let answer = host_runtime::SecondaryComponent::initialize(&component).await;
+        assert!(
+            answer.as_ref().is_err_and(|err| err.0.contains(failure)),
+            "the start answered {answer:?}; expected an error holding {failure:?}"
+        );
+    }
+}
+
+/// A sweep job that never ran fails the initialization as well: a runtime that has shut down cancels the job.
+#[test]
+fn a_sweep_that_its_runtime_cancelled_fails_the_initialization() {
+    let (_dir, root) = own_state_root();
+    let component =
+        ModelExecutionComponent::new(ScriptedBackend::completing("unused") as Arc<_>, root);
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .expect("runtime");
+    let closed = runtime.handle().clone();
+    drop(runtime);
+    let answer = closed.block_on(host_runtime::SecondaryComponent::initialize(&component));
+    let failure = "crash-orphan sweep did not complete";
+    assert!(
+        answer.as_ref().is_err_and(|err| err.0.contains(failure)),
+        "the start answered {answer:?}; expected an error holding {failure:?}"
+    );
 }
 
 /// The M2 warm-acquisition gate: p99 at most 1 ms on the warm path alone, apart from

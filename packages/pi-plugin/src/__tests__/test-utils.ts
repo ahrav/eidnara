@@ -1,4 +1,4 @@
-import type { ContextEvent, ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import type { ContextEvent, ExtensionAPI, ToolDefinition } from "@earendil-works/pi-coding-agent";
 import {
     KernelClient,
     type KernelClientResolver,
@@ -96,6 +96,7 @@ export function createFakePi() {
     const handlers = new Map<string, (...args: never[]) => unknown>();
     const commands = new Map<string, unknown>();
     const sentMessages: string[] = [];
+    const sentAs: (string | undefined)[] = [];
     return {
         pi: {
             on: (event: string, handler: (...args: never[]) => unknown) => {
@@ -104,13 +105,16 @@ export function createFakePi() {
             registerCommand: (name: string, command: unknown) => {
                 commands.set(name, command);
             },
-            sendUserMessage: (message: string) => {
+            sendUserMessage: (message: string, options?: { deliverAs?: string }) => {
                 sentMessages.push(message);
+                sentAs.push(options?.deliverAs);
             },
         },
         handlers,
         commands,
         sentMessages,
+        /** Where each of these goes in a run that is on; Pi drops one without it there. */
+        sentAs,
     };
 }
 
@@ -151,8 +155,10 @@ export function fakeContext(
 export function createCountingPi() {
     const events: string[] = [];
     const tools: string[] = [];
+    const toolDefinitions = new Map<string, Omit<ToolDefinition, "name">>();
     const flags: string[] = [];
     const commands: string[] = [];
+    const commandHandlers = new Map<string, (args: string, ctx: unknown) => Promise<void>>();
     const entryRenderers: string[] = [];
     const handlers = new Map<string, (...args: never[]) => unknown>();
     const allHandlers = new Map<string, Array<(...args: never[]) => unknown>>();
@@ -162,14 +168,19 @@ export function createCountingPi() {
             handlers.set(event, handler);
             allHandlers.set(event, [...(allHandlers.get(event) ?? []), handler]);
         },
-        registerTool: (tool: { name?: string }) => {
+        registerTool: (tool: ToolDefinition) => {
             tools.push(tool.name ?? "<unnamed>");
+            toolDefinitions.set(tool.name, tool);
         },
         registerFlag: (name: string) => {
             flags.push(name);
         },
-        registerCommand: (name: string) => {
+        registerCommand: (
+            name: string,
+            command: { handler: (args: string, ctx: unknown) => Promise<void> },
+        ) => {
             commands.push(name);
+            commandHandlers.set(name, command.handler);
         },
         registerEntryRenderer: (customType: string) => {
             entryRenderers.push(customType);
@@ -178,7 +189,18 @@ export function createCountingPi() {
         sendMessage: () => undefined,
         sendUserMessage: () => undefined,
     } as unknown as ExtensionAPI;
-    return { pi, events, tools, flags, commands, entryRenderers, handlers, allHandlers };
+    return {
+        pi,
+        events,
+        tools,
+        toolDefinitions,
+        flags,
+        commands,
+        commandHandlers,
+        entryRenderers,
+        handlers,
+        allHandlers,
+    };
 }
 
 /** A kernel client resolver over an in-memory fake; `transport.calls` records every round trip. */
@@ -203,4 +225,12 @@ export function fakeKernelResolver(kernel = new FakeKernel()): {
                 tokens,
             }),
     };
+}
+
+export async function eventually(holds: () => boolean): Promise<void> {
+    const until = Date.now() + 3_000;
+    while (!holds()) {
+        if (Date.now() > until) throw new Error(`did not hold within 3 s: ${holds}`);
+        await Bun.sleep(1);
+    }
 }

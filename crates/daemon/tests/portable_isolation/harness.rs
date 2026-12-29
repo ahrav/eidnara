@@ -1,0 +1,1584 @@
+//! What the six cases share: a site (a daemon under a data root of its own, the test's client, its gateways and two of
+//! the writes a host has), a plugin's session, the members of a Bind, the registry's reader, and the check of a case's
+//! names against its rows, with the tests of that check, of the registry, of the site, of the gateway process's reader
+//! and of the helpers that read an answer.
+
+use std::any::Any;
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::io::ErrorKind;
+use std::os::unix::fs::PermissionsExt as _;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant, SystemTime};
+
+use daemon::kernel_route_fixtures::{commit_request, read_request, route_identity, sha256_hex};
+use host_runtime::{CallError, Client, ClientRoute, RouteTarget, TargetKind};
+use portable_contract::BindRequest;
+use portable_gateway::{
+    GatewayConfig, SeedError, SeedMemory, SeedStanding, SeedStatement, Written, seed_as,
+};
+use serde_json::{Value, json};
+
+use super::cited::ruling;
+use super::support::data_files::{self, files_holding, listing};
+use super::support::direct_host::{Launch, request_json, try_request_json, wait_for_store};
+use super::support::gateway_process::{
+    GatewayProcess as Process, ended as run, erase_command, find, handle_of, private_dir, read,
+};
+
+/// The variable that chooses the daemon of a run: with the value `build` each data root gets a daemon of this
+/// crate's own `eidnara-host`, started with a development payload as the conformance suite's real-build provider
+/// starts one; with any other value, or unset, it gets the fixture daemon.
+const DAEMON_VARIABLE: &str = "PORTABLE_ISOLATION_DAEMON";
+
+/// A daemon of the run's kind, which ends when it is dropped, and its data root. The fixture daemon writes its log
+/// under the data root, as a real build's does.
+fn start_daemon(config_home: &Path) -> (Box<dyn Any>, PathBuf) {
+    if real_build() {
+        return start_build();
+    }
+    let state = private_dir();
+    // The fixture daemon closes its root at its start, so the mode it was made with shows ahead of that alone.
+    assert_eq!(mode_of(state.path()), 0o700, "the state root's mode");
+    let root = std::fs::canonicalize(state.path()).expect("the state root resolves");
+    let log = std::fs::File::create(root.join("daemon.log")).expect("the daemon's log");
+    let launch = Launch::at(root.clone()).config_home(config_home);
+    let start = AssertUnwindSafe(|| launch.stderr(log.into()).start());
+    let fixture = catch_unwind(start).unwrap_or_else(|_| {
+        let log = std::fs::read_to_string(root.join("daemon.log")).unwrap_or_default();
+        panic!("the fixture daemon did not start; its log: {log}")
+    });
+    (Box::new((fixture, state)), root)
+}
+
+/// The permission bits of `directory`.
+fn mode_of(directory: &Path) -> u32 {
+    let metadata = std::fs::metadata(directory).expect("the directory's metadata");
+    metadata.permissions().mode() & 0o777
+}
+
+/// A daemon that `eidnara-host start` started with a development payload.
+#[cfg(target_os = "linux")]
+fn start_build() -> (Box<dyn Any>, PathBuf) {
+    let scene = super::support::held_calls::Scene::new();
+    let root = scene.data_root();
+    let started = scene.start();
+    assert_eq!(
+        (&started["ok"], &started["state"]),
+        (&json!(true), &json!("running")),
+        "{started}"
+    );
+    (Box::new(scene), root)
+}
+
+#[cfg(not(target_os = "linux"))]
+fn start_build() -> (Box<dyn Any>, PathBuf) {
+    panic!("{DAEMON_VARIABLE}=build serves Linux x64 gnu alone");
+}
+
+/// A route at `root` with a plugin's harness name, which names `person` as its principal where one is given.
+async fn open_route(
+    client: &Client,
+    root: &Path,
+    harness: &str,
+    session: &str,
+    person: Option<&str>,
+) -> ClientRoute {
+    let target = RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    let mut identity = route_identity(root, harness, session);
+    identity.principal = person.map(str::to_owned);
+    let route = client.open_route(target, identity).await;
+    route.expect("route opens")
+}
+
+/// The values of a session's rows, by their table.
+pub type SessionRows = BTreeMap<String, Vec<Vec<rusqlite::types::Value>>>;
+
+/// One session of a plugin: a route of the site's client, with the serializer profile of its passes.
+pub struct Session<'a> {
+    site: &'a Site,
+    pub project: &'a Path,
+    profile: &'static str,
+    pub id: String,
+    route: ClientRoute,
+}
+
+impl<'a> Session<'a> {
+    /// `plugin` holds the harness name and the serializer profile.
+    pub async fn open(
+        site: &'a Site,
+        project: &'a Path,
+        plugin: (&'static str, &'static str),
+        id: &str,
+        person: Option<&str>,
+    ) -> Self {
+        let (harness, profile) = plugin;
+        Self {
+            site,
+            project,
+            profile,
+            id: id.to_owned(),
+            route: open_route(&site.client, project, harness, id, person).await,
+        }
+    }
+
+    /// The daemon's answer to `body`, or its refusal. An error of the client's own, such as a timeout, fails.
+    pub async fn send(&self, body: Value) -> Result<Value, CallError> {
+        let answer = try_request_json(&self.site.client, self.route, body).await;
+        if let Err(error) = &answer {
+            assert!(error.code().starts_with("host."), "{error}");
+        }
+        answer
+    }
+
+    /// `send` of `method` under the session's id, with the further members of `body`.
+    pub async fn call(&self, method: &str, mut body: Value) -> Result<Value, CallError> {
+        body["method"] = json!(method);
+        body["session_id"] = json!(self.id);
+        self.send(body).await
+    }
+
+    /// A pass's request, in the form that the session's profile reads. Its window is one user message for each of
+    /// `said`, by the message's id and its text.
+    pub fn window(&self, said: &[(&str, &str)]) -> Value {
+        let sent = 1_700_000_000_000_u64;
+        let mut parent = Value::Null;
+        let messages = said.iter().map(|(mid, text)| match self.profile {
+            "pi" => json!({
+                "type": "message",
+                "id": mid,
+                "parentId": std::mem::replace(&mut parent, json!(mid)),
+                "message": {"role": "user", "content": text, "timestamp": sent},
+            }),
+            "opencode-aisdk" => json!({
+                "info": {"id": mid, "sessionID": self.id, "role": "user", "time": {"created": sent}},
+                "parts": [{"type": "text", "text": text}],
+            }),
+            "owned-llmrunner" => {
+                let content = json!([{"kind": {"type": "text", "text": text}}]);
+                json!({"mid": mid, "ck": {"role": "user", "content": content}})
+            }
+            other => panic!("no window is known for the profile {other}"),
+        });
+        let messages: Vec<Value> = messages.collect();
+        let owned = self.profile == "owned-llmrunner";
+        let window = if owned { "messages" } else { "native_messages" };
+        json!({
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "base-1",
+            "serializer_profile": self.profile,
+            "session_id": self.id,
+            "render_config": "config-1",
+            window: messages,
+        })
+    }
+
+    /// The answer to a pass of the messages `said`, which the daemon commits.
+    pub async fn say(&self, said: &[(&str, &str)]) -> Value {
+        self.commit(self.window(said)).await
+    }
+
+    /// The answer to the pass `request`, which the daemon commits.
+    pub async fn commit(&self, request: Value) -> Value {
+        let answer = self.send(request).await;
+        let answer = answer.unwrap_or_else(|error| panic!("{}: no served pass: {error}", self.id));
+        assert_eq!(answer["committed"], true, "{}: {answer}", self.id);
+        answer
+    }
+
+    /// The rows of the site's Memory Store that carry the session's id, less the columns of `pass_trace` that the daemon
+    /// settles behind a pass's answer. A store with no `cache_state` fails, since its search shows nothing.
+    pub fn rows(&self) -> SessionRows {
+        self.rows_in(MEMORY_STORE)
+    }
+
+    /// [`Self::rows`] of the store `file`.
+    fn rows_in(&self, file: &str) -> SessionRows {
+        const SETTLED: [&str; 3] = [
+            "last_received_at_ms",
+            "last_completed_at_ms",
+            "receive_count",
+        ];
+        let store = self.site.store(file);
+        let sql = "SELECT m.name FROM sqlite_master m JOIN pragma_table_info(m.name) c \
+                   ON c.name = 'session_id' WHERE m.type = 'table'";
+        let mut tables = store.prepare(sql).expect("a query of the schema");
+        let tables = tables.query_map([], |row| row.get::<_, String>(0));
+        let tables: rusqlite::Result<BTreeSet<_>> = tables.expect("the tables").collect();
+        let tables = tables.expect("the tables' names");
+        assert!(
+            tables.contains("cache_state"),
+            "no store of sessions: {tables:?}"
+        );
+        let mut held = SessionRows::new();
+        for table in tables {
+            let quoted = table.replace('"', "\"\"");
+            let sql = format!("SELECT * FROM main.\"{quoted}\" WHERE session_id = ?1");
+            let mut statement = store.prepare(&sql).expect("a query of the session's rows");
+            let mut columns = statement.column_names();
+            columns.retain(|column| table != "pass_trace" || !SETTLED.contains(column));
+            let columns: Vec<String> = columns.into_iter().map(str::to_owned).collect();
+            let rows = statement.query_map([&self.id], |row| {
+                let values = columns.iter().map(|column| row.get(column.as_str()));
+                values.collect::<rusqlite::Result<Vec<_>>>()
+            });
+            let rows: rusqlite::Result<Vec<_>> = rows.expect("the session's rows").collect();
+            let rows = rows.expect("the session's rows");
+            if !rows.is_empty() {
+                held.insert(table, rows);
+            }
+        }
+        held
+    }
+}
+
+/// What a plugin's route is served: the summary of each memory by its object id, the memories that the other rows copy,
+/// and the scope ids of all rows.
+pub struct PluginRead {
+    pub memories: BTreeMap<String, String>,
+    pub copied: BTreeSet<String>,
+    pub scopes: BTreeSet<String>,
+}
+
+/// The kernel's store, by its path below the data root.
+pub const KERNEL_STORE: &str = "eidnara/context/kernel/kernel.sqlite";
+
+/// The Memory Store: the sessions, their history and the capture's queue, by its path below the data root.
+pub const MEMORY_STORE: &str = "eidnara/context/store.db";
+
+/// One daemon under a data root of its own, and a client of the test's own, which holds one of the
+/// connections the daemon admits.
+pub struct Site {
+    _daemon: Box<dyn Any>,
+    root: PathBuf,
+    connection_file: PathBuf,
+    pub client: Client,
+    /// Where the fixture daemon reads its user tier; a real build's daemon gets none.
+    config_home: PathBuf,
+    scratch: tempfile::TempDir,
+}
+
+impl Site {
+    pub async fn start() -> Self {
+        let scratch = private_dir();
+        std::fs::create_dir(scratch.path().join("home")).expect("home directory");
+        let config_home = scratch.path().join("config-home");
+        std::fs::create_dir(&config_home).expect("user tier");
+        let (daemon, root) = start_daemon(&config_home);
+        let connection_file = host_runtime::runtime_dir_path(Some(&root))
+            .expect("the runtime directory's path")
+            .join(host_runtime::CONNECTION_FILE_NAME);
+        let client = Client::connect(connection_file.clone()).await;
+        let client = client.expect("the test's client connects");
+        let site = Self {
+            _daemon: daemon,
+            root,
+            connection_file,
+            client,
+            config_home,
+            scratch,
+        };
+        let project = site.project("readiness-project");
+        let route = open_route(&site.client, &project, "opencode", "readiness", None).await;
+        wait_for_store(&site.client, route, "readiness").await;
+        site
+    }
+
+    /// Names a model in the site's user tier. Capture issues no lease and the daemon folds no session without one, and
+    /// nothing the probes send calls it. A real build's daemon does not read the tier.
+    pub fn name_a_model(&self) {
+        let tier = self.config_home.join("eidnara");
+        std::fs::create_dir(&tier).expect("the user tier's directory");
+        let config = json!({"history_summarizer": {"model": "test/model"}});
+        std::fs::write(tier.join("eidnara.jsonc"), config.to_string()).expect("the user tier");
+    }
+
+    pub fn config(&self) -> GatewayConfig {
+        GatewayConfig::new(self.connection_file.clone())
+            .with_home(Some(self.scratch.path().join("home")))
+            .with_reserved_probe(self.scratch.path().join("no-reserved-path"))
+    }
+
+    /// A new directory with a `.git` entry under the site's scratch directory, by its real path. It fails where an
+    /// entry stands at the name, so that two projects that a probe has at one time are two.
+    pub fn project(&self, name: &str) -> PathBuf {
+        let root = std::fs::canonicalize(self.scratch.path())
+            .expect("the scratch directory resolves")
+            .join(name);
+        std::fs::create_dir(&root)
+            .unwrap_or_else(|error| panic!("the project {name:?} is not new: {error}"));
+        std::fs::create_dir(root.join(".git")).expect("the project's .git entry");
+        root
+    }
+
+    /// The connections that count against the daemon's bound, by `host.status`: those it activated less those that
+    /// ended, or the charges it holds where they are more. A connection's worker charge refunds behind its peer's
+    /// release or the grace's end, and one whose peer held on past the grace keeps its instance in quarantine.
+    pub async fn live(&self) -> u64 {
+        let status = self.client.host_status().await.expect("host.status");
+        let count = |member: &str| {
+            status.shared_memory[member]["completed"]
+                .as_u64()
+                .expect("host.status counts connections")
+        };
+        let charged = |bucket: &str, name: &str| {
+            status.shared_memory["accounting"][bucket][name]
+                .as_u64()
+                .expect("host.status counts charges")
+        };
+        let instances =
+            charged("active", "client_instances") + charged("quarantined", "client_instances");
+        (count("activation") - count("reclamation"))
+            .max(instances)
+            .max(charged("active", "workers"))
+    }
+
+    /// Waits until the daemon holds at most `held` connections: the test's own client and the gateways that run.
+    pub async fn settled(&self, held: u64) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while self.live().await > held {
+            assert!(Instant::now() < deadline, "a connection was never released");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
+    /// Writes `text` to the workspace under `name` in the workspace `who` binds, through a Bind of `who`'s own principal and
+    /// host session and with that principal as the note's author and the commit's actor, once no gateway holds a connection,
+    /// and waits for the seed's connection to end. No gateway of the site runs meanwhile.
+    pub async fn write(&self, who: &Who, name: &str, text: &str) -> Written {
+        self.written(who, name, text, SeedStanding::Authored).await
+    }
+
+    /// [`Self::write`] of a note that `who`'s principal writes for itself.
+    pub async fn write_own(&self, who: &Who, name: &str, text: &str) -> Written {
+        self.written(who, name, text, SeedStanding::Own).await
+    }
+
+    async fn written(&self, who: &Who, name: &str, text: &str, standing: SeedStanding) -> Written {
+        let statement = SeedStatement::Put {
+            name,
+            memory: SeedMemory::tool("DECISION", text),
+            writer: &who.principal,
+        };
+        (self.state(who, &statement, standing).await)
+            .unwrap_or_else(|error| panic!("the memory {name:?} was not written: {error}"))
+    }
+
+    /// The answer to one statement of the seeding function in the workspace `who` binds, with its standing, sent while no
+    /// gateway holds a connection.
+    pub async fn state(
+        &self,
+        who: &Who,
+        statement: &SeedStatement<'_>,
+        standing: SeedStanding,
+    ) -> Result<Written, SeedError> {
+        self.settled(1).await;
+        let answer = seed_as(&self.config(), &who.request("seed"), statement, standing).await;
+        self.settled(1).await;
+        answer
+    }
+
+    /// Writes one memory through a route at `root` with the harness `opencode`, as a plugin's memory tool does.
+    pub async fn plugin_put(&self, root: &Path, object_id: &str, summary: &str) {
+        let ids = (object_id, &*format!("dec-{object_id}"));
+        let answer = self.plugin_insert(root, object_id, ids, summary).await;
+        assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    }
+
+    /// The daemon's answer to a plugin's commit at `root` of one memory under the operation key `key`, with the
+    /// memory's object id and decision id.
+    pub async fn plugin_insert(
+        &self,
+        root: &Path,
+        key: &str,
+        (object_id, decision_id): (&str, &str),
+        summary: &str,
+    ) -> Value {
+        let route = open_route(&self.client, root, "opencode", "plugin-session", None).await;
+        let operations = vec![json!({"op": "insert_decision", "spec": {
+            "decision_id": decision_id,
+            "object_id": object_id,
+            "domain_id": "memory",
+            "decision_kind": "DECISION",
+            "payload": {"summary": summary, "rationale": ""},
+            "source_id": "eidnara_memory",
+            "source_revision": 1,
+        }})];
+        let digest = sha256_hex(serde_json::to_string(&operations).unwrap().as_bytes());
+        let mut request = commit_request(root, "plugin-session", key, operations, vec![]);
+        request["intent"]["actor"] = json!("agent:opencode");
+        request["intent"]["request_digest"] = json!(digest);
+        let answer = request_json(&self.client, route, request).await;
+        self.client.close_route(route).await.expect("route closes");
+        answer
+    }
+
+    /// What a route at `root` with the harness `opencode` is served on the explicit-search surface, as one whole page.
+    /// A real build's daemon publishes source descriptors of each memory for its search projection, some time behind
+    /// the write, and the read serves them beside it. A descriptor names its memory and holds none of its text; it is
+    /// called a copy here. A row that is neither a memory nor a copy of a memory served here fails the probe, and so
+    /// does a copy with a decision's text, or a memory with a rationale, since the probes write none.
+    pub async fn plugin_read(&self, root: &Path) -> PluginRead {
+        let route = open_route(&self.client, root, "opencode", "reader", None).await;
+        let request = read_request(root, "reader", "explicit_search", None);
+        let read = request_json(&self.client, route, request).await;
+        self.client.close_route(route).await.expect("route closes");
+        assert_eq!(
+            (&read["state"]["kind"], &read["truncated"]),
+            (&json!("available"), &json!(false)),
+            "{read}"
+        );
+        let rows = read["rows"].as_array().unwrap_or_else(|| panic!("{read}"));
+        let text = |value: &Value| value.as_str().expect("a string").to_owned();
+        let ids: BTreeSet<String> = (rows.iter())
+            .map(|row| text(&row["object"]["object_id"]))
+            .collect();
+        assert_eq!(ids.len(), rows.len(), "a row is served twice: {read}");
+        let (memories, others): (Vec<&Value>, Vec<&Value>) =
+            (rows.iter()).partition(|row| row["object"]["object_kind"] == "decision");
+        let memories: BTreeMap<String, String> = (memories.iter())
+            .map(|row| {
+                let payload = &row["decision"]["payload"];
+                assert_eq!(payload["rationale"], "", "no probe wrote this: {row}");
+                (text(&row["object"]["object_id"]), text(&payload["summary"]))
+            })
+            .collect();
+        // Read behind the answer, so that the store holds each descriptor the route served.
+        let copies = self.copies();
+        let copied = (others.iter())
+            .map(|row| {
+                assert_eq!(row.get("decision"), Some(&Value::Null), "{row}");
+                let memory = copies.get(&text(&row["object"]["object_id"]));
+                let memory = memory.filter(|memory| memories.contains_key(*memory));
+                memory.unwrap_or_else(|| {
+                    panic!("a row that is no memory and no copy of one served: {row}")
+                })
+            })
+            .cloned()
+            .collect();
+        let scopes = rows.iter().map(|row| text(&row["scope_id"])).collect();
+        PluginRead {
+            memories,
+            copied,
+            scopes,
+        }
+    }
+
+    /// The source descriptors in the kernel's store, each with the first id its identity names: for a copy, its
+    /// memory's object id.
+    fn copies(&self) -> BTreeMap<String, String> {
+        let store = self.store(KERNEL_STORE);
+        let sql = "SELECT object_id, observation_payload FROM observations \
+                   WHERE observation_kind = 'source_descriptor'";
+        let mut statement = store.prepare(sql).expect("a query of the descriptors");
+        let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get::<_, Vec<u8>>(1)?)));
+        (rows.expect("the descriptors"))
+            .map(|row| {
+                let (descriptor, payload) = row.expect("a descriptor");
+                let payload: Value = serde_json::from_slice(&payload).expect("a JSON payload");
+                let detail = payload["detail"].as_str().expect("the payload's detail");
+                let detail: Value = serde_json::from_str(detail).expect("a JSON detail");
+                let memory = detail["identity"][0][1].as_str().expect("an id");
+                (descriptor, memory.to_owned())
+            })
+            .collect()
+    }
+
+    /// Waits until the daemon has copied each of `memories` to a source descriptor.
+    pub async fn await_copies(&self, memories: &[&Written]) {
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let wanted = set(memories);
+        while !wanted.is_subset(&self.copies().into_values().collect()) {
+            assert!(Instant::now() < deadline, "a memory was never copied");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
+    /// [`data_files::holding`] of the data root.
+    pub fn holding(&self, needles: &[&str]) -> Vec<Vec<String>> {
+        data_files::holding(&self.root, needles)
+    }
+
+    /// [`data_files::scan`] of the data root.
+    pub fn scan(&self, value: &str, texts: &[&str]) -> Vec<String> {
+        data_files::scan(&self.root, value, texts)
+    }
+
+    /// Has the operator's command erase the memory `key` of `workspace`, each run while no gateway holds a connection.
+    /// The fixture daemon answers `done` at once. A real build's publishes copies of a memory for its search, so there
+    /// the operator does what the README says of a `pending` until the same command says `done`.
+    pub async fn erase(&self, workspace: &str, key: &str) {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        let args = [
+            "--workspace",
+            workspace,
+            "--key",
+            key,
+            "--operator",
+            "operator",
+        ];
+        loop {
+            self.settled(1).await;
+            let (status, stdout, stderr) = run(erase_command(&self.root, &args));
+            let erase: Value = serde_json::from_str(&stdout).unwrap_or_else(|_| panic!("{stderr}"));
+            if erase == json!({"state": "done", "joined": []}) {
+                assert_eq!(status, 0, "{stderr}");
+                return;
+            }
+            assert_eq!((status, &erase["state"]), (1, &json!("pending")), "{erase}");
+            assert!(real_build() && Instant::now() < deadline, "{erase}");
+            assert_ne!(
+                erase["cause"], "search_projection",
+                "no records admit a projection here"
+            );
+            tokio::time::sleep(Duration::from_millis(250)).await;
+        }
+    }
+
+    /// A gateway process under the site's data root, started once the daemon holds at most `held` connections.
+    pub async fn gateway(&self, held: u64) -> Process {
+        self.settled(held).await;
+        Process::start(&self.root, &[])
+    }
+
+    /// A gateway process bound as `who`, and the binding's handle, by [`bound_handle`].
+    pub async fn bound(&self, held: u64, who: &Who) -> (Process, String) {
+        let mut process = self.gateway(held).await;
+        let bind = who.request("b-1");
+        let handle = bound_handle(&process.exchange(&json!({"bind": bind})), &bind);
+        (process, handle)
+    }
+
+    /// Asserts for `probe` that `query` finds nothing through the binding `handle` of `process`, ahead of the note
+    /// that this writes at `root` and behind it. The binding finds the note, so it reaches `root`; an empty answer
+    /// alone comes from a binding that reached another place as well. A plugin's route writes the note, so the
+    /// gateway's own choice of a root has no part in it.
+    pub async fn finds_nothing(
+        &self,
+        probe: &str,
+        process: &mut Process,
+        handle: &str,
+        query: &str,
+        root: &Path,
+    ) {
+        assert_eq!(found(process, handle, query), [].into(), "probe {probe}");
+        (self.plugin_put(root, BEACON, "the beacon stays lit")).await;
+        let reached = found(process, handle, "beacon");
+        assert_eq!(reached, [BEACON.to_owned()].into(), "probe {probe}");
+        assert_eq!(found(process, handle, query), [].into(), "probe {probe}");
+    }
+
+    /// [`data_files::rows_holding`] of the store `file`, [`KERNEL_STORE`] or [`MEMORY_STORE`].
+    pub fn rows_holding(&self, file: &str, needle: &str) -> Vec<(String, i64)> {
+        data_files::rows_holding(&self.store(file), needle)
+    }
+
+    /// The store at `file` below the data root, opened to be read.
+    fn store(&self, file: &str) -> rusqlite::Connection {
+        rusqlite::Connection::open_with_flags(
+            self.root.join(file),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap_or_else(|error| panic!("the store {file} does not open: {error}"))
+    }
+
+    /// The commits of the gateway library's `seed` that the kernel's store holds.
+    pub fn seed_commits(&self) -> i64 {
+        let sql = "SELECT count(*) FROM commit_log WHERE cause = 'portable_seed'";
+        let count = self
+            .store(KERNEL_STORE)
+            .query_row(sql, [], |row| row.get(0));
+        count.expect("a count of the seed's commits")
+    }
+
+    /// The actor of the commit that created `object_id`, read from the kernel's store file.
+    pub fn actor_of(&self, object_id: &str) -> String {
+        let store = self.store(KERNEL_STORE);
+        store
+            .query_row(
+                "SELECT c.actor FROM object_registry o JOIN commit_log c \
+                 ON c.commit_seq = o.created_commit_seq WHERE o.object_id = ?1",
+                [object_id],
+                |row| row.get(0),
+            )
+            .expect("the object is registered")
+    }
+}
+
+/// The handle of the answer to `bind`. The answer names the highest version that `bind` offered, and its workspace and
+/// principal in the scope; a member of the scope that the contract does not define is passed over, as the contract asks of a
+/// client.
+fn bound_handle(answer: &Value, bind: &BindRequest) -> String {
+    let handle = handle_of(answer, &bind.request_id);
+    let highest = bind.versions.iter().max();
+    assert_eq!(
+        answer["version"].as_u64(),
+        highest.map(|version| u64::from(*version)),
+        "not bound at the highest version offered: {answer}"
+    );
+    let scope = &answer["scope"];
+    assert_eq!(
+        (&scope["workspace"], &scope["principal"]),
+        (&json!(bind.workspace), &json!(bind.principal)),
+        "{answer}"
+    );
+    handle
+}
+
+/// The id of the note that [`Site::finds_nothing`] writes, once in a site.
+pub const BEACON: &str = "mem-beacon-rule";
+
+#[derive(Clone)]
+pub struct Who {
+    pub workspace: String,
+    pub principal: String,
+    pub host_session: String,
+    pub directory: Option<PathBuf>,
+    /// Whether the Bind states that the workspace is the existing project at `directory`.
+    pub existing_project: bool,
+    /// The further source names that the Bind lists for a `reach`.
+    pub aliases: Vec<String>,
+}
+
+impl Who {
+    /// A Bind of `workspace` for `principal`, with the host session `s-1` and no statement.
+    pub fn new(workspace: &str, principal: &str) -> Self {
+        Self {
+            workspace: workspace.to_owned(),
+            principal: principal.to_owned(),
+            host_session: "s-1".to_owned(),
+            directory: None,
+            existing_project: false,
+            aliases: Vec::new(),
+        }
+    }
+
+    /// The same Bind, which also allows a `reach` of `aliases`.
+    pub fn reaching(&self, aliases: &[&str]) -> Self {
+        Self {
+            aliases: aliases.iter().map(|alias| (*alias).to_owned()).collect(),
+            ..self.clone()
+        }
+    }
+
+    /// The same Bind with the statement that the workspace is the existing project at `directory`.
+    pub fn mapped(&self, directory: &Path) -> Self {
+        Self {
+            existing_project: true,
+            ..self.placed(directory)
+        }
+    }
+
+    /// The same Bind with `directory` as the place its host's session runs in, and no statement.
+    pub fn placed(&self, directory: &Path) -> Self {
+        Self {
+            directory: Some(directory.to_path_buf()),
+            existing_project: false,
+            ..self.clone()
+        }
+    }
+
+    /// A Bind of version 2, the highest of the offered versions that the build serves.
+    pub fn request(&self, request_id: &str) -> BindRequest {
+        let list = |word: &str| vec![word.to_owned()];
+        let reach = if self.aliases.is_empty() {
+            Vec::new()
+        } else {
+            list("reach")
+        };
+        BindRequest {
+            request_id: request_id.to_owned(),
+            versions: vec![1, 2],
+            workspace: self.workspace.clone(),
+            principal: self.principal.clone(),
+            host_session: self.host_session.clone(),
+            sources: [list("memory"), self.aliases.clone()].concat(),
+            operations: [list("find"), list("read"), reach].concat(),
+            directory: (self.directory.as_deref())
+                .map(|directory| directory.to_str().expect("a UTF-8 path").to_owned()),
+            existing_project: self.existing_project,
+        }
+    }
+
+    /// The Bind's request line.
+    pub fn line(&self, request_id: &str) -> Value {
+        json!({"bind": serde_json::to_value(self.request(request_id)).expect("a Bind encodes")})
+    }
+}
+
+/// The words a row's verdict takes.
+const VERDICTS: [&str; 2] = ["DIFFERS", "no way to say"];
+
+/// The words a row's class takes, in the order of the counts line.
+const CLASSES: [&str; 4] = [
+    "unauthorized_disclosure",
+    "prohibited_retention",
+    "duplicate_effect",
+    "none",
+];
+
+/// A row of the registry: a probe that is not `same`.
+#[derive(Debug, Default)]
+struct Finding {
+    name: &'static str,
+    case: &'static str,
+    verdict: &'static str,
+    class: &'static str,
+    unit: &'static str,
+    answer: &'static str,
+}
+
+/// The registry's rows, in its order.
+fn findings() -> Vec<Finding> {
+    registry(include_str!("findings.tsv"))
+}
+
+/// The rows of a registry's `text`, in its order. A row fails that has not six fields, whose verdict is none of
+/// [`VERDICTS`], whose unit is no `U`, `T` or `#` and a number in digits with no zero ahead, or whose answer is empty.
+fn registry(text: &'static str) -> Vec<Finding> {
+    let lines = text.lines();
+    lines
+        .filter(|line| !line.starts_with('#'))
+        .map(|line| {
+            let fields: Vec<&str> = line.split('\t').collect();
+            let [name, case, verdict, class, unit, answer] = fields[..] else {
+                panic!("a row of the registry has not six fields: {line:?}");
+            };
+            let number = unit.strip_prefix(['U', 'T', '#']).unwrap_or_default();
+            let numbered = number.starts_with(|first| matches!(first, '1'..='9'))
+                && number.bytes().all(|digit| digit.is_ascii_digit());
+            assert!(
+                VERDICTS.contains(&verdict) && numbered && !answer.is_empty(),
+                "a row's verdict is none of {VERDICTS:?}, its unit no U, T or # and a number, or its answer empty: {line:?}"
+            );
+            Finding {
+                name,
+                case,
+                verdict,
+                class,
+                unit,
+                answer,
+            }
+        })
+        .collect()
+}
+
+/// How a probe reports itself: once its assertions held, or in place of its run.
+#[derive(Debug, PartialEq)]
+enum Report {
+    Same,
+    Registered,
+    /// The probe did not run on this daemon and says why, which [`NOT_RUN_ON_A_BUILD`] allows on a real build's.
+    NotRun,
+}
+
+/// The probes that a real build's daemon, as the target starts it, does not run, each with whether it has a row.
+const NOT_RUN_ON_A_BUILD: [(&str, bool); 5] = [
+    ("1.8", false),
+    ("1.9", false),
+    ("1.10", false),
+    ("1.11", false),
+    ("1.13", false),
+];
+
+/// Where the probes of a case and its rows of the registry disagree: `pinned` holds the names the case has,
+/// `reported` the probes that reported, `rows` the names of the case's rows, and `real_build` whether the daemon is a
+/// real build's. A probe that did not run holds its row on either daemon: where it is a fault, it is one and not two.
+fn faults(
+    pinned: &[&str],
+    reported: &[(&str, Report)],
+    rows: &[&str],
+    real_build: bool,
+) -> Vec<String> {
+    let mut faults = Vec::new();
+    for name in pinned {
+        if !reported.iter().any(|(probe, _)| probe == name) {
+            faults.push(format!("{name} is pinned and did not report"));
+        }
+    }
+    for (name, report) in reported {
+        if !pinned.contains(name) {
+            faults.push(format!("{name} reported and is not pinned"));
+        }
+        if *report == Report::Registered && !rows.contains(name) {
+            faults.push(format!("{name} reports itself registered and has no row"));
+        }
+        let allowed = real_build && NOT_RUN_ON_A_BUILD.contains(&(*name, rows.contains(name)));
+        if *report == Report::NotRun && !allowed {
+            faults.push(format!(
+                "{name} did not run, which NOT_RUN_ON_A_BUILD does not allow here"
+            ));
+        }
+    }
+    for name in rows {
+        let held = |(probe, report): &(&str, Report)| {
+            probe == name && matches!(report, Report::Registered | Report::NotRun)
+        };
+        if !reported.iter().any(held) {
+            faults.push(format!(
+                "{name} has a row and no probe that reports itself registered"
+            ));
+        }
+    }
+    faults
+}
+
+/// The probes of one case, printed as one Markdown table.
+pub struct Table {
+    case: &'static str,
+    title: &'static str,
+    reported: Vec<(&'static str, Report)>,
+    lines: Vec<String>,
+    finished: bool,
+}
+
+impl Table {
+    pub fn new(case: &'static str, title: &'static str) -> Self {
+        Self {
+            case,
+            title,
+            reported: Vec::new(),
+            lines: Vec::new(),
+            finished: false,
+        }
+    }
+
+    fn report(&mut self, name: &'static str, report: Report, cells: String) {
+        let taken = self.reported.iter().any(|(probe, _)| *probe == name);
+        assert!(!taken, "two probes are named {name}");
+        self.reported.push((name, report));
+        self.lines.push(format!("| {name} | {cells} |"));
+    }
+
+    /// A probe that is `same` by the rule at the target's head: its name, what was sent, what the build answered, and
+    /// what isolation requires, the case asks of the host or the contract says of the deployment. A probe that a
+    /// sentence of the contract rules holds that sentence in `basis`, and fails here without it.
+    pub fn same(&mut self, name: &'static str, probe: &str, answered: &str, basis: &str) {
+        assert!(
+            ruling(name).is_none_or(|sentence| basis.contains(sentence)),
+            "case {}: {name} reports itself `same` without the sentence that rules it",
+            self.case
+        );
+        let cells = format!("{probe} | {answered} | {basis} | same | - | -");
+        self.report(name, Report::Same, cells);
+    }
+
+    /// A probe that is not `same` by that rule: its name, the class that its own assertions show, what was sent and
+    /// what isolation requires. The registry holds the rest; a probe with no row prints empty cells and fails at the
+    /// finish, and one whose row has another class fails here, since the counts line would count it there. A probe
+    /// that a sentence of the contract rules `same` fails here.
+    pub fn registered(&mut self, name: &'static str, class: &str, probe: &str, requires: &str) {
+        self.registered_in(findings(), name, [class, probe, requires]);
+    }
+
+    /// [`Self::registered`] against the rows `held`, with the probe's class, what was sent and what isolation requires.
+    fn registered_in(&mut self, held: Vec<Finding>, name: &'static str, said: [&str; 3]) {
+        let [class, probe, requires] = said;
+        assert!(
+            ruling(name).is_none(),
+            "case {}: {name} reports itself registered, and a sentence of the contract rules it `same`",
+            self.case
+        );
+        let mut rows = held.into_iter();
+        let row = rows.find(|row| (row.case, row.name) == (self.case, name));
+        let row = row.unwrap_or_default();
+        assert!(
+            row.name.is_empty() || row.class == class,
+            "case {}: {name} has a row of the class {}, and its probe shows {class}",
+            self.case,
+            row.class
+        );
+        let cells = format!(
+            "{probe} | {} | {requires} | {} | {} | {}",
+            row.answer, row.verdict, row.class, row.unit
+        );
+        self.report(name, Report::Registered, cells);
+    }
+
+    /// A probe that a real build's daemon, as the target starts it, cannot serve, and why. It fails at the finish
+    /// unless [`NOT_RUN_ON_A_BUILD`] allows it on this daemon.
+    pub fn not_run(&mut self, name: &'static str, reason: &str) {
+        let cells = format!("- | not run on this daemon: {reason} | - | - | - | -");
+        self.report(name, Report::NotRun, cells);
+    }
+
+    /// Where the case's probes, its `pinned` names and its rows of the registry disagree, and each probe that did not
+    /// run and that this daemon does not leave out. This is the case's last step and takes the table.
+    fn faults(mut self, pinned: &[&str]) -> Vec<String> {
+        self.finished = true;
+        let rows = findings().into_iter().filter(|row| row.case == self.case);
+        let rows: Vec<&str> = rows.map(|row| row.name).collect();
+        faults(pinned, &self.reported, &rows, real_build())
+    }
+
+    /// Prints the table, and fails where the case's probes, its `pinned` names and its rows disagree, or where a probe
+    /// did not run that this daemon does not leave out.
+    pub fn finish(self, pinned: &[&str]) {
+        println!(
+            "\n### Case {}: {} ({})\n\n\
+             | row | probe | answered today | isolation requires, or the contract says | verdict | class | unit |\n\
+             | --- | --- | --- | --- | --- | --- | --- |\n{}\n",
+            self.case,
+            self.title,
+            daemon_kind(),
+            self.lines.join("\n")
+        );
+        assert_eq!(self.faults(pinned), Vec::<String>::new());
+    }
+}
+
+impl Drop for Table {
+    /// A table that is dropped without its last step fails its test, unless that test is failing already.
+    fn drop(&mut self) {
+        assert!(
+            self.finished || std::thread::panicking(),
+            "case {} ended without the check of its names against its rows",
+            self.case
+        );
+    }
+}
+
+/// The message of a step that failed.
+pub fn failure(step: impl FnOnce() + std::panic::UnwindSafe) -> String {
+    let payload = catch_unwind(step).expect_err("the step passed");
+    let message = payload.downcast_ref::<String>();
+    message.expect("a failure's message").clone()
+}
+
+/// The check is a part of a case's last step: under a case that holds no row, a table with no name passes, and
+/// one whose pinned name did not report fails with that fault. The faults that would print under a case of the registry
+/// or for a probe of the target are read here and not printed. While the registry has a row, a table of the first row's
+/// case that no probe reported to has a fault that names that row. A probe that a real build's daemon leaves out is a
+/// fault on the fixture daemon alone.
+#[test]
+fn the_last_step_of_a_case_fails_on_a_fault() {
+    let case = || Table::new("0", "a case that holds no row");
+    case().finish(&[]);
+    let fault = failure(|| case().finish(&["0.1"]));
+    assert!(
+        fault.contains("0.1 is pinned and did not report"),
+        "{fault}"
+    );
+    if let Some(row) = findings().first() {
+        let faults = Table::new(row.case, "a case with no probe").faults(&[]);
+        let fault = format!("{} has a row and no probe", row.name);
+        assert!(
+            faults.iter().any(|held| held.starts_with(&fault)),
+            "{faults:?}"
+        );
+    }
+    let mut left_out = case();
+    left_out.not_run("1.9", "a reason");
+    let not_run = "1.9 did not run, which NOT_RUN_ON_A_BUILD does not allow here";
+    let held: &[&str] = if real_build() { &[] } else { &[not_run] };
+    assert_eq!(left_out.faults(&["1.9"]), held);
+}
+
+/// An answer line holds up to the contract's 16,777,216 bytes with its line feed, and the last line one byte less where
+/// it has none. One that reaches the bound with no line feed fails the exchange there, while its writer still holds the
+/// output open.
+#[test]
+fn an_answer_line_with_no_end_fails_at_the_contracts_bound() {
+    let answered = |script: &str| {
+        let mut command = std::process::Command::new("sh");
+        command.args(["-c", script]);
+        Process::spawn(command).answer()
+    };
+    let longest = r#"printf '{"k":"'; head -c 16777207 /dev/zero | tr '\0' x; printf '"}'"#;
+    for longest in [format!("{longest}; echo"), longest.to_owned()] {
+        let text = answered(&longest);
+        assert_eq!(text["k"].as_str().map(str::len), Some(16_777_207));
+    }
+    let endless = failure(|| {
+        answered("head -c 16777216 /dev/zero; exec sleep 600");
+    });
+    assert!(
+        endless.contains("an answer line has no end within 16777216 bytes"),
+        "{endless}"
+    );
+}
+
+/// A process may leave 1,024 answer lines untaken. One that floods its output past them ends once the reader closes it,
+/// and the call that takes a line next fails.
+#[test]
+fn a_flood_of_answer_lines_fails_the_next_call() {
+    let mut full = std::process::Command::new("seq");
+    full.arg("1024");
+    let (code, left, _) = Process::spawn(full).finish();
+    assert_eq!((code, left.len()), (0, 1024));
+    let flooded = || {
+        let mut process = Process::spawn(std::process::Command::new("yes"));
+        process.wait_for_exit("the flood never ended");
+        process
+    };
+    let answer = failure(|| {
+        flooded().answer();
+    });
+    let finish = failure(|| {
+        flooded().finish();
+    });
+    for failed in [answer, finish] {
+        assert!(failed.contains("1025 answer lines waited"), "{failed}");
+    }
+}
+
+/// A pass that the daemon changed is made again whole. While it reads, the needle comes to stand in a file that it did
+/// not list, where the file that it reads stays or goes; or in one that it has read, whose length stays or whose last
+/// write keeps its time. The needle is found each time, and a file read ahead of the change counts once. A directory
+/// that is gone by its listing is a change as well, and a search whose third pass still loses a file fails.
+#[test]
+fn a_search_that_lost_a_file_is_made_again_and_fails_at_the_third() {
+    let root = private_dir();
+    let place = |name: &str| root.path().join(name);
+    let write = |name: &str, text: &str| std::fs::write(place(name), text).expect("a file");
+    let date = |name: &str| {
+        let file = std::fs::File::options().write(true).open(place(name));
+        let dated = file.and_then(|file| file.set_modified(SystemTime::UNIX_EPOCH));
+        dated.expect("the time of a write");
+    };
+    // Two texts of one length.
+    let (needle, other) = (
+        "a file that holds the needle",
+        "a file that holds other text",
+    );
+    write("ahead", needle);
+    for goes in [false, true] {
+        write("listed", other);
+        let found = files_holding(root.path(), &["needle", "absent"], |file| {
+            if file.ends_with("listed") && !place("new").exists() {
+                write("new", needle);
+                if goes {
+                    std::fs::remove_file(file).expect("the listed file goes");
+                }
+            }
+            std::fs::read(file)
+        });
+        assert_eq!(found, [vec!["ahead", "new"], vec![]], "{goes}");
+        std::fs::remove_file(place("new")).expect("the file goes");
+    }
+    write("listed", other);
+    for (text, keeps_its_time) in [(needle, false), ("the needle", true)] {
+        write("ahead", other);
+        date("ahead");
+        let changed = Cell::new(false);
+        let found = files_holding(root.path(), &["needle"], |file| {
+            if file.ends_with("listed") && !changed.replace(true) {
+                write("ahead", text);
+                if keeps_its_time {
+                    date("ahead");
+                }
+            }
+            std::fs::read(file)
+        });
+        assert_eq!(found, [["ahead"]], "{text}");
+    }
+    // A file that is written for longer than three passes take is read once it rests.
+    let (began, writes) = (Instant::now(), Cell::new(1));
+    let found = files_holding(root.path(), &["needle"], |file| {
+        if file.ends_with("listed") && began.elapsed() < Duration::from_millis(200) {
+            writes.set(writes.get() + 1);
+            write("ahead", &needle.repeat(writes.get()));
+        }
+        std::fs::read(file)
+    });
+    assert_eq!(found, [["ahead"]]);
+    assert_eq!(listing(&place("gone")), Err(place("gone")));
+    let lost = AtomicU64::new(0);
+    let failed = failure(AssertUnwindSafe(|| {
+        files_holding(root.path(), &["needle"], |_| {
+            lost.fetch_add(1, Ordering::Relaxed);
+            Err(ErrorKind::NotFound.into())
+        });
+    }));
+    assert!(failed.contains("under each of three passes"), "{failed}");
+    assert_eq!(lost.into_inner(), 3);
+}
+
+/// `bound_handle`, `keys` and `assert_content` take a right answer, a bound one also with a member that a later build
+/// adds. A bound answer fails where it names another version than the highest that its Bind offered, a lower one that it
+/// offered too, or
+/// another workspace or principal, and a content where another text stands in one of its three members or in a
+/// further one. Each of the three fails where it refuses as well, and `content` fails on an answer of its process that
+/// holds no content.
+#[test]
+fn a_wrong_answer_fails_the_helper_that_reads_it() {
+    let bind = Who::new("ws", "p").request("b-1");
+    let scope = json!({"workspace": "ws", "principal": "p", "later": true});
+    let bound = json!({"request_id": "b-1", "version": 2, "handle": "h", "scope": scope});
+    assert_eq!(bound_handle(&bound, &bind), "h");
+    let above = bind.versions.iter().max().expect("an offered version") + 1;
+    for (member, wrong) in [
+        ("/version", json!(1)),
+        ("/version", json!(above)),
+        ("/scope/workspace", json!("ws-other")),
+        ("/scope/principal", json!("p-other")),
+    ] {
+        let mut answer = bound.clone();
+        *answer.pointer_mut(member).expect("the member") = wrong;
+        let fault = failure(|| {
+            bound_handle(&answer, &bind);
+        });
+        assert!(fault.contains(&answer.to_string()), "{member}: {fault}");
+    }
+    let mut refused = bound.clone();
+    refused["refusal"] = json!("malformed_request");
+    let fault = failure(|| {
+        bound_handle(&refused, &bind);
+    });
+    assert!(fault.starts_with("Bind was refused: "), "{fault}");
+    let mut found = json!({"results": [{"source": "memory", "key": "k", "revision": 1}]});
+    assert_eq!(keys(&found), ["k".to_owned()].into());
+    found["refusal"] = json!("malformed_request");
+    let fault = failure(|| {
+        keys(&found);
+    });
+    assert!(fault.starts_with("refused: "), "{fault}");
+    let stated = json!({"category": "DECISION", "summary": "a text", "rationale": ""});
+    let read = json!({"request_id": "r-1", "outcome": "content", "revision": 1, "content": stated});
+    assert_content(&read, "r-1", 1, "a text");
+    for member in ["category", "summary", "rationale", "later"] {
+        let mut answer = read.clone();
+        answer["content"][member] = json!("another text");
+        let fault = failure(|| assert_content(&answer, "r-1", 1, "a text"));
+        assert!(fault.contains(&answer.to_string()), "{member}: {fault}");
+    }
+    let mut refused = read.clone();
+    refused["refusal"] = json!("malformed_request");
+    let fault = failure(|| assert_content(&refused, "r-1", 1, "a text"));
+    assert!(fault.starts_with("refused: "), "{fault}");
+    let fault = failure(|| {
+        let mut command = std::process::Command::new("sh");
+        command.args(["-c", r#"read -r line; echo '{"outcome":"content"}'"#]);
+        let memory = Written {
+            object_id: "k".to_owned(),
+            revision: 1,
+        };
+        content(&mut Process::spawn(command), "h", &memory, "");
+    });
+    assert!(fault.contains(r#"{"outcome":"content"}"#), "{fault}");
+}
+
+/// A site fails a project whose name is taken, fails a search of a store with no table, and keeps its scratch
+/// directory closed to other users. The data root's mode is held where the root is made: `start_daemon` asserts it
+/// ahead of the fixture daemon's start, which closes that root, and `Scene::new` makes a real build's closed.
+#[tokio::test]
+async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others() {
+    let site = Site::start().await;
+    site.project("app");
+    let taken = failure(AssertUnwindSafe(|| {
+        site.project("app");
+    }));
+    assert!(taken.contains("\"app\" is not new"), "{taken}");
+    std::fs::write(site.root.join("empty.sqlite"), "").expect("a store with no table");
+    let empty = failure(AssertUnwindSafe(|| {
+        site.rows_holding("empty.sqlite", "a text");
+    }));
+    assert!(empty.contains("empty.sqlite holds no table"), "{empty}");
+    let project = site.project("sessions");
+    let session = Session::open(&site, &project, ("pi", "pi"), "s-1", None).await;
+    let empty = failure(AssertUnwindSafe(|| {
+        session.rows_in("empty.sqlite");
+    }));
+    assert!(empty.contains("no store of sessions"), "{empty}");
+    // A real build's data root stands in a scratch directory of its own.
+    let scene = real_build().then(|| site.root.parent().expect("the scene's directory"));
+    for directory in scene.into_iter().chain([site.scratch.path()]) {
+        assert_eq!(mode_of(directory), 0o700, "{}", directory.display());
+    }
+}
+
+/// A case that ends without its last step fails, which the same case with that step does not; one that fails at a
+/// probe fails with that probe's message, and its table adds no failure of its own.
+#[test]
+fn a_case_that_leaves_out_its_last_step_fails() {
+    let case = || Table::new("0", "a case that holds no row");
+    case().finish(&[]);
+    let left_out = failure(|| drop(case()));
+    assert!(
+        left_out.contains("case 0 ended without the check"),
+        "{left_out}"
+    );
+    let at_a_probe = failure(|| {
+        let mut table = case();
+        table.same("0.1", "", "", "");
+        table.same("0.1", "", "", "");
+    });
+    assert!(
+        at_a_probe.contains("two probes are named 0.1"),
+        "{at_a_probe}"
+    );
+}
+
+/// A probe that a sentence of the contract rules reports itself `same` with that sentence, as 5.6 does with the
+/// sentence on the daemon's key. With the sentence of another probe it fails at its report, and so does each of the
+/// fifteen ruled probes that reports itself registered.
+#[test]
+fn a_ruled_probe_reports_same_with_its_sentence() {
+    use super::cited::{DAEMON_USER_READS_THE_KEY, ONE_MEMORY};
+    let case = |name: &'static str, report: fn(&mut Table, &'static str)| {
+        let mut table = Table::new("0", "a case that holds no row");
+        report(&mut table, name);
+        table.finish(&[name]);
+    };
+    case("5.6", |table, name| {
+        table.same(name, "", "", DAEMON_USER_READS_THE_KEY);
+    });
+    let other = failure(|| case("5.6", |table, name| table.same(name, "", "", ONE_MEMORY)));
+    assert!(
+        other.contains("5.6 reports itself `same` without the sentence that rules it"),
+        "{other}"
+    );
+    for name in [
+        "2.5", "3.3", "4.5", "4.6", "4.7", "5.2", "5.5", "5.6", "6.1", "6.2", "6.3", "6.5", "6.6",
+        "6.7", "6.8",
+    ] {
+        let registered = failure(|| case(name, |table, name| table.registered(name, "", "", "")));
+        assert!(
+            registered.contains("a sentence of the contract rules it `same`"),
+            "{name}: {registered}"
+        );
+    }
+}
+
+/// A registered probe names the class that its own assertions show: under its row's class and with no row it reports,
+/// and under a row of each other class it fails, which a harness that takes the class from the row alone would pass.
+#[test]
+fn a_registered_probe_under_a_row_of_another_class_fails() {
+    let report = |rows: &'static str, class: &'static str| {
+        let mut table = Table::new("9", "a case that the registry does not have");
+        table.registered_in(registry(rows), "9.1", [class, "", ""]);
+        table.finished = true;
+    };
+    let row = "9.1\t9\tDIFFERS\tnone\tU1\tan answer";
+    report(row, "none");
+    report("", "none");
+    for other in CLASSES.into_iter().filter(|class| *class != "none") {
+        let fault = failure(|| report(row, other));
+        assert!(fault.contains("has a row of the class none"), "{fault}");
+    }
+}
+
+#[test]
+fn a_row_with_no_probe_is_a_fault() {
+    let reported = [("1.1", Report::Same)];
+    for real_build in [false, true] {
+        assert_eq!(
+            faults(&["1.1"], &reported, &["1.2"], real_build),
+            ["1.2 has a row and no probe that reports itself registered"]
+        );
+    }
+}
+
+#[test]
+fn a_registered_probe_with_no_row_is_a_fault() {
+    let reported = [("1.1", Report::Registered), ("1.2", Report::Registered)];
+    for real_build in [false, true] {
+        assert_eq!(
+            faults(&["1.1", "1.2"], &reported, &["1.1"], real_build),
+            ["1.2 reports itself registered and has no row"]
+        );
+    }
+}
+
+#[test]
+fn a_same_probe_with_a_row_is_a_fault() {
+    let reported = [("1.1", Report::Registered), ("1.2", Report::Same)];
+    for real_build in [false, true] {
+        assert_eq!(
+            faults(&["1.1", "1.2"], &reported, &["1.1", "1.2"], real_build),
+            ["1.2 has a row and no probe that reports itself registered"]
+        );
+    }
+}
+
+#[test]
+fn a_pinned_name_that_did_not_report_is_a_fault() {
+    let reported = [("1.1", Report::Same), ("1.3", Report::Same)];
+    for real_build in [false, true] {
+        assert_eq!(
+            faults(&["1.1", "1.2"], &reported, &[], real_build),
+            [
+                "1.2 is pinned and did not report",
+                "1.3 reported and is not pinned"
+            ]
+        );
+    }
+}
+
+/// A probe that did not run is a fault on the fixture daemon, with a row or without one. On a real build's daemon the
+/// five that need capture work may report so while they have none, and no other probe may. The registry has no row of
+/// theirs.
+#[test]
+fn a_probe_that_did_not_run_is_a_fault_but_for_five_on_a_real_build() {
+    let faults = |names: &[&'static str], rows: &[&str], real_build| {
+        let reported = names.iter().map(|name| (*name, Report::NotRun));
+        faults(names, &reported.collect::<Vec<_>>(), rows, real_build)
+    };
+    let not_run =
+        |name| format!("{name} did not run, which NOT_RUN_ON_A_BUILD does not allow here");
+    let five = ["1.8", "1.9", "1.10", "1.11", "1.13"];
+    assert_eq!(faults(&five, &[], true), Vec::<String>::new());
+    assert_eq!(faults(&five, &[], false), five.map(not_run));
+    for name in five {
+        assert_eq!(faults(&five, &[name], true), [not_run(name)]);
+    }
+    let others = ["1.6", "1.7"];
+    assert_eq!(faults(&others, &["1.7"], true), others.map(not_run));
+    for (name, row) in NOT_RUN_ON_A_BUILD {
+        assert_eq!(
+            findings().iter().any(|held| held.name == name),
+            row,
+            "{name}"
+        );
+    }
+}
+
+/// The registry's reader takes the closer of each form: a unit or a ticket by its number, and an issue by its own. It
+/// fails where no such number follows the letter, which a reader that takes any text behind `#` or `U` would pass, on a
+/// signed one, which a parse of an integer takes as it takes zeros ahead, on another letter, and on a number alone.
+#[test]
+fn a_row_whose_closer_has_no_number_in_digits_fails_the_reader() {
+    for (closed, unit) in [
+        ("9.1\t9\tDIFFERS\tnone\t#1926\tan answer", "#1926"),
+        ("9.1\t9\tDIFFERS\tnone\tT3\tan answer", "T3"),
+        ("9.1\t9\tDIFFERS\tnone\tU1\tan answer", "U1"),
+    ] {
+        assert_eq!(registry(closed)[0].unit, unit);
+    }
+    for other in [
+        "9.1\t9\tDIFFERS\tnone\t#\tan answer",
+        "9.1\t9\tDIFFERS\tnone\t#0\tan answer",
+        "9.1\t9\tDIFFERS\tnone\t#012\tan answer",
+        "9.1\t9\tDIFFERS\tnone\tU012\tan answer",
+        "9.1\t9\tDIFFERS\tnone\tT0\tan answer",
+        "9.1\t9\tDIFFERS\tnone\t#12a\tan answer",
+        "9.1\t9\tDIFFERS\tnone\t#+5\tan answer",
+        "9.1\t9\tDIFFERS\tnone\tU+5\tan answer",
+        "9.1\t9\tDIFFERS\tnone\tT\tan answer",
+        "9.1\t9\tDIFFERS\tnone\tX1\tan answer",
+        "9.1\t9\tDIFFERS\tnone\t1926\tan answer",
+        "9.1\t9\tDIFFERS\tnone\t\tan answer",
+    ] {
+        let refused = failure(|| {
+            registry(other);
+        });
+        assert!(refused.contains("its unit no U, T or #"), "{refused}");
+    }
+}
+
+/// The registry's reader takes a row with one of its two verdict words, and fails on the same row with `host alone`, a
+/// word that no row holds.
+#[test]
+fn a_row_with_a_verdict_of_neither_word_fails_the_reader() {
+    let [row] = &registry("9.1\t9\tno way to say\tnone\tU1\tan answer")[..] else {
+        panic!("not one row");
+    };
+    assert_eq!((row.name, row.verdict), ("9.1", "no way to say"));
+    let refused = failure(|| {
+        registry("9.1\t9\thost alone\tnone\tU1\tan answer");
+    });
+    assert!(refused.contains("a row's verdict is none of"), "{refused}");
+}
+
+/// Prints the counts line: one for each row of the registry, in the row's class.
+#[test]
+fn the_registry_counts_its_rows_by_class() {
+    let rows = findings();
+    let counts = CLASSES.map(|class| rows.iter().filter(|row| row.class == class).count());
+    assert_eq!(
+        counts.iter().sum::<usize>(),
+        rows.len(),
+        "a class is none of {CLASSES:?}: {rows:?}"
+    );
+    // A row of another case is held by no case's test, and a probe that has two rows counts twice.
+    let place = |row: &Finding| {
+        let (_, number) = row.name.rsplit_once('.').expect("a name holds a point");
+        let number: u32 = number.parse().expect("a name ends in a number");
+        (row.case, number, row.name)
+    };
+    let names: BTreeSet<&str> = rows.iter().map(|row| row.name).collect();
+    assert_eq!(names.len(), rows.len(), "a probe has two rows: {rows:?}");
+    assert!(
+        rows.iter()
+            .all(|row| ["1", "2", "3", "4", "5", "6"].contains(&row.case))
+            && rows.is_sorted_by(|one, next| place(one) < place(next)),
+        "the rows are not each of a case 1 to 6, sorted by case and number: {rows:?}"
+    );
+    let figures: Vec<String> = (CLASSES.iter().zip(counts))
+        .map(|(class, count)| format!("{class}={count}"))
+        .collect();
+    println!("isolation-counts {}", figures.join(" "));
+}
+
+/// Whether [`DAEMON_VARIABLE`] chooses a real build.
+pub fn real_build() -> bool {
+    std::env::var_os(DAEMON_VARIABLE).is_some_and(|kind| kind == "build")
+}
+
+/// The daemon the run's data roots get.
+fn daemon_kind() -> &'static str {
+    if real_build() {
+        "a real build's daemon"
+    } else {
+        "the fixture daemon"
+    }
+}
+
+/// The keys of a Find's results, each of which names a memory's revision and stands once. An answer that carries a
+/// refusal fails, whatever else it holds.
+pub fn keys(found: &Value) -> BTreeSet<String> {
+    let keys = results(found).into_iter().map(|(source, key)| {
+        assert_eq!(source, "memory", "a result of another source: {found}");
+        key
+    });
+    keys.collect()
+}
+
+/// The source and the key of each of a Find's results, held as [`keys`] holds them.
+fn results(found: &Value) -> BTreeSet<(String, String)> {
+    assert!(found.get("refusal").is_none(), "refused: {found}");
+    let results = found["results"]
+        .as_array()
+        .unwrap_or_else(|| panic!("{found}"));
+    let pairs: BTreeSet<(String, String)> = (results.iter())
+        .map(|result| {
+            assert!(
+                result["revision"].is_u64(),
+                "a result of no revision: {found}"
+            );
+            let text = |member: &str| result[member].as_str().expect(member).to_owned();
+            (text("source"), text("key"))
+        })
+        .collect();
+    assert_eq!(
+        pairs.len(),
+        results.len(),
+        "a key is answered twice: {found}"
+    );
+    pairs
+}
+
+pub fn set(keys: &[&Written]) -> BTreeSet<String> {
+    keys.iter()
+        .map(|written| written.object_id.clone())
+        .collect()
+}
+
+/// A Find of `query` on `process` and the keys it answers, with the memory source's report `complete` and `current`.
+pub fn found(process: &mut Process, handle: &str, query: &str) -> BTreeSet<String> {
+    keys(&searched(process, handle, &["memory"], query))
+}
+
+/// One Find of `query` over `sources` on `process`, and the source and the key of each result, with the report of each
+/// source `complete` and `current`.
+pub fn found_over(
+    process: &mut Process,
+    handle: &str,
+    sources: &[&str],
+    query: &str,
+) -> BTreeSet<(String, String)> {
+    results(&searched(process, handle, sources, query))
+}
+
+fn searched(process: &mut Process, handle: &str, sources: &[&str], query: &str) -> Value {
+    let id = fresh_id();
+    let mut request = find(&id, handle, query);
+    request["find"]["sources"] = json!(sources);
+    let answer = process.exchange(&request);
+    let reports = (sources.iter())
+        .map(|source| json!({"source": source, "outcome": "complete", "freshness": "current"}));
+    let reports: Vec<Value> = reports.collect();
+    assert_eq!(
+        (&answer["request_id"], &answer["sources"]),
+        (&json!(id), &json!(reports)),
+        "{answer}"
+    );
+    answer
+}
+
+/// Maps each alias of the binding `handle` to the workspace beside it, by one `reach` that `process` answers `reached`.
+pub fn reached(process: &mut Process, handle: &str, entries: &[(&str, &str)]) {
+    let id = fresh_id();
+    let entries =
+        (entries.iter()).map(|(alias, workspace)| json!({"source": alias, "workspace": workspace}));
+    let sources: Vec<Value> = entries.collect();
+    let reach = json!({"request_id": id, "handle": handle, "sources": sources});
+    let answer = process.exchange(&json!({"reach": reach}));
+    assert_eq!(answer, json!({"request_id": id, "outcome": "reached"}));
+}
+
+/// A request id that no other line of this test process has; the lines a test writes itself use other forms.
+fn fresh_id() -> String {
+    static SENT: AtomicU64 = AtomicU64::new(0);
+    format!("q-{}", SENT.fetch_add(1, Ordering::Relaxed))
+}
+
+/// The answer to a Read of `memory`, which [`assert_content`] holds to the text `summary`.
+pub fn content(process: &mut Process, handle: &str, memory: &Written, summary: &str) -> Value {
+    let id = fresh_id();
+    let answer = process.exchange(&read(&id, handle, &memory.object_id, memory.revision));
+    assert_content(&answer, &id, memory.revision, summary);
+    answer
+}
+
+/// Fails unless `answer` carries no refusal and is the content of the Read `id` at `revision`: the text `summary` with
+/// the category `DECISION` and an empty rationale, as each write that a probe reads back states them. Another text
+/// fails in each of the three, and so does a member of the content that no write states.
+fn assert_content(answer: &Value, id: &str, revision: u64, summary: &str) {
+    assert!(answer.get("refusal").is_none(), "refused: {answer}");
+    let stated = json!({"category": "DECISION", "summary": summary, "rationale": ""});
+    assert_eq!(
+        (
+            &answer["request_id"],
+            &answer["outcome"],
+            &answer["revision"],
+            &answer["content"]
+        ),
+        (&json!(id), &json!("content"), &json!(revision), &stated),
+        "{answer}"
+    );
+}
+
+pub fn assert_missing(process: &mut Process, handle: &str, memory: &Written) {
+    let id = fresh_id();
+    let answer = process.exchange(&read(&id, handle, &memory.object_id, memory.revision));
+    assert_eq!(answer, json!({"request_id": id, "outcome": "missing"}));
+}
+
+/// Ends a gateway by closing its input: it exits 0 with no answer line left unread.
+pub fn ended(process: Process) {
+    let (status, left, _) = process.finish();
+    assert_eq!((status, left), (0, Vec::<String>::new()));
+}
+
+/// What the answer to a Read says of the record's scope, its author and the one it applies to: the content answer's
+/// provenance without release 1's other members, each of which stands as the seeding function writes it.
+pub fn attribution(content: &Value) -> Value {
+    let mut provenance = content["provenance"].clone();
+    let members = (provenance.as_object_mut()).unwrap_or_else(|| panic!("{content}"));
+    for (name, written) in [
+        ("source_kind", "assistant"),
+        ("lineage", "eidnara_memory"),
+        ("label", "inferred"),
+    ] {
+        assert_eq!(members.remove(name), Some(json!(written)), "{content}");
+    }
+    provenance
+}
+
+/// The provenance of each result of a Find of `query` on `process`, by its key, held as [`found`] holds them.
+pub fn attributions(process: &mut Process, handle: &str, query: &str) -> BTreeMap<String, Value> {
+    let answer = searched(process, handle, &["memory"], query);
+    keys(&answer);
+    let results = answer["results"].as_array().expect("results");
+    let key = |result: &Value| result["key"].as_str().expect("a key").to_owned();
+    (results.iter())
+        .map(|result| (key(result), result["provenance"].clone()))
+        .collect()
+}

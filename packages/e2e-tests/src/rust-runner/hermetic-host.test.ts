@@ -1,23 +1,34 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import { spawnSync } from "node:child_process";
 import {
     chmodSync,
+    closeSync,
     existsSync,
     lstatSync,
+    mkdirSync,
     mkdtempSync,
+    openSync,
     readFileSync,
+    realpathSync,
+    renameSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
 import { createServer, type Server, Socket } from "node:net";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { HostClient } from "@eidnara/opencode/shared/host-client";
+import { dirname, join } from "node:path";
+import type { HostClient } from "@eidnara/opencode/shared/host-client";
+import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { COMPRESSION_FIDELITY_CORPUS_SHA256 } from "../compression-fidelity/corpus";
+import { dialDaemon } from "./dial";
+import { noteFixtureRoot, removeFixtureRoot } from "./fixture-root";
 import {
     __hermeticHostTest,
     buildDirectHostFixture,
     detectRustModePrereqs,
     HermeticHostStack,
+    processStartTicks,
+    processStartTimeMs,
     type ScriptMessage,
 } from "./hermetic-host";
 
@@ -47,7 +58,7 @@ function model_executionCall(client: HostClient, prompt: string): Promise<Record
             prompt,
             model: { provider: "fixture", model: "deterministic" },
             tools: [],
-            generation: { max_output_tokens: 1_024, temperature: 0.1 },
+            generation: { max_output_tokens: 1_024 },
         },
         { targetKind: "management_surface" },
     );
@@ -179,6 +190,22 @@ describe("direct host fixture contract", () => {
             ),
         ).toBe(true);
         expect(__hermeticHostTest.isStaleRustE2ePidRecord(nowMs + 1, nowMs)).toBe(false);
+
+        const living = { pid: process.pid, startTicks: processStartTicks(process.pid) as number };
+        const gone = { ...living, pid: spawnSync("true").pid };
+        const uid = process.getuid?.() as number;
+        const acts = (ageMs: number, ownerUid: number, holder: typeof gone) =>
+            __hermeticHostTest.isAbandonedRecord(
+                { createdAtMs: nowMs - ageMs, ownerUid, holder, pids: [] },
+                nowMs,
+            );
+        const stale = __hermeticHostTest.stalePidAgeMs;
+        expect(acts(stale - 1, uid, gone)).toBe(false);
+        expect(acts(stale, uid, gone)).toBe(true);
+        expect(acts(stale, uid, living)).toBe(false);
+        for (const ageMs of [stale, stale - 1]) {
+            expect(() => acts(ageMs, uid + 1, gone)).toThrow(`it is of user ${uid + 1}`);
+        }
     });
 
     it("rejects readiness emitted before control and secure publication exist", async () => {
@@ -246,6 +273,26 @@ describe("direct host fixture contract", () => {
             const sentinel = "u7-request-sentinel-DO-NOT-LOG";
             try {
                 expect(mode(root)).toBe(0o700);
+                const record = JSON.parse(
+                    readFileSync(join(managedSubtreePath(root), "rust-e2e-pids.json"), "utf8"),
+                );
+                // It names its owner, and this process as a holder that still runs.
+                const [{ pid, executable }] = record.pids;
+                // It has gained its owner and its holder, and no other member.
+                const members = ["createdAtMs", "holder", "ownerUid", "pids"];
+                expect(Object.keys(record).sort()).toEqual(members);
+                expect(record.pids).toEqual([{ pid, role: "host-runtime", executable }]);
+                expect(executable).toBe(realpathSync(fixtureBin));
+                expect(realpathSync(`/proc/${pid}/exe`)).toBe(executable);
+                // The start that `ps` tells of the host, against the time that this process's clock gave.
+                const startedAt = processStartTimeMs(pid) as number;
+                expect(Math.abs(startedAt - record.createdAtMs)).toBeLessThanOrEqual(5_000);
+                const startTicks = processStartTicks(process.pid);
+                expect(record.holder).toEqual({ pid: process.pid, startTicks });
+                expect(__hermeticHostTest.isAbandonedRecord(record, Number.MAX_VALUE)).toBe(false);
+                await expect(
+                    HermeticHostStack.start({ dataDir: root, fixtureBin }),
+                ).rejects.toThrow(`a fixture's host runs on ${root}`);
                 expect(mode(stack.controlPath)).toBe(0o600);
                 expect(mode(stack.connectionFile)).toBe(0o600);
 
@@ -298,7 +345,7 @@ describe("direct host fixture contract", () => {
                 expect(await stack.backendCounters()).toEqual(before);
 
                 const callFor = async (session: string, prompt: string): Promise<void> => {
-                    const client = await HostClient.connect({
+                    const client = await dialDaemon({
                         connectionFile: stack.connectionFile,
                         identity: { project_root: root, harness: "opencode", session },
                         targetKind: "management_surface",
@@ -369,7 +416,7 @@ describe("direct host fixture contract", () => {
             temporaryRoots.push(root);
             const stack = await HermeticHostStack.start({ dataDir: root, fixtureBin });
             const send = async (session: string, prompt: string): Promise<void> => {
-                const client = await HostClient.connect({
+                const client = await dialDaemon({
                     connectionFile: stack.connectionFile,
                     identity: { project_root: root, harness: "opencode", session },
                     targetKind: "management_surface",
@@ -569,6 +616,40 @@ describe("direct host fixture contract", () => {
     );
 
     it.skipIf(!fixturePrereqs.ok)(
+        "names a key that the daemon was started without, and nothing where a session has none",
+        async () => {
+            const fixtureBin = await buildDirectHostFixture();
+            const root = mkdtempSync(join(tmpdir(), "opencode-e2e-direct-host-keys-"));
+            temporaryRoots.push(root);
+            const stack = await HermeticHostStack.start({ dataDir: root, fixtureBin });
+            const client = await dialDaemon({ connectionFile: stack.connectionFile });
+            try {
+                const open = async (harness: string, credentialSource: Record<string, string>) => {
+                    const route = await client.routeOpen(
+                        { kind: "tool_provider", module_id: "context" },
+                        { project_root: root, harness, session: `keys-${harness}` },
+                        { credentialSource, awsSource: { mode: "environment" } },
+                    );
+                    await client.closeRoute(route);
+                    return route.credentialDifferences;
+                };
+                const name = ["ANTHROPIC", "API_KEY"].join("_");
+                const key = "made-up";
+                for (const harness of ["opencode", "pi"]) {
+                    expect(await open(harness, { [name]: key })).toEqual({
+                        anthropic: "absent_on_host",
+                    });
+                    expect(await open(harness, {})).toEqual({});
+                }
+            } finally {
+                await client.closeAsync();
+                await stack.stop();
+            }
+        },
+        180_000,
+    );
+
+    it.skipIf(!fixturePrereqs.ok)(
         "routes SIGTERM through fixture cleanup",
         async () => {
             const fixtureBin = await buildDirectHostFixture();
@@ -576,7 +657,7 @@ describe("direct host fixture contract", () => {
             temporaryRoots.push(root);
             const stack = await HermeticHostStack.start({ dataDir: root, fixtureBin });
             await stack.blockNextBackendCall();
-            const client = await HostClient.connect({
+            const client = await dialDaemon({
                 connectionFile: stack.connectionFile,
                 identity: { project_root: root, harness: "opencode", session: "sigterm" },
                 targetKind: "management_surface",
@@ -587,12 +668,66 @@ describe("direct host fixture contract", () => {
                 (counters) => counters.blocked >= 1,
             );
             await client.closeAsync().catch(() => undefined);
+            // A reader that opened the record while the host ran reads that record whole behind the host's exit,
+            // which put a record with no process in its place.
+            const record = join(managedSubtreePath(root), "rust-e2e-pids.json");
+            const opened = openSync(record, "r");
             await stack.terminateHost();
+            const pids = [opened, record].map((at) => JSON.parse(readFileSync(at, "utf8")).pids);
+            closeSync(opened);
+            expect(pids.map((entries) => entries.length)).toEqual([1, 0]);
             expect(existsSync(stack.controlPath)).toBe(false);
             expect(existsSync(stack.connectionFile)).toBe(false);
             await stack.stop();
             expect(existsSync(root)).toBe(false);
-            temporaryRoots.splice(temporaryRoots.indexOf(root), 1);
+
+            // A second stop leaves what a later fixture made at the path.
+            const next = await HermeticHostStack.start({ dataDir: root, fixtureBin });
+            await stack.stop();
+            expect(existsSync(next.controlPath)).toBe(true);
+            // Another directory at the path gets no record of the host's exit, and stays.
+            const moved = `${root}-moved`;
+            temporaryRoots.push(moved);
+            renameSync(root, moved);
+            mkdirSync(root);
+            await next.stop();
+            expect(existsSync(root)).toBe(true);
+            expect(existsSync(join(managedSubtreePath(root), "rust-e2e-pids.json"))).toBe(false);
+        },
+        180_000,
+    );
+
+    it.skipIf(!fixturePrereqs.ok)(
+        "sweeps at a start, and leaves a root while a host runs on the data root in it",
+        async () => {
+            const fixtureBin = await buildDirectHostFixture();
+            // Two records of dead runs with no process in them, 29 and 31 minutes old by the clock.
+            const holder = { pid: spawnSync("true").pid, startTicks: 0 };
+            const records = [29, 31].map((minutes) => {
+                const entry = mkdtempSync(join(tmpdir(), "opencode-e2e-record-"));
+                temporaryRoots.push(entry);
+                const record = join(managedSubtreePath(join(entry, "data")), "rust-e2e-pids.json");
+                mkdirSync(dirname(record), { recursive: true, mode: 0o700 });
+                const createdAtMs = Date.now() - minutes * 60_000;
+                const members = { createdAtMs, ownerUid: process.getuid?.(), holder, pids: [] };
+                writeFileSync(record, JSON.stringify(members), { mode: 0o600 });
+                return record;
+            });
+            const around = noteFixtureRoot(mkdtempSync(join(tmpdir(), "eidnara-around-")));
+            temporaryRoots.push(around);
+            const dataDir = join(around, "data");
+            const inner = await HermeticHostStack.start({ dataDir, fixtureBin });
+            try {
+                // The start's sweep left the first and took the second.
+                expect(records.map(existsSync)).toEqual([true, false]);
+                // The root is left while the data root in it stands, and goes behind the stop.
+                removeFixtureRoot(around);
+                expect(existsSync(inner.controlPath)).toBe(true);
+            } finally {
+                await inner.stop();
+            }
+            removeFixtureRoot(around);
+            expect(existsSync(around)).toBe(false);
         },
         180_000,
     );

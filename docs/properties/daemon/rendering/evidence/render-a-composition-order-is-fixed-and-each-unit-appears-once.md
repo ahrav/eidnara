@@ -1,5 +1,7 @@
 # render-a-composition-order-is-fixed-and-each-unit-appears-once
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Mapping the rendering pipeline required knowing every site that appends to the
@@ -9,7 +11,11 @@ statable and cheap to check.
 
 ## Evidence trail
 
-All references read back at `HEAD` `e447c927`.
+The numeric references and table below are historical at `e447c927`.
+D83 changes the m0 gate: the current renderer can emit a folding subagent's
+eligible frozen m0; the `!req.is_subagent` restriction still gates m1. The
+producer decides whether there is an eligible child block. This does not
+add a second emission site or change the order.
 
 `build_output_with_tags_inner` (`crates/daemon/src/transform.rs:11678-12156`)
 is the only function that builds the served array. `out` is allocated at `:11695`
@@ -82,7 +88,9 @@ duplicate belt, neither of which reaches the bytes.
      the anchor message.
 3. Repeat with `anchor_mid = None` and assert the pair appears before every tail
    message.
-4. Repeat with `req.is_subagent = true` and assert neither m0 nor m1 is present.
+4. Repeat with `req.is_subagent = true` and an eligible frozen project-memory
+   block. Assert m0 occurs once at the head and m1 is absent. With no eligible
+   block, m0 is absent as well.
 
 ## Investigation log
 

@@ -23,6 +23,12 @@ serde_json = { workspace = true }
 subtle = { workspace = true }
 tokenizer = { workspace = true }
 
+# `napi-derive` hands `syn` types to `napi-derive-backend` and asks for any 6.1 from 6.1.3 on. From 6.1.5 on the backend
+# takes them from `syn` 3, and `napi-derive` 3.6.4 has them from `syn` 2, so the two do not compile together. No target
+# matches `cfg(any())`: this holds the version and builds nothing. Change it together with `napi-derive`.
+[target.'cfg(any())'.dependencies]
+napi-derive-backend = "=6.1.3"
+
 [dev-dependencies]
 napi = { version = "=3.12.2", default-features = false, features = ["napi8", "dyn-symbols"] }
 

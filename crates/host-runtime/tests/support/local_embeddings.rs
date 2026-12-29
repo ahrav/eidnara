@@ -139,7 +139,10 @@ impl EmbeddingEngine for DeterministicEngine {
     }
 }
 
-/// The primary accepts every request so the composite can start.
+/// The session that [`EchoPrimary`] refuses a route.
+pub const REFUSED_SESSION: &str = "refused";
+
+/// The primary accepts every other request so the composite can start.
 pub struct EchoPrimary;
 
 impl CompositeComponent for EchoPrimary {
@@ -152,7 +155,13 @@ impl CompositeComponent for EchoPrimary {
         }
     }
 
-    async fn bind(&self, _route: RouteHandle, _identity: RouteIdentity) -> BindOutcome {
+    async fn bind(&self, _route: RouteHandle, identity: RouteIdentity) -> BindOutcome {
+        if identity.session == REFUSED_SESSION {
+            return BindOutcome::Reject {
+                code: String::new(),
+                message: String::new(),
+            };
+        }
         BindOutcome::Accept
     }
 

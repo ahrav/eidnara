@@ -5,6 +5,7 @@
  * `executeEidnaraMemory`, so both harnesses produce byte-identical results.
  */
 
+import { earlierVersionText, newestVersions } from "../../shared/earlier-version";
 import {
     type CommitResult,
     type DecisionSpecInput,
@@ -23,6 +24,8 @@ import {
     SENSITIVITIES,
     type Sensitivity,
     type SourceKind,
+    sha256Hex,
+    stateKey,
 } from "../../shared/kernel-client";
 import {
     ANTI_MEMORY_CATEGORY,
@@ -32,8 +35,9 @@ import {
     parseAntiMemoryContent,
     renderAntiMemoryContent,
 } from "../../shared/kernel-client/anti-memory";
+import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/memory-mark-command";
 import { MAX_RENDER_FIELD_BYTES, truncateUtf8Bytes } from "../eidnara-search/bounds";
-import { readObjectRowsChunked } from "../eidnara-search/kernel-memory-search";
+import { isCaptureRow, readObjectRowsChunked } from "../eidnara-search/kernel-memory-search";
 import { executeCandidates } from "./candidates";
 import {
     EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES,
@@ -46,7 +50,7 @@ import { assertEidnaraMemoryFieldTypes, assertEidnaraMemoryWriteShape } from "./
 
 /** Every memory the tool writes lives in this kernel domain. */
 export const EIDNARA_MEMORY_DOMAIN_ID = MEMORY_DOMAIN_ID;
-/** The lineage every tool-written decision names; revisions advance `source_revision`. */
+/** The lineage that a `create` names. A revise and a merge keep their targets' lineage and advance `source_revision`. */
 export const EIDNARA_MEMORY_SOURCE_ID = "eidnara_memory";
 export const EIDNARA_MEMORY_ACTOR = "agent:opencode";
 
@@ -114,27 +118,31 @@ function serializedBytes(view: Record<string, unknown>): number {
 }
 
 /** A raw per-field cap does not bound the serialized view: JSON escaping multiplies a field's bytes (a control character costs six), and an anti-memory repeats its summary across `content` and every parsed field. The cap therefore halves until the serialized view fits the response budget; `null` means no cap fits, which only an oversized unbounded field such as the object id or category can cause. */
-function boundedMemoryViewWithinBudget(row: ReadRow): Record<string, unknown> | null {
+function boundedMemoryViewWithinBudget(
+    row: ReadRow,
+    budgetBytes: number,
+): Record<string, unknown> | null {
     for (let fieldBytes = MAX_RENDER_FIELD_BYTES; fieldBytes >= 1; fieldBytes >>= 1) {
         const view = boundedMemoryView(row, fieldBytes);
-        if (serializedBytes(view) <= EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES) return view;
+        if (serializedBytes(view) <= budgetBytes) return view;
     }
     return null;
 }
 
-/** Retains the leading rows whose serialized views fit `EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES` and elides the rest. A first row that alone exceeds the budget is field-bounded and re-measured against the same budget, so the rendered response never exceeds it; the row is elided only when no field cap fits. */
+/** Retains the leading rows whose serialized views fit `budgetBytes` and elides the rest. A first row that alone exceeds the budget is field-bounded and re-measured against the same budget, so the serialized views never exceed it; the row is elided only when no field cap fits. */
 function packMemoryViews(
     rows: readonly ReadRow[],
     viewOf: (row: ReadRow) => Record<string, unknown>,
+    budgetBytes: number,
 ): { views: Record<string, unknown>[]; elidedRows: ReadRow[] } {
     const views: Record<string, unknown>[] = [];
     let usedBytes = 0;
     for (const [index, row] of rows.entries()) {
         const view = viewOf(row);
         const cost = serializedBytes(view);
-        if (usedBytes + cost > EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES) {
+        if (usedBytes + cost > budgetBytes) {
             if (views.length > 0) return { views, elidedRows: rows.slice(index) };
-            const bounded = boundedMemoryViewWithinBudget(row);
+            const bounded = boundedMemoryViewWithinBudget(row, budgetBytes);
             if (bounded === null) return { views, elidedRows: rows.slice(index) };
             views.push(bounded);
             return { views, elidedRows: rows.slice(index + 1) };
@@ -168,7 +176,7 @@ function packEchoedIds(
     return { ids: echoed, elidedCount: 0, usedBytes };
 }
 
-/** Tool text for a state other than `available`; a conflict names the object to re-read. */
+/** Tool text for a state other than `available`; a conflict names the object to re-read, and a refusal by the admission policy the user's own ways. */
 export function renderEidnaraMemoryStateText(
     state: MemoryState,
     objectIds: readonly string[],
@@ -177,22 +185,54 @@ export function renderEidnaraMemoryStateText(
     if (state.kind === "conflict" && objectIds.length > 0) {
         return `Error: ${text} Re-read ${objectIds.join(", ")} with eidnara_memory get, then retry.`;
     }
+    if (stateKey(state) === "invalid:admission_policy" && objectIds.length > 0) {
+        const named = objectIds.map(markableId).join(" or ");
+        const id = objectIds.length === 1 ? named : "<object_id>";
+        const which = named === id ? "" : " The daemon names none of them, so the user picks one.";
+        // The same reason answers a failure lineage and a sensitivity floor, so the cause is only likely.
+        return `Error: ${text} If memory is on for this session, the likely cause is that ${named} rests on the user's own statement or approval, which this tool cannot lower. Tell the user the two ways, in a session opened at the root of this project: /${MEMORY_MARK_COMMAND} mark_stale ${id} takes it out of the <project-memory> block, and /${MEMORY_MARK_COMMAND} explicit_reject ${id} hides it from every list and search.${which} Its text stays in the store either way.`;
+    }
     return `Error: ${text}`;
 }
 
-/** The tool call a write derives its object ids from. */
+/** The tool call a write derives its object ids from, beside the client's project root. */
 export interface EidnaraMemoryWriteIdentity {
     sessionId: string;
     toolCallId: string;
 }
 
+interface RootedWriteIdentity extends EidnaraMemoryWriteIdentity {
+    projectRoot: string;
+}
+
 /**
- * Object and decision ids derive from the tool call so a replayed call
- * produces byte-identical operations and the daemon reports `replayed`
- * instead of minting a second object.
+ * Object and decision ids derive from the project root and the tool call, so a
+ * call that this build delivers again names the ids of its first delivery, and
+ * no second object is minted. The daemon reports `replayed` where the rest of
+ * the operation is equal too. An object id is unique in the whole store, so two
+ * projects whose sessions and calls have equal ids need two.
+ * The root goes in as its digest, since a path may hold the field separator.
+ *
+ * An earlier build's ids hold no root, and no stored id is derived again. Where
+ * such a build delivered a call first and this build delivers it again:
+ * - a create derives another id under the same operation key, so the daemon
+ *   answers `operation_key_reused` and writes nothing;
+ * - an archive has no derived id in its operation, so it replays and reports
+ *   success;
+ * - a revise or a merge never reaches the commit: it looks for its successor
+ *   under the new id, finds none, and stops at the target that is gone. The tool
+ *   then answers that the memory is not visible, and no `operation_key_reused`
+ *   is sent.
  */
-function derivedId(prefix: string, identity: EidnaraMemoryWriteIdentity, index: number): string {
-    return deriveObjectId(prefix, identity.sessionId, identity.toolCallId, prefix, `${index}`);
+function derivedId(prefix: string, identity: RootedWriteIdentity, index: number): string {
+    return deriveObjectId(
+        prefix,
+        sha256Hex(identity.projectRoot),
+        identity.sessionId,
+        identity.toolCallId,
+        prefix,
+        `${index}`,
+    );
 }
 
 function contentOf(args: EidnaraMemoryArgs): string {
@@ -205,7 +245,7 @@ function contentOf(args: EidnaraMemoryArgs): string {
 function decisionSpec(
     args: EidnaraMemoryArgs,
     category: string,
-    identity: EidnaraMemoryWriteIdentity,
+    identity: RootedWriteIdentity,
     lineage: { sourceId: string; sourceRevision: number },
 ): DecisionSpecInput {
     return {
@@ -282,18 +322,31 @@ function strictestSensitivity(predecessors: readonly ReadRow[]): Sensitivity {
     return SENSITIVITIES[rank] as Sensitivity;
 }
 
+/** What a refusal adds where a row stands under the id that this tool call writes under. The id derives from the call, so the row proves a committed write. It does not prove that the write was this request: the store and `kernel.read` mask a secret in a text, and a masked text equals neither the one a redelivery states nor the one its digest was made of. */
+function unmatchedWriteText(objectId: string): string {
+    return `A call with this tool-call id has already written ${objectId}. That write could not be matched with this request; a secret that is masked in the stored text is one cause. Read ${objectId} with eidnara_memory get before you write again.`;
+}
+
 /**
  * Every mutation target must be a memory this project can read: the daemon
  * resolves ids store-wide and checks only the tokens it is handed, so the
  * project-scoped read is the authorization boundary. Rows follow `targets`
  * order because `revisionArgs` inherits from the caller's first target.
+ * `writtenId` is the id that this tool call writes under.
  */
-function requireVisible(rows: readonly ReadRow[], targets: readonly string[]): ReadRow[] {
+function requireVisible(
+    rows: readonly ReadRow[],
+    targets: readonly string[],
+    writtenId: string,
+): ReadRow[] {
     const byId = new Map(rows.map((row) => [row.object.object_id, row]));
     const missing = targets.filter((id) => !byId.has(id));
     if (missing.length > 0) {
+        const refusal = `memory not found or not visible from this project: ${missing.join(", ")}`;
+        // A committed revise or merge retired every target, so a target that is still served says that this request is another one.
+        const written = missing.length === targets.length && byId.has(writtenId);
         throw new MemoryInputError(
-            `memory not found or not visible from this project: ${missing.join(", ")}`,
+            written ? `${refusal}. ${unmatchedWriteText(writtenId)}` : refusal,
         );
     }
     return targets.map((id) => byId.get(id) as ReadRow);
@@ -312,20 +365,61 @@ function requireTarget(args: EidnaraMemoryArgs): string {
     return objectId;
 }
 
-/** `objectId` names the written object (the survivor for revise/merge) apart from the retired predecessors that `objects` also lists; `archive` writes none. */
+function refuseNamedFiles(targets: readonly string[]): void {
+    const answer = namedFileAnswer(targets);
+    if (answer !== undefined) throw new MemoryInputError(answer);
+}
+
+/** What the answer to a create, a revise and a merge says of where the written memory is served. */
+const WRITE_SERVED = {
+    served: "search_only",
+    note: "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.",
+} as const;
+
+/** The answer to a rewrite that the admission policy refuses where the read served a target of the user's, else `undefined`. A memory of capture that is served with no label rests on the user's statement or on an approval, and the daemon refuses to rewrite it; capture replaces one of normal sensitivity alone, so a stricter one is not named here. A labeled row may be protected as well, which it does not tell. An archive names one target and asks for no new rule, so its two ways are the user's marks, in the words of the likely-cause answer. */
+function refusedRewriteText(
+    action: EidnaraMemoryAction,
+    state: MemoryState,
+    targetRows: readonly ReadRow[],
+): string | undefined {
+    if (stateKey(state) !== "invalid:admission_policy") return undefined;
+    const ids = targetRows
+        .filter((row) => !row.labeled && isCaptureRow(row) && row.object.sensitivity === "normal")
+        .map((row) => markableId(row.object.object_id));
+    if (ids.length === 0) return undefined;
+    const [rests, them, marked] =
+        ids.length === 1
+            ? ["This memory rests", "it", `${ids[0]} to take it out`]
+            : [`${ids.join(" and ")} rest`, "them", "with the id to take out"];
+    const ways =
+        action === "archive"
+            ? `/${MEMORY_MARK_COMMAND} mark_stale ${ids[0]} takes it out of the <project-memory> block, and /${MEMORY_MARK_COMMAND} explicit_reject ${ids[0]} hides it from every list and search. Its text stays in the store either way.`
+            : `state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /${MEMORY_MARK_COMMAND} mark_stale ${marked}.`;
+    return `Error: ${rests} on the user's own statement or on an approval, and this tool does not change or archive ${them}; nothing was written. Tell the user the two ways, in a session opened at the root of this project: ${ways} If memory was switched off for this session since this call read the memory, that is the cause instead.`;
+}
+
+/** `objectId` names the written object (the survivor for revise/merge) apart from the retired predecessors that `objects` also lists; `archive` writes none. `targetRows` are the targets as the read ahead of the commit served them, in the caller's order; a refusal alone reads them. */
 function renderCommit(
     action: EidnaraMemoryAction,
     result: CommitResult,
-    targets: string[],
+    targetRows: readonly ReadRow[],
     writtenObjectId?: string,
 ): string {
-    if (!isAvailable(result)) return renderEidnaraMemoryStateText(result.state, targets);
+    if (!isAvailable(result)) {
+        return (
+            refusedRewriteText(action, result.state, targetRows) ??
+            renderEidnaraMemoryStateText(
+                result.state,
+                targetRows.map((row) => row.object.object_id),
+            )
+        );
+    }
     return JSON.stringify({
         action,
         outcome: result.receipt.replayed ? "already applied" : "applied",
         commitSeq: result.receipt.commit_seq,
         knownAsOf: result.known_as_of,
-        ...(writtenObjectId === undefined ? {} : { objectId: writtenObjectId }),
+        ...(writtenObjectId === undefined ? {} : { objectId: writtenObjectId, ...WRITE_SERVED }),
         objects: result.tokens.map((token) => token.object_id),
     });
 }
@@ -373,6 +467,7 @@ async function readMemoryRowsChunked(
     client: KernelClient,
     objectIds: readonly string[],
     signal?: AbortSignal,
+    asOf?: number,
 ): Promise<
     | { ok: true; rows: ReadRow[]; knownAsOf: number; truncated: boolean }
     | { ok: false; state: MemoryState }
@@ -382,6 +477,7 @@ async function readMemoryRowsChunked(
         surface: "explicit_search",
         gated: false,
         objectIds,
+        asOf,
         ...(signal ? { signal } : {}),
     });
     if (!read.ok) return read;
@@ -516,10 +612,10 @@ function replayMatchesSuccessor(
     return decision.payload.summary === args.content.trim();
 }
 
-/** The row a redelivered revise or merge already wrote: the successor id derives from the write identity, and a committed request retired every one of its targets, so recovery requires all named targets gone. A redelivery naming a still-visible target differs from what committed and keeps the ordinary visibility error. */
+/** The row a redelivered revise or merge already wrote: the successor id derives from the project root and the write identity, and a committed request retired every one of its targets, so recovery requires all named targets gone. A successor that an earlier build wrote stands under an id without the root, so none is found for it. A redelivery naming a still-visible target differs from what committed and keeps the ordinary visibility error. */
 function redeliveredSuccessor(
     args: EidnaraMemoryArgs,
-    identity: EidnaraMemoryWriteIdentity,
+    identity: RootedWriteIdentity,
     rows: readonly ReadRow[],
     targets: readonly string[],
     generatedExpiry: boolean,
@@ -532,10 +628,7 @@ function redeliveredSuccessor(
 }
 
 /** Rebuilds the committed successor spec byte-for-byte from the row that commit wrote: the daemon stores every spec field verbatim, and the request digest canonicalizes key order, so a probe carrying this spec hashes identically to the original envelope. Target absence alone proves only that the named objects are not currently visible — the digest comparison is what proves they were the committed request's predecessors. */
-function successorSpec(
-    identity: EidnaraMemoryWriteIdentity,
-    successor: ReadRow,
-): DecisionSpecInput {
+function successorSpec(identity: RootedWriteIdentity, successor: ReadRow): DecisionSpecInput {
     const decision = successor.decision as ReadDecision;
     return {
         decision_id: derivedId("dec", identity, 0),
@@ -560,12 +653,29 @@ function renderReplayedOutcome(action: EidnaraMemoryAction, row: ReadRow): strin
         commitSeq: row.object.created_commit_seq,
         knownAsOf: row.object.created_commit_seq,
         objectId: row.object.object_id,
+        ...WRITE_SERVED,
         objects: [row.object.object_id],
     });
 }
 
+/** `get` reads additional head rows at the first read's `knownAsOf` so both row reads use the same store snapshot. */
+async function readNewestVersions(
+    client: KernelClient,
+    earlierIds: readonly string[],
+    returned: ReadonlySet<string>,
+    asOf: number,
+    signal?: AbortSignal,
+): Promise<{ heads: [string, string][]; rows: ReadRow[]; truncated: boolean }> {
+    const heads = [...(await newestVersions(client, earlierIds, { signal }))];
+    const unread = heads.map(([, head]) => head).filter((head) => !returned.has(head));
+    const read = await readMemoryRowsChunked(client, [...new Set(unread)], signal, asOf);
+    return read.ok ? { ...read, heads } : { heads, rows: [], truncated: false };
+}
+
 export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Promise<string> {
-    const { client, action, identity, actor, sourceKind, signal } = input;
+    const { client, action, actor, sourceKind, signal } = input;
+    const { sessionId, toolCallId } = input.identity;
+    const identity = { sessionId, toolCallId, projectRoot: client.projectRoot };
     // Every action reads at least one optional string field with `.trim()`, and the wrappers pass raw arguments through when schema parsing fails, so the type check runs once here rather than per action; archive has no shape assertion of its own to carry it.
     assertEidnaraMemoryFieldTypes(input.args);
     const args = withAntiMemoryExpiry(input.args);
@@ -611,24 +721,40 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         }
         const read = await readMemoryRows(client, signal, wanted);
         if (!read.ok) return renderEidnaraMemoryStateText(read.state, []);
-        // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon.
-        const nowMs = Date.now();
+        // Behind the read, which is sent again by itself where the connection changed under it.
+        const connection = client.connectionIdentity();
         const returnedIds = new Set(read.rows.map((row) => row.object.object_id));
-        const found = read.rows.filter(
-            (row) => wanted.includes(row.object.object_id) && isServedMemoryDecisionRow(row, nowMs),
-        );
+        const unread = wanted.filter((id) => !returnedIds.has(id));
+        let newest = await readNewestVersions(client, unread, returnedIds, read.knownAsOf, signal);
+        if (unread.length > 0 && signal?.aborted)
+            return renderEidnaraMemoryStateText({ kind: "cancelled" }, []);
+        if (client.connectionIdentity() !== connection)
+            newest = { heads: [], rows: [], truncated: false };
+        read.truncated ||= newest.truncated;
+        for (const row of newest.rows) returnedIds.add(row.object.object_id);
+        // An expired anti-memory reads as missing, the same served-row rule list, search, and status apply, so `get` cannot resurface a rejected strategy past its horizon. The rule is applied behind the last read, to the rows of both reads at one instant.
+        const nowMs = Date.now();
+        const found = [
+            ...read.rows.filter((row) => wanted.includes(row.object.object_id)),
+            ...newest.rows,
+        ].filter((row) => isServedMemoryDecisionRow(row, nowMs));
         const foundIds = new Set(found.map((row) => row.object.object_id));
+        const heads = newest.heads.filter(([, head]) => foundIds.has(head));
+        const answered = new Set([...foundIds, ...heads.map(([id]) => id)]);
+        const notes = heads.map(([id, head]) => earlierVersionText(id, head));
+        const budgetBytes =
+            EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
+            (notes.length > 0 ? serializedBytes({ notes }) : 0);
         // Each named id serializes complete when it fits; ids past the response byte budget are elided by name so the caller can re-request them in smaller batches.
-        const packed = packMemoryViews(found, memoryView);
+        const packed = packMemoryViews(found, memoryView, budgetBytes);
         const elidedObjectIds = packed.elidedRows.map((row) => row.object.object_id);
         // Ids the read did not serve echo back as the caller wrote them. They are caller input the packer never measures and the daemon caps their count but not their length, so the echo shares the response budget with the packed views: each id is field-bounded, and ids past the remaining budget are counted instead of named.
-        const notServed = wanted.filter((id) => !foundIds.has(id));
+        const notServed = wanted.filter((id) => !answered.has(id));
         // A truncated read cannot prove an absent id is missing — it can live beyond the daemon's row cap — so such ids report as unresolved. An id the daemon did return and the served-row filter hid is known missing even on a truncated read.
         const hidden = notServed.filter((id) => returnedIds.has(id));
         const absent = notServed.filter((id) => !returnedIds.has(id));
         let remainingBytes =
-            EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES -
-            packed.views.reduce((total, view) => total + serializedBytes(view), 0);
+            budgetBytes - packed.views.reduce((total, view) => total + serializedBytes(view), 0);
         const missing = packEchoedIds(read.truncated ? hidden : notServed, remainingBytes);
         remainingBytes -= missing.usedBytes;
         const unresolved = read.truncated
@@ -639,6 +765,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             action,
             knownAsOf: read.knownAsOf,
             memories: packed.views,
+            ...(notes.length > 0 ? { notes } : {}),
             ...(elidedObjectIds.length > 0
                 ? {
                       elidedObjectIds,
@@ -665,19 +792,22 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         });
         const createMutation = sourceKind === undefined ? mutation : { ...mutation, sourceKind };
         const result = await client.create(spec, createMutation);
-        // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted. The object id derives from the same identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given.
+        // A redelivery of a generated-expiry create answers `operation_key_reused` because its digest drifted, and `outcome_unknown` where the client sent it again behind a lost answer. The object id derives from the same project root and identity, so a visible object under it proves the first delivery committed; answer the replay the daemon would have given. An object that an earlier build wrote stands under another id, so its create keeps the rejection.
         if (
             generatedExpiry &&
             !isAvailable(result) &&
-            result.state.kind === "invalid" &&
-            result.state.reason === "operation_key_reused"
+            ["invalid:operation_key_reused", "unavailable:outcome_unknown"].includes(
+                stateKey(result.state),
+            )
         ) {
             const read = await readMemoryRows(client, signal, [spec.object_id]);
             const existing = read.ok
                 ? read.rows.find((row) => row.object.object_id === spec.object_id)
                 : undefined;
-            if (read.ok && existing && replayMatchesRow(args, existing)) {
-                return renderReplayedOutcome(action, existing);
+            if (existing) {
+                return replayMatchesRow(args, existing)
+                    ? renderReplayedOutcome(action, existing)
+                    : `${renderCommit(action, result, [])} ${unmatchedWriteText(spec.object_id)}`;
             }
         }
         return renderCommit(action, result, [], spec.object_id);
@@ -685,6 +815,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
 
     if (action === "archive") {
         const target = requireTarget(args);
+        refuseNamedFiles([target]);
         const read = await readMemoryRows(client, signal, [target]);
         if (!read.ok) return renderEidnaraMemoryStateText(read.state, [target]);
         const archiveMutation = {
@@ -693,7 +824,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             cause: archiveCause(identity, args.reason),
             ...(signal ? { signal } : {}),
         };
-        if (!read.rows.some((row) => row.object.object_id === target)) {
+        const row = read.rows.find((served) => served.object.object_id === target);
+        if (!row) {
             // A committed archive retired its target, so a redelivery's targeted read serves nothing and the visibility check alone would misreport the replay as "memory not found". The daemon answers a matching `(operation_key, request_digest)` from its receipt ledger before token validation, so resubmitting the identical retire operation replays the original commit; the operation bytes match `client.archive`'s, keeping the digest identical. The probe's token pins `known_as_of` to snapshot 0, which predates every commit, so a first-delivery envelope trips the token conflict before mutating anything and falls through to the visibility error.
             const probe = await client.commit({
                 ...archiveMutation,
@@ -701,18 +833,27 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 operations: [{ op: "retire_decision", object_id: target }],
             });
             if (isAvailable(probe) && probe.receipt.replayed) {
-                return renderCommit(action, probe, [target]);
+                return renderCommit(action, probe, []);
+            }
+            const refusal = isAvailable(probe) ? "available" : stateKey(probe.state);
+            if (
+                refusal === "invalid:admission_policy" ||
+                refusal === "unavailable:outcome_unknown"
+            ) {
+                // A route whose memory is off reads no row and refuses the probe ahead of the receipt ledger, so neither answer tells of the target or of an earlier delivery.
+                return `Error: The daemon did not answer whether ${target} is there or was archived by an earlier delivery of this call (${refusal}).`;
             }
             throw new MemoryInputError(
                 `memory not found or not visible from this project: ${target}`,
             );
         }
-        return renderCommit(action, await client.archive(target, archiveMutation), [target]);
+        return renderCommit(action, await client.archive(target, archiveMutation), [row]);
     }
 
     if (action === "revise") {
         const target = requireTarget(args);
-        // The successor id rides in the filter so redelivery recovery sees the row this identity already wrote.
+        refuseNamedFiles([target]);
+        // The successor id rides in the filter so redelivery recovery sees the row this identity already wrote in this project.
         const read = await readMemoryRowsChunked(
             client,
             [...new Set([target, derivedId("mem", identity, 0)])],
@@ -737,10 +878,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 ],
             });
             if (isAvailable(probe) && probe.receipt.replayed) {
-                return renderCommit(action, probe, [target], replayed.object.object_id);
+                return renderCommit(action, probe, [], replayed.object.object_id);
             }
         }
-        const predecessors = requireVisible(read.rows, [target]);
+        const predecessors = requireVisible(read.rows, [target], derivedId("mem", identity, 0));
         const merged = revisionArgs(args, predecessors);
         assertEidnaraMemoryWriteShape({ ...merged, action: "revise" });
         const category = merged.category?.trim();
@@ -762,7 +903,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         return renderCommit(
             action,
             await client.revise(target, spec, { ...mutation, sourceKind: lineage.sourceKind }),
-            [target],
+            predecessors,
             spec.object_id,
         );
     }
@@ -774,6 +915,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         );
     }
     const targets = uniqueIds(args.objectIds);
+    refuseNamedFiles(targets);
     const supplied = (args.objectIds ?? []).map((id) => id.trim()).filter((id) => id.length > 0);
     const seen = new Set<string>();
     const duplicates = new Set<string>();
@@ -799,7 +941,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             "merge requires content (with category) or antiMemory for the survivor; the targets' payloads are not combined automatically",
         );
     }
-    // The successor id rides in the filter so redelivery recovery sees the row this identity already wrote.
+    // The successor id rides in the filter so redelivery recovery sees the row this identity already wrote in this project.
     const read = await readMemoryRowsChunked(
         client,
         [...new Set([...targets, derivedId("mem", identity, 0)])],
@@ -822,10 +964,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             })),
         });
         if (isAvailable(probe) && probe.receipt.replayed) {
-            return renderCommit(action, probe, targets, replayed.object.object_id);
+            return renderCommit(action, probe, [], replayed.object.object_id);
         }
     }
-    const predecessors = requireVisible(read.rows, targets);
+    const predecessors = requireVisible(read.rows, targets, derivedId("mem", identity, 0));
     const predecessorCategory = requireMergeableCategory(predecessors);
     const merged = revisionArgs(args, predecessors);
     assertEidnaraMemoryWriteShape({ ...merged, action: "revise" });
@@ -846,7 +988,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     return renderCommit(
         action,
         await client.merge(targets, spec, { ...mutation, sourceKind: lineage.sourceKind }),
-        targets,
+        predecessors,
         spec.object_id,
     );
 }

@@ -223,22 +223,34 @@ fn rust_canonical_encoding_reproduces_every_qualified_closure_digest() {
     let harnesses = lock["harnesses"]
         .as_object()
         .expect("lock publishes a harnesses object");
+    let locked: Vec<(&str, &serde_json::Value)> = harnesses
+        .iter()
+        .flat_map(|(name, first)| {
+            std::iter::once(first)
+                .chain(first["also_qualified"].as_array().into_iter().flatten())
+                .map(move |entry| (name.as_str(), entry))
+        })
+        .collect();
     assert_eq!(
-        harnesses.len(),
-        daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES.len(),
-        "every locked harness has an embedded closure manifest"
-    );
-    let embedded: std::collections::BTreeSet<&str> =
         daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
             .iter()
-            .map(|(name, _, _)| *name)
-            .collect();
-    assert_eq!(
-        embedded,
-        harnesses.keys().map(String::as_str).collect(),
-        "embedded closure names are exactly the locked harness names, each once"
+            .map(|(name, digest, _)| (*name, Some(*digest)))
+            .collect::<Vec<_>>(),
+        locked
+            .iter()
+            .map(|(name, entry)| (*name, entry["closure"]["sha256"].as_str()))
+            .collect::<Vec<_>>(),
+        "the embedded closures are the locked ones, each harness's first and then its also_qualified"
     );
-    for (name, digest, bytes) in daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES {
+    let releases: std::collections::BTreeSet<_> = locked
+        .iter()
+        .map(|(name, entry)| (*name, entry["version"].as_str()))
+        .collect();
+    assert_eq!(releases.len(), locked.len(), "each release is locked once");
+    for ((name, digest, bytes), (_, entry)) in daemon::production_inputs::QUALIFIED_HARNESS_CLOSURES
+        .iter()
+        .zip(&locked)
+    {
         let manifest: ClosureManifest =
             serde_json::from_str(bytes).expect("qualified closure manifest parses");
         assert_eq!(
@@ -250,7 +262,7 @@ fn rust_canonical_encoding_reproduces_every_qualified_closure_digest() {
             *digest,
             "Rust-derived canonical digest for {name} must equal the embedded digest"
         );
-        let closure = &harnesses[*name]["closure"];
+        let closure = &entry["closure"];
         assert_eq!(
             closure["sha256"].as_str(),
             Some(*digest),
@@ -258,7 +270,7 @@ fn rust_canonical_encoding_reproduces_every_qualified_closure_digest() {
         );
         assert_eq!(closure["qualified"], serde_json::json!(true));
         assert_eq!(
-            harnesses[*name]["version"].as_str(),
+            entry["version"].as_str(),
             Some(manifest.version.as_str()),
             "lock version for {name} must equal the embedded manifest's version"
         );
@@ -311,7 +323,96 @@ fn rust_canonical_encoding_reproduces_every_qualified_closure_digest() {
                 Some(node.source_path.as_str()),
                 "anchor source path for {name}/{root} must be the node's source path"
             );
+            // A parent sends a candidate for an npm install only when each package directory the anchor lists
+            // holds that package at that version, so the list is every npm package directory the manifest pins
+            // under the root, with the anchor's own package at the closure's version.
+            let packages = anchor.get("packages");
+            assert_eq!(
+                packages.is_some(),
+                from == "entrypoint",
+                "the entrypoint anchor for {name}/{root} lists its pinned packages"
+            );
+            if let Some(packages) = packages {
+                let packages = packages
+                    .as_object()
+                    .expect("anchor packages map directories to versions");
+                let pinned: std::collections::BTreeSet<String> = manifest
+                    .nodes
+                    .iter()
+                    .filter(|pinned| pinned.source_root == *root)
+                    .filter_map(|pinned| npm_package_directory(&pinned.path))
+                    .collect();
+                assert_eq!(
+                    packages
+                        .keys()
+                        .cloned()
+                        .collect::<std::collections::BTreeSet<_>>(),
+                    pinned,
+                    "packages for {name}/{root} are the npm package directories the manifest pins"
+                );
+                for (directory, version) in packages {
+                    assert!(
+                        manifest
+                            .nodes
+                            .iter()
+                            .any(|pinned| pinned.source_root == *root
+                                && pinned.path == format!("{directory}/package.json")),
+                        "manifest for {name} pins {directory}/package.json"
+                    );
+                    assert!(version.is_string(), "{directory} names a version");
+                }
+                let owner = npm_package_directory(&node.path).expect("anchor package");
+                assert_eq!(
+                    packages[&owner].as_str(),
+                    Some(manifest.version.as_str()),
+                    "the anchor's package carries the closure's version"
+                );
+            }
         }
+    }
+}
+
+/// The npm package directory holding `path`: the path through its last `node_modules/<name>`, or
+/// `node_modules/@scope/<name>`, segment.
+fn npm_package_directory(path: &str) -> Option<String> {
+    let parts: Vec<&str> = path.split('/').collect();
+    let npm = parts[..parts.len() - 1]
+        .iter()
+        .rposition(|part| *part == "node_modules")?;
+    let end = npm
+        + if parts.get(npm + 1)?.starts_with('@') {
+            3
+        } else {
+            2
+        };
+    (end < parts.len()).then(|| parts[..end].join("/"))
+}
+
+/// The lock states the Pi closure's Pi and Node releases twice: as `harnesses.pi.version` and
+/// `harness_runtimes.node`, and in the manifest's file name. The Pi plugin withholds a Pi candidate
+/// from a Node release other than `harness_runtimes.node`, and no other check ties that field to the
+/// manifest, so a move that changed one copy alone would pass the rest. The interpreter's bytes are
+/// held to the manifest by the closure's own hash check when it is materialized, which this test
+/// does not repeat.
+#[test]
+fn the_pi_manifest_path_names_the_locked_pi_and_node_releases() {
+    let lock: serde_json::Value =
+        serde_json::from_str(daemon::production_inputs::PRODUCTION_INPUTS_LOCK_JSON)
+            .expect("production inputs lock parses");
+    let node = lock["harness_runtimes"]["node"]
+        .as_str()
+        .expect("lock names the Node release");
+    let first = &lock["harnesses"]["pi"];
+    let also = first["also_qualified"].as_array().into_iter().flatten();
+    for entry in std::iter::once(first).chain(also) {
+        let pi = entry["version"]
+            .as_str()
+            .expect("lock names the Pi release");
+        assert_eq!(
+            entry["closure"]["manifest_path"].as_str(),
+            Some(format!("release/harness-closures/pi-linux-x64-{pi}-node-{node}.json").as_str()),
+            "the Pi manifest's file name must carry its release and harness_runtimes.node"
+        );
     }
 }
 
@@ -621,4 +722,64 @@ fn source_health_vocabulary_matches_the_release_contract() {
         vocabulary["max_next_retry_in_seconds"],
         MAX_NEXT_RETRY_IN_SECONDS
     );
+}
+
+/// The number of connections that the texts for a full daemon name is the daemon's. The test of the start notices holds
+/// the texts to the same file.
+#[test]
+fn the_texts_for_a_full_daemon_have_the_number_of_its_connections() {
+    let named: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../packages/opencode-plugin/src/shared/host-lifecycle/__fixtures__/connections.json"
+    ))
+    .expect("the fixture is JSON");
+    let connections = host_runtime::HostLimits::default().max_connections;
+    assert_eq!(connections, 16);
+    assert_eq!(
+        named,
+        serde_json::json!({"max_connections": connections, "in_words": "sixteen"})
+    );
+}
+
+/// The portable contract's section on the default branch's build names the number of this daemon's connections, and one
+/// less for a host's gateways, since a stop by command connects too. A changed bound fails here, beside the two
+/// sentences to change.
+#[test]
+fn the_portable_contract_has_the_number_of_a_later_builds_connections() {
+    let document = include_str!("../../../docs/portable-contract.md");
+    let (_, later) = document
+        .split_once("\n## What the default branch's build serves\n")
+        .expect("the section on the default branch's build");
+    let later = later.split("\n## ").next().unwrap_or_default();
+    let later = later.split_whitespace().collect::<Vec<_>>().join(" ");
+    assert_eq!(host_runtime::HostLimits::default().max_connections, 16);
+    for stated in [
+        "Sixteen connections for the daemon's clients",
+        "binds at most fifteen gateways at a time",
+    ] {
+        assert!(later.contains(stated), "{stated}");
+    }
+}
+
+/// The portable contract's Deployment section pairs the reason of a data root that is too long, of one the rule
+/// refuses, and of a start whose copy a limit on file size refused, with the remediation the release file gives that
+/// reason. A sentence that names another remediation, or a reason the release file does not hold, fails here.
+#[test]
+fn the_portable_contract_pairs_three_reasons_with_their_remediations() {
+    let document = include_str!("../../../docs/portable-contract.md");
+    let document = document.split_whitespace().collect::<Vec<_>>().join(" ");
+    let contract = release_file("host-release.json");
+    let failing = contract["cli"]["reasons"]["failing_by_precedence"]
+        .as_array()
+        .expect("the failing reasons");
+    for reason in [
+        "data_dir_too_long",
+        "data_dir_insecure",
+        "native_payload_invalid",
+    ] {
+        let entry = failing.iter().find(|entry| entry["id"] == reason);
+        let remediation = entry.and_then(|entry| entry["remediation"].as_str());
+        let remediation = remediation.unwrap_or_else(|| panic!("{reason} has no remediation"));
+        let sentence = format!("the reason `{reason}` and the remediation `{remediation}`");
+        assert!(document.contains(&sentence), "{sentence}");
+    }
 }

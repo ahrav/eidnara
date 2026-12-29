@@ -19,8 +19,7 @@
 
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
-import { getDataDir } from "../../shared/data-path";
+import { getOpenCodeDbPath } from "../../shared/data-path";
 import { log } from "../../shared/logger";
 import {
     collectSqliteRuntimeGateInput,
@@ -90,10 +89,6 @@ function isEidnaraCompactionPartData(data: unknown): boolean {
     if (typeof data !== "object" || data === null || Array.isArray(data)) return false;
     const record = data as Record<string, unknown>;
     return record.type === "compaction" && record[EIDNARA_PROVIDER_ID] === true;
-}
-
-export function getOpenCodeDbPath(): string {
-    return join(getDataDir(), "opencode", "opencode.db");
 }
 
 let cachedWriteDb: { path: string; db: Database } | null = null;

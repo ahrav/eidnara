@@ -410,7 +410,7 @@ infrastructure, a new dependency, a subprocess harness, or a new seam.
     partial-commit level. Adding one would need a hook in a sibling repository
     that CI provisions as a metadata-only stub, so it is an ownership decision
     before it is an engineering task. This is the same wall Part 4a hit for the
-    publish transaction (`../history_summarizer/fault-map.md:255-265`).
+    publish transaction (`../history_summarizer/fault-map.md:260-270`).
 
 **Records that need a product decision rather than a harness.** No amount of
 test infrastructure resolves these, and each is a live open question from at
@@ -464,3 +464,16 @@ inside the transform's meta CAS, and a changed identity is re-adopted, except
 for a tail message that a frozen unit targets (`frozen_unit_targets_mid`),
 which refuses the pass with `TransformError::FrozenTargetDrift`. Citations of the
 deleted symbols here are historical at their stated baseline.
+
+Update, 2026-12-26: owner-queue row 434 deletes
+`TransformError::FrozenTargetDrift`, `TransformError::FrozenRedTargetVanish`,
+and `frozen_unit_targets_mid`. An edited block under a frozen unit no longer
+refuses the pass, and neither does a reduced block that is gone from its live
+message. `crates/daemon/src/transform.rs#enforce_block_identity` names the
+frozen units of these blocks, and the pass lets go of them. Units of the
+unchanged blocks of the same message stay. The lineage anchor is
+exempt, as before. The provisional tail is compared once, where an earlier pass
+stored its identity, and nothing is adopted for it.
+The row of `engine-terminal-cas-is-the-sole-core-meta-writer` loses
+`FrozenRedTargetVanish` as a fault. `CoverageGap`, `BoundaryNotPresent`, and
+`ReductionConflict` are still reachable from a crafted array.

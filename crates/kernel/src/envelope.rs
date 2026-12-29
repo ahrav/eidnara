@@ -2,22 +2,24 @@
 //!
 //! A commit holds the store writer lock through validation, domain writes, change
 //! events, outbox rows, receipt insertion, and projection rebuilds. Any returned
-//! error rolls back the transaction. Snapshot reads use deferred transactions so
-//! the reported tip and rows come from one database snapshot.
+//! error rolls back the transaction in the process; a COMMIT refused in the `Io` class is settled at its log position on a best-effort basis, and what a reopen can still recover of it is stated at `settle_refusal`.
+//! One error follows a commit that stands: `Io` where the store could not record the commit as acknowledged. A repeat under the same intent replays it.
+//! Snapshot reads use deferred transactions so the reported tip and rows come from one database snapshot.
 //! Timestamps the kernel records itself are Unix milliseconds; caller-supplied observation, event, and abandonment timestamps stay in the caller's own units, and commit sequences and source revisions are signed integers.
 
 use rusqlite::{Connection, OptionalExtension, Transaction, TransactionBehavior, params};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
 use super::admission::{AdmissionKey, StoredAdmission};
 use super::open::AcquireLimit;
 use super::redaction::{RedactedField, clear_owner, clear_owner_kind, identity, record, redact};
-use super::{KernelError, KernelStore, map_sqlite};
+use super::{KernelError, KernelStore, map_sqlite, map_sqlite_to_io};
 use crate::CachedSql;
+use crate::ProjectScope;
 use crate::current_time_ms;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -196,6 +198,38 @@ pub struct DependentObservationQuery<'a> {
     pub scope_id: Option<&'a str>,
 }
 
+/// The predecessors [`Envelope::supersession_predecessors`] returns when the
+/// row allowance covers every linked row, or `RowsSpent` when it does not.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SupersessionPredecessors {
+    /// Every predecessor that matches what was asked.
+    Read(Vec<SupersessionPredecessor>),
+    /// The row allowance ran out before the read ended.
+    RowsSpent,
+}
+
+/// One object superseded into another, as
+/// [`Envelope::supersession_predecessors`] reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SupersessionPredecessor {
+    pub object_id: String,
+    pub created_commit_seq: i64,
+    /// The scope [`ObjectState::scope_id`] holds for the object. The
+    /// predecessors of one read that share a scope share one copy of it.
+    pub scope_id: Option<Arc<str>>,
+}
+
+/// The registry columns a walk of supersession links reads of one object, and
+/// the scope [`ObjectState::scope_id`] holds for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SupersessionRow {
+    pub source_revision: i64,
+    pub created_commit_seq: i64,
+    pub invalidated_commit_seq: Option<i64>,
+    pub superseded_by: Option<String>,
+    pub scope_id: Option<String>,
+}
+
 /// Why a mutation token no longer names the object the caller read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TokenConflict {
@@ -278,10 +312,24 @@ const LIVE_CITING_SCOPE_SEEKS: [&str; 3] = [
 
 pub const OPERATOR_REDACTION_PLACEHOLDER: &str = super::schema::operator_redaction_placeholder!();
 
+/// The decisions one call of [`Envelope::remediate_project`] takes at most.
+const MAX_REMEDIATED_DECISIONS: i64 = 256;
+
+/// The bytes of the change events, about, that end one call of [`Envelope::remediate_project`]. A consumer reads whole
+/// commits of at most 64 MiB, and a domain's id, which each event of a row repeats, can hold 512 KiB.
+const MAX_REMEDIATED_BYTES: usize = 16 * 1024 * 1024;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum RemediationTarget {
-    CanonicalDomainName { object_id: String },
+    CanonicalDomainName {
+        object_id: String,
+    },
+    /// The stored payload of a decision, live or retired, and the text of the review proposal whose acceptance wrote
+    /// it. A payload that holds the marker already adds no change event.
+    DecisionPayload {
+        object_id: String,
+    },
 }
 
 pub(super) struct PendingChange {
@@ -318,6 +366,9 @@ pub struct Envelope<'tx> {
     /// The latest receipt result this envelope redacted, keyed by its original text.
     receipt_redaction: Option<(String, RedactedField)>,
     poisoned: Option<KernelError>,
+    /// The store of a preview, whose answer from a stored receipt acknowledges that receipt's commit; a commit
+    /// acknowledges by its own receipt.
+    previewed: Option<&'tx KernelStore>,
 }
 
 impl Envelope<'_> {
@@ -355,6 +406,27 @@ impl Envelope<'_> {
 /// No `&mut Envelope` is reachable, so nothing lands in the log. The one mutation, [`Preview::preview_admission`], seeds the same-transaction prior cache the way `record_admission` does inside a commit, so a later operation in the same preview is judged against an earlier one's decision as the commit judges it. The authority cascade over a decision's dependents is not simulated; an operation whose authority chain an earlier operation in the preview touched is refused with [`KernelError::PreviewAuthorityChanged`] instead of being judged against stale authority.
 pub struct Preview<'tx> {
     pub(super) envelope: Envelope<'tx>,
+    /// The history the preview's snapshot belongs to, read while the preview
+    /// held its reader.
+    pub(super) incarnation: crate::CommitReadIncarnation,
+}
+
+impl Preview<'_> {
+    /// The history this preview reads. The preview's reader keeps a restore
+    /// out until the preview ends, so what a caller learns from the preview
+    /// belongs to this history.
+    pub fn incarnation(&self) -> crate::CommitReadIncarnation {
+        self.incarnation
+    }
+
+    /// Records the preview's tip as acknowledged, for an answer that rests on rows as proof that an earlier commit of
+    /// the caller stands, as a deletion that finds nothing left does. An answer from a stored receipt does so itself.
+    pub fn record_acknowledged_tip(&self) -> Result<(), KernelError> {
+        let store = self.envelope.previewed;
+        store.map_or(Ok(()), |store| {
+            store.record_acknowledged(self.envelope.commit_seq - 1)
+        })
+    }
 }
 
 impl<'tx> std::ops::Deref for Preview<'tx> {
@@ -402,7 +474,7 @@ impl Envelope<'_> {
                 |_| Ok(()),
             )
             .optional()
-            .map_err(|_| KernelError::Io)
+            .map_err(map_sqlite_to_io)
             .map(|row| row.is_some())
     }
 
@@ -473,8 +545,9 @@ impl Envelope<'_> {
 
     /// # Errors
     ///
-    /// - Returns [`KernelError::InvalidInput`] when `operator_id` is empty, `remediated_at` is negative, or the target is not a domain.
-    /// - Returns [`KernelError::NotFound`] when no object carries the id.
+    /// - Returns [`KernelError::InvalidInput`] when `operator_id` is empty, `remediated_at` is negative, or the object is not of the kind the target names.
+    /// - Returns [`KernelError::NotFound`] when no object carries the id, or its own row is missing.
+    /// - Returns [`KernelError::Io`] when a decision's creating commit holds a settlement that does not decode or names another decision.
     pub fn remediate_text(
         &mut self,
         target: RemediationTarget,
@@ -494,7 +567,7 @@ impl Envelope<'_> {
             return Err(KernelError::InvalidInput);
         }
         let operator_id = redact(operator_id)?;
-        match target {
+        let (object, target, object_id) = match target {
             RemediationTarget::CanonicalDomainName { object_id } => {
                 let object_id = identity(&object_id)?;
                 // A retired or corrected domain keeps its plaintext name, so remediation must reach invalidated rows.
@@ -514,29 +587,307 @@ impl Envelope<'_> {
                 if rewritten == 0 && !domain_name_is_redacted(self.tx, &object_id)? {
                     return Err(KernelError::NotFound);
                 }
-                let audit = serde_json::json!({
-                    "target": "canonical_domain_name",
-                    "target_object_id": object_id,
-                    "operator_id": operator_id.text.clone(),
-                    "remediated_at": remediated_at,
-                    "replacement": OPERATOR_REDACTION_PLACEHOLDER,
-                });
-                self.changes.push(PendingChange {
-                    object,
-                    kind: "operator_remediation",
-                    replaced_object_id: None,
-                    redactions: vec![("operator_id".to_string(), operator_id)],
-                    audit: Some(audit),
-                });
+                (object, "canonical_domain_name", object_id)
             }
-        }
+            RemediationTarget::DecisionPayload { object_id } => {
+                let object_id = identity(&object_id)?;
+                let object = load_object_any_generation(self.tx, &object_id)?
+                    .ok_or(KernelError::NotFound)?;
+                if object.object_kind != "decision" {
+                    return Err(KernelError::InvalidInput);
+                }
+                let marker = operator_marker()?;
+                let stored: Vec<u8> = self
+                    .tx
+                    .query_row_cached(
+                        "SELECT decision_payload FROM decisions WHERE object_id=?1",
+                        [&object_id],
+                        |row| row.get(0),
+                    )
+                    .optional()
+                    .map_err(map_sqlite)?
+                    .ok_or(KernelError::NotFound)?;
+                super::review_acceptance::overwrite_accepted_text(self.tx, &object_id)?;
+                if stored == marker {
+                    return Ok(());
+                }
+                self.tx
+                    .execute_cached(
+                        "UPDATE decisions SET decision_payload=?1 WHERE object_id=?2",
+                        params![marker, object_id],
+                    )
+                    .map_err(map_sqlite)?;
+                (object, "decision_payload", object_id)
+            }
+        };
+        let audit = serde_json::json!({
+            "target": target,
+            "target_object_id": object_id,
+            "operator_id": operator_id.text.clone(),
+            "remediated_at": remediated_at,
+            "replacement": OPERATOR_REDACTION_PLACEHOLDER,
+        });
+        self.changes.push(PendingChange {
+            object,
+            kind: super::OPERATOR_REMEDIATION_KIND,
+            replaced_object_id: None,
+            redactions: vec![("operator_id".to_string(), operator_id)],
+            audit: Some(audit),
+        });
         Ok(())
+    }
+
+    /// [`Self::remediate_text`] of a project: overwrites the stored payload of up to 256 decisions, fewer where their
+    /// change events pass 16 MiB, that stand under a
+    /// scope with the exact `project` term and still hold text or are live, then retires those that are live, and
+    /// returns how many it took. An `entity` term of `project` is not read: the rows of every principal are taken. A
+    /// caller repeats it, a commit each, until it takes none.
+    /// Each text goes ahead of its row's retirement, one row a statement, so that no statement's journal of old pages
+    /// leaves memory.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::remediate_text`] and [`Self::retire_decision`] of each decision.
+    pub fn remediate_project(
+        &mut self,
+        project: &ProjectScope,
+        operator_id: &str,
+        remediated_at: i64,
+    ) -> Result<usize, KernelError> {
+        self.guarded(|envelope| {
+            envelope.remediate_project_inner(project, operator_id, remediated_at)
+        })
+    }
+
+    fn remediate_project_inner(
+        &mut self,
+        project: &ProjectScope,
+        operator_id: &str,
+        remediated_at: i64,
+    ) -> Result<usize, KernelError> {
+        if operator_id.trim().is_empty() || remediated_at < 0 {
+            return Err(KernelError::InvalidInput);
+        }
+        let mut rows = self.project_decisions(project, false)?;
+        let mut bytes = 0;
+        let fitting = rows.iter().take_while(|row| {
+            let fits = bytes < MAX_REMEDIATED_BYTES;
+            // One event for the text and one for the retirement.
+            bytes += 2 * serde_json::to_vec(row).map_or(0, |row| row.len());
+            fits
+        });
+        rows.truncate(fitting.count());
+        for row in &rows {
+            let target = RemediationTarget::DecisionPayload {
+                object_id: row.object_id.clone(),
+            };
+            self.remediate_text(target, operator_id, remediated_at)?;
+        }
+        for row in rows
+            .iter()
+            .filter(|row| row.invalidated_commit_seq.is_none())
+        {
+            self.retire_decision(&row.object_id)?;
+        }
+        Ok(rows.len())
+    }
+
+    /// The decisions of `project` that [`Self::remediate_project`] passes over: retired, with no text of their own,
+    /// those of every principal among them.
+    pub fn remediated_decisions(
+        &self,
+        project: &ProjectScope,
+    ) -> Result<Vec<ObjectRow>, KernelError> {
+        self.project_decisions(project, true)
+    }
+
+    fn project_decisions(
+        &self,
+        project: &ProjectScope,
+        remediated: bool,
+    ) -> Result<Vec<ObjectRow>, KernelError> {
+        // A limit in the text, since SQLite prepares a cached statement again for one that is bound.
+        let limit = if remediated {
+            i64::MAX
+        } else {
+            MAX_REMEDIATED_DECISIONS
+        };
+        let sql = format!(
+            "SELECT {OBJECT_ROW_COLUMNS},d.invalidated_commit_seq IS o.invalidated_commit_seq
+             FROM decisions d JOIN object_registry o ON o.object_id=d.object_id
+             WHERE d.scope_id IN (SELECT scope_id FROM scope_term
+                                  WHERE dimension='project' AND operator='exact' AND exact_value=?1)
+               AND (d.invalidated_commit_seq IS NOT NULL AND d.decision_payload=?2)=?3 LIMIT {limit}"
+        );
+        let marker = operator_marker()?;
+        // One matching term is no proof: a damaged scope can name a second project, whose rows no batch may take.
+        let scopes: Vec<String> = self
+            .tx
+            .prepare_cached(
+                "SELECT DISTINCT scope_id FROM scope_term
+                 WHERE dimension='project' AND operator='exact' AND exact_value=?1",
+            )
+            .and_then(|mut statement| {
+                let scopes = statement.query_map([project.digest()], |row| row.get(0))?;
+                scopes.collect()
+            })
+            .map_err(map_sqlite)?;
+        for scope_id in &scopes {
+            crate::scope::check_scope_at(self.tx, scope_id, i64::MAX, None)?;
+        }
+        let mut statement = self.tx.prepare_cached(&sql).map_err(map_sqlite)?;
+        let mut rows = statement
+            .query(params![project.digest(), marker, remediated])
+            .map_err(map_sqlite)?;
+        let mut decisions = Vec::new();
+        while let Some(row) = rows.next().map_err(map_sqlite)? {
+            // A row that one table holds as live and the other as retired would be selected by each batch.
+            if !row.get::<_, bool>(10).map_err(map_sqlite)? {
+                return Err(KernelError::CorruptCanonicalRow);
+            }
+            decisions.push(object_row_from(row).map_err(map_sqlite)?);
+        }
+        Ok(decisions)
+    }
+
+    /// The newest commit of `producer` whose operation key begins with `prefix`.
+    ///
+    /// # Errors
+    ///
+    /// `InvalidInput` for a prefix that does not end in an ASCII character.
+    pub fn newest_commit_under(
+        &self,
+        producer: &str,
+        prefix: &str,
+    ) -> Result<Option<i64>, KernelError> {
+        if !prefix.ends_with(|last: char| last.is_ascii()) {
+            return Err(KernelError::InvalidInput);
+        }
+        self.tx
+            .query_row_cached(
+                "SELECT MAX(commit_seq) FROM commit_log
+                 WHERE producer=?1 AND operation_key>=?2 AND operation_key<?3",
+                params![producer, prefix, prefix_upper_bound(prefix)],
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)
     }
 
     /// Reads inside the envelope's transaction, so a check here and the write
     /// that follows it observe one state.
     pub fn object_state(&self, object_id: &str) -> Result<Option<ObjectState>, KernelError> {
         load_object_state(self.tx, object_id)
+    }
+
+    /// The commit that the decision `object_id`, live or retired, is anchored to as reachable; `None` for a decision
+    /// with no such anchor.
+    pub fn anchored_commit(&self, object_id: &str) -> Result<Option<String>, KernelError> {
+        let oid = self.tx.query_row_cached(
+            "SELECT a.reachable_from_oid FROM decisions d JOIN anchors a ON a.anchor_id=d.anchor_id
+             WHERE d.object_id=?1",
+            [object_id],
+            |row| row.get(0),
+        );
+        Ok(oid.optional().map_err(map_sqlite)?.flatten())
+    }
+
+    /// Whether `object_id` names a decision or an observation of the scope `scope_id`, asked of the two tables'
+    /// indexes and of no row. Where the engine numbered the rows, an id another scope holds and an id nobody
+    /// wrote run the same four seeks, but for finding the held id's own index entry.
+    pub fn scope_holds_object(&self, scope_id: &str, object_id: &str) -> Result<bool, KernelError> {
+        sought_under(self.tx, &UNDER_SCOPE_SQL, &scope_id, object_id)
+    }
+
+    /// The supersession columns and the scope of `object_id`, as
+    /// [`Self::object_state`] reads them, without that read's evidence and
+    /// change-event lookups; `None` for an id the registry never held.
+    pub fn supersession_row(
+        &self,
+        object_id: &str,
+    ) -> Result<Option<SupersessionRow>, KernelError> {
+        #[cfg(feature = "test-support")]
+        SUPERSESSION_ROW_READS.set(SUPERSESSION_ROW_READS.get() + 1);
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT o.source_revision,o.created_commit_seq,o.invalidated_commit_seq,
+                        o.superseded_by,{OBJECT_SCOPE_SQL}
+                   FROM object_registry o WHERE o.object_id=?1"
+            )
+        });
+        self.tx
+            .prepare_cached(SQL.as_str())
+            .and_then(|mut statement| {
+                statement
+                    .query_row([object_id], |row| {
+                        Ok(SupersessionRow {
+                            source_revision: row.get(0)?,
+                            created_commit_seq: row.get(1)?,
+                            invalidated_commit_seq: row.get(2)?,
+                            superseded_by: row.get(3)?,
+                            scope_id: row.get(4)?,
+                        })
+                    })
+                    .optional()
+            })
+            .map_err(map_sqlite)
+    }
+
+    /// The objects whose supersession link names `object_id` and whose
+    /// invalidating commit is `invalidated_commit_seq`, or every linked object
+    /// where that is `None`, each with its creating commit and its scope. The
+    /// read spends one unit of `rows` per linked row it examines for a commit
+    /// match, rows invalidated at another commit
+    /// among them, and returns [`SupersessionPredecessors::RowsSpent`] at the
+    /// first linked row it meets with `rows` at zero. It looks up the scope of
+    /// the matching rows alone.
+    pub fn supersession_predecessors(
+        &self,
+        object_id: &str,
+        invalidated_commit_seq: Option<i64>,
+        rows: &mut usize,
+    ) -> Result<SupersessionPredecessors, KernelError> {
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT o.object_id,o.invalidated_commit_seq,o.created_commit_seq,
+                        CASE WHEN ?2 IS NULL OR o.invalidated_commit_seq=?2
+                             THEN {OBJECT_SCOPE_SQL} END
+                   FROM object_registry o INDEXED BY idx_objects_superseded_fk
+                  WHERE o.superseded_by=?1"
+            )
+        });
+        let mut statement = self.tx.prepare_cached(SQL.as_str()).map_err(map_sqlite)?;
+        let mut linked = statement
+            .query(params![object_id, invalidated_commit_seq])
+            .map_err(map_sqlite)?;
+        let mut predecessors = Vec::new();
+        let mut scopes: HashSet<Arc<str>> = HashSet::new();
+        while let Some(row) = linked.next().map_err(map_sqlite)? {
+            let Some(left) = rows.checked_sub(1) else {
+                return Ok(SupersessionPredecessors::RowsSpent);
+            };
+            *rows = left;
+            let invalidated: Option<i64> = row.get(1).map_err(map_sqlite)?;
+            if invalidated_commit_seq.is_none() || invalidated == invalidated_commit_seq {
+                let scope_id = match row.get_ref(3).map_err(map_sqlite)?.as_str_or_null() {
+                    Ok(None) => None,
+                    Ok(Some(scope_id)) => Some(match scopes.get(scope_id) {
+                        Some(held) => Arc::clone(held),
+                        None => {
+                            let held: Arc<str> = scope_id.into();
+                            scopes.insert(Arc::clone(&held));
+                            held
+                        }
+                    }),
+                    Err(error) => return Err(map_sqlite(error.into())),
+                };
+                predecessors.push(SupersessionPredecessor {
+                    object_id: row.get(0).map_err(map_sqlite)?,
+                    created_commit_seq: row.get(2).map_err(map_sqlite)?,
+                    scope_id,
+                });
+            }
+        }
+        Ok(SupersessionPredecessors::Read(predecessors))
     }
 
     /// Whether the evidence row `evidence_id` is live and cited by a live row
@@ -618,6 +969,36 @@ impl Envelope<'_> {
         Ok(false)
     }
 
+    /// Whether a live decision or observation whose scope `accepts` takes names the anchor `anchor_id`; an unscoped
+    /// one offers no scope. One read over the two indexes by anchor ends at the first scope taken, however many rows
+    /// name the anchor behind it, and offers each scope once.
+    pub fn anchor_named_in(
+        &self,
+        anchor_id: &str,
+        mut accepts: impl FnMut(&str) -> Result<bool, KernelError>,
+    ) -> Result<bool, KernelError> {
+        let mut statement = self
+            .tx
+            .prepare_cached(
+                "SELECT scope_id FROM decisions INDEXED BY idx_decisions_anchor_fk
+                  WHERE anchor_id=?1 AND scope_id IS NOT NULL AND invalidated_commit_seq IS NULL
+                 UNION ALL
+                 SELECT scope_id FROM observations INDEXED BY idx_observations_anchor_fk
+                  WHERE anchor_id=?1 AND scope_id IS NOT NULL AND invalidated_commit_seq IS NULL",
+            )
+            .map_err(map_sqlite)?;
+        let mut rows = statement.query([anchor_id]).map_err(map_sqlite)?;
+        let mut refused: HashSet<String> = HashSet::new();
+        while let Some(row) = rows.next().map_err(map_sqlite)? {
+            let scope_id: String = row.get(0).map_err(map_sqlite)?;
+            if !refused.contains(&scope_id) && accepts(&scope_id)? {
+                return Ok(true);
+            }
+            refused.insert(scope_id);
+        }
+        Ok(false)
+    }
+
     /// Counts the SQLite virtual-machine instructions `read` executes on this
     /// envelope's connection. The one-instruction progress handler replaces
     /// any existing handler and is removed after `read` returns.
@@ -666,7 +1047,7 @@ impl Envelope<'_> {
                     AND r.source_kind=?4 AND r.domain_id=?5 AND o.scope_id IS ?6
                   ORDER BY o.created_commit_seq, o.object_id",
             )
-            .map_err(|_| KernelError::Io)?;
+            .map_err(map_sqlite_to_io)?;
         statement
             .query_map(
                 params![
@@ -679,20 +1060,52 @@ impl Envelope<'_> {
                 ],
                 |row| row.get::<_, String>(0),
             )
-            .map_err(|_| KernelError::Io)?
+            .map_err(map_sqlite_to_io)?
             .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|_| KernelError::Io)
+            .map_err(map_sqlite_to_io)
     }
 
     /// The receipt `KernelStore::commit` would replay for `intent` instead of
     /// running its operation, or `None` when the identity is unrecorded;
     /// `Conflict` when the key is recorded under another digest.
+    ///
+    /// In a preview, a receipt and `Conflict` each prove a commit, so the
+    /// preview's tip is recorded as acknowledged ahead of either: a write of the
+    /// record of acknowledged commits, behind a wait of a quarter of a second at
+    /// most for its lock. Where the record cannot take that write, also where
+    /// its lock is not released in time, the answer is `KernelError::Io`, and a
+    /// repeat answers once it does. `None` and every other error write nothing,
+    /// and neither does a call inside a commit's operation.
     pub fn stored_receipt(
         &self,
         intent: CommitIntent,
     ) -> Result<Option<CommitReceipt>, KernelError> {
+        self.look_up_receipt(intent, false)
+    }
+
+    /// [`Self::stored_receipt`] for a caller that must not confirm a guess of an erased text: a key whose commit wrote a
+    /// decision that a later commit remediated answers `Conflict` under every digest, as
+    /// [`KernelStore::commit_with_cancellable_wait`] refuses it.
+    pub fn stored_receipt_unless_remediated(
+        &self,
+        intent: CommitIntent,
+    ) -> Result<Option<CommitReceipt>, KernelError> {
+        self.look_up_receipt(intent, true)
+    }
+
+    fn look_up_receipt(
+        &self,
+        intent: CommitIntent,
+        refuse_remediated: bool,
+    ) -> Result<Option<CommitReceipt>, KernelError> {
         intent.refuse_reserved_producer()?;
-        stored_receipt(self.tx, &RedactedIntent::new(intent)?)
+        let receipt = stored_receipt(self.tx, &RedactedIntent::new(intent)?, refuse_remediated);
+        // A key held under another digest, which answers `Conflict`, proves its commit as a receipt does.
+        let proves = matches!(receipt, Ok(Some(_)) | Err(KernelError::Conflict));
+        if let (true, Some(store)) = (proves, self.previewed) {
+            store.record_acknowledged(self.commit_seq - 1)?;
+        }
+        receipt
     }
 
     /// Records `intent`'s receipt at this commit, so a later commit or preview under `intent` replays `result` as if `intent` had committed on its own. A caller that applies several keyed operations in one commit records each operation's receipt.
@@ -842,12 +1255,14 @@ impl Envelope<'_> {
 
 impl KernelStore {
     /// `operation` holds the writer mutex for an `IMMEDIATE` transaction. Re-entering the store deadlocks; blocking work extends the single-writer window; readers opened within `operation` cannot observe uncommitted writes.
+    ///
+    /// [`KernelError::Io`] can stand behind a commit that is durable, whose position the store could not record as acknowledged: a repeat under the same intent then replays it.
     pub fn commit(
         &self,
         intent: CommitIntent,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     ) -> Result<CommitReceipt, KernelError> {
-        self.commit_inner(intent, operation, || Ok(()), None)
+        self.commit_inner(intent, false, operation, || Ok(()), None, None)
     }
 
     #[cfg(feature = "test-support")]
@@ -856,7 +1271,14 @@ impl KernelStore {
         intent: CommitIntent,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     ) -> Result<CommitReceipt, KernelError> {
-        self.commit_inner(intent, operation, || Err(KernelError::Fault), None)
+        self.commit_inner(
+            intent,
+            false,
+            operation,
+            || Err(KernelError::Fault),
+            None,
+            None,
+        )
     }
 
     /// `commit` takes the writer with `Mutex::lock`, which has no timeout.
@@ -884,6 +1306,35 @@ impl KernelStore {
         self.commit_within(&budget.acquire_limit(), intent, operation)
     }
 
+    /// Commits as in [`Self::commit_within_budget`], also polling for the SQLite write lock
+    /// instead of sleeping inside SQLite. `stopped` is checked while acquiring or replacing
+    /// the pooled writer, while waiting for SQLite's write lock, and again before admission.
+    /// It need not be relayed to `budget`. Once admitted, the transaction runs to its own outcome.
+    ///
+    /// With `refuse_remediated`, a key whose commit wrote a decision that a later commit remediated answers `Conflict`
+    /// under every digest, ahead of `operation` and of any row of the store, so no answer confirms a guess of the erased text.
+    pub fn commit_with_cancellable_wait(
+        &self,
+        budget: &crate::applicability::EvalBudget,
+        stopped: impl Fn() -> bool,
+        intent: CommitIntent,
+        refuse_remediated: bool,
+        operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
+    ) -> Result<CommitReceipt, KernelError> {
+        let stopped = || stopped() || budget.is_exhausted();
+        if stopped() {
+            return Err(KernelError::Deadline);
+        }
+        self.commit_inner(
+            intent,
+            refuse_remediated,
+            operation,
+            || Ok(()),
+            Some(budget.acquire_limit()),
+            Some(&stopped),
+        )
+    }
+
     /// `commit_before` for a caller carrying a cooperative interrupt as well as,
     /// or instead of, a deadline.
     pub(crate) fn commit_within(
@@ -892,31 +1343,42 @@ impl KernelStore {
         intent: CommitIntent,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     ) -> Result<CommitReceipt, KernelError> {
-        self.commit_inner(intent, operation, || Ok(()), Some(limit.clone()))
+        self.commit_inner(
+            intent,
+            false,
+            operation,
+            || Ok(()),
+            Some(limit.clone()),
+            None,
+        )
     }
 
     /// `limit` of `None` waits for the writer without a bound.
     fn commit_inner(
         &self,
         intent: CommitIntent,
+        refuse_remediated: bool,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
         after_events: impl FnOnce() -> Result<(), KernelError>,
         limit: Option<AcquireLimit>,
+        stopped: Option<&dyn Fn() -> bool>,
     ) -> Result<CommitReceipt, KernelError> {
         intent.refuse_reserved_producer()?;
         let intent = RedactedIntent::new(intent)?;
         let transaction_id = operation_identity(&intent);
         let mut writer = match &limit {
-            Some(limit) => self.lock_writer_within(limit)?,
+            Some(limit) => self.lock_writer_with_stop(limit, stopped)?,
             None => self.lock_writer()?,
         };
-        commit_prepared_with_writer(
+        commit_watched(
             &mut writer,
-            self.lease_epoch(),
+            self,
             intent,
+            refuse_remediated,
             transaction_id,
             operation,
             after_events,
+            stopped,
         )
     }
 
@@ -926,7 +1388,8 @@ impl KernelStore {
     /// range only grows. The statement reads at most `limit` entries of the
     /// `(producer, operation_key)` index. The wait for a pooled reader and
     /// the statement stop at the budget's deadline or interrupt with
-    /// `KernelError::Deadline`.
+    /// `KernelError::Deadline`. A count above zero proves commits, so the tip
+    /// is recorded as acknowledged first; `KernelError::Io` where that fails.
     pub fn commit_count_in_key_range_within_budget(
         &self,
         budget: &crate::applicability::EvalBudget,
@@ -947,6 +1410,10 @@ impl KernelStore {
                 |row| row.get::<_, i64>(0),
             )
             .map_err(map_sqlite)?;
+        // A caller takes a key's presence as its commit's receipt.
+        if count > 0 {
+            self.record_acknowledged_tip(&reader)?;
+        }
         Ok(usize::try_from(count).unwrap_or(0))
     }
 
@@ -1023,7 +1490,7 @@ impl KernelStore {
         Self::tip_on(&reader)
     }
 
-    fn tip_on(reader: &Connection) -> Result<i64, KernelError> {
+    pub(crate) fn tip_on(reader: &Connection) -> Result<i64, KernelError> {
         reader
             .query_row_cached(
                 "SELECT COALESCE(MAX(commit_seq),0) FROM commit_log",
@@ -1055,28 +1522,16 @@ impl KernelStore {
 
     /// The envelope's `commit_seq` is the sequence the next commit would take, so `check_token` judges a token from the tip the way that commit would.
     /// The reader is polled for until `deadline` and held for the whole of `read`, which is the caller's to bound: a pooled reader is shared with every other read path.
+    /// A preview that answers from a stored receipt, or that calls [`Preview::record_acknowledged_tip`], records its tip as acknowledged first, and fails where that write fails; any other preview writes nothing.
     pub fn preview<T>(
         &self,
         deadline: Instant,
         read: impl FnOnce(&mut Preview<'_>) -> Result<T, KernelError>,
     ) -> Result<(i64, T), KernelError> {
         let mut reader = self.lock_reader_within(&AcquireLimit::until(deadline))?;
+        let incarnation = self.incarnation();
         read_snapshot_on(&mut reader, 0, |tx, tip| {
-            read(&mut Preview {
-                envelope: Envelope {
-                    tx,
-                    commit_seq: tip + 1,
-                    changes: Vec::new(),
-                    admission_ordinal: 0,
-                    admission_latest: HashMap::new(),
-                    descriptor_objects: HashMap::new(),
-                    causality_objects: HashMap::new(),
-                    local_file_objects: HashMap::new(),
-                    accepted_decisions: HashMap::new(),
-                    receipt_redaction: None,
-                    poisoned: None,
-                },
-            })
+            read(&mut Preview::at_tip(self, tx, tip, incarnation))
         })
     }
 
@@ -1492,7 +1947,7 @@ pub(crate) fn recorded_receipt(
     tx: &Transaction<'_>,
     intent: &PreparedIntent,
 ) -> Result<Option<CommitReceipt>, KernelError> {
-    stored_receipt(tx, &intent.0)
+    stored_receipt(tx, &intent.0, false)
 }
 
 /// `PreparedIntent` reuses a single redaction across receipt lookups and commits.
@@ -1526,9 +1981,12 @@ impl PreparedIntent {
 
 /// The receipt a repeat of `intent` replays; a stored key under a different
 /// digest is `Conflict`, since the caller reused an identity for other bytes.
+/// With `refuse_remediated`, so is a key whose commit wrote a decision that was
+/// remediated since. That is asked ahead of the digest, so every digest takes one road.
 fn stored_receipt(
     tx: &Transaction<'_>,
     intent: &RedactedIntent,
+    refuse_remediated: bool,
 ) -> Result<Option<CommitReceipt>, KernelError> {
     let Some((digest, commit_seq, result)) = tx
         .query_row_cached(
@@ -1548,6 +2006,9 @@ fn stored_receipt(
     else {
         return Ok(None);
     };
+    if refuse_remediated && wrote_remediated_decision(tx, commit_seq)? {
+        return Err(KernelError::Conflict);
+    }
     if digest != intent.request_digest {
         return Err(KernelError::Conflict);
     }
@@ -1558,26 +2019,62 @@ fn stored_receipt(
     }))
 }
 
+/// Whether a later commit remediated a decision that the commit `commit_seq` inserted, or corrected another into. It
+/// reads change events and not `created_commit_seq`: a fold's survivor was created by an earlier commit, and a domain
+/// that this commit created can be remediated while its decisions keep their text.
+pub(crate) fn wrote_remediated_decision(
+    tx: &Transaction<'_>,
+    commit_seq: i64,
+) -> Result<bool, KernelError> {
+    tx.query_row_cached(
+        "SELECT EXISTS(SELECT 1 FROM change_event
+          WHERE commit_seq>?1 AND change_kind=?4 AND object_id IN (
+            SELECT object_id FROM change_event WHERE commit_seq=?1 AND change_kind IN (?2,?3)))",
+        params![
+            commit_seq,
+            super::DECISION_INSERT_KIND,
+            super::DECISION_CORRECT_KIND,
+            super::OPERATOR_REMEDIATION_KIND,
+        ],
+        |row| row.get(0),
+    )
+    .map_err(map_sqlite)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn commit_prepared_with_writer(
     writer: &mut Connection,
-    lease_epoch: u64,
+    store: &KernelStore,
     intent: RedactedIntent,
+    refuse_remediated: bool,
     transaction_id: String,
     operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     after_events: impl FnOnce() -> Result<(), KernelError>,
+    stopped: Option<&dyn Fn() -> bool>,
 ) -> Result<CommitReceipt, KernelError> {
-    let tx = writer
-        .transaction_with_behavior(TransactionBehavior::Immediate)
-        .map_err(map_sqlite)?;
+    let lease_epoch = store.lease_epoch();
+    let tx = match stopped {
+        Some(stopped) => store.begin_immediate_until(writer, stopped),
+        None => writer
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(map_sqlite),
+    }?;
     check_fence(&tx, lease_epoch)?;
+    // A replay rests on the tip. For a new commit the record stands below the tip only where an earlier write of
+    // it failed, and a commit there would be one more that is durable and answered as failed.
+    store.record_acknowledged_tip(&tx)?;
 
-    if let Some(receipt) = stored_receipt(&tx, &intent)? {
+    if let Some(receipt) = stored_receipt(&tx, &intent, refuse_remediated)? {
         let repair_alignment = commit_affects_alignment(&tx, receipt.commit_seq)?;
         tx.commit().map_err(map_sqlite)?;
         if repair_alignment {
-            // The commit is already durable, so a repair failure cannot change its outcome.
-            let _ = super::slice::rebuild_alignment_with_writer(writer, lease_epoch);
+            // The commit is already durable, so a stopped or failed repair cannot change its outcome.
+            let _ = match stopped {
+                Some(stopped) => store
+                    .begin_immediate_until(writer, stopped)
+                    .and_then(|tx| super::slice::rebuild_alignment_after_begin(tx, lease_epoch)),
+                None => super::slice::rebuild_alignment_with_writer(writer, lease_epoch),
+            };
         }
         return Ok(receipt);
     }
@@ -1615,6 +2112,7 @@ fn commit_prepared_with_writer(
         accepted_decisions: HashMap::new(),
         receipt_redaction: None,
         poisoned: None,
+        previewed: None,
     };
     let result = operation(&mut envelope)?;
     if let Some(error) = envelope.poisoned {
@@ -1743,8 +2241,9 @@ fn commit_prepared_with_writer(
     if rebuild_alignment {
         super::slice::rebuild_alignment_tx(&tx)?;
     }
-    tx.commit().map_err(map_sqlite)?;
+    tx.commit().map_err(settle_refusal(writer, lease_epoch))?;
     super::write_observer::record(super::write_observer::Boundary::Kernel, &intent.cause.text);
+    store.record_acknowledged(commit_seq)?;
     Ok(CommitReceipt {
         commit_seq,
         result: result.text,
@@ -1803,19 +2302,19 @@ fn commit_affects_alignment(tx: &Transaction<'_>, commit_seq: i64) -> Result<boo
         ],
         |row| row.get(0),
     )
-    .map_err(|_| KernelError::Io)
+    .map_err(super::map_sqlite_to_io)
 }
 
 pub(super) fn commit_with_writer(
     writer: &mut Connection,
-    lease_epoch: u64,
+    store: &KernelStore,
     intent: CommitIntent,
     operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     after_events: impl FnOnce() -> Result<(), KernelError>,
 ) -> Result<CommitReceipt, KernelError> {
     commit_intent_with_writer(
         writer,
-        lease_epoch,
+        store,
         PreparedIntent::new(intent)?,
         operation,
         after_events,
@@ -1824,19 +2323,21 @@ pub(super) fn commit_with_writer(
 
 pub(crate) fn commit_intent_with_writer(
     writer: &mut Connection,
-    lease_epoch: u64,
+    store: &KernelStore,
     intent: PreparedIntent,
     operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     after_events: impl FnOnce() -> Result<(), KernelError>,
 ) -> Result<CommitReceipt, KernelError> {
     let transaction_id = operation_identity(&intent.0);
-    commit_prepared_with_writer(
+    commit_watched(
         writer,
-        lease_epoch,
+        store,
         intent.0,
+        false,
         transaction_id,
         operation,
         after_events,
+        None,
     )
 }
 
@@ -2016,6 +2517,15 @@ pub(super) const OBJECT_ROW_COLUMNS: &str = "o.object_id,o.object_kind,o.domain_
      o.source_id,o.source_revision,o.created_commit_seq,o.invalidated_commit_seq,\
      o.superseded_by,o.sensitivity_class";
 
+/// What an operator's rewrite stores in a decision's payload, and what tells a rewritten row from another.
+fn operator_marker() -> Result<Vec<u8>, KernelError> {
+    serde_json::to_vec(&super::DecisionPayload {
+        summary: OPERATOR_REDACTION_PLACEHOLDER.to_string(),
+        rationale: String::new(),
+    })
+    .map_err(|_| KernelError::InvalidInput)
+}
+
 /// `prefix_upper_bound` returns an exclusive upper bound under SQLite's BINARY collation, so `object_id>=prefix AND object_id<bound` selects exactly the IDs starting with `prefix`.
 ///
 /// # Panics
@@ -2061,6 +2571,70 @@ fn token_check(state: &ObjectState, known_as_of: i64) -> TokenCheck {
     }
     TokenCheck::Unchanged
 }
+
+/// The row id an id that names no row is sought as, so that its seeks run too. The engine gives each row a
+/// positive id and no writer of this build names one; a hit for such an id counts for nothing.
+const NO_ROW: i64 = -1;
+
+/// For each of the two tables [`OBJECT_SCOPE_SQL`] reads an object's scope from, the row id an object id names,
+/// from the table's index of object ids.
+pub(crate) const ROW_ID_SQL: [&str; 2] = [
+    "SELECT rowid FROM decisions WHERE object_id=?1",
+    "SELECT rowid FROM observations WHERE object_id=?1",
+];
+
+/// For each table of [`ROW_ID_SQL`], whether the row `?2` is of the scope `?1`, from the table's index of scopes,
+/// whose entries end in the row id.
+pub(crate) const UNDER_SCOPE_SQL: [&str; 2] = [
+    "SELECT 1 FROM decisions INDEXED BY idx_decisions_scope_fk WHERE scope_id=?1 AND rowid=?2",
+    "SELECT 1 FROM observations INDEXED BY idx_observations_scope_fk WHERE scope_id=?1 AND rowid=?2",
+];
+
+/// Whether a scope bound as `scopes` holds `object_id` in a table of [`ROW_ID_SQL`], by the table's statement of
+/// `under_scopes`. An id the scopes do not hold is sought in both tables, as [`NO_ROW`] where it names no row, so
+/// where the engine numbered the rows the seeks do not tell an id the scopes leave out from an unwritten one.
+pub(crate) fn sought_under(
+    tx: &Transaction<'_>,
+    under_scopes: &[&str; 2],
+    scopes: &dyn rusqlite::ToSql,
+    object_id: &str,
+) -> Result<bool, KernelError> {
+    for (row_id, under) in ROW_ID_SQL.iter().zip(under_scopes) {
+        let row: Option<i64> = tx
+            .query_row_cached(row_id, [object_id], |row| row.get(0))
+            .optional()
+            .map_err(map_sqlite)?;
+        let held = tx
+            .query_row_cached(under, params![scopes, row.unwrap_or(NO_ROW)], |_| Ok(()))
+            .optional()
+            .map_err(map_sqlite)?;
+        if row.is_some() && held.is_some() {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+#[cfg(feature = "test-support")]
+thread_local! {
+    static SUPERSESSION_ROW_READS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[cfg(feature = "test-support")]
+impl KernelStore {
+    /// Returns and resets the number of registry reads by an object id that this thread made through
+    /// [`Envelope::supersession_row`].
+    pub fn take_supersession_row_reads_for_test() -> usize {
+        SUPERSESSION_ROW_READS.take()
+    }
+}
+
+/// The scope of the typed row of registry row `o`, a decision's or else an
+/// observation's: the value [`object_state_sql`] selects as
+/// `COALESCE(dec.scope_id,obs.scope_id)` over its two joins, as subqueries a
+/// statement runs only where it reads the column.
+const OBJECT_SCOPE_SQL: &str = "COALESCE((SELECT scope_id FROM decisions WHERE object_id=o.object_id),\
+              (SELECT scope_id FROM observations WHERE object_id=o.object_id))";
 
 fn object_state_sql(where_clause: &str) -> String {
     format!(
@@ -2174,6 +2748,129 @@ fn domain_name_is_redacted(tx: &Transaction<'_>, object_id: &str) -> Result<bool
     .optional()
     .map(|name| name.is_some_and(|name| name == OPERATOR_REDACTION_PLACEHOLDER))
     .map_err(map_sqlite)
+}
+
+/// How a snapshot read takes its pooled reader and whether a budget bounds it.
+#[derive(Clone, Copy)]
+pub(super) enum SnapshotReader<'b> {
+    /// The plain reader lock; nothing bounds the wait or the statements.
+    Pooled,
+    /// The wait for a free reader ends at the budget's deadline or interrupt.
+    Waited(&'b crate::applicability::EvalBudget),
+    /// The wait and every statement end there: the reader's progress handler asks the budget as the
+    /// statements run. The reader's SQLite busy timeout is zero during a limited read (see
+    /// `LimitedConnection::new`): the snapshot's first statement, which takes its read lock, is tried again at
+    /// a busy lock for as long as the reader's own busy timeout with the budget asked between tries. A later
+    /// statement that meets a busy lock is not tried again and answers at once what its read maps a busy lock
+    /// to: [`KernelError::Busy`] from the reads that map SQLite's errors by kind, and [`KernelError::Io`] from
+    /// the outbox lag's statements, which map every SQL error to it, but for
+    /// the lag's watermark read, which maps by kind and can answer [`KernelError::Busy`].
+    Limited(&'b crate::applicability::EvalBudget),
+}
+
+impl KernelStore {
+    /// [`Self::read_snapshot`] on the reader `reader` names. A wait or statement the budget stops answers
+    /// [`KernelError::Deadline`], whatever error `read` mapped a stopped statement to; a stopped statement rolls its
+    /// transaction back, and the reader returns to the pool with its settings restored.
+    pub(super) fn read_snapshot_with<T>(
+        &self,
+        requested: i64,
+        reader: SnapshotReader<'_>,
+        read: impl FnOnce(&Transaction<'_>, i64) -> Result<T, KernelError>,
+    ) -> Result<(i64, T), KernelError> {
+        let budget = match reader {
+            SnapshotReader::Pooled => return self.read_snapshot(requested, read),
+            SnapshotReader::Waited(budget) => {
+                return self.read_snapshot_within_budget(requested, budget, read);
+            }
+            SnapshotReader::Limited(budget) => budget,
+        };
+        if requested < 0 {
+            return Err(KernelError::InvalidInput);
+        }
+        let limit = budget.acquire_limit();
+        let mut reader = self.reader_with_limit(&limit)?;
+        let tx = reader.transaction(TransactionBehavior::Deferred)?;
+        let tip = tx.retry_busy(|| crate::slice::snapshot_tip(&tx, requested))?;
+        let result = read(&tx, tip);
+        let result = limit.check().and(result)?;
+        tx.commit()?;
+        Ok((tip, result))
+    }
+
+    /// [`Self::preview`] under `budget` in place of a deadline for the reader: the wait for a pooled reader and
+    /// each statement `read` runs end at the budget's deadline or interrupt with [`KernelError::Deadline`].
+    pub fn preview_within_budget<T>(
+        &self,
+        budget: &crate::applicability::EvalBudget,
+        read: impl FnOnce(&mut Preview<'_>) -> Result<T, KernelError>,
+    ) -> Result<(i64, T), KernelError> {
+        // `read` runs while the limited reader is held, so the incarnation read here is the snapshot's.
+        self.read_snapshot_with(0, SnapshotReader::Limited(budget), |tx, tip| {
+            read(&mut Preview::at_tip(self, tx, tip, self.incarnation()))
+        })
+    }
+
+    /// The owner and the artifact that a route's egress decision names, as [`Self::egress_candidates`] reads a
+    /// candidate, and whether an event of that owner, a live decision, cites live evidence of the artifact, as
+    /// [`Envelope::evidence_cited_in`] counts one. Both are of one snapshot.
+    pub fn egress_owner(
+        &self,
+        object_id: &str,
+        digest: &str,
+        destination: crate::ArtifactDestination,
+    ) -> Result<(crate::EgressCandidate, bool), KernelError> {
+        use crate::admission::{ArtifactFacts, egress_candidates_tx};
+        let named = [(object_id, Some(digest))];
+        let read = |tx: &Transaction<'_>, tip| {
+            let candidate =
+                egress_candidates_tx(tx, tip, &named, destination, ArtifactFacts::Always)?
+                    .pop()
+                    .ok_or(KernelError::Io)?;
+            let cites_by_event = tx
+                .query_row_cached(
+                    "SELECT EXISTS(SELECT 1 FROM decisions d
+                       JOIN decision_events e ON e.decision_id=d.decision_id
+                       JOIN evidence_meta m ON m.evidence_id=e.evidence_id
+                      WHERE d.object_id=?1 AND d.invalidated_commit_seq IS NULL
+                        AND m.artifact_digest=?2 AND m.invalidated_commit_seq IS NULL)",
+                    [object_id, digest],
+                    |row| row.get(0),
+                )
+                .map_err(map_sqlite)?;
+            Ok((candidate, cites_by_event))
+        };
+        self.egress_read(read).map(|(_, owner)| owner)
+    }
+}
+
+impl<'tx> Preview<'tx> {
+    /// An empty envelope over `tx`, numbered as the commit after `tip`, in the history `incarnation`, which the
+    /// caller reads while it holds the reader `tx` runs on.
+    fn at_tip(
+        store: &'tx KernelStore,
+        tx: &'tx Transaction<'tx>,
+        tip: i64,
+        incarnation: crate::CommitReadIncarnation,
+    ) -> Self {
+        Self {
+            incarnation,
+            envelope: Envelope {
+                tx,
+                commit_seq: tip + 1,
+                changes: Vec::new(),
+                admission_ordinal: 0,
+                admission_latest: HashMap::new(),
+                descriptor_objects: HashMap::new(),
+                causality_objects: HashMap::new(),
+                local_file_objects: HashMap::new(),
+                accepted_decisions: HashMap::new(),
+                receipt_redaction: None,
+                poisoned: None,
+                previewed: Some(store),
+            },
+        }
+    }
 }
 
 /// A staging request after identity checks, redaction, and provenance encoding.
@@ -2424,7 +3121,7 @@ fn legacy_detections(metadata: &[u8]) -> Option<Vec<serde_json::Value>> {
 /// Rewrites any candidate metadata still carrying the parent build's digest, which is an offline verifier for the redacted payload.
 ///
 /// `candidates` is bounded only by retention, so the rewrite runs in committed
-/// batches rather than loading the table into one transaction. `secure_delete`
+/// batches rather than loading the table into one transaction. The writer's `secure_delete`
 /// zeroes the freed pages and the WAL is truncated afterwards, which shrinks the
 /// residue but does not by itself prove the old bytes are unrecoverable.
 /// Rewrites pre-redaction candidate verifier metadata in bounded batches. Each
@@ -2436,11 +3133,6 @@ pub(super) fn strip_legacy_candidate_verifiers(
     lease_epoch: u64,
 ) -> Result<usize, KernelError> {
     const BATCH: usize = 256;
-    let restore_secure_delete: i64 = conn
-        .query_row("PRAGMA secure_delete", [], |row| row.get(0))
-        .map_err(map_sqlite)?;
-    conn.pragma_update(None, "secure_delete", "ON")
-        .map_err(map_sqlite)?;
     let mut rewritten = 0;
     loop {
         let tx = conn
@@ -2482,16 +3174,6 @@ pub(super) fn strip_legacy_candidate_verifiers(
         conn.pragma_update(None, "wal_checkpoint", "TRUNCATE")
             .map_err(map_sqlite)?;
     }
-    conn.pragma_update(
-        None,
-        "secure_delete",
-        if restore_secure_delete == 0 {
-            "OFF"
-        } else {
-            "ON"
-        },
-    )
-    .map_err(map_sqlite)?;
     Ok(rewritten)
 }
 
@@ -2533,6 +3215,100 @@ fn operation_identity(intent: &RedactedIntent) -> String {
     format!("{:x}", hash.finalize())
 }
 
+/// The caller holds the writer while settling an `Io` COMMIT failure, such as a failed log sync
+/// or a full device. The returned mapper yields the refused COMMIT's own mapped error, whatever
+/// the fence check or the settling write did; an error outside the `Io` class wrote no commit
+/// frame and starts no settling transaction.
+///
+/// A COMMIT whose final log sync failed after its frames were written leaves those frames in the
+/// log file past the log's index; a COMMIT whose log header sync failed after a log reset returns
+/// before it writes any frame, and nothing of it can be recovered. From frames left past the
+/// index, a reopen can recover the refused commit and the operation receipt that
+/// `commit_prepared_with_writer` inserted in the refused transaction. The settling transaction
+/// sets `user_version` to the value it already holds. SQLite writes page 1 for that statement
+/// whatever the value, so the log gains one commit frame: within the same log generation it
+/// replaces the refused commit's first frame and breaks the checksum chain behind it, and where
+/// the settling transaction restarts the log, the rewritten header's new salts invalidate the
+/// refused frames. The settling transaction preserves all reader-visible row values. It checks the
+/// writer's fence first, and a fence that cannot be read or names another writer leaves the log
+/// as it is.
+///
+/// What a reopen recovers stays best effort. Where the settling sync also fails, recovery ends at
+/// the settling frame only while the page cache still holds that frame, as the test layer of
+/// `tests/kernel_refused_commit.rs` keeps it; after power loss, or once a cache drops a page whose
+/// write-back failed, nobody knows what the device holds. Within the same log generation, from the
+/// moment the next commit writes a first frame equal byte for byte to the refused first frame
+/// until it writes a later frame that differs or syncs, a process exit lets a reopen recover the
+/// refused commit. If the settling frame write fails, if the settling write stops at its own sync
+/// of the log's header before it writes any settling frame, or if the fence cannot be read, a
+/// process exit before a later commit's final log sync may expose the refused commit on reopen; the
+/// store then replays the recovered receipt when the caller resends the operation. When a later sync
+/// passes, whether the device holds a page whose write-back failed at the refused commit's sync
+/// stays unknown.
+fn settle_refusal(
+    writer: &mut Connection,
+    lease_epoch: u64,
+) -> impl FnOnce(rusqlite::Error) -> KernelError {
+    move |error| {
+        let error = map_sqlite(error);
+        if matches!(error, KernelError::Io) {
+            // A COMMIT that failed for another reason, such as memory, stays no storage refusal where the settling
+            // write then meets a full device.
+            let _ = super::commit_refusal::unnoted(|| rewrite_user_version(writer, lease_epoch));
+        }
+        error
+    }
+}
+
+fn rewrite_user_version(writer: &mut Connection, lease_epoch: u64) -> Result<(), KernelError> {
+    let tx = super::retention::begin_fenced_write(writer, lease_epoch)?;
+    let user_version: i64 = tx
+        .query_row("PRAGMA user_version", [], |row| row.get(0))
+        .map_err(map_sqlite)?;
+    tx.pragma_update(None, "user_version", user_version)
+        .map_err(map_sqlite)?;
+    tx.commit().map_err(map_sqlite)
+}
+
+/// [`commit_prepared_with_writer`] under the store's watch: every intent commit runs through here.
+#[allow(clippy::too_many_arguments)]
+fn commit_watched(
+    writer: &mut Connection,
+    store: &KernelStore,
+    intent: RedactedIntent,
+    refuse_remediated: bool,
+    transaction_id: String,
+    operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
+    after_events: impl FnOnce() -> Result<(), KernelError>,
+    stopped: Option<&dyn Fn() -> bool>,
+) -> Result<CommitReceipt, KernelError> {
+    store.watch_commit(|| {
+        commit_prepared_with_writer(
+            writer,
+            store,
+            intent,
+            refuse_remediated,
+            transaction_id,
+            operation,
+            after_events,
+            stopped,
+        )
+    })
+}
+
+impl KernelStore {
+    /// [`Self::tip_within_budget`] on the limited reader: the statement's wait at a busy SQLite lock ends at the
+    /// budget's deadline or interrupt too, with [`KernelError::Deadline`], where the plain reader's busy wait
+    /// runs its five seconds out. A lock that outlasts the reader's own busy timeout answers [`KernelError::Busy`].
+    pub fn snapshot_tip_within_budget(
+        &self,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<i64, KernelError> {
+        self.read_snapshot_with(0, SnapshotReader::Limited(budget), |_, _| Ok(()))
+            .map(|(tip, ())| tip)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{CommitIntent, PreparedIntent, commit_intent_with_writer, recorded_receipt};
@@ -2562,7 +3338,7 @@ mod tests {
                     .unwrap();
             let receipt = commit_intent_with_writer(
                 &mut writer,
-                store.lease_epoch(),
+                &store,
                 PreparedIntent::new(intent("caller", key)).unwrap(),
                 |envelope| {
                     envelope.record_reserved_receipt(&reserved, &text)?;
@@ -2742,6 +3518,191 @@ mod tests {
                 !(outside >= "srcdesc:ab:" && outside < bound.as_str()),
                 "{outside}"
             );
+        }
+    }
+
+    fn refusal(code: std::ffi::c_int) -> rusqlite::Error {
+        rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(code), None)
+    }
+
+    fn log_of(store: &crate::KernelStore) -> Vec<u8> {
+        let mut log = store.db_path.clone().into_os_string();
+        log.push("-wal");
+        std::fs::read(log).unwrap()
+    }
+
+    /// A superseded writer preserves the log after an `Io` refusal, and the fence's own writer
+    /// appends its settling frame; both return the refusal's `Io`.
+    #[test]
+    fn a_refusal_settles_the_log_only_under_the_writers_own_fence() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = crate::KernelStore::open(directory.path()).unwrap();
+        let failed_sync = || refusal(rusqlite::ffi::SQLITE_IOERR_FSYNC);
+        let mut writer = store.lock_writer().unwrap();
+        let successor = store.lease_epoch() + 1;
+        writer
+            .execute(
+                "UPDATE writer_fence SET writer_epoch=?1 WHERE id=0",
+                [i64::try_from(successor).unwrap()],
+            )
+            .unwrap();
+        let before = log_of(&store);
+
+        let stale = super::settle_refusal(&mut writer, store.lease_epoch())(failed_sync());
+        assert!(matches!(stale, crate::KernelError::Io), "{stale:?}");
+        assert!(
+            log_of(&store) == before,
+            "a superseded writer preserves the log"
+        );
+        let current = super::settle_refusal(&mut writer, successor)(failed_sync());
+        assert!(matches!(current, crate::KernelError::Io), "{current:?}");
+        let settled = log_of(&store);
+        assert!(
+            settled.len() > before.len() && settled.starts_with(&before),
+            "the fence's own writer appends its settling frame"
+        );
+    }
+
+    /// A successor stamps its epoch while the settling transaction waits for the write lock. The
+    /// fence is read behind that lock, so the superseded writer leaves the log as the successor's
+    /// commit left it.
+    #[test]
+    fn a_refusal_reads_the_fence_behind_the_write_lock() {
+        use std::cell::RefCell;
+        thread_local! {
+            static SUCCESSOR: RefCell<Option<rusqlite::Connection>> = const { RefCell::new(None) };
+            static STAMPED: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+        }
+        fn stamp(_: i32) -> bool {
+            let Some(successor) = SUCCESSOR.take() else {
+                return false;
+            };
+            successor.execute_batch("COMMIT").unwrap();
+            let log = format!("{}-wal", successor.path().unwrap());
+            STAMPED.set(std::fs::read(log).unwrap());
+            true
+        }
+        let directory = tempfile::tempdir().unwrap();
+        let store = crate::KernelStore::open(directory.path()).unwrap();
+        let mut writer = store.lock_writer().unwrap();
+        let successor = rusqlite::Connection::open(&store.db_path).unwrap();
+        successor
+            .execute_batch(
+                "BEGIN IMMEDIATE; UPDATE writer_fence SET writer_epoch=writer_epoch+1 WHERE id=0",
+            )
+            .unwrap();
+        SUCCESSOR.set(Some(successor));
+        writer.busy_handler(Some(stamp)).unwrap();
+
+        let stale = super::settle_refusal(&mut writer, store.lease_epoch())(refusal(
+            rusqlite::ffi::SQLITE_IOERR_FSYNC,
+        ));
+        assert_eq!(stale, crate::KernelError::Io);
+        let stamped = STAMPED.take();
+        assert!(!stamped.is_empty(), "the successor stamped its epoch");
+        assert!(
+            log_of(&store) == stamped,
+            "a writer superseded while it waits for the lock preserves the log"
+        );
+    }
+
+    /// The settling helper, handed a constructed error of the kernel's `Io` class (a failed sync,
+    /// a full device, an allocation failure), appends a settling frame to a healthy log; handed
+    /// one of another class, it leaves the log as it was. Each call returns the error's own class.
+    /// No COMMIT is refused and no device is full here.
+    #[test]
+    fn a_refusal_settles_the_log_for_the_io_class_alone() {
+        use crate::KernelError::{Busy, Conflict, Deadline, Io};
+        use rusqlite::ffi;
+        let directory = tempfile::tempdir().unwrap();
+        let store = crate::KernelStore::open(directory.path()).unwrap();
+        let mut writer = store.lock_writer().unwrap();
+        for (code, class, settles) in [
+            (ffi::SQLITE_IOERR_FSYNC, Io, true),
+            (ffi::SQLITE_FULL, Io, true),
+            (ffi::SQLITE_NOMEM, Io, true),
+            (ffi::SQLITE_BUSY, Busy, false),
+            (ffi::SQLITE_LOCKED, Busy, false),
+            (ffi::SQLITE_CONSTRAINT, Conflict, false),
+            (ffi::SQLITE_INTERRUPT, Deadline, false),
+        ] {
+            let before = log_of(&store);
+            let mapped = super::settle_refusal(&mut writer, store.lease_epoch())(refusal(code));
+            assert_eq!(mapped, class, "{code}");
+            let after = log_of(&store);
+            assert!(after.starts_with(&before), "{code}");
+            assert_eq!(after.len() > before.len(), settles, "{code}");
+        }
+    }
+
+    /// A COMMIT that failed for memory stays no storage refusal where the settling transaction then meets a full
+    /// device: here its fence's read, through a view that stands in front of the table. A settling write whose error is
+    /// noted fails here.
+    #[test]
+    fn a_storage_error_of_the_settling_write_alone_is_no_refusal_for_storage() {
+        use rusqlite::{ffi, functions::FunctionFlags};
+        use std::sync::atomic::{AtomicBool, Ordering};
+        static MET: AtomicBool = AtomicBool::new(false);
+        let directory = tempfile::tempdir().unwrap();
+        let store = crate::KernelStore::open(directory.path()).unwrap();
+        let mut writer = store.lock_writer().unwrap();
+        writer
+            .create_scalar_function("full_device", 0, FunctionFlags::SQLITE_UTF8, |_| {
+                MET.store(true, Ordering::SeqCst);
+                Err::<i64, _>(refusal(ffi::SQLITE_FULL))
+            })
+            .unwrap();
+        writer
+            .execute_batch(
+                "CREATE TEMP VIEW writer_fence AS SELECT 0 AS id, full_device() AS writer_epoch",
+            )
+            .unwrap();
+        let refused = store.watch_commit(|| {
+            let settle = super::settle_refusal(&mut writer, store.lease_epoch());
+            Err(settle(refusal(ffi::SQLITE_NOMEM)))
+        });
+        assert_eq!(refused.map(|_| ()), Err(crate::KernelError::Io));
+        assert!(
+            MET.load(Ordering::SeqCst),
+            "the settling write met the device"
+        );
+        assert_eq!(store.refused_commits(), None);
+    }
+
+    /// Each of the two alignment reads of an intent commit notes a storage error it meets. Views whose columns fail
+    /// stand in for the tables, so this holds the two mappings and no whole commit.
+    #[test]
+    fn a_storage_error_of_either_alignment_read_is_noted() {
+        use crate::commit_refusal::StorageRefusal;
+        use rusqlite::{Transaction, ffi, functions::FunctionFlags};
+        type Read = fn(&Transaction<'_>) -> Result<(), crate::KernelError>;
+        let connection = rusqlite::Connection::open_in_memory().unwrap();
+        connection
+            .create_scalar_function("io_failure", 0, FunctionFlags::SQLITE_UTF8, |_| {
+                Err::<i64, _>(refusal(ffi::SQLITE_IOERR_READ))
+            })
+            .unwrap();
+        connection
+            .execute_batch(
+                "CREATE TEMP VIEW commit_log AS SELECT io_failure() AS commit_seq;
+                 CREATE TEMP VIEW change_event AS SELECT io_failure() AS commit_seq,
+                     io_failure() AS change_kind, io_failure() AS object_id;
+                 CREATE TABLE observations(observation_id, object_id);
+                 CREATE TABLE observation_dependencies(observation_id, dependency_kind);",
+            )
+            .unwrap();
+        let reads: [Read; 2] = [
+            |tx| super::commit_affects_alignment(tx, 1).map(|_| ()),
+            |tx| crate::slice::rebuild_alignment_tx(tx).map(|_| ()),
+        ];
+        for read in reads {
+            let directory = tempfile::tempdir().unwrap();
+            let store = crate::KernelStore::open(directory.path()).unwrap();
+            let tx = connection.unchecked_transaction().unwrap();
+            let refused = store.watch_commit(|| Err(read(&tx).unwrap_err()));
+            assert_eq!(refused.map(|_| ()), Err(crate::KernelError::Io));
+            let noted = store.refused_commits().map(|run| run.cause);
+            assert_eq!(noted, Some(StorageRefusal::IoError));
         }
     }
 }

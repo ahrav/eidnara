@@ -48,7 +48,7 @@ Fixtures: `commit-available-disposition-quarantine.json`,
 | 5756 | `non_active_dispositions_withdraw_effective_support` | an `Enforce` on a Rejected prior raises `historical` to Enforced and keeps `effective` at Candidate | maturity | unaudited |
 | 4760 | `an_authority_event_requires_approval_even_at_an_unchanged_rung` | authority events need approval | (context) | unaudited |
 
-Compile-time guard: `admission.rs:4393-4400` asserts the maturity rank
+Compile-time guard: `admission.rs:4852-4859` asserts the maturity rank
 order. `commit.rs:1329` (`every_disposition_event_names_a_disposition_
 transition`) asserts each `DispositionEvent` maps to a kind with
 `requested_disposition().is_some()` and that `"approve"` does not parse.
@@ -71,28 +71,28 @@ receipt without `dispositions`.
 
 | Line | Test | What it asserts | Records | Status |
 |---|---|---|---|---|
-| 81, 92 | `parseMemoryMarkArgs` | event spelling, flag position, refusals of a target disposition, missing id, flag-shaped id | command | unaudited |
-| 344 | tightening on a labeled object applies without confirmation | no `confirm` call; `applied` | command | unaudited |
-| 367 | the same command on a verified object asks first; no dialog writes nothing | `needs_confirmation` | command | unaudited |
-| 388 | declining writes nothing; accepting applies | `declined`, `applied` | command | unaudited |
-| 407 | a relaxation without an approval is denied before anything is written | `denied` from preview, no commit | command, restrictiveness | unaudited |
-| 424 | repeating a command with the same identity replays the receipt | `replayed: true` | replay | unaudited |
-| 435 | a repeat after the object moved on still replays | replay with stale verdict | replay | unaudited |
-| 448 | a denial recorded by the commit itself is reported as denied | `denied` from commit | command | unaudited |
-| 466 | a session that ends after the preview commits nothing | `isCancelled` honored | command | unaudited |
-| 497 | an actor carrying the key separator is refused before any call | `RangeError` path | command | unaudited |
-| 513 | a refused preview names the state and writes nothing | `refused/preview` | command | unaudited |
-| 527 | a verdict for another object or event never decides the one the user named | `verdictFor` null paths | command | unaudited |
+| 114, 125 | `parseMemoryMarkArgs` | event spelling, flag position, refusals of a target disposition, missing id, flag-shaped id | command | unaudited |
+| 472 | tightening on a labeled object applies without confirmation | no `confirm` call; `applied` | command | unaudited |
+| 495 | the same command on a verified object asks first; no dialog writes nothing | `needs_confirmation` | command | unaudited |
+| 517 | declining writes nothing; accepting applies | `declined`, `applied` | command | unaudited |
+| 885 | a relaxation without an approval is denied before anything is written | `denied` from preview, no commit | command, restrictiveness | unaudited |
+| 918 | repeating a command with the same identity replays the receipt | `replayed: true` | replay | unaudited |
+| 929 | a repeat after the object moved on still replays | replay with stale verdict | replay | unaudited |
+| 1183 | a denial recorded by the commit itself is reported as denied | `denied` from commit | command | unaudited |
+| 1201 | a session that ends after the preview commits nothing | `isCancelled` honored | command | unaudited |
+| 1232 | an actor carrying the key separator is refused before any call | `RangeError` path | command | unaudited |
+| 1248 | a refused preview names the state and writes nothing | `refused/preview` | command | unaudited |
+| 1262 | a verdict for another object or event never decides the one the user named | `verdictFor` null paths | command | unaudited |
 
 ## Production guards
 
 | Location | Guard | Records | Status |
 |---|---|---|---|
-| `admission.rs:281-297` | `evaluate_admission` refuses illegal class pairs, prior mismatch, inconsistent prior, `Enforce` without evidence, succession without predecessor | classes, maturity | unaudited |
-| `admission.rs:1619-1621` | blank reason is `AdmissionPolicy` | reason | unaudited |
+| `admission.rs:285-301` | `evaluate_admission` refuses illegal class pairs, prior mismatch, inconsistent prior, `Enforce` without evidence, succession without predecessor | classes, maturity | unaudited |
+| `admission.rs:1623-1625` | blank reason is `AdmissionPolicy` | reason | unaudited |
 | `redaction.rs:72-77` | reason over 512 KiB is `InvalidInput` | reason | unaudited |
-| `admission.rs:2640-2648` | `refuse_succession_events` on `record_admission` and `preview_admission` | (context) | unaudited |
-| `schema.rs:164` | FK `evidence_id REFERENCES evidence_meta ON DELETE RESTRICT`; `foreign_keys=ON` at `schema.rs:250`, `open.rs:1035` | evidence existence | unaudited |
+| `admission.rs:2644-2652` | `refuse_succession_events` on `record_admission` and `preview_admission` | (context) | unaudited |
+| `schema.rs:164` | FK `evidence_id REFERENCES evidence_meta ON DELETE RESTRICT`; `foreign_keys=ON` at `schema.rs:250`, `open.rs:1242` | evidence existence | unaudited |
 | `schema.rs:26` | `commit_log` append-only triggers | commit-log row | unaudited |
 | `commit.rs:136-137`, `:108-109` | `deny_unknown_fields` on `Operation` and `CommitRequest` | no-evidence field | unaudited |
 | `commit.rs:1179-1194` | preview refuses tokens and non-disposition operations | preview | unaudited |
@@ -102,20 +102,20 @@ receipt without `dispositions`.
 
 | Location | Test | Records here | Status |
 |---|---|---|---|
-| `kernel_routes.rs:5723` | `a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` | classes, maturity, commit-log row, caller-asserted fields | unaudited |
-| `kernel_routes.rs:5801` | `a_dispute_citing_unusable_evidence_is_not_found_and_writes_nothing` | existence-only (route gate), evidence scope (re-labelled) | unaudited |
-| `kernel_routes.rs:5971` | `a_dispute_needs_evidence_and_other_events_take_none` | invalidated no-evidence record (other events keep `evidence_id IS NULL`) | unaudited |
-| `kernel_routes.rs:6080` | `dispute_identities_land_replay_and_refuse_reuse_like_every_envelope` | replay | unaudited |
-| `kernel_routes.rs:6146` | `a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale` | restrictiveness (Stale to Disputed) | unaudited |
-| `kernel_routes.rs:6199` | `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` | authority-bearer cascade, classes, maturity | unaudited |
-| `admission.rs:4608` | `a_dispute_with_evidence_never_raises_standing_across_the_grid` | maturity, restrictiveness (dispute events) | unaudited |
-| `memory-mark-command.test.ts:185` | the evidence rides the preview and the commit byte for byte under the user source kind | command (both bodies, `source_kind`) | unaudited |
-| `memory-mark-command.test.ts:212` | two disputes with different evidence in one session are two commits; the same evidence replays | replay | unaudited |
-| `memory-mark-command.test.ts:601` | the caller's signal reaches the preview and the commit | command (signal propagation to both requests) | unaudited |
-| `memory-mark-command.test.ts:633` | an assistant-sourced dispute is denied a relaxation the stored approval would admit | authority-bearer cascade, command (assistant source kind, preview guard) | unaudited |
-| `memory-mark-command.test.ts:660` | a user command relaxes through the stored approval | command (user source kind, stored approval) | unaudited |
-| `memory-mark-command.test.ts:672` | the preview and the commit carry one digest of the operation and the source kind | replay (request digest), caller-asserted fields | unaudited |
-| `memory-mark-command.test.ts:706` | both flag orders parse to one args value and one identity | replay (operation identity), command | unaudited |
+| `kernel_routes.rs:5725` | `a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter` | classes, maturity, commit-log row, caller-asserted fields | unaudited |
+| `kernel_routes.rs:5803` | `a_dispute_citing_unusable_evidence_is_not_found_and_writes_nothing` | existence-only (route gate), evidence scope (re-labelled) | unaudited |
+| `kernel_routes.rs:5973` | `a_dispute_needs_evidence_and_other_events_take_none` | invalidated no-evidence record (other events keep `evidence_id IS NULL`) | unaudited |
+| `kernel_routes.rs:6082` | `dispute_identities_land_replay_and_refuse_reuse_like_every_envelope` | replay | unaudited |
+| `kernel_routes.rs:6148` | `a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale` | restrictiveness (Stale to Disputed) | unaudited |
+| `kernel_routes.rs:6201` | `a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents` | authority-bearer cascade, classes, maturity | unaudited |
+| `admission.rs:5593` | `a_dispute_with_evidence_never_raises_standing_across_the_grid` | maturity, restrictiveness (dispute events) | unaudited |
+| `memory-mark-command.test.ts:313` | the evidence rides the preview and the commit byte for byte under the user source kind | command (both bodies, `source_kind`) | unaudited |
+| `memory-mark-command.test.ts:340` | two disputes with different evidence in one session are two commits; the same evidence replays | replay | unaudited |
+| `memory-mark-command.test.ts:1337` | the caller's signal reaches the preview and the commit | command (signal propagation to both requests) | unaudited |
+| `memory-mark-command.test.ts:1369` | an assistant-sourced dispute is refused on a memory that rests on an approval | authority-bearer cascade, command (assistant source kind, preview guard) | unaudited |
+| `memory-mark-command.test.ts:1391` | a user command relaxes through the stored approval | command (user source kind, stored approval) | unaudited |
+| `memory-mark-command.test.ts:1403` | the preview and the commit carry one digest of the operation and the source kind | replay (request digest), caller-asserted fields | unaudited |
+| `memory-mark-command.test.ts:1437` | both flag orders parse to one args value and one identity | replay (operation identity), command | unaudited |
 
 ## None found
 
@@ -128,20 +128,20 @@ At authoring (`3a3b916b7`), with the PR A state noted:
 - No test sends a disposition operation with an unknown key.
 - No test writes an admission row citing a retired evidence id through the
   Kernel API. The route now refuses one before the write
-  (`kernel_routes.rs:5801`).
+  (`kernel_routes.rs:5803`).
 - No test names an evidence object id as a disposition subject, approval,
   or token.
 - No test read the `commit_log` row of a disposition commit. PR A reads
-  `actor` and `cause` (`kernel_routes.rs:5723`); no test reads the column
+  `actor` and `cause` (`kernel_routes.rs:5725`); no test reads the column
   set.
 - No test drove `mark_disputed` on an approval through the route and read
-  the dependents' rows. PR A does (`kernel_routes.rs:6199`); `mark_stale`
+  the dependents' rows. PR A does (`kernel_routes.rs:6201`); `mark_stale`
   on an approval is still not driven.
 - No test drove Stale to Disputed or Disputed to Stale. PR A drives Stale
-  to Disputed (`kernel_routes.rs:6146`); Disputed to Stale is not driven.
+  to Disputed (`kernel_routes.rs:6148`); Disputed to Stale is not driven.
 - No TypeScript test asserted the commit body equals the preview body. PR
   A matches both bodies against one expected operation
-  (`memory-mark-command.test.ts:185`).
+  (`memory-mark-command.test.ts:313`).
 - No liveness check existed on this surface. PR A adds the dispute
   evidence check (`require_visible_evidence`, `commit.rs:749-764`).
 
@@ -149,7 +149,7 @@ At authoring (`3a3b916b7`), with the PR A state noted:
 
 - The disposition row's class and maturity columns for the three
   non-dispute events: those route tests read `disposition` only
-  (`stored_disposition`, `kernel_routes.rs:4348`).
+  (`stored_disposition`, `kernel_routes.rs:4350`).
 - The admission path's `evidence_id` handling: one production writer sets
   it (`harness_sources.rs:976`); the `memory_reviewer/lifecycle.rs:649`
   citation is an `ObservationSpec` inside `#[cfg(test)]` (module at

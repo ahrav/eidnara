@@ -28,7 +28,7 @@ const REPOSITORY_ROOT = resolve(import.meta.dir, "../../..");
  * away between its check and the write. It runs before creation and again after, so a
  * component another user created in between is refused rather than trusted.
  */
-function requireTrustedAncestors(real: string): void {
+export function requireTrustedAncestors(real: string): void {
     const uid = process.getuid?.();
     let existing = real;
     while (!existsSync(existing)) existing = dirname(existing);

@@ -15,7 +15,7 @@ one row per key and bounded counts.
 - `crates/daemon/src/contradiction_candidates/pass.rs:263` the pass cuts at M in
   publish order, counts the cut `dropped_at_cap`, and skips the write for a
   descriptor that reaches the pass with no room, so its held rows stay.
-- `crates/daemon/src/harness_sources.rs:2151-2170` `stored_descriptor`: a
+- `crates/daemon/src/harness_sources.rs:2157-2176` `stored_descriptor`: a
   replay takes the evidence row the stored descriptor cites, and a receipt
   whose observation cites no row, or a row other than the one its detail
   names, or a receipt whose result names another unit's descriptor, is `CorruptCanonicalRow`
@@ -24,8 +24,8 @@ one row per key and bounded counts.
   `a_replay_whose_descriptor_cites_another_units_evidence_is_refused_as_corrupt`,
   `a_replay_whose_receipt_names_another_units_descriptor_is_refused_as_corrupt`,
   and `a_commit_time_replay_names_the_evidence_the_stored_descriptor_cites`,
-  `crates/daemon/tests/harness_sources.rs:3909`, `:3955`, `:4087`, `:4027`).
-- `crates/daemon/src/harness_sources.rs:559` `Published.replayed`: a replayed
+  `crates/daemon/tests/harness_sources.rs:4208`, `:4254`, `:4421`, `:4326`).
+- `crates/daemon/src/harness_sources.rs:565` `Published.replayed`: a replayed
   unit is scored again (G3); a revision's predecessor descriptor is retired in
   the publishing commit, while its evidence stays live, so the predecessor's
   rows stay until the sweep or the age bound removes them.

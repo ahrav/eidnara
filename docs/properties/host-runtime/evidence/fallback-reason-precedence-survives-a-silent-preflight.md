@@ -7,12 +7,12 @@ preflight belong to setup or to negotiation proper. They belong to setup: both a
 inputs to the single decision `handle_negotiate` makes about which transport the
 generation commits to, and the reason it emits determines whether the client is
 permitted to retry an upgrade later
-(`docs/host-wire-protocol.md:621`). Verifying the reachability class was the
+(`docs/host-wire-protocol.md:630`). Verifying the reachability class was the
 second half of the trigger, because the prompt warned against assuming it.
 
 ## Evidence trail
 
-The precedence block, `crates/host-runtime/src/connection.rs:947-959`:
+The precedence block, `crates/host-runtime/src/connection.rs:990-1002`:
 
 ```rust
 let reason = if dynamically_unavailable {
@@ -26,7 +26,7 @@ let reason = if dynamically_unavailable {
 
 The comment above it (`:947-952`) gives the reason for the ordering, and it matches
 the document: exact `unavailable` is the only selection that authorizes an automatic
-client re-upgrade probe (`docs/host-wire-protocol.md:621`), and a dynamically
+client re-upgrade probe (`docs/host-wire-protocol.md:630`), and a dynamically
 unavailable eligible offer is transient, so reporting a static mismatch from a
 lower-preference sibling would permanently suppress recovery.
 
@@ -52,7 +52,7 @@ Three inputs make the precedence weaker than it looks:
    `PreflightEligibility::Serveable`. A provider that does not override it is
    always statically eligible, so `unavailable` can only ever be produced by an
    explicit override.
-2. **A panicking preflight becomes silent omission.** `connection.rs:906-912`
+2. **A panicking preflight becomes silent omission.** `connection.rs:949-955`
    wraps the call in `catch_unwind` inside `redact_sync` and maps a panic to
    `StaticallyOmitted`. The comment at `:906` states the intent: fail toward static
    omission, meaning reasonless TCP and no client probe. So a provider whose
@@ -86,7 +86,7 @@ either reason.
 
 Invert the precedence, or let a `StaticallyOmitted` sibling suppress a
 `DynamicallyUnavailable` one, and the host emits `capability_version_mismatch`
-where `unavailable` is true. Per `docs/host-wire-protocol.md:621` the client
+where `unavailable` is true. Per `docs/host-wire-protocol.md:630` the client
 then MUST NOT start the re-upgrade probe window, so a transport that was merely
 recovering or under admission pressure, and would have been serveable seconds
 later, stays unused for the entire life of that connection. Since reconnect
@@ -140,12 +140,12 @@ doc describes as a crate-internal seam for the integration-test harness
 
 ### Q: Should a panicking preflight be observably different from permanent absence?
 
-- Sources examined: `connection.rs:906-912` and its KTD6 comment;
+- Sources examined: `connection.rs:949-955` and its KTD6 comment;
   `transport_provider.rs:99-107` (`PreflightEligibility` variants and their
   comments), `:116-120` (the default body), `:237-247` (the analogous panic
   containment for `prepare`, which maps to `ProviderFailure::Unavailable` rather
-  than to omission); `docs/host-wire-protocol.md:614-621`.
-- Findings: the wire behaviour is deliberate and should not change. `:934` states
+  than to omission); `docs/host-wire-protocol.md:623-630`.
+- Findings: the wire behaviour is deliberate and should not change. `:947` states
   that a panicking preflight fails toward static omission specifically so the
   client gets no probe authorization, and `:943` states that permanent absence must
   select reasonless TCP so a client cannot probe for a provider that cannot appear.

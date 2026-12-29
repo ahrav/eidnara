@@ -17,7 +17,7 @@ duration, and the question is only whether any legitimate operation exceeds it.
   `:765-768`.
 - It is not configurable. The sole production construction is
   `ProbeFreshness::default()` at
-  `crates/daemon/src/bin/eidnara-host.rs:402`, inside `probe()`. There is no
+  `crates/daemon/src/bin/eidnara-host.rs:408`, inside `probe()`. There is no
   CLI flag, no `HostTiming` field, and no environment override; the only other
   constructions in the tree are in `crates/host-runtime/tests/lifecycle.rs` and
   `crates/daemon/tests/lifecycle_cli.rs`.
@@ -33,8 +33,8 @@ duration, and the question is only whether any legitimate operation exceeds it.
   yields `Wedged` with `"starting record expired"` (`:1141`) or `"stopping record
   expired"` (`:1165`).
 - The flip is terminal for the CLI. `settle_probe`
-  (`eidnara-host.rs:408-418`) re-probes only while the state is `Starting` or
-  `Stopping`; anything else returns at `:415`. Its deadline is
+  (`eidnara-host.rs:414-424`) re-probes only while the state is `Starting` or
+  `Stopping`; anything else returns at `:421`. Its deadline is
   `TRANSITION_SETTLE = Duration::from_secs(5)` (`:48`) with `REPROBE_INTERVAL =
   Duration::from_millis(100)` (`:49`), so it gives up long before 60 seconds and
   reports whatever it last saw.
@@ -73,7 +73,7 @@ Which operations can legitimately exceed 60 seconds, from the code:
 5. `settle_probe` sees a non-transitional state and returns at `:415` without
    re-probing. The healthy, progressing incarnation is reported as a fault, and
    the CLI's remediation for `"wedged"` is `inspect_daemon_process`
-   (`eidnara-host.rs:97-103`).
+   (`eidnara-host.rs:100-106`).
 
 ## Timing windows and dependencies
 

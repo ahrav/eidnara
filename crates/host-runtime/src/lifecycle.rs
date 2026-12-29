@@ -16,15 +16,15 @@ use crate::connection_file::{ConnectionInfo, KEY_LEN};
 use crate::instance::{
     CONNECTION_FILE_NAME, InstanceError, InstanceGuard, S_IFMT, S_IFREG, data_dir_path,
     flock_bounded, flock_exclusive_bounded, flock_exclusive_until, hex, io_err, is_owner_only_dir,
-    is_safe_ancestor, is_secure_regular, mode_bits, open_secure_dir_existing, read_all_fd,
-    repair_owner_access, runtime_dir_path, secure_runtime_dir, stat_identity,
+    is_safe_component, is_secure_regular, is_tightened_dir, mode_bits, open_secure_dir_existing,
+    read_all_fd, repair_owner_access, runtime_dir_path, secure_runtime_dir, stat_identity,
 };
 
 /// `LIFECYCLE_RECORD_NAME` identifies the lifecycle record in the runtime directory.
 pub const LIFECYCLE_RECORD_NAME: &str = "host-lifecycle.json";
 
 /// `COORDINATION_DIR_NAME` names the version-neutral coordination directory under the data root.
-pub const COORDINATION_DIR_NAME: &str = ".eidnara-coordination";
+pub const COORDINATION_DIR_NAME: &str = lease::MANAGED_DIR_NAMES[1];
 
 /// `TRANSACTION_LOCK_NAME` names the coordination file used for the cross-process transaction flock.
 pub const TRANSACTION_LOCK_NAME: &str = "transaction.lock";
@@ -138,7 +138,7 @@ fn open_coordination_lock_probe(
     name: &'static str,
 ) -> Result<Option<(OwnedFd, PathBuf)>, InstanceError> {
     let dir_path = coordination_dir_path(data_dir_override)?;
-    let Some(dir) = open_validated_dir(&dir_path, "coordination directory", LeafPolicy::OwnerOnly)?
+    let Some(dir) = open_validated_dir(&dir_path, "coordination directory", LeafPolicy::Tightened)?
     else {
         return Ok(None);
     };
@@ -562,8 +562,11 @@ impl NamespaceAnchor {
 /// A leaf check stricter than the mutator's would refuse a tree the mutator accepts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum LeafPolicy {
-    /// For directories a mutator creates and tightens through `secure_runtime_dir`.
+    /// For directories that hold a mutator's evidence and that it takes with no wider mode.
     OwnerOnly,
+    /// For the coordination directory: a mutator takes its own through `secure_runtime_dir`, which refuses one that
+    /// others can write and tightens one that they can read.
+    Tightened,
     /// For directories a mutator only traverses as an ancestor.
     SafeAncestor,
 }
@@ -582,7 +585,8 @@ fn open_validated_dir(
     let stat = rustix::fs::fstat(&fd).map_err(|e| io_err("fstat_component", dir_path, e))?;
     let accepted = match leaf {
         LeafPolicy::OwnerOnly => is_owner_only_dir(&stat),
-        LeafPolicy::SafeAncestor => is_safe_ancestor(&stat),
+        LeafPolicy::Tightened => is_tightened_dir(&stat),
+        LeafPolicy::SafeAncestor => is_safe_component(&fd, &stat, dir_path),
     };
     if !accepted {
         return Err(InstanceError::Insecure {
@@ -591,6 +595,36 @@ fn open_validated_dir(
         });
     }
     Ok(Some(fd))
+}
+
+/// The data root and its ancestors must satisfy the owner, mode, and link requirements of [`NamespaceAnchor::capture`].
+/// Validation stops at the data root, where `check_data_root` applies the managed directory ancestor policy.
+///
+/// `Ok(())` means that this look refused nothing.
+/// It does not show that the root exists or is safe to use, and a caller still captures the namespace.
+/// A root that does not exist passes once each existing directory on the way to it has passed.
+/// Two roots pass behind their anchor check alone, without a walk: a root spelled with `..`, which [`NamespaceAnchor::capture`] refuses, and the file system's root.
+pub fn check_data_root(data_dir_override: Option<&Path>) -> Result<(), InstanceError> {
+    let root = data_dir_path(data_dir_override)?;
+    match open_validated_dir(
+        &root,
+        "managed directory ancestor",
+        LeafPolicy::SafeAncestor,
+    ) {
+        // The label of a root that the walk of a managed directory does not take, behind its anchor check: a root
+        // spelled with `..`, and the file system's root.
+        Err(InstanceError::Insecure {
+            what: "managed directory path",
+            ..
+        }) => Ok(()),
+        judged => judged.map(drop),
+    }
+}
+
+/// Opens an existing owner-only directory without following links or changing any entry.
+/// Returns `None` for a missing component, or an error for an unreadable or unsafe path.
+pub fn open_owner_only_dir(path: &Path) -> Result<Option<OwnedFd>, InstanceError> {
+    open_validated_dir(path, "destination is not owner-only", LeafPolicy::OwnerOnly)
 }
 
 /// `LifecycleState::Wedged` records an observation; this crate neither kills processes nor breaks locks.
@@ -609,6 +643,7 @@ pub enum LifecycleState {
 pub struct PublicationSummary {
     pub daemon_id: String,
     pub daemon_ver: String,
+    pub wire_digest: Option<String>,
     pub pid: u32,
     pub setup_socket: String,
 }
@@ -627,6 +662,12 @@ impl Default for ProbeFreshness {
         }
     }
 }
+
+/// The probe's reason where the lifecycle record failed the security check.
+pub const RECORD_INSECURE: &str = "lifecycle record failed security checks";
+
+/// The probe's reason where the connection file failed the security check.
+pub const PUBLICATION_INSECURE: &str = "publication failed security checks";
 
 #[derive(Debug)]
 pub struct LifecycleProbe {
@@ -743,6 +784,7 @@ fn publication_summary(bytes: &[u8]) -> Option<PublicationSummary> {
     Some(PublicationSummary {
         daemon_id: hex(&info.daemon_id),
         daemon_ver: info.daemon_ver,
+        wire_digest: info.wire_digest,
         pid: info.pid,
         setup_socket: info.setup_socket,
     })
@@ -905,10 +947,10 @@ fn classify(
     }
 
     if sample.record == EvidenceFile::Insecure {
-        return wedged("lifecycle record failed security checks", record);
+        return wedged(RECORD_INSECURE, record);
     }
     if sample.publication == EvidenceFile::Insecure {
-        return wedged("publication failed security checks", record);
+        return wedged(PUBLICATION_INSECURE, record);
     }
     let Some(record) = record else {
         let reason = if sample.record == EvidenceFile::Absent {
@@ -1484,6 +1526,63 @@ mod tests {
                 matches!(anchor.verify(), Err(InstanceError::NamespaceDrift { .. })),
                 "replacing {victim:?} must abort the holder's named-namespace result"
             );
+        }
+    }
+
+    /// `check_data_root` refuses a directory that others can write, as the root and on the way to it, and passes a
+    /// root whose managed directory is not safe, since it reads nothing below the root. It judges the directory behind a
+    /// link that only its owner can have placed, and refuses a link that leads to a directory others can write, a link
+    /// that others can have placed, and a regular file. It also passes the two roots it leaves to the walk of a managed
+    /// directory: a check that walks to every root refuses the file system's root, under which a daemon starts.
+    #[test]
+    fn the_check_of_a_data_root_judges_the_root_it_can_walk_to() {
+        let root = temp_root();
+        for (name, mode) in [
+            ("shared", 0o777),
+            ("shared/own", 0o700),
+            ("sticky", 0o1777),
+            ("eidnara", 0o777),
+            ("real", 0o700),
+            ("real/below", 0o700),
+        ] {
+            let directory = root.path().join(name);
+            std::fs::create_dir(&directory).expect(name);
+            std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(mode))
+                .expect(name);
+        }
+        let shared = root.path().join("shared");
+        let link = root.path().join("link");
+        std::os::unix::fs::symlink("real", &link).expect("link");
+        let into_shared = root.path().join("into-shared");
+        std::os::unix::fs::symlink("shared", &into_shared).expect("link");
+        let placed = root.path().join("sticky/link");
+        std::os::unix::fs::symlink("../real", &placed).expect("link");
+        let file = root.path().join("file");
+        std::fs::write(&file, b"").expect("file");
+        for (given, refused) in [
+            (shared.clone(), &shared),
+            (shared.join("own"), &shared),
+            (into_shared.clone(), &shared),
+            (placed.clone(), &placed),
+            (placed.join("below"), &placed),
+            (file.clone(), &file),
+        ] {
+            let judged = check_data_root(Some(&given));
+            assert!(
+                matches!(&judged, Err(InstanceError::Insecure { path, .. }) if path == refused),
+                "{given:?} must be refused at {refused:?}, got {judged:?}"
+            );
+        }
+        for passed in [
+            root.path(),
+            &root.path().join("absent"),
+            &root.path().join("real/below"),
+            &link,
+            &link.join("below"),
+            Path::new("/"),
+            &shared.join(".."),
+        ] {
+            check_data_root(Some(passed)).expect("no refusal");
         }
     }
 

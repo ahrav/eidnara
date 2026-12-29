@@ -24,15 +24,15 @@ or executed wrong-source result is claimed.
   distinguishes native timestamps from a separate edit revision. Changing
   bytes at the same identity/timestamp conflicts at publication; C6 must use
   actual distinct accepted revisions for its revision-selection control.
-- [Publication key, lines 641-670](../../../../../crates/daemon/src/harness_sources.rs#L641)
+- [Publication key, lines 647-676](../../../../../crates/daemon/src/harness_sources.rs#L647)
   binds occurrence, revision, and representation. A digest does not replace
-  these fields. [Lines 531-546 and 782-799](../../../../../crates/daemon/src/harness_sources.rs#L531)
+  these fields. [Lines 537-552 and 788-805](../../../../../crates/daemon/src/harness_sources.rs#L537)
   distinguish descriptor replay from exact artifact ingestion.
-- [Daemon checks, lines 1283-1335](../../../../../crates/daemon/tests/harness_sources.rs#L1283)
+- [Daemon checks, lines 1572-1624](../../../../../crates/daemon/tests/harness_sources.rs#L1572)
   keep equal text under three native identities distinct and reject changed
   bytes at a reused identity/revision. The changed text there is not the C6
   same-length revision control.
-- [Succession, lines 1359-1387](../../../../../crates/daemon/tests/harness_sources.rs#L1359)
+- [Succession, lines 1648-1676](../../../../../crates/daemon/tests/harness_sources.rs#L1648)
   checks a newer revision and stale-revision refusal. These are mechanism
   checks, not a consumer's original-evidence selection oracle.
 - [Export preflight, lines 535-562](../../../../../crates/kernel/src/source_export.rs#L535)
@@ -40,12 +40,13 @@ or executed wrong-source result is claimed.
   identity. [Materialization, lines 372-403](../../../../../crates/kernel/src/source_export.rs#L372)
   verifies bytes and spans. A valid row for another requested source can
   satisfy those checks and still be the wrong answer to C6.
-- [Chunk assembly, lines 256-274](../../../../../crates/daemon/src/history_summarizer_chunk.rs#L256)
+- Chunk assembly (`crates/daemon/src/history_summarizer_chunk.rs#build_chunk`)
   joins and compacts parts and records whether presentation is transformed.
-  [Text extraction, lines 1187-1204](../../../../../crates/daemon/src/history_summarizer_chunk.rs#L1187)
+  Text extraction (`crates/daemon/src/history_summarizer_chunk.rs#text_parts`)
   cleans or trims text and normalizes it. The
   [publication request, lines 712-723](../../../../../crates/daemon/src/history_summarizer.rs#L712)
-  stores the supplied chunk transcript, not a native-source certificate.
+  stored the supplied chunk transcript, not a native-source certificate. It
+  stores no text of the chunk since D98 of `docs/DECISIONS.md`.
 
 Reachability is `test-only`: the property is the C6 comparison at the native
 daemon witness/replay boundary, not a production source-expansion operation.

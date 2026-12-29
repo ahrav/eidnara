@@ -202,7 +202,6 @@ whole file and again over `:16001-30517` only.
 | `"authority.prepare"` | 6 | **0** |
 | `"authority.drain*"`, 11 dispatch arms (`:12257-12267`) | 12 | **0** |
 | `"authority.status"` | 2 | **0** |
-| `"mirror.pull"` | 3 | **0** |
 | `transform_page_id`, `transform_page_index` | 4, 4 | **0**, **0** |
 | `transform_generation`, `assemble_transform_page*` | 4, 4 | **0**, **0** |
 | `discard_transform_pages*` | 18 | **0** |
@@ -484,19 +483,21 @@ Ranked by the gap between what the code decides and what any check proves.
 7. **The one panic site has no test.** `:3661`, `panic!("store open worker
    failed")` on a `JoinError`. Six tests cover store open; none constructs a
    worker panic or cancellation that reaches this line.
-8. **`discard_state_sync_seed` and `pending_seed_count` are unobserved.** 9 and 4
-   occurrences respectively, zero in the test modules. The seed discard path is
-   called from the seed handler's own error arms and from `unbind_route`, and no
-   test reads either the discard or the counter that is never incremented.
+8. **`pending_seed_count` is unobserved, and one test observes a seed discard.**
+   `discard_state_sync_seed` and `pending_seed_count` have 9 and 4 occurrences
+   respectively, zero in the test modules. The seed discard path is called from
+   the seed handler's own error arms and from `unbind_route`. This survey found no
+   test that reads the discard. #1926 added
+   `crates/daemon/src/lib.rs#a_refused_state_sync_discards_no_pending_seed`,
+   which reads one arm of it, the seed batch that does not decode, by the answer
+   to the seed's last batch. No test reads the counter that is never incremented.
 9. **Three integration tests exercise 4c against a real handler and run
    nowhere.** `direct_host.rs:67`, `direct_host.rs:149` and `host_adapter.rs:102`
    are genuine end-to-end checks, one of them across a process restart, and CI
    runs neither binary. `direct_host.rs` additionally builds an example binary at
    test time (`tests/support/direct_host.rs:40-47`), so it is the most expensive
    suite to adopt and currently the highest-value one unadopted.
-10. **`mirror.pull` and the projection-cache TODO.** `handle_mirror_pull_value`
-    (`:7429-7449`) has zero tests, though Part 3 owns mirror receipt semantics and
-    the boundary should be confirmed before treating it as a 4c gap. Separately
+10. **The projection-cache TODO.**
     `:2816-2818`'s `TODO(memory-accounting)` names a known hole in the declared
     retained-byte total, and the test that would catch it, `:18730`, asserts the
     metrics match the accounting rather than reality.
@@ -529,11 +530,10 @@ Five limits, stated so a later pass does not read absence as absence of risk.
   handlers, and one is explicitly not.** `prepared_output.rs` tests `dispatch.rs`,
   which the scope map assigns to 4d. If a later pass moves the dispatch boundary,
   its 10 tests move with it.
-- **Scope is contested at two edges.** `handle_mirror_pull_value` (`:7429-7449`)
-  sits inside the 4c range `:7134-8005` while the scope map assigns mirror receipt
-  semantics to Part 3. The claim-intent ledger handlers sit at `:10082-10182`, just
-  above the 4c ceiling of `:10040`, in 4d's range, which is why no handler in
-  scope can use them. Both boundaries need a sibling synthesis to settle.
+- **Scope is contested at one edge.** The claim-intent ledger handlers sit at
+  `:10082-10182`, just above the 4c ceiling of `:10040`, in 4d's range, which is
+  why no handler in scope can use them. The boundary needs a sibling synthesis to
+  settle.
 - **Whether a never-executed test counts as `Exercised: partial` is unresolved.**
   It governs every `Existing check:` line in this part. Three in-crate tests and
   three integration tests are the only checks here that could ever be called

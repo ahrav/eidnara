@@ -1,4 +1,8 @@
 import { describe, expect, it } from "bun:test";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { ExtensionFactory } from "@earendil-works/pi-coding-agent";
 import {
     A1_HASH_BASELINE_HEADING,
     A1_TOOL_SECTION_HEADING,
@@ -9,8 +13,9 @@ import {
     createPromptSurfaceRuntime,
     LIGHT_TOOL_DESCRIPTIONS,
 } from "@eidnara/opencode/shared/prompt-surface-runtime";
+import { createTestAgentSession } from "../__tests__/agent-session";
 import { fakeKernelResolver } from "../__tests__/test-utils";
-import { registerEidnaraTools } from "./index";
+import { hostKeepsTool, isTodowriteTaken, keepsOwnTodowrite, registerEidnaraTools } from "./index";
 
 const kernelClient = fakeKernelResolver().kernelClient;
 const baseOptions = { kernelClient, rustToolBackends: {} };
@@ -81,6 +86,55 @@ describe("registerEidnaraTools", () => {
         }
     });
 
+    it("searches the summaries of a session where Eidnara folds its project, and none elsewhere", async () => {
+        // One registration, whatever the project of the start says, and a session that goes from one project to another.
+        for (const compactionOff of [false, true]) {
+            const asked: { projectRoot: string }[] = [];
+            let isGone = false;
+            const summaries = async (request: { projectRoot: string }) => {
+                if (isGone) throw new Error("canary");
+                asked.push(request);
+                const hit = { source: "history_segment_body", title: "Gate", snippet: "It opens." };
+                return { content: [{ type: "text", text: JSON.stringify([hit]) }] };
+            };
+            const search: { execute?: (...args: unknown[]) => Promise<unknown> } = {};
+            const pi = {
+                registerTool: (tool: { name: string }) => {
+                    if (tool.name === "eidnara_search") Object.assign(search, tool);
+                },
+                registerCommand: () => undefined,
+            } as never;
+            registerEidnaraTools(pi, {
+                ...baseOptions,
+                resolveProjectIdentity: () => "git:project",
+                rustToolBackends: { summaries },
+                compactionOff,
+                foldsIn: (projectRoot) => projectRoot.endsWith("/folds"),
+            });
+            const texts: string[] = [];
+            for (const cwd of ["/plain", "/folds", "/plain"]) {
+                const ctx = { cwd, sessionManager: { getSessionId: () => "ses" } };
+                const args = { query: "gate", sources: ["session"] };
+                const reply = await search.execute?.("call", args, undefined, undefined, ctx);
+                texts.push((reply as { content: { text: string }[] }).content[0]?.text ?? "");
+            }
+            expect(asked as object[]).toEqual([
+                { sessionId: "ses", projectRoot: "/folds", query: "gate", limit: 3 },
+            ]);
+            const none = 'No results found for "gate" in the summaries of this session.';
+            expect(texts).toEqual([none, expect.stringContaining("Gate\nIt opens."), none]);
+            isGone = true;
+            const ctx = { cwd: "/folds", sessionManager: { getSessionId: () => "ses" } };
+            const args = { query: "gate", sources: ["session"] };
+            const text = "Error: The summaries of this session could not be searched.";
+            expect(await search.execute?.("call", args, undefined, undefined, ctx)).toEqual({
+                content: [{ type: "text", text }],
+                details: undefined,
+                isError: true,
+            });
+        }
+    });
+
     it("advertises only real ctx_* fields and allows additional properties", () => {
         const registered = new Map<
             string,
@@ -115,8 +169,6 @@ describe("registerEidnaraTools", () => {
                 "objectId",
                 "objectIds",
                 "reason",
-                "after",
-                "limit",
             ],
             eidnara_note: [
                 "action",
@@ -183,6 +235,61 @@ describe("registerEidnaraTools", () => {
                 projectRoot: "/tmp/project-b",
             }),
         ]);
+    });
+});
+
+describe("todowrite beside another extension's tool of that name", () => {
+    let asked = (): boolean[] => [];
+    const ours =
+        (todowriteEnabled: boolean): ExtensionFactory =>
+        (pi) => {
+            registerEidnaraTools(pi, { ...baseOptions, isLoading: true, todowriteEnabled });
+            asked = () => [keepsOwnTodowrite(pi), isTodowriteTaken(pi)];
+        };
+    const theirs: ExtensionFactory = (pi) =>
+        pi.registerTool({
+            name: "todowrite",
+            label: "todo",
+            description: "theirs",
+            parameters: { type: "object", properties: {} } as never,
+            execute: async () => ({ content: [], details: {} }),
+        });
+
+    // Pi 1.8.0 and 1.10.0 end with exit code 1 where the loader names an error.
+    it.each([
+        ["alone", [ours(true)], ["Manage"]],
+        ["behind theirs", [theirs, ours(true)], ["theirs"]],
+        ["ahead of theirs", [ours(true), theirs], ["theirs"]],
+        ["turned off", [ours(false)], []],
+        ["turned off, behind theirs", [theirs, ours(false)], ["theirs"]],
+    ])("gives Pi's loader no error, and the agent one tool at most: %s", async (_, factories, says) => {
+        const cwd = mkdtempSync(join(tmpdir(), "eidnara-pi-todowrite-"));
+        const harness = await createTestAgentSession({
+            cwd,
+            extensionFactories: factories,
+            tools: ["eidnara_search", "todowrite"],
+        });
+        try {
+            const { session } = harness;
+            expect(session.resourceLoader.getExtensions().errors).toEqual([]);
+            const named = () =>
+                session
+                    .getAllTools()
+                    .filter(({ name }) => name === "todowrite")
+                    .map(({ description }) => description);
+            const expected = says.map((words) => expect.stringContaining(words));
+            expect(named()).toEqual(expected);
+            const active = ["eidnara_search", ...says.map(() => "todowrite")];
+            expect(session.getActiveToolNames().sort()).toEqual(active);
+            expect(asked()).toEqual([says[0] === "Manage", says[0] === "theirs"]);
+            // Pi can tell an extension of a start once more; the tool stays the one that it is.
+            await session.extensionRunner?.emit({ type: "session_start", reason: "startup" });
+            expect(named()).toEqual(expected);
+            expect(asked()).toEqual([says[0] === "Manage", says[0] === "theirs"]);
+        } finally {
+            await harness.dispose();
+            rmSync(cwd, { recursive: true, force: true });
+        }
     });
 });
 
@@ -306,5 +413,19 @@ describe("registerEidnaraTools — prompt-surface registration", () => {
             expect(overridden.get(toolId)?.parameters).toEqual(baseline.get(toolId)?.parameters);
         }
         expect(warnings).toEqual([]);
+    });
+});
+
+describe("hostKeepsTool", () => {
+    it.each([
+        ["a registry that holds it", [{ name: "read" }, { name: "eidnara_reduce" }], true],
+        ["a registry without it", [{ name: "read" }, { name: "eidnara_search" }], false],
+        ["a list of names that holds it", ["read", "eidnara_reduce"], true],
+        ["a list of names without it", ["read"], false],
+        ["an empty registry", [], true],
+        ["no registry", undefined, true],
+    ])("reads %s", (_, listed, kept) => {
+        const pi = { getAllTools: listed && (() => listed) } as never;
+        expect(hostKeepsTool(pi, "eidnara_reduce")).toBe(kept);
     });
 });

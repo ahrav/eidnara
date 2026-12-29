@@ -33,7 +33,7 @@ export const MANIFEST_SCHEMA = "eidnara.payload-manifest/v1";
 
 const RELEASE_CONTRACT_PATH = "release/host-release.json";
 const PRODUCTION_INPUTS_LOCK_PATH = "release/production-inputs.lock.json";
-const MANIFEST_FILE_NAME = "payload-manifest.json";
+export const MANIFEST_FILE_NAME = "payload-manifest.json";
 const PACKAGE_DOCS = ["README.md", "LICENSE", "NOTICE"] as const;
 const PACKAGE_FILES = ["payload", MANIFEST_FILE_NAME, ...PACKAGE_DOCS] as const;
 const FORBIDDEN_PACKAGE_FIELDS = [
@@ -585,7 +585,7 @@ function launcherOutput(launcherPath: string, subcommand: string): string {
 }
 
 /** The launcher's compiled release contract and production-inputs lock must be the ones the manifest cites; a stale or foreign executable fails here rather than at first launch. */
-function assertLauncherMatchesRelease(
+export function assertLauncherMatchesRelease(
     launcherPath: string,
     context: ReleaseContext,
 ): void {
@@ -608,7 +608,7 @@ function assertLauncherMatchesRelease(
     }
 }
 
-function assertLauncherProfile(launcherPath: string, mode: PayloadMode): void {
+export function assertLauncherProfile(launcherPath: string, mode: PayloadMode): void {
     const expected = mode === "development" ? "debug" : "release";
     const profile = launcherOutput(launcherPath, "build-profile");
     if (profile !== expected) {
@@ -631,6 +631,39 @@ function stageFile(source: string, destination: string, mode: number): void {
     mkdirSync(dirname(destination), { recursive: true });
     copyFileSync(source, destination);
     chmodSync(destination, mode);
+}
+
+/** Binds `files` to the release files of `context`; it checks nothing of either. */
+export function payloadManifest(
+    context: ReleaseContext,
+    mode: PayloadMode,
+    files: PayloadFileEntry[],
+): PayloadManifest {
+    return {
+        schema: MANIFEST_SCHEMA,
+        release: {
+            id: context.contract.release.id,
+            version: context.contract.release.version,
+        },
+        release_contract_sha256: context.contractSha256,
+        production_inputs_lock_sha256: context.lockSha256,
+        mode,
+        package: {
+            name: PAYLOAD_TARGET.package,
+            version: context.contract.release.version,
+            target: PAYLOAD_TARGET.target,
+        },
+        platform_floor: platformFloorFor(
+            context.contract,
+            PAYLOAD_TARGET.target,
+        ),
+        local_embeddings: local_embeddingsFor(
+            context.contract,
+            PAYLOAD_TARGET.target,
+        ),
+        launcher: LAUNCHER_PATH,
+        files,
+    };
 }
 
 export interface BuildPayloadOptions {
@@ -735,32 +768,7 @@ export async function buildPayload(
     const files = entries.sort((a, b) =>
         a.path < b.path ? -1 : a.path > b.path ? 1 : 0,
     );
-    const candidate: PayloadManifest = {
-        schema: MANIFEST_SCHEMA,
-        release: {
-            id: context.contract.release.id,
-            version: context.contract.release.version,
-        },
-        release_contract_sha256: context.contractSha256,
-        production_inputs_lock_sha256: context.lockSha256,
-        mode,
-        package: {
-            name: PAYLOAD_TARGET.package,
-            version: context.contract.release.version,
-            target: PAYLOAD_TARGET.target,
-        },
-        platform_floor: platformFloorFor(
-            context.contract,
-            PAYLOAD_TARGET.target,
-        ),
-        local_embeddings: local_embeddingsFor(
-            context.contract,
-            PAYLOAD_TARGET.target,
-        ),
-        launcher: LAUNCHER_PATH,
-        files,
-    };
-    const manifest = validatePayloadManifest(candidate, context);
+    const manifest = validatePayloadManifest(payloadManifest(context, mode, files), context);
     verifyPayloadDir(outDir, manifest);
     writeFileSync(manifestPath, `${canonicalJson(manifest)}\n`);
     return {

@@ -1,5 +1,10 @@
 import { type ToolDefinition, tool } from "@opencode-ai/plugin";
-import { EIDNARA_SEARCH_DESCRIPTION, EIDNARA_SEARCH_TOOL_NAME } from "./constants";
+import {
+    EIDNARA_SEARCH_DESCRIPTION,
+    EIDNARA_SEARCH_TOOL_NAME,
+    LIMIT_DESCRIPTION,
+    SEARCH_SOURCES,
+} from "./constants";
 import { executeEidnaraSearch } from "./execute";
 import type { EidnaraSearchArgs, EidnaraSearchToolDeps } from "./types";
 
@@ -15,14 +20,14 @@ const eidnaraSearchArgsShape = {
         .string()
         .optional()
         .describe(
-            "Search query. Matches project memories served by the memory daemon. A query made only of memory object ids (mem_<32hex>) resolves those memories directly.",
+            "Search query. Matches project memories served by the memory daemon and summaries of this session. A query made only of memory object ids (mem_<32hex>) resolves those memories directly.",
         ),
-    limit: tool.schema.number().optional().describe("Maximum results to return (default: 10)"),
+    limit: tool.schema.number().optional().describe(LIMIT_DESCRIPTION),
     sources: tool.schema
-        .array(tool.schema.enum(["memory"]))
+        .array(tool.schema.enum(SEARCH_SOURCES))
         .optional()
         .describe(
-            'Optional. Restrict to specific sources. ["memory"] searches the project memories served by the memory daemon. Omit for all enabled sources; pass [] to search no sources.',
+            'Optional. Restrict to specific sources. ["memory"] searches the project memories served by the memory daemon, ["session"] the summaries of this session. Omit for all enabled sources; pass [] to search no sources.',
         ),
 };
 // The tool definition exposes only the documented argument shape to the model

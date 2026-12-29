@@ -493,6 +493,8 @@ export interface FrameChannelStats {
     activeReceiveLeases: number;
     quarantinedBytes: number;
     ownedAdapterCopies: number;
+    /** How many frames the ring has taken. */
+    publishedFrames: number;
 }
 
 export interface FrameChannel {
@@ -508,10 +510,18 @@ export interface FrameChannel {
         hooks?: FrameSendHooks,
     ): BoundedFrameProducer;
     send(frame: OutboundFrame, hooks?: FrameSendHooks): FrameSendTicket;
-    sendControl(header: EnvelopeHeader): void;
+    /** A refused `sendControl` closes the channel, so a sender that can wait asks `takesControl` first. */
+    sendControl(header: EnvelopeHeader, hooks?: FrameSendHooks): void;
+    takesControl(): boolean;
     flush(deadline: Deadline): Promise<void>;
     close(error?: unknown): void;
     isClosed(): boolean;
+    /**
+     * Whether the ring has room for the smallest request. It has none while 32 frames wait unread, or while the host holds
+     * every small block. Where it has some, a larger frame can wait all the same: a host that holds every large block alone
+     * is not seen here.
+     */
+    hasRoom(): boolean;
     stats(): FrameChannelStats;
 }
 

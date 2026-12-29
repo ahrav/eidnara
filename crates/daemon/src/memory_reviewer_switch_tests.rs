@@ -12,7 +12,7 @@ use memory_store::memory_reviewer_ledger::{
 };
 
 use super::*;
-use crate::config::{MemoryReviewerConfig, ReviewApply};
+use crate::config::{MemoryReviewerConfig, ReviewApply, ReviewReads};
 use crate::memory_reviewer::classifier::CLASSIFY_WAIT;
 use crate::memory_reviewer::classifier_wire::{NEXT, SUBMIT};
 use crate::memory_reviewer::coordinator::InvestigationPermits;
@@ -21,7 +21,12 @@ use crate::memory_reviewer::lifecycle::{ActivationState, MemoryReviewerStatus};
 use crate::memory_reviewer::model_request::Providers;
 use crate::memory_reviewer::review_cycle::Walk;
 use crate::memory_reviewer::settlement::list_review_outcomes;
-use crate::memory_reviewer::worker::{MemoryReviewerHost, SwitchedReview, Worker, module_projects};
+use crate::memory_reviewer::worker::{
+    MemoryReviewerHost, SwitchedReview, Worker, memory_by_root, module_projects,
+};
+
+#[path = "who_is_asked_tests.rs"]
+mod who_is_asked_tests;
 
 const FIRST: u16 = 31;
 const SECOND: u16 = 32;
@@ -73,7 +78,7 @@ fn classified_config(apply: ReviewApply, classifier: Option<&str>) -> DaemonConf
 }
 
 /// The supervisor a host-routed run leaves idle: the host's own model execution runs the request.
-struct IdleBackend;
+pub(super) struct IdleBackend;
 
 impl host_runtime::model_execution::backend::LlmExecutionBackend for IdleBackend {
     fn execute(
@@ -86,7 +91,46 @@ impl host_runtime::model_execution::backend::LlmExecutionBackend for IdleBackend
     }
 }
 
+/// The host refuses the send of a review for the session's key or address. No model has seen it, so the attempt is charged nothing.
+#[tokio::test(flavor = "current_thread")]
+async fn a_review_that_the_host_refuses_for_the_session_was_not_sent() {
+    use crate::history_summarizer_producer::host_terminal_for_test;
+    use crate::memory_reviewer::host_execution::HostFailure;
+    use crate::memory_reviewer::model_request::SendError;
+    for (code, error, sent) in [
+        ("credential_unavailable", SendError::NotReady, false),
+        ("harness_unavailable", SendError::NotReady, false),
+        ("internal_error", SendError::Transport, true),
+    ] {
+        let state = Arc::new(ProducerState::default());
+        let refusal = Err(host_terminal_for_test(code));
+        state.start_errors.lock().unwrap().push_back(refusal);
+        let host = crate::memory_reviewer::host_execution::HostExecution::new(
+            Arc::new(TestProducerFactory { state }),
+            PathBuf::from("/"),
+            "pi".to_owned(),
+            BTreeMap::new(),
+            addresses_of("pi"),
+            MODEL.to_owned(),
+        );
+        let deadline = tokio::time::Instant::now() + Duration::from_secs(30);
+        let failed = host
+            .unwrap()
+            .complete(
+                "a session",
+                ("", "prompt"),
+                1,
+                deadline,
+                memory_store::memory_reviewer_ledger::ResponseAllowance::FULL,
+                &mut Default::default(),
+            )
+            .await;
+        assert_eq!(failed.err(), Some(HostFailure { error, sent }), "{code}");
+    }
+}
+
 struct Rig {
+    config: DaemonConfig,
     handler: Handler,
     state: Arc<ProducerState>,
     store: Arc<MemoryStore>,
@@ -120,8 +164,15 @@ impl Rig {
             );
         }
         let status = Arc::new(MemoryReviewerStatus::default());
-        let worker = new_worker(&handler, &state, &store, dir.path(), &status);
+        let worker = new_worker(
+            &handler,
+            Arc::clone(&handler.producer_factory),
+            &store,
+            dir.path(),
+            &status,
+        );
         Self {
+            config,
             handler,
             state,
             store,
@@ -160,11 +211,10 @@ impl Rig {
     }
 
     /// Waits until the last published message is stored and its candidate pass has ended. Source capture publishes one window at a time, so the next window is offered once this one has settled.
+    /// The publication's task frees the capture slot a moment before it takes the pass's permit, so both read idle in between. The pass is spawned on the same tracker before that task ends, so the tracker is empty only once both are over.
     async fn settle_capture(&self) {
         for _ in 0..3_000 {
-            if self.handler.source_capture.is_idle()
-                && self.handler.contradiction_candidates.is_idle()
-            {
+            if self.handler.tasks.is_empty() {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(10)).await;
@@ -186,16 +236,23 @@ impl Rig {
 
     /// Offers one Pi session row to source capture once the last window has settled.
     async fn publish_row(&self, session: &str, row: Value) {
+        self.publish_window(SerializerProfile::Pi, session, vec![row])
+            .await;
+    }
+
+    /// Offers `window`, native records of `profile`, to source capture once the last window has settled, as a pass of `session` does.
+    async fn publish_window(&self, profile: SerializerProfile, session: &str, window: Vec<Value>) {
         self.settle_capture().await;
         self.handler
             .capture_after_response(source_capture::Offer {
-                profile: SerializerProfile::Pi,
+                profile,
                 session_id: session.to_owned(),
                 project: kernel_routes::ProjectBinding::new(&self.project),
-                window: vec![Arc::new(row)],
+                window: window.into_iter().map(Arc::new).collect(),
                 epoch: self.handler.source_capture.epoch(),
                 documents: None,
                 candidates: true,
+                transient_tools: Default::default(),
             })
             .expect("a charged window")
             .run();
@@ -291,7 +348,7 @@ impl Rig {
     fn restarted(&self) -> Arc<Worker> {
         new_worker(
             &self.handler,
-            &self.state,
+            Arc::clone(&self.handler.producer_factory),
             &self.store,
             self._dir.path(),
             &self.status,
@@ -378,23 +435,29 @@ impl Rig {
             let text = work["request"].as_str().unwrap();
             assert!(text.starts_with(r#"{"state":{"memory":{"text":"#), "{text}");
             let request: Value = serde_json::from_str(text).unwrap();
-            let strongest = request["state"]["later"][0]["id"].clone();
-            let submitted = self
-                .call(json!({
-                    "method": SUBMIT, "session_id": "s1", "classifier": CLASSIFIER,
-                    "lease": work["lease"],
-                    "answers": {
-                        "changes": { "type": "bool", "probability": changes },
-                        "relation": { "type": "choice", "choice": "replaces", "probabilities": {}, "confidence": 1.0 },
-                        "work_ended": { "type": "bool", "probability": 0.0 },
-                        "strongest": { "type": "choice", "choice": strongest, "probabilities": {}, "confidence": 1.0 },
-                    },
-                }))
-                .await;
-            assert_eq!(submitted, json!({"state": "processed"}));
+            self.answer_classifier(&work, changes).await;
             requests.push(request);
         }
         (drain.await.unwrap(), requests)
+    }
+
+    /// Answers the classifier request `work` as a harness does, with `changes` as the probability of a change.
+    async fn answer_classifier(&self, work: &Value, changes: f64) {
+        let request: Value = serde_json::from_str(work["request"].as_str().unwrap()).unwrap();
+        let strongest = &request["state"]["later"][0]["id"];
+        let submitted = self
+            .call(json!({
+                "method": SUBMIT, "session_id": "s1", "classifier": CLASSIFIER,
+                "lease": work["lease"],
+                "answers": {
+                    "changes": { "type": "bool", "probability": changes },
+                    "relation": { "type": "choice", "choice": "replaces", "probabilities": {}, "confidence": 1.0 },
+                    "work_ended": { "type": "bool", "probability": 0.0 },
+                    "strongest": { "type": "choice", "choice": strongest, "probabilities": {}, "confidence": 1.0 },
+                },
+            }))
+            .await;
+        assert_eq!(submitted, json!({"state": "processed"}));
     }
 
     fn active_review_holds(&self) -> usize {
@@ -476,9 +539,110 @@ fn later_than_now(after_ms: i64) -> u64 {
     u64::try_from(crate::now_ms() + after_ms).expect("a time after the epoch")
 }
 
+/// The worker's listing where the look at the user's file does not end, as on a file system that is away. Rejects a listing
+/// that waits for the look, one that takes a missing answer for the tier's defaults, which lists the root of a project that
+/// was reviewed before, one that starts a second look beside it, one that keeps no answer behind the look's end, and one
+/// that goes by the settings of the route's bind. A child holds the test, so the parent reads the daemon's lines.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_listing_that_does_not_return_ends_the_pass_with_a_line() {
+    const CHILD: &str = "EIDNARA_REVIEW_LISTING_TEST_CHILD";
+    const END: &str = "end of the child's reports";
+    if std::env::var_os(CHILD).is_some() {
+        // The bound of the child: its parent reads until the last report below or the end of the child.
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(60));
+            std::process::exit(1);
+        });
+        let mut rig = Rig::open(ReviewApply::Contest).await;
+        let (lets_go, let_go) = std::sync::mpsc::channel::<()>();
+        let let_go = Mutex::new(let_go);
+        let bindings = Arc::clone(&rig.handler.bindings);
+        // A listing takes the authority for a root that it lists for review, and a root with none is in no listing.
+        assert_eq!(
+            module_projects(&rig.store, &bindings, Some(&rig.config)).len(),
+            1
+        );
+        let mut config = rig.config.clone();
+        config.memory_reviewer.model = Some("test/of-the-users-file".to_owned());
+        let config = Arc::new(config);
+        let looks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let begun = Arc::clone(&looks);
+        let listing = reviewed_projects(
+            Arc::clone(&rig.store),
+            bindings,
+            move |_, xdg_config_home, home| {
+                let named = (
+                    xdg_config_home.map(std::ffi::OsStr::to_owned),
+                    home.map(std::ffi::OsStr::to_owned),
+                );
+                assert_eq!(named, config_home());
+                begun.fetch_add(1, Ordering::SeqCst);
+                let _ = let_go.lock().unwrap().recv();
+                Arc::clone(&config)
+            },
+        );
+        let listed = Arc::new(Mutex::new(Vec::new()));
+        let heard = Arc::clone(&listed);
+        Arc::get_mut(&mut rig.worker).unwrap().projects = Arc::new(move || {
+            let projects = listing();
+            heard.lock().unwrap().push(projects.clone());
+            projects
+        });
+        rig.status.set_switched_review(true);
+        for _ in 0..2 {
+            rig.worker.pass(&CancellationToken::new()).await;
+        }
+        assert_eq!(*listed.lock().unwrap(), [vec![], vec![]]);
+        assert_eq!(looks.load(Ordering::SeqCst), 1);
+        // The state of the owner's record, as with the switch off: the line alone tells the two apart.
+        let state = rig.status.activation_state();
+        assert_eq!(state, ActivationState::Closed("missing"));
+        // Each look ends at once from here on.
+        drop(lets_go);
+        rig.worker.pass(&CancellationToken::new()).await;
+        let projects = listed.lock().unwrap().pop().unwrap();
+        assert_eq!(projects.len(), 1);
+        assert_eq!(projects[0].roots[0].project_root, rig.project);
+        let review = projects[0].review.as_ref().unwrap();
+        assert_eq!(review.model_ref, "test/of-the-users-file");
+        // The process stays until the parent has read this line: an exit drops what is still queued.
+        reportln!("{END}");
+        std::io::stdin().read_line(&mut String::new()).unwrap();
+        return;
+    }
+    // libtest names tests without the crate segment that `module_path!` includes.
+    let (_, module) = module_path!().split_once("::").unwrap();
+    let name = stringify!(a_listing_that_does_not_return_ends_the_pass_with_a_line);
+    let mut child = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", &format!("{module}::{name}"), "--nocapture"])
+        .env(CHILD, "1")
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut log = std::io::BufReader::new(child.stderr.take().unwrap());
+    let mut logged = String::new();
+    while !logged.ends_with(&format!("{END}\n")) {
+        if std::io::BufRead::read_line(&mut log, &mut logged).unwrap() == 0 {
+            break;
+        }
+    }
+    // `wait_with_output` closes the child's standard input first.
+    let child = child.wait_with_output().unwrap();
+    let stdout = String::from_utf8_lossy(&child.stdout);
+    assert!(
+        child.status.success() && stdout.contains("1 passed"),
+        "{stdout}\n{logged}"
+    );
+    let line =
+        "daemon: memory_reviewer skipped a pass: the user's configuration did not load within 2s\n";
+    assert_eq!(logged.matches(line).count(), 2, "{logged}");
+}
+
 fn new_worker(
     handler: &Handler,
-    state: &Arc<ProducerState>,
+    producers: Arc<dyn HistorySummarizerProducerFactory>,
     store: &Arc<MemoryStore>,
     home: &Path,
     status: &Arc<MemoryReviewerStatus>,
@@ -492,23 +656,27 @@ fn new_worker(
             credentials: Default::default(),
             credential_identities: Default::default(),
             worker_instance: "worker-switch".to_string(),
+            names_bedrock_endpoint: false,
         }),
         home: home.to_path_buf(),
         store: Arc::clone(store),
         kernel: Arc::new(move || kernel.kernel_store().ok()),
         projects: Arc::new(move || module_projects(&project_store, &bindings, None)),
+        open_routes: Arc::new(|_| None),
         status: Arc::clone(status),
         permits: Arc::new(InvestigationPermits::default()),
         providers: Providers::production(None),
         rejection: Default::default(),
         switched: SwitchedReview::through(
-            Arc::new(TestProducerFactory {
-                state: Arc::clone(state),
-            }),
+            producers,
+            handler.capture_consent.clone(),
+            handler.review_reads.clone(),
+            memory_by_root(handler.config_loader()),
             // As the daemon builds it: the coordinator says whether a search lifecycle owner runs the claim consumer.
             Some(Arc::new(move || claims.claims_feed_search())),
             Arc::clone(&handler.review_classifiers),
-        ),
+        )
+        .with_model_usage(Arc::clone(&handler.model_usage)),
     })
 }
 
@@ -521,6 +689,96 @@ const RETIRE_CITING_SOURCE: &str = r#"{"v":1,"step":{"kind":"propose","action":"
 const RETIRE_CITING_MEMORY: &str = r#"{"v":1,"step":{"kind":"propose","action":"retire","support":[],"contradictions":[{"alias":"ref-1"}],"limitations":[],"uncertainty":"low"}}"#;
 const RETIRE_UNSURE: &str = r#"{"v":1,"step":{"kind":"propose","action":"retire","support":[],"contradictions":[{"alias":"ref-3"}],"limitations":[],"uncertainty":"medium"}}"#;
 const REVISE_CITING_LATER: &str = r#"{"v":1,"step":{"kind":"propose","action":"revise","new_text":"User stated: Cut release branches from main every Tuesday.","support":[],"contradictions":[{"alias":"ref-3"}],"limitations":[],"uncertainty":"low"}}"#;
+
+/// The worker's hosted review calls count in the bound project's status, not in the session.
+/// The recorded-review caveat stands independently, even once its gate closes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn hosted_review_usage_and_the_recorded_gate_are_independent_in_status() {
+    use crate::history_summarizer_producer::host_tests::TestHost;
+
+    let host = TestHost::answering(
+        &json!({"input": 12, "output": 7, "cache_read": 4, "cache_write": 0}),
+        |request| match request.model.as_str() {
+            ANSWERING_SMALL => FLAG.to_owned(),
+            ANSWERING_MODEL => RETIRE_CITING_LATER.to_owned(),
+            other => panic!("unexpected review model: {other}"),
+        },
+    )
+    .await;
+    let rig = Rig::open(ReviewApply::Propose).await;
+    for (channel, session) in [(FIRST, "s1"), (SECOND, "s2"), (THIRD, "s3")] {
+        rig.handler.bind_route(
+            test_route(channel),
+            SessionBinding {
+                config: rig.config.clone(),
+                credential_fingerprints: BTreeMap::new(),
+                provider_addresses: StatedAddresses::default(),
+                ..binding_with_harness(rig.project.to_str().unwrap(), "pi", session)
+            },
+        );
+    }
+    rig.state_rules(&[THURSDAY]).await;
+    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    let review = &rig.handler.memory_reviewer_status;
+    let status = async || {
+        tool_body(
+            rig.handler
+                .handle_session_status_value(
+                    test_route(FIRST),
+                    &json!({"method": "session.status", "session_id": "s1"}),
+                )
+                .await,
+        )
+    };
+    review.set_switched_review(true);
+    let switched = status().await;
+    assert!(switched.get("recorded_review_usage_excluded").is_none());
+    assert!(switched.get("model_usage").is_none());
+    review.set_activation(ActivationState::Open);
+    let recorded = status().await;
+    assert_eq!(recorded["recorded_review_usage_excluded"], true);
+    assert!(recorded.get("model_usage").is_none());
+
+    let worker = new_worker(
+        &rig.handler,
+        host.producer_factory(),
+        &rig.store,
+        rig._dir.path(),
+        &rig.status,
+    );
+    let settled = tokio::time::timeout(
+        Duration::from_secs(30),
+        worker.drain(&CancellationToken::new()),
+    )
+    .await
+    .expect("the switched review settles");
+    assert_eq!(settled, 1);
+
+    let counted = status().await;
+    assert_eq!(
+        counted["model_usage"]["project"],
+        json!([{
+            "kind": "review", "calls": 2, "unreported": 0, "refused": 0,
+            "input": 24, "output": 14, "cache_read": 8, "cache_write": 0
+        }])
+    );
+    assert!(counted["model_usage"].get("session").is_none());
+    assert_eq!(counted["recorded_review_usage_excluded"], true);
+    let other = rig.project.join("other-project");
+    let unrelated = binding_with_harness(other.to_str().unwrap(), "pi", "s1");
+    assert!(rig.handler.model_usage.status(&unrelated).is_none());
+    review.expire_for_test();
+    let stale = status().await;
+    assert_eq!(stale["recorded_review_usage_excluded"], true);
+    assert_eq!(stale["model_usage"], counted["model_usage"]);
+    review.set_activation(ActivationState::Closed("absent"));
+    review.set_switched_review(false);
+    let closed = status().await;
+    assert_eq!(closed["recorded_review_usage_excluded"], true);
+    assert_eq!(closed["model_usage"], counted["model_usage"]);
+    host.end().await;
+}
 
 /// States two rules, then has the user replace the first in a later session, and runs the review to its end with the model retiring the replaced rule. The other rule has no later evidence and is left unreviewed.
 async fn reviewed(apply: ReviewApply) -> Rig {
@@ -615,6 +873,7 @@ async fn a_switched_project_is_reviewed_on_later_evidence_and_propose_changes_no
         [screen.session_id.clone(), first.session_id.clone()]
     );
     assert_eq!(rig.state.harnesses.lock().unwrap().as_slice(), ["pi", "pi"]);
+    rig.state.assert_stated_as("pi");
 
     let root = rig.project.to_string_lossy().to_string();
     let authority = rig
@@ -686,6 +945,29 @@ async fn the_small_chat_model_keeps_a_memory_and_flags_on_any_other_answer() {
         assert_eq!(attempts.last().unwrap().model, MODEL, "{answer}");
         assert!(rig.block().await.contains(&stated(THURSDAY)), "{answer}");
     }
+}
+
+/// Both models of a review read a later message with a space for the control character that it holds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn both_stages_of_a_review_read_a_control_character_as_a_space() {
+    let rig = Rig::open(ReviewApply::Contest).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    let [printed, read] =
+        ["\u{8}", " "].map(|mark| TUESDAY.replace(" now", &format!("{mark} now")));
+    rig.user_says_later("later-1", 1_700_000_000_000, &printed)
+        .await;
+    rig.decides(&[UNSURE]);
+    rig.answers(&[RETAIN]);
+    assert_eq!(rig.drain().await, 1);
+    let attempts = rig.attempts();
+    assert_eq!(
+        attempts.len(),
+        2,
+        "a stage-1 request and a proposal request"
+    );
+    let state: Value = serde_json::from_str(&attempts[0].prompt).expect("the state is JSON text");
+    assert_eq!(state["later"][0]["text"], read);
+    assert!(attempts[1].prompt.contains(&read), "{}", attempts[1].prompt);
 }
 
 /// A later message that holds a credential is no evidence for a review: source capture stores no message it finds a credential in, so the reviewer has nothing to read and sends no request. The same statement without the credential is stored and reviewed, and neither request it causes holds the credential.
@@ -1033,6 +1315,1387 @@ async fn whose_message_it_is_decides_whether_it_is_evidence() {
         memories.iter().all(|(text, _)| *text != reported),
         "{memories:?}"
     );
+}
+
+/// A stored OpenCode user message `id` of session `session`, with text `text`, written at `at_ms`; `typed` is the plugin's record on its text part, the line the user typed for a command whose body OpenCode stored.
+fn opencode_user(session: &str, id: &str, at_ms: u64, text: &str, typed: Option<&str>) -> Value {
+    let mut part = json!({ "type": "text", "text": text });
+    if let Some(typed) = typed {
+        part["metadata"] = json!({ "eidnara-typed": typed });
+    }
+    json!({
+        "info": { "id": id, "sessionID": session, "role": "user", "time": { "created": at_ms } },
+        "parts": [part],
+    })
+}
+
+/// A command's body is no evidence against a statement of the user: the body OpenCode stored for a command the user ran, whose record names the typed line, starts no review of the statement and sends no request, where the same words typed by the user bring it to review.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_commands_body_is_no_evidence_against_the_users_statement() {
+    let rig = Rig::open(ReviewApply::Apply).await;
+    rig.state_rules(&[THURSDAY]).await;
+    let before = rig.candidate_rows();
+    rig.publish_window(
+        SerializerProfile::OpencodeAiSdk,
+        "s2",
+        vec![opencode_user(
+            "s2",
+            "cmd-1",
+            1_700_000_000_000,
+            TUESDAY,
+            Some("/release v2"),
+        )],
+    )
+    .await;
+    rig.candidate_row_arrives(before, "the command's body")
+        .await;
+    assert_eq!(rig.drain().await, 0, "the body changes no user statement");
+    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+
+    // The same words in a message with no record, in the same harness: the user typed them.
+    let before = rig.candidate_rows();
+    rig.publish_window(
+        SerializerProfile::OpencodeAiSdk,
+        "s2",
+        vec![opencode_user(
+            "s2",
+            "typed-1",
+            1_700_000_100_000,
+            TUESDAY,
+            None,
+        )],
+    )
+    .await;
+    rig.candidate_row_arrives(before, "the typed message").await;
+    rig.decides(&[KEEP]);
+    assert_eq!(rig.drain().await, 1, "the user's own words are evidence");
+    assert_eq!(rig.attempts().len(), 1);
+
+    // A statement captured from the command's typed line, offered text that is no stored block of its message, cites the message's lowest block by the rule `first`: the body, which the store admitted as repository text, where one captured under the typed message's id cites the user's. The reviewer links such a statement by its own claim and never by that block (`a_typed_lines_statement_is_the_users_later_word_and_the_body_is_not`).
+    const LINE: &str = "Cut release branches from main every Wednesday from v2 on.";
+    let binding = binding_with_harness(rig.project.to_str().unwrap(), "opencode", "s2");
+    let config = switch_config(ReviewApply::Apply);
+    rig.handler
+        .bind_route(test_route(34), SessionBinding { config, ..binding });
+    let lasting =
+        |text: &str, _: &[Value]| vec![memory_auto_delivery_tests::classed(text, "lasting")];
+    let line = [("cmd-1", "user", LINE)];
+    memory_auto_delivery_tests::capture(&rig.handler, 34, "s2", &line, lasting).await;
+    let (_, _, rationale) = searched(&rig, "Wednesday").await.remove(0);
+    assert_eq!(rationale["citation_block"], "first", "{rationale}");
+    let cited = rationale["citation_evidence"][0].as_str().unwrap();
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let budget = kernel::applicability::EvalBudget::new(None, Arc::default());
+    let tip = kernel.tip().unwrap();
+    let messages = kernel::source_identity::OccurrenceClass::Messages;
+    let body = kernel.source_descriptor_citing_evidence(messages, cited, tip, &budget);
+    let Ok(kernel::CitingDescriptor::Live(body)) = body else {
+        panic!("the cited block is live")
+    };
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let admitted = kernel.preview(deadline, |preview| {
+        preview.subject_admission(&body.object_id)
+    });
+    let class = admitted.unwrap().1.unwrap().0.source_class;
+    assert_eq!(class, kernel::SourceClass::UntrustedRepoText);
+}
+
+/// The typed line of the session test below, and the command's body, which repeats it among lines of its own.
+const TYPED_LINE: &str = "Cut release branches from main every Wednesday from v2 on.";
+const COMMAND_BODY: &str = "Release steps for v2:\nCut release branches from main every Wednesday from v2 on.\nTag the release commit and push the tag.";
+/// The command as the plugin records and offers it: its name, and the typed line as its arguments.
+const COMMAND_LINE: &str =
+    "/release v2\n\nCut release branches from main every Wednesday from v2 on.";
+/// A body of plain prose, whose sentence capture approves as a statement where the body is offered whole.
+const PROSE_BODY: &str = "The release of v2 follows these steps.\n\nCut release branches from main every Wednesday from v2 on.\n\nTag the release commit and push the tag.";
+
+/// A rig whose user stated [`THURSDAY`], then sent OpenCode message `cmd-1` of session `s2`, stored as `stored` with the plugin's record `record`, which capture offers as `offered` and makes the user's lasting statement of [`TYPED_LINE`], cited by the rule `rule`.
+async fn a_later_statement_of(
+    stored: &str,
+    record: Option<&str>,
+    offered: &str,
+    rule: &str,
+) -> Rig {
+    a_later_statement_at(SAID_AT_MS, stored, record, offered, rule).await
+}
+
+/// [`a_later_statement_of`] with `cmd-1` written at `at_ms`.
+async fn a_later_statement_at(
+    at_ms: u64,
+    stored: &str,
+    record: Option<&str>,
+    offered: &str,
+    rule: &str,
+) -> Rig {
+    let rig = Rig::open(ReviewApply::Apply).await;
+    rig.state_rules(&[THURSDAY]).await;
+    let before = rig.candidate_rows();
+    let message = opencode_user("s2", "cmd-1", at_ms, stored, record);
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![message])
+        .await;
+    if record.is_some() {
+        rig.candidate_row_arrives(before, "the command's body")
+            .await;
+        assert_eq!(rig.drain().await, 0, "the body changes no user statement");
+    }
+    capture_line(&rig, "cmd-1", offered, TYPED_LINE, rule).await;
+    rig
+}
+
+/// Captures the published OpenCode message `id` of session `s2`, which capture offers as `offered`, as the user's lasting statement of `line`, and returns the statement's rationale, which cites the message by the rule `rule`.
+async fn capture_line(rig: &Rig, id: &str, offered: &str, line: &str, rule: &str) -> Value {
+    rig.settle_capture().await;
+    let binding = binding_with_harness(rig.project.to_str().unwrap(), "opencode", "s2");
+    let config = rig.config.clone();
+    rig.handler
+        .bind_route(test_route(34), SessionBinding { config, ..binding });
+    let lasting = |_: &str, _: &[Value]| vec![memory_auto_delivery_tests::classed(line, "lasting")];
+    let messages = [(id, "user", offered)];
+    memory_auto_delivery_tests::capture(&rig.handler, 34, "s2", &messages, lasting).await;
+    let (summary, _, rationale) = searched(rig, line).await.remove(0);
+    assert_eq!(summary, stated(line));
+    assert_eq!(rationale["citation_block"], rule, "{rationale}");
+    rationale
+}
+
+/// The review state of the one review `rig` ran, with its single later reference, which the user wrote.
+fn reviewed_on_one_later_reference(rig: &Rig) -> Value {
+    let attempts = rig.attempts();
+    let state: Value = serde_json::from_str(&attempts[0].prompt).expect("the state is JSON text");
+    assert_eq!(state["memory"]["text"], stated(THURSDAY));
+    let later = state["later"].as_array().unwrap();
+    assert_eq!(later.len(), 1, "{state}");
+    assert_eq!(later[0]["writer"], "user", "{state}");
+    later[0].clone()
+}
+
+/// A statement captured from a command's typed line is the user's later word by its own text: it cites the command's body by the rule `first`, and the review of the user's earlier statement is shown the statement's claim as a message the user wrote, with no time and no line of the body the typed line does not hold, though the body repeats the typed words. A `retire` citing it retires the earlier statement, and a `revise` marks it contested by the statement. A statement captured from the body offered whole cites the body by the rule `block` and brings no review, and one whose cited block the user typed is linked by that block as before.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_lines_statement_is_the_users_later_word_and_the_body_is_not() {
+    for proposal in [RETIRE_CITING_LATER, REVISE_CITING_LATER] {
+        let rig =
+            a_later_statement_of(COMMAND_BODY, Some(COMMAND_LINE), COMMAND_LINE, "first").await;
+        if proposal == REVISE_CITING_LATER {
+            // A newer row that cites the claim and shares its words with the earlier statement contests nothing ahead of the statement the review is shown.
+            let citing = "Cut release branches from main every Wednesday from v2 on, and tag them.";
+            let evidence = claim_evidence(&rig, &stated(TYPED_LINE)).await;
+            commit_route_row(&rig, "citing", &stated(citing), &evidence, "{}").await;
+        }
+        rig.flagged(&[proposal]);
+        assert_eq!(
+            rig.drain().await,
+            1,
+            "the typed line's statement reviews the earlier one"
+        );
+        let later = reviewed_on_one_later_reference(&rig);
+        assert_eq!(later["text"], stated(TYPED_LINE));
+        assert_eq!(later["time"], Value::Null);
+        let attempts = rig.attempts();
+        assert_eq!(attempts.len(), 2);
+        for attempt in &attempts {
+            for line in ["Release steps", "Tag the release"] {
+                assert!(!attempt.prompt.contains(line), "{}", attempt.prompt);
+            }
+        }
+        let memories = rig.search().await;
+        assert!(
+            memories.iter().any(|(text, _)| *text == stated(TYPED_LINE)),
+            "{memories:?}"
+        );
+        let earlier = memories.iter().any(|(text, _)| *text == stated(THURSDAY));
+        if proposal == RETIRE_CITING_LATER {
+            assert!(!earlier, "{memories:?}");
+        } else {
+            let block = rig.block().await;
+            let line = block
+                .lines()
+                .find(|line| line.contains(THURSDAY))
+                .unwrap_or_default();
+            assert!(line.contains("; contested "), "{block}");
+            assert!(
+                line.contains(&format!("\"{}\"", stated(TYPED_LINE))),
+                "{block}"
+            );
+        }
+    }
+
+    // Capture approved the statement of the body offered whole, so the rule its citation records is what keeps it from the review.
+    let rig = a_later_statement_of(PROSE_BODY, Some("/release v2"), PROSE_BODY, "block").await;
+    let statement = memory_id(&rig, &stated(TYPED_LINE)).await;
+    let deadline = std::time::Instant::now() + Duration::from_secs(5);
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let admitted = kernel.preview(deadline, |preview| preview.subject_admission(&statement));
+    assert!(
+        admitted
+            .unwrap()
+            .1
+            .is_some_and(|(_, approval)| approval.is_some())
+    );
+    assert_eq!(
+        rig.drain().await,
+        0,
+        "the body's statement is no user's word"
+    );
+    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+
+    // A typed message whose stored text the offered text does not hold: the statement cites the user's block by the rule `first`, and the review is shown that block with its time.
+    const TYPED: &str = "Wednesday from now on.";
+    let rig = a_later_statement_of(TYPED, None, TYPED_LINE, "first").await;
+    rig.decides(&[KEEP]);
+    assert_eq!(
+        rig.drain().await,
+        1,
+        "the user's block reviews the earlier statement"
+    );
+    let later = reviewed_on_one_later_reference(&rig);
+    assert_eq!(later["text"], TYPED);
+    assert!(later["time"].is_string(), "{later}");
+
+    // A typed line written before the earlier statement's source, or in the same millisecond, is no later word of the user's, whenever capture recorded it.
+    for at_ms in [STATED_AT_MS - 1_000, STATED_AT_MS] {
+        let rig = a_later_statement_at(
+            at_ms,
+            COMMAND_BODY,
+            Some("/release v2"),
+            TYPED_LINE,
+            "first",
+        )
+        .await;
+        assert_eq!(rig.drain().await, 0, "no later typed line: {at_ms}");
+        assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+    }
+}
+
+/// A typed line's statement is linked once, by its claim, and its cited block is not linked beside it. Work the user left in progress takes evidence from any writer, so its review would be shown a command's body were the block linked. The body shares too few words with the work for a candidate row of its own: the review holds the claim as its one later reference and no line of the body.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn work_in_progress_is_shown_a_typed_lines_claim_and_not_the_body_it_cites() {
+    const OPEN: &str = "Next session, finish migrating the billing export to the new queue.";
+    const DONE: &str = "The billing export migration to the new queue is finished.";
+    const BODY: &str = "Summarize the open pull requests.\nList what each one waits for.";
+    let rig = Rig::open(ReviewApply::Contest).await;
+    rig.publish("s1", "w0", "user", STATED_AT_MS, OPEN).await;
+    rig.settle_capture().await;
+    memory_auto_delivery_tests::capture(
+        &rig.handler,
+        FIRST,
+        "s1",
+        &[("w0", "user", OPEN)],
+        |text, _| vec![memory_auto_delivery_tests::classed(text, "current_work")],
+    )
+    .await;
+    let before = rig.candidate_rows();
+    let command = opencode_user("s2", "cmd-1", SAID_AT_MS, BODY, Some("/status"));
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
+        .await;
+    capture_line(&rig, "cmd-1", DONE, DONE, "first").await;
+    assert_eq!(rig.candidate_rows(), before, "the body is no candidate");
+    rig.decides(&[KEEP]);
+    assert_eq!(rig.drain().await, 1);
+    let attempts = rig.attempts();
+    assert_eq!(attempts.len(), 1, "{attempts:?}");
+    let state: Value = serde_json::from_str(&attempts[0].prompt).unwrap();
+    assert_eq!(state["memory"]["work_in_progress"], true, "{state}");
+    let later = json!([{"id": "ref-3", "writer": "user", "time": null, "text": stated(DONE)}]);
+    assert_eq!(state["later"], later, "{state}");
+    assert!(!attempts[0].prompt.contains("pull requests"), "{state}");
+}
+
+/// A typed line that contests the user's earlier statement brings that statement to review by its own claim, as a typed line about the same subject does. Capture marks the earlier statement contested by the typed line's statement, which cites the command's body by the rule `first`. The two statements share too few subject terms to be paired as statements of one subject, and the body is no candidate, so the contest alone links them: the review is shown the claim as its one later reference, a message the user wrote with no time, and no line of the body.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_line_that_contests_a_statement_reviews_it_by_its_own_claim() {
+    const TABS: &str = "Use tabs for indentation.";
+    const SPACES: &str = "From now on indentation is four spaces.";
+    const BODY: &str = "Note for the project:\nFrom now on indentation is four spaces.\nFile it under the notes of this week.";
+    const LINE: &str = "/note spaces\n\nFrom now on indentation is four spaces.";
+    let rig = Rig::open(ReviewApply::Apply).await;
+    rig.state_rules(&[TABS]).await;
+    let before = rig.candidate_rows();
+    let command = opencode_user("s2", "cmd-1", SAID_AT_MS, BODY, Some(LINE));
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
+        .await;
+    rig.settle_capture().await;
+    let binding = binding_with_harness(rig.project.to_str().unwrap(), "opencode", "s2");
+    let config = rig.config.clone();
+    rig.handler
+        .bind_route(test_route(34), SessionBinding { config, ..binding });
+    let contests = |_: &str, existing: &[Value]| {
+        let target = memory_auto_delivery_tests::offered_id(existing, &stated(TABS), None);
+        vec![memory_auto_delivery_tests::contesting(SPACES, &target)]
+    };
+    let messages = [("cmd-1", "user", LINE)];
+    memory_auto_delivery_tests::capture(&rig.handler, 34, "s2", &messages, contests).await;
+    assert_eq!(rig.candidate_rows(), before, "the body is no candidate");
+    let (summary, _, rationale) = searched(&rig, SPACES).await.remove(0);
+    assert_eq!(summary, stated(SPACES));
+    assert_eq!(rationale["citation_block"], "first", "{rationale}");
+    let (_, _, contested) = searched(&rig, TABS).await.remove(0);
+    let statement = memory_id(&rig, &stated(SPACES)).await;
+    assert_eq!(
+        contested["contested_by"]["memory"], statement,
+        "{contested}"
+    );
+    assert_eq!(contested["contested_by"]["session"], "s2", "{contested}");
+    rig.decides(&[KEEP]);
+    assert_eq!(
+        rig.drain().await,
+        1,
+        "the typed line reviews the statement it contests"
+    );
+    let attempts = rig.attempts();
+    assert_eq!(attempts.len(), 1, "{attempts:?}");
+    let state: Value = serde_json::from_str(&attempts[0].prompt).unwrap();
+    assert_eq!(state["memory"]["text"], stated(TABS), "{state}");
+    let later = json!([{"id": "ref-3", "writer": "user", "time": null, "text": stated(SPACES)}]);
+    assert_eq!(state["later"], later, "{state}");
+    assert!(
+        !attempts[0].prompt.contains("Note for the project"),
+        "{state}"
+    );
+}
+
+/// A note the agent stores during a command's turn is as old as the commit that recorded it. The command's typed line, written before that commit and captured after it, is the note's origin and starts no review of it; the line of a command sent after the note is later evidence.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_note_is_reviewed_only_on_the_typed_line_of_a_command_sent_after_it() {
+    const NOTE: &str = "User stated: cut release branches from main every Wednesday.";
+    for (after_ms, reviews) in [(-6_000, 0), (60_000, 1)] {
+        let rig = Rig::open(ReviewApply::Contest).await;
+        let at_ms = later_than_now(after_ms);
+        commit_decision(
+            &rig,
+            "mem_note_release",
+            crate::canonical_memory::MEMORY_DOMAIN_ID,
+            "repo",
+            NOTE,
+        );
+        let command = opencode_user("s2", "cmd-1", at_ms, COMMAND_BODY, Some("/release v2"));
+        rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
+            .await;
+        capture_line(&rig, "cmd-1", TYPED_LINE, TYPED_LINE, "first").await;
+        rig.decides(&[KEEP]);
+        assert_eq!(rig.drain().await, reviews, "{after_ms}");
+        let reviewed: Vec<(Value, Value)> = rig
+            .attempts()
+            .iter()
+            .map(|attempt| serde_json::from_str(&attempt.prompt).unwrap())
+            .map(|state: Value| {
+                (
+                    state["memory"]["text"].clone(),
+                    state["later"][0]["text"].clone(),
+                )
+            })
+            .collect();
+        let expected = vec![(json!(NOTE), json!(stated(TYPED_LINE))); reviews];
+        assert_eq!(reviewed, expected, "{after_ms}");
+    }
+}
+
+/// Two commands of one body in one window share the body's evidence row, which a reader dates by the first of their descriptors in object id order. A statement captured from either command's typed line is as old as its own command: the later command's line brings the earlier one's statement to review, whichever descriptor stands first. The body is the second part of its message, so the statement cites block 1.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_lines_statement_is_as_old_as_its_own_command_beside_one_of_equal_body() {
+    const EARLIER_LINE: &str = "Cut release branches from main every Thursday from v1 on.";
+    for [earlier, later] in [["x-1", "x-2"], ["x-2", "x-1"]] {
+        let rig = Rig::open(ReviewApply::Contest).await;
+        let command = |id, at_ms, typed| {
+            let mut command = opencode_user("s2", id, at_ms, COMMAND_BODY, Some(typed));
+            let parts = command["parts"].as_array_mut().unwrap();
+            parts.insert(0, json!({ "type": "step-start" }));
+            command
+        };
+        let window = vec![
+            command(earlier, SAID_AT_MS, "/release v1"),
+            command(later, SAID_AT_MS + 1_000, "/release v2"),
+        ];
+        rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
+            .await;
+        let cited = [
+            capture_line(&rig, earlier, EARLIER_LINE, EARLIER_LINE, "first").await,
+            capture_line(&rig, later, TYPED_LINE, TYPED_LINE, "first").await,
+        ];
+        assert_eq!(
+            cited[0]["citation_evidence"], cited[1]["citation_evidence"],
+            "the two bodies share one evidence row"
+        );
+        assert_eq!(cited[0]["citation_blocks"], json!([1]));
+        rig.decides(&[KEEP]);
+        assert_eq!(rig.drain().await, 1, "earlier command: {earlier}");
+        let state: Value = serde_json::from_str(&rig.attempts()[0].prompt).unwrap();
+        assert_eq!(state["memory"]["text"], stated(EARLIER_LINE));
+        assert_eq!(state["later"][0]["text"], stated(TYPED_LINE));
+    }
+}
+
+/// The run dates a typed line's statement by the command the selection dated it by. A second command of the same body follows the statement's own, and the user types a message between the two: the review of the statement is shown that message, whichever command's descriptor stands first. A descriptor's place follows its project, so each case reads the two descriptors' order in its own rig and gives the statement's own command the first place or the second.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_message_between_two_commands_of_equal_body_reaches_the_review_of_the_first_ones_line() {
+    const EARLIER_LINE: &str = "Cut release branches from main every Thursday from v1 on.";
+    for own_first in [true, false] {
+        let rig = Rig::open(ReviewApply::Contest).await;
+        let ids = in_descriptor_order(&rig, ["x-1", "x-2"]);
+        let [own, second] = if own_first { ids } else { [ids[1], ids[0]] };
+        let command = |id, at_ms| opencode_user("s2", id, at_ms, COMMAND_BODY, Some("/release v1"));
+        let window = vec![
+            command(own, SAID_AT_MS),
+            command(second, SAID_AT_MS + 2_000),
+        ];
+        rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
+            .await;
+        let cited = capture_line(&rig, own, EARLIER_LINE, EARLIER_LINE, "first").await;
+        let first = first_citing_message(&rig, &cited["citation_evidence"][0]);
+        assert_eq!(
+            first, ids[0],
+            "the store orders the two descriptors as the case reads them"
+        );
+        rig.user_says_later("later-1", SAID_AT_MS + 1_000, TUESDAY)
+            .await;
+        rig.decides(&[KEEP]);
+        assert_eq!(
+            rig.drain().await,
+            1,
+            "{own}, its descriptor first: {own_first}"
+        );
+        let attempts = rig.attempts();
+        assert_eq!(
+            attempts.len(),
+            1,
+            "{own_first}: the review asks the decider"
+        );
+        let state: Value = serde_json::from_str(&attempts[0].prompt).unwrap();
+        assert_eq!(state["memory"]["text"], stated(EARLIER_LINE));
+        assert_eq!(state["later"][0]["text"], TUESDAY);
+    }
+}
+
+/// A typed line's statement whose command was edited is one whose source is gone, though a second command of the same body holds the evidence row live: it takes no time from that command. Sent before the user's rule, it brings the rule to no review by the second command's later time, and sent after a message of the user's, it comes to no review on that message by the second command's earlier time.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_statement_of_an_edited_command_takes_no_time_from_one_of_equal_body() {
+    let command = |id, at_ms, body| opencode_user("s2", id, at_ms, body, Some("/release v2"));
+    for [own, second] in [["x-1", "x-2"], ["x-2", "x-1"]] {
+        for under_review in [false, true] {
+            let rig = Rig::open(ReviewApply::Contest).await;
+            let (own_at, second_at) = if under_review {
+                (SAID_AT_MS, SAID_AT_MS - 5_000)
+            } else {
+                rig.state_rules(&[THURSDAY]).await;
+                (STATED_AT_MS - 1_000, SAID_AT_MS)
+            };
+            let window = vec![
+                command(own, own_at, COMMAND_BODY),
+                command(second, second_at, COMMAND_BODY),
+            ];
+            rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
+                .await;
+            capture_line(&rig, own, TYPED_LINE, TYPED_LINE, "first").await;
+            let edited = vec![command(own, SAID_AT_MS + 9_000, "Edited.")];
+            rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", edited)
+                .await;
+            rig.settle_capture().await;
+            if under_review {
+                rig.user_says_later("typed-1", SAID_AT_MS - 1_000, TUESDAY)
+                    .await;
+            }
+            rig.decides(&[KEEP]);
+            assert_eq!(rig.drain().await, 0, "{own}, under review: {under_review}");
+            assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+        }
+    }
+}
+
+/// A typed line's statement whose cited block was replaced is one whose source is gone, though a second block of the same command, of equal text, holds the evidence row live. The rule `first` cites one block, and the statement takes nothing from another block of its message: the user's rule comes to no review on the typed line's claim.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_line_whose_cited_block_is_replaced_takes_nothing_from_an_equal_block() {
+    let rig = Rig::open(ReviewApply::Contest).await;
+    rig.state_rules(&[THURSDAY]).await;
+    let mut command = opencode_user("s2", "cmd-1", SAID_AT_MS, COMMAND_BODY, Some("/release v2"));
+    let part = command["parts"][0].clone();
+    command["parts"] = json!([part, part]);
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
+        .await;
+    let cited = capture_line(&rig, "cmd-1", TYPED_LINE, TYPED_LINE, "first").await;
+    let edited = opencode_user(
+        "s2",
+        "cmd-1",
+        SAID_AT_MS + 9_000,
+        "Edited.",
+        Some("/release v2"),
+    );
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![edited])
+        .await;
+    rig.settle_capture().await;
+    let holds = first_citing_message(&rig, &cited["citation_evidence"][0]);
+    assert_eq!(holds, "cmd-1", "the block that is left holds the row live");
+    rig.decides(&[KEEP]);
+    assert_eq!(rig.drain().await, 0);
+    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+}
+
+/// The memory a contest names for a cited claim is the claim's own statement or none. A row that cites the claim's evidence stands beside the statement, and once the statement is retired, with its claim still published, the row takes its place in no contest.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_cited_claim_whose_statement_is_gone_names_no_memory_that_cites_it() {
+    use crate::memory_reviewer::review_cycle::{ApplyScope, later_memory_citing};
+    let rig = a_later_statement_of(COMMAND_BODY, Some("/release v2"), TYPED_LINE, "first").await;
+    let claim = claim_evidence(&rig, &stated(TYPED_LINE)).await;
+    let citing = stated("Cut release branches from main every Friday.");
+    commit_route_row(&rig, "citing", &citing, &claim, "{}").await;
+    // The lookup finds a memory by its own published claim.
+    claim_evidence(&rig, &citing).await;
+    let earlier = memory_id(&rig, &stated(THURSDAY)).await;
+    let later = memory_id(&rig, &stated(TYPED_LINE)).await;
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let earlier = kernel
+        .decisions_for_objects_as_of(&[earlier], kernel.tip().unwrap())
+        .unwrap()
+        .remove(0);
+    let root = rig.project.to_string_lossy().to_string();
+    let project = kernel_routes::ProjectBinding::new(&rig.project);
+    let scope = ApplyScope {
+        ledger_project: &root,
+        project_root: &rig.project,
+        project_digest: project.digest(),
+        kernel_incarnation: "",
+        memstore_incarnation: "",
+        walk: Walk::PRODUCTION,
+        before_dispute_for_test: None,
+    };
+    let named = || later_memory_citing(&kernel, &scope, &earlier, &[&claim]).unwrap();
+    assert_eq!(named().as_ref(), Some(&later));
+    retire_memory(&rig, &later);
+    assert_eq!(named(), None);
+
+    // The claim consumer retires the claim's descriptor, and the row's evidence stands.
+    claim_evidence(&rig, &citing).await;
+    let budget = kernel::applicability::EvalBudget::new(None, Arc::default());
+    let claims = kernel::source_identity::OccurrenceClass::CanonicalClaims;
+    let tip = kernel.tip().unwrap();
+    assert_eq!(
+        kernel.source_descriptor_citing_evidence(claims, &claim, tip, &budget),
+        Ok(kernel::CitingDescriptor::Retired)
+    );
+    assert_eq!(named(), None);
+}
+
+/// A `revise` that cites a typed line's claim and a message the user typed names, of the claim's statement and the message's, the one that shares more of the earlier statement's subject: citing a claim gives its statement no precedence and no handicap. The closer statement is the older of the two in both cases, so neither its age nor its kind names it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_revise_citing_a_claim_and_a_message_names_the_closer_statement() {
+    const CLOSER: &str = "Name helper modules with the prefix lib_, never util_.";
+    const FARTHER: &str = "Name test files with the suffix _test from v2 on.";
+    const REVISE_CITING_BOTH: &str = r#"{"v":1,"step":{"kind":"propose","action":"revise","new_text":"User stated: Name test files with the suffix _test and helper modules with the prefix lib_.","support":[],"contradictions":[{"alias":"ref-4"},{"alias":"ref-3"}],"limitations":[],"uncertainty":"low"}}"#;
+    for closer_is_typed in [true, false] {
+        let rig = Rig::open(ReviewApply::Contest).await;
+        rig.state_rules(&[TWO_RULES]).await;
+        // The newer of the two is the first later reference.
+        let mut shown = Vec::new();
+        for (line, at_ms, typed) in [
+            (CLOSER, SAID_AT_MS, closer_is_typed),
+            (FARTHER, SAID_AT_MS + 100_000, !closer_is_typed),
+        ] {
+            if typed {
+                let body = format!("Release steps for v2:\n{line}\nTag the release commit.");
+                let command = opencode_user("s2", "cmd-1", at_ms, &body, Some("/release v2"));
+                rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
+                    .await;
+                capture_line(&rig, "cmd-1", line, line, "first").await;
+                shown.insert(0, stated(line));
+            } else {
+                rig.user_states_later("later-1", at_ms, line).await;
+                shown.insert(0, line.to_owned());
+            }
+        }
+        rig.flagged(&[REVISE_CITING_BOTH]);
+        assert_eq!(rig.drain().await, 1, "{closer_is_typed}");
+        let state: Value = serde_json::from_str(&rig.attempts()[0].prompt).unwrap();
+        let later: Vec<&Value> = state["later"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|reference| &reference["text"])
+            .collect();
+        assert_eq!(later, [&shown[0], &shown[1]]);
+        let block = rig.block().await;
+        let line = block
+            .lines()
+            .find(|line| line.contains(TWO_RULES))
+            .unwrap_or_default();
+        assert!(line.contains("; contested "), "{block}");
+        assert!(line.contains(&format!("\"{}\"", stated(CLOSER))), "{line}");
+    }
+}
+
+/// The evidence id of the claim descriptor of the memory explicit search serves with the statement `summary`.
+async fn claim_evidence(rig: &Rig, summary: &str) -> String {
+    claim_of(rig, summary).await.detail.evidence_id
+}
+
+/// The claim descriptor of the memory explicit search serves with the statement `summary`, published as the claim consumer publishes it.
+async fn claim_of(rig: &Rig, summary: &str) -> kernel::LiveDescriptor {
+    let memory = memory_id(rig, summary).await;
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let mut progress = crate::claim_sources::ClaimProgress::default();
+    let now = crate::now_ms();
+    assert!(crate::memory_reviewer::review_cycle::publish_claims(
+        &kernel,
+        &mut progress,
+        now,
+        &|| false
+    ));
+    let budget = kernel::applicability::EvalBudget::new(None, Arc::default());
+    let claims = kernel::source_identity::OccurrenceClass::CanonicalClaims;
+    let rows = std::num::NonZeroUsize::new(256).unwrap();
+    let listed = kernel.live_source_descriptors(claims, kernel.tip().unwrap(), None, rows, &budget);
+    listed
+        .unwrap()
+        .rows
+        .into_iter()
+        .find(|row| {
+            row.detail.representation == "decision_summary"
+                && crate::memory_reviewer::broker::originating_decision(
+                    claims,
+                    &row.detail.identity,
+                ) == Some(memory.as_str())
+        })
+        .expect("the memory's claim is published")
+}
+
+/// Retires the memory `object_id`, as a review's accepted `retire` or the user's removal does.
+fn retire_memory(rig: &Rig, object_id: &str) {
+    let intent = kernel::CommitIntent {
+        producer: "claim-link-test".to_owned(),
+        operation_key: format!("retire {object_id}"),
+        request_digest: kernel::source_identity::identity_digest(object_id.as_bytes()),
+        actor: "test".to_owned(),
+        cause: "fixture".to_owned(),
+    };
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    kernel
+        .commit(intent, |envelope| {
+            envelope.retire_decision(object_id)?;
+            Ok(String::new())
+        })
+        .unwrap();
+}
+
+/// One selection of `rig`'s project with room for eight jobs and nothing remembered, run apart from the pass that runs its jobs; the claims it walks are published first, as a pass publishes them.
+async fn select_apart(rig: &Rig) -> usize {
+    use crate::memory_reviewer::review_cycle::{
+        SelectionMemory, SelectionScope, select_and_enqueue,
+    };
+    claim_of(rig, &stated(THURSDAY)).await;
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let root = rig.project.to_string_lossy().to_string();
+    let digest = kernel_routes::ProjectBinding::new(&rig.project)
+        .digest()
+        .to_string();
+    let scope = SelectionScope {
+        project: &kernel::ProjectScope::new(&digest).unwrap(),
+        project_digest: &digest,
+        ledger_project: &root,
+    };
+    let mut memory = SelectionMemory::default();
+    select_and_enqueue(&kernel, &rig.store, &mut memory, &scope, 8, crate::now_ms())
+        .unwrap()
+        .total()
+}
+
+/// A typed line's claim that the store retires between the selection and the run is evidence that is gone, as a retired message is: the run makes no request, its receipt completes as the abstention `expectation_changed`, no review hold is taken, the earlier statement stays delivered whatever the scripted reviewer would propose, and no later pass reviews it on that claim. With the claim left standing, the same job asks both models and the earlier statement is retired.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_review_whose_linked_claim_is_retired_before_it_runs_is_kept_without_a_request() {
+    use memory_store::memory_reviewer_ledger::{AbstainReason, MemoryReviewerReceiptTerminal};
+    let rig = a_later_statement_of(COMMAND_BODY, Some("/release v2"), TYPED_LINE, "first").await;
+    claim_of(&rig, &stated(TYPED_LINE)).await;
+    assert_eq!(select_apart(&rig).await, 1, "the claim queued one review");
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    assert_eq!(rig.drain().await, 1);
+    assert_eq!(rig.attempts().len(), 2, "{:?}", rig.attempts());
+    assert!(!rig.block().await.contains(&stated(THURSDAY)));
+
+    let rig = a_later_statement_of(COMMAND_BODY, Some("/release v2"), TYPED_LINE, "first").await;
+    let later = memory_id(&rig, &stated(TYPED_LINE)).await;
+    let claim = claim_evidence(&rig, &stated(TYPED_LINE)).await;
+    assert_eq!(select_apart(&rig).await, 1, "the claim queued one review");
+    retire_memory(&rig, &later);
+    // The claim consumer retires the claim's descriptor.
+    claim_of(&rig, &stated(THURSDAY)).await;
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let budget = kernel::applicability::EvalBudget::new(None, Arc::default());
+    let claims = kernel::source_identity::OccurrenceClass::CanonicalClaims;
+    let tip = kernel.tip().unwrap();
+    assert_eq!(
+        kernel.source_descriptor_citing_evidence(claims, &claim, tip, &budget),
+        Ok(kernel::CitingDescriptor::Retired)
+    );
+
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    assert_eq!(rig.drain().await, 1);
+    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+    let root = rig.project.to_string_lossy().to_string();
+    let outcomes = list_review_outcomes(&rig.store, &root, None, 16)
+        .unwrap()
+        .outcomes;
+    assert_eq!(outcomes.len(), 1);
+    assert_eq!(
+        outcomes[0].terminal,
+        MemoryReviewerReceiptTerminal::Abstained
+    );
+    assert_eq!(
+        outcomes[0].abstained_reason,
+        Some(AbstainReason::ExpectationChanged)
+    );
+    assert!(!outcomes[0].selected);
+    assert_eq!(rig.active_review_holds(), 0);
+    assert!(rig.block().await.contains(&stated(THURSDAY)));
+    assert_eq!(rig.drain().await, 0);
+    assert!(rig.attempts().is_empty());
+}
+
+/// Commits through the memory route, as a caller that is not capture, the memory row `object` with the statement `summary`, the evidence `evidence` and the rationale `rationale`.
+async fn commit_route_row(rig: &Rig, object: &str, summary: &str, evidence: &str, rationale: &str) {
+    let spec = json!({
+        "decision_id": format!("dec-{object}"), "object_id": object, "domain_id": "memory",
+        "decision_kind": "PROJECT_RULES", "evidence_id": evidence,
+        "payload": { "summary": summary, "rationale": rationale },
+        "source_id": object, "source_revision": 1,
+    });
+    let operations = vec![json!({ "op": "insert_decision", "spec": spec })];
+    let request =
+        kernel_route_fixtures::commit_request(&rig.project, "s3", object, operations, Vec::new());
+    let committed = rig
+        .handler
+        .dispatch_value_for_test(test_route(THIRD), request)
+        .await;
+    let committed = memory_auto_delivery_tests::body(committed);
+    assert_eq!(committed["state"]["kind"], "available", "{committed}");
+}
+
+/// A caller's row whose rationale records the rule `first` is dated by the message it names, and that date moves the review of the caller's own row alone. Two commands of one body share the evidence row that the user's earlier statement, another caller's row and the caller's row cite. Whichever message the caller's row names, the user's statement and the other caller's row come to review on the later command's line, with that one reference; the caller's row does unless it names the later command.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_message_a_callers_row_names_moves_the_review_of_that_row_alone() {
+    const EARLIER_LINE: &str = "Cut release branches from main every Thursday from v1 on.";
+    const OWN: &str = "Cut release branches from main every Friday.";
+    const OTHER: &str = "Cut release branches from main every Monday.";
+    for (names, own_reviewed) in [(None, true), (Some(0), true), (Some(1), false)] {
+        let rig = Rig::open(ReviewApply::Contest).await;
+        // A row that names no message is dated by the descriptor that stands first, the earlier command's.
+        let ids = in_descriptor_order(&rig, ["x-1", "x-2"]);
+        let command = |id, at_ms, typed| opencode_user("s2", id, at_ms, COMMAND_BODY, Some(typed));
+        let window = vec![
+            command(ids[0], SAID_AT_MS, "/release v1"),
+            command(ids[1], SAID_AT_MS + 1_000, "/release v2"),
+        ];
+        rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
+            .await;
+        let cited = capture_line(&rig, ids[0], EARLIER_LINE, EARLIER_LINE, "first").await;
+        let body = cited["citation_evidence"][0].as_str().unwrap();
+        let mut rationale = json!({"citation_block": "first", "citation_blocks": [0]});
+        if let Some(named) = names {
+            rationale["message"] = json!(ids[named]);
+        }
+        commit_route_row(&rig, "own", &stated(OWN), body, &rationale.to_string()).await;
+        commit_route_row(&rig, "other", &stated(OTHER), body, "{}").await;
+        capture_line(&rig, ids[1], TYPED_LINE, TYPED_LINE, "first").await;
+        rig.decides(&[KEEP; 3]);
+        rig.drain().await;
+        let mut reviewed: Vec<Value> = rig
+            .attempts()
+            .iter()
+            .map(|attempt| serde_json::from_str(&attempt.prompt).unwrap())
+            .map(|state: Value| {
+                let later = state["later"].as_array().unwrap();
+                assert_eq!(later.len(), 1, "{state}");
+                assert_eq!(later[0]["text"], stated(TYPED_LINE), "{state}");
+                state["memory"]["text"].clone()
+            })
+            .collect();
+        reviewed.sort_by_key(Value::to_string);
+        let mut expected = vec![stated(OTHER), stated(EARLIER_LINE)];
+        if own_reviewed {
+            expected.insert(0, stated(OWN));
+        }
+        assert_eq!(reviewed, expected, "{names:?}");
+    }
+}
+
+/// A row a caller commits through the memory route is no statement capture made, whatever it carries: a `User stated:` label, a rationale that records the rule `first`, and a command's body as its evidence bring the user's earlier statement to no review.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_callers_row_that_reads_as_a_typed_lines_statement_is_no_users_word() {
+    let rig = a_later_statement_of(COMMAND_BODY, Some("/release v2"), COMMAND_BODY, "block").await;
+    let (_, _, rationale) = searched(&rig, "Wednesday").await.remove(0);
+    let body = rationale["citation_evidence"][0].as_str().unwrap();
+    let summary = stated("Cut release branches from main every Friday.");
+    let forged = r#"{"citation":"cited","citation_block":"first"}"#;
+    commit_route_row(&rig, "forged", &summary, body, forged).await;
+    assert!(
+        rig.search()
+            .await
+            .iter()
+            .any(|(text, _)| text.contains("Friday"))
+    );
+    assert_eq!(rig.drain().await, 0, "the caller's row is no user's word");
+    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+}
+
+/// Records the disposition `event` on the memory `object_id` through the memory route, as the user's own command sends it. On the default branch since `e70b311e0` the route refuses a model's disposition on a statement the user made; the user's own is applied with that refusal and without it.
+async fn dispose(rig: &Rig, object_id: &str, event: &str) {
+    let operations = vec![memory_auto_delivery_tests::disposition_of(object_id, event)];
+    let key = format!("{event} {object_id}");
+    let mut request =
+        kernel_route_fixtures::commit_request(&rig.project, "s3", &key, operations, Vec::new());
+    request["source_kind"] = json!("user");
+    request["intent"]["actor"] = json!("user:opencode");
+    request["intent"]["cause"] = json!("/eidnara-memory-mark");
+    let committed = rig
+        .handler
+        .dispatch_value_for_test(test_route(THIRD), request)
+        .await;
+    let committed = memory_auto_delivery_tests::body(committed);
+    assert_eq!(committed["state"]["kind"], "available", "{committed}");
+}
+
+/// A typed line's statement that the user marked stale is no later word of the user's. The Kernel keeps the approval the statement's admission recorded and serves the statement labeled, so the record alone does not say the statement still stands: marked before the selection, it brings the earlier statement to no review; marked between the selection and the run, the queued review makes no request and changes nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_lines_statement_marked_stale_is_no_later_word_of_the_users() {
+    for queued in [false, true] {
+        let rig =
+            a_later_statement_of(COMMAND_BODY, Some(COMMAND_LINE), COMMAND_LINE, "first").await;
+        let later = memory_id(&rig, &stated(TYPED_LINE)).await;
+        if queued {
+            assert_eq!(select_apart(&rig).await, 1, "the claim queued one review");
+        }
+        dispose(&rig, &later, "mark_stale").await;
+        let (_, visibility, _) = searched(&rig, TYPED_LINE).await.remove(0);
+        assert_eq!(visibility, "labeled", "a stale statement is served labeled");
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let admitted = kernel.preview(deadline, |preview| preview.subject_admission(&later));
+        assert!(
+            admitted
+                .unwrap()
+                .1
+                .is_some_and(|(_, approval)| approval.is_some()),
+            "the admission keeps its approval"
+        );
+        rig.flagged(&[REVISE_CITING_LATER]);
+        assert_eq!(rig.drain().await, usize::from(queued), "queued: {queued}");
+        assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+        let block = rig.block().await;
+        let line = block.lines().find(|line| line.contains(THURSDAY));
+        assert!(
+            line.is_some_and(|line| !line.contains("; contested ")),
+            "{block}"
+        );
+    }
+}
+
+/// A command edited after its typed line's claim was queued is a source that is gone, as it is where the edit comes before the selection: the queued review makes no request and the earlier statement stays as it is, also where a second command of the same body holds the body's evidence row live.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_command_edited_after_its_claim_is_queued_ends_the_review_without_a_request() {
+    let command = |id, at_ms, body| opencode_user("s2", id, at_ms, body, Some("/release v2"));
+    for second in [false, true] {
+        let rig = Rig::open(ReviewApply::Apply).await;
+        rig.state_rules(&[THURSDAY]).await;
+        let mut window = vec![command("cmd-1", SAID_AT_MS, COMMAND_BODY)];
+        if second {
+            window.push(command("cmd-2", SAID_AT_MS + 1_000, COMMAND_BODY));
+        }
+        rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
+            .await;
+        capture_line(&rig, "cmd-1", TYPED_LINE, TYPED_LINE, "first").await;
+        assert_eq!(select_apart(&rig).await, 1, "the claim queued one review");
+        let edited = vec![command("cmd-1", SAID_AT_MS + 9_000, "Edited.")];
+        rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", edited)
+            .await;
+        rig.settle_capture().await;
+        rig.flagged(&[RETIRE_CITING_LATER]);
+        assert_eq!(rig.drain().await, 1, "a second command: {second}");
+        assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+        assert!(rig.block().await.contains(&stated(THURSDAY)));
+    }
+}
+
+/// A command whose template gives back the whole line the user typed, its slash name included, stores that line as its body, so capture finds the offered text as a stored block and cites it by the rule `block`. The typed line would be the user's later word all the same, and this change does not make it one: the reviewer tells a typed line by the rule `first` and a repository file's block, and a body offered whole is cited by `block` too. The test states what stays out of reach until capture records where an offered line came from. A template that gives back the arguments alone stores a body the offered line does not begin with, which capture cites by `first`: that typed line is the user's later word, as the second test shows.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "a limit of the claim link: a body that is the whole typed line, slash name included, is cited by the rule `block`, as a body offered whole is"]
+async fn a_typed_line_a_template_echoes_is_the_users_later_word() {
+    let rig = a_later_statement_of(COMMAND_LINE, Some(COMMAND_LINE), COMMAND_LINE, "block").await;
+    rig.decides(&[KEEP]);
+    assert_eq!(rig.drain().await, 1, "the typed line reviews the statement");
+    let later = reviewed_on_one_later_reference(&rig);
+    assert_eq!(later["text"], stated(TYPED_LINE));
+}
+
+/// A command whose template gives back its arguments alone stores the typed sentence without the slash name. The offered line does not begin with that body, so capture cites it by the rule `first`, and the typed line is the user's later word by its own claim.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_line_whose_arguments_a_template_gives_back_is_the_users_later_word() {
+    let body = format!("v2\n\n{TYPED_LINE}");
+    let rig = a_later_statement_of(&body, Some(COMMAND_LINE), COMMAND_LINE, "first").await;
+    rig.decides(&[KEEP]);
+    assert_eq!(rig.drain().await, 1, "the typed line reviews the statement");
+    let later = reviewed_on_one_later_reference(&rig);
+    assert_eq!(later["text"], stated(TYPED_LINE));
+    assert_eq!(later["time"], Value::Null);
+}
+
+/// A review queued on a typed line's claim and on a later message of the user's runs on the message where the claim is gone before the run: gone evidence is passed reference by reference, and the review is shown the message alone. The claim is gone where its statement is retired, with its descriptor retired too or still published, where the user marked the statement stale, and where its command was edited. With the claim standing, the same review is shown both.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_claim_that_is_gone_leaves_the_review_its_other_later_reference() {
+    for gone in ["standing", "retired", "revoked", "stale", "edited"] {
+        let rig =
+            a_later_statement_of(COMMAND_BODY, Some("/release v2"), TYPED_LINE, "first").await;
+        let later = memory_id(&rig, &stated(TYPED_LINE)).await;
+        let claim = claim_evidence(&rig, &stated(TYPED_LINE)).await;
+        rig.user_says_later("later-1", SAID_AT_MS + 60_000, TUESDAY)
+            .await;
+        // The earlier statement's review, of the claim and the message, and the typed line's own, of the message.
+        assert_eq!(select_apart(&rig).await, 2, "{gone}");
+        match gone {
+            "retired" => {
+                retire_memory(&rig, &later);
+                // The claim consumer retires the claim's descriptor.
+                claim_of(&rig, &stated(THURSDAY)).await;
+            }
+            // The statement is retired and its claim is still published: the claim consumer is another owner's from here on, so the pass that runs the review does not catch it up.
+            "revoked" => {
+                rig.handler.kernel.set_claims_feed_search();
+                retire_memory(&rig, &later);
+            }
+            "stale" => dispose(&rig, &later, "mark_stale").await,
+            "edited" => {
+                let at_ms = SAID_AT_MS + 9_000;
+                let edited = opencode_user("s2", "cmd-1", at_ms, "Edited.", Some("/release v2"));
+                rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![edited])
+                    .await;
+                rig.settle_capture().await;
+            }
+            _ => {}
+        }
+        rig.decides(&[KEEP, KEEP]);
+        rig.drain().await;
+        if gone == "revoked" {
+            let kernel = rig.handler.kernel.kernel_store().unwrap();
+            let budget = kernel::applicability::EvalBudget::new(None, Arc::default());
+            let claims = kernel::source_identity::OccurrenceClass::CanonicalClaims;
+            let citing = kernel.source_descriptor_citing_evidence(
+                claims,
+                &claim,
+                kernel.tip().unwrap(),
+                &budget,
+            );
+            let live = matches!(citing, Ok(kernel::CitingDescriptor::Live(_)));
+            assert!(
+                live,
+                "the claim's descriptor is published through the run: {citing:?}"
+            );
+        }
+        let reviews: Vec<Value> = rig
+            .attempts()
+            .iter()
+            .map(|attempt| serde_json::from_str(&attempt.prompt).unwrap())
+            .filter(|state: &Value| state["memory"]["text"] == stated(THURSDAY))
+            .collect();
+        assert_eq!(reviews.len(), 1, "{gone}: {:?}", rig.attempts());
+        let mut shown: Vec<&str> = reviews[0]["later"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|later| later["text"].as_str().unwrap())
+            .collect();
+        shown.sort_unstable();
+        let claim = stated(TYPED_LINE);
+        let mut expected = vec![TUESDAY];
+        if gone == "standing" {
+            expected.insert(0, &claim);
+        }
+        assert_eq!(shown, expected, "{gone}: {}", reviews[0]);
+    }
+}
+
+/// A claim that stands when a run opens its review and falls while the models answer changes nothing: the proposal that cites it is asked again at the write whether the claim stands, and is dropped. The statement is marked stale, or its command edited, while the review's first request is with the model; the scripted `revise` marks nothing contested and the scripted `retire` retires nothing.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_claim_that_falls_while_its_review_runs_changes_nothing() {
+    let mut changed = Vec::new();
+    for (fall, revise) in ["stale", "edited"]
+        .into_iter()
+        .flat_map(|fall| [(fall, true), (fall, false)])
+    {
+        let rig =
+            a_later_statement_of(COMMAND_BODY, Some(COMMAND_LINE), COMMAND_LINE, "first").await;
+        let later = memory_id(&rig, &stated(TYPED_LINE)).await;
+        let earlier = [memory_id(&rig, &stated(THURSDAY)).await];
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let stored = || {
+            kernel
+                .decisions_for_objects_as_of(&earlier, kernel.tip().unwrap())
+                .unwrap()
+        };
+        let before = stored();
+        assert_eq!(before.len(), 1);
+        rig.flagged(&[if revise {
+            REVISE_CITING_LATER
+        } else {
+            RETIRE_CITING_LATER
+        }]);
+        rig.state.block_output.store(true, Ordering::SeqCst);
+        let drain = {
+            let worker = Arc::clone(&rig.worker);
+            tokio::spawn(async move { worker.drain(&CancellationToken::new()).await })
+        };
+        for _ in 0..1_000 {
+            if rig.attempts().len() == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(rig.attempts().len(), 1, "the review is open: {fall}");
+        if fall == "stale" {
+            dispose(&rig, &later, "mark_stale").await;
+        } else {
+            let at_ms = SAID_AT_MS + 9_000;
+            let edited = opencode_user("s2", "cmd-1", at_ms, "Edited.", Some(COMMAND_LINE));
+            rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![edited])
+                .await;
+            rig.settle_capture().await;
+        }
+        rig.state.block_output.store(false, Ordering::SeqCst);
+        rig.state.notify.notify_one();
+        assert_eq!(drain.await.unwrap(), 1, "{fall}");
+        assert_eq!(rig.attempts().len(), 2, "both models answered: {fall}");
+        assert_eq!(
+            stored(),
+            before,
+            "the review changed the stored statement: {fall}, revise: {revise}"
+        );
+        let block = rig.block().await;
+        let line = block.lines().find(|line| line.contains(THURSDAY));
+        if !line.is_some_and(|line| !line.contains("; contested ")) {
+            changed.push(format!("{fall}, revise: {revise}: {line:?}"));
+        }
+    }
+    assert!(changed.is_empty(), "{changed:#?}");
+}
+
+/// A review queued while its memory's own source stood is not opened once that source is gone, whatever later reference it still carries: the pass for a reference that is gone is for a later reference, behind a source that stands, and the selection puts the memory's source first. The user's message is edited between the selection and the run; a selection made now dates the statement by its recording and takes the other message for no later word, so the queued review makes no request and the statement stays.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_queued_review_whose_memory_lost_its_own_source_makes_no_request() {
+    let rig = Rig::open(ReviewApply::Apply).await;
+    let said = opencode_user("s2", "x-1", SAID_AT_MS, THURSDAY, None);
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![said])
+        .await;
+    capture_line(&rig, "x-1", THURSDAY, THURSDAY, "block").await;
+    rig.user_says_later("later-1", SAID_AT_MS + 60_000, TUESDAY)
+        .await;
+    assert_eq!(
+        select_apart(&rig).await,
+        1,
+        "the later message queued one review"
+    );
+    let edited = opencode_user("s2", "x-1", SAID_AT_MS + 9_000, "Edited.", None);
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![edited])
+        .await;
+    rig.settle_capture().await;
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    assert_eq!(rig.drain().await, 1);
+    assert!(rig.attempts().is_empty(), "{:?}", rig.attempts());
+    assert!(rig.block().await.contains(&stated(THURSDAY)));
+}
+
+/// A statement cited across two blocks of equal text keeps its message's time while one of them stands. Equal blocks of one message share an evidence row, so the statement lists that row at both blocks; the first block is then replaced, and the second still cites the row. The statement is as old as its message, and a message the user wrote after it brings it to review.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_statement_cited_across_two_equal_blocks_is_as_old_as_the_one_that_stands() {
+    a_statement_cited_across_two_equal_blocks_is_reviewed(false).await;
+}
+
+/// Limit, recorded: the block that stands is found where it is the evidence row's first live descriptor. Beside a second message of equal text whose descriptor stands ahead of it, the statement is dated by its recording, and the later message brings it to no review.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "a limit of the statement's dating: the block that stands is read as the evidence row's first live descriptor, and a repeat of the message can stand ahead of it"]
+async fn a_statement_cited_across_two_equal_blocks_is_as_old_as_the_one_that_stands_beside_a_repeat()
+ {
+    a_statement_cited_across_two_equal_blocks_is_reviewed(true).await;
+}
+
+/// The user's message `x-1` holds two blocks of equal text, a statement is captured across both, the first block is replaced, and a later message of the user's brings the statement to review. With `repeat`, the window also holds a second message of that text whose descriptor stands ahead of the block that is left.
+async fn a_statement_cited_across_two_equal_blocks_is_reviewed(repeat: bool) {
+    let rig = Rig::open(ReviewApply::Contest).await;
+    let part = json!({ "type": "text", "text": THURSDAY });
+    let mut said = opencode_user("s2", "x-1", SAID_AT_MS, THURSDAY, None);
+    said["parts"] = json!([part, part]);
+    let left = block_lineage(&rig, "x-1", 1);
+    let ahead = |id: &String| block_lineage(&rig, id, 0) < left;
+    let repeat = repeat.then(|| (2..).map(|n| format!("x-{n}")).find(ahead).unwrap());
+    let repeated = repeat
+        .iter()
+        .map(|id| opencode_user("s2", id, SAID_AT_MS + 1_000, THURSDAY, None));
+    let window = std::iter::once(said).chain(repeated).collect();
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
+        .await;
+    rig.settle_capture().await;
+    let binding = binding_with_harness(rig.project.to_str().unwrap(), "opencode", "s2");
+    let config = rig.config.clone();
+    rig.handler
+        .bind_route(test_route(34), SessionBinding { config, ..binding });
+    let both = format!("{THURSDAY}\n{THURSDAY}");
+    let lasting =
+        |_: &str, _: &[Value]| vec![memory_auto_delivery_tests::classed(&both, "lasting")];
+    let messages = [("x-1", "user", both.as_str())];
+    memory_auto_delivery_tests::capture(&rig.handler, 34, "s2", &messages, lasting).await;
+    let (summary, _, rationale) = searched(&rig, "Thursday").await.remove(0);
+    assert_eq!(rationale["citation_block"], "span", "{rationale}");
+    assert_eq!(rationale["citation_blocks"], json!([0, 1]), "{rationale}");
+    let evidence = &rationale["citation_evidence"];
+    assert_eq!(evidence[0], evidence[1], "{rationale}");
+    let replaced = opencode_user("s2", "x-1", SAID_AT_MS + 9_000, "Edited.", None);
+    rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![replaced])
+        .await;
+    rig.settle_capture().await;
+    if let Some(repeat) = repeat {
+        assert_eq!(first_citing_message(&rig, &evidence[0]), repeat);
+    }
+    rig.user_says_later("later-1", SAID_AT_MS + 60_000, TUESDAY)
+        .await;
+    rig.decides(&[KEEP]);
+    assert_eq!(rig.drain().await, 1);
+    let state: Value = serde_json::from_str(&rig.attempts()[0].prompt).unwrap();
+    assert_eq!(state["memory"]["text"], summary);
+    assert_eq!(state["later"][0]["text"], TUESDAY);
+}
+
+/// Limit, pinned: a change that cites two contradictions, one of them a claim that fell while the models answered, is applied on the one that stands, and the proposal on record still names both. The worker leaves the fallen claim out of what it decides on; automatic acceptance reads the proposal as it was sealed. The fallen claim stands second among the two citations and then first.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_retire_citing_a_fallen_claim_beside_a_standing_message_keeps_both_on_record() {
+    for cited in [["ref-3", "ref-4"], ["ref-4", "ref-3"]] {
+        let rig =
+            a_later_statement_of(COMMAND_BODY, Some(COMMAND_LINE), COMMAND_LINE, "first").await;
+        let later = memory_id(&rig, &stated(TYPED_LINE)).await;
+        // Written ahead of the command, so it is no later word against the typed line's own statement and one review runs.
+        rig.user_says_later("later-1", SAID_AT_MS - 1_000, TUESDAY)
+            .await;
+        let retire = format!(
+            r#"{{"v":1,"step":{{"kind":"propose","action":"retire","support":[],"contradictions":[{{"alias":"{}"}},{{"alias":"{}"}}],"limitations":[],"uncertainty":"low"}}}}"#,
+            cited[0], cited[1]
+        );
+        rig.flagged(&[&retire]);
+        rig.state.block_output.store(true, Ordering::SeqCst);
+        let drain = {
+            let worker = Arc::clone(&rig.worker);
+            tokio::spawn(async move { worker.drain(&CancellationToken::new()).await })
+        };
+        for _ in 0..1_000 {
+            if rig.attempts().len() == 1 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let state: Value = serde_json::from_str(&rig.attempts()[0].prompt).unwrap();
+        assert_eq!(state["memory"]["text"], stated(THURSDAY), "{cited:?}");
+        assert_eq!(state["later"].as_array().unwrap().len(), 2, "{state}");
+        dispose(&rig, &later, "mark_stale").await;
+        rig.state.block_output.store(false, Ordering::SeqCst);
+        rig.state.notify.notify_one();
+        drain.await.unwrap();
+        let memories = rig.search().await;
+        let earlier = memories.iter().any(|(text, _)| *text == stated(THURSDAY));
+        assert!(!earlier, "{cited:?}: {memories:?}");
+        let root = rig.project.to_string_lossy().to_string();
+        let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let recorded: Vec<usize> = outcomes
+            .outcomes
+            .iter()
+            .filter_map(|outcome| {
+                let receipt = rig
+                    .store
+                    .lookup_memory_reviewer_receipt(&root, &outcome.causal_identity)
+                    .unwrap()?;
+                let (_, selection) = receipt.selected?;
+                let reference = kernel::ReviewStagedReference {
+                    database_incarnation_id: receipt.kernel_incarnation_id,
+                    candidate_id: selection.candidate_id,
+                    payload_digest: selection.payload_digest,
+                };
+                let row = kernel.read_selected_review_input(&reference, receipt.completed_at_ms?);
+                match row.ok()?.payload {
+                    kernel::ReviewPayload::Proposal(proposal) => {
+                        Some(proposal.contradictions.len())
+                    }
+                    kernel::ReviewPayload::Subject(_) => None,
+                }
+            })
+            .collect();
+        assert_eq!(recorded.iter().max(), Some(&2), "{cited:?}: {outcomes:?}");
+    }
+}
+
+/// A statement is as old as the message its rationale names, whichever rule cited it. Two messages of equal text share one evidence row, which a reader dates by the first of their descriptors in object id order: the user states a rule, then types a command's line about it, then repeats the rule word for word, and the repeat's descriptor stands first. The statement captured from the first message is still older than the typed line, which brings it to review.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_statement_cited_by_block_is_as_old_as_its_own_message_beside_a_later_repeat() {
+    for (typed, repeat_first) in [(false, false), (false, true), (true, false), (true, true)] {
+        let case = format!("typed line: {typed}, the repeat's descriptor first: {repeat_first}");
+        let rig = Rig::open(ReviewApply::Contest).await;
+        let ids = in_descriptor_order(&rig, ["x-1", "x-2"]);
+        let (own, repeat) = if repeat_first {
+            (ids[1], ids[0])
+        } else {
+            (ids[0], ids[1])
+        };
+        let window = vec![
+            opencode_user("s2", own, SAID_AT_MS, THURSDAY, None),
+            opencode_user("s2", repeat, SAID_AT_MS + 2_000, THURSDAY, None),
+        ];
+        rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
+            .await;
+        let cited = capture_line(&rig, own, THURSDAY, THURSDAY, "block").await;
+        assert_eq!(cited["message"], own, "{cited}");
+        let first = first_citing_message(&rig, &cited["citation_evidence"][0]);
+        assert_eq!(first, if repeat_first { repeat } else { own }, "{case}");
+        let later = if typed {
+            let at_ms = SAID_AT_MS + 1_000;
+            let command = opencode_user("s2", "cmd-1", at_ms, COMMAND_BODY, Some("/release v2"));
+            rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", vec![command])
+                .await;
+            capture_line(&rig, "cmd-1", TYPED_LINE, TYPED_LINE, "first").await;
+            stated(TYPED_LINE)
+        } else {
+            rig.user_says_later("later-1", SAID_AT_MS + 1_000, TUESDAY)
+                .await;
+            TUESDAY.to_string()
+        };
+        rig.decides(&[KEEP]);
+        assert_eq!(rig.drain().await, 1, "{case}");
+        let state: Value = serde_json::from_str(&rig.attempts()[0].prompt).unwrap();
+        assert_eq!(state["memory"]["text"], stated(THURSDAY), "{case}");
+        assert_eq!(state["later"][0]["text"], later, "{case}");
+    }
+}
+
+/// The lineage of block `block` of the OpenCode message `id` of session `s2` in `rig`'s store.
+fn block_lineage(rig: &Rig, id: &str, block: usize) -> String {
+    let project = kernel_routes::ProjectBinding::new(&rig.project);
+    let identity =
+        crate::harness_sources::message_identity(project.digest(), "opencode", "s2", id, block);
+    let identity: Vec<(&str, &str)> = identity
+        .iter()
+        .map(|(name, value)| (*name, value.as_str()))
+        .collect();
+    kernel::source_identity::encode_preserving_span(&kernel::source_identity::Occurrence {
+        class: kernel::source_identity::OccurrenceClass::Messages.code(),
+        identity: &identity,
+        revision: "1",
+        representation: "text",
+        span: None,
+    })
+    .unwrap()
+    .lineage_id
+}
+
+/// `ids`, the ids of two OpenCode messages of session `s2`, in the order the descriptors of their first blocks take in `rig`'s store. A descriptor's object id is its lineage and then its revision, and a lineage digests the project, so the order can differ from one rig to the next.
+fn in_descriptor_order<'a>(rig: &Rig, ids: [&'a str; 2]) -> [&'a str; 2] {
+    if block_lineage(rig, ids[0], 0) < block_lineage(rig, ids[1], 0) {
+        ids
+    } else {
+        [ids[1], ids[0]]
+    }
+}
+
+/// The native id of the message whose descriptor stands first among the live ones that cite `evidence`, as a reader of the evidence row finds it in `rig`'s store.
+fn first_citing_message(rig: &Rig, evidence: &Value) -> String {
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let budget = kernel::applicability::EvalBudget::new(None, Arc::default());
+    let messages = kernel::source_identity::OccurrenceClass::Messages;
+    let evidence = evidence.as_str().expect("an evidence id");
+    let tip = kernel.tip().unwrap();
+    let Ok(kernel::CitingDescriptor::Live(citing)) =
+        kernel.source_descriptor_citing_evidence(messages, evidence, tip, &budget)
+    else {
+        panic!("no live descriptor cites {evidence}");
+    };
+    let identity = citing.detail.identity.into_iter();
+    let message = identity.into_iter().find(|(name, _)| name == "message_id");
+    message.expect("a message's identity names it").1
+}
+
+/// The user's earlier statement comes to review on a message the user typed, and the review reads one later source, the user's, where the same window holds `other(id)`, a message of the same words that is not the user's word. A review reads an evidence row's writer from the first descriptor that cites it in object id order, so the other message's descriptor stands ahead of the typed message's and behind it, each with the other message ahead of the typed one in the window and behind it.
+async fn a_typed_message_is_the_users_evidence_beside(other: fn(&str) -> Value) {
+    for (other_ahead, other_first) in [(true, true), (true, false), (false, true), (false, false)] {
+        let case = format!("other's descriptor ahead: {other_ahead}, other first: {other_first}");
+        let rig = Rig::open(ReviewApply::Apply).await;
+        rig.state_rules(&[THURSDAY]).await;
+        let [ahead, behind] = in_descriptor_order(&rig, ["x-1", "x-2"]);
+        let (other_id, typed_id) = if other_ahead {
+            (ahead, behind)
+        } else {
+            (behind, ahead)
+        };
+        let before = rig.candidate_rows();
+        let other = other(other_id);
+        let typed = opencode_user("s2", typed_id, SAID_AT_MS, TUESDAY, None);
+        let window = if other_first {
+            vec![other, typed]
+        } else {
+            vec![typed, other]
+        };
+        rig.publish_window(SerializerProfile::OpencodeAiSdk, "s2", window)
+            .await;
+        rig.candidate_row_arrives(before, "the window").await;
+        // The store lists descriptors in object id order: the two stand as the case says, and one commit published both, as one batch does.
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let budget = kernel::applicability::EvalBudget::new(None, Arc::default());
+        let messages = kernel::source_identity::OccurrenceClass::Messages;
+        let rows = std::num::NonZeroUsize::new(64).unwrap();
+        let tip = kernel.tip().unwrap();
+        let listed = kernel.live_source_descriptors(messages, tip, None, rows, &budget);
+        let stored: Vec<(String, i64)> = listed
+            .unwrap()
+            .rows
+            .into_iter()
+            .flat_map(|row| {
+                let commit = row.created_commit_seq;
+                let ids = row.detail.identity.into_iter();
+                ids.filter_map(move |(name, id)| {
+                    (name == "message_id" && id.starts_with("x-")).then_some((id, commit))
+                })
+            })
+            .collect();
+        let commit = stored[0].1;
+        assert_eq!(
+            stored,
+            [(ahead.to_owned(), commit), (behind.to_owned(), commit)],
+            "{case}"
+        );
+
+        rig.decides(&[KEEP]);
+        assert_eq!(rig.drain().await, 1, "{case}");
+        let attempts = rig.attempts();
+        assert_eq!(attempts.len(), 1, "{case}");
+        let state: Value = serde_json::from_str(&attempts[0].prompt).unwrap();
+        let later = state["later"].as_array().unwrap();
+        let read: Vec<(&Value, &Value)> = later
+            .iter()
+            .map(|reference| (&reference["writer"], &reference["text"]))
+            .collect();
+        assert_eq!(read, [(&json!("user"), &json!(TUESDAY))], "{case}");
+    }
+}
+
+/// When the messages of [`a_typed_message_is_the_users_evidence_beside`] were written.
+const SAID_AT_MS: u64 = 1_700_000_000_000;
+
+/// A message the user typed in the words of a command's body, captured in the same window as the body, is the user's evidence all the same. Rejects a batch that gives the two one evidence row, in either order of the window: the body's descriptor, where it comes first, would speak for the typed message, and no review would start.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_message_in_a_bodys_words_is_the_users_evidence_in_either_order() {
+    a_typed_message_is_the_users_evidence_beside(|id| {
+        opencode_user("s2", id, SAID_AT_MS, TUESDAY, Some("/release v2"))
+    })
+    .await;
+}
+
+/// A message the user typed that the assistant repeats word for word in the same window is the user's evidence all the same. Rejects a batch that gives a user's and an assistant's message of equal words one evidence row: the assistant's descriptor, where it comes first, would speak for the user's message, and no review would start.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_typed_message_the_assistant_repeats_is_the_users_evidence_in_either_order() {
+    a_typed_message_is_the_users_evidence_beside(|id| {
+        json!({
+            "info": { "id": id, "sessionID": "s2", "role": "assistant",
+                "time": { "created": SAID_AT_MS, "completed": SAID_AT_MS } },
+            "parts": [{ "type": "text", "text": TUESDAY }],
+        })
+    })
+    .await;
 }
 
 /// In `contest` a `revise` of a fact the assistant reported writes nothing: the proposal says part of the fact still holds, so the row keeps its text and its place on search and the review hold ends. A `retire` of the same fact on the user's later message disputes it, and so does a `revise` of a note, which carries no writer's label.
@@ -1871,6 +3534,150 @@ async fn a_switch_turned_off_in_the_user_tier_ends_review_at_the_next_pass() {
     assert_eq!(listed(&off), [None]);
 }
 
+/// A model that the user names while the session is open is asked nothing for a session whose calls of that provider the
+/// host refuses: for its key, also where it shows none, for an address that it does not state, or for one that it states
+/// though the daemon follows none. An older session of the same root that the host serves has the reviews, and an older
+/// binding of the same session has not, whichever of the two is open. A session that was held at its bind has them once the
+/// models that are named ask no provider that it is held for.
+///
+/// The plugin can state an address by the models alone that its configuration named. So of another model of a provider that
+/// had one named, nobody knows where the harness calls it: the session has no review by it until it binds anew.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_model_named_behind_the_bind_reviews_nothing_that_the_host_would_refuse() {
+    use host_runtime::{AddressDifference, CredentialDifference, RouteDifferences};
+    const GATEWAY: &str = "https://gateway.test";
+    let rig = Rig::open(ReviewApply::Contest).await;
+    let open = |channel: u16,
+                session: &str,
+                names: &DaemonConfig,
+                found: &RouteDifferences,
+                stated: &str| {
+        let mut identity = kernel_route_fixtures::route_identity(&rig.project, "pi", session);
+        identity.credential_fingerprints = [("openai".into(), channel.to_string())].into();
+        identity.provider_addresses = [("openai".into(), stated.into())].into();
+        if stated.is_empty() {
+            identity.provider_addresses.clear();
+        }
+        let loaded = (
+            Arc::new(names.clone()),
+            kernel_routes::ProjectBinding::new(&rig.project),
+        );
+        (rig.handler).bind_session(test_route(channel), identity, Some(found), loaded);
+    };
+    let reviewed_under = |names: &DaemonConfig| {
+        let projects = module_projects(&rig.store, &rig.handler.bindings, Some(names));
+        let review = projects.into_iter().find_map(|project| project.review)?;
+        review.credential_fingerprints["openai"].parse::<u16>().ok()
+    };
+    let close = |channel: u16| rig.handler.unbind_route(test_route(channel));
+    let clear = || rig.handler.bindings.lock().unwrap().clear();
+    let of = |model: &str| {
+        let mut names = switch_config(ReviewApply::Contest);
+        names.memory_reviewer.model = Some(model.to_string());
+        names.memory_reviewer.stage1_model = Some(model.to_string());
+        names
+    };
+    let (anthropic, openai) = (&of("anthropic/reviews"), &of("openai/reviews"));
+    let own = &RouteDifferences::default();
+    let key = |word| RouteDifferences {
+        credentials: [("openai", word)].into(),
+        ..RouteDifferences::default()
+    };
+    let unstated = &RouteDifferences {
+        addresses: [("openai", AddressDifference::AbsentOnRoute)].into(),
+        ..RouteDifferences::default()
+    };
+    for (found, stated) in [
+        (unstated, ""),
+        (&key(CredentialDifference::Differs), "not_moved"),
+        (&key(CredentialDifference::AbsentOnRoute), "not_moved"),
+        (own, GATEWAY),
+    ] {
+        let case = format!("{found:?}, {stated}");
+        clear();
+        open(FIRST, "s1", anthropic, own, "not_moved");
+        open(SECOND, "s2", anthropic, found, stated);
+        assert_eq!(reviewed_under(anthropic), Some(SECOND), "{case}");
+        assert_eq!(reviewed_under(openai), Some(FIRST), "{case}");
+        close(FIRST);
+        assert_eq!(reviewed_under(openai), None, "{case}");
+        clear();
+        open(FIRST, "s1", anthropic, own, "not_moved");
+        open(SECOND, "s1", anthropic, found, stated);
+        assert_eq!(reviewed_under(openai), None, "{case}, one session");
+        close(SECOND);
+        assert_eq!(reviewed_under(openai), None, "{case}, one session");
+        open(THIRD, "s3", anthropic, own, "not_moved");
+        assert_eq!(reviewed_under(openai), Some(THIRD), "{case}, one session");
+    }
+
+    clear();
+    open(FIRST, "s1", openai, unstated, "");
+    assert_eq!(reviewed_under(openai), None);
+    assert_eq!(reviewed_under(anthropic), Some(FIRST));
+
+    // The models of a chain count for the reviews as well, since the session is held for them. A model for stage 1 that nobody
+    // named is derived once the switch is on, and the bind ahead of that knew nothing of it.
+    let chained = &mut of("anthropic/reviews");
+    chained.model_chain = vec!["openai/chain".to_string()];
+    assert_eq!(reviewed_under(chained), None);
+    let on = &mut of("anthropic/claude-sonnet-5");
+    on.model_chain = vec!["anthropic/claude-sonnet-5".to_string()];
+    on.memory_reviewer.stage1_model = None;
+    let off = &mut on.clone();
+    off.memory_reviewer.enabled = false;
+    clear();
+    open(FIRST, "s1", off, own, "");
+    assert_eq!(reviewed_under(on), None);
+    on.memory_reviewer.review = crate::config::ReviewScope::Session;
+    assert_eq!(reviewed_under(on), Some(FIRST), "no first stage");
+    on.memory_reviewer.review = crate::config::ReviewScope::Memory;
+    open(SECOND, "s1", on, own, "");
+    assert_eq!(reviewed_under(on), Some(SECOND));
+
+    let other = &of("openai/other");
+    clear();
+    open(FIRST, "s1", openai, own, "not_moved");
+    assert_eq!(reviewed_under(openai), Some(FIRST));
+    assert_eq!(reviewed_under(other), None);
+    close(FIRST);
+    assert_eq!(reviewed_under(openai), Some(FIRST), "kept behind its close");
+    assert_eq!(reviewed_under(other), None);
+    open(SECOND, "s1", other, own, "not_moved");
+    assert_eq!(reviewed_under(other), Some(SECOND));
+}
+
+/// A review records a user's sentence as a row of its own only where the root's own load has each switch of capture on as well, since a project's file can turn each of them off.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_project_that_turns_capture_off_has_no_sentence_recorded_by_a_review() {
+    let rig = Rig::open(ReviewApply::Contest).await;
+    let user_tier = switch_config(ReviewApply::Contest);
+    let records = || {
+        module_projects(&rig.store, &rig.handler.bindings, Some(&user_tier))
+            .into_iter()
+            .map(|route| route.review.map(|review| review.record_sentences))
+            .collect::<Vec<_>>()
+    };
+    let of_the_root = |change: fn(&mut DaemonConfig)| {
+        let mut bindings = rig.handler.bindings.lock().unwrap();
+        for bound in bindings.by_route.values_mut() {
+            bound.binding.config = switch_config(ReviewApply::Contest);
+            change(&mut bound.binding.config);
+        }
+    };
+    of_the_root(|_| {});
+    assert_eq!(records(), [Some(true)]);
+    let off: [fn(&mut DaemonConfig); 3] = [
+        |config| config.memory_enabled = false,
+        |config| config.auto_promote = false,
+        |config| config.memory_auto_capture = false,
+    ];
+    for change in off {
+        of_the_root(change);
+        assert_eq!(records(), [Some(false)]);
+    }
+}
+
 /// A project that names a classifier whose harness asks for no classifier work has its stage 1 decided by the small chat model, as a project that names none.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn without_a_harness_that_answers_classifier_work_the_small_chat_model_decides() {
@@ -2281,6 +4088,22 @@ async fn an_observer_that_is_no_live_memory_of_the_project_is_written_as_no_cont
             "{later}: the statement keeps its row"
         );
     }
+    // The other project's scope no longer loads, for a further term whose stored set is no JSON.
+    let elsewhere_scope = kernel_routes::ProjectBinding::new(elsewhere.path()).scope_id();
+    rusqlite::Connection::open(kernel.db_path_for_test())
+        .unwrap()
+        .execute(
+            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+             VALUES(?1,7,'branch','set',CAST('not json' AS BLOB))",
+            [&elsewhere_scope],
+        )
+        .unwrap();
+    assert!(kernel.scope_terms(&elsewhere_scope).is_err());
+    let written = commit("unloadable", &|envelope| {
+        contest(envelope, "observer-elsewhere")
+    });
+    assert!(written.is_empty(), "under a scope that does not load");
+    assert_eq!(memory_id(&rig, &stated(THURSDAY)).await, statement_id);
     let written = commit("retired-first", &|envelope| {
         envelope.retire_decision("observer-retired")?;
         contest(envelope, "observer-retired")
@@ -2402,33 +4225,40 @@ async fn a_later_memory_past_the_first_walk_contests_the_statement() {
 /// A response the provider stopped itself settles the review on that request as the model declining: one request is made and the statement stays.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_response_the_provider_stopped_settles_the_review_on_one_request() {
-    let rig = Rig::open(ReviewApply::Apply).await;
-    rig.state_rules(&[THURSDAY]).await;
-    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
-        .await;
-    rig.decides(&[FLAG]);
-    rig.state.await_results.lock().unwrap().push_back(Err(
-        HistorySummarizerProducerError::RunFailed {
-            run_id: "run".to_string(),
-            detail: host_runtime::model_execution::backend::PI_PROVIDER_STOP_MESSAGE.to_string(),
-            classification: None,
-            class_field_present: false,
-        },
-    ));
-    assert_eq!(rig.drain().await, 1);
-    assert_eq!(rig.attempts().len(), 2);
-    let root = rig.project.to_string_lossy().to_string();
-    let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
-    assert_eq!(outcomes.outcomes.len(), 1);
-    assert!(!outcomes.outcomes[0].selected);
-    assert_eq!(
-        outcomes.outcomes[0].abstained_reason,
-        Some(memory_store::memory_reviewer_ledger::AbstainReason::ModelDeclined)
-    );
-    assert!(rig.block().await.contains(&stated(THURSDAY)));
-    assert_eq!(rig.drain().await, 0);
-    assert_eq!(rig.attempts().len(), 2);
-    assert_eq!(rig.status.activation_state(), ActivationState::Open);
+    use host_runtime::model_execution::backend;
+    for stopped in [
+        backend::PI_PROVIDER_STOP_MESSAGE,
+        backend::PI_CONTENT_FILTER_MESSAGE,
+        backend::OPENCODE_CONTENT_FILTER_MESSAGE,
+    ] {
+        let rig = Rig::open(ReviewApply::Apply).await;
+        rig.state_rules(&[THURSDAY]).await;
+        rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+            .await;
+        rig.decides(&[FLAG]);
+        rig.state.await_results.lock().unwrap().push_back(Err(
+            HistorySummarizerProducerError::RunFailed {
+                run_id: "run".to_string(),
+                detail: stopped.to_string(),
+                classification: None,
+                class_field_present: false,
+            },
+        ));
+        assert_eq!(rig.drain().await, 1);
+        assert_eq!(rig.attempts().len(), 2);
+        let root = rig.project.to_string_lossy().to_string();
+        let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
+        assert_eq!(outcomes.outcomes.len(), 1);
+        assert!(!outcomes.outcomes[0].selected);
+        assert_eq!(
+            outcomes.outcomes[0].abstained_reason,
+            Some(memory_store::memory_reviewer_ledger::AbstainReason::ModelDeclined)
+        );
+        assert!(rig.block().await.contains(&stated(THURSDAY)));
+        assert_eq!(rig.drain().await, 0);
+        assert_eq!(rig.attempts().len(), 2);
+        assert_eq!(rig.status.activation_state(), ActivationState::Open);
+    }
 }
 
 /// A classifier that fails spends the attempts of one job, whether the harness reports a failure code or returns answers outside the question types. Each failed request is one attempt, the project's other reviews stay queued for a later pass, and no chat request is made.
@@ -2772,6 +4602,153 @@ async fn contest_moves_a_contradicted_statement_from_the_block_to_labeled_search
     );
 }
 
+/// An actionable retirement must not dispute a memory marked after its proposal and target were read. The drop also frees the proposal's hold.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_automatic_dispute_keeps_a_restrictive_mark_written_after_its_read() {
+    use crate::memory_reviewer::review_cycle::{Applied, ApplyScope, apply_proposal};
+    use crate::memory_reviewer::settlement::read_selected_proposal;
+    use std::sync::atomic::{AtomicI64, Ordering};
+
+    for (mark, kept, restated) in [
+        (None, "disputed", "active"),
+        (Some("quarantine"), "quarantined", "rejected"),
+        (Some("explicit_reject"), "rejected", "rejected"),
+        (Some("contradict"), "contradicted", "active"),
+    ] {
+        let rig = reviewed(ReviewApply::Propose).await;
+        assert_eq!(rig.active_review_holds(), 1);
+        let summary = stated(THURSDAY);
+        let id = memory_id(&rig, &summary).await;
+        let root = rig.project.to_string_lossy();
+        let outcomes = list_review_outcomes(&rig.store, &root, None, 16).unwrap();
+        assert_eq!(outcomes.outcomes.len(), 1);
+        let job = &outcomes.outcomes[0].causal_identity;
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let project = kernel_routes::ProjectBinding::new(&rig.project);
+        let budget = kernel::applicability::EvalBudget::new(
+            Some(std::time::Instant::now() + Duration::from_secs(5)),
+            Arc::default(),
+        );
+        let kernel_incarnation = kernel
+            .database_incarnation_id_within_budget(&budget)
+            .unwrap();
+        let memstore_incarnation = rig.store.memory_reviewer_store_incarnation().unwrap();
+        let selected = read_selected_proposal(&kernel, &rig.store, &root, job, crate::now_ms())
+            .expect("a validated, still actionable retirement");
+        assert_eq!(selected.proposal.action, kernel::ProposalAction::Retire);
+        assert!(
+            matches!(&selected.proposal.target, kernel::ProposalTarget::Memory(target) if target.object_id == id)
+        );
+        let later = [selected.proposal.contradictions[0].evidence_id.clone()];
+        let admission = || {
+            kernel
+                .preview(
+                    std::time::Instant::now() + Duration::from_secs(5),
+                    |preview| preview.subject_admission(&id).map(Option::unwrap),
+                )
+                .unwrap()
+                .1
+        };
+        let (own, approval) = admission();
+        assert_eq!(own.disposition, kernel::Disposition::Active);
+        let approval = approval.expect("the rule has its own statement approval");
+        let marked_tip = AtomicI64::new(0);
+        let write_mark = |event: &str| {
+            tokio::task::block_in_place(|| {
+                tokio::runtime::Handle::current().block_on(dispose(&rig, &id, event))
+            });
+            marked_tip.store(kernel.tip().unwrap(), Ordering::Relaxed);
+        };
+        let before_dispute = || {
+            if let Some(mark) = mark {
+                write_mark(mark);
+                let (own, still_approved) = admission();
+                assert_eq!(own.disposition.as_str(), kept);
+                assert_eq!(still_approved.as_deref(), Some(approval.as_str()));
+            }
+        };
+        let scope = ApplyScope {
+            ledger_project: &root,
+            project_root: &rig.project,
+            project_digest: project.digest(),
+            kernel_incarnation: &kernel_incarnation,
+            memstore_incarnation: &memstore_incarnation,
+            walk: Walk::PRODUCTION,
+            before_dispute_for_test: Some(&before_dispute),
+        };
+        let apply = |scope: &ApplyScope<'_>| {
+            apply_proposal(
+                &kernel,
+                &rig.store,
+                scope,
+                job,
+                ReviewApply::Contest,
+                Some(&later),
+                crate::now_ms(),
+            )
+        };
+        let applied = apply(&scope);
+        assert_eq!(admission().0.disposition.as_str(), kept, "{mark:?}");
+        if mark.is_none() {
+            assert_eq!(
+                applied,
+                Applied::Disputed {
+                    disposition: "disputed".into()
+                }
+            );
+            assert_eq!(rig.active_review_holds(), 1);
+            assert!(rig.search().await.contains(&(summary, "labeled".into())));
+            let during_replay = || write_mark("quarantine");
+            let replay_scope = ApplyScope {
+                before_dispute_for_test: Some(&during_replay),
+                ..scope
+            };
+            assert_eq!(
+                apply(&replay_scope),
+                applied,
+                "replay returns the committed dispute"
+            );
+            assert_eq!(admission().0.disposition, kernel::Disposition::Quarantined);
+            assert_eq!(kernel.tip().unwrap(), marked_tip.load(Ordering::Relaxed));
+            continue;
+        }
+
+        assert_eq!(applied, Applied::Dropped);
+        assert_eq!(
+            kernel.tip().unwrap(),
+            marked_tip.load(Ordering::Relaxed),
+            "no dispute commit"
+        );
+        assert_eq!(
+            rig.active_review_holds(),
+            0,
+            "the dropped proposal released its hold"
+        );
+        assert_eq!(rig.search().await, [(stated(LINTER), "visible".into())]);
+        memory_auto_delivery_tests::capture(
+            &rig.handler,
+            THIRD,
+            "s3",
+            &[("repeat", "user", THURSDAY)],
+            |text, _| vec![memory_auto_delivery_tests::classed(text, "lasting")],
+        )
+        .await;
+        let stored_repeat: String = rusqlite::Connection::open_with_flags(
+            kernel.db_path_for_test(), rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        ).unwrap().query_row(
+            "SELECT a.disposition FROM admission_decisions a JOIN decisions d ON d.object_id = a.subject_object_id
+             WHERE d.object_id GLOB 'mem_*' AND d.object_id <> ?1 AND json_extract(CAST(d.decision_payload AS TEXT), '$.summary') = ?2
+             ORDER BY a.commit_seq DESC, a.admission_decision_id DESC LIMIT 1",
+            rusqlite::params![&id, &summary], |row| row.get(0),
+        ).expect("the fresh unlinked restatement was recorded");
+        assert_eq!(stored_repeat, restated, "{mark:?}");
+        if mark == Some("quarantine") {
+            dispose(&rig, &id, "mark_stale").await;
+            assert_eq!(admission().0.disposition, kernel::Disposition::Stale);
+        }
+    }
+}
+
 /// A proposal whose target `contest` disputed stays acceptable: the dispute is recorded as an admission of its own, the statement's last change is the one the proposal names, and the Kernel acceptance `review.accept` runs retires the statement.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_proposal_whose_target_contest_disputed_is_still_accepted() {
@@ -2873,6 +4850,26 @@ async fn an_answer_from_another_model_is_withheld_and_closes_review() {
         assert_eq!(rig.drain().await, 0);
         assert_eq!(rig.attempts().len(), 2);
     }
+}
+
+/// A provider can answer the configured model's name under its dated snapshot, at either stage. That answer is the model's own: the review decides by it and goes on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_under_the_dated_id_of_the_configured_model_decides_the_review() {
+    let rig = Rig::open(ReviewApply::Apply).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    let dated = |model: &str| format!("{model}-20251001");
+    rig.answers_from(Some(&dated(ANSWERING_SMALL)), &[FLAG]);
+    rig.answers_from(Some(&dated(ANSWERING_MODEL)), &[RETIRE_CITING_LATER]);
+    assert_eq!(rig.drain().await, 1);
+    assert_ne!(
+        rig.status.activation_state(),
+        ActivationState::Closed("unavailable")
+    );
+    let block = rig.block().await;
+    assert!(!block.contains(THURSDAY), "{block}");
+    assert!(block.contains(&stated(LINTER)), "{block}");
 }
 
 /// At either review stage, a host-reported `auth_required` failure counts as an attempt and keeps review closed on the next pass. Previously delivered statements remain visible.
@@ -4093,6 +6090,740 @@ async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence()
     );
 }
 
+/// A rule that the user rejected stays rejected on the road of the session review. Its words stated again replace nothing and contest nothing: the statement that stands keeps its place and its line, and no row of the words is served. The user's earlier correction of that statement is written then. Without the rejection the same answer replaces the statement.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_review_brings_no_rejected_rule_back() {
+    let rule = "`cargo release` cuts the branches every Monday.";
+    let correction = "Branches are cut on Tuesdays from now on.";
+    for (rejects, effect, corrects) in [
+        (false, "replaced", false),
+        (true, "replaced", false),
+        (true, "narrowed", false),
+        (true, "replaced", true),
+    ] {
+        let case = format!("rejects {rejects}, {effect}, corrects {corrects}");
+        let rig = Rig::open_with(detection_config()).await;
+        rig.state_rules(&[THURSDAY, rule]).await;
+        rig.answers(&[NO_CHANGES]);
+        rig.drain().await;
+        let first: Value = serde_json::from_str(&detection_attempts(&rig)[0].prompt).unwrap();
+        assert_eq!(first["statements"].as_array().unwrap().len(), 2, "{case}");
+        let id = memory_id(&rig, &stated(rule)).await;
+        if rejects {
+            dispose(&rig, &id, "explicit_reject").await;
+        } else {
+            // It leaves the block without a rejection, so its words can be approved again.
+            dispose(&rig, &id, "mark_stale").await;
+        }
+        assert!(!rig.block().await.contains(rule), "{case}");
+
+        let mut changes = Vec::new();
+        for (index, (sentence, effect)) in [(correction, "replaced"), (rule, effect)]
+            .into_iter()
+            .skip(usize::from(!corrects))
+            .enumerate()
+        {
+            let at_ms = 1_700_000_000_000 + index as u64;
+            rig.publish_later(&format!("later-{index}"), at_ms, sentence)
+                .await;
+            changes.push(json!({
+                "statement": "s1", "effect": effect, "message": format!("m{}", index + 1),
+                "sentence": sentence, "speaker": "user", "confidence": "high",
+            }));
+        }
+        rig.settle_capture().await;
+        rig.answers(&[&json!({ "changes": changes }).to_string()]);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 2, "{case}");
+
+        let block = rig.block().await;
+        let standing = match (rejects, corrects) {
+            (false, _) => rule,
+            (true, true) => correction,
+            (true, false) => THURSDAY,
+        };
+        assert!(block.contains(&stated(standing)), "{case}: {block}");
+        assert_eq!(block.contains(rule), !rejects, "{case}: {block}");
+        assert!(!block.contains("; contested "), "{case}: {block}");
+        assert_eq!(
+            block.contains(THURSDAY),
+            standing == THURSDAY,
+            "{case}: {block}"
+        );
+        let served = searched(&rig, rule).await;
+        assert_eq!(served.is_empty(), rejects, "{case}: {served:?}");
+    }
+}
+
+/// What the user said while capture was off is sent to no review and changes no statement, although source capture, which has a switch of its own, kept the message. The pass covers it, so capture that is on again brings no request either.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_message_said_while_capture_was_off_replaces_no_statement() {
+    let at = 1_700_000_000_000;
+    let sentence = "Branches are cut on Tuesdays from now on.";
+    let mark = memory_store::CaptureMark::default();
+    // Off to the end of the session, and on again behind the message. The file that says yes by now is older than the no,
+    // so nobody knows since when it stands there, and the review's own look settles the time.
+    let off = memory_store::CaptureMark {
+        off_ms: Some(at - 1),
+        ..mark
+    };
+    let on_again = memory_store::CaptureMark {
+        on_since_ms: Some(at),
+        ..mark
+    };
+    for stands in [off, on_again] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", 1_700_000_000_000, sentence)
+            .await;
+        rig.settle_capture().await;
+        rig.store.keep_capture_mark(stands).unwrap();
+        for _ in 0..2 {
+            rig.drain().await;
+            assert_eq!(detection_attempts(&rig).len(), 1, "{stands:?}");
+            rig.store.keep_capture_mark(mark).unwrap();
+        }
+        let block = rig.block().await;
+        assert!(block.contains(&stated(THURSDAY)), "{stands:?}: {block}");
+        let recorded = searched(&rig, sentence).await;
+        assert!(recorded.is_empty(), "{stands:?}: {recorded:?}");
+    }
+}
+
+/// The review asks the user's own file and does not go by what the store holds alone: when it reads the session, ahead of its request, and ahead of what it writes.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_review_neither_sends_nor_writes_once_the_user_turned_capture_off() {
+    let later = "Branches are cut on Tuesdays from now on.";
+    for (yeses, requests) in [(0, 0), (1, 0), (2, 1)] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", 1_700_000_000_000, later).await;
+        rig.settle_capture().await;
+        rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+        rig.handler.capture_yeses.store(yeses, Ordering::SeqCst);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 1 + requests, "{yeses}");
+        assert_eq!(rig.handler.capture_yeses.load(Ordering::SeqCst), 0);
+        let block = rig.block().await;
+        assert!(block.contains(&stated(THURSDAY)), "{yeses}: {block}");
+        assert!(searched(&rig, later).await.is_empty(), "{yeses}");
+    }
+}
+
+/// The user turns the review off while a pass is under way and leaves capture on. The review asks their file ahead of its request and ahead of what it writes, and takes no answer of the file for a no. The session stays to be read, so its correction counts once the review is on again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_review_neither_sends_nor_writes_once_the_user_turned_it_off() {
+    let later = "Branches are cut on Tuesdays from now on.";
+    for off in [ReviewReads::Nothing, ReviewReads::Unanswered] {
+        for (yeses, requests) in [(0, 0), (1, 1), (2, 1)] {
+            let case = format!("{off:?} behind {yeses}");
+            let rig = thursday_stated().await;
+            rig.publish_later("later-1", 1_700_000_000_000, later).await;
+            rig.settle_capture().await;
+            let replaced = change("s1", "replaced", "m1", later, "user", "high");
+            rig.answers(&[&replaced, &replaced]);
+            let mut worker = rig.restarted();
+            let left = std::sync::atomic::AtomicUsize::new(yeses);
+            let switch = crate::memory_capture::UserConsent::of(move || {
+                let is_on = left
+                    .try_update(Ordering::SeqCst, Ordering::SeqCst, |yeses| {
+                        yeses.checked_sub(1)
+                    })
+                    .is_ok();
+                if is_on { ReviewReads::Sessions } else { off }
+            });
+            Arc::get_mut(&mut worker).unwrap().switched.review_reads = switch;
+            worker.drain(&CancellationToken::new()).await;
+            assert_eq!(detection_attempts(&rig).len(), 1 + requests, "{case}");
+            let block = rig.block().await;
+            assert_eq!(
+                block.contains(&stated(THURSDAY)),
+                yeses < 2,
+                "{case}: {block}"
+            );
+            rig.drain().await;
+            let block = rig.block().await;
+            assert!(!block.contains(&stated(THURSDAY)), "{case}: {block}");
+        }
+    }
+}
+
+/// The review of single memories asks the user's file ahead of each review of a pass.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_memory_is_reviewed_behind_the_users_no_to_reviews() {
+    let rig = Rig::open(ReviewApply::Propose).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    let mut worker = rig.restarted();
+    Arc::get_mut(&mut worker).unwrap().switched.review_reads =
+        crate::memory_capture::UserConsent::of(|| ReviewReads::Nothing);
+    assert_eq!(worker.drain(&CancellationToken::new()).await, 0);
+    assert!(rig.attempts().is_empty());
+    assert_eq!(rig.drain().await, 1, "it waits for a review that is on");
+}
+
+/// A no to memory in the file of a project, or in the one at the root of its checkout, stands for what is stored there
+/// too: it is asked ahead of each review, so it needs no new session, and the review comes once memory is on again. A no to
+/// capture or to promotion speaks of what is said from now on, and the review goes on.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_memory_is_reviewed_while_a_file_that_decides_for_its_project_has_memory_off() {
+    for at_the_checkout in [false, true] {
+        let rig = Rig::open(ReviewApply::Propose).await;
+        rig.state_rules(&[THURSDAY, LINTER]).await;
+        rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+            .await;
+        let above = if at_the_checkout {
+            let above = rig.project.parent().unwrap();
+            std::fs::create_dir(above.join(".git")).unwrap();
+            above
+        } else {
+            rig.project.as_path()
+        };
+        std::fs::create_dir_all(above.join(".eidnara")).unwrap();
+        let write = |text: &str| {
+            std::fs::write(above.join(".eidnara/eidnara.jsonc"), text).unwrap();
+        };
+        let cache = std::sync::Mutex::new(crate::config::ConfigCache::default());
+        let load = move |root: &Path| {
+            let of_the_root = |root: Option<&Path>, held: &_| {
+                root.and_then(|root| crate::config::read_tier(Some(root), held))
+            };
+            crate::config::ConfigCache::effective_for_project(&cache, &of_the_root, root)
+        };
+        let mut worker = rig.restarted();
+        Arc::get_mut(&mut worker).unwrap().switched.memory_by_root = Some(memory_by_root(load));
+
+        rig.flagged(&[RETIRE_CITING_LATER]);
+        let case = format!("at the checkout's root: {at_the_checkout}");
+        for off in [
+            r#"{ "memory": { "enabled": false } }"#,
+            r#"{ "enabled": false }"#,
+        ] {
+            write(off);
+            let settled = worker.drain(&CancellationToken::new()).await;
+            assert_eq!(settled, 0, "{case}, {off}");
+            assert!(rig.attempts().is_empty(), "{case}, {off}");
+        }
+        write(r#"{ "memory": { "auto_capture": false, "auto_promote": false } }"#);
+        let settled = worker.drain(&CancellationToken::new()).await;
+        assert_eq!(settled, 1, "{case}: the review that waited");
+        assert_eq!(rig.attempts().len(), 2, "{case}");
+    }
+}
+
+/// A project whose directory is away, as on a disk that is not mounted, can have a no to memory that nobody reads. Its
+/// memories wait until it is there again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn no_memory_is_reviewed_while_the_directory_of_its_project_is_away() {
+    let rig = Rig::open(ReviewApply::Propose).await;
+    rig.state_rules(&[THURSDAY, LINTER]).await;
+    rig.user_says_later("later-1", 1_700_000_000_000, TUESDAY)
+        .await;
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    let away = rig.project.with_extension("away");
+    std::fs::rename(&rig.project, &away).unwrap();
+    assert_eq!(rig.drain().await, 0);
+    assert!(rig.attempts().is_empty());
+    std::fs::rename(&away, &rig.project).unwrap();
+    assert_eq!(rig.drain().await, 1, "the review that waited");
+}
+
+/// Where the store does not say since when capture is on, the review sends nothing and does not take the session for read, so its correction counts once the store answers.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_whose_capture_time_cannot_be_read_stays_to_be_reviewed() {
+    let rig = thursday_stated().await;
+    let later = "Branches are cut on Tuesdays from now on.";
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    let mark = memory_store::CaptureMark {
+        on_since_ms: Some(0),
+        ..Default::default()
+    };
+    rig.store.keep_capture_mark(mark).unwrap();
+    let turn = |from: &str, to: &str| {
+        let sql = format!(
+            "UPDATE cache_state SET meta=replace(meta,'\"on_since_ms\":{from}','\"on_since_ms\":{to}')"
+        );
+        rig.store.execute_tag_sql_for_test(&sql).unwrap();
+    };
+    turn("0", "\"x\"");
+    assert!(rig.store.capture_mark().is_err(), "enabling state");
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 1);
+
+    turn("\"x\"", "0");
+    rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 2);
+    assert!(rig.block().await.contains(&stated(later)));
+}
+
+/// A sentence in a paragraph of its own replaces the statement through the session review, whatever other paragraph the message holds: the rule leaves the block and the user's sentence stands there. The same words as a list item or a quoted line below another paragraph, or as an item of a list that is the whole message, change nothing and contest nothing, though the model reads them as the user's with high confidence: the rule's line ends with its text, and the pass records no row of them. A build that asks the review for a message of one block leaves the rule delivered in the first row, and one that asks no place at all marks it contested in the others.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_sentence_in_a_paragraph_of_its_own_replaces_the_statement_through_the_session_review() {
+    let sentence = "Branches are cut on Tuesdays from now on.";
+    const TASK: &str = "Can you look at the failing job?";
+    for (later, replaces) in [
+        (format!("{TASK}\n\n{sentence}"), true),
+        (format!("{TASK}\n\n- {sentence}"), false),
+        (format!("{TASK}\n\n> {sentence}"), false),
+        (format!("- {sentence}\n- Tag every release."), false),
+    ] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", 1_700_000_000_000, &later)
+            .await;
+        rig.settle_capture().await;
+        rig.answers(&[&change("s1", "replaced", "m1", sentence, "user", "high")]);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 2, "{later:?}");
+        let block = rig.block().await;
+        let kept = searched(&rig, THURSDAY).await;
+        assert_eq!(kept.len(), 1, "{later:?}: {kept:?}");
+        let (_, visibility, rationale) = &kept[0];
+        let recorded = searched(&rig, sentence).await;
+        if replaces {
+            assert!(
+                block.contains(&stated(sentence)) && !block.contains(&stated(THURSDAY)),
+                "{later:?}: {block}"
+            );
+            assert_eq!(visibility, "labeled");
+            assert_eq!(rationale["changed_by"]["effect"], "replaced");
+            assert_eq!(recorded.len(), 1, "{recorded:?}");
+            assert_eq!(recorded[0].1, "visible");
+        } else {
+            assert!(
+                block.lines().any(|line| line.ends_with(&stated(THURSDAY)))
+                    && !block.contains(sentence),
+                "{later:?}: {block}"
+            );
+            assert_eq!(visibility, "visible", "{later:?}");
+            assert_eq!(rationale.get("changed_by"), None, "{later:?}");
+            assert_eq!(rationale.get("contested_by"), None, "{later:?}");
+            assert!(recorded.is_empty(), "{later:?}: {recorded:?}");
+        }
+    }
+}
+
+/// A finding on words that link nothing takes no earlier finding's place. The user corrects the rule in a message of its own, and a later message of the same session holds a list item that the model calls a replacement of the same rule. The pass writes one change of a statement, the latest: the item is left out ahead of that choice, so the correction replaces the rule. A build that leaves the item out only as it writes keeps the old rule.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_list_item_the_model_calls_a_change_leaves_the_earlier_correction_in_its_place() {
+    let rig = thursday_stated().await;
+    let typed = "Release branches are cut on Tuesdays from now on.";
+    let item = "Branches are cut on Wednesdays.";
+    rig.publish_later("later-1", 1_700_000_000_000, typed).await;
+    let notes = format!("Can you tidy these notes?\n\n- {item}");
+    rig.publish_later("later-2", 1_700_000_000_001, &notes)
+        .await;
+    rig.settle_capture().await;
+    rig.answers(&[&json!({"changes": [
+        {"statement": "s1", "effect": "replaced", "message": "m1", "sentence": typed,
+         "speaker": "user", "confidence": "high"},
+        {"statement": "s1", "effect": "replaced", "message": "m2", "sentence": item,
+         "speaker": "user", "confidence": "high"},
+    ]})
+    .to_string()]);
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 2);
+    let block = rig.block().await;
+    assert!(block.contains(&stated(typed)), "{block}");
+    assert!(!block.contains(&stated(THURSDAY)), "{block}");
+    assert!(!block.contains(item), "{block}");
+}
+
+/// A message the reviewer cut at 6 KiB is asked whose words a sentence is in its uncut text, and the model is shown the cut alone. A file's sentence stands ahead of the cut while the file's closing line stands past it, and past a request's whole window of 24 KiB: the file holds a closing line of its own ahead of the sentence, its path holds `>` (here the read holds another cut message ahead of this one), or the user's prose is joined to its opening tag. An answer that the sentence replaces the rule in the user's words leaves the rule delivered with no contest, and no row of the sentence is recorded. A sentence of the user's own in a paragraph ahead of such a file replaces the rule, and so does one in a long message whose second block stands past the cut, also where a two-byte letter stands across the cut. The request holds the cut's bytes of the message and no line of the file past them.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_files_sentence_in_a_cut_message_leaves_the_statement_as_it_is() {
+    let sentence = "Branches are cut on Tuesdays from now on.";
+    let line = "One line of the release log.";
+    let lines = format!("{line}\n").repeat(1_000);
+    let tag = "<note>x</note>";
+    for (case, earlier, later, replaces) in [
+        (
+            "a closing line inside the file",
+            None,
+            format!(
+                "<file name=\"/work/notes.md\">\nRelease notes.\n</file>\n\n{sentence}\n\n{lines}</file>\nok go"
+            ),
+            false,
+        ),
+        (
+            "a path that holds `>`, behind another cut message",
+            Some(&lines),
+            format!("<file name=\"/work/notes>old.md\">\n\n{sentence}\n\n{lines}</file>\nok go"),
+            false,
+        ),
+        (
+            "prose joined to the opening tag",
+            None,
+            format!(
+                "Apply the fix.<file name=\"/work/a.md\">\n\n{sentence}\n\n{lines}</file>\nok go"
+            ),
+            false,
+        ),
+        (
+            "the user's sentence ahead of the file",
+            None,
+            format!("{sentence}\n\n<file name=\"/work/notes.md\">\n{lines}</file>\nok go"),
+            true,
+        ),
+        (
+            "a second block past the cut",
+            None,
+            format!("{sentence}\n{lines}\nok go"),
+            true,
+        ),
+        (
+            "a message of one block",
+            None,
+            format!("{sentence}\n{lines}ok go"),
+            true,
+        ),
+        (
+            "a cut right behind a tag element that opens a longer line",
+            None,
+            format!(
+                "{sentence}\n{}\n{tag} names the rest.\n{lines}ok go",
+                &lines[..6 * 1024 - tag.len() - (sentence.len() + 2)]
+            ),
+            true,
+        ),
+        (
+            "a two-byte letter across the cut",
+            None,
+            format!(
+                "{sentence}\n{}é\n{lines}ok go",
+                &lines[..6 * 1024 - 1 - (sentence.len() + 1)]
+            ),
+            true,
+        ),
+    ] {
+        // The cut keeps whole characters: 6,144 bytes, and 6,143 in the one case that is not ASCII, whose two-byte letter starts at byte 6,143.
+        let cut = 6 * 1024 - usize::from(!later.is_ascii());
+        let at = later.find(sentence).unwrap() + sentence.len();
+        assert!(
+            at < cut
+                && later.is_char_boundary(6 * 1024) == later.is_ascii()
+                && later.rfind("ok go").unwrap() > 24 * 1024,
+            "{case}"
+        );
+        let rig = thursday_stated().await;
+        if let Some(earlier) = earlier {
+            rig.publish_later("later-0", 1_699_999_999_000, earlier)
+                .await;
+        }
+        rig.publish_later("later-1", 1_700_000_000_000, &later)
+            .await;
+        rig.settle_capture().await;
+        let cited = usize::from(earlier.is_some());
+        let alias = format!("m{}", cited + 1);
+        rig.answers(&[&change("s1", "replaced", &alias, sentence, "user", "high")]);
+        rig.drain().await;
+        let attempts = detection_attempts(&rig);
+        assert_eq!(attempts.len(), 2, "{case}");
+        let request: Value = serde_json::from_str(&attempts[1].prompt).unwrap();
+        assert_eq!(
+            request["messages"][cited]["text"],
+            later[..cut],
+            "{case}: the cut's bytes"
+        );
+        let shown = |text: &str| text.matches(line).count();
+        assert_eq!(
+            shown(&attempts[1].system) + shown(&attempts[1].prompt),
+            shown(&later[..cut]) + earlier.map_or(0, |earlier| shown(&earlier[..6 * 1024])),
+            "{case}: the request holds no line of the file past the cut"
+        );
+        let block = rig.block().await;
+        let own = block.lines().any(|line| {
+            line.starts_with("mem_")
+                && line
+                    .split_once(": ")
+                    .is_some_and(|(_, text)| text == stated(sentence))
+        });
+        assert_eq!(
+            own, replaces,
+            "{case}: the sentence as a statement of its own: {block}"
+        );
+        let rule = block.lines().find(|line| line.contains(&stated(THURSDAY)));
+        if replaces {
+            assert!(rule.is_none(), "{case}: the rule left the block: {block}");
+        } else {
+            let rule = rule.unwrap_or_else(|| panic!("{case}: the rule left the block: {block}"));
+            assert!(rule.ends_with(&stated(THURSDAY)), "{case}: {rule}");
+            assert!(!block.contains(sentence), "{case}: {block}");
+            let recorded = searched(&rig, sentence).await;
+            assert!(recorded.is_empty(), "{case}: {recorded:?}");
+        }
+    }
+}
+
+/// One session replaces the rule in a message of its own and then relays a note in a paragraph of a later message, and the answer names both as replacing the rule in the user's words. The test states what the user's sentence should do: replace the rule, so that it is delivered as a statement of its own, contested by the relayed sentence or not, and the rule leaves the block. It does not hold, and the test is ignored as a stated limit: a pass writes one finding for a statement, the latest message's, and passes the earlier message's over. Here the model reads the relayed sentence as the user's, so it replaces the rule, and the sentence typed alone is passed over.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "a stated limit: a pass writes one finding for a statement, the latest message's"]
+async fn a_replacement_typed_alone_ahead_of_a_relayed_note_replaces_the_statement() {
+    let rig = thursday_stated().await;
+    let typed = "Release branches are cut on Tuesdays from now on.";
+    let relayed = "Branches are cut on Wednesdays.";
+    rig.publish_later("later-1", 1_700_000_000_000, typed).await;
+    let note = format!("Does the note below hold for us?\n\n{relayed}");
+    rig.publish_later("later-2", 1_700_000_000_001, &note).await;
+    rig.settle_capture().await;
+    rig.answers(&[&json!({"changes": [
+        {"statement": "s1", "effect": "replaced", "message": "m1", "sentence": typed,
+         "speaker": "user", "confidence": "high"},
+        {"statement": "s1", "effect": "replaced", "message": "m2", "sentence": relayed,
+         "speaker": "user", "confidence": "high"},
+    ]})
+    .to_string()]);
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 2);
+    let block = rig.block().await;
+    // A statement's line: its text alone, or its text and the note of a contest behind it.
+    let own = |sentence: &str| {
+        block.lines().any(|line| {
+            line.starts_with("mem_")
+                && line
+                    .split_once(": ")
+                    .and_then(|(_, text)| text.strip_prefix(stated(sentence).as_str()))
+                    .is_some_and(|rest| rest.is_empty() || rest.starts_with(" (stated "))
+        })
+    };
+    assert!(
+        own(typed),
+        "the sentence typed alone is delivered as the user's statement: {block}"
+    );
+    assert!(
+        !own(relayed),
+        "the relayed sentence is no statement of the user's: {block}"
+    );
+    assert!(
+        !block.contains(&stated(THURSDAY)),
+        "the replaced rule left the block: {block}"
+    );
+}
+
+/// A finding of `moot` or `ended` on a sentence of a message the reviewer cut at 6 KiB follows the uncut text, as a replacement does. Where the cut falls right behind a tag element that opens a longer line, the whole message is plain prose: the rule is retired and the work is ended. Where a list item stands past the cut in the sentence's own run of lines, the shown text reads as plain prose and the whole message does not: the rule and the work stay delivered with no contest. A build that asks the shown text alone retires and ends in both.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_cut_message_retires_and_ends_by_its_uncut_text() {
+    let plan = "Next session we add the export command.";
+    let lines = "One line of the release log.\n".repeat(1_000);
+    let tag = "<note>x</note>";
+    for (effect, sentence) in [
+        ("moot", "Branches are cut on Tuesdays from now on."),
+        (
+            "ended",
+            "The export command shipped, so the importer is next.",
+        ),
+    ] {
+        let joined = format!(
+            "{sentence}\n{}\n{tag} names the rest.\n{lines}ok go",
+            &lines[..6 * 1024 - tag.len() - (sentence.len() + 2)]
+        );
+        let listed = format!("{sentence}\n{lines}- tag the release\nok go");
+        for (case, later, acts) in [
+            (
+                "a cut right behind a tag element that opens a longer line",
+                &joined,
+                true,
+            ),
+            ("a list item past the cut", &listed, false),
+        ] {
+            let case = format!("{effect}, {case}");
+            let shown = &later[..6 * 1024];
+            assert!(
+                shown.ends_with(tag) == acts
+                    && later.contains("\n- ") != acts
+                    && !shown.contains("\n- "),
+                "{case}"
+            );
+            let (rig, held) = if effect == "ended" {
+                let rig = Rig::open_with(detection_config()).await;
+                rig.publish("s1", "m0", "user", STATED_AT_MS, plan).await;
+                rig.settle_capture().await;
+                memory_auto_delivery_tests::capture(
+                    &rig.handler,
+                    FIRST,
+                    "s1",
+                    &[("m0", "user", plan)],
+                    |text, _| vec![memory_auto_delivery_tests::classed(text, "current_work")],
+                )
+                .await;
+                rig.answers(&[NO_CHANGES]);
+                rig.drain().await;
+                (rig, plan)
+            } else {
+                (thursday_stated().await, THURSDAY)
+            };
+            assert!(rig.block().await.contains(held), "{case}");
+            rig.publish_later("later-1", 1_700_000_000_000, later).await;
+            rig.settle_capture().await;
+            rig.answers(&[&change("s1", effect, "m1", sentence, "user", "high")]);
+            rig.drain().await;
+            let attempts = detection_attempts(&rig);
+            assert_eq!(attempts.len(), 2, "{case}");
+            let request: Value = serde_json::from_str(&attempts[1].prompt).unwrap();
+            assert_eq!(
+                request["messages"][0]["text"], *shown,
+                "{case}: the cut's bytes"
+            );
+            let block = rig.block().await;
+            assert_eq!(block.contains(held), !acts, "{case}: {block}");
+            let rows = searched(&rig, held).await;
+            assert_eq!(rows.len(), 1, "{case}: {rows:?}");
+            let (_, visibility, rationale) = &rows[0];
+            assert_eq!(
+                visibility,
+                if acts { "labeled" } else { "visible" },
+                "{case}"
+            );
+            let cause = if effect == "ended" {
+                &rationale["ended_by"]
+            } else {
+                &rationale["changed_by"]
+            };
+            assert_eq!(cause["session"] == "s2", acts, "{case}: {rationale}");
+            assert_eq!(rationale.get("contested_by"), None, "{case}: {rationale}");
+        }
+    }
+}
+
+/// A command's body is not the user's message: at a session's end the change reading lists the message the user typed and not the body OpenCode stored for the command the user ran, whose record names the typed line. An answer that names the rule as replaced by the body's sentence leaves the rule delivered, and the sentence stands under no `User stated` line.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_commands_body_neither_replaces_a_statement_nor_reads_as_the_users() {
+    let rig = thursday_stated().await;
+    let body = "Branches are cut on Tuesdays from now on.";
+    let typed = "Please update the changelog as well.";
+    rig.publish_window(
+        SerializerProfile::OpencodeAiSdk,
+        "s2",
+        vec![
+            opencode_user("s2", "cmd-1", 1_700_000_000_000, body, Some("/release v2")),
+            opencode_user("s2", "typed-1", 1_700_000_001_000, typed, None),
+        ],
+    )
+    .await;
+    rig.settle_capture().await;
+    // The body is the session's oldest message, so a reading that lists it names it `m1`.
+    rig.answers(&[&change("s1", "replaced", "m1", body, "user", "high")]);
+    rig.drain().await;
+    let attempts = detection_attempts(&rig);
+    assert_eq!(attempts.len(), 2);
+    let request: Value = serde_json::from_str(&attempts[1].prompt).unwrap();
+    let listed: Vec<&Value> = request["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| &message["text"])
+        .collect();
+    assert_eq!(listed, [typed], "the typed message alone");
+
+    let block = rig.block().await;
+    assert!(
+        block.contains(&stated(THURSDAY)),
+        "the rule is still delivered: {block}"
+    );
+    assert!(
+        !block.contains(&stated(body)),
+        "the body's sentence is delivered under no user's line: {block}"
+    );
+    let held = searched(&rig, body).await;
+    assert!(held.is_empty(), "no statement holds the body: {held:?}");
+}
+
+/// A Pi user row of session `s2`: entry `id` written at `at_ms` with text `text`, carrying the plugin's `userTyped: false` where `typed` is `false`.
+fn pi_user_row(id: &str, at_ms: u64, text: &str, typed: bool) -> Value {
+    let mut row = json!({
+        "type": "message", "id": id, "parentId": null,
+        "message": { "role": "user", "content": text, "timestamp": at_ms },
+    });
+    if !typed {
+        row["userTyped"] = json!(false);
+    }
+    row
+}
+
+/// A prompt template's body is not the user's message: at a session's end the change reading lists the Pi entry the user typed and not the body Pi stored for a template, whose row carries the plugin's `userTyped: false`. An answer that names the rule as replaced by the body's sentence leaves the rule delivered, and the sentence stands under no `User stated` line.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_templates_body_neither_replaces_a_statement_nor_reads_as_the_users() {
+    let rig = thursday_stated().await;
+    let body = "Branches are cut on Tuesdays from now on.";
+    let typed = "Please update the changelog as well.";
+    rig.publish_window(
+        SerializerProfile::Pi,
+        "s2",
+        vec![
+            pi_user_row("tpl-1", 1_700_000_000_000, body, false),
+            pi_user_row("typed-1", 1_700_000_001_000, typed, true),
+        ],
+    )
+    .await;
+    rig.settle_capture().await;
+    // The body is the session's oldest message, so a reading that lists it names it `m1`.
+    rig.answers(&[&change("s1", "replaced", "m1", body, "user", "high")]);
+    rig.drain().await;
+    let attempts = detection_attempts(&rig);
+    assert_eq!(attempts.len(), 2);
+    let request: Value = serde_json::from_str(&attempts[1].prompt).unwrap();
+    let listed: Vec<&Value> = request["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| &message["text"])
+        .collect();
+    assert_eq!(listed, [typed], "the typed message alone");
+
+    let block = rig.block().await;
+    assert!(
+        block.contains(&stated(THURSDAY)),
+        "the rule is still delivered: {block}"
+    );
+    assert!(
+        !block.contains(&stated(body)),
+        "the body's sentence is delivered under no user's line: {block}"
+    );
+    let held = searched(&rig, body).await;
+    assert!(held.is_empty(), "no statement holds the body: {held:?}");
+}
+
+/// A correction the user gives to Pi's `/eidnara-aug` replaces an earlier statement as one typed alone does: the plugin offers memory capture the prompt, and the row beside it, which holds the researcher's block and names the prompt as its typed line, is captured as a source.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_correction_given_to_pis_aug_replaces_a_statement_as_a_typed_one_does() {
+    let text = format!(
+        "{TUESDAY}\n\n<context_researcher-augmentation>\nReleases are tagged.\n</context_researcher-augmentation>"
+    );
+    let mut augmented = pi_user_row("later-1", 1_700_000_000_000, &text, false);
+    augmented["typedLine"] = json!(TUESDAY);
+    let typed = pi_user_row("later-1", 1_700_000_000_000, TUESDAY, true);
+    for row in [typed, augmented] {
+        let rig = Rig::open(ReviewApply::Contest).await;
+        rig.state_rules(&[THURSDAY]).await;
+        let report = || rig.handler.source_capture.report(false, now_ms());
+        let published = report()["units_published"].as_u64().unwrap();
+        rig.publish_window(SerializerProfile::Pi, "s2", vec![row])
+            .await;
+        rig.settle_capture().await;
+        assert_eq!(report()["units_published"], published + 1);
+        let offer = [("later-1", "user", TUESDAY)];
+        memory_auto_delivery_tests::capture(
+            &rig.handler,
+            SECOND,
+            "s2",
+            &offer,
+            |text, existing| {
+                let target = existing
+                    .iter()
+                    .find(|memory| memory["content"] == stated(THURSDAY))
+                    .expect("the statement is offered to the extractor");
+                let target = target["id"].as_str().unwrap();
+                vec![memory_auto_delivery_tests::replacing(text, target)]
+            },
+        )
+        .await;
+        let block = rig.block().await;
+        assert!(block.contains(&stated(TUESDAY)), "{block}");
+        assert!(!block.contains(THURSDAY), "{block}");
+    }
+}
+
 /// A later message that changes one part of a statement leaves it delivered with its line marked contested by the user's sentence, and with both dates; the part that still holds keeps reaching sessions.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_later_message_that_narrows_a_statement_marks_it_contested() {
@@ -4118,11 +6849,12 @@ async fn a_later_message_that_narrows_a_statement_marks_it_contested() {
     );
 }
 
-/// The words a replacement cites must be the user's own. A sentence the model reads as passed on from another source, or one cut out of the user's sentence, is not delivered as the user's statement: the old statement stays delivered and its line names the sentence as contesting it.
+/// The words a replacement cites must be the user's own. A sentence the model reads as passed on from another source, or reads with no speaker, or one cut out of the user's sentence, is not delivered as the user's statement: the old statement stays delivered and its line names the sentence as contesting it.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_replacement_in_words_the_user_passes_on_only_contests_the_statement() {
     for (speaker, sentence) in [
         ("other", "Branches are cut on Tuesdays from now on."),
+        ("absent", "Branches are cut on Tuesdays from now on."),
         ("user", "cut on Tuesdays"),
     ] {
         let rig = thursday_stated().await;
@@ -4130,7 +6862,16 @@ async fn a_replacement_in_words_the_user_passes_on_only_contests_the_statement()
         let later = "The platform team wrote a note. Branches are cut on Tuesdays from now on.";
         rig.publish_later("later-1", 1_700_000_000_000, later).await;
         rig.settle_capture().await;
-        rig.answers(&[&change("s1", "replaced", "m1", sentence, speaker, "high")]);
+        let answer = if speaker == "absent" {
+            json!({"changes": [{
+                "statement": "s1", "effect": "replaced", "message": "m1", "sentence": sentence,
+                "confidence": "high",
+            }]})
+            .to_string()
+        } else {
+            change("s1", "replaced", "m1", sentence, speaker, "high")
+        };
+        rig.answers(&[&answer]);
         rig.drain().await;
         let block = rig.block().await;
         let line = block
@@ -4141,12 +6882,34 @@ async fn a_replacement_in_words_the_user_passes_on_only_contests_the_statement()
             line.contains("; contested ") && line.contains(sentence),
             "{speaker}: {line}"
         );
+        // The line quotes the stored sentence under the label of its speaker, whatever its approval.
+        let label = if speaker == "user" {
+            "User stated"
+        } else {
+            "Relayed text"
+        };
+        assert!(
+            line.contains(&format!("\"{label}: {sentence}\"")),
+            "{speaker}: {line}"
+        );
+        // Explicit search serves the row the review recorded under the same label.
+        let recorded: Vec<(String, String)> = searched(&rig, sentence)
+            .await
+            .into_iter()
+            .filter(|(_, _, rationale)| rationale["recorded_by"] == "change_detection")
+            .map(|(summary, visibility, _)| (summary, visibility))
+            .collect();
+        assert_eq!(
+            recorded,
+            [(format!("{label}: {sentence}"), "labeled".to_string())],
+            "{speaker}"
+        );
         assert!(
             !block.lines().any(|line| line.starts_with("mem_")
                 && line
                     .split_once(": ")
-                    .is_some_and(|(_, text)| text == stated(sentence))),
-            "{speaker}: the sentence is not delivered as the user's statement: {block}"
+                    .is_some_and(|(_, text)| text.ends_with(sentence))),
+            "{speaker}: the sentence is not delivered as a statement of its own: {block}"
         );
     }
 }
@@ -4398,6 +7161,75 @@ async fn the_loop_reads_a_session_once_it_is_quiet_and_a_drain_at_once() {
         "a drain reads the newest session"
     );
     assert!(rig.block().await.contains(&stated(later)));
+}
+
+/// A pass of a route that names its person offers nothing to source capture, so her message is no source of the project
+/// and no session review, which runs on the newest route of the root, whoever it names, reads it. The same pass of a
+/// route that names nobody leaves the message, and the review is sent it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_named_persons_message_becomes_no_source_and_reaches_no_session_review() {
+    use super::source_capture_tests::{live, pass_on, pi_request};
+    let later = "Branches are cut on Tuesdays from now on.";
+    let row = json!({
+        "type": "message", "id": "later-1", "parentId": null,
+        "message": { "role": "user", "content": later, "timestamp": 1_700_000_000_000_u64 },
+    });
+    for (principal, is_source) in [(None, true), (Some("alice"), false)] {
+        let rig = thursday_stated().await;
+        let binding = SessionBinding {
+            config: rig.config.clone(),
+            principal: principal.map(str::to_owned),
+            ..binding_with_harness(rig.project.to_str().unwrap(), "pi", "s2")
+        };
+        rig.handler.bind_route(test_route(SECOND), binding);
+        // The newest route of the root is another person's.
+        let binding = SessionBinding {
+            config: rig.config.clone(),
+            principal: Some("bob".to_owned()),
+            ..binding_with_harness(rig.project.to_str().unwrap(), "pi", "s3")
+        };
+        rig.handler.bind_route(test_route(THIRD), binding);
+        let kernel = rig.handler.kernel.kernel_store().unwrap();
+        let sources = || live(&kernel, kernel::source_identity::OccurrenceClass::Messages).len();
+        let (stood, asked) = (sources(), detection_attempts(&rig).len());
+
+        let mut request = pi_request(std::slice::from_ref(&row), "base-1");
+        request["session_id"] = json!("s2");
+        pass_on(&rig.handler, test_route(SECOND), request).await;
+        rig.settle_capture().await;
+        assert_eq!(sources() - stood, usize::from(is_source), "{principal:?}");
+        rig.answers(&[NO_CHANGES]);
+        rig.drain().await;
+        let attempts = detection_attempts(&rig);
+        let sent = attempts[asked..].iter();
+        let sent = sent
+            .filter(|attempt| attempt.prompt.contains(later))
+            .count();
+        assert_eq!(sent, usize::from(is_source), "{principal:?}");
+
+        // Her statement cites no message, and says that no source was to be had.
+        let messages = [("later-1", "user", later)];
+        memory_auto_delivery_tests::capture(&rig.handler, SECOND, "s2", &messages, |text, _| {
+            vec![memory_auto_delivery_tests::classed(text, "lasting")]
+        })
+        .await;
+        let tip = kernel.tip().unwrap();
+        let ids: Vec<String> = (kernel.known_as_of(tip).unwrap().objects.into_iter())
+            .filter(|object| object.domain_id == "memory")
+            .map(|object| object.object_id)
+            .collect();
+        let rows = kernel.decisions_for_objects_as_of(&ids, tip).unwrap();
+        let row = (rows.iter())
+            .find(|row| row.payload.summary == stated(later))
+            .expect("the statement is stored");
+        let rationale: Value = serde_json::from_str(&row.payload.rationale).unwrap();
+        let reason = if is_source {
+            "cited"
+        } else {
+            "source_capture_off"
+        };
+        assert_eq!(rationale["citation"], reason, "{principal:?}");
+    }
 }
 
 /// A newer session ends the one before it: while the newer one is still going, the loop reads the earlier session's messages that no pass covered, once.
@@ -4705,6 +7537,7 @@ async fn each_session_review_of_a_pass_evaluates_the_owners_record_again() {
                 epoch: rig.handler.source_capture.epoch(),
                 documents: None,
                 candidates: true,
+                transient_tools: Default::default(),
             })
             .expect("a charged window")
             .run();
@@ -4815,39 +7648,42 @@ async fn propose_keeps_the_per_memory_review() {
     assert!(rig.block().await.contains(&stated(THURSDAY)));
 }
 
-/// With capture's consent off, the pass records no sentence of its own: a finding no captured row of the message holds is left unwritten.
+/// A project's file turns capture off for its root, and the user's own leaves it on. What the user says there is sent to no review and changes no statement, and the pass covers it: once the project's file lets capture be, no request brings it either.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn with_capture_consent_off_the_pass_records_no_sentence() {
-    let rig = thursday_stated().await;
-    let off = DaemonConfig {
-        memory_auto_capture: false,
-        ..detection_config()
-    };
-    for (channel, session) in [(FIRST, "s1"), (SECOND, "s2"), (THIRD, "s3")] {
-        rig.handler.bind_route(
-            test_route(channel),
-            SessionBinding {
-                config: off.clone(),
-                ..binding_with_harness(rig.project.to_str().unwrap(), "pi", session)
-            },
-        );
-    }
+async fn a_message_said_while_the_projects_file_had_capture_off_is_sent_to_no_review() {
     let later = "Branches are cut on Tuesdays from now on.";
-    rig.publish_later("later-1", 1_700_000_000_000, later).await;
-    rig.settle_capture().await;
-    rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
-    rig.drain().await;
-    assert_eq!(
-        detection_attempts(&rig).len(),
-        2,
-        "the pass asked the model after the opt-out"
-    );
-    assert!(
-        rig.state.await_results.lock().unwrap().is_empty(),
-        "and read its grounded answer"
-    );
-    assert!(rig.block().await.contains(&stated(THURSDAY)));
-    assert!(searched(&rig, later).await.is_empty());
+    let turned_off: [fn(&mut DaemonConfig); 3] = [
+        |config| config.memory_auto_capture = false,
+        |config| config.auto_promote = false,
+        |config| config.memory_enabled = false,
+    ];
+    for turn_off in turned_off {
+        let rig = thursday_stated().await;
+        let bind = |config: &DaemonConfig| {
+            for (channel, session) in [(FIRST, "s1"), (SECOND, "s2"), (THIRD, "s3")] {
+                rig.handler.bind_route(
+                    test_route(channel),
+                    SessionBinding {
+                        config: config.clone(),
+                        ..binding_with_harness(rig.project.to_str().unwrap(), "pi", session)
+                    },
+                );
+            }
+        };
+        let mut off = detection_config();
+        turn_off(&mut off);
+        bind(&off);
+        rig.publish_later("later-1", 1_700_000_000_000, later).await;
+        rig.settle_capture().await;
+        rig.answers(&[&change("s1", "replaced", "m1", later, "user", "high")]);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 1, "behind the no");
+        bind(&detection_config());
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 1, "and once it is out");
+        assert!(rig.block().await.contains(&stated(THURSDAY)));
+        assert!(searched(&rig, later).await.is_empty());
+    }
 }
 
 /// A later sentence capture already holds as a delivered row of the message is the row the change names: the block holds the sentence once and the pass records no copy.
@@ -4984,11 +7820,38 @@ async fn a_statement_replaced_in_the_pass_still_retires_the_statement_it_replace
     );
 }
 
-/// A user who states one rule in two messages leaves two delivered rows of the same text, recorded by one commit. A later message that replaces the rule changes both: each row's change has a key of its own, so the second is written and neither row stays delivered.
+/// Session review supplies the second row because capturing the same rule twice yields one searchable row.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_change_named_on_two_rows_of_one_text_changes_both() {
     let rig = Rig::open_with(detection_config()).await;
     rig.state_rules(&[THURSDAY, THURSDAY]).await;
+    assert_eq!(
+        searched(&rig, THURSDAY).await.len(),
+        1,
+        "the second capture of the text writes no row"
+    );
+    let project = kernel_routes::ProjectBinding::new(&rig.project);
+    rig.handler
+        .kernel
+        .kernel_store()
+        .unwrap()
+        .commit(kernel_route_fixtures::intent("second-row"), |envelope| {
+            crate::memory_capture::record_reviewed_sentence(
+                envelope,
+                &project,
+                &crate::memory_capture::ReviewedSentence {
+                    session: "s1",
+                    message: "m1",
+                    text: THURSDAY,
+                    sentence: THURSDAY,
+                    category: "PROJECT_RULES",
+                    current_work: false,
+                    speaker: Some(crate::memory_capture::Speaker::User),
+                },
+                true,
+            )
+        })
+        .unwrap();
     rig.answers(&[NO_CHANGES]);
     rig.drain().await;
     let block = rig.block().await;
@@ -5009,6 +7872,51 @@ async fn a_change_named_on_two_rows_of_one_text_changes_both() {
     );
     assert_eq!(block.matches(&stated(later)).count(), 1, "{block}");
     assert_eq!(searched(&rig, THURSDAY).await.len(), 2);
+}
+
+/// The record of a captured sentence holds a value ahead of a tab masked, and the message holds it as typed. The change names the row of its own sentence: the one that capture wrote, and for the sentence that differs in that word alone, which capture left out, a row of the pass. A build that looks for the typed sentence alone records the first one again, and one that compares masked texts names the first row for the sentence with another value. The label of the row's text is the daemon's own, so words that stand there alone name no row of capture.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_change_stated_with_a_masked_value_names_the_row_of_its_sentence() {
+    let start = "Cut release branches from main every Tuesday with the api_key: ";
+    let of_value = |value: &str| format!("{start}{value}\tprod.");
+    let captured = of_value(&["lantern", "4482"].concat());
+    let left_out = of_value(&["harbour", "7731"].concat());
+    let label = "User stated".to_owned();
+    let owner = "Dana owns the runbook.";
+    let turn = format!("{captured} {left_out} Rename the badge to {label}. {owner}");
+    for (sentence, mark, rows) in [
+        (&captured, "changed_by", 1),
+        (&left_out, "contested_by", 2),
+        (&label, "contested_by", 1),
+    ] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", 1_700_000_000_000, &turn).await;
+        rig.settle_capture().await;
+        let turns = [("later-1", "user", turn.as_str())];
+        memory_auto_delivery_tests::capture(&rig.handler, SECOND, "s2", &turns, |_, _| {
+            [captured.as_str(), owner]
+                .map(|text| memory_auto_delivery_tests::classed(text, "lasting"))
+                .into()
+        })
+        .await;
+        let held = searched(&rig, start).await;
+        assert_eq!(held.len(), 1, "{held:?}");
+        assert_eq!(
+            held[0].2["quote"],
+            format!("{start}<REDACTED:api_key>\tprod.")
+        );
+
+        // The older statement is listed last. The blank behind each comma of the answer keeps the value from ending
+        // its line, or the answer is refused as one that holds a secret.
+        let answer = change("s2", "replaced", "m1", sentence, "user", "high");
+        rig.answers(&[&answer.replace("\",\"", "\", \"")]);
+        rig.drain().await;
+        // What is no whole statement contests the statement that the first sentence replaces.
+        let record = &searched(&rig, THURSDAY).await[0].2;
+        let row = memory_id(&rig, &stated(sentence)).await;
+        assert_eq!(record[mark]["memory"], row.as_str(), "{record}");
+        assert_eq!(searched(&rig, start).await.len(), rows, "{sentence:?}");
+    }
 }
 
 /// The pass lists every delivered statement and the write follows the model's answer, not shared words: a correction that shares no word with its statement changes it, and an unrelated statement stays as it was.

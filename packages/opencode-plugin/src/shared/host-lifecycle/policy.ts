@@ -15,19 +15,32 @@
  * path, stderr text, or native error chain rides on any result.
  */
 
+import { relative } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
+import type { ShownEndpoint } from "../bedrock";
+import type { CaptureQueue } from "../capture-queue";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
+import { log } from "../logger";
+import type { NetworkReport } from "../network-report";
+import type { OpenFilesShortage } from "../open-files";
+import { hasParentPathComponent } from "../path-spelling";
+import { isHeldStrictly } from "../safe-ancestor";
+import { DISPLAY_UNSAFE, shellQuote } from "../shell-quote";
 import type { AwsCredentialsHealth } from "../source-health";
 import { stableStringify } from "../stable-json";
+import type { FailedRuns } from "../summarizer-failure";
 import {
+    BootstrapError,
     checkPlatform,
     type LifecycleFailureReason,
+    launcherRefusal,
     type PlatformGate,
     type PlatformReaders,
+    releaseRetainedBootstrap,
+    type StagingFault,
 } from "./bootstrap";
 import {
     COMPATIBILITY_STAGES,
-    type CompatibilityInput,
     type CompatibilityStage,
     type CompatibilityVerdict,
     compatibilityStageIndex,
@@ -50,17 +63,33 @@ import {
     remediationForReason,
 } from "./contract";
 import {
+    LATE_START_MS,
     NativeLaunchError,
     type NativeLaunchTarget,
     type NativeLifecycleCommand,
     type NativeStartupEnvelope,
     runNativeLifecycle,
 } from "./native-launcher";
+import { currentManifestDigest, type PreparedManagedLaunchTarget } from "./owner";
 import { type ConnectionOrigin, mayDemandStart } from "./ownership";
-import { type AdmissionIo, admitLifecycleFilesystem, resolveLifecycleDataRoot } from "./paths";
+import {
+    type AdmissionIo,
+    admitLifecycleFilesystem,
+    coordinationDirPath,
+    type DataRootResolution,
+    holdsUnfinishedCopy,
+    lifecycleDirPath,
+    resolveLifecycleDataRoot,
+    rootFaultOf,
+    runtimeDirPath,
+} from "./paths";
+import { startingEnvironment } from "./starting-environment";
+import { isBuildRefusal, STOP_THE_DAEMON, setSessionOutdated } from "./unconfirmed-daemon";
 
 /** Managed Eidnara demand waits at most this long for storage (R11). */
 export const STORAGE_HARD_BUDGET_MS = 5_000;
+/** `status` and `doctor` wait at most this long for a running daemon's own report. */
+export const OBSERVATION_HARD_BUDGET_MS = 5_000;
 /** Fresh Linux request-to-authenticated-transport outer aggregate (hard). */
 export const OUTER_AGGREGATE_MS = 60_000;
 export function aggregateForTarget(_target: "linux-x64-gnu"): number {
@@ -79,15 +108,24 @@ export interface CompatibilitySnapshot {
     authenticatedDaemonVersion?: string;
     /** Compatibility alias retained for callers fencing from the staged snapshot. */
     authenticatedDaemonId?: Uint8Array;
+    /** The word of the daemon's `host.status`, with which `evaluateWire` judges its build. */
+    wireDigest?: string | undefined;
     catalog: CatalogEntry[];
     epochs: ObservedEpochs;
     /** Last stage reached by the ordered authenticated compatibility probe. */
     evaluatedThrough?: CompatibilityStage;
+    /** The names of the user's network settings that the daemon has, where it told them. */
+    network?: NetworkReport;
+    /** Where the daemon's Bedrock calls through Pi go, where it told that. */
+    bedrock_endpoint?: ShownEndpoint;
 }
 
 export interface ObservationalHealth extends CompatibilitySnapshot {
     readiness: DaemonReadiness;
     aws_credentials?: AwsCredentialsHealth;
+    summarizer_failures?: FailedRuns;
+    open_files?: OpenFilesShortage;
+    memory_capture?: CaptureQueue;
 }
 
 /** Thrown after ring attachment and authentication when a control probe fails. */
@@ -96,14 +134,6 @@ export class ReadinessProbeControlError extends Error {
         super("readiness control probe failed", { cause });
         this.name = "ReadinessProbeControlError";
     }
-}
-
-function compatibilityInput(snapshot: CompatibilitySnapshot): CompatibilityInput {
-    return {
-        authenticatedPeer: snapshot.authenticatedPeer,
-        catalog: snapshot.catalog,
-        epochs: snapshot.epochs,
-    };
 }
 
 /**
@@ -136,12 +166,16 @@ function nativeChildRan(error: unknown): boolean {
     return error instanceof NativeLaunchError && error.childMayHaveActed;
 }
 
-/** `lifecycle_busy` and `harness_unavailable` return before the binary spawns or stops anything. */
+/** `lifecycle_busy`, `connections_full`, `harness_unavailable` and the three reasons of a data root that does not resolve or is refused return before the binary spawns or stops anything. */
 const DAEMON_AS_FOUND_REASONS: ReadonlySet<DaemonReason> = new Set([
     "already_running",
     "already_stopped",
     "lifecycle_busy",
+    "connections_full",
     "harness_unavailable",
+    "no_data_dir",
+    "data_dir_too_long",
+    "data_dir_insecure",
 ]);
 
 /** A restart that reports both effects uncommitted also left the daemon as found, whatever its reason. */
@@ -158,9 +192,16 @@ export class WaiterDetachedError extends Error {
      * deadline and must not arm the transport-wide connect backoff.
      */
     readonly code?: string;
+    /** The caller waited for a managed startup. */
+    readonly isOfStartup: boolean;
 
-    constructor(readonly cause_kind: "aborted" | "deadline") {
-        super(`managed startup waiter detached: ${cause_kind}`);
+    /** `message` names what the caller waited for where that is no managed startup. */
+    constructor(
+        readonly cause_kind: "aborted" | "deadline",
+        message?: string,
+    ) {
+        super(message ?? `managed startup waiter detached: ${cause_kind}`);
+        this.isOfStartup = message === undefined;
         this.name = "WaiterDetachedError";
         if (cause_kind === "deadline") {
             this.code = "ETIMEDOUT";
@@ -168,8 +209,17 @@ export class WaiterDetachedError extends Error {
     }
 }
 
+/** A retained launcher, which the disk can refuse later, or the binary of a test. */
+type LaunchTarget =
+    | PreparedManagedLaunchTarget
+    | Extract<NativeLaunchTarget, { kind: "test-binary" }>;
+
 export interface LifecyclePolicyOptions {
     env?: Record<string, string | undefined>;
+    /** What the process was started with, asked at each start of the daemon; by default `startingEnvironment`. */
+    startedEnvironment?: () => Readonly<Record<string, string | undefined>>;
+    /** The managed factory's selection for this attempt, including a failed initial lookup. */
+    resolvedRoot?: DataRootResolution;
     /**
      * The trusted launch target for native lifecycle commands: a retained
      * verified bootstrap descriptor in production, or the explicit test-only
@@ -178,9 +228,11 @@ export interface LifecyclePolicyOptions {
      * commands use the no-probe classifier and mutating commands fail with
      * the package-path reason.
      */
-    launchTarget?: NativeLaunchTarget | null;
-    /** Pre-resolve failure for mutating commands, already reduced to a closed reason. */
+    launchTarget?: LaunchTarget | null;
+    /** Pre-resolve failure for mutating commands and `doctor`, already reduced to a closed reason. */
     bootstrapFailure?: LifecycleFailureReason;
+    /** What `bootstrapFailure` knew of the directory that takes the launcher. */
+    stagingFault?: StagingFault;
     platformReaders?: PlatformReaders;
     admissionIo?: AdmissionIo;
     /**
@@ -191,6 +243,8 @@ export interface LifecyclePolicyOptions {
      * that cannot observe that incarnation must reject rather than report a
      * reading from another one, because the caller fences its traffic to the
      * certified identity and would act on readiness it will never reach.
+     * A probe that cannot read the storage state rejects too, and the policy then reports
+     * `unavailable` with `storageReported` false.
      * U4 wires the real Eidnara status call. There is no
      * permissive default: an unset probe reports `unavailable`, because a
      * default of `ready` would authorize application bodies against a daemon
@@ -281,7 +335,29 @@ const TIMEOUT_REASON: Record<LifecycleCommand, DaemonReason> = {
     doctor: "native_probe_unavailable",
 };
 
-/** `shutdown_timeout` permits only `stopping`; other timeout reasons use the root classifier's state. */
+/**
+ * The verdict of a running daemon that gave no report. It rests on the lock and the lifecycle record alone, so it
+ * carries the warning that `eidnara-host status` adds to its own.
+ */
+function withoutReport(result: DaemonResultV1): DaemonResultV1 {
+    // The refusal of another build's daemon stays the one thing that is said of it.
+    if (!result.ok) return result;
+    const reason = "host_status_unobserved";
+    const unobserved: DaemonCheck = {
+        id: "readiness.transport",
+        status: "warn",
+        reason,
+        remediation: remediationForReason(reason),
+    };
+    return {
+        ...result,
+        checks: [...result.checks, unobserved].sort((left, right) =>
+            left.id.localeCompare(right.id),
+        ),
+    };
+}
+
+/** A synthesized `shutdown_timeout` takes `stopping`, the state that asserts no daemon observation; other timeout reasons use the root classifier's state. */
 function timeoutResult(
     command: LifecycleCommand,
     root: string,
@@ -323,7 +399,9 @@ function normalizedEnvelope(envelope: NativeStartupEnvelope | undefined): {
 }
 
 /**
- * Native `start` answers `harness_unavailable` for a changed harness or direct API key set on a running daemon, so demands with different envelopes are different requests and must not share one result.
+ * Only demands with the same envelope identity may share a result. Native `start` checks the managed payload digest
+ * before adding a runner: `native_payload_invalid` refuses a different running payload of the same wire. An admitted join
+ * reports `already_running` even if it cannot add a missing runner or has other credentials, since the daemon retains its own.
  * Keys are normalized so wire-identical envelopes coalesce however their callers built the object.
  */
 function envelopeIdentity(envelope: NativeStartupEnvelope | undefined): string {
@@ -335,7 +413,33 @@ export interface DemandStartRequest {
     capability: "context" | "local_embeddings";
     signal?: AbortSignal;
     deadlineMs?: number;
+    /** When the caller came, by {@link monotonicNow}, where this process prepared the start ahead of the call. `deadlineMs` counts from then. */
+    cameAt?: number;
     startupEnvelope?: NativeStartupEnvelope;
+}
+
+/** Said of a start that got no daemon where a copy of its files is not done. One that was cut off lies there as well. */
+const UNFINISHED_COPY =
+    "A copy of the daemon's files is not finished. On a slow disk that takes minutes. A start that still writes it goes on, and a later start finds the files or copies them again.";
+/** The reasons that a start or a look has while such a copy is written. */
+const REASONS_BESIDE_A_COPY: ReadonlySet<string> = new Set([
+    "startup_timeout",
+    "lifecycle_busy",
+    "starting",
+]);
+
+function copyBeside(reason: string, dataRoot: string): string | undefined {
+    return REASONS_BESIDE_A_COPY.has(reason) && holdsUnfinishedCopy(dataRoot)
+        ? UNFINISHED_COPY
+        : undefined;
+}
+
+/** Writes the failure of a start to the plugin's log. A caller that has gone hears of it nowhere else. */
+function logFailedStart(reason: DaemonReason, dataRoot?: string): void {
+    const copy = dataRoot === undefined ? undefined : copyBeside(reason, dataRoot);
+    log.warn(
+        `[managed-start] a start of the daemon failed: ${reason}${copy === undefined ? "" : `. ${copy}`}`,
+    );
 }
 
 export interface DemandStartOutcome {
@@ -345,6 +449,11 @@ export interface DemandStartOutcome {
      * Callers must send no Rust application body unless this is `ready`.
      */
     storage: StorageReadiness | null;
+    /**
+     * `true` when the storage probe returned `storage`, including `unavailable`; `false` when a
+     * failed storage observation made `storage` `unavailable`.
+     */
+    storageReported?: boolean;
     /** Authenticated incarnation that passed compatibility; bind application traffic to it. */
     authenticatedDaemonId?: Uint8Array;
     /**
@@ -356,11 +465,26 @@ export interface DemandStartOutcome {
 }
 
 /**
- * The served daemon runs with an otherwise empty environment and resolves the user-tier
- * `eidnara.jsonc` only from these two variables, so the launcher forwards them (absolute
- * values only) or the daemon never sees user configuration such as the history summarizer model.
+ * The zone that a value of `TZ` names, or `undefined` where the daemon is to take the machine's. A leading colon and the
+ * directory of a zone file say nothing of the zone. Any other path names a file that every project's daemon would read, and
+ * an empty value would be read as UTC.
  */
-function configLocationEnv(env: Record<string, string | undefined>): Record<string, string> {
+export function zoneName(value: string | undefined): string | undefined {
+    const name = value
+        ?.replace(/^:/, "")
+        .replace(/^\/(?:.*\/)?zoneinfo\/(?:(?:posix|right)\/)?/, "");
+    return !name || name.startsWith("/") || name.includes("..") ? undefined : name;
+}
+
+/**
+ * The served daemon runs with an otherwise empty environment. The two path names of `env` locate the
+ * user-tier `eidnara.jsonc` and pass only when absolute. The zone, by which the guidance date is told, is
+ * that of `started`: the daemon serves every project, so what one of them has set since does not count.
+ */
+export function configLocationEnv(
+    env: Readonly<Record<string, string | undefined>>,
+    started: Readonly<Record<string, string | undefined>>,
+): Record<string, string> {
     const forwarded: Record<string, string> = {};
     for (const name of ["XDG_CONFIG_HOME", "HOME"] as const) {
         const value = env[name];
@@ -368,13 +492,100 @@ function configLocationEnv(env: Record<string, string | undefined>): Record<stri
             forwarded[name] = value;
         }
     }
+    const zone = zoneName(started.TZ);
+    if (zone !== undefined) forwarded.TZ = zone;
     return forwarded;
+}
+
+/** For a status or a doctor behind an upgrade: neither puts the launcher in place that could look, and a stop does. */
+const NOT_RUN_HERE = `This build of Eidnara has not started or stopped a daemon here yet, so it cannot tell whether one runs. Behind an upgrade the one from before can. ${STOP_THE_DAEMON}`;
+
+/**
+ * What stands in the way of a start, as the step that refused it knew it: how the directories are right, and a
+ * command that shows where one is not. This function reads no file. The text holds paths as they are, so
+ * whoever shows the text escapes it. For a root that was refused as its links were followed, `refusedAt` is where.
+ */
+export function startObstacle(
+    reason: string,
+    dataRoot: string,
+    staging?: StagingFault,
+    refusedAt?: StagingFault,
+): string | undefined {
+    const look = (...paths: string[]): string =>
+        paths.some((at) => DISPLAY_UNSAFE.test(at))
+            ? "A path in question holds characters that cannot be shown, so no command stands here."
+            : `\`namei -l ${paths.map(shellQuote).join(" ")}\` shows owners, modes and links.`;
+    // What the walk of a start asks of `directory` and of each one above it.
+    const owned = (directory: string): string =>
+        `belong to you or to root, and be writable for nobody else, unless it is sticky as /tmp is. ${
+            isHeldStrictly(directory)
+                ? "Above the first one named eidnara or .eidnara-coordination the"
+                : "The"
+        } group may write too if its id is your user id and you are not root.`;
+    const cureOf = (fault: StagingFault | undefined): string =>
+        fault?.cure === undefined || DISPLAY_UNSAFE.test(fault.directory)
+            ? ""
+            : ` \`${fault.cure} ${shellQuote(fault.directory)}\` takes that away.`;
+    const cure = cureOf(staging);
+    const links =
+        "followed only where it belongs to you or to root and lies in a directory that only its owner can write, so not in /tmp itself, and on the way to it no group may write.";
+    if (reason === "data_dir_too_long")
+        return (
+            `Eidnara's data root ${shellQuote(dataRoot)}, as it is behind every link, has ${Buffer.byteLength(dataRoot)} bytes, and 84 are the most: ` +
+            "the path of a socket below it has no room for more. Set XDG_DATA_HOME to a shorter absolute path wherever the harness and " +
+            "`eidnara` start. OpenCode keeps its own sessions and sign-in below XDG_DATA_HOME too, and looks for them there then."
+        );
+    if (reason === "data_dir_insecure" && refusedAt !== undefined) {
+        const { directory, fault } = refusedAt;
+        const command = cureOf(refusedAt);
+        const at = directory === dataRoot ? shellQuote(dataRoot) : `at ${shellQuote(directory)}`;
+        // A path can be long, and a toast shows the beginning alone. So each stands once, the directory in its command
+        // where there is one, and the command that looks comes last.
+        const refusal = command
+            ? `Eidnara refuses its data root: there is a directory on the way, and ${fault}.${command}`
+            : `Eidnara refuses its data root ${at}: ${fault}.`;
+        // A name that is wrong as it is spelled has nothing behind it to look at.
+        if (dataRoot.includes("\uFFFD") || hasParentPathComponent(dataRoot)) return refusal;
+        return `${refusal} A link on the way must lie in a directory that only its owner can write, so not in /tmp itself. ${look(dataRoot)}`;
+    }
+    if (staging !== undefined && (reason === "native_payload_invalid" || reason === "wedged")) {
+        const cannot = reason === "wedged" ? "use" : "put its launcher into";
+        return `Eidnara cannot ${cannot} ${shellQuote(staging.directory)}: ${staging.fault}.${cure} ${look(staging.directory)} Eidnara's directories are right where they belong to you, you can write them, and nobody else can open or write them.`;
+    }
+    if (reason === "data_dir_insecure" && staging !== undefined)
+        return `Eidnara cannot use ${shellQuote(staging.directory)}: ${staging.fault}.${cure} ${look(staging.directory)} It and each directory above it must be a directory and no link, ${owned(staging.directory)}`;
+    if (reason === "data_dir_insecure")
+        return `Eidnara refuses its data root ${shellQuote(dataRoot)} or a directory above it. ${look(dataRoot)} Where a group may write one and must not, \`chmod g-w <directory>\` takes that away. You must be able to open each. Each must ${owned(dataRoot)} That does not hold for a directory with an access list of its own, which \`getfacl\` shows. A symbolic link among them is ${links}`;
+    if (reason === "wedged") {
+        const own = [coordinationDirPath, lifecycleDirPath, runtimeDirPath];
+        const three = own.map((at) => at(dataRoot));
+        // The command names them. Without it the text does, and the root once.
+        const names = three.map((at) => relative(dataRoot, at)).join(", ");
+        const unsafe = DISPLAY_UNSAFE.test(dataRoot);
+        const below = unsafe ? ` Look at ${names} below ${shellQuote(dataRoot)}.` : "";
+        return `A daemon hangs, or one of Eidnara's own directories is not as it has to be.${below} ${look(...three)} Each of the three that exists is right where it belongs to you and nobody else can open or write it.`;
+    }
+    return undefined;
+}
+
+/** {@link startObstacle} for a root that the environment names and that was refused before anything looked behind it. */
+export function refusedRootObstacle(
+    resolution: DataRootResolution | undefined,
+): string | undefined {
+    if (resolution === undefined || resolution.ok || !("root" in resolution)) return undefined;
+    const refusedAt = rootFaultOf(resolution);
+    return refusedAt && startObstacle(resolution.reason, resolution.root, undefined, refusedAt);
 }
 
 export class HostLifecyclePolicy {
     private readonly env: Record<string, string | undefined>;
-    private readonly launchTarget: NativeLaunchTarget | null;
-    private readonly bootstrapFailure: LifecycleFailureReason | undefined;
+    private readonly startedEnvironment: () => Readonly<Record<string, string | undefined>>;
+    private readonly resolvedRoot: DataRootResolution | undefined;
+    private launchTarget: LaunchTarget | null;
+    private bootstrapFailure: LifecycleFailureReason | undefined;
+    private stagingFault: StagingFault | undefined;
+    /** The directory at which a command's look at the data root ended, under the refusal that this command answered. */
+    private readonly rootFaults = new WeakMap<DaemonResultV1, StagingFault>();
     private readonly platformReaders: PlatformReaders | undefined;
     private readonly admissionIo: AdmissionIo | undefined;
     private readonly storageProbe: (
@@ -406,12 +617,19 @@ export class HostLifecyclePolicy {
 
     constructor(options: LifecyclePolicyOptions = {}) {
         this.env = options.env ?? process.env;
+        this.startedEnvironment = options.startedEnvironment ?? startingEnvironment;
+        this.resolvedRoot = options.resolvedRoot;
         this.launchTarget = options.launchTarget ?? null;
         this.bootstrapFailure = options.bootstrapFailure;
+        this.stagingFault = options.stagingFault;
         this.platformReaders = options.platformReaders;
         this.admissionIo = options.admissionIo;
         // Fail closed: an unwired probe must not assert readiness.
-        this.storageProbe = options.storageProbe ?? (async () => "unavailable");
+        this.storageProbe =
+            options.storageProbe ??
+            (async () => {
+                throw new Error("no storage probe is wired");
+            });
         this.compatibilityProbe = options.compatibilityProbe;
         this.readinessProbe = options.readinessProbe;
         this.payloadDir = options.payloadDir;
@@ -420,6 +638,27 @@ export class HostLifecyclePolicy {
         this.defaultStartupEnvelope = options.defaultStartupEnvelope;
         this.startupRefusal = options.startupRefusal;
         this.outerAggregateMs = options.outerAggregateMs;
+    }
+
+    /**
+     * The target as a native call takes it, asked anew for each. Once the disk has refused the retained launcher, this
+     * policy lets go of it for good, and a start needs a policy with another copy.
+     */
+    private currentTarget(): LaunchTarget | null {
+        const target = this.launchTarget;
+        if (target?.kind !== "retained-fd") return target;
+        const refusal = launcherRefusal(target.retained);
+        if (refusal === undefined) return target;
+        this.launchTarget = null;
+        this.bootstrapFailure = "native_payload_invalid";
+        this.stagingFault = refusal;
+        releaseRetainedBootstrap(target.retained);
+        return null;
+    }
+
+    /** A retained target owns the descriptor and the coalescing state of later starts. */
+    get hasLaunchTarget(): boolean {
+        return this.currentTarget() !== null;
     }
 
     /** Count of live coalesced startups; test observability only. */
@@ -458,6 +697,26 @@ export class HostLifecyclePolicy {
         return this.observationalCommand("doctor");
     }
 
+    /** What the step that refused a start knew beside the reason, for the user. It can name a path, so no result carries it. */
+    obstacle(result: DaemonResultV1): string | undefined {
+        const data = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
+        if (result.ok) return undefined;
+        if (!data.ok) return refusedRootObstacle(data);
+        if (
+            result.reason === "native_probe_unavailable" &&
+            this.launchTarget === null &&
+            this.bootstrapFailure === undefined
+        )
+            return NOT_RUN_HERE;
+        const copy = copyBeside(result.reason, data.root);
+        if (copy !== undefined) return copy;
+        return startObstacle(
+            result.reason,
+            data.root,
+            this.rootFaults.get(result) ?? this.stagingFault,
+        );
+    }
+
     /**
      * Managed demand-start with KTD17 coalescing. Only `managed-default`
      * origin is accepted; the shared native start is keyed by data root,
@@ -486,6 +745,12 @@ export class HostLifecyclePolicy {
         // Rejecting a caller is not cancelling: the shared promise stays in the
         // map untouched, so every other waiter is unaffected, which is the
         // detach-only guarantee this design actually requires.
+        //
+        // The budget is asked as the caller brought it. One whose time then went
+        // into this process's own preparation (the launcher's copy and its hashes,
+        // the envelope, the key below) did have a live interest, and no one else
+        // may ask before the next message. So the start begins, and `raceDetached`
+        // lets that caller go at once.
         if (request.signal?.aborted) throw new WaiterDetachedError("aborted");
         if (
             request.deadlineMs !== undefined &&
@@ -494,23 +759,22 @@ export class HostLifecyclePolicy {
             throw new WaiterDetachedError("deadline");
         }
         const callerDeadlineAt =
-            request.deadlineMs === undefined ? undefined : startedAt + request.deadlineMs;
-        const rootResolution = resolveLifecycleDataRoot(this.env);
+            request.deadlineMs === undefined
+                ? undefined
+                : (request.cameAt ?? startedAt) + request.deadlineMs;
+        const rootResolution = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
         // The data root alone identifies the host: `start()` takes no
         // capability and one daemon serves them all, so keying on capability
         // would launch a second native start that only collides with the
         // first on the transaction lock.
-        const rootKey = rootResolution.ok ? rootResolution.root : "\u0000no-root";
+        const rootKey = "root" in rootResolution ? rootResolution.root : "\u0000no-root";
         // One serialized snapshot is both the coalescing key and the native start's input, so a stateful `toJSON` cannot make coalesced demands launch with different envelopes.
         const { envelope: startupEnvelope, serializable } = normalizedEnvelope(
             request.startupEnvelope ?? this.defaultStartupEnvelope,
         );
         const key = `${rootKey}\u0000${envelopeIdentity(startupEnvelope)}`;
-        // Serialization ran caller-supplied code that can exhaust the caller deadline or aggregate budget, or abort the signal; none may then spawn.
+        // Serialization ran caller-supplied code that can exhaust the aggregate budget or abort the signal; neither may then spawn.
         if (request.signal?.aborted) throw new WaiterDetachedError("aborted");
-        if (callerDeadlineAt !== undefined && monotonicNow() >= callerDeadlineAt) {
-            throw new WaiterDetachedError("deadline");
-        }
         const aggregateMs = this.compatibilityAggregateMs();
         const aggregateDeadlineAt = startedAt + aggregateMs;
         if (rootResolution.ok && monotonicNow() >= aggregateDeadlineAt) {
@@ -519,7 +783,20 @@ export class HostLifecyclePolicy {
         // An envelope with no JSON form has no trustworthy identity, so its start is never shared.
         let shared = serializable ? this.inflightStarts.get(key) : undefined;
         if (!shared) {
-            shared = this.start(startupEnvelope);
+            shared = this.start(startupEnvelope).then((settled) => {
+                this.lookForUpdate(settled.reason);
+                return settled;
+            });
+            void shared.then(
+                (settled) => {
+                    if (!settled.ok)
+                        logFailedStart(
+                            settled.reason,
+                            rootResolution.ok ? rootResolution.root : undefined,
+                        );
+                },
+                () => logFailedStart("internal_error"),
+            );
             if (serializable) {
                 this.inflightStarts.set(key, shared);
                 void shared
@@ -617,9 +894,26 @@ export class HostLifecyclePolicy {
             // Compatibility is already proven. A failed storage observation
             // cannot erase that proof; it only means this demand may not publish
             // application traffic.
-            return { result: compatibleResult, storage: "unavailable", authenticatedDaemonId };
+            return {
+                result: compatibleResult,
+                storage: "unavailable",
+                storageReported: false,
+                authenticatedDaemonId,
+            };
         }
-        return { result: compatibleResult, storage, authenticatedDaemonId };
+        return { result: compatibleResult, storage, storageReported: true, authenticatedDaemonId };
+    }
+
+    /**
+     * Behind a start refused for the build, reads the manifest anew and sets for the whole process whether an update left it
+     * behind: another digest than the one that this policy holds says so, that one takes it back, and a manifest that cannot
+     * be read leaves it as it was. The work that waiters share does this, so it runs once an attempt and in their time.
+     */
+    private lookForUpdate(reason: DaemonReason): void {
+        const { payloadDir, payloadManifestDigest: held } = this;
+        if (!isBuildRefusal(reason) || payloadDir === undefined || held === undefined) return;
+        const found = currentManifestDigest(payloadDir);
+        if (found !== undefined) setSessionOutdated(found !== held);
     }
 
     /**
@@ -661,6 +955,9 @@ export class HostLifecyclePolicy {
             if (this.lifecycleGeneration !== generation) {
                 throw new Error("daemon incarnation changed during the compatibility probe");
             }
+            const verdict = evaluateCompatibility(observed);
+            if (verdict.ok) setSessionOutdated(false);
+            else this.lookForUpdate(verdict.reason);
             return observed;
         });
         const entry = { generation, snapshot };
@@ -729,22 +1026,6 @@ export class HostLifecyclePolicy {
                 reject(new WaiterDetachedError(kind));
             };
             const onAbort = (): void => detach("aborted");
-            if (signal) {
-                if (signal.aborted) {
-                    detach("aborted");
-                    return;
-                }
-                signal.addEventListener("abort", onAbort, { once: true });
-            }
-            if (deadlineAt !== undefined) {
-                // A timer of 0 fires in a later macrotask, so an already-settled `shared` would resolve this waiter through the microtask queue first and hand it a result it had no time left to wait for; a probe's synchronous prefix ran before this call, so its cost lands here too.
-                const delayMs = deadlineAt - monotonicNow();
-                if (delayMs <= 0) {
-                    detach("deadline");
-                    return;
-                }
-                timer = setTimeout(() => detach("deadline"), timerDelay(delayMs));
-            }
             shared.then(
                 (value) => {
                     if (settled) return;
@@ -768,9 +1049,25 @@ export class HostLifecyclePolicy {
                     settled = true;
                     if (timer !== null) clearTimeout(timer);
                     signal?.removeEventListener("abort", onAbort);
-                    reject(error instanceof Error ? error : new Error(String(error)));
+                    reject(error);
                 },
             );
+            if (signal) {
+                if (signal.aborted) {
+                    detach("aborted");
+                    return;
+                }
+                signal.addEventListener("abort", onAbort, { once: true });
+            }
+            if (deadlineAt !== undefined) {
+                // A timer of 0 fires in a later macrotask, so an already-settled `shared` would resolve this waiter through the microtask queue first and hand it a result it had no time left to wait for; a probe's synchronous prefix ran before this call, so its cost lands here too.
+                const delayMs = deadlineAt - monotonicNow();
+                if (delayMs <= 0) {
+                    detach("deadline");
+                    return;
+                }
+                timer = setTimeout(() => detach("deadline"), timerDelay(delayMs));
+            }
         });
     }
 
@@ -792,18 +1089,22 @@ export class HostLifecyclePolicy {
     ): { ok: true; root: string; deadlineMs: number } | { ok: false; result: DaemonResultV1 } {
         // Preflight cost counts against the request-to-transport aggregate.
         const startedAt = monotonicNow();
-        const rootResolution = resolveLifecycleDataRoot(this.env);
+        const rootResolution = this.resolvedRoot ?? resolveLifecycleDataRoot(this.env);
         if (!rootResolution.ok) {
-            return { ok: false, result: localResult(command, false, "unavailable", "no_data_dir") };
+            return {
+                ok: false,
+                result: localResult(command, false, "unavailable", rootResolution.reason),
+            };
         }
         const root = rootResolution.root;
         const admission = admitLifecycleFilesystem(root, this.admissionIo);
         if (!admission.ok) {
-            const state = preNativeState(classifyPreNativeRoots(root));
-            return {
-                ok: false,
-                result: localResult(command, false, state, admission.reason),
-            };
+            const state =
+                fixedStateForReason(admission.reason) ??
+                preNativeState(classifyPreNativeRoots(root));
+            const result = localResult(command, false, state, admission.reason);
+            if ("refused" in admission) this.rootFaults.set(result, admission.refused);
+            return { ok: false, result };
         }
         const platform = this.platformGate();
         if (!platform.ok) {
@@ -812,6 +1113,13 @@ export class HostLifecyclePolicy {
                 ok: false,
                 result: localResult(command, false, state, platform.reason),
             };
+        }
+        const failure = this.bootstrapFailure;
+        if (failure === "wedged") {
+            return { ok: false, result: localResult(command, false, "wedged", failure) };
+        }
+        if (failure === "data_dir_insecure" || failure === "data_dir_too_long") {
+            return { ok: false, result: localResult(command, false, "unavailable", failure) };
         }
         // The gate already resolved which qualified target this host is, so the
         // aggregate comes from that rather than from a Linux-shaped default.
@@ -824,6 +1132,10 @@ export class HostLifecyclePolicy {
             // committed effects rather than unknown ones.
             return { ok: false, result: timeoutResult(command, root, true) };
         }
+        if (this.bootstrapFailure !== undefined && command !== "status") {
+            const state = preNativeState(classifyPreNativeRoots(root));
+            return { ok: false, result: localResult(command, false, state, this.bootstrapFailure) };
+        }
         return { ok: true, root, deadlineMs };
     }
 
@@ -833,18 +1145,14 @@ export class HostLifecyclePolicy {
     ): Promise<DaemonResultV1> {
         const preflight = this.preflight(command);
         if (!preflight.ok) return preflight.result;
-        if (this.bootstrapFailure !== undefined) {
+        if (this.currentTarget() === null) {
             const state = preNativeState(classifyPreNativeRoots(preflight.root));
-            return localResult(command, false, state, this.bootstrapFailure);
-        }
-        if (this.launchTarget === null) {
-            const state = preNativeState(classifyPreNativeRoots(preflight.root));
-            return localResult(command, false, state, "native_payload_missing");
+            const reason = this.bootstrapFailure ?? "native_payload_missing";
+            return localResult(command, false, state, reason);
         }
         const { result, daemonMayHaveChanged } = await this.invokeMutation(
             command,
             preflight,
-            this.launchTarget,
             startupEnvelope,
         );
         if (daemonMayHaveChanged) this.lifecycleGeneration += 1;
@@ -855,7 +1163,6 @@ export class HostLifecyclePolicy {
     private async invokeMutation(
         command: "start" | "stop" | "restart",
         preflight: { root: string; deadlineMs: number },
-        launchTarget: NativeLaunchTarget,
         startupEnvelope: NativeStartupEnvelope | undefined,
     ): Promise<{ result: DaemonResultV1; daemonMayHaveChanged: boolean }> {
         try {
@@ -868,12 +1175,21 @@ export class HostLifecyclePolicy {
             // qualified for.
             const startedAt = monotonicNow();
             const remaining = (): number => preflight.deadlineMs - (monotonicNow() - startedAt);
-            const invoke = (payloadDir: string | undefined, deadlineMs: number) =>
-                runNativeLifecycle(launchTarget, {
+            const invoke = (payloadDir: string | undefined, deadlineMs: number) => {
+                const target = this.currentTarget();
+                if (target === null)
+                    throw new BootstrapError(
+                        "native_payload_invalid",
+                        "the disk refused the launcher",
+                    );
+                return runNativeLifecycle(target, {
                     command: command as NativeLifecycleCommand,
                     deadlineMs,
+                    ...(command === "start"
+                        ? { killAfterMs: Math.max(LATE_START_MS, deadlineMs) }
+                        : {}),
                     dataRoot: preflight.root,
-                    env: configLocationEnv(this.env),
+                    env: configLocationEnv(this.env, this.startedEnvironment()),
                     ...(payloadDir !== undefined && command !== "stop" ? { payloadDir } : {}),
                     ...(command !== "stop" && this.payloadManifestDigest !== undefined
                         ? { payloadManifestDigest: this.payloadManifestDigest }
@@ -882,6 +1198,7 @@ export class HostLifecyclePolicy {
                         ? {}
                         : { envelope: startupEnvelope }),
                 });
+            };
             let selectedPayloadDir = this.payloadDir;
             if (
                 command === "restart" &&
@@ -934,49 +1251,63 @@ export class HostLifecyclePolicy {
     private async observationalCommand(command: "status" | "doctor"): Promise<DaemonResultV1> {
         const preflight = this.preflight(command);
         if (!preflight.ok) return preflight.result;
-        if (this.launchTarget === null) {
+        const target = this.currentTarget();
+        if (target === null) {
             // No trusted retained current-release bootstrap: only the bounded
             // no-follow classifier may speak, and it authorizes nothing.
-            const verdict = probeFallbackVerdict(classifyPreNativeRoots(preflight.root));
-            const ok = false;
-            return localResult(command, ok, verdict.state, verdict.reason);
+            const roots = classifyPreNativeRoots(preflight.root);
+            // What the look at the target has just found out, the preflight names from the next call on.
+            if (command === "doctor" && this.bootstrapFailure !== undefined) {
+                const state = preNativeState(roots);
+                return localResult(command, false, state, this.bootstrapFailure);
+            }
+            const verdict = probeFallbackVerdict(roots);
+            return localResult(command, false, verdict.state, verdict.reason);
         }
         try {
             const startedAt = monotonicNow();
-            const native = await runNativeLifecycle(this.launchTarget, {
+            const native = await runNativeLifecycle(target, {
                 command: "probe",
                 deadlineMs: preflight.deadlineMs,
                 dataRoot: preflight.root,
-                env: configLocationEnv(this.env),
+                env: configLocationEnv(this.env, this.startedEnvironment()),
+                ...(this.payloadManifestDigest !== undefined
+                    ? { payloadManifestDigest: this.payloadManifestDigest }
+                    : {}),
             });
             const relabeled = this.relabel(native, "status", command);
+            // A daemon of another build can still give its report.
+            const isAnother = isBuildRefusal(relabeled.reason);
             if (
-                !relabeled.ok ||
+                !(relabeled.ok || isAnother) ||
                 relabeled.state !== "running" ||
                 this.readinessProbe === undefined
             ) {
                 return relabeled;
             }
             // The readiness probe shares the command's aggregate with the probe
-            // child that just ran, so it gets only what that child left behind.
+            // child that just ran, so it gets no more than that child left behind.
             // An exhausted budget means there is nothing left to observe with:
             // granting a 1ms floor would start a probe that can only fail.
-            const deadlineAt = startedAt + preflight.deadlineMs;
-            const remaining = deadlineAt - monotonicNow();
-            if (remaining <= 0) return relabeled;
+            const probedAt = monotonicNow();
+            const budget = Math.min(
+                startedAt + preflight.deadlineMs - probedAt,
+                OBSERVATION_HARD_BUDGET_MS,
+            );
+            if (budget <= 0) return withoutReport(relabeled);
             // A readiness failure must not erase an observation that already
             // succeeded. Letting it reach the outer `catch` would answer
             // `internal_error` for a daemon this call verifiably observed, so a
-            // rejected probe degrades to `relabeled`. `raceDetached` enforces `remaining` when the probe ignores its argument.
+            // rejected probe leaves `relabeled` with a warning. `raceDetached` enforces `budget` when the probe ignores its argument.
             let observed: ObservationalHealth;
             try {
                 observed = await this.raceDetached(
-                    this.readinessProbe(remaining),
+                    this.readinessProbe(budget),
                     undefined,
-                    deadlineAt,
+                    probedAt + budget,
                 );
             } catch {
-                return relabeled;
+                return withoutReport(relabeled);
             }
             const { result: compatible } = this.applyCompatibility(relabeled, observed);
             const checksById = new Map(
@@ -990,16 +1321,18 @@ export class HostLifecyclePolicy {
                     | "readiness.kernel",
                 record: NonNullable<DaemonReadiness[keyof DaemonReadiness]>,
             ): void => {
-                // A `ready` component with a non-healthy reason is degraded but
+                // `healthy` pairs with `ready`, and with the `idle` of the embedding
+                // lane alone. A `ready` component with another reason is degraded but
                 // still serving, so it warns rather than fails.
+                const idle = id === "readiness.local_embeddings" && record.state === "idle";
                 const status =
-                    record.state === "ready"
-                        ? record.reason === "healthy"
-                            ? "pass"
-                            : "warn"
-                        : record.state === "unsupported"
-                          ? "skip"
-                          : "fail";
+                    record.reason === "healthy" && (record.state === "ready" || idle)
+                        ? "pass"
+                        : record.state === "ready"
+                          ? "warn"
+                          : record.state === "unsupported"
+                            ? "skip"
+                            : "fail";
                 checksById.set(id, {
                     id,
                     status,
@@ -1048,6 +1381,13 @@ export class HostLifecyclePolicy {
                 ...(observed.aws_credentials === undefined
                     ? {}
                     : { aws_credentials: observed.aws_credentials }),
+                ...(observed.summarizer_failures === undefined
+                    ? {}
+                    : { summarizer_failures: observed.summarizer_failures }),
+                ...(observed.open_files === undefined ? {} : { open_files: observed.open_files }),
+                ...(observed.memory_capture === undefined
+                    ? {}
+                    : { memory_capture: observed.memory_capture }),
                 checks,
             };
         } catch (error) {
@@ -1059,8 +1399,7 @@ export class HostLifecyclePolicy {
         result: DaemonResultV1,
         snapshot: CompatibilitySnapshot,
     ): { result: DaemonResultV1; verdict: CompatibilityVerdict } {
-        const input = compatibilityInput(snapshot);
-        const verdict = evaluateCompatibility(input);
+        const verdict = evaluateCompatibility(snapshot);
         const evaluatedThroughIndex = compatibilityStageIndex(
             snapshot.evaluatedThrough ?? "epochs",
         );
@@ -1069,7 +1408,7 @@ export class HostLifecyclePolicy {
             // Only stages the probe actually reached are reported; a check for
             // an unevaluated stage would assert an observation never made.
             if (index > evaluatedThroughIndex) continue;
-            const stageVerdict = stage.evaluate(input);
+            const stageVerdict = stage.evaluate(snapshot);
             const reason = stageVerdict.ok ? "healthy" : stageVerdict.reason;
             checksById.set(stage.checkId, {
                 id: stage.checkId,
@@ -1092,6 +1431,10 @@ export class HostLifecyclePolicy {
                 ok,
                 reason: verdict.ok ? result.reason : verdict.reason,
                 remediation: verdict.ok ? result.remediation : remediationForReason(verdict.reason),
+                ...(snapshot.network === undefined ? {} : { network: snapshot.network }),
+                ...(snapshot.bedrock_endpoint === undefined
+                    ? {}
+                    : { bedrock_endpoint: snapshot.bedrock_endpoint }),
                 checks: [...checksById.values()].sort((left, right) =>
                     left.id.localeCompare(right.id),
                 ),
@@ -1099,6 +1442,7 @@ export class HostLifecyclePolicy {
                     ...result.versions,
                     proof,
                     daemon: snapshot.authenticatedPeer.daemonVer,
+                    ...("wireDigest" in snapshot ? { wire: snapshot.wireDigest ?? null } : {}),
                     context: moduleVersion("context"),
                     local_embeddings: moduleVersion("local_embeddings"),
                     model_execution: moduleVersion("model_execution"),

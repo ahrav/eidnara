@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
 import { invalidateToolPermissionDenied } from "./eidnara-reduce-availability";
 import type { ContextUsageEntry } from "./event-handler";
@@ -197,6 +197,40 @@ describe("createToolExecuteAfterHook todo snapshots", () => {
             await hook(input);
             expect(calls, label).toEqual([]);
         }
+    });
+});
+
+describe("createEventHook question answers", () => {
+    test("hands a question's part on before the event handler settles, and no other part", () => {
+        const checkpointAnswers = mock((_part: unknown) => {});
+        const hook = createEventHook({
+            checkpointAnswers,
+            eventHandler: () => new Promise(() => {}),
+            contextUsageMap: new BoundedSessionMap<ContextUsageEntry>(8),
+            liveModelBySession: new Map(),
+            variantBySession: new Map(),
+            agentBySession: new Map(),
+            sessionDirectoryBySession: new Map(),
+            historyRefreshSessions: new Set(),
+            deferredHistoryRefreshSessions: new Set(),
+            systemPromptRefreshSessions: new Set(),
+            pendingMaterializationSessions: new Set(),
+            deferredMaterializationSessions: new Set(),
+            lastHeuristicsTurnId: new Map(),
+            client: undefined as never,
+            protectedTags: 5,
+        });
+        const update = (part: unknown) =>
+            void hook({ event: { type: "message.part.updated", properties: { part } } });
+        const part = { type: "tool", tool: "question", state: { status: "completed" } };
+        update({ type: "tool", tool: "bash" });
+        update({ type: "text", text: "question" });
+        update(undefined);
+        void hook({ event: { type: "message.part.updated" } });
+        void hook({ event: { type: "message.updated", properties: { part } } });
+        expect(checkpointAnswers).not.toHaveBeenCalled();
+        update(part);
+        expect(checkpointAnswers.mock.calls).toEqual([[part]]);
     });
 });
 

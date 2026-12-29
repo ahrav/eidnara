@@ -288,6 +288,7 @@ fn limit_defaults_are_finite_and_validated() {
     let tightened = HostLimits {
         max_handshakes: 1,
         max_connections: 1,
+        own_connections: 0,
         max_routes: 1,
         max_pending_requests: 1,
         max_handler_tasks: 1,

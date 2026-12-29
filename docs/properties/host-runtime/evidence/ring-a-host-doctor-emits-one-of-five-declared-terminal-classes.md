@@ -61,7 +61,7 @@ host can emit is emitted on a condition the host does not create.
   classification outputs in
   `packages/plugin/src/shared/host-client/shared-memory-failure.ts:14-30`,
   which maps *client-side* error shapes onto the union. `client.ts:1588-1592`
-  enumerates them, and `policy.ts:871` derives
+  enumerates them, and `policy.ts:875` derives
   `exhaustion: { observed: errorClass === "resource_exhaustion" ? 1 : 0 }`.
 
 So the taxonomy is real and implemented, on the client, by classifying errors the
@@ -164,7 +164,7 @@ arm and covers the terminal arm not at all. It does not run in CI.
   diagnostics section), `ring_transport.rs:142-196`,
   `packages/plugin/src/shared/host-client/types.ts:69-73`,
   `shared-memory-failure.ts:14-30`, `client.ts:788` and `:1581-1592`,
-  `policy.ts:871`.
+  `policy.ts:875`.
 - Findings: the doc is genuinely ambiguous and the two readings cut differently.
   `:53` attributes the taxonomy to `eidnara daemon doctor`, which is
   host-side, and `:61-69` then lists the healthy report's contents as exactly the
@@ -173,7 +173,7 @@ arm and covers the terminal arm not at all. It does not run in CI.
   terminal-class set", which implies the host has a set for the client to
   match. And the client's implementation classifies errors it saw itself
   (`shared-memory-failure.ts:14-30` inspects error messages with regexes), not
-  values the host sent. `policy.ts:871` even reconstructs an
+  values the host sent. `policy.ts:875` even reconstructs an
   `exhaustion.observed` count from a client-derived `errorClass`, which is the
   reverse of the host's direction.
 - Missing evidence: whether `eidnara daemon doctor` renders the host's

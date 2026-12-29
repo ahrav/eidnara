@@ -22,16 +22,16 @@ The evidence a `mark_disputed` or `contradict` disposition carries on
   `crates/daemon/src/kernel_routes/commit.rs`; the reference form rules and
   the `v=1` reason grammar in `crates/daemon/src/kernel_routes/dispute.rs`;
 - the Kernel read `Envelope::evidence_cited_in`
-  (`crates/kernel/src/envelope.rs:548-615`) and the exported
-  `kernel::is_lower_hex_oid` (`crates/kernel/src/scope.rs:710-716`);
+  (`crates/kernel/src/envelope.rs#evidence_cited_in`) and the exported
+  `kernel::is_lower_hex_oid` (`crates/kernel/src/scope.rs#is_lower_hex_oid`);
 - the shared command runner
   `packages/opencode-plugin/src/shared/memory-mark-command.ts`, the client
   type `DispositionOperation`
-  (`packages/opencode-plugin/src/shared/kernel-client/client.ts:101-111`),
+  (`packages/opencode-plugin/src/shared/kernel-client/client.ts:111-121`),
   and both command callers.
 
 The normative text for the route is the `commit.rs` module header section
-"Disputes" (`commit.rs:12-63`). It is a claim under test like every other
+"Disputes" (`commit.rs:14-63`). It is a claim under test like every other
 document.
 
 Ten records carry `Status: active`. Nine are implemented and checked by
@@ -50,11 +50,11 @@ tests of each.
 Every implemented record is `default-production`. The shared evidence is one
 fact: the daemon's method match dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute
-(`crates/daemon/src/lib.rs:14686`), and the route parses the evidence
+(`crates/daemon/src/lib.rs:15486`), and the route parses the evidence
 fields on every disposition operation (`commit.rs:155-172`). The command
 that sends them is registered in both harnesses
-(`packages/opencode-plugin/src/hooks/context/command-handler.ts:413-419`,
-`packages/pi-plugin/src/index.ts:550`). Each record restates its own
+(`packages/opencode-plugin/src/features/builtin-commands/commands.ts:50-53`,
+`packages/pi-plugin/src/index.ts:1066`). Each record restates its own
 evidence.
 
 ## Index
@@ -82,33 +82,33 @@ keep these from passing vacuously are listed in
 ### dispute-requires-evidence-from-plugin
 
 Type: safety
-Reachability: default-production - `lib.rs:14660` dispatches
+Reachability: default-production - `lib.rs:15416` dispatches
 `kernel.commit`; `compose_reason` runs for every operation of every
 request after class resolution and before the preview or commit
 transaction (`commit.rs:1145-1151`).
 Status: active
 Exercised: yes - command arm, tool arm, and raw route bodies: route test
 `a_dispute_needs_evidence_and_other_events_take_none`
-(`crates/daemon/tests/kernel_routes.rs:5971`) sends `mark_disputed` and
+(`crates/daemon/tests/kernel_routes.rs#a_dispute_needs_evidence_and_other_events_take_none`) sends `mark_disputed` and
 `contradict` with neither field and with an empty `evidence_id`, and
 `mark_stale` with an `evidence_ref`, and asserts `invalid_input` from the
 preview and the commit with the four row counts unchanged; it lands
 `mark_stale`, `explicit_reject`, and `quarantine` without evidence with
 `reason = "kernel.commit"` and `evidence_id IS NULL`. The command parser
 test `a dispute without evidence, and evidence on another event, print
-usage` (`memory-mark-command.test.ts:137`) covers the TypeScript side.
+usage` (`memory-mark-command.test.ts:265`) covers the TypeScript side.
 `a_disposition_carrying_its_own_reason_is_refused_as_an_unknown_field`
-(`kernel_routes.rs:6258`) sends a `mark_disputed` body carrying a forged
+(`crates/daemon/tests/kernel_routes.rs#a_disposition_carrying_its_own_reason_is_refused_as_an_unknown_field`) sends a `mark_disputed` body carrying a forged
 `reason` field and asserts the route answers an error with the four row
 counts unchanged; it asserts the error variant, not the refusal name. Tool
 arm (#1161): `refuses missing evidence and unsupported events before
 sending; renders denials and refusals`
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1534`)
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1656`)
 calls `dispute` with neither evidence input, with an empty `evidenceId`,
 with empty `path` and `gitObjectId`, with `path` and no `gitObjectId`, and
 with no `objectId`, and asserts the usage error with no daemon call; the
 Pi test `refuses a dispute without evidence before sending anything`
-(`packages/pi-plugin/src/tools/eidnara-memory.test.ts:509`)
+(`packages/pi-plugin/src/tools/eidnara-memory.test.ts:514`)
 sends the same five shapes and asserts the same for Pi. A route request
 from the tool with neither field is the raw-body case the route test
 above already refuses `invalid_input`, since the tool sends the same
@@ -128,7 +128,7 @@ row reads `reason = 'kernel.commit' AND evidence_id IS NULL`; every other
 request answers `invalid_input` with the four row counts unchanged. The
 dispute clause also has a store screen: every `admission_decisions` row
 with `event_kind IN ('mark_disputed','contradict')` whose `reason` parses
-as a `v=1` `DisputeReason` (`dispute.rs:103-143`) has `evidence_id IS NOT
+as a `v=1` `DisputeReason` (`crates/daemon/src/kernel_routes/dispute.rs#DisputeReason`) has `evidence_id IS NOT
 NULL OR parse(reason).evidence_ref IS NOT NULL`. The non-dispute clause
 has no store form: for those events the constant reason is the only
 marker of a route-written row, so a scan on it is circular. The predicate
@@ -145,9 +145,9 @@ Confidence: high - [evidence](evidence/dispute-requires-evidence-from-plugin.md)
 Read `compose_reason` (`commit.rs:208-236`), `DisputeReason::validated`
 (`dispute.rs:49-79`), the handler loop (`commit.rs:1145-1151`), and the
 route and parser tests above.
-Existing check: `kernel_routes.rs:5971`, `:6258`; `dispute.rs:401`
+Existing check: `kernel_routes.rs:5974`, `:6261`; `dispute.rs:401`
 (`a_dispute_needs_evidence_and_other_events_take_none`, unit);
-`memory-mark-command.test.ts:137`; the fake kernel mirrors the rule
+`memory-mark-command.test.ts:265`; the fake kernel mirrors the rule
 (`disputeEvidenceWellFormed`,
 `packages/opencode-plugin/src/shared/kernel-client-testing/fake-kernel.ts:335-351`,
 applied at `:691`).
@@ -178,19 +178,19 @@ Open questions:
 Type: safety
 Reachability: default-production - `disposition_request` calls
 `require_visible_evidence` for every dispute that names an `evidence_id`
-(`commit.rs:726-728`), in the commit's writer closure
+(`commit.rs:891-893`), in the commit's writer closure
 (`commit.rs:1066-1081`) and in the preview transaction
 (`commit.rs:893-913`).
 Status: active
 Exercised: yes - `a_dispute_citing_unusable_evidence_is_not_found_and_writes_nothing`
-(`kernel_routes.rs:5801`) retires an evidence row through
+(`crates/daemon/tests/kernel_routes.rs#a_dispute_citing_unusable_evidence_is_not_found_and_writes_nothing`) retires an evidence row through
 `retire_evidence` and cites it under both dispute events; preview and
 commit answer `not_found` and the four row counts are unchanged.
 `a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter`
-(`kernel_routes.rs:5723`) lands a live id and reads it back from
+(`crates/daemon/tests/kernel_routes.rs#a_dispute_citing_live_project_evidence_lands_with_the_id_and_the_reporter`) lands a live id and reads it back from
 `admission_decisions.evidence_id`.
 `a_dispute_previewed_while_its_evidence_was_visible_is_judged_again_at_commit`
-(`kernel_routes.rs:6422`) previews a dispute citing project evidence
+(`crates/daemon/tests/kernel_routes.rs#a_dispute_previewed_while_its_evidence_was_visible_is_judged_again_at_commit`) previews a dispute citing project evidence
 (`available`), retires the evidence's only project citer in a separate
 commit, and commits the same dispute: the commit answers `not_found` with
 the four row counts unchanged. The evidence row stays live, so the
@@ -199,7 +199,7 @@ refusal comes from the citer walk that shares the read; it shows that
 rather than trusting the preview. The Kernel read's liveness answer is
 covered by
 `evidence_cited_in_offers_each_live_citing_scope_once_and_stops_at_the_first_accepted`
-(`crates/kernel/tests/kernel_slice.rs:2161`): a retired row and an
+(`crates/kernel/tests/kernel_slice.rs#evidence_cited_in_offers_each_live_citing_scope_once_and_stops_at_the_first_accepted`): a retired row and an
 unknown id are cited nowhere.
 Guarantee: A dispute row's `evidence_id`, when present, names an
 `evidence_meta` row whose `invalidated_commit_seq` is NULL in the same
@@ -213,27 +213,27 @@ row's commit because a citation holds no retention: evidence may be
 retired later without fault (`commit.rs:59-60`). Holds on every write, so
 `always`.
 Fault/timing angle: a retirement ordered between a client's read and the
-commit. The read (`Envelope::evidence_cited_in`, `envelope.rs:548-615`)
+commit. The read (`Envelope::evidence_cited_in`, `crates/kernel/src/envelope.rs#evidence_cited_in`)
 runs inside the commit's exclusive writer transaction, so a retirement
 either commits before it (refused) or after the dispute commits (the
 as-of predicate holds). Not constructed: a retirement queued in the same
 writer queue as the dispute. For the cited evidence row itself this state
 cannot be built: a dispute's evidence is cited by a live row of the bound
 project, and `retire_evidence` refuses evidence a live row cites with
-`Conflict` (`crates/kernel/src/slice/write.rs:585-608`). The reachable
+`Conflict` (`crates/kernel/src/slice/write.rs:598-621`). The reachable
 form is a retirement of the citer queued behind the dispute; a test needs
 a second writer blocked on the lock while the dispute holds it, and no
 test builds that interleaving. The ordering argument above is read from
 code; the sequential form (preview, citer retired, commit) is observed by
-`kernel_routes.rs:6422`.
+`kernel_routes.rs:6425`.
 Required faults and enabling state: an ingested evidence row retired
 before the dispute; a never-ingested id; a live cited id for the positive
 case; a citer retired between a preview and its commit.
 Confidence: high - [evidence](evidence/cited-evidence-live-at-dispute-commit.md).
-Read `require_visible_evidence` (`commit.rs:745-764`),
-`evidence_cited_in` (`envelope.rs:548-615`), and the three route tests.
-Existing check: `kernel_routes.rs:5801`, `:5723`, `:6422`;
-`kernel_slice.rs:2161`. Status unaudited.
+Read `require_visible_evidence` (`crates/daemon/src/kernel_routes/commit.rs#require_visible_evidence`),
+`evidence_cited_in` (`crates/kernel/src/envelope.rs#evidence_cited_in`), and the three route tests.
+Existing check: `kernel_routes.rs:5804`, `:5726`, `:6425`;
+`kernel_slice.rs:2337`. Status unaudited.
 Impact: a dispute resting on retired evidence cannot be followed by a
 later reader at the moment it was filed.
 Open questions:
@@ -249,30 +249,30 @@ Type: safety
 Reachability: default-production - same call path as the liveness record
 (`commit.rs:726-728`).
 Status: active
-Exercised: yes - `kernel_routes.rs:5801` cites a live id that nothing
+Exercised: yes - `kernel_routes.rs:5804` cites a live id that nothing
 cites, a live id cited only by an unscoped decision, and a live id cited
 only by a decision of a second bound project; each answers `not_found`
 from the preview and the commit with nothing written, under both dispute
-events. `kernel_routes.rs:5723` lands an id cited by a decision of the
-bound project. `kernel_slice.rs:2161` asserts which citers offer a
+events. `kernel_routes.rs:5726` lands an id cited by a decision of the
+bound project. `kernel_slice.rs:2337` asserts which citers offer a
 scope: live decisions, live observations, and decision events through a
 live decision; unscoped and retired citers offer none, each scope is
 offered once, and the walk stops at the first accepted scope.
 `evidence_cited_in_matches_the_citation_model_under_seeded_citers`
-(`kernel_slice.rs:2316`) checks the answer and the offered scopes against
+(`crates/kernel/tests/kernel_slice.rs#evidence_cited_in_matches_the_citation_model_under_seeded_citers`) checks the answer and the offered scopes against
 a citation model over seeded interleavings of all three citer kinds, live
 and retired, for every accepted scope set.
 `a_dispute_judges_every_citer_and_both_evidence_fields_together`
-(`kernel_routes.rs:6291`) cites one evidence id cited by a decision of
+(`crates/daemon/tests/kernel_routes.rs#a_dispute_judges_every_citer_and_both_evidence_fields_together`) cites one evidence id cited by a decision of
 the bound project and by a decision of a foreign scope whose id sorts
 before the project's scope: the dispute lands; an id cited only by the
 foreign scope answers `not_found` with nothing written; an id cited by
 two foreign decisions written before the project's decision lands, so
 the walk continues past refused citers.
-`kernel_routes.rs:6422` retires the only project citer between a preview
+`kernel_routes.rs:6425` retires the only project citer between a preview
 that answered `available` and the commit, which answers `not_found` with
 nothing written. `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit`
-(`kernel_routes.rs:6522`) refuses a dispute citing uncited live evidence
+(`crates/daemon/tests/kernel_routes.rs#an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit`) refuses a dispute citing uncited live evidence
 with `not_found`, then lands one envelope holding an `insert_decision`
 citing that evidence followed by the dispute, with the id on the row.
 Guarantee: A dispute's `evidence_id` is accepted only when a live
@@ -282,7 +282,7 @@ otherwise the request is refused `not_found`, the same name a nonexistent
 id gets.
 Check: `always` - for every dispute row `r` with `r.evidence_id`, at
 `r.commit_seq` the scope of at least one live citer that
-`Envelope::evidence_cited_in` offered (`envelope.rs:548-615`) passed
+`Envelope::evidence_cited_in` offered (`crates/kernel/src/envelope.rs#evidence_cited_in`) passed
 `ScopeFilter::matches` for the bound project (`commit.rs:754-758`). Every refusal case (unknown, retired,
 uncited, unscoped-only, foreign-only) answers the same `not_found` with
 row counts unchanged, so this check answers the same for another
@@ -291,9 +291,9 @@ project's evidence as for an unknown id (doc comment at
 Fault/timing angle: the only citing row retired between a client's read
 and the commit; the read runs in the writer transaction, as in the
 liveness record. The sequential form (preview, citer retired, commit) is
-constructed by `kernel_routes.rs:6422`. A citer written earlier in the
+constructed by `kernel_routes.rs:6425`. A citer written earlier in the
 same envelope counts: `apply` runs operations in order in one transaction
-(`commit.rs:917-1060`), and `kernel_routes.rs:6522` observes it.
+(`commit.rs:926-1069`), and `kernel_routes.rs:6525` observes it.
 Required faults and enabling state: two bound projects in one Kernel
 store; evidence cited only by the other project; evidence cited by both
 projects with the foreign scope sorting first; evidence cited by both
@@ -301,14 +301,14 @@ projects with the foreign citers written first; evidence cited only by an
 unscoped row; an uncited live row; a citer retired between preview and
 commit; an insert citing the evidence earlier in the dispute's envelope.
 Confidence: high - [evidence](evidence/cited-evidence-visible-to-bound-project.md).
-Read the SQL and the walk in `evidence_cited_in` (`envelope.rs:548-615`),
+Read the SQL and the walk in `evidence_cited_in` (`crates/kernel/src/envelope.rs#evidence_cited_in`),
 the predicate (`commit.rs:754-758`), and the tests above. The
 asserted-edge branch of the SQL (`envelope.rs:269-272`) has no production
 writer and no test:
 no Rust code under `crates/` inserts into `asserted_edges`, so the arm is
 read, not exercised.
-Existing check: `kernel_routes.rs:5801`, `:5723`, `:6291`, `:6422`,
-`:6522`; `kernel_slice.rs:2161`, `:2316`. Status unaudited.
+Existing check: `kernel_routes.rs:5804`, `:5726`, `:6294`, `:6425`,
+`:6525`; `kernel_slice.rs:2337`, `:2492`. Status unaudited.
 Impact: accepting a foreign id would attach another project's evidence to
 this project's finding and reveal its existence through the answer.
 Open questions:
@@ -319,8 +319,8 @@ Open questions:
 - Self-citation through the same route (portfolio gap G1). The route's
   `insert_decision` and `insert_observation` accept any live evidence id
   (`commit.rs:276`, `:316`; `require_parents` checks liveness only,
-  `crates/kernel/src/slice/write.rs:1095-1107`), and
-  `kernel_routes.rs:6522` shows a dispute citing that evidence later in
+  `crates/kernel/src/slice/write.rs:1114-1126`), and
+  `kernel_routes.rs:6525` shows a dispute citing that evidence later in
   the same envelope lands. Under the resolved OQ4-3 definition, evidence
   is citable once this project cites it, in the same envelope included,
   so the check bounds which project a citation is attached to, not which
@@ -330,7 +330,7 @@ Open questions:
   "already cited by this project" or "citable by this project", and
   whether inserts should get the same check, is an owner decision.
   (needs human input)
-- `Envelope::evidence_cited_in` (`envelope.rs:548-615`) stops at the
+- `Envelope::evidence_cited_in` (`crates/kernel/src/envelope.rs#evidence_cited_in`) stops at the
   first live citer whose scope the filter accepts, so an accepted dispute
   whose project citer is read first reads one citing row however many
   rows cite the id. A refused dispute, and an accepted one whose project
@@ -348,16 +348,16 @@ Open questions:
 
 Type: safety
 Reachability: default-production - `DisputeReason::validated` runs for
-every dispute in `compose_reason` (`commit.rs:223-229`); the command's
-`--path <path>@<oid>` reaches it (`memory-mark-command.ts:76-82`).
+every dispute in `compose_reason` (`crates/daemon/src/kernel_routes/commit.rs#compose_reason`); the command's
+`--path <path>@<oid>` reaches it (`memory-mark-command.ts:140-146`).
 Status: active
 Exercised: yes - `a_dispute_citing_a_repository_file_records_it_in_the_reason`
-(`kernel_routes.rs:5880`) lands five paths holding `;`, `=`, `%`, `@`,
+(`crates/daemon/tests/kernel_routes.rs#a_dispute_citing_a_repository_file_records_it_in_the_reason`) lands five paths holding `;`, `=`, `%`, `@`,
 spaces, and non-ASCII bytes at 40- and 64-hex object ids and reads them
 back byte for byte; it refuses an uppercase oid, a 39-byte and a 63-byte
 oid, `src/../a.rs`, `.git/config`, a NUL, a path over 1024 bytes, and a
 path holding a detected token with `invalid_input` from the preview and
-the commit, nothing written. `kernel_routes.rs:6291` lands one dispute
+the commit, nothing written. `kernel_routes.rs:6294` lands one dispute
 carrying both `evidence_id` and `evidence_ref` and parses both back from
 the reason, and refuses an uppercase-oid reference beside an id that
 would answer `not_found` with `invalid_input`, so the form check runs
@@ -377,9 +377,9 @@ daemon's confined-path check, decodes to itself, and holds no
 secret-scanner detection; any other reference is refused `invalid_input`
 before any transaction runs, and the stored bytes equal the sent bytes.
 Check: `always` - for every `v=1` reason `r` with an `evidence_ref`,
-`kernel::is_lower_hex_oid(oid)` (`scope.rs:710-716`), `len(path) <=
+`kernel::is_lower_hex_oid(oid)` (`crates/kernel/src/scope.rs#is_lower_hex_oid`), `len(path) <=
 MAX_EVIDENCE_PATH_BYTES` (`dispute.rs:12`), `confined_path::check(path)`
-is `Ok` (`crates/daemon/src/confined_path.rs:29-45`), the path holds no
+is `Ok` (`crates/daemon/src/confined_path.rs:31-47`), the path holds no
 `%` followed by two hex digits, and `redact_durable_text(path).detections`
 is empty (`EvidenceRef::is_well_formed`, `dispute.rs:149-162`). Holds on
 every stored row, so `always`.
@@ -393,7 +393,7 @@ G3 is recorded in the evidence file: the test token
 `sk-ant-api03-abcdefghijklmnopqrstuvwxyzABCDEFGH12345678` is detected
 (asserted at `dispute.rs:375`), and 64 seeded 40- and 64-hex ids beside
 an ordinary path carry no detection (`dispute.rs:385-398`).
-Existing check: `kernel_routes.rs:5880`, `:6291`; `dispute.rs:259`,
+Existing check: `kernel_routes.rs:5883`, `:6294`; `dispute.rs:259`,
 `:293`, `:305`, `:327`, `:373`, `:385`. Status unaudited.
 Impact: a malformed reference cannot be followed; a path the redactor
 rewrote would point at a file that does not exist.
@@ -406,10 +406,10 @@ Open questions:
   `100%41.md`) is refused by the decode-idempotence rule
   (`dispute.rs:216-220`). The command help does not mention the rule.
 - A path holding a space cannot be cited from the command: the parser
-  splits its arguments on `/\s+/` (`memory-mark-command.ts:94-97`), while
-  the route accepts such paths (`kernel_routes.rs:5880`). At `511cd6d73`
+  splits its arguments on `/\s+/` (`memory-mark-command.ts:158-161`), while
+  the route accepts such paths (`kernel_routes.rs:5883`). At `511cd6d73`
   the usage text names the limit ("a relative repository path without
-  spaces", `memory-mark-command.ts:52`). Whether the command should accept
+  spaces", `packages/opencode-plugin/src/shared/memory-mark-command.ts#MEMORY_MARK_USAGE`). Whether the command should accept
   quoted or escaped paths is open. (needs human input)
 - `evidence_ref.path` accepts C0 and bidi control characters:
   `confined_path::check` refuses NUL only among control bytes
@@ -421,30 +421,30 @@ Open questions:
 
 Type: safety
 Reachability: default-production - `resolve_classes` runs on every
-`kernel.commit` (`commit.rs:1137-1144`) and its taint is the reporter
+`kernel.commit` (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`, `commit.rs:1332-1339`) and its taint is the reporter
 taint `compose_reason` renders (`commit.rs:1148`).
 Status: active
 Exercised: yes - command arm, tool arm, and raw route bodies:
 `a_dispute_reporter_class_is_derived_and_never_asserted_up`
-(`kernel_routes.rs:6025`) refuses `asserted_taint_class: user_explicit`
+(`crates/daemon/tests/kernel_routes.rs#a_dispute_reporter_class_is_derived_and_never_asserted_up`) refuses `asserted_taint_class: user_explicit`
 under `source_kind` `assistant` and `user` with `class_over_declared`, an
 unknown `source_kind` with `invalid_input`, nothing written, and records
 `reporter_taint=assistant_inference` when `user` is lowered to it;
-`kernel_routes.rs:5723` records `user_inferred` for `source_kind: "user"`
+`kernel_routes.rs:5726` records `user_inferred` for `source_kind: "user"`
 and `assistant_inference` for `assistant`, and asserts the row's
 `(source_class, taint_class)` equal the subject's prior row. The
-TypeScript test at `memory-mark-command.test.ts:185` asserts the command
+TypeScript test at `memory-mark-command.test.ts:313` asserts the command
 sends `source_kind: "user"` on both calls. Tool arm (#1161): `sends the
 evidence under the tool identity, actor, cause, and assistant source kind`
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1376`)
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1504`)
 asserts the tool's preview and commit both send `source_kind:
 "assistant"` with `asserted_source_class` and `asserted_taint_class` both
 absent, and the Pi test `files a dispute under
 agent:pi and the assistant source kind when allowed`
-(`packages/pi-plugin/src/tools/eidnara-memory.test.ts:449`) asserts the
+(`packages/pi-plugin/src/tools/eidnara-memory.test.ts:454`) asserts the
 same for Pi's preview and commit bodies, with `agent:pi`; the route side
 stores `assistant_inference` for that source kind
-(`kernel_routes.rs:5723`). The harness fixes `source_kind` in
+(`kernel_routes.rs:5726`). The harness fixes `source_kind` in
 `executeDispute`, so the tool cannot send `"user"`.
 Guarantee: The reporter taint recorded in a dispute's reason equals the
 taint `derive_classes(source_kind)` yields, lowered only by an asserted
@@ -453,7 +453,7 @@ the subject's prior classes; no actor, cause, or other client field
 decides either.
 Check: `always` - a per-request route oracle. For every `kernel.commit`
 request that lands a dispute, it reads the request's `source_kind`,
-`asserted_source_class`, and `asserted_taint_class` (`commit.rs:115-119`)
+`asserted_source_class`, and `asserted_taint_class` (`commit.rs:116-120`)
 and the written row: `taint_rank(parse(r.reason).reporter_taint) >=
 taint_rank(derive_classes(request.source_kind).taint)`
 (`commit.rs:370-382`, `:397-406`), the reporter taint equals
@@ -471,8 +471,8 @@ whose prior classes differ from the caller's derived pair.
 Confidence: high - [evidence](evidence/reporter-class-derived-never-asserted-up.md).
 Read `derive_classes`, `resolve_classes` (`commit.rs:413-446`), the
 handler (`commit.rs:1137-1151`), and the tests.
-Existing check: `kernel_routes.rs:6025`, `:5723`; `commit.rs:1249`
-(`a_plugin_write_is_capped_at_inference_classes`), `:1295`; Status
+Existing check: `kernel_routes.rs:6028`, `:5726`;
+`crates/daemon/src/kernel_routes/commit.rs#a_plugin_write_is_capped_at_inference_classes`. Status
 unaudited.
 Impact: a reporter class above the derived one would give model output
 the standing of a user statement.
@@ -486,40 +486,41 @@ Open questions:
 
 Type: safety
 Reachability: default-production - every dispute reaches
-`evaluate_admission` through `record_admission`
-(`crates/kernel/src/admission.rs:998`).
+`evaluate_admission` through `record_dispute_admission`
+(`crates/kernel/src/admission.rs#record_dispute_admission`).
 Status: active
 Exercised: yes - the evaluator grid test
 `a_dispute_with_evidence_never_raises_standing_across_the_grid`
-(`admission.rs:4608`) judges both dispute events with and without
+(`crates/kernel/src/admission.rs#a_dispute_with_evidence_never_raises_standing_across_the_grid`) judges both dispute events with and without
 evidence against every consistent `(historical, effective)` maturity pair
-and every prior disposition. Route tests: `kernel_routes.rs:5723` reads
+and every prior disposition. Route tests: `kernel_routes.rs:5726` reads
 `outcome = deny`, unchanged `maturity`, and `effective_maturity =
 candidate` after a dispute with evidence;
 `a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale`
-(`kernel_routes.rs:6146`) records `denied: true` with the prior kept for
+(`crates/daemon/tests/kernel_routes.rs#a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_stale`) records `denied: true` with the prior kept for
 `rejected`, `contradicted`, and `quarantined` priors and lands `stale` to
-`disputed`; `kernel_routes.rs:6199` disputes an approval above Candidate
+`disputed`; `kernel_routes.rs:6202` disputes an approval above Candidate
 and reads its historical maturity kept and its effective maturity at
 Candidate. `a_dispute_relaxes_a_contradicted_prior_only_with_a_valid_approval`
-(`kernel_routes.rs:6465`) disputes a `contradicted` decision with
+(`crates/daemon/tests/kernel_routes.rs#a_dispute_relaxes_a_contradicted_prior_only_with_a_valid_approval`) disputes a `contradicted` decision with
 evidence: without an approval it answers `denied: true` and the decision
 stays `contradicted`; with a valid `approval_object_id` it answers
 `denied: false`, lands `disputed`, and the row reads `outcome = deny`
 with the evidence id. Tool arm (#1161): an operation that names no
-approval runs under the subject's stored one (`admission.rs:1628-1639`),
+approval runs under the subject's stored one (`admission.rs:1632-1643`),
 so a model dispute could otherwise relax a quarantined or contradicted
 memory a human approved. `runMemoryMarkCommand` answers `denied` for an
 `assistant` mark whose preview moves to a less restrictive disposition,
-and sends no commit (`memory-mark-command.ts:275-287`). The runner test
-`an assistant-sourced dispute is denied a relaxation the stored approval
-would admit` (`memory-mark-command.test.ts:633`) and the tool test `never
-relaxes a disposition through the memory's stored approval`
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1491`)
+and sends no commit (`memory-mark-command.ts:440-452`). Since #1519 the daemon
+refuses the mark ahead of that. The runner test
+`an assistant-sourced dispute is refused on a memory that rests on an
+approval` (`memory-mark-command.test.ts:1369`) and the tool test `is
+refused on a memory that rests on a stored approval`
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1619`)
 seed a quarantined memory whose stored decision names a live approval and
-assert `denied`, the disposition kept, and no commit call; the runner
+assert the refusal, the disposition kept, and no commit call; the runner
 test also asserts exactly one preview call. `a user command relaxes
-through the stored approval` (`memory-mark-command.test.ts:660`) keeps
+through the stored approval` (`memory-mark-command.test.ts:1391`) keeps
 the command's relaxation. The check judges the preview and runs in the
 plugin, so an object that moves between the preview and the commit
 lands the commit's verdict (see the open question below).
@@ -534,10 +535,10 @@ Check: `always` - for every dispute row `r` and its prior `p`:
 `rank(r.effective_maturity) <= rank(p.effective_maturity)`, and
 `disposition_restrictiveness(r.disposition) >=
 disposition_restrictiveness(p.disposition)`
-(`admission.rs:4244-4251`) unless `r.approval_object_id` names an
+(`crates/kernel/src/admission.rs#disposition_restrictiveness`) unless `r.approval_object_id` names an
 approval the evaluator judged valid for `r`'s subject in `r`'s
-transaction (`validate_approval`, `admission.rs:1641-1645`; the
-relaxation rule at `admission.rs:337-350`). This matches AC8: no
+transaction (`validate_approval`, `admission.rs:1645-1649`; the
+relaxation rule at `admission.rs:341-354`). This matches AC8: no
 relaxation without a valid approval. Validity is not a stored column, so
 the approval clause is evaluated per request from the answer's `denied`
 flag; over stored rows, `r.approval_object_id IS NULL` implies the
@@ -547,13 +548,13 @@ Fault/timing angle: none.
 Required faults and enabling state: a subject above Candidate; priors in
 every disposition; both dispute events with and without evidence; a
 valid approval named on a dispute against a more restrictive prior. The
-only evaluator gate on evidence is `Enforce` (`admission.rs:291`), so the
+only evaluator gate on evidence is `Enforce` (`admission.rs:403-405`), so the
 field has no lever on these events.
 Confidence: high - [evidence](evidence/dispute-with-evidence-never-raises-standing.md).
-Read `event_effect` (`admission.rs:4237-4238`), the restrictiveness table,
+Read `event_effect` (`crates/kernel/src/admission.rs#event_effect`), the restrictiveness table,
 the relaxation rule, and the five tests.
-Existing check: `admission.rs:4608`; `kernel_routes.rs:5723`, `:6146`,
-`:6199`, `:6465`. Status unaudited.
+Existing check: `admission.rs:5593`; `kernel_routes.rs:5746`, `:6169`,
+`:6202`, `:6468`. Status unaudited.
 Impact: a report would become a promotion path.
 Open questions:
 - A dispute against a `rejected`, `contradicted`, or `quarantined` prior
@@ -561,21 +562,21 @@ Open questions:
   outright. The test pins the recorded form; see
   [open-questions.md](open-questions.md) Q9. Through the shared runner
   a denied preview returns before the commit
-  (`memory-mark-command.ts:274`), so when the object is unchanged between
+  (`memory-mark-command.ts:436`), so when the object is unchanged between
   the preview and the commit the command and tool arms write no denied
-  row; a denied commit verdict (`:302`) still lands one. (needs human
+  row; a denied commit verdict (`:511`) still lands one. (needs human
   input)
 - The assistant no-relaxation rule runs in the plugin against the
-  preview (`memory-mark-command.ts:275-287`); the route back-fills the
+  preview (`memory-mark-command.ts:440-452`); the route back-fills the
   subject's stored approval for every source kind
-  (`admission.rs:1628-1639`). A subject quarantined under a valid
+  (`admission.rs:1632-1643`). A subject quarantined under a valid
   approval between the preview and the commit lands `quarantined ->
   disputed` with `denied: false`. Remedy under consideration: deny the
   relaxation in the writer transaction when the derived taint is
   `AssistantInference`; the deny shape is the owner's to pick. (needs
   human input)
 - `visibilityChanged` in an applied tool result is the preview's
-  `visibility_changes` (`memory-mark-command.ts:288`, `:308`); after a
+  `visibility_changes` (`memory-mark-command.ts:453`, `:517`); after a
   concurrent move it describes the previewed object, not the committed
   verdict. Rename or re-read after the commit. (needs human input)
 
@@ -584,30 +585,38 @@ Open questions:
 Type: safety
 Reachability: default-production - both harness commands derive the
 identity with `memoryMarkOperationId(sessionId, args)`
-(`command-handler.ts:415`,
-`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:61`).
+(in the current tree `command-handler.ts:549`,
+`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:195`).
 Status: active
-Exercised: yes - `memory-mark-command.test.ts:212` files a dispute by id
+Exercised: yes - `memory-mark-command.test.ts:340` files a dispute by id
 and one by file in one session: two identities, two commits, two
-receipts; a repeat of the first replays with `replayed: true` and no new
-receipt. `dispute_identities_land_replay_and_refuse_reuse_like_every_envelope`
-(`kernel_routes.rs:6080`) lands two disputes of one decision under two
+receipts; a repeat of the first, run as the model's tool runs it, replays with `replayed: true` and no new
+receipt. `memory-mark-command.test.ts:1001` repeats one as a user does: `unchanged`, and one receipt.
+`dispute_identities_land_replay_and_refuse_reuse_like_every_envelope`
+(`crates/daemon/tests/kernel_routes.rs#dispute_identities_land_replay_and_refuse_reuse_like_every_envelope`) lands two disputes of one decision under two
 keys (two commit-log rows, two admission rows), replays a byte-identical
 repeat with the first `commit_seq` and verdict and no write, and refuses
 the first key with other bytes `operation_key_reused`.
 Guarantee: One command dispute's identity is (session, event, subject,
-evidence flags in a fixed order); a byte-identical repeat replays the
-stored receipt with no second write; other evidence in the same session
+evidence flags in a fixed order); the same request sent again under it, by the
+client's reissue or a redelivered call of the model's tool, replays the stored
+receipt with no second write; other evidence in the same session
 is a second dispute that lands; the same identity with other bytes is
-refused `operation_key_reused`.
+refused `operation_key_reused`. Both answers are of the receipt lookup, which a
+route whose memory is off refuses ahead of, as `admission_policy`, unless it was
+opened with the harness `cli`. A user who gives the command again has it judged
+anew under a fresh identity: `denied`, `unchanged`, a confirmation, or a second
+receipt where it changes the object. A line whose first commit has an unknown
+outcome settles that commit under its own identity first.
 Check: `always` - (a) at most one `commit_log` row per `(producer,
 operation_key)` (the unique index on `commit_log`,
 `crates/kernel/src/schema.rs:26`); (b)
 `memoryMarkOperationId(s, a) == memoryMarkOperationId(s, b)` exactly when
 `a` and `b` name the same event, object, and evidence
-(`memory-mark-command.ts:210-215`, `:152-162`); (c) every identity field
-is free of U+001F (the parser refuses it in the object id, evidence id,
-and path, `memory-mark-command.ts:80`, `:124-129`). Holds on every
+(`memory-mark-command.ts:301-312`, `:223-233`); (c) every identity field
+is free of U+001F (the parser refuses it in the typed word, evidence id,
+and path, `memory-mark-command.ts:144`, `:194-200`; an object id that holds one
+stands in the key percent-encoded, by `memoryMarkOperationId`). Holds on every
 request, so `always`.
 Fault/timing angle: a lost response followed by the client's reissue
 under the same identity must replay. The receipt lookup precedes the
@@ -618,15 +627,15 @@ in one session; an identical repeat; the same key with other bytes.
 Confidence: high - [evidence](evidence/dispute-identity-includes-evidence-key.md).
 Read `memoryMarkOperationId`, `evidenceFlags`, `parseMemoryMarkArgs`, and
 the two tests.
-Existing check: `memory-mark-command.test.ts:212`; `kernel_routes.rs:6080`.
+Existing check: `memory-mark-command.test.ts:340`; `kernel_routes.rs:6119`.
 Status unaudited.
 Impact: a second piece of evidence would be refused with a message about
 a reused key and the record would keep only the first.
 Open questions:
 - `--evidence A --path p@o` and `--path p@o --evidence A` produce one
   identity because `evidenceFlags` orders the flags
-  (`memory-mark-command.ts:152-162`); `both flag orders parse to one args
-  value and one identity` (`memory-mark-command.test.ts:706`) parses both
+  (`memory-mark-command.ts:223-233`); `both flag orders parse to one args
+  value and one identity` (`memory-mark-command.test.ts:1437`) parses both
   orders and asserts equal `args` and equal `memoryMarkOperationId`
   results. Exercised.
 
@@ -634,22 +643,22 @@ Open questions:
 
 Type: safety
 Reachability: default-production - `runMemoryMarkCommand` previews before
-every commit (`memory-mark-command.ts:249`); the route refuses a preview
+every commit (`memory-mark-command.ts:413`); the route refuses a preview
 of anything other than dispositions (`commit.rs:1185-1193`).
 Status: active
 Exercised: yes - `assert_refused_without_writing`
-(`kernel_routes.rs:5701-5715`) previews and then commits one body and
+(`crates/daemon/tests/kernel_routes.rs#assert_refused_without_writing`) previews and then commits one body and
 asserts the same refusal name from both and unchanged `commit_log`,
 `admission_decisions`, `operation_receipts`, and
 `durable_text_redactions` counts; it runs for every unusable evidence id
-(`:5801`), every malformed reference (`:5880`), and every missing or
-misplaced field (`:5971`). `kernel_routes.rs:5880` previews each valid
+(`crates/daemon/tests/kernel_routes.rs:6137-6153`), every malformed reference (`:6221-6245`), and every missing or
+misplaced field (`:6264-6285`). `kernel_routes.rs:6194-6201` previews each valid
 reference with counts unchanged and then commits it.
-`kernel_routes.rs:6422` previews a dispute that answers `available`,
+`kernel_routes.rs:6714` previews a dispute that answers `available`,
 retires the evidence's only project citer, and commits: the commit
 answers `not_found` and writes nothing, so the commit's verdict is the
 one that holds when the tip moves.
-`memory-mark-command.test.ts:325` reports a refused preview by name with
+`memory-mark-command.test.ts:453` reports a refused preview by name with
 no receipt and one call.
 Guarantee: A `preview: true` envelope carrying the evidence fields runs
 the same form, liveness, and visibility checks as the commit, writes no
@@ -663,21 +672,21 @@ evidence check runs inside `disposition_request`, which both paths call
 (`commit.rs:796`, `:851`).
 Fault/timing angle: a commit between preview and commit can change the
 answer; the commit's verdict is the one recorded
-(`memory-mark-command.ts:288-289`). Constructed at the route by
-`kernel_routes.rs:6422`.
+(`memory-mark-command.ts:510-511`). Constructed at the route by
+`kernel_routes.rs:6425`.
 Required faults and enabling state: a preview of each refused input and
 of a valid one at the same tip as the following commit; a commit between
 a preview and its commit that changes the verdict.
 Confidence: high - [evidence](evidence/dispute-preview-writes-nothing.md).
-Read the handler, `preview` (`commit.rs:893-913`), and the helper.
-Existing check: `kernel_routes.rs:5703`, `:5801`, `:5880`, `:5971`,
-`:6422`; `memory-mark-command.test.ts:284`. Status unaudited.
+Read the handler, `preview` (`crates/daemon/src/kernel_routes/commit.rs#preview`), and the helper.
+Existing check: `kernel_routes.rs:5706`, `:5804`, `:5883`, `:5974`,
+`:6470`; `memory-mark-command.test.ts:453`. Status unaudited.
 Impact: a writing preview would record disputes the user declined; a
 disagreeing one would ask the wrong question.
 Open questions:
 - The preview reports the subject's visibility only; a dispute on an
   approval also demotes its dependents in the commit. The limit is
-  documented (`commit.rs:60-63`, `memory-mark-command.ts:54`) and tracked
+  documented (`commit.rs:60-63`, `memory-mark-command.ts:72`) and tracked
   as G2 on `disposition-on-an-authority-bearer-demotes-dependents-in-the-same-commit`.
 
 ### structured-reason-projects-typed-reporter-data
@@ -685,15 +694,15 @@ Open questions:
 Type: safety
 Reachability: default-production - every route-written dispute row, and
 every `approval_revoked` row its cascade writes, carries the composed
-reason (`commit.rs:739`; cascade copy asserted at `kernel_routes.rs:6241-6245`).
+reason (`commit.rs:739`; cascade copy asserted at `kernel_routes.rs:6244-6248`).
 Status: active
 Exercised: partial - the PR A form is active and exercised:
-`kernel_routes.rs:5880` parses each stored reason, compares
+`kernel_routes.rs:5883` parses each stored reason, compares
 `render(parse(reason))` with the stored bytes, and asserts ASCII;
-`kernel_routes.rs:5723` parses the event, reporter taint, and evidence id;
-`kernel_routes.rs:6291` parses a reason carrying both an evidence id and
+`kernel_routes.rs:5726` parses the event, reporter taint, and evidence id;
+`kernel_routes.rs:6294` parses a reason carrying both an evidence id and
 a reference; `a_disposition_carrying_its_own_reason_is_refused_as_an_unknown_field`
-(`kernel_routes.rs:6258`) sends a forged `reason` and asserts an error
+(`crates/daemon/tests/kernel_routes.rs#a_disposition_carrying_its_own_reason_is_refused_as_an_unknown_field`) sends a forged `reason` and asserts an error
 with the four row counts unchanged, so the client cannot supply the
 reason; `dispute.rs:245`, `:259`, `:461` cover the documented rendering,
 the round trip over reserved and non-ASCII bytes, and refusal of every
@@ -702,14 +711,14 @@ rendering `render` does not produce; `dispute.rs:293` pins `encode` and
 `dispute.rs:305` asserts every accepted value renders an ASCII reason
 within the cap that parses back to its inputs. Typed form (#1162):
 `a_dispute_row_records_its_reporter_and_links_the_sessions_latest_serve`
-(`kernel_routes.rs:6651`) asserts the reporter columns read
+(`crates/daemon/tests/kernel_routes.rs#a_dispute_row_records_its_reporter_and_links_the_sessions_latest_serve`) asserts the reporter columns read
 `(model_inference, user_inferred)` for a command-shaped dispute and
 `(model_inference, assistant_inference)` for a tool-shaped one, that
 `event_payload` equals the canonical `EvidenceRef` serialization of the
 sent reference and is null when none was sent, and that `DisputeReason` rendered from the
 typed columns and the row's `evidence_id` equals the stored `reason`;
 `reporter_columns_are_dispute_only_and_checked_by_the_schema`
-(`crates/kernel/tests/kernel_use_outcome.rs:1456`) asserts other writers
+(`crates/kernel/tests/kernel_use_outcome.rs#reporter_columns_are_dispute_only_and_checked_by_the_schema`) asserts other writers
 store NULL and the CHECKs refuse an unknown class, a half-set pair, and
 non-JSON payload.
 Guarantee: The typed columns (`reporter_source_class`,
@@ -741,17 +750,17 @@ its own `reason`.
 Confidence: high - [evidence](evidence/structured-reason-projects-typed-reporter-data.md).
 Read `render`, `parse`, `encode`, `decode`, `decodes_to_itself`
 (`dispute.rs:83-220`), and the Kernel `reason` path
-(`admission.rs:1752`). The redaction-row absence for a landed dispute is
+(`admission.rs:1756`). The redaction-row absence for a landed dispute is
 argued from the shared detector, not asserted by a test.
-Existing check: `kernel_routes.rs:5880`, `:5723`, `:6199`, `:6258`,
-`:6291`; `dispute.rs:245`, `:259`, `:293`, `:305`, `:421`, `:461`.
+Existing check: `kernel_routes.rs:5883`, `:5726`, `:6202`, `:6261`,
+`:6294`; `dispute.rs:245`, `:259`, `:293`, `:305`, `:421`, `:461`.
 Status unaudited.
 Impact: a reader could not recover the reporter or the reference, and PR
 B could not be checked against PR A rows.
 Open questions:
 - The `event` field names the dispute event, so an `approval_revoked` row
   carries `event=mark_disputed` in its reason
-  (`kernel_routes.rs:6241-6245`). A reader must take the row's own
+  (`kernel_routes.rs:6244-6248`). A reader must take the row's own
   `event_kind` from the column. Recorded; no decision needed.
 - PR A rows never coexist with the typed columns: Batch K1 rotates the
   Kernel baseline once, and a store created before it refuses to open
@@ -762,21 +771,21 @@ Open questions:
 Type: safety
 Reachability: default-production - every `mark_disputed` and `contradict`
 the route commits goes through `Envelope::record_dispute_admission`
-(`crates/daemon/src/kernel_routes/commit.rs:790`;
-`crates/kernel/src/admission.rs:1015`), which computes the link with
+(`crates/daemon/src/kernel_routes/commit.rs:962`;
+`crates/kernel/src/admission.rs#record_dispute_admission`), which computes the link with
 `reporting_serve` (`crates/kernel/src/use_outcome.rs:299`) and writes it in
-`write_reported_admission` (`admission.rs:1737`) with no flag.
+`write_reported_admission` (`crates/kernel/src/admission.rs#write_reported_admission`) with no flag.
 Status: active
 Exercised: yes - Kernel test
 `a_dispute_links_the_reporting_sessions_latest_prior_serve_of_its_subject`
-(`crates/kernel/tests/kernel_use_outcome.rs:1371`) serves `d1` to one
+(`crates/kernel/tests/kernel_use_outcome.rs#a_dispute_links_the_reporting_sessions_latest_prior_serve_of_its_subject`) serves `d1` to one
 session at two sequences, serves another decision to the same session and
 `d1` to another session, and asserts the dispute links the later serve, a
 dispute of the other decision links that decision's serve, a session never
 served the subject links null, and a serve recorded after the dispute
 leaves the stored link unchanged. Route test
 `a_dispute_row_records_its_reporter_and_links_the_sessions_latest_serve`
-(`crates/daemon/tests/kernel_routes.rs:6651`) seeds serves through the P3
+(`crates/daemon/tests/kernel_routes.rs#a_dispute_row_records_its_reporter_and_links_the_sessions_latest_serve`) seeds serves through the P3
 insert API under the route's project digest and harness, files a
 command-shaped dispute that links the later of two serves, a tool-shaped
 dispute of a decision the session was never served that links null, and a
@@ -809,7 +818,7 @@ dispute.
 Confidence: high - [evidence](evidence/use-outcome-link-names-own-session-prior-serve.md).
 Read `reporting_serve` and the INSERT; both tests above construct the
 listed faults.
-Existing check: `kernel_use_outcome.rs:1371`; `kernel_routes.rs:6651`;
+Existing check: `kernel_use_outcome.rs:1371`; `kernel_routes.rs:6654`;
 `kernel_use_outcome.rs:1610` (session sequence copied from the record);
 `kernel_use_outcome.rs:1658` (tie on the served sequence);
 `kernel_use_outcome.rs:1694` (stored link equals the record-join definition
@@ -824,7 +833,7 @@ Open questions:
 - Retired serving records stay linkable: the query reads every record of
   the session, retired or not. A record a committed dispute cites is
   retained by the P3 sweep while its subject is live
-  (`kernel_routes.rs:6651` asserts `cited == 1` and the record live after
+  (`kernel_routes.rs:6654` asserts `cited == 1` and the record live after
   expiry). (needs human input on whether a retired record should be
   linked)
 

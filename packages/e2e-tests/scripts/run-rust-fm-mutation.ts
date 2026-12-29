@@ -53,9 +53,9 @@ const mutations: Record<string, MutationCase[]> = {
             source: pluginTransform,
             // A session that has failed once stops attempting the transform, so every pass
             // after the restart keeps serving the last applied output.
-            oldText: "            const directory = await source.preflight();",
+            oldText: "            const directory = await (rerun?.ahead",
             replacement: `            if (state.failureCount > 0) throw new Error("sticky outage fallback");
-            const directory = await source.preflight();`,
+            const directory = await (rerun?.ahead`,
             expectedFailingTest:
                 "serves passes from transform again after the host restarts, without restarting the session",
         },

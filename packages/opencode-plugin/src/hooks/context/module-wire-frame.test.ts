@@ -26,6 +26,7 @@ let connectSpy: ReturnType<typeof spyOn<typeof HostClient, "connect">>;
 beforeEach(async () => {
     root = await mkdtemp(join(tmpdir(), "serialized-module-transport-"));
     daemon = new FakeDaemon();
+    daemon.ofOwnBuild = true;
     client = undefined;
     const connect = HostClient.connect;
     connectSpy = spyOn(HostClient, "connect").mockImplementation(async (options) => {

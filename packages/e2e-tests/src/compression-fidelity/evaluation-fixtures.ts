@@ -42,6 +42,7 @@ export function write(dir: string, name: string, value: unknown): string {
     return sha256(text);
 }
 
+/** The settings of a record from when the daemon asked for a temperature. */
 export const SETTINGS = { temperature: 0.1, max_output_tokens: 1024 };
 
 /** The extra `warm` and `cold-m0` delivery files `writeArm` writes beside each m1 scenario's m1 one. */

@@ -19,6 +19,7 @@ use crate::memory_render::{
     SECTIONS_BEFORE_FACTS, also_in_memory_rows, delivers_an_object, is_positive_memory_category,
     keeps_supplied_order, render_memory_line,
 };
+use crate::served_text::{serve, served};
 
 pub(crate) const MEMORY_DOMAIN_ID: &str = "memory";
 
@@ -29,6 +30,89 @@ pub struct CanonicalMemory {
     pub category: String,
     /// The decision summary.
     pub content: String,
+}
+
+/// The lines one read's block renders for a stored object, each by its `line_digest`. An additive
+/// HARD freezes it beside m0 as the `m0-inventory` unit, with `project` set to the digest of the
+/// project m0 was composed for. An `oversized` inventory holds no digest: the block's lines did not
+/// fit the unit's bounds. Parsing requires `lines`, so an inventory an earlier build stored reads
+/// as missing.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct MemoryInventory {
+    #[serde(default)]
+    pub project: String,
+    #[serde(default)]
+    pub oversized: bool,
+    pub lines: Vec<u64>,
+}
+
+impl MemoryInventory {
+    /// The inventory of `project` that records a block too large to list.
+    pub fn oversized(project: String) -> Self {
+        Self {
+            project,
+            oversized: true,
+            ..Self::default()
+        }
+    }
+
+    /// Whether the block it stands for held kernel memory: a line, or lines too many to list.
+    pub fn holds_memory(&self) -> bool {
+        self.oversized || !self.lines.is_empty()
+    }
+}
+
+/// The first eight bytes of SHA-256 over a domain tag and each of `parts`, each framed by its
+/// length, so every process computes the same digest of the same parts.
+fn digest(parts: &[&str]) -> u64 {
+    use sha2::Digest as _;
+    let mut hasher = sha2::Sha256::new();
+    hasher.update(b"eidnara-m0-line-v1");
+    for part in parts {
+        hasher.update((part.len() as u64).to_le_bytes());
+        hasher.update(part.as_bytes());
+    }
+    let digest = hasher.finalize();
+    u64::from_le_bytes(digest[..8].try_into().expect("eight bytes"))
+}
+
+/// The digest of `line`, a line the block can render for a stored object: its category, its
+/// object id and its [`proven_content`]. A `NAMED_FILES` line is the [`file_digest`] of the path
+/// it lists, so its session count, last-use day, last-change clause and record leave it as it is.
+fn line_digest(line: &CanonicalMemory) -> u64 {
+    if line.category == crate::memory_render::NAMED_FILES_SECTION {
+        return file_digest(crate::named_files::listed_path(&line.content));
+    }
+    let content = proven_content(&line.content);
+    digest(&["line", &line.category, &line.object_id, content])
+}
+
+/// The digest of a `NAMED_FILES` line that lists `path`, under a tag of its own.
+fn file_digest(path: &str) -> u64 {
+    digest(&["file", path])
+}
+
+/// The content a line's digest covers: the line as the read hands it to the trim, with every mark
+/// and date in it, less each trailing ` [<minute>]` of a user statement. A statement's recorded
+/// minute is outside the proof: the mark is there only while the same read lists a file, and its
+/// value moves only with a restore. A statement whose own text ends in a minute therefore has one
+/// digest dated and undated, and a restore that changes only that minute keeps its digest.
+fn proven_content(content: &str) -> &str {
+    let statement = content
+        .strip_prefix(crate::memory_capture::USER_STATED)
+        .is_some_and(|rest| rest.starts_with(": "));
+    if !statement {
+        return content;
+    }
+    let mut line = content;
+    while let Some((rest, minute)) = line
+        .strip_suffix(']')
+        .and_then(|rest| rest.rsplit_once(" ["))
+        && crate::named_files::is_recorded_minute(minute)
+    {
+        line = rest;
+    }
+    line
 }
 
 /// The rows one kernel snapshot's block renders: the named files, most used
@@ -42,6 +126,9 @@ pub struct CanonicalMemory {
 pub struct CanonicalMemorySnapshot {
     known_as_of: i64,
     truncated: bool,
+    /// Whether the read's caps left out a memory that the session could receive. `truncated` also
+    /// covers the records of the files that the block names.
+    lacks_memories: bool,
     rows: Vec<CanonicalMemory>,
     /// How the block's lines that stand for a stored object open: the
     /// handle the trim that chose `rows` charged.
@@ -49,6 +136,11 @@ pub struct CanonicalMemorySnapshot {
     revision: u64,
     /// The served-set digest of [`Self::served_ids`]: the identity a use-outcome record of this composition carries.
     served_set_digest: String,
+    /// The digest of each line `rows` renders for a stored object.
+    inventory: MemoryInventory,
+    /// The digest of each line the read handed to the trim that chose `rows`, and of each other
+    /// file the read could list; empty for a snapshot built from rows alone.
+    shown: std::collections::HashSet<u64>,
 }
 
 impl CanonicalMemorySnapshot {
@@ -126,10 +218,13 @@ impl CanonicalMemorySnapshot {
         Self {
             known_as_of,
             truncated,
+            lacks_memories: truncated,
             rows,
             row_handle,
             revision: hasher.finish(),
             served_set_digest,
+            inventory: MemoryInventory::default(),
+            shown: std::collections::HashSet::new(),
         }
     }
 
@@ -171,23 +266,83 @@ impl CanonicalMemorySnapshot {
         self.revision
     }
 
+    /// The digest of each line the block renders for a stored object; empty for a snapshot built
+    /// from rows alone.
+    pub fn inventory(&self) -> &MemoryInventory {
+        &self.inventory
+    }
+
+    /// The snapshot with `inventory` as what its block renders.
+    pub(crate) fn with_inventory(mut self, inventory: MemoryInventory) -> Self {
+        self.inventory = inventory;
+        self
+    }
+
+    /// The inventory of the block's memories alone, without the files that it names: newer uses of
+    /// other files push one off the list, and nobody took it back.
+    pub(crate) fn memory_inventory(&self) -> MemoryInventory {
+        let memories = object_rows(&self.rows)
+            .into_iter()
+            .filter(|row| row.category != crate::memory_render::NAMED_FILES_SECTION);
+        MemoryInventory {
+            lines: memories.map(line_digest).collect(),
+            ..MemoryInventory::default()
+        }
+    }
+
+    /// Whether the read proves that a memory of `inventory` was withdrawn or reads otherwise now: it
+    /// reached each one that the session could receive, and shows no such line. A read that its caps
+    /// cut short proves nothing.
+    pub(crate) fn disproves(&self, inventory: &MemoryInventory) -> bool {
+        !self.lacks_memories && !self.shows(inventory)
+    }
+
+    /// Whether the read shows every line `inventory` records: each digest is among those of the
+    /// lines the read handed to the trim and of the other files it could list.
+    pub fn shows(&self, inventory: &MemoryInventory) -> bool {
+        inventory.lines.iter().all(|line| self.shown.contains(line))
+    }
+
+    /// The snapshot with what `other` renders and shows, for a test that compares the rows of
+    /// two reads.
+    #[cfg(test)]
+    pub(crate) fn rendering_as(mut self, other: &Self) -> Self {
+        self.inventory = other.inventory.clone();
+        self.shown = other.shown.clone();
+        self
+    }
+
+    /// The snapshot of a read that handed its rows alone to the trim, which kept each of them.
+    #[cfg(test)]
+    pub(crate) fn showing_its_rows(mut self) -> Self {
+        let lines = object_rows(&self.rows).into_iter().map(line_digest);
+        self.inventory.lines = lines.collect();
+        self.shown = self.inventory.lines.iter().copied().collect();
+        self
+    }
+
+    /// The snapshot of a read that could also list the files at `paths`.
+    fn showing_files(mut self, paths: &[String]) -> Self {
+        self.shown
+            .extend(paths.iter().map(|path| file_digest(path)));
+        self
+    }
+
     /// What a use-outcome serve records of this snapshot, owned, so a write can outlive the pass without its rows.
     pub fn served_set(&self) -> ServedSet {
         ServedSet {
             ids: self.served_ids().into_iter().map(str::to_string).collect(),
-            digest: self.served_set_digest.clone(),
             revision: self.revision,
             known_as_of: self.known_as_of,
         }
     }
 }
 
-/// The identity a serve record carries: the rendered decision ids, ascending and distinct, their digest, the
+/// The identity a serve record carries: the rendered decision ids, ascending and distinct, the
 /// revision, and the commit sequence the rows were read at.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ServedSet {
     ids: Vec<String>,
-    digest: String,
     revision: u64,
     known_as_of: i64,
 }
@@ -195,10 +350,6 @@ pub struct ServedSet {
 impl ServedSet {
     pub fn ids(&self) -> impl Iterator<Item = &str> {
         self.ids.iter().map(String::as_str)
-    }
-
-    pub fn digest(&self) -> &str {
-        &self.digest
     }
 
     pub fn revision(&self) -> u64 {
@@ -393,9 +544,81 @@ fn report_read(
     let facts = published.block.facts.as_ref().filter(|_| fresh);
     let observed = observed(&read, facts);
     if let Some(line) = kernel.memory_read_report().observe(project, observed) {
-        eprintln!("daemon: project memory {line}");
+        reportln!("daemon: project memory {line}");
     }
     read
+}
+
+/// The name of a cut point of a read and what a test runs there once.
+#[cfg(test)]
+type ReadCut = (&'static str, Box<dyn FnOnce()>);
+
+#[cfg(test)]
+thread_local! {
+    /// The cut a test set on this thread at a named point of a read: `facts`, after the facts,
+    /// or `marks`, after the block-order marks, the read's last component read.
+    static READ_CUT: std::cell::RefCell<Option<ReadCut>> = const { std::cell::RefCell::new(None) };
+}
+
+/// What a memory read reads under row and byte caps of its own.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Capped {
+    Facts,
+    NamedFiles,
+}
+
+/// The row and byte caps a test set for a part of each memory read of a project, behind the
+/// project's digest.
+#[cfg(test)]
+type SetCaps = (Capped, String, (usize, usize));
+
+#[cfg(test)]
+static READ_CAPS: std::sync::Mutex<Vec<SetCaps>> = std::sync::Mutex::new(Vec::new());
+
+/// Sets the row and byte caps of the facts each later memory read of `project` reads.
+#[cfg(test)]
+pub(crate) fn cap_reads_for_test(project: &ProjectBinding, caps: (usize, usize)) {
+    cap_for_test(Capped::Facts, project, caps);
+}
+
+/// Sets the row and byte caps of `part` in each later memory read of `project`.
+#[cfg(test)]
+pub(crate) fn cap_for_test(part: Capped, project: &ProjectBinding, caps: (usize, usize)) {
+    let mut set = READ_CAPS.lock().unwrap();
+    set.retain(|(of, digest, _)| (*of, digest.as_str()) != (part, project.digest()));
+    set.push((part, project.digest().to_owned(), caps));
+}
+
+/// The row and byte caps of `part` in a memory read of `project`: the caps a test set for that
+/// project, or the read caps.
+#[cfg(test)]
+pub(crate) fn read_caps(part: Capped, project: &ProjectBinding) -> (usize, usize) {
+    let set = READ_CAPS.lock().unwrap();
+    let caps = set
+        .iter()
+        .find(|(of, digest, _)| (*of, digest.as_str()) == (part, project.digest()));
+    caps.map_or((MAX_READ_ROWS, MAX_READ_ROW_BYTES), |&(_, _, caps)| caps)
+}
+
+/// The row and byte caps of each part of a memory read: the read caps.
+#[cfg(not(test))]
+pub(crate) fn read_caps(_part: Capped, _project: &ProjectBinding) -> (usize, usize) {
+    (MAX_READ_ROWS, MAX_READ_ROW_BYTES)
+}
+
+/// Runs `cut` once on this thread, at the cut point `point` of the next read that reaches it.
+#[cfg(test)]
+pub(crate) fn cut_read_for_test(point: &'static str, cut: impl FnOnce() + 'static) {
+    READ_CUT.with_borrow_mut(|slot| *slot = Some((point, Box::new(cut))));
+}
+
+/// Runs the cut a test set at `point`, outside the slot's borrow.
+#[cfg(test)]
+fn run_read_cut(point: &'static str) {
+    let due = READ_CUT.with_borrow(|slot| slot.as_ref().is_some_and(|(at, _)| *at == point));
+    if due && let Some((_, cut)) = READ_CUT.with_borrow_mut(Option::take) {
+        cut();
+    }
 }
 
 fn read_at_tip(
@@ -410,29 +633,36 @@ fn read_at_tip(
         Ok(store) => store,
         Err(outcome) => return CanonicalMemoryRead::Withheld(outcome),
     };
-    let tip = match store.tip() {
-        Ok(tip) => tip,
+    // The tip and the history it belongs to come from one reader, and the read ends by requiring
+    // that history again, so a restore during the read withholds it instead of mixing histories.
+    let target = match store.capture_commit_read_target() {
+        Ok(target) => target,
         Err(error) => return CanonicalMemoryRead::Withheld(KernelOutcome::from(error)),
     };
+    let tip = target.through_commit;
     let read = || -> Result<CanonicalMemorySnapshot, kernel::KernelError> {
         let mut response = read_other_sessions(
             &store,
             project,
             &[Some(session_id)],
             tip,
-            (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
+            read_caps(Capped::Facts, project),
         )?;
+        #[cfg(test)]
+        run_read_cut("facts");
         // The two-span lines are written first, so each later step reads
         // and dates the line a session receives.
         show_leads(&mut response);
         let mut files = Vec::new();
+        let mut unlisted = Vec::new();
         let mut statements = Vec::new();
+        let lacks_memories = response.truncated;
         // One history wait for the pass: the named-file ask and the
         // document listing's ask share it, and the second waits only for
         // what the first left.
         let history_wait = crate::named_files::changes::PassWait::default();
         if named_files {
-            let (lines, cut_short) = crate::named_files::delivered(
+            let (lines, others, cut_short) = crate::named_files::delivered(
                 &store,
                 project,
                 session_id,
@@ -448,6 +678,7 @@ fn read_at_tip(
                 statements = crate::named_files::user_statements(&response);
             }
             files = lines;
+            unlisted = others;
         }
         let unread = if named_files {
             crate::unread_docs::lines(&store, project, response.known_as_of, &history_wait)?
@@ -457,14 +688,21 @@ fn read_at_tip(
         show_contests(&store, project, &mut response)?;
         crate::named_files::date_statements(&store, &mut response, &statements)?;
         let marks = crate::block_order::marks(&store, project, response.known_as_of)?;
-        Ok(injectable_snapshot_with(
+        #[cfg(test)]
+        run_read_cut("marks");
+        let mut snapshot = injectable_snapshot_with(
             response,
             unread,
             files,
             &marks,
             memory_budget_tokens,
             row_handle,
-        ))
+        )
+        .showing_files(&unlisted);
+        snapshot.lacks_memories = lacks_memories;
+        // The marks are the read's last kernel query, so the check covers every component.
+        store.require_incarnation(target.incarnation)?;
+        Ok(snapshot)
     };
     match read() {
         Ok(snapshot) => CanonicalMemoryRead::Available(snapshot),
@@ -508,6 +746,38 @@ pub(crate) fn delivered_rows(
         .rows()
         .iter()
         .filter_map(|row| Some((row.clone(), stored.get(&row.object_id)?.clone())))
+        .collect())
+}
+
+/// Every lasting row a new session of the project can receive, with no budget over them, each in the longest form that a
+/// block prints: a block that lists a file dates the user's statements and pays for the dates.
+pub(crate) fn lasting_rows(
+    store: &kernel::KernelStore,
+    project: &ProjectBinding,
+) -> Result<Vec<CanonicalMemory>, kernel::KernelError> {
+    let mut response = read_other_sessions(
+        store,
+        project,
+        &[None],
+        store.tip()?,
+        (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
+    )?;
+    show_leads(&mut response);
+    let statements = crate::named_files::user_statements(&response);
+    show_contests(store, project, &mut response)?;
+    crate::named_files::date_statements(store, &mut response, &statements)?;
+    let snapshot = injectable_snapshot_with(
+        response,
+        vec![],
+        vec![],
+        &std::collections::HashMap::new(),
+        f64::MAX,
+        RowHandle::ObjectId,
+    );
+    let rows = snapshot.rows().iter();
+    Ok(rows
+        .filter(|row| is_positive_memory_category(&row.category))
+        .cloned()
         .collect())
 }
 
@@ -745,7 +1015,8 @@ fn contest_id(id: &str) -> std::borrow::Cow<'_, str> {
 }
 
 /// The contested line: the statement, the day it was first recorded, the day
-/// of its newest contest, and the contesting memory with its excerpt. A day
+/// of its newest contest, and the contesting memory with its excerpt, both cut
+/// from the id and the text as this build gives them out. A day
 /// the commit log cannot supply reads `unknown date`.
 fn contested_line(
     statement: &str,
@@ -758,8 +1029,8 @@ fn contested_line(
         "{statement} (stated {}; contested {} by {}: {})",
         utc_day(stated_ms),
         utc_day(contested_ms),
-        contest_id(memory),
-        contest_excerpt(text)
+        contest_id(&served(memory)),
+        contest_excerpt(&served(text))
     )
 }
 
@@ -817,19 +1088,23 @@ fn shown_contest(
     crate::memory_capture::capture_rationale(decision).contested_by
 }
 
-/// Rewrites each served statement of `response` whose rationale records a
+/// Puts the text of each served statement of `response` as this build gives
+/// a stored text out in the place of the stored one, whole and by itself, and
+/// rewrites a statement whose rationale records a
 /// lead to its two-span line ([`crate::memory_capture::with_lead`]). It
 /// runs before the statements are measured for their recorded-time mark
 /// and before the contest and replacement records are shown, so those
 /// read and wrap the two-span text.
 fn show_leads(response: &mut ReadResponse) {
     for row in &response.rows {
-        if row.visibility != SurfaceVisibility::Visible
-            || !crate::memory_capture::is_capture_memory(&row.object)
-        {
+        if row.visibility != SurfaceVisibility::Visible {
             continue;
         }
-        if let Some(decision) = response.decisions.get_mut(&row.object.object_id)
+        let Some(decision) = response.decisions.get_mut(&row.object.object_id) else {
+            continue;
+        };
+        serve([&mut decision.payload.summary]);
+        if crate::memory_capture::is_capture_memory(&row.object)
             && let Some(line) = crate::memory_capture::with_lead(decision)
         {
             decision.payload.summary = line;
@@ -884,10 +1159,10 @@ fn marked_line(
 ) -> Option<String> {
     let shown = mark.contest.as_ref().zip(observation);
     let (stated_seq, other_seq) = dated_commits(mark, shown.is_some())?;
-    let (stated_ms, other_ms) = (
-        times.get(&stated_seq).copied(),
-        times.get(&other_seq).copied(),
-    );
+    // A sequence past the commit that wrote the row reads as unknown, whatever commit later takes
+    // that sequence.
+    let recorded = |seq: i64| times.get(&seq).copied().filter(|_| seq <= mark.row_seq);
+    let (stated_ms, other_ms) = (recorded(stated_seq), recorded(other_seq));
     Some(match shown {
         Some((contest, text)) => {
             contested_line(summary, stated_ms, other_ms, &contest.memory, text)
@@ -904,10 +1179,9 @@ fn marked_line(
 ///
 /// The observations are read by id in one project-scoped read on explicit
 /// search at the response's snapshot, so a contest shows the text of a
-/// memory that is live, belongs to the project, is not hidden, and has
-/// normal sensitivity there; a labeled observation, such as an assistant's
-/// report, is one. One read gives the commit times of the statements that
-/// are rewritten. A failed read fails the pass.
+/// memory that is live, belongs to the project, is not hidden, stale or disputed,
+/// and has normal sensitivity there. An active labeled observation, such as an
+/// assistant's report, can still be quoted. A failed read fails the pass.
 fn show_contests(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
@@ -920,48 +1194,7 @@ fn show_contests(
         .collect();
     ids.sort_unstable();
     ids.dedup();
-    let mut observations = std::collections::HashMap::new();
-    // A read the byte cap cut short holds a newest-first prefix of its ids,
-    // so the chunk is halved and read again. One id that still comes back
-    // cut short without its row fails the pass: an id a capped read left
-    // out is no evidence that the observation is unserved.
-    let mut pending: Vec<&[String]> = ids
-        .chunks(crate::kernel_routes::read::MAX_READ_OBJECT_IDS)
-        .collect();
-    while let Some(chunk) = pending.pop() {
-        let served = crate::kernel_routes::read::read_visible_within(
-            store,
-            project,
-            Surface::ExplicitSearch,
-            Some(response.known_as_of),
-            crate::kernel_routes::read::RowSelection::Objects(chunk),
-            (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
-        )?;
-        if served.truncated {
-            if chunk.len() > 1 {
-                let (older, newer) = chunk.split_at(chunk.len() / 2);
-                pending.push(older);
-                pending.push(newer);
-                continue;
-            }
-            if served.rows.is_empty() {
-                return Err(kernel::KernelError::CorruptCanonicalRow);
-            }
-        }
-        for row in &served.rows {
-            // A pasted block is kept for explicit search alone, so a
-            // contest that names one shows nothing of it: the statement
-            // reads as one whose observation the Kernel does not serve.
-            if row.visibility != SurfaceVisibility::Hidden
-                && row.object.sensitivity == kernel::Sensitivity::Normal
-                && crate::memory_capture::is_memory_decision(&row.object)
-                && let Some(decision) = served.decisions.get(&row.object.object_id)
-                && !crate::memory_capture::is_pasted_text(decision)
-            {
-                observations.insert(decision.object_id.clone(), decision.payload.summary.clone());
-            }
-        }
-    }
+    let observations = quotable_observations(store, project, response.known_as_of, &ids)?;
     let observation = |mark: &Marked| {
         let contest = mark.contest.as_ref()?;
         observations.get(&contest.memory).map(String::as_str)
@@ -982,6 +1215,80 @@ fn show_contests(
         }
     }
     Ok(())
+}
+
+/// The quotable observations among `ids` at commit `as_of`: live memory decisions of normal
+/// sensitivity, neither hidden, stale, disputed nor pasted blocks.
+fn quotable_observations(
+    store: &kernel::KernelStore,
+    project: &ProjectBinding,
+    as_of: i64,
+    ids: &[String],
+) -> Result<std::collections::HashMap<String, String>, kernel::KernelError> {
+    let mut observations = std::collections::HashMap::new();
+    let mut labeled = Vec::new();
+    for (row, decision) in served_objects(store, project, Surface::ExplicitSearch, as_of, ids)? {
+        if row.visibility != SurfaceVisibility::Hidden
+            && row.object.sensitivity == kernel::Sensitivity::Normal
+            && crate::memory_capture::is_memory_decision(&row.object)
+            && let Some(decision) = decision
+            && !crate::memory_capture::is_pasted_text(&decision)
+        {
+            if row.visibility == SurfaceVisibility::Labeled {
+                labeled.push(decision.object_id.clone());
+            }
+            observations.insert(decision.object_id, decision.payload.summary);
+        }
+    }
+    // Explicit search can still serve a marked observation. Withhold its quote using the same
+    // historical cut as the visibility read.
+    for marked in store.contest_marked_ids_as_of(as_of, &labeled)? {
+        observations.remove(&marked);
+    }
+    Ok(observations)
+}
+
+/// The rows of `ids` the project's `surface` serves at commit `as_of`, each with its decision when
+/// the read loaded one. A read the byte cap cut short holds a newest-first prefix of its ids, so
+/// the chunk is halved and read again. One id that still comes back cut short without its row
+/// fails the read: an id a capped read left out is no evidence that the object is unserved.
+fn served_objects(
+    store: &kernel::KernelStore,
+    project: &ProjectBinding,
+    surface: Surface,
+    as_of: i64,
+    ids: &[String],
+) -> Result<Vec<(kernel::VisibleRow, Option<kernel::DecisionRow>)>, kernel::KernelError> {
+    let mut served = Vec::new();
+    let mut pending: Vec<&[String]> = ids
+        .chunks(crate::kernel_routes::read::MAX_READ_OBJECT_IDS)
+        .collect();
+    while let Some(chunk) = pending.pop() {
+        let mut read = crate::kernel_routes::read::read_visible_within(
+            store,
+            project,
+            surface,
+            Some(as_of),
+            crate::kernel_routes::read::RowSelection::Objects(chunk),
+            (MAX_READ_ROWS, MAX_READ_ROW_BYTES),
+        )?;
+        if read.truncated {
+            if chunk.len() > 1 {
+                let (older, newer) = chunk.split_at(chunk.len() / 2);
+                pending.push(older);
+                pending.push(newer);
+                continue;
+            }
+            if read.rows.is_empty() {
+                return Err(kernel::KernelError::CorruptCanonicalRow);
+            }
+        }
+        for row in read.rows {
+            let decision = read.decisions.remove(&row.object.object_id);
+            served.push((row, decision));
+        }
+    }
+    Ok(served)
 }
 
 /// The verdict the report compares for `read`, marked with `facts`, the lag facts of a fresh health block; a served read without them is unsampled.
@@ -1113,7 +1420,8 @@ fn injectable_snapshot(
 /// line when it leaves out neither. A second trim that admits no row keeps
 /// the rows of the first trim, with no line of the element. A file line the
 /// trim leaves out starts no second trim. The snapshot holds only rows the
-/// block renders, and it carries `row_handle`.
+/// block renders, and it carries `row_handle` and the [`line_digest`] of
+/// each line the trim was handed.
 fn injectable_snapshot_with(
     response: ReadResponse,
     unread_docs: Vec<CanonicalMemory>,
@@ -1149,7 +1457,8 @@ fn injectable_snapshot_with(
             } else {
                 decision.decision_kind.clone()
             },
-            content: decision.payload.summary.clone(),
+            // Ahead of the budget, of the cap of a line and of its escaping.
+            content: served(&decision.payload.summary).into_owned(),
         };
         if work {
             current_work.push((crate::memory_capture::stated_commit(decision), memory));
@@ -1222,7 +1531,20 @@ fn injectable_snapshot_with(
             ));
         }
     }
-    CanonicalMemorySnapshot::with_row_handle(known_as_of, truncated, rows, row_handle)
+    // The read shows each line it handed to the trim, and the inventory lists each line the trim
+    // kept for a stored object.
+    let handed = named_files.iter().chain(&lasting).chain(&current_work);
+    let shown = handed.map(line_digest).collect();
+    let kept = rows.iter().filter(|row| delivers_an_object(&row.category));
+    let inventory = MemoryInventory {
+        lines: kept.map(line_digest).collect(),
+        ..MemoryInventory::default()
+    };
+    let mut snapshot =
+        CanonicalMemorySnapshot::with_row_handle(known_as_of, truncated, rows, row_handle)
+            .with_inventory(inventory);
+    snapshot.shown = shown;
+    snapshot
 }
 
 #[cfg(test)]
@@ -1257,6 +1579,7 @@ mod tests {
             artifact_usage_bytes: 0,
             artifact_cap_bytes: 0,
             artifact_warn: false,
+            artifact_ingestion_fail_closed: false,
             outbox_position_lag: Some(12_000),
             oldest_unconsumed_age_ms: Some(61_000),
             retained_outbox_rows: 0,
@@ -1508,6 +1831,7 @@ mod tests {
                 summary: summary.to_string(),
                 rationale: String::new(),
             },
+            attribution: Default::default(),
             created_commit_seq: 1,
             sensitivity: Sensitivity::Normal,
         }
@@ -1711,7 +2035,7 @@ mod tests {
         );
         assert_eq!(
             by_id,
-            CanonicalMemorySnapshot::new(7, false, by_id.rows().to_vec())
+            CanonicalMemorySnapshot::new(7, false, by_id.rows().to_vec()).rendering_as(&by_id)
         );
         assert_eq!(
             by_id,
@@ -1965,6 +2289,8 @@ mod tests {
         let statement = |object_id: &str, rationale: serde_json::Value| {
             let mut row = visible_row(object_id, "decision", SurfaceVisibility::Visible);
             row.object.source_id = "memory_capture".to_string();
+            // The rows are written at the tip, after every commit the log holds.
+            row.object.created_commit_seq = second;
             let mut decision = decision(object_id, "PROJECT_RULES", "User stated: S.");
             decision.payload.rationale = rationale.to_string();
             (row, decision)
@@ -2019,6 +2345,101 @@ mod tests {
         assert_eq!(returned, Ok(true));
     }
 
+    /// A sequence a row names past the commit that wrote the row reads as unknown: in the stated
+    /// and replaced days of its line, and as no minute on a statement. It stays so once a later
+    /// commit takes that sequence, so a read after an unrelated commit renders the same lines. A
+    /// sequence at the row's own commit keeps its days and its minute.
+    #[test]
+    fn a_sequence_past_its_rows_commit_stays_unknown_after_a_later_commit_takes_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = kernel::KernelStore::open(dir.path()).unwrap();
+        let commit = |name: &str| {
+            store
+                .commit(
+                    kernel::CommitIntent {
+                        producer: "canonical-memory-test".to_string(),
+                        operation_key: name.to_string(),
+                        request_digest: "a".repeat(64),
+                        actor: "test".to_string(),
+                        cause: "test".to_string(),
+                    },
+                    |envelope| {
+                        envelope.insert_domain(kernel::DomainSpec {
+                            domain_id: name.to_string(),
+                            object_id: format!("{name}-object"),
+                            name: name.to_string(),
+                            source_kind: "test".to_string(),
+                            source_id: name.to_string(),
+                            source_revision: 1,
+                            sensitivity: Sensitivity::Normal,
+                        })?;
+                        Ok(String::new())
+                    },
+                )
+                .unwrap();
+        };
+        commit("written");
+        let written = store.tip().unwrap();
+        let past = written + 1;
+        let statement = |object_id: String, rationale: serde_json::Value| {
+            let mut row = visible_row(&object_id, "decision", SurfaceVisibility::Visible);
+            row.object.source_id = "memory_capture".to_string();
+            row.object.created_commit_seq = written;
+            let mut decision = decision(&object_id, "PROJECT_RULES", "User stated: S.");
+            decision.payload.rationale = rationale.to_string();
+            (row, decision)
+        };
+        let project = project("/work/app");
+        // A read rewrites the replacements' lines, then dates the statements, as a pass does.
+        let lines = || {
+            let (rows, decisions): (Vec<_>, Vec<_>) = [written, past]
+                .into_iter()
+                .flat_map(|seq| {
+                    let replaced = serde_json::json!({
+                        "stated_seq": seq,
+                        "replaces_observation": {"recorded_seq": seq},
+                    });
+                    let stated = serde_json::json!({"stated_seq": seq});
+                    [
+                        statement(format!("replaced-{seq}"), replaced),
+                        statement(format!("stated-{seq}"), stated),
+                    ]
+                })
+                .unzip();
+            let mut read = response(rows, decisions);
+            let statements = crate::named_files::user_statements(&read);
+            show_contests(&store, &project, &mut read).unwrap();
+            crate::named_files::date_statements(&store, &mut read, &statements).unwrap();
+            read.decisions
+                .into_iter()
+                .map(|(id, decision)| (id, decision.payload.summary))
+                .collect::<HashMap<_, _>>()
+        };
+        let before = lines();
+        commit("unrelated");
+        assert_eq!(store.tip().unwrap(), past);
+        assert_eq!(lines(), before);
+        let at = store.commit_recorded_at(written).unwrap();
+        assert!(at.is_some());
+        assert_eq!(
+            before[&format!("replaced-{written}")],
+            replaced_line("User stated: S.", at, at)
+        );
+        assert_eq!(
+            before[&format!("replaced-{past}")],
+            replaced_line("User stated: S.", None, None)
+        );
+        let dated = &before[&format!("stated-{written}")];
+        let minute = dated
+            .strip_prefix("User stated: S. [")
+            .and_then(|rest| rest.strip_suffix(']'));
+        assert!(
+            minute.is_some_and(crate::named_files::is_recorded_minute),
+            "{dated}"
+        );
+        assert_eq!(before[&format!("stated-{past}")], "User stated: S.");
+    }
+
     /// If the commit-time read fails, `show_contests` returns
     /// `KernelError::Io` and preserves the summary in `read.decisions`. A
     /// retry rewrites that summary when the read succeeds.
@@ -2056,6 +2477,61 @@ mod tests {
             read.decisions["replaced"].payload.summary,
             replaced_line("User stated: S.", None, None)
         );
+    }
+
+    /// A passphrase in quotes is told by both of its quotes. A cut that takes the second one along would leave the words
+    /// in front of it unmasked, for this scan and for each later one.
+    #[test]
+    fn a_memorys_text_is_masked_ahead_of_each_cut() {
+        let quoted = ["passphrase: \"correct", " horse battery\""].concat();
+        let up_to = |cap: usize| "word ".repeat((cap - 25) / 5) + &quoted;
+
+        let long = up_to(CONTEST_EXCERPT_CHARS);
+        for (id, text) in [("mem_1", &*long), (&*long, "a text")] {
+            let line = contested_line("User stated: S.", None, None, id, text);
+            assert!(line.contains("word") && !line.contains("correct"), "{line}");
+        }
+
+        // The cap of a line in the block.
+        let rows = vec![visible_row("mem_1", "decision", SurfaceVisibility::Visible)];
+        let decisions = vec![decision("mem_1", "PROJECT_RULES", &up_to(64 * 1024))];
+        let snapshot = injectable_snapshot(response(rows, decisions), 1e9);
+        let content = &snapshot.rows()[0].content;
+        assert!(content.ends_with("passphrase: \"<REDACTED:password>\""));
+
+        let mut row = visible_row("mem_1", "decision", SurfaceVisibility::Visible);
+        row.object.source_id = "memory_capture".to_string();
+        let mut stated = decision("mem_1", "PROJECT_RULES", &format!("User stated: {quoted}"));
+        stated.payload.rationale = serde_json::json!({ "lead": quoted }).to_string();
+        let mut read = response(vec![row], vec![stated]);
+        show_leads(&mut read);
+        let masked = "passphrase: \"<REDACTED:password>\"";
+        assert_eq!(
+            read.decisions["mem_1"].payload.summary,
+            format!(
+                "User stated: {masked}{}{masked}",
+                crate::memory_capture::SPAN_BREAK
+            )
+        );
+    }
+
+    /// The block that goes to the summarizer is left out where its scan fails, so a memory with such a text must not
+    /// reach it.
+    #[test]
+    fn a_memory_whose_scan_fails_takes_no_other_out_of_the_summarizers_block() {
+        let ids = ["mem_1", "mem_2"];
+        let rows = ids.map(|id| visible_row(id, "decision", SurfaceVisibility::Visible));
+        let long = crate::served_text::tests::unscannable();
+        let decisions = vec![
+            decision("mem_1", "PROJECT_RULES", &long),
+            decision("mem_2", "PROJECT_RULES", "Tabs indent each file."),
+        ];
+        let snapshot = injectable_snapshot(response(rows.to_vec(), decisions), 1e9);
+        let block = crate::history_summarizer_prompt::render_history_summarizer_memory_block(
+            snapshot.rows(),
+        );
+        assert!(block.contains("Tabs indent each file."), "{block}");
+        assert!(!block.contains("filler"));
     }
 
     /// A plain id is shown as written. Any other id is caller-supplied text
@@ -2889,7 +3365,8 @@ mod tests {
             let snapshot = snapshot_of(&stored, budget);
             assert_eq!(
                 snapshot,
-                CanonicalMemorySnapshot::new(7, false, plain_trim(&whole, budget)),
+                CanonicalMemorySnapshot::new(7, false, plain_trim(&whole, budget))
+                    .rendering_as(&snapshot),
                 "budget {budget}"
             );
             assert_eq!(snapshot.rows(), whole, "budget {budget}");
@@ -2959,7 +3436,8 @@ mod tests {
                             7,
                             false,
                             plain_trim(&whole, f64::from(budget))
-                        ),
+                        )
+                        .rendering_as(&snapshot),
                         "budget {budget}"
                     );
                     assert!(!block.contains(ALSO_IN_MEMORY_SECTION), "{block}");
@@ -3045,7 +3523,7 @@ mod tests {
         let with = |element: Vec<CanonicalMemory>| {
             let mut rows = delivered.clone();
             rows.extend(element);
-            CanonicalMemorySnapshot::new(7, false, rows)
+            CanonicalMemorySnapshot::new(7, false, rows).rendering_as(&cut)
         };
         let bare = with(Vec::new());
         assert_eq!(cut, with(also_in_memory_rows(true, true)));
@@ -3132,11 +3610,9 @@ mod tests {
             .expect("a budget under 4,000 tokens admits a row");
         let with_element = smallest_budget_with_element(&stored);
         for budget in 1..first_row {
-            assert_eq!(
-                snapshot_of(&stored, f64::from(budget)),
-                CanonicalMemorySnapshot::new(7, false, Vec::new()),
-                "budget {budget}"
-            );
+            let snapshot = snapshot_of(&stored, f64::from(budget));
+            let empty = CanonicalMemorySnapshot::new(7, false, Vec::new());
+            assert_eq!(snapshot, empty.rendering_as(&snapshot), "budget {budget}");
         }
         assert!(
             first_row < with_element,
@@ -3153,9 +3629,10 @@ mod tests {
                 !plain.is_empty() && plain.len() < whole.len(),
                 "budget {budget}"
             );
+            let snapshot = snapshot_of(&stored, f64::from(budget));
             assert_eq!(
-                snapshot_of(&stored, f64::from(budget)),
-                CanonicalMemorySnapshot::new(7, false, plain),
+                snapshot,
+                CanonicalMemorySnapshot::new(7, false, plain).rendering_as(&snapshot),
                 "budget {budget}"
             );
         }
@@ -3373,5 +3850,227 @@ mod tests {
             budget - 1.0,
         );
         assert_eq!(below.rows(), &snapshot.rows()[..1]);
+    }
+
+    /// The inventory holds the digest of each line the block renders for a stored object, whatever
+    /// the source revision the read served it at, and of no row the block does not render.
+    #[test]
+    fn the_inventory_holds_the_rendered_facts_only() {
+        let mut revised = visible_row("mem_b", "decision", SurfaceVisibility::Visible);
+        revised.object.source_revision = 4;
+        let rows = vec![
+            visible_row("mem_a", "decision", SurfaceVisibility::Visible),
+            revised,
+            visible_row("mem_hidden", "decision", SurfaceVisibility::Hidden),
+        ];
+        let decisions = vec![
+            decision("mem_a", "PROJECT_RULES", "A."),
+            decision("mem_b", "PROJECT_RULES", "B."),
+            decision("mem_hidden", "PROJECT_RULES", "Hidden."),
+        ];
+        let snapshot = injectable_snapshot(response(rows, decisions), UNBOUNDED);
+        let lines: Vec<u64> = snapshot.rows().iter().map(line_digest).collect();
+        assert_eq!(lines.len(), 2);
+        assert_eq!(snapshot.inventory().lines, lines);
+    }
+
+    /// A stored row whose id is the id of the block's `ALSO_IN_MEMORY` line enters the inventory
+    /// only when the block renders that row as a fact, so the inventory lists exactly the fact
+    /// rows the block renders while the notice line renders.
+    #[test]
+    fn a_row_that_shares_the_notice_id_enters_the_inventory_only_when_rendered() {
+        let long =
+            |name: &str| format!("{name} {}", "keeps the block within its budget ".repeat(30));
+        let shared = "also:statements";
+        for kind in ["NOT_A_CATEGORY", "PROJECT_RULES"] {
+            let rows = vec![
+                visible_row("mem_kept", "decision", SurfaceVisibility::Visible),
+                visible_row("mem_out", "decision", SurfaceVisibility::Visible),
+                visible_row(shared, "decision", SurfaceVisibility::Visible),
+            ];
+            let decisions = vec![
+                decision("mem_kept", "PROJECT_RULES", &long("Kept")),
+                decision("mem_out", "PROJECT_RULES", &long("Out")),
+                decision(shared, kind, &long("Shared")),
+            ];
+            let budget = (1..4_000)
+                .map(f64::from)
+                .find(|budget| {
+                    let snapshot =
+                        injectable_snapshot(response(rows.clone(), decisions.clone()), *budget);
+                    snapshot
+                        .rows()
+                        .iter()
+                        .any(|row| row.category == ALSO_IN_MEMORY_SECTION)
+                })
+                .expect("a budget renders the notice line");
+            let snapshot = injectable_snapshot(response(rows, decisions), budget);
+            let rendered: Vec<u64> = snapshot
+                .rows()
+                .iter()
+                .filter(|row| row.category != ALSO_IN_MEMORY_SECTION)
+                .map(line_digest)
+                .collect();
+            assert_eq!(snapshot.inventory().lines, rendered, "{kind}");
+        }
+    }
+
+    /// A read shows each line it hands to the trim by the digest of the line's category, object id
+    /// and content, and each file line by its path. A file line the trim left out, that line with
+    /// another count and day, and a user statement with or without its recorded minute hold; a
+    /// hidden row, and a line that differs from a shown one in its category, its id, its text or
+    /// the text of the report it quotes alone, do not.
+    #[test]
+    fn a_read_shows_each_line_it_hands_the_trim_by_its_digest() {
+        let long =
+            |name: &str| format!("{name} {}", "keeps the block within its budget ".repeat(30));
+        let quoting = |text: &str, report: &str| {
+            let excerpt = contest_excerpt(report);
+            format!(
+                "{} (contested 2026-01-02 by mem_report: {excerpt})",
+                long(text)
+            )
+        };
+        let (statement, out) = (
+            format!("User stated: {}", long("Kept")),
+            quoting("Out", "500."),
+        );
+        let rows = vec![
+            visible_row("mem_kept", "decision", SurfaceVisibility::Visible),
+            visible_row("mem_out", "decision", SurfaceVisibility::Visible),
+            visible_row("mem_hidden", "decision", SurfaceVisibility::Hidden),
+        ];
+        let decisions = vec![
+            decision(
+                "mem_kept",
+                "PROJECT_RULES",
+                &format!("{statement} [2026-01-03T09:30Z]"),
+            ),
+            decision("mem_out", "PROJECT_RULES", &out),
+            decision("mem_hidden", "PROJECT_RULES", "Hidden."),
+        ];
+        let line = |category: &str, id: &str, content: &str| CanonicalMemory {
+            object_id: id.to_owned(),
+            category: category.to_owned(),
+            content: content.to_owned(),
+        };
+        let files = crate::memory_render::NAMED_FILES_SECTION;
+        let file = |uses: u8| {
+            let used = format!("{uses} earlier sessions, last on 2026-01-0{uses}");
+            line(
+                files,
+                &format!("nfu_{uses}"),
+                &format!("src/lib.rs (the agent used it in {used})"),
+            )
+        };
+        let read = |budget: f64| {
+            let response = response(rows.clone(), decisions.clone());
+            super::injectable_snapshot(response, vec![file(2)], &HashMap::new(), budget)
+        };
+        let trimmed = (1..4_000)
+            .map(f64::from)
+            .map(read)
+            .find(|read| read.inventory().lines.len() == 2)
+            .expect("a budget renders both facts and leaves the file line out");
+        let shows = |lines: &[CanonicalMemory]| {
+            let lines = lines.iter().map(line_digest).collect();
+            trimmed.shows(&MemoryInventory {
+                lines,
+                ..MemoryInventory::default()
+            })
+        };
+        assert!(trimmed.shows(read(UNBOUNDED).inventory()));
+        let kept = line("PROJECT_RULES", "mem_kept", &statement);
+        assert!(shows(&[
+            kept,
+            line("PROJECT_RULES", "mem_out", &out),
+            file(3)
+        ]));
+        for other in [
+            line("PROJECT_RULES", "mem_hidden", "Hidden."),
+            line("CONSTRAINTS", "mem_out", &out),
+            line("PROJECT_RULES", "mem_other", &out),
+            line("PROJECT_RULES", "mem_out", &quoting("Other", "500.")),
+            line("PROJECT_RULES", "mem_out", &quoting("Out", "300.")),
+            line(
+                "PROJECT_RULES",
+                "mem_kept",
+                &format!("{statement} [own words]"),
+            ),
+            line(
+                files,
+                "nfu_2",
+                "src/main.rs (the agent used it in 2 earlier sessions)",
+            ),
+        ] {
+            assert!(!shows(std::slice::from_ref(&other)), "{other:?}");
+        }
+    }
+
+    /// A subagent's block is given up where a read proves that a memory of it is gone. The read
+    /// has to have reached each memory. A file that has left the list is none, and records of files that
+    /// the caps left out hide none.
+    #[test]
+    fn a_read_disproves_a_memory_that_it_would_have_reached_and_no_file() {
+        let row = |category: &str, id: &str, content: &str| CanonicalMemory {
+            object_id: id.to_owned(),
+            category: category.to_owned(),
+            content: content.to_owned(),
+        };
+        let kept = row("PROJECT_RULES", "mem_kept", "Kept.");
+        let gone = row("PROJECT_RULES", "mem_gone", "Gone.");
+        let files = crate::memory_render::NAMED_FILES_SECTION;
+        let file = row(files, "nfu_1", "src/lib.rs (the agent used it before)");
+        let read = |truncated: bool, rows: &[&CanonicalMemory]| {
+            let rows = rows.iter().map(|&row| row.clone()).collect();
+            CanonicalMemorySnapshot::new(1, truncated, rows).showing_its_rows()
+        };
+        let listed = read(false, &[&file, &kept, &gone]).memory_inventory();
+        assert_eq!(listed.lines, [line_digest(&gone), line_digest(&kept)]);
+
+        assert!(!read(false, &[&kept, &gone]).disproves(&listed));
+        assert!(read(false, &[&file, &kept]).disproves(&listed));
+        let mut capped = read(true, &[&file, &kept]);
+        assert!(!capped.disproves(&listed));
+        capped.lacks_memories = false;
+        assert!(capped.disproves(&listed));
+    }
+
+    /// The inventory lists each work row the block renders under `CURRENT_WORK`, and the read
+    /// shows it. A `CHANGED_DOCS` line the block renders names no stored object, so it is in
+    /// neither the inventory nor what the read shows.
+    #[test]
+    fn a_work_row_is_listed_and_shown_and_a_changed_document_is_neither() {
+        let (rows, decisions): (Vec<_>, Vec<_>) = rules_and_work().into_iter().unzip();
+        let document = CanonicalMemory {
+            object_id: "urd_notes".to_owned(),
+            category: crate::memory_render::UNREAD_DOCS_SECTION.to_owned(),
+            content: "docs/notes.md (changed 2026-01-02)".to_owned(),
+        };
+        let snapshot = injectable_snapshot_with(
+            response(rows, decisions),
+            vec![document.clone()],
+            Vec::new(),
+            &HashMap::new(),
+            UNBOUNDED,
+            RowHandle::ObjectId,
+        );
+        let rendered = snapshot.rows();
+        assert!(rendered.contains(&document), "{rendered:?}");
+        let work = rendered
+            .iter()
+            .filter(|row| row.category == CURRENT_WORK_SECTION);
+        assert_eq!(work.clone().count(), 2, "{rendered:?}");
+        let facts = rendered
+            .iter()
+            .filter(|row| row.category == "PROJECT_RULES");
+        let mut expected: Vec<u64> = facts.chain(work).map(line_digest).collect();
+        let mut listed = snapshot.inventory().lines.clone();
+        expected.sort_unstable();
+        listed.sort_unstable();
+        assert_eq!(listed, expected);
+        assert!(snapshot.shows(snapshot.inventory()));
+        let document = line_digest(&document);
+        assert!(!listed.contains(&document) && !snapshot.shown.contains(&document));
     }
 }

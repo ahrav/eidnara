@@ -46,7 +46,7 @@ export async function revalidateProviderPath(
     return revalidated;
 }
 
-/** `dataDirectory` mirrors the host's data-root rule in `crates/host-runtime/src/instance.rs`.
+/** Like the plugins, `dataDirectory` ignores a relative or empty XDG_DATA_HOME, which the host refuses; an unset `HOME` differs.
  *  `HOME` is resolved only for a `~` path or the home-derived fallback.
  *  The host never consults `HOME` beside an absolute XDG_DATA_HOME.
  *  Refusing an absolute path over an unusable `HOME` would reject an environment the host accepts. */

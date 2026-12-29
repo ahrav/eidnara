@@ -5,7 +5,10 @@
  */
 
 import { createHash } from "node:crypto";
+import type { MemoryOffSource } from "../../config/project-security";
+import { clip } from "../error-message";
 import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } from "../host-client";
+import { unconfirmedDaemonOf } from "../host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../logger";
 import { isRecord } from "../record-type-guard";
 import { stableStringify } from "../stable-json";
@@ -22,10 +25,13 @@ import {
     type Parsed,
     type PreviewPayload,
     parseCandidatesResponse,
+    parseChainHeads,
     parseCommitResponse,
+    parseContestMarks,
     parsePreviewResponse,
     parseQueryResponse,
     parseReadResponse,
+    parseStaleMarks,
     type QueryPayload,
     type ReadPayload,
     type ReadRow,
@@ -92,6 +98,8 @@ export interface DecisionSpecInput {
     source_id: string;
     source_revision: number;
     sensitivity?: Sensitivity;
+    /** Whether the route's principal alone reads the row. The daemon refuses it on a route that names none; a successor carries what its predecessor did. */
+    principal_only?: boolean;
 }
 
 /** A repository file at a git object id: the `evidence_ref` a dispute may cite. The daemon validates both fields. */
@@ -164,6 +172,8 @@ export interface CommitArgs extends CallOptions, IntentArgs {
     sourceKind?: SourceKind;
     assertedSourceClass?: string;
     assertedTaintClass?: string;
+    /** `false` leaves the tokens of the receipt out of the token cache. */
+    cacheTokens?: boolean;
 }
 
 export type MutationArgs = Omit<CommitArgs, "operations" | "tokens">;
@@ -203,16 +213,23 @@ export interface CandidatesArgs extends CallOptions {
 export type CandidatesResult = KernelResult<CandidatesPayload>;
 
 /**
- * A read projected to the value injectors and status surfaces carry: the
- * state, the rows (empty unless `available`), and the snapshot position the
- * rows were read at (`null` unless `available`).
+ * A read projected to the value injectors and status surfaces carry: the state, the rows, and the snapshot position the
+ * rows were read at. Without an `available` read there are no rows and no position, but for one case: where
+ * `leavesCanonicalRows` holds of the gate's state, `readSearchMemorySnapshot` puts the rows and the position of an ungated
+ * read under that state.
  */
 export interface KernelMemorySnapshot {
+    /** Those of `rows` that a person marked stale, `atLeast` where not every row that can be was asked about. `null` where the daemon did not say; absent where no row can be, and where nobody asked. */
+    markedStale?: { ids: ReadonlySet<string>; atLeast: boolean } | null;
     state: MemoryState;
     rows: ReadRow[];
     knownAsOf: number | null;
     /** Mirrors the read's `truncated` flag: the daemon dropped rows to fit its per-read bounds, so `rows` is a capped prefix and counts derived from it are lower bounds. */
     truncated?: boolean;
+    /** The root that `rows` were read under. */
+    projectRoot?: string;
+    /** Set by the sidebar's poll where OpenCode has not named the session's directory, so that the root of its block is not known. */
+    blockRootUnknown?: boolean;
 }
 
 /** Resolves the client bound to one session and filesystem project root. */
@@ -237,6 +254,7 @@ export type PreviewResult = KernelResult<PreviewPayload>;
 export interface KernelClientOptions {
     transport: KernelTransport;
     enabled: boolean;
+    memoryOffSources?: readonly MemoryOffSource[];
     sessionId: string;
     projectRoot: string;
     /** `intent.producer` on every write; part of the `(producer, operation_key)` identity. */
@@ -312,7 +330,7 @@ export function deriveOperationKey(parts: {
 
 /** A successful invocation carries the connection identity its body was sent under, so the tokens in the response are recorded against the connection that minted them. */
 type Invoked =
-    | { ok: true; raw: unknown; connectionIdentity?: string }
+    | { ok: true; raw: unknown; reissued: boolean; connectionIdentity?: string }
     | { ok: false; state: NonAvailableState };
 
 interface InvokeOptions {
@@ -332,6 +350,9 @@ function errorCodeOf(error: unknown): string | undefined {
 function isDaemonAbsent(error: unknown): boolean {
     return isConnectTransient(error) || errorCodeOf(error) === "EIDNARA_HOST_CONNECTION_BACKOFF";
 }
+
+/** The host ends a cancelled request with this code. A commit that was under way can have gone through behind it (host wire protocol §9.2). */
+const CANCELLED_CODE = "cancelled";
 
 /** The kernel routes refuse an over-limit or malformed envelope with this transport code; it is the caller's input, not a daemon fault. */
 const INVALID_PARAMS_CODE = "invalid_params";
@@ -360,14 +381,15 @@ function isSnapshotDiverged(state: MemoryState): boolean {
 export class KernelClient {
     private readonly transport: KernelTransport;
     private readonly enabled: boolean;
+    private readonly memoryOffSources?: readonly MemoryOffSource[];
     private readonly sessionId: string;
-    private readonly projectRoot: string;
+    readonly projectRoot: string;
     private readonly producer: string;
     private readonly defaultDeadlineMs: number;
     private readonly clock: MonotonicClock | undefined;
     readonly tokens: TokenStore;
 
-    /** The `invalid:internal` guidance points the operator at the plugin log, so the cause lands there, bounded. */
+    /** The `invalid:internal` guidance points the operator at the plugin log, so the cause lands there, bounded and with its secrets masked. */
     private internal(method: string, error: unknown): MemoryState {
         const code = isHostCallError(error)
             ? `${error.kind}${error.code ? `/${error.code}` : ""}`
@@ -375,7 +397,7 @@ export class KernelClient {
         const message = error instanceof Error ? error.message : String(error);
         sessionLog.warn(
             this.sessionId,
-            `memory ${method} failed as invalid:internal${code ? ` (${code})` : ""}: ${message.slice(0, 300)}`,
+            `memory ${method} failed as invalid:internal${code ? ` (${code})` : ""}: ${clip(message, 300)}`,
         );
         return invalid("internal");
     }
@@ -383,6 +405,7 @@ export class KernelClient {
     constructor(options: KernelClientOptions) {
         this.transport = options.transport;
         this.enabled = options.enabled;
+        this.memoryOffSources = options.memoryOffSources;
         this.sessionId = options.sessionId;
         this.projectRoot = options.projectRoot;
         this.producer = options.producer ?? DEFAULT_PRODUCER;
@@ -411,7 +434,7 @@ export class KernelClient {
 
     /** Preconditions every call shares, checked before any transport work. */
     private gate(signal: AbortSignal | undefined): NonAvailableState | null {
-        if (!this.enabled) return nonAvailable(disabled());
+        if (!this.enabled) return nonAvailable(disabled(this.memoryOffSources));
         if (signal?.aborted) return nonAvailable(cancelled());
         if (!this.transport.connectionFileExists()) {
             return nonAvailable(unavailable("daemon_absent"));
@@ -465,18 +488,28 @@ export class KernelClient {
                 return {
                     ok: true,
                     raw,
+                    reissued,
                     ...(connectionIdentity === undefined ? {} : { connectionIdentity }),
                 };
             } catch (error) {
                 // A refused identity means the tokens this body carried belong to a daemon that is gone; they are dropped before any exit, including a cancellation, so the caller's next body is not built from them.
                 const identityChanged = error instanceof ConnectionIdentityChangedError;
                 if (identityChanged) this.tokens.dropProject(this.projectRoot);
-                // An `outcome_unknown` thrown from a write while cancellation or the deadline fires must keep its classification: the daemon may have committed, and reporting an ordinary cancellation would claim a definitively unapplied request.
-                const unknownOutcome = isHostCallError(error) && error.kind === "outcome_unknown";
+                // An `outcome_unknown` thrown from a write while cancellation or the deadline fires must keep its classification: the daemon may have committed, and reporting an ordinary cancellation would claim a definitively unapplied request. The host's own `cancelled` says no more of a write.
+                const isWriteEndedByHost =
+                    options.mutating === true &&
+                    isHostCallError(error) &&
+                    error.kind === "terminal" &&
+                    error.code === CANCELLED_CODE;
+                const unknownOutcome =
+                    isWriteEndedByHost ||
+                    (isHostCallError(error) && error.kind === "outcome_unknown");
                 if (options.signal?.aborted || options.deadline.isExpired()) {
                     return interrupted(unknownOutcome);
                 }
                 if (identityChanged) return failed(unavailable("snapshot_diverged"));
+                // Whoever cancelled it wants no second send.
+                if (isWriteEndedByHost) return interrupted(true);
                 if (isHostCallError(error)) {
                     if (error.kind === "not_sent") return absent();
                     if (error.kind === "outcome_unknown") {
@@ -514,6 +547,7 @@ export class KernelClient {
                     }
                     return failed(this.internal(method, error));
                 }
+                if (unconfirmedDaemonOf(error)) return failed(unavailable("daemon_unconfirmed"));
                 if (isDaemonAbsent(error)) return absent();
                 if (error instanceof StoreLifecycleError) return failed(unavailable(error.reason));
                 return failed(this.internal(method, error));
@@ -535,11 +569,16 @@ export class KernelClient {
                 : { connectionIdentity: invoked.connectionIdentity };
         const parsed = parse(invoked.raw);
         if (parsed.state.kind !== "available" || parsed.payload === null) {
-            // A daemon-produced negative state proves a mutating request was not applied, but an undecodable response does not: the commit may have succeeded and only its receipt was lost to a malformed payload, so a definitive-looking error would invite a fresh-identity retry.
+            // A daemon-produced negative state is taken as proof that a mutating request was not applied, but for three answers where a definitive-looking error would invite a fresh-identity retry. An undecodable response proves nothing: the commit may have succeeded and only its receipt was lost to a malformed payload. An `admission_policy` behind a reissue proves nothing of the first send: a route whose memory is off refuses ahead of the receipt lookup. Nor does an `operation_key_reused` behind a reissue, which sends the same digest: it says that the key is used, as where the first send was applied and its memory erased since. An `unavailable` behind a reissue is still returned as it came, though a store that is not open looked for no receipt either.
             const undecodable =
                 (parsed.state.kind === "invalid" && parsed.state.reason === "unrecognized_state") ||
                 (parsed.state.kind === "available" && parsed.payload === null);
-            if (undecodable && options.mutating) {
+            const refusedBehindReissue =
+                invoked.reissued &&
+                parsed.state.kind === "invalid" &&
+                (parsed.state.reason === "admission_policy" ||
+                    parsed.state.reason === "operation_key_reused");
+            if ((undecodable || refusedBehindReissue) && options.mutating) {
                 return { result: { state: nonAvailable(unavailable("outcome_unknown")) } };
             }
             return { result: { state: nonAvailable(parsed.state) }, ...identity };
@@ -585,8 +624,9 @@ export class KernelClient {
     }
 
     /**
-     * A read at `asOf` that the daemon reports as diverged drops the project's
-     * tokens and reads the tip once; a second divergence surfaces as-is.
+     * A read that diverges drops the project's tokens and reads the tip once; a second divergence surfaces as-is. A
+     * read with a cursor is not sent again: its cursor is a position in the snapshot that diverged, so whoever reads the
+     * pages stops there or begins at the first one.
      */
     async read(args: ReadArgs): Promise<ReadResult> {
         if (args.objectIds !== undefined && args.objectIds.length > MAX_READ_OBJECT_IDS) {
@@ -597,12 +637,35 @@ export class KernelClient {
         const first = await this.readAt(args, args.asOf ?? null, deadline);
         if (!isSnapshotDiverged(first.state)) return first;
         this.tokens.dropProject(this.projectRoot);
+        if (args.before !== undefined) return first;
         return await this.readAt(args, null, deadline);
     }
 
     /** The daemon connection the next call would send on; a change between two calls means a different daemon may have answered them. */
     connectionIdentity(): string | undefined {
         return this.transport.connectionIdentity?.();
+    }
+
+    /** A budget on this client's clock, for calls that share it. */
+    startDeadline(timeoutMs: number): Deadline {
+        return Deadline.start(timeoutMs, this.clock);
+    }
+
+    /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. */
+    async staleMarks(
+        args: CallOptions & { objectIds: readonly string[] },
+    ): Promise<KernelResult<{ stale: string[] }>> {
+        return await this.chain(args, parseStaleMarks);
+    }
+
+    /** The tip's own-head cautions and unread ids for contest excerpts, in 2 s at most where the caller names no deadline. */
+    async contestMarks(
+        args: CallOptions & { objectIds: readonly string[] },
+    ): Promise<KernelResult<{ marked: string[]; unread: string[] }>> {
+        return await this.chain(
+            { ...args, deadlineMs: args.deadlineMs ?? 2_000 },
+            parseContestMarks,
+        );
     }
 
     /** One `retrieval.query` ranking within the call's deadline. Each attempt floors the remaining monotonic budget to whole milliseconds for `remaining_ms`, which the daemon decodes as a `u64`. A ranking has no side effects, so an ambiguous transport outcome reissues once. */
@@ -689,7 +752,8 @@ export class KernelClient {
             ...(args.assertedTaintClass === undefined
                 ? {}
                 : { asserted_taint_class: args.assertedTaintClass }),
-            // The daemon spends `deadline_ms` waiting for its writer, so each attempt sends what is left of the caller's budget after the refresh read, an earlier attempt, or a reissue consumed part of it; the original total would let a late attempt park a daemon thread past the client's own deadline.
+            // `deadline_ms` covers the daemon's blocking queue and pre-write lock waits, not an admitted write.
+            // Send the caller's remaining time after any refresh, earlier attempt, or reissue.
             ...(args.deadlineMs === undefined
                 ? {}
                 : { deadline_ms: Math.max(1, Math.floor(deadline.remainingMs())) }),
@@ -733,7 +797,7 @@ export class KernelClient {
     }
 
     /**
-     * A filtered read bypasses the daemon's newest-rows cap but remains subject to its byte budget, which keeps a newest-first prefix; so an id absent from a truncated batch is re-read alone before it is judged, since one row always fits the budget.
+     * A filtered read bypasses the daemon's newest-rows cap but remains subject to its byte budget, which keeps a newest-first prefix; so an id absent from a truncated batch is re-read alone before it is judged, since the daemon serves a page's first row whatever it weighs.
      * Returns the first non-available state, or `null` once every id has been read to a complete snapshot.
      */
     private async refreshTokens(
@@ -753,7 +817,8 @@ export class KernelClient {
                 if (!isAvailable(single)) return single.state;
                 // A one-object filter cannot exceed the byte budget, so a truncated empty reply is a daemon contract violation, not proof of retraction.
                 if (single.truncated && single.rows.length === 0) {
-                    return nonAvailable(invalid("internal"));
+                    const error = new Error("one object alone did not fit an answer");
+                    return nonAvailable(this.internal("kernel.read", error));
                 }
             }
         }
@@ -761,13 +826,18 @@ export class KernelClient {
     }
 
     /**
-     * A target still absent after a complete refresh read is not live in this project's scope (retired, hidden, or foreign), so the envelope is never sent: the daemon checks only the tokens it receives and would otherwise mutate the object unfenced.
+     * A target still absent after a complete refresh read on one connection is not live in this project's scope (retired, hidden, or foreign), so the envelope is never sent: the daemon checks only the tokens it receives and would otherwise mutate the object unfenced.
+     * A connection that changed behind the refresh drops its tokens too, so nothing is known of the target then: `snapshot_diverged`, and `commit` reads once more.
      */
     private async commitOnce(args: CommitArgs, deadline: Deadline): Promise<CommitResult> {
+        const connection = this.connectionIdentity();
         let { tokens, missing } = this.collectTokens(args);
         if (missing.length > 0) {
             const failure = await this.refreshTokens(missing, args, deadline);
             if (failure) return { state: failure };
+            if (this.connectionIdentity() !== connection) {
+                return { state: nonAvailable(unavailable("snapshot_diverged")) };
+            }
             ({ tokens, missing } = this.collectTokens(args));
             if (missing.length > 0) return { state: nonAvailable(conflict("retracted")) };
         }
@@ -777,7 +847,7 @@ export class KernelClient {
             { signal: args.signal, deadline, reissuable: true, mutating: true },
             parseCommitResponse,
         );
-        if (isAvailable(result)) {
+        if (isAvailable(result) && args.cacheTokens !== false) {
             this.tokens.rememberTokens(
                 this.projectRoot,
                 result.tokens,
@@ -893,5 +963,28 @@ export class KernelClient {
             ...args,
             operations: [{ op: "retire_decision", object_id: objectId }],
         });
+    }
+
+    /** The newest version of each of `objectIds`, 1 to 64, that has a live one; an id that no correction replaced is its own. The daemon tells one that a surface hides as it tells a served one, so a caller names a head only where its own read serves it. */
+    async chainHeads(
+        args: CallOptions & { objectIds: readonly string[] },
+    ): Promise<KernelResult<{ heads: ReadonlyMap<string, string> }>> {
+        return await this.chain(args, parseChainHeads);
+    }
+
+    /** One `kernel.chain` call for `objectIds`. A lookup has no side effects, so an ambiguous transport outcome reissues once. */
+    private async chain<P>(
+        args: CallOptions & { objectIds: readonly string[] },
+        parse: (raw: unknown, ids: readonly string[]) => Parsed<P>,
+    ): Promise<KernelResult<P>> {
+        const deadline = this.deadline(args);
+        if (!(deadline instanceof Deadline)) return { state: deadline };
+        const { result } = await this.call(
+            "kernel.chain",
+            () => this.wireBody("kernel.chain", { ids: args.objectIds }),
+            { signal: args.signal, deadline, reissuable: true },
+            (raw) => parse(raw, args.objectIds),
+        );
+        return result;
     }
 }

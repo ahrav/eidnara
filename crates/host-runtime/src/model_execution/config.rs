@@ -133,6 +133,11 @@ pub const ENV_SNAPSHOT_HEADROOM_BYTES: u64 = (1 + 3 * MAX_BACKEND_PROCESSES as u
     * MAX_ENV_SNAPSHOT_BYTES as u64
     + 3 * MAX_BACKEND_PROCESSES as u64 * ADAPTER_ENV_HEADROOM_BYTES;
 
+/// The host keeps one address for each harness and provider for as long as it runs.
+pub const KEPT_ADDRESSES_HEADROOM_BYTES: u64 = 2
+    * super::subprocess::EnvSnapshot::SUPPORTED_PROVIDERS.len() as u64
+    * super::provider_address::MAX_ADDRESS_BYTES as u64;
+
 /// The reservation includes the supervisor's enforced budget and retention classes outside that budget.
 /// The host subtracts `DECLARED_RETAINED_RESIDENT_BYTES` from ingress headroom.
 /// Ingress sizing around ModelExecution must use `DECLARED_RETAINED_RESIDENT_BYTES`, not `MAX_RETAINED_BYTES` alone.
@@ -140,6 +145,7 @@ pub const DECLARED_RETAINED_RESIDENT_BYTES: u64 = MAX_RETAINED_BYTES
     + ROUTE_IDENTITY_HEADROOM_BYTES
     + BACKEND_CAPTURE_HEADROOM_BYTES
     + DELETION_TOMBSTONE_HEADROOM_BYTES
+    + KEPT_ADDRESSES_HEADROOM_BYTES
     + ENV_SNAPSHOT_HEADROOM_BYTES;
 
 /// The supervisor retains at most 256 terminal or deletion-tombstone sessions.
@@ -176,9 +182,6 @@ pub const MAX_OUTPUT_TOKENS_BOUND: u64 = 1_000_000;
 /// A pre-admission harness probe that has not answered within this budget reports the harness unavailable.
 /// Bounding the probe keeps stalled sends from holding every reserved handler slot while cancel, delete, and status requests wait behind them.
 pub const AVAILABILITY_PROBE_BUDGET: Duration = Duration::from_secs(5);
-
-/// `TEMPERATURE_RANGE` accepts `generation.temperature` values from 0.0 through 2.0.
-pub const TEMPERATURE_RANGE: std::ops::RangeInclusive<f64> = 0.0..=2.0;
 
 /// `ModelExecutionLimits::default()` uses the fixed product-contract capacities.
 ///

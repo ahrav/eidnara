@@ -3,6 +3,7 @@ import vectors from "../../../../../crates/host-runtime/tests/fixtures/source-cl
 import { type AwsProfileSource, selectAwsSource } from "./aws-source";
 import {
     type ClaimSource,
+    MOVED_CLAIM,
     SOURCE_CLAIM_CANONICALIZATION,
     SOURCE_CLAIM_DOMAIN,
     sourceClaimPreimage,
@@ -95,6 +96,32 @@ describe("source-bound credential claims", () => {
         expect(sourceClaimVersion("pi", first, replaced)).not.toBe(
             sourceClaimVersion("pi", first, profile),
         );
+    });
+
+    test("a provider that the harness calls elsewhere is claimed by no credential, with a key or without one", () => {
+        const environment = selectAwsSource({});
+        const row = { ANTHROPIC_API_KEY: "k", OPENAI_API_KEY: "k" };
+        const claims = sourceClaims(KEY, "pi", row, environment);
+        const moved = ["anthropic", "google", "amazon-bedrock"];
+        const others = sourceClaims(KEY, "pi", row, environment, moved);
+        // The host reads this one as no credential's: `MOVED_CLAIM` in `source_claim.rs`.
+        const none = "0".repeat(64);
+        expect(MOVED_CLAIM).toBe(none);
+        expect(others).toEqual({
+            anthropic: none,
+            google: none,
+            openai: claims.openai as string,
+            "amazon-bedrock": none,
+        });
+        // Nothing of a selected AWS profile is in it either.
+        const profile = selectAwsSource(PROFILE_ENV);
+        expect(
+            sourceClaims(KEY, "pi", PROFILE_ENV, profile, ["amazon-bedrock"])["amazon-bedrock"],
+        ).toBe(none);
+
+        const version = (...of: string[]) => sourceClaimVersion("pi", row, environment, of);
+        expect(version()).toBe(sourceClaimVersion("pi", row, environment));
+        expect(new Set([version(), version("anthropic"), version("google")]).size).toBe(3);
     });
 
     test("environment claims change with the row and direct keys invalidate the version", () => {

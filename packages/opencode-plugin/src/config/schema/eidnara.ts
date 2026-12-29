@@ -5,6 +5,9 @@ import { DEFAULT_PROTECTED_TAGS } from "../../features/context/defaults";
 import { parseConfigJsonc } from "../../shared/jsonc-parser";
 import { PROMPT_SURFACE_MODEL_KEY_PATTERN } from "../../shared/prompt-surface";
 import { isRecord } from "../../shared/record-type-guard";
+import { DISPLAY_UNSAFE } from "../../shared/shell-quote";
+import { modelName } from "../model-name";
+import type { SubstituteFailure } from "../variable";
 import { AgentOverrideConfigSchema } from "./agent-overrides";
 
 export const DEFAULT_EXECUTE_THRESHOLD_PERCENTAGE = 65;
@@ -13,6 +16,11 @@ export const MIN_EXECUTE_THRESHOLD_PERCENTAGE = 20;
 export const MAX_EXECUTE_THRESHOLD_PERCENTAGE = 90;
 export const MIN_EXECUTE_THRESHOLD_TOKENS = 5_000;
 export const MAX_EXECUTE_THRESHOLD_TOKENS = 2_000_000;
+/** The bounds of `retention.transient_tools`, for the schema and for the loaders' own reading of the list. */
+export const MAX_TRANSIENT_TOOLS = 64;
+export const MAX_TRANSIENT_TOOL_BYTES = 256;
+/** The largest `terse_text_compression.min_chars`, for the schema and for what a project may raise it to. */
+export const MAX_TEXT_COMPRESSION_MIN_CHARS = 10_000;
 // The 95% emergency wall remains above the 90% execute-threshold cap.
 export const EXECUTE_THRESHOLD_CAP_MESSAGE = `execute_threshold is capped at ${MAX_EXECUTE_THRESHOLD_PERCENTAGE}% for cache safety: output capacity is reserved from the usable context window, and the remaining ${100 - MAX_EXECUTE_THRESHOLD_PERCENTAGE}% absorbs mid-turn growth before the absolute 95% emergency wall. Use a value between ${MIN_EXECUTE_THRESHOLD_PERCENTAGE} and ${MAX_EXECUTE_THRESHOLD_PERCENTAGE}.`;
 export const DEFAULT_HISTORY_SUMMARIZER_TIMEOUT_MS = 300_000;
@@ -24,6 +32,15 @@ const LANGUAGE_CODE_MESSAGE = 'language must be a 2-letter ISO 639-1 code (e.g. 
 // `minLength: 1`, and a `.refine` on `trim().length` publishes nothing, so both let editors
 // accept whitespace-only values the loader rejects.
 const NON_BLANK_PATTERN = /\S/;
+/**
+ * What the daemon's `parse_cache_ttl` reads, but for a number alone below ten seconds: that is milliseconds there, and
+ * whoever writes 5 or 300 has minutes or seconds in mind. A 0 is the same in each unit.
+ */
+const CACHE_TTL_PATTERN = /^\s*(?:\d+[smh]|0+|\d{5,}|[Nn][Ee][Vv][Ee][Rr])\s*$/;
+/** The schema generator matches it by identity, since a file can hold a reference in the place of the time. */
+export const CacheTtlSchema = z.string().regex(CACHE_TTL_PATTERN);
+/** A toast that stands for less is one that nobody reads, and it counts as shown. */
+const MIN_TOAST_DURATION_MS = 500;
 
 // `model_reference` in `crates/daemon/src/config.rs` reads the same user-tier keys.
 // `__fixtures__/memory-reviewer-model-parity.json` contains the parity cases.
@@ -36,10 +53,10 @@ const MemoryReviewerModelSchema = z.string().regex(MEMORY_REVIEWER_MODEL_PATTERN
 
 /** A reading work item names this model, so it meets the bounds the daemon applies to every
  * model a capture work item names: at most 512 UTF-8 bytes and no control character, read
- * without the whitespace around it. */
-const StatementReadingModelSchema = MemoryReviewerModelSchema.refine(
+ * without the whitespace around it and around its provider. */
+export const StatementReadingModelSchema = MemoryReviewerModelSchema.refine(
     (value) => {
-        const model = value.trim();
+        const model = modelName(value);
         return Buffer.byteLength(model, "utf8") <= 512 && !/\p{Cc}/u.test(model);
     },
     { message: "Use a provider/model reference of at most 512 bytes without control characters." },
@@ -52,6 +69,17 @@ export const LanguageCodeSchema = z
     .trim()
     .toLowerCase()
     .refine((s) => isValidLanguageCode(s), LANGUAGE_CODE_MESSAGE);
+
+/** A name that `identity.principal` of `route.open` takes. The daemon counts its bytes. A token that nothing closes stands for no name. */
+const PrincipalSchema = z
+    .string()
+    .min(1)
+    .max(256)
+    .regex(/^[^\0]*$/)
+    .refine(
+        (name) => Buffer.byteLength(name) <= 256 && !/\0|\{(?:env|file):/.test(name),
+        "principal must be 1 to 256 bytes with no NUL",
+    );
 
 /** PiThinkingLevelSchema maps to Pi's `--thinking` CLI flag.
  * `off` disables reasoning; `minimal` through `max` increase reasoning depth.
@@ -130,17 +158,45 @@ export type PromptSurfaceConfig = z.infer<typeof PromptSurfaceConfigSchema>;
 
 export const ContextResearcherConfigSchema = AgentOverrideConfigSchema.extend({
     timeout_ms: z
-        .number()
+        .union([z.literal(0), z.number().min(1_000)])
         .default(30000)
-        .describe("Timeout for context_researcher calls in milliseconds"),
+        .describe(
+            "Timeout for context_researcher calls in milliseconds (0 for no limit, or 1000 and more, default: 30000)",
+        ),
     system_prompt: z.string().optional().describe("Custom system prompt for context_researcher"),
     thinking_level: PiThinkingLevelSchema.describe(
-        "Pi only: explicit thinking level for context_researcher subagent invocations. See history_summarizer.thinking_level.",
+        "Pi only: explicit thinking level passed as --thinking <level> to Pi context_researcher subagent invocations. A reasoning model can need one (e.g. github-copilot/gpt-5.4), because Pi's default thinking-level resolution can pick a value the provider rejects. Valid: off | minimal | low | medium | high | xhigh | max",
     ),
 }).optional();
 export type ContextResearcherConfig = NonNullable<z.infer<typeof ContextResearcherConfigSchema>>;
 
+/** How the schema names a setting that is accepted so that a file with it still loads, and that nothing reads. `keys-without-effect.ts` lists them. */
+export const WITHOUT_EFFECT = "Accepted without effect";
+
+/** The daemon runs the history summarizer, so none of these settings of an OpenCode agent reaches it. */
+const unreadAgentSetting = `${WITHOUT_EFFECT}: the Eidnara daemon runs the history summarizer and reads no such setting of an agent.`;
+const agentSettings = AgentOverrideConfigSchema.shape;
+const unreadDatabaseSetting = `${WITHOUT_EFFECT}: the Eidnara daemon sets up its databases itself.`;
+const unreadStorageSetting = `${WITHOUT_EFFECT}: Eidnara keeps its directories and files private to their owner, and false loosens nothing.`;
+const unreadCommitSetting = `${WITHOUT_EFFECT}: commits are not indexed, and eidnara_search finds none.`;
+
 export const HistorySummarizerConfigSchema = AgentOverrideConfigSchema.extend({
+    temperature: agentSettings.temperature.describe(
+        `${WITHOUT_EFFECT}: the Eidnara daemon asks the summarizer's model for no temperature.`,
+    ),
+    top_p: agentSettings.top_p.describe(unreadAgentSetting),
+    prompt: agentSettings.prompt.describe(unreadAgentSetting),
+    tools: agentSettings.tools.describe(unreadAgentSetting),
+    disable: agentSettings.disable.describe(
+        "USER-LEVEL ONLY. true turns the history summarizer off, whatever models the other keys name: no history is folded, no memory is taken from new messages, and no memory is reviewed, also not by a model that memory.statement_reading or memory_reviewer names. To have the review alone, take the summarizer's models out in place of this key. The harness's own compaction may be off as well. Takes a literal true or false.",
+    ),
+    description: agentSettings.description.describe(unreadAgentSetting),
+    mode: agentSettings.mode.describe(unreadAgentSetting),
+    color: agentSettings.color.describe(unreadAgentSetting),
+    maxSteps: agentSettings.maxSteps.describe(unreadAgentSetting),
+    permission: agentSettings.permission.describe(unreadAgentSetting),
+    maxTokens: agentSettings.maxTokens.describe(unreadAgentSetting),
+    variant: agentSettings.variant.describe(unreadAgentSetting),
     module_model: z
         .string()
         .optional()
@@ -161,15 +217,11 @@ export const HistorySummarizerConfigSchema = AgentOverrideConfigSchema.extend({
         .describe(
             "USER-LEVEL ONLY. Context window, in tokens, the Eidnara daemon assumes for the history_summarizer model when sizing its chunks (default 128000).",
         ),
-    thinking_level: PiThinkingLevelSchema.describe(
-        "Pi only: explicit thinking level passed as --thinking <level> to Pi history_summarizer subagent invocations. Required when using reasoning models (e.g. github-copilot/gpt-5.4) because Pi's default thinking-level resolution can pick a value the provider rejects. OpenCode users set variant instead. Valid: off | minimal | low | medium | high | xhigh | max",
-    ),
+    thinking_level: PiThinkingLevelSchema.describe(unreadAgentSetting),
     disallowed_tools: z
         .array(z.enum(["*", "read", "aft_outline", "aft_zoom", "aft_search"]))
         .default([])
-        .describe(
-            'OpenCode only. Tools to REMOVE from the history_summarizer\'s default allow-list [read, aft_outline, aft_zoom, aft_search]. Use ["*"] to strip all tool definitions from the model request — this prevents weak instruction-following models (e.g. mistral-small-latest) from entering tool-calling loops. Individual tool names remove just that tool. Note: a user-supplied history_summarizer.permission override can re-allow a tool that disallowed_tools removed — disallowed_tools sets the baseline, permission overrides take precedence. (default: [])',
-        ),
+        .describe(unreadAgentSetting),
 }).optional();
 export type HistorySummarizerConfig = NonNullable<z.infer<typeof HistorySummarizerConfigSchema>>;
 
@@ -194,6 +246,8 @@ export interface EidnaraConfig {
     allow_home_project: boolean;
     /** Only user config can set the output language for generated Eidnara prose. */
     language?: string;
+    /** Only user config can name the person whose sessions these are. */
+    principal?: string;
     history_summarizer?: HistorySummarizerConfig;
     cache_ttl: string | { default: string; [modelKey: string]: string };
     /** The preset routes guidance and provider-visible prompt surfaces. */
@@ -217,30 +271,24 @@ export interface EidnaraConfig {
         enabled: boolean;
         min_clusters: number;
     };
-    /** Eidnara applies these SQLite settings per connection to its own `context.db`. */
+    /** These settings have no effect; see `keys-without-effect.ts`. */
     sqlite: {
         cache_size_mb: number;
         mmap_size_mb: number;
     };
-    /**
-     * An external operator retains control of shared-storage permissions.
-     * Only user config can set `storage.enforce_private_permissions`; project configs cannot weaken local data privacy.
-     */
+    /** This setting has no effect; see `keys-without-effect.ts`. */
     storage: {
         enforce_private_permissions: boolean;
     };
     /**
-     * Eidnara can inject `## Eidnara` guidance, `<project-docs>`, `<user-profile>`, and a sticky date.
-     * Eidnara injects this content through `experimental.chat.system.transform`.
-     *
-     * Eidnara skips hidden OpenCode title, summary, and compaction agents through a separate code path.
+     * These opt-outs apply to the `experimental.chat.system.transform` hook, not to blocks in messages.
+     * OpenCode's hidden title and summary agents get no guidance by a separate code path. The compaction agent of
+     * OpenCode 1.19.6 gets none in a session that is known as a subagent's; the user's own compaction has it.
      */
     system_prompt_injection: {
-        /** When false, Eidnara injects no system-prompt content. */
+        /** When false, Eidnara adds no guidance to any system prompt. */
         enabled: boolean;
-        /**
-         * Eidnara skips all system-prompt injection when an agent system prompt contains a configured signature.
-         */
+        /** A nonempty signature in this call's own system prompt suppresses its guidance. */
         skip_signatures: string[];
     };
     /** Eidnara injects elapsed-time markers between user messages and date ranges on history_segments.
@@ -249,12 +297,7 @@ export interface EidnaraConfig {
     /** When true, Eidnara retains child sessions spawned for history_summarizer, memory_classifier, context_researcher, and memory migration; retained sessions accumulate until manually cleared. Default: false.
      * */
     keep_subagents: boolean;
-    /**
-     * `fail_closed_blocking` blocks primary-session transforms when a schema fence or storage open/migration failure makes Eidnara inoperable.
-     * A storage open or migration failure blocks the primary-session transform with a recovery error.
-     * Deterministic inoperability raises a recovery error instead of falling through to native compaction.
-     * Only user configuration can set `fail_closed_blocking`; the project tier cannot set it.
-     */
+    /** This setting has no effect; see `keys-without-effect.ts`. */
     fail_closed_blocking: boolean;
     /**
      * When `compaction.enabled` is false, Eidnara stops managing the context window.
@@ -302,7 +345,7 @@ export interface EidnaraConfig {
     };
     /** `host` provides user-only connection settings for the LocalEmbeddings daemon. */
     host?: HostConnectionConfig;
-    /** Only developers can enable `shadow_embedding`. */
+    /** This setting has no effect; see `keys-without-effect.ts`. */
     shadow_embedding?: ShadowEmbeddingConfig;
     /**
      * User-only consent to retain the exact bytes of message text and tool results as Kernel
@@ -320,6 +363,11 @@ export interface EidnaraConfig {
      * this key itself. Defaults to off.
      */
     contradiction_candidates?: { enabled: boolean };
+    /**
+     * User-only list of the tools whose results Eidnara does not keep. The daemon reads and validates this key itself;
+     * a project value is ignored.
+     */
+    retention?: { transient_tools?: string[] };
     /**
      * User-only consent for the daemon to run the attestation verifier's bounded background pass
      * over the project's live memory decisions. The daemon reads this key itself. Defaults to off.
@@ -358,28 +406,23 @@ export interface EidnaraConfig {
         /** User-only; the daemon reads this key itself. */
         pasted_text?: { enabled: boolean };
         retrieval_count_promotion_threshold: number;
-        /** `auto_search` appends a compact hint to new user messages when `eidnara_search` finds related results.
+        /** `auto_search` can append a compact hint to an eligible new user message that matches this session's own folded history, while Eidnara folds the session.
          * `auto_search` injects fragments rather than full content.
-         * Hints direct agents to run `eidnara_search` for full context when relevant.
+         * The hint's footer says that the agent may run `eidnara_search` to search project memory for the fragments' topic.
          * `auto_search` is enabled by default and operates independently of `memory.enabled`.
-         * `auto_search` can surface conversation and Git hints when `memory.enabled` is false.
+         * `auto_search` reads no stored memory and no commit, and finds nothing before the session's first fold.
          * */
         auto_search: {
             enabled: boolean;
-            /** Top hit score must exceed this threshold for the hint to fire. */
+            /** The top hit score must reach this threshold for the hint to fire. */
             score_threshold: number;
             /** `auto_search` skips user messages shorter than `min_prompt_chars`. */
             min_prompt_chars: number;
         };
-        /** `git_commit_indexing` indexes commit messages reachable from HEAD in a `eidnara_search` source.
-         * `git_commit_indexing` lets agents recall recent regressions, fixes, and decisions from indexed commit messages.
-         * `git_commit_indexing` is opt-in, defaults to off, and operates independently of `memory.enabled`.
-         *  of `memory.enabled`. */
+        /** These settings have no effect; see `keys-without-effect.ts`. */
         git_commit_indexing: {
             enabled: boolean;
-            /** `git_commit_indexing` indexes `since_days` days of history (default: 365). */
             since_days: number;
-            /** `git_commit_indexing` retains at most `max_commits` commits per project, evicting the oldest (default: 2000). */
             max_commits: number;
         };
     };
@@ -389,7 +432,10 @@ export interface EidnaraConfig {
 export const EidnaraConfigSchema = z
     .strictObject({
         $schema: z.string().optional(),
-        disabled_hooks: z.array(z.string()).optional(),
+        disabled_hooks: z
+            .array(z.string())
+            .optional()
+            .describe(`${WITHOUT_EFFECT}: Eidnara has no hook that an ID turns off.`),
         command: z
             .record(
                 z.string(),
@@ -420,14 +466,23 @@ export const EidnaraConfigSchema = z
                 "triggers one cache re-materialization; existing history_segments/memories keep their " +
                 "original language until naturally rewritten.",
         ),
+        principal: PrincipalSchema.optional().describe(
+            "Your name for the statements captured from your sessions, 1 to 256 bytes. Eidnara keeps them under this " +
+                "name and serves them to sessions of the same project that set the same one. It is no password. " +
+                "USER-LEVEL ONLY: project config is ignored. Unset = captured statements belong to the project. " +
+                "OpenCode reads this key when its server starts: restart the server after you change it.",
+        ),
         history_summarizer: HistorySummarizerConfigSchema.describe(
-            "HistorySummarizer agent configuration (model, fallback_models, variant, temperature, maxTokens, permission, etc.)",
+            "The models of the history summarizer, which the Eidnara daemon runs, their context window, and disable, which turns it off. The other settings of this block are accepted without effect.",
         ),
         cache_ttl: z
-            .union([z.string(), z.strictObject({ default: z.string() }).catchall(z.string())])
+            .union([
+                CacheTtlSchema,
+                z.strictObject({ default: CacheTtlSchema.default("5m") }).catchall(CacheTtlSchema),
+            ])
             .default("5m")
             .describe(
-                'Cache TTL: string (e.g. "5m", "1h", "30s") or per-model object ({ default: "5m", "model-id": "10m" }). Only user configuration can set either shape; project values are ignored with a warning. Set to "never" for lanes kept warm by an external keepwarm proxy; this disables the idle-TTL heuristic so the plugin never initiates a rebuild based on elapsed time.',
+                'Cache TTL: string (a whole number with s, m or h, e.g. "5m", "1h", "30s"; a number alone is milliseconds, from 10000 on; with 0 the cache counts as expired as soon as any time has passed) or per-model object ({ default: "5m", "model-id": "10m" }). {env:NAME} or {file:path} can stand for a time, which is checked when Eidnara loads the file. Only user configuration can set either shape; project values are ignored with a warning. Set to "never" for lanes kept warm by an external keepwarm proxy; this disables the idle-TTL heuristic so the plugin never initiates a rebuild based on elapsed time.',
             ),
         prompt_surface: PromptSurfaceConfigSchema.default({ default: "full" }).describe(
             "Prompt-surface presets: default is full; models use bare model IDs, provider/model, or provider/* routing keys. Guidance and tool-description overrides are user-level only. On OpenCode and Pi, per-model routing applies to the guidance block only: tool descriptions are registered once per process, so they follow the default preset (a v1 plugin-surface limitation; per-model tool descriptions are planned for the OpenCode v2 plugin API once the SDK stabilizes).",
@@ -450,12 +505,10 @@ export const EidnaraConfigSchema = z
                 "User-only Fusiform window-overlay settings. The path defaults to <dataDir>/fusiform/window-overlay.json.",
             ),
         toast_duration_ms: z
-            .number()
-            .min(0)
-            .max(60_000)
+            .union([z.literal(0), z.number().min(MIN_TOAST_DURATION_MS).max(60_000)])
             .default(5_000)
             .describe(
-                "TUI toast lifetime in milliseconds for Eidnara notifications. Set to 0 to disable the toasts that use this lifetime; a notification that carries its own duration and the startup configuration diagnostic still appear (min: 0, max: 60000, default: 5000)",
+                "TUI toast lifetime in milliseconds for Eidnara notifications. Set to 0 to disable the toasts that use this lifetime; a notification that carries its own duration and the startup configuration diagnostic still appear (0, or 500 to 60000, default: 5000)",
             ),
         execute_threshold_percentage: z
             .union([
@@ -501,6 +554,7 @@ export const EidnaraConfigSchema = z
             ),
         protected_tags: z
             .number()
+            .int()
             .min(1)
             .max(100)
             .optional()
@@ -509,6 +563,7 @@ export const EidnaraConfigSchema = z
             ),
         clear_reasoning_age: z
             .number()
+            .int()
             .min(10)
             .default(50)
             .describe("Clear reasoning/thinking blocks older than N tags (default: 50)"),
@@ -524,28 +579,22 @@ export const EidnaraConfigSchema = z
             .number()
             .min(60_000)
             .default(DEFAULT_HISTORY_SUMMARIZER_TIMEOUT_MS)
-            .describe(
-                "Timeout for each history_summarizer prompt call in milliseconds (default: 300000)",
-            ),
+            .describe(`${WITHOUT_EFFECT}: the Eidnara daemon sets the time of each call itself.`),
         commit_cluster_trigger: z
             .strictObject({
                 enabled: z
                     .boolean()
                     .default(true)
-                    .describe(
-                        "Enable commit-cluster based history_summarizer triggering (default: true)",
-                    ),
+                    .describe(`${WITHOUT_EFFECT}: the trigger is always on.`),
                 min_clusters: z
                     .number()
                     .min(1)
                     .default(3)
-                    .describe(
-                        "Minimum commit clusters required to trigger history_summarizer (min: 1, default: 3)",
-                    ),
+                    .describe(`${WITHOUT_EFFECT}: the number is always 3.`),
             })
             .default({ enabled: true, min_clusters: 3 })
             .describe(
-                "Commit-cluster trigger: fire history_summarizer when enough commit clusters accumulate in the unsummarized tail",
+                `${WITHOUT_EFFECT}: the Eidnara daemon can begin a summary after three clusters of commits, whatever stands here.`,
             ),
         system_prompt_injection: z
             .strictObject({
@@ -553,13 +602,13 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(true)
                     .describe(
-                        "When false, NO injection happens for ANY agent — global escape hatch. (default: true)",
+                        "When false, Eidnara adds no guidance to any system prompt (default: true). It does not change the blocks in messages.",
                     ),
                 skip_signatures: z
                     .array(z.string())
                     .default(["<!-- eidnara: skip -->"])
                     .describe(
-                        "Substring opt-out list. If the agent's system prompt contains any of these strings, skip ALL Eidnara injection for that call. Default \"<!-- eidnara: skip -->\" is meant to be added inside a user's custom agent prompt to opt that agent out.",
+                        "When this call's own system prompt contains one of these nonempty strings, Eidnara adds no guidance to it. Message blocks are unchanged. Put the default \"<!-- eidnara: skip -->\" in a custom agent's system prompt to opt that agent out of guidance.",
                     ),
             })
             .default({
@@ -567,7 +616,7 @@ export const EidnaraConfigSchema = z
                 skip_signatures: ["<!-- eidnara: skip -->"],
             })
             .describe(
-                "Controls whether and where Eidnara augments the system prompt. Lets users opt specific agents out of the Eidnara guidance and the surrounding project-docs / user-profile blocks. OpenCode's internal hidden agents — title, summary, and compaction — are always skipped automatically.",
+                "Controls only Eidnara's system-prompt guidance. It does not turn off message blocks such as <project-memory>. Use memory.auto_inject.enabled to switch automatic project-memory and user-profile delivery off for every session. OpenCode's hidden title and summary agents get no guidance. OpenCode's compaction agent gets none in the session of a subagent; the compaction of your own session has it.",
             ),
         sqlite: z
             .strictObject({
@@ -576,35 +625,25 @@ export const EidnaraConfigSchema = z
                     .min(2)
                     .max(2048)
                     .default(64)
-                    .describe(
-                        "Page-cache size in MiB per connection (PRAGMA cache_size). Larger keeps more hot pages resident, cutting re-reads on repeated full-table scans. (min 2, max 2048, default 64)",
-                    ),
+                    .describe(unreadDatabaseSetting),
                 mmap_size_mb: z
                     .number()
                     .min(0)
                     .max(8192)
                     .default(0)
-                    .describe(
-                        "Memory-mapped I/O size in MiB (PRAGMA mmap_size). 0 disables mmap (SQLite default). Raising it can cut read overhead on large DBs at the cost of address space. (min 0, max 8192, default 0)",
-                    ),
+                    .describe(unreadDatabaseSetting),
             })
             .default({ cache_size_mb: 64, mmap_size_mb: 0 })
-            .describe(
-                "SQLite connection tuning for Eidnara's own context.db. These are per-connection PRAGMAs applied at open; they do not change the schema or what is stored.",
-            ),
+            .describe(unreadDatabaseSetting),
         storage: z
             .strictObject({
                 enforce_private_permissions: z
                     .boolean()
                     .default(true)
-                    .describe(
-                        "When true (default), Eidnara creates and re-tightens its storage directories to owner-only 0700 and storage files to owner-only 0600. Set false only for a deliberate trusted-group deployment whose operator manages directory, database, WAL/SHM, cache, and RPC file permissions externally; Eidnara then never chmods or supplies restrictive creation modes. USER-LEVEL ONLY — ignored in project config for security. On Windows, POSIX chmod modes are already meaningless, so this setting is a no-op.",
-                    ),
+                    .describe(unreadStorageSetting),
             })
             .default({ enforce_private_permissions: true })
-            .describe(
-                "Storage permission policy. The default keeps session content and memories owner-private. Disabling enforcement is for trusted shared-group storage managed externally; every group member able to read the storage can read all stored session content and memories.",
-            ),
+            .describe(unreadStorageSetting),
         host: z
             .strictObject({
                 connection_file: z
@@ -618,26 +657,35 @@ export const EidnaraConfigSchema = z
             .describe("User-only LocalEmbeddings daemon connection settings."),
         shadow_embedding: z
             .strictObject({
-                enabled: z
-                    .boolean()
-                    .default(false)
-                    .describe("Developer-only LocalEmbeddings shadow embedding lane switch."),
+                enabled: z.boolean().default(false).describe(`${WITHOUT_EFFECT}.`),
             })
             .default({ enabled: false })
-            .describe("Developer-only LocalEmbeddings shadow embedding lane."),
+            .describe(`${WITHOUT_EFFECT}.`),
         source_capture: z
             .strictObject({
                 enabled: z
                     .boolean()
                     .default(false)
                     .describe(
-                        "User-only: retain the exact bytes of user message text, tool outputs, tool errors, and the configured repository documents a pass reads for its prompt block, as Kernel source descriptors for later authorized reading (default: false). Requires memory.enabled; subagent sessions never capture. With memory.auto_promote and memory.auto_capture it also lets the daemon write failed-command facts from Pi tool results, which later sessions find through eidnara_search; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. Project values are ignored with a warning.",
+                        "User-only: retain the exact bytes of user message text, tool outputs, tool errors, and the configured repository documents a pass reads for its prompt block, as Kernel source descriptors for later authorized reading (default: false). Requires memory.enabled; subagent sessions never capture. With memory.auto_promote and memory.auto_capture it also lets the daemon write failed-command facts from Pi tool results, which later sessions find through eidnara_search; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. The results of a tool that retention.transient_tools names are left out. Project values are ignored with a warning. A session that names its person is left out.",
                     ),
             })
             .default({ enabled: false })
             .describe(
-                "User-only exact source capture of message text and tool results, and the consent for failed-command facts.",
+                "User-only exact source capture of message text and tool results, and the consent for failed-command facts; neither reaches a tool that retention.transient_tools names.",
             ),
+        retention: z
+            .strictObject({
+                transient_tools: z
+                    .array(z.string().min(1).max(MAX_TRANSIENT_TOOL_BYTES))
+                    .max(MAX_TRANSIENT_TOOLS)
+                    .optional()
+                    .describe(
+                        "User-only: tools whose results Eidnara does not keep, each by the name the harness reports or by the beginning of one with a * behind it, at most 64 (default: []). No text and no digest of such a result is stored, summarized or captured; the harness's own transcript still holds it. A session takes the list as it stands when it starts. A value that is no such list, or a user file that cannot be read, makes every tool's result transient. Project values are ignored with a warning.",
+                    ),
+            })
+            .optional()
+            .describe("User-only retention of tool results."),
         contradiction_candidates: z
             .strictObject({
                 enabled: z
@@ -666,7 +714,7 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(false)
                     .describe(
-                        "User-only: review the project's memories with the configured models, through the host's model execution, as memory_reviewer.review says: by default the review model reads each session that ended beside the statements the project delivers and marks the statements a later user message changed; with review memory the daemon selects a memory when later messages may have changed it, asks a small model whether they did, and for a memory that model flags asks the review model for a cited proposal to retain, revise, or retire it (default: false). Also turns on source_capture and contradiction_candidates, whose rows a review reads. Project values are ignored with a warning.",
+                        "User-only: review the project's memories with the configured models, through the host's model execution, as memory_reviewer.review says: by default the review model reads each session that ended beside the statements the project delivers and marks the statements a later user message changed; with review memory the daemon selects a memory when later messages may have changed it, asks a small model whether they did, and for a memory that model flags asks the review model for a cited proposal to retain, revise, or retire it (default: false). Also turns on source_capture and contradiction_candidates, whose rows a review reads. history_summarizer.disable turns it off. Project values are ignored with a warning. A session that names its person is left out.",
                     ),
                 model: MemoryReviewerModelSchema.optional().describe(
                     "User-only: the provider/model every review request names (each session review request under review session, each proposal request under review memory or apply propose), as a literal; {env:} and {file:} references are not supported. Absent, reviews use the history summarizer's model.",
@@ -721,7 +769,7 @@ export const EidnaraConfigSchema = z
             .boolean()
             .default(true)
             .describe(
-                "When Eidnara cannot operate (schema fence mismatch, storage open/migration failure), block the primary-session prompt with a loud recovery error instead of silently degrading to native compaction. Default true. Set false only to restore the old degrade-silently behavior (not recommended). USER-LEVEL ONLY — ignored in project config for security. Requires a restart.",
+                `${WITHOUT_EFFECT}: no prompt is held back where Eidnara cannot open its store.`,
             ),
         compaction: z
             .strictObject({
@@ -734,7 +782,7 @@ export const EidnaraConfigSchema = z
             })
             .default({ enabled: true })
             .describe(
-                "Compaction-off mode gate. Default true (Eidnara manages the context window as today). Set compaction.enabled=false to keep the knowledge layer while letting native compaction (or nothing) own the window. Boot-resolved; requires a restart to change.",
+                "Compaction-off mode gate. Default true (Eidnara manages the context window as today). Set compaction.enabled=false to keep the knowledge layer while letting native compaction (or nothing) own the window. Boot-resolved; requires a restart to change. A session that is open makes no new summary from the moment that the file says false.",
             ),
         todowrite: z
             .strictObject({
@@ -770,15 +818,16 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(false)
                     .describe(
-                        "Apply deterministic terse_text_compression-style text compression to old conversation text. Active for primary sessions when enabled; never for subagents. Compresses user/assistant text in oldest-first tiers: ultra (oldest 20%), full, lite, untouched (newest 40%).",
+                        "Apply deterministic terse_text_compression-style text compression to old conversation text. Active for primary sessions when enabled; never for subagents. Compresses user/assistant text in oldest-first tiers: ultra (oldest 20%), full, lite, untouched (newest 40%). A project value may only turn it off: a project true is ignored with a warning unless the user config turns it on.",
                     ),
                 min_chars: z
                     .number()
+                    .int()
                     .min(100)
-                    .max(10000)
+                    .max(MAX_TEXT_COMPRESSION_MIN_CHARS)
                     .default(500)
                     .describe(
-                        "Text parts shorter than this (characters) stay untouched. Min 100, max 10000. Default: 500.",
+                        "Text parts shorter than this (characters) stay untouched. Min 100, max 10000. Default: 500. A project value may only raise it: a lower one is ignored with a warning.",
                     ),
             })
             .default({ enabled: false, min_chars: 500 })
@@ -791,7 +840,7 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(true)
                     .describe(
-                        "Enable cross-session memory (default: true). A project value may only turn it off: a project true over a user false is ignored with a warning.",
+                        "Enable cross-session memory (default: true). A project value may only turn it off: a project true over a user false is ignored with a warning. A false in the project file at the root of the innermost checkout that holds a session's directory holds for that session too.",
                     ),
                 injection_budget_tokens: z
                     .number()
@@ -807,7 +856,7 @@ export const EidnaraConfigSchema = z
                             .boolean()
                             .default(true)
                             .describe(
-                                "User-only: compose the automatic <project-memory> block, which carries captured user statements from earlier sessions and other automatic project memories, and the user-profile block (default: true). Set false to keep memory on explicit eidnara_search only; capture and search are unchanged. Project values are ignored with a warning.",
+                                "User-only: compose the automatic <project-memory> block, which carries captured user statements from earlier sessions and other automatic project memories, and the user-profile block (default: true). While Eidnara manages the context window, an OpenCode subagent receives the <project-memory> block alone, chosen at its first request and again when a rule in it is withdrawn or the session moves to another project. System-prompt opt-outs do not suppress the block. Set false to keep memory on explicit eidnara_search only; capture and search are unchanged. Project values are ignored with a warning.",
                             ),
                     })
                     .default({ enabled: true })
@@ -824,7 +873,7 @@ export const EidnaraConfigSchema = z
                     .boolean()
                     .default(true)
                     .describe(
-                        "User-only: extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). Uses the configured history_summarizer model chain, or the current chat model when no chain is configured. A Pi session whose chat model is a Pi virtual model offers that model to neither call, so it extracts and sorts with the configured chain; its chat and checkpoints proceed as usual. Source text is redacted before durable queueing; a whole-sentence quotation of a user message, and with memory.statement_reading.enabled a statement its reading names in text the user wrote, is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. When a capture queue is drained, the same switch lets the daemon ask that model, in a zero-tool background call of up to 40 stored statements, whether a lasting statement among the project's newest is a standing rule or a remark about one piece of work; a <project-memory> block that is over memory.injection_budget_tokens admits the remarks last, and every statement stays stored and on eidnara_search. With memory.pasted_text.enabled the same switch gates the pasted blocks of user messages that the daemon stores for eidnara_search with no additional model call. Set false to disable unattended capture.",
+                        "Extract durable project facts from completed turns, compaction checkpoints, and session end using a zero-tool model call (default: true). A project value may only turn it off: a project true over a user false is ignored with a warning. Uses the configured history_summarizer model chain alone: while no chain is configured, captured text waits in the queue and no model reads it, and `eidnara setup` configures a chain. Source text is redacted before durable queueing; a whole-sentence quotation of a user message, and with memory.statement_reading.enabled a statement its reading names in text the user wrote, is admitted as the user's statement and reaches the <project-memory> block while memory.auto_inject.enabled holds; every other captured fact stays labeled model inference for explicit search. In a Pi session, while memory.enabled and memory.auto_promote also hold, the same switch lets the daemon record, with no model call, the paths of project files that a message of the user named and the agent then read or named in a command it ran; a <project-memory> block composed for a later session lists the paths whose files exist at that moment, while memory.auto_inject.enabled holds. With memory.enabled, memory.auto_promote, and source_capture.enabled it also gates the failed-command facts the daemon writes from Pi tool results with no model call; such a fact is a project memory fact, which session deletion leaves in place and which has no retention deadline. When a capture queue is drained, the same switch lets the daemon ask the chain's first model, in a zero-tool background call of up to 40 stored statements, whether a lasting statement among the project's newest is a standing rule or a remark about one piece of work; a <project-memory> block that is over memory.injection_budget_tokens tries the remarks last among the lasting statements, ahead of open work, and every statement stays stored and on eidnara_search. With memory.pasted_text.enabled the same switch gates the pasted blocks of user messages that the daemon stores for eidnara_search with no additional model call. Set false to disable unattended capture: what a session says while your own file has it false is not read later either, once it is true again.",
                     ),
                 pasted_text: z
                     .strictObject({
@@ -848,7 +897,7 @@ export const EidnaraConfigSchema = z
                                 "User-only: before a user message that reaches capture whole is extracted, send its redacted text to the reading model in a request of its own that asks one question: which words of the message hold beyond the task at hand (default: false). A statement the reading names is stored word for word and delivered in the <project-memory> block as the user's statement when its speaker is the user and its words stand in text the user wrote, outside code fences and tag blocks; that covers a list item, a line of a long structured message, and a clause inside a request, which the sentence rule of memory.auto_capture leaves on explicit search. Adds up to one model request per such message, and none for a message whose reading prompt passes the prompt ceiling or that finds no slot among the held readings; a request that is cancelled, whose provider is unavailable, or whose lease lapses is issued once more, and a message still queued without a frozen plan when the daemon restarts is read again. Needs memory.auto_capture. Project values are ignored with a warning.",
                             ),
                         model: StatementReadingModelSchema.optional().describe(
-                            "User-only: the provider/model a statement reading and a change reading name, as a literal of at most 512 bytes without control characters; {env:} and {file:} references are not supported. Absent, the model that extracts the message reads it.",
+                            "User-only: the provider/model a statement reading and a change reading name, as a literal; {env:} and {file:} references are not supported. White space around it and beside its first slash is no part of the name, which has at most 512 bytes and no control characters. Absent, the model that an extraction issued in place of the reading would name.",
                         ),
                         changes: z
                             .boolean()
@@ -858,21 +907,21 @@ export const EidnaraConfigSchema = z
                             ),
                     })
                     .default({ enabled: false, changes: false })
-                    .describe("Capture's statement reading. The daemon reads these keys itself."),
+                    .describe(
+                        "Capture's statement reading. The daemon reads these keys itself. history_summarizer.disable turns it off.",
+                    ),
                 retrieval_count_promotion_threshold: z
                     .number()
                     .min(1)
                     .default(3)
-                    .describe(
-                        "retrieval_count threshold for promoting memory to permanent status (min: 1, default: 3)",
-                    ),
+                    .describe(`${WITHOUT_EFFECT}: no count of retrievals changes a memory.`),
                 auto_search: z
                     .strictObject({
                         enabled: z
                             .boolean()
                             .default(true)
                             .describe(
-                                "Automatically append a compact <eidnara-search-hint> to eligible user messages when relevant memories, conversation, or commits are found. Graduated from experimental.auto_search; on by default (set false to opt out). Independent of memory.enabled.",
+                                "Let the daemon append a compact <eidnara-search-hint> to eligible user messages that match this session's own folded history while Eidnara folds the session. It reads no stored memory and no commit. Graduated from experimental.auto_search; on by default (set false to opt out). Independent of memory.enabled.",
                             ),
                         score_threshold: z
                             .number()
@@ -880,10 +929,11 @@ export const EidnaraConfigSchema = z
                             .max(0.95)
                             .default(0.6)
                             .describe(
-                                "Top hit score must exceed this threshold for the hint to fire (min: 0.3, max: 0.95, default: 0.60)",
+                                "Top hit score must reach this threshold for the hint to fire (min: 0.3, max: 0.95, default: 0.60)",
                             ),
                         min_prompt_chars: z
                             .number()
+                            .int()
                             .min(5)
                             .max(500)
                             .default(20)
@@ -893,37 +943,26 @@ export const EidnaraConfigSchema = z
                     })
                     .default({ enabled: true, score_threshold: 0.6, min_prompt_chars: 20 })
                     .describe(
-                        "Auto-search hint: transform-time eidnara_search on each new user message; when the top hit clears the threshold, append a compact <eidnara-search-hint> block of vague fragments to that user message. Does NOT inject full content. Graduated from experimental.auto_search; enabled by default (set enabled: false to opt out). Independent of memory.enabled.",
+                        "Auto-search hint: while Eidnara folds this session, a search of the session's own folded history on each eligible new user message; it finds nothing before the first fold, and a match needs at least three stored segments. When the top hit reaches the threshold, the daemon can append a compact <eidnara-search-hint> block of vague fragments to that user message; where the daemon has already served that message, or cannot tell whether it has, as behind a restart, the hint waits for the next rebuild of the prefix or is left out. Does NOT inject full content. Graduated from experimental.auto_search; enabled by default (set enabled: false to opt out). Independent of memory.enabled.",
                     ),
                 git_commit_indexing: z
                     .strictObject({
-                        enabled: z
-                            .boolean()
-                            .default(false)
-                            .describe(
-                                "Index HEAD git commits for eidnara_search (git_commit source). Graduated from experimental.git_commit_indexing; opt-in, default off. Independent of memory.enabled.",
-                            ),
+                        enabled: z.boolean().default(false).describe(unreadCommitSetting),
                         since_days: z
                             .number()
                             .min(7)
                             .max(3650)
                             .default(365)
-                            .describe(
-                                "Days of HEAD history to index (min: 7, max: 3650, default: 365)",
-                            ),
+                            .describe(unreadCommitSetting),
                         max_commits: z
                             .number()
                             .min(100)
                             .max(20000)
                             .default(2000)
-                            .describe(
-                                "Max commits kept per project; oldest evicted (min: 100, max: 20000, default: 2000)",
-                            ),
+                            .describe(unreadCommitSetting),
                     })
                     .default({ enabled: false, since_days: 365, max_commits: 2000 })
-                    .describe(
-                        "Index git commit messages from HEAD into eidnara_search. Commits become a 4th searchable source alongside memories and session history. Graduated from experimental.git_commit_indexing; opt-in, default off (per-project embedding cost). Independent of memory.enabled.",
-                    ),
+                    .describe(unreadCommitSetting),
             })
             .default({
                 enabled: true,
@@ -996,12 +1035,52 @@ const MAX_SHOWN_SEGMENT_CHARS = 48;
 /** The shown file path keeps at most this many trailing characters after display escaping. */
 const MAX_SHOWN_FILE_PATH_CHARS = 256;
 
+/** A configuration file with which Eidnara stays off in the harness. The message fits on one line and says what to correct. */
+export class RefusedConfigError extends Error {}
+
+/** The user file sets a `principal` that no route takes. With the name left out, the statements would be the project's. */
+export class UnusablePrincipalError extends RefusedConfigError {
+    constructor(configPath: string) {
+        super(
+            `The "principal" in ${shownFilePath(configPath)} cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse. ` +
+                "Without the name, your statements would be stored as the project's. " +
+                "Correct the file, or take the name out.",
+        );
+        this.name = "UnusablePrincipalError";
+    }
+}
+
+/**
+ * Whether the text of a user file that does not parse writes a `principal`, a line that is a comment left out. The
+ * loaders set the name to `null` then, which {@link refuseUnusablePrincipal} refuses.
+ */
+export function writesPrincipal(text: string): boolean {
+    const written = text.replace(/^[ \t{},]*\/\/.*$/gm, "");
+    return /["']principal["']|\bprincipal\b["'“”‘’]?\s*[:=]/.test(written);
+}
+
+/** Whether the value of a user file's `principal` lost a token that was to be replaced. It is then set to `null` as well. */
+export function lostPrincipalToken(failures: readonly SubstituteFailure[]): boolean {
+    return failures.some(({ path }) => path?.[0] === "principal");
+}
+
+/** Keeps the name of `raw` in the defaults that stand for it, since without one the statements would be the project's. */
+export function keepPrincipal(defaults: EidnaraConfig, raw: Record<string, unknown>): void {
+    if (typeof raw.principal === "string") defaults.principal = raw.principal;
+}
+
+/** Throws where `parse`, of the user file at `configPath`, holds a `principal` that no route takes. */
+export function refuseUnusablePrincipal(parse: EidnaraConfigParse, configPath: string): void {
+    if (!parse.success && parse.error.issues.some(({ path }) => path[0] === "principal"))
+        throw new UnusablePrincipalError(configPath);
+}
+
 /**
  * The constructor renders the message from the raw unknown-key groups, so every instance holds
  * escaped, length-capped text: the message fits on one line, and its length stays bounded for any
  * file.
  */
-export class UnknownConfigKeyError extends Error {
+export class UnknownConfigKeyError extends RefusedConfigError {
     /** The refused file's path, or `undefined` when the caller passed no `ConfigKeySource`. */
     readonly configPath: string | undefined;
     /**
@@ -1024,6 +1103,7 @@ export class UnknownConfigKeyError extends Error {
                 shown.keys,
                 shown.total - shown.keys.length,
                 shown.namesWithheld,
+                shown.keys.length > 0 && groups.some(namesWithADot),
             ),
         );
         this.name = "UnknownConfigKeyError";
@@ -1056,11 +1136,24 @@ function shownUnknownKeys(
     return { keys, total, namesWithheld: written === undefined };
 }
 
+/** Whether `group` stands at the top and holds a key such as `"memory.auto_capture"`, as texts write the name of a setting. */
+function namesWithADot({ parentPath, keys }: UnknownConfigKeyGroup): boolean {
+    return (
+        parentPath.length === 0 &&
+        keys.some(
+            (key) =>
+                key.includes(".") &&
+                Object.hasOwn(EidnaraConfigSchema.in.shape, key.split(".", 1)[0] ?? ""),
+        )
+    );
+}
+
 function unknownConfigKeyMessage(
     configPath: string | undefined,
     keys: readonly string[],
     unnamedCount: number,
     namesWithheld: boolean,
+    hasDot: boolean,
 ): string {
     const plural = keys.length + unnamedCount > 1;
     const noun = plural ? "keys" : "key";
@@ -1072,17 +1165,13 @@ function unknownConfigKeyMessage(
         : "";
     return (
         `Unknown Eidnara configuration ${noun}${named}${where}.${withheld} ` +
+        (hasDot
+            ? 'A name with a dot is no key: write "block": { "key": … } for "block.key". '
+            : "") +
         `Remove or rename the ${noun}, or update Eidnara to a version that recognizes ${plural ? "them" : "it"}.`
     );
 }
 
-/**
- * Control, format, surrogate, line and paragraph separator, and default-ignorable code points, and
- * space separators other than U+0020. The classes cover C1 and bidi controls, variation selectors,
- * fillers, and non-ASCII spaces; other look-alike characters render as written.
- */
-const DISPLAY_UNSAFE =
-    /^(?:[\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}\p{Default_Ignorable_Code_Point}]|(?! )\p{Zs})$/u;
 const SHORT_ESCAPES: Readonly<Record<string, string>> = {
     '"': '\\"',
     "\\": "\\\\",
@@ -1132,15 +1221,15 @@ export function shownPlainText(text: string, limit: number): string {
 
 /**
  * The display form of a config file path: display-escaped, and a long path keeps its tail, which
- * holds the file name. Escaping covers the last `MAX_SHOWN_FILE_PATH_CHARS + 1` UTF-16 units only.
+ * holds the file name, in `limit` UTF-16 units behind a `…`. Escaping covers the last `limit + 1` units only.
  * An escape never renders shorter than its code point, so those units decide whether the tail is
  * clipped, and a pair the slice splits leaves its lone half outside the shown tail.
  */
-export function shownFilePath(path: string): string {
-    const pieces = Array.from(path.slice(-(MAX_SHOWN_FILE_PATH_CHARS + 1)), displayCodePoint);
+export function shownFilePath(path: string, limit = MAX_SHOWN_FILE_PATH_CHARS): string {
+    const pieces = Array.from(path.slice(-(limit + 1)), displayCodePoint);
     let length = 0;
     let start = pieces.length;
-    while (start > 0 && length + (pieces[start - 1]?.length ?? 0) <= MAX_SHOWN_FILE_PATH_CHARS) {
+    while (start > 0 && length + (pieces[start - 1]?.length ?? 0) <= limit) {
         start--;
         length += pieces[start]?.length ?? 0;
     }

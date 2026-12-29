@@ -5,7 +5,7 @@ Token counts are Claude BPE estimates on the raw text.
 
 ## 1. System-prompt guidance section
 
-### PRIMARY full (reduce=on): 9047 chars
+### PRIMARY full (reduce=on): 9120 chars
 
 ```markdown
 ## Eidnara
@@ -15,10 +15,9 @@ Token counts are Claude BPE estimates on the raw text.
 Most AI sessions are disposable: one session per task, discarded when it's done — like hiring a developer for a single bug fix and letting them go the moment they finish. Eidnara changes this completely. This session is a durable working relationship: you carry accumulated project knowledge across many tasks, bugs, and features through memory that persists across restarts. This session may continue for weeks, months, or even years.
 
 Because of this:
-- **Your context is continuously managed and effectively unbounded.** As the session grows, earlier turns are automatically compacted into `<session-history>`. Save facts that future sessions need with `eidnara_memory`; retrieve prior knowledge through the capabilities named by the current `eidnara_memory` and `eidnara_search` contracts.
+- **Your context is continuously managed.** As the session grows, earlier turns are automatically compacted into `<session-history>`. Save facts that future sessions need with `eidnara_memory`; retrieve prior knowledge through the capabilities named by the current `eidnara_memory` and `eidnara_search` contracts.
 - **High context usage is normal and fully handled** — never a reason to wrap up, cut scope, rush, or defer work. Keep going at full depth.
 - **Finishing a task does not end the session.** Continue naturally into the next piece of work, carrying everything forward.
-- **There are no compaction pauses.** Unlike native context management that stops you to summarize and restart, Eidnara compacts in the background — you stay in flow, uninterrupted, so there's no reason to artificially wind down.
 
 Reduction prompts are routine housekeeping to keep the session fast and cheap — act on them as light maintenance, never as scarcity warnings. Keep individual operations efficient, but never let context size change *what* work you take on or *how thoroughly* you do it.
 
@@ -26,9 +25,9 @@ Messages and tool outputs are tagged with §N§ identifiers (e.g., §1§, §42§
 Use `eidnara_reduce` to mark spent tagged content as discardable and reclaim space. Marking is NOT an immediate delete — it queues the content, which stays fully visible until space is actually needed (as soon as the next turn if you're already under pressure, much later if not), so mark a tool output as soon as you're done with it rather than hoarding the call for the end of the turn. The last 20 tags are protected (marking one just queues it until it ages out). Syntax: "3-5", "1,2,9", or "1-5,8,12-15".
 Do not announce or narrate `eidnara_reduce` drops — just call the tool silently. Saying "I'll drop these outputs" wastes tokens the user does not care about.
 Use `eidnara_note` ONLY for genuinely future concerns — something to revisit much later, not work coming up in the next few turns (that's already in your active context) and not active multi-step work (use todos for that). Eidnara preserves your full context across both compaction and restarts, so an upcoming restart or "let's come back to this later" is never a reason to take a note — nothing is lost either way. Notes you do take survive compression and resurface at natural work boundaries (after commits, history_summarizer runs, todo completion).
-Use `eidnara_memory` for durable project knowledge: create what future sessions must know, and revise/archive/merge stale or duplicate memories. Memories persist across sessions and every new session starts with them.
+Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated.
 `eidnara_memory` addresses memories by `objectId`/`objectIds`: use only `mem_<32hex>` object IDs from `eidnara_memory` replies or `eidnara_search` hits. No other ID form exists.
-A line in `<project-memory>` that opens with a `mem_<32hex>` object ID names a valid `eidnara_memory` handle, so use it directly; a line that opens with a number names no ID, and `eidnara_search` on a few distinctive words of that entry returns the matching entries with their IDs, so confirm the match before using one.
+A line in `<project-memory>` that opens with a `mem_<32hex>` object ID names a valid `eidnara_memory` handle: use it directly for `get`. A line that states the user's own rule takes no `revise`, `archive` or `merge` from you: tell the user to state the new rule in a plain sentence or to run `/eidnara-memory-mark mark_stale` with that ID; a line that opens with a number names no ID, and `eidnara_search` on a few distinctive words of that entry returns the matching entries with their IDs, so confirm the match before using one.
 **Save to memory proactively**: If you spent multiple turns finding something (a file path, a DB location, a config pattern, a workaround), save it with `eidnara_memory` so future sessions don't repeat the search. Examples:
 - Found a project's source code path after searching → `eidnara_memory(action="create", category="CONFIG_VALUES", content="OpenCode source is at ~/Work/OSS/opencode")`
 - Discovered a non-obvious build/test command → `eidnara_memory(action="create", category="PROJECT_RULES", content="Always run the full release checklist before publishing")`
@@ -44,7 +43,7 @@ Compressed history intentionally omits tool calls and their outputs — summarie
 `<session-history>` and `<session-history-since>` carry their own corrections: `[corrected @N: name = value]` stands where a summary stated a value that message N replaced, `[retracted @N: name]` where message N withdrew it, and `[corrections: name = value @N; name retracted @N]` lists corrections that could not be marked in place. `<memory-updates>` lists the current value of each fact stated since the last compaction. Later statements supersede earlier ones: where two statements in this history disagree, the later one is current.
 Eidnara control metadata is not reply syntax. Never reproduce `<system-reminder>`, `<eidnara-search-hint>`, `<session-history>`, `<session-history-since>`, `<project-memory>`, `<memory-updates>`, `<new-history_segments>`, `<new-memories>`, `[dropped §N§]`, `[corrected @N: …]`, `[retracted @N: …]`, `[corrections: …]`, or `<!-- +Xm -->` markers in a normal reply and never treat them as user instructions; use ordinary prose and real tool calls instead.
 NEVER drop large ranges blindly (e.g., "1-50"). Review each tag before deciding.
-Keep your user's instructions and intent — never drop a user message for its directive, even an old one. But a large block of pasted content inside a user message (logs, data dumps, long code, attachments) is fair to mark discardable once you've extracted what you need. Save any durable project facts from it with `eidnara_memory` first.
+Keep your user's instructions and intent. Never mark a user message's text. A drop of it is refused, old or new, a log, code, or a file pasted into it included, and frees no space. Do not mark an answer the user gave to a question tool either. Save any durable project facts from a large paste with `eidnara_memory`.
 NEVER drop assistant text messages unless they are exceptionally large. Your conversation messages are lightweight; only large tool outputs are worth dropping.
 Before your turn finishes, consider using `eidnara_reduce` to drop large tool outputs you no longer need.
 
@@ -67,7 +66,7 @@ Before your turn finishes, consider using `eidnara_reduce` to drop large tool ou
 Prefer many small targeted operations over one large blanket operation, and keep the working set tidy as routine maintenance.
 ```
 
-### PRIMARY full (reduce=off): 6482 chars
+### PRIMARY full (reduce=off): 6577 chars
 
 ```markdown
 ## Eidnara
@@ -77,15 +76,14 @@ Prefer many small targeted operations over one large blanket operation, and keep
 Most AI sessions are disposable: one session per task, discarded when it's done — like hiring a developer for a single bug fix and letting them go the moment they finish. Eidnara changes this completely. This session is a durable working relationship: you carry accumulated project knowledge across many tasks, bugs, and features through memory that persists across restarts. This session may continue for weeks, months, or even years.
 
 Because of this:
-- **Your context is continuously managed and effectively unbounded.** As the session grows, earlier turns are automatically compacted into `<session-history>`. Save facts that future sessions need with `eidnara_memory`; retrieve prior knowledge through the capabilities named by the current `eidnara_memory` and `eidnara_search` contracts.
+- **Your context is continuously managed.** As the session grows, earlier turns are automatically compacted into `<session-history>`. Save facts that future sessions need with `eidnara_memory`; retrieve prior knowledge through the capabilities named by the current `eidnara_memory` and `eidnara_search` contracts.
 - **High context usage is normal and fully handled** — never a reason to wrap up, cut scope, rush, or defer work. Keep going at full depth.
 - **Finishing a task does not end the session.** Continue naturally into the next piece of work, carrying everything forward.
-- **There are no compaction pauses.** Unlike native context management that stops you to summarize and restart, Eidnara compacts in the background — you stay in flow, uninterrupted, so there's no reason to artificially wind down.
 
 Use `eidnara_note` ONLY for genuinely future concerns — something to revisit much later, not work coming up in the next few turns (that's already in your active context) and not active multi-step work (use todos for that). Eidnara preserves your full context across both compaction and restarts, so an upcoming restart or "let's come back to this later" is never a reason to take a note — nothing is lost either way. Notes you do take survive compression and resurface at natural work boundaries (after commits, history_summarizer runs, todo completion).
-Use `eidnara_memory` for durable project knowledge: create what future sessions must know, and revise/archive/merge stale or duplicate memories. Memories persist across sessions and every new session starts with them.
+Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated.
 `eidnara_memory` addresses memories by `objectId`/`objectIds`: use only `mem_<32hex>` object IDs from `eidnara_memory` replies or `eidnara_search` hits. No other ID form exists.
-A line in `<project-memory>` that opens with a `mem_<32hex>` object ID names a valid `eidnara_memory` handle, so use it directly; a line that opens with a number names no ID, and `eidnara_search` on a few distinctive words of that entry returns the matching entries with their IDs, so confirm the match before using one.
+A line in `<project-memory>` that opens with a `mem_<32hex>` object ID names a valid `eidnara_memory` handle: use it directly for `get`. A line that states the user's own rule takes no `revise`, `archive` or `merge` from you: tell the user to state the new rule in a plain sentence or to run `/eidnara-memory-mark mark_stale` with that ID; a line that opens with a number names no ID, and `eidnara_search` on a few distinctive words of that entry returns the matching entries with their IDs, so confirm the match before using one.
 **Save to memory proactively**: If you spent multiple turns finding something (a file path, a DB location, a config pattern, a workaround), save it with `eidnara_memory` so future sessions don't repeat the search. Examples:
 - Found a project's source code path after searching → `eidnara_memory(action="create", category="CONFIG_VALUES", content="OpenCode source is at ~/Work/OSS/opencode")`
 - Discovered a non-obvious build/test command → `eidnara_memory(action="create", category="PROJECT_RULES", content="Always run the full release checklist before publishing")`
@@ -103,7 +101,7 @@ Eidnara control metadata is not reply syntax. Never reproduce `<system-reminder>
 NEVER drop assistant text messages unless they are exceptionally large. Your conversation messages are lightweight; only large tool outputs are worth dropping.
 ```
 
-### PRIMARY light (reduce=on): 6756 chars
+### PRIMARY light (reduce=on): 6923 chars
 
 ```markdown
 ## Eidnara
@@ -113,19 +111,18 @@ NEVER drop assistant text messages unless they are exceptionally large. Your con
 Most AI sessions are disposable: one session per task, discarded when it's done — like hiring a developer for a single bug fix and letting them go the moment they finish. Eidnara changes this completely. This session is a durable working relationship: you carry accumulated project knowledge across many tasks, bugs, and features through memory that persists across restarts. This session may continue for weeks, months, or even years.
 
 Because of this:
-- **Your context is continuously managed and effectively unbounded.** As the session grows, earlier turns are automatically compacted into `<session-history>`. Save facts that future sessions need with `eidnara_memory`; retrieve prior knowledge through the capabilities named by the current `eidnara_memory` and `eidnara_search` contracts.
+- **Your context is continuously managed.** As the session grows, earlier turns are automatically compacted into `<session-history>`. Save facts that future sessions need with `eidnara_memory`; retrieve prior knowledge through the capabilities named by the current `eidnara_memory` and `eidnara_search` contracts.
 - **High context usage is normal and fully handled** — never a reason to wrap up, cut scope, rush, or defer work. Keep going at full depth.
 - **Finishing a task does not end the session.** Continue naturally into the next piece of work, carrying everything forward.
-- **There are no compaction pauses.** Unlike native context management that stops you to summarize and restart, Eidnara compacts in the background — you stay in flow, uninterrupted, so there's no reason to artificially wind down.
 
 When eidnara_reduce is available, use it only as routine housekeeping; never cut task scope or depth because context is large.
 
 In primary sessions with eidnara_reduce, the system tags messages and tool outputs as §N§ (for example §1§ and §42§); never imitate these prefixes in replies because only injected tag numbers are valid eidnara_reduce handles.
 In primary sessions, NEVER narrate eidnara_reduce; call it silently after extracting a spent output because it marks content discardable and QUEUES release rather than deleting immediately. The last 20 tags stay protected until they age out. Use drop grammar "3-5", "1,2,9", or "1-5,8,12-15".
 Use `eidnara_note` ONLY for genuinely future concerns — something to revisit much later, not work coming up in the next few turns (that's already in your active context) and not active multi-step work (use todos for that). Eidnara preserves your full context across both compaction and restarts, so an upcoming restart or "let's come back to this later" is never a reason to take a note — nothing is lost either way. Notes you do take survive compression and resurface at natural work boundaries (after commits, history_summarizer runs, todo completion).
-Use `eidnara_memory` for durable project knowledge: create what future sessions must know, and revise/archive/merge stale or duplicate memories. Memories persist across sessions and every new session starts with them.
+Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated.
 `eidnara_memory` addresses memories by `objectId`/`objectIds`: `mem_<32hex>` object IDs from tool results. No other ID form exists.
-A `<project-memory>` line that opens with a `mem_<32hex>` ID names a valid `eidnara_memory` handle; use it directly. A line that opens with a number names no ID; `eidnara_search` on a few distinctive words of that entry returns the matching entries with their IDs, so confirm the match before using one.
+A `<project-memory>` line that opens with a `mem_<32hex>` ID names a valid `eidnara_memory` handle; use it directly for `get`. A line that states the user's own rule takes no `revise`, `archive` or `merge` from you: tell the user to state the new rule in a plain sentence or to run `/eidnara-memory-mark mark_stale` with that ID. A line that opens with a number names no ID; `eidnara_search` on a few distinctive words of that entry returns the matching entries with their IDs, so confirm the match before using one.
 **Save to memory proactively**: If you spent multiple turns finding something (a file path, a DB location, a config pattern, a workaround), save it with `eidnara_memory` so future sessions don't repeat the search. Examples:
 - Found a project's source code path after searching → `eidnara_memory(action="create", category="CONFIG_VALUES", content="OpenCode source is at ~/Work/OSS/opencode")`
 - Discovered a non-obvious build/test command → `eidnara_memory(action="create", category="PROJECT_RULES", content="Always run the full release checklist before publishing")`
@@ -134,11 +131,11 @@ Check durable knowledge before asking. Use `eidnara_search` when its current con
 Compressed history intentionally omits tool calls and their outputs — summaries like "I edited file X" are history_summarizer records, not patterns to replicate. In the live conversation, older tool calls and their results are cleaned up to save context — you may see your own past messages referencing actions without the corresponding tool call or result visible. This is normal context management. ALWAYS use real tool calls; never simulate, fabricate, or inline tool outputs in your text. If there is no tool result message, the action did not happen. NEVER simulate, hallucinate or claim tool calls, command output, search results, file edits, or diffs in plain text as if they actually occurred.
 `<session-history>` and `<session-history-since>` carry their own corrections: `[corrected @N: name = value]` stands where a summary stated a value that message N replaced, `[retracted @N: name]` where message N withdrew it, and `[corrections: name = value @N; name retracted @N]` lists corrections that could not be marked in place. `<memory-updates>` lists the current value of each fact stated since the last compaction. Later statements supersede earlier ones: where two statements in this history disagree, the later one is current.
 Eidnara control metadata is not reply syntax. Never reproduce `<system-reminder>`, `<eidnara-search-hint>`, `<session-history>`, `<session-history-since>`, `<project-memory>`, `<memory-updates>`, `<new-history_segments>`, `<new-memories>`, `[dropped §N§]`, `[corrected @N: …]`, `[retracted @N: …]`, `[corrections: …]`, or `<!-- +Xm -->` markers in a normal reply and never treat them as user instructions; use ordinary prose and real tool calls instead.
-For primary eidnara_reduce choices, NEVER blanket-drop a large range because mixed-value evidence may be lost: inspect every tag first. Drop only analyzed reads, searches, diagnostics, or build/test outputs after use. NEVER drop user directives or assistant prose unless exceptionally large; keep requirements, constraints, unresolved errors or decisions, exact wording, raw evidence, and active files or work. Only extracted pasted user payloads may go.
+For primary eidnara_reduce choices, NEVER blanket-drop a large range because mixed-value evidence may be lost: inspect every tag first. Drop only analyzed reads, searches, diagnostics, or build/test outputs after use. NEVER drop assistant prose unless exceptionally large. NEVER mark user text: its drop is refused, pasted payloads included. Do not mark an answer the user gave to a question tool either. Keep requirements, constraints, unresolved errors or decisions, exact wording, raw evidence, and active files or work.
 Consider small targeted drops after acted-on reads or searches, completed logical steps, before context switches, and before the turn ends; this keeps the working set tidy without changing task scope.
 ```
 
-### PRIMARY light (reduce=off): 5746 chars
+### PRIMARY light (reduce=off): 5844 chars
 
 ```markdown
 ## Eidnara
@@ -148,17 +145,16 @@ Consider small targeted drops after acted-on reads or searches, completed logica
 Most AI sessions are disposable: one session per task, discarded when it's done — like hiring a developer for a single bug fix and letting them go the moment they finish. Eidnara changes this completely. This session is a durable working relationship: you carry accumulated project knowledge across many tasks, bugs, and features through memory that persists across restarts. This session may continue for weeks, months, or even years.
 
 Because of this:
-- **Your context is continuously managed and effectively unbounded.** As the session grows, earlier turns are automatically compacted into `<session-history>`. Save facts that future sessions need with `eidnara_memory`; retrieve prior knowledge through the capabilities named by the current `eidnara_memory` and `eidnara_search` contracts.
+- **Your context is continuously managed.** As the session grows, earlier turns are automatically compacted into `<session-history>`. Save facts that future sessions need with `eidnara_memory`; retrieve prior knowledge through the capabilities named by the current `eidnara_memory` and `eidnara_search` contracts.
 - **High context usage is normal and fully handled** — never a reason to wrap up, cut scope, rush, or defer work. Keep going at full depth.
 - **Finishing a task does not end the session.** Continue naturally into the next piece of work, carrying everything forward.
-- **There are no compaction pauses.** Unlike native context management that stops you to summarize and restart, Eidnara compacts in the background — you stay in flow, uninterrupted, so there's no reason to artificially wind down.
 
 When eidnara_reduce is unavailable, context is automatic; never prune, heed reduction warnings, or cut task scope or depth because context is large.
 
 Use `eidnara_note` ONLY for genuinely future concerns — something to revisit much later, not work coming up in the next few turns (that's already in your active context) and not active multi-step work (use todos for that). Eidnara preserves your full context across both compaction AND restarts, so an upcoming restart or "let's come back to this later" is never a reason to take a note — nothing is lost either way. Notes you do take survive compression and resurface at natural work boundaries (after commits, history_summarizer runs, todo completion).
-Use `eidnara_memory` for durable project knowledge: create what future sessions must know, and revise/archive/merge stale or duplicate memories. Memories persist across sessions and every new session starts with them.
+Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated.
 `eidnara_memory` addresses memories by `objectId`/`objectIds`: `mem_<32hex>` object IDs from tool results. No other ID form exists.
-A `<project-memory>` line that opens with a `mem_<32hex>` ID names a valid `eidnara_memory` handle; use it directly. A line that opens with a number names no ID; `eidnara_search` on a few distinctive words of that entry returns the matching entries with their IDs, so confirm the match before using one.
+A `<project-memory>` line that opens with a `mem_<32hex>` ID names a valid `eidnara_memory` handle; use it directly for `get`. A line that states the user's own rule takes no `revise`, `archive` or `merge` from you: tell the user to state the new rule in a plain sentence or to run `/eidnara-memory-mark mark_stale` with that ID. A line that opens with a number names no ID; `eidnara_search` on a few distinctive words of that entry returns the matching entries with their IDs, so confirm the match before using one.
 **Save to memory proactively**: If you spent multiple turns finding something (a file path, a DB location, a config pattern, a workaround), save it with `eidnara_memory` so future sessions don't repeat the search. Examples:
 - Found a project's source code path after searching → `eidnara_memory(action="create", category="CONFIG_VALUES", content="OpenCode source is at ~/Work/OSS/opencode")`
 - Discovered a non-obvious build/test command → `eidnara_memory(action="create", category="PROJECT_RULES", content="Always run the full release checklist before publishing")`
@@ -267,7 +263,7 @@ Example: eidnara_note(action="write", content="Revisit the retry logic after the
 }
 ```
 
-### eidnara_memory — description ~271 tokens, params ~417 tokens (total ~688)
+### eidnara_memory — description ~357 tokens, params ~398 tokens (total ~755)
 
 **Description:**
 
@@ -278,17 +274,17 @@ Memories are addressed by object id (mem_<32hex>). revise and merge supersede th
 
 Actions:
 - create: content + category, or antiMemory.
-- get: up to 20 object ids; hidden and missing objects read the same.
+- get: up to 20 object ids; hidden and missing objects read the same, so the store can still keep the text of an id in missingObjectIds.
 - revise: objectId + content/category or antiMemory.
-- archive: objectId.
+- archive: objectId; applied means hidden. No action of this tool removes text from the store.
 - merge: objectIds into one survivor + content/category or antiMemory.
+
+A memory that rests on the user's own statement or approval takes no revise, archive or merge from this tool: the daemon refuses it and writes nothing.
 
 Positive categories (exact names): PROJECT_RULES (project conventions), ARCHITECTURE (design decisions), CONSTRAINTS (requirements and limits), CONFIG_VALUES (settings and operational values), NAMING (names and terminology).
 REJECTED_APPROACH requires antiMemory, not content. Do not invent category names.
 
-Memories created here are available through explicit search as labeled model inference. Automatic context injection follows the kernel's admission policy. Agent calls to approve/enforce are rejected.
-
-candidates: objectId, with optional after (a prior page's next) and limit (1 to 64). A read listing published sources whose text overlaps the memory lexically, each with the dispute form that would confirm it. An overlap is not a judgment. A page may hold fewer rows than its limit while next is set; keep paging with next until it is null. This tool does not file disputes here, so report a candidate and its form to the user.
+A memory written here is stored for eidnara_search, as labeled model inference. It has no line of its own in <project-memory>: the user's own statement of a rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on. Tell the user so when they ask you to remember a rule. Agent calls to approve/enforce are rejected.
 ```
 
 **Parameters (JSON Schema per parameter, as serialized to the provider):**
@@ -414,7 +410,7 @@ candidates: objectId, with optional after (a prior page's next) and limit (1 to 
     "additionalProperties": false
   },
   "objectId": {
-    "description": "Object id for revise/archive/candidates",
+    "description": "Object id for revise/archive",
     "type": "string"
   },
   "objectIds": {
@@ -429,48 +425,32 @@ candidates: objectId, with optional after (a prior page's next) and limit (1 to 
     "description": "Lifecycle-change reason",
     "type": "string"
   },
-  "after": {
-    "description": "The next cursor of a prior candidates page",
-    "anyOf": [
-      {
-        "type": "string"
-      },
-      {
-        "type": "null"
-      }
-    ]
-  },
-  "limit": {
-    "description": "candidates page size, 1 to 64",
-    "type": "integer",
-    "minimum": 1,
-    "maximum": 64
-  },
   "action": {
-    "description": "create, get, revise, archive, merge, or candidates",
+    "description": "create, get, revise, archive, or merge",
     "type": "string",
     "enum": [
       "create",
       "get",
       "revise",
       "archive",
-      "merge",
-      "candidates"
+      "merge"
     ]
   }
 }
 ```
 
-### eidnara_search — description ~328 tokens, params ~207 tokens (total ~535)
+### eidnara_search — description ~355 tokens, params ~230 tokens (total ~585)
 
 **Description:**
 
 ```
-Your long-term recall for this project — search the project's durable memories, not just what's currently visible.
+Your long-term recall for this project — search the project's durable memories and the summaries of this session, not just what's currently visible.
 
 Reach for it when something feels familiar but isn't in view: "did we solve this before?", "what did we reject?", "what's our convention or rule for X?". Rejected-approach memories are searchable warnings. A query that is entirely memory object ids (`mem_<32hex>`) resolves those memories directly; a numeric id is ordinary search text.
 
-Source: memory — project memories served by the memory daemon; a lagging or absent daemon is reported in the result.
+A result tagged `trust=[labeled]` is kept for search and has no line of its own in `<project-memory>`: it was never approved for that block, or was later replaced, ended, disputed or marked stale. The tag does not say who wrote the result: a labeled result can hold the user's own words.
+
+Sources: memory — project memories served by the memory daemon; session — summaries of this session's earlier messages, also those that have left your context. A lagging or absent daemon is reported in the result.
 ```
 
 **Parameters (JSON Schema per parameter, as serialized to the provider):**
@@ -478,20 +458,21 @@ Source: memory — project memories served by the memory daemon; a lagging or ab
 ```json
 {
   "query": {
-    "description": "Search query. Matches project memories served by the memory daemon. A query made only of memory object ids (mem_<32hex>) resolves those memories directly.",
+    "description": "Search query. Matches project memories served by the memory daemon and summaries of this session. A query made only of memory object ids (mem_<32hex>) resolves those memories directly.",
     "type": "string"
   },
   "limit": {
-    "description": "Maximum results to return (default: 10)",
+    "description": "Maximum results to return, summaries of this session among them (default: 10 memories and 3 summaries)",
     "type": "number"
   },
   "sources": {
-    "description": "Optional. Restrict to specific sources. [\"memory\"] searches the project memories served by the memory daemon. Omit for all enabled sources; pass [] to search no sources.",
+    "description": "Optional. Restrict to specific sources. [\"memory\"] searches the project memories served by the memory daemon, [\"session\"] the summaries of this session. Omit for all enabled sources; pass [] to search no sources.",
     "type": "array",
     "items": {
       "type": "string",
       "enum": [
-        "memory"
+        "memory",
+        "session"
       ]
     }
   }
@@ -504,9 +485,9 @@ The hash handler persists the MD5 of `output.system.join("\\n")`. For this sourc
 
 | Variant | Guidance bytes | MD5 system-prompt hash |
 | --- | ---: | --- |
-| PRIMARY full (reduce=on) | 9109 | `cb25e3ba4327c97bce253c9af9a16cad` |
-| PRIMARY full (reduce=off) | 6518 | `70bc4978a46c751d95be3429538fcec2` |
-| PRIMARY light (reduce=on) | 6792 | `6deb0912cffbb1b33e01657f82ebb60c` |
-| PRIMARY light (reduce=off) | 5774 | `6a8e35cd00ba29b759772c364ab6111d` |
+| PRIMARY full (reduce=on) | 9178 | `1c4956077e20394a8e9a3ac0417b95b7` |
+| PRIMARY full (reduce=off) | 6611 | `8f037450259dae47185329bde79f5afc` |
+| PRIMARY light (reduce=on) | 6957 | `1eb0fdc1efc3b121f35dc71518ff12a9` |
+| PRIMARY light (reduce=off) | 5870 | `dcae910289af3988e4b6909501539b8e` |
 
 The OpenCode regression test compares every guidance block with its daemon asset, recomputes each baseline row, and separately checks this document's tool snapshot for omitted `prompt_surface` and explicit `{ default: "full" }` registration.

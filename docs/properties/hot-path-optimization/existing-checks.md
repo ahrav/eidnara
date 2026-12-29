@@ -98,6 +98,8 @@ decoding is a quiet compatibility boundary, not a proven safe omission.
 | [`live_work_after_both_close_windows_defers_route_gone_until_it_stops`][t-fatal-work] | Paused time and an observed dispatch abort establish both close windows; a retained completion token keeps the route closing with the fatal latch clear, and releasing it yields one `cancelled` terminal, an empty pending map, and a released channel. | unaudited |
 | [`post_abort_completion_settles_once_without_wall_clock_sleeps`][t-late-work] | An abort-drop signal precedes token release; fallback emits exactly one cancelled terminal. | unaudited |
 | [`a_blocking_work_panic_settles_as_one_internal_error`][t-panic-work] | A panic inside `run_blocking` settles as one `internal_error` terminal and releases the held charge once. | unaudited |
+| [`cancelled_while_it_waits`][k-read-cancel] | With every pooled kernel reader held, a `kernel.read` (a page, a page at the tip, a read by ids, one at the tip, a gated read) and a `kernel.chain` are each cancelled in their wait for a reader; each ends within a second, and its one terminal, an error, is published after its work has let go of the store. With the readers free, `cancelled_at_a_recovery_lock` in the same file cancels a `kernel.read` with no `as_of` (a page, a read by ids, a gated read) while its tip statement waits at a WAL recovery lock; each ends the same way. | unaudited |
+| [`each_read_route_runs_its_work_as_one_unit_of_its_request`][k-read-unit] | A page, a read by ids, a lookup and a gated read each submit one unit to their request's runner; a served gated read runs its gate and its page as that one unit. | unaudited |
 | [`blocking_work_panic_payload_is_redacted_from_process_stderr`][t-stderr-work] | A child process panicking inside `run_blocking` writes the fixed diagnostic and not the payload to stderr. | unaudited |
 | [Physical-work shutdown ownership][t-host-work] | Held blocking work prevents handler shutdown/drop and successor admission after fatal close; release permits deferred cleanup. | unaudited |
 | [Secondary-runtime shutdown][t-secondary-work] | Stopping the submitting runtime drops the observer, but request and route tokens remain held until physical work is released. | unaudited |
@@ -166,8 +168,9 @@ The ingress observer captures the semaphore, not the request charge, and exposes
 no mutation. This closes the former ingress visibility gap; shared-memory
 status equality remains a separate regression observation. No allocator-RSS
 bound, power-loss test, full-cap paged/slow-disk duration measurement, or
-exhaustive pending-result cancellation matrix is supplied. Kernel-route blocking
-work remains outside the request ledger and redaction guard.
+exhaustive pending-result cancellation matrix is supplied. Work submitted through
+`kernel_routes::blocking` remains outside the request ledger and redaction guard;
+`kernel.read` and `kernel.chain` run their store work inside both.
 
 Source ordering places the first permit acquisition before snapshot `begin` on
 both unit-backed lanes, so an aborted semaphore waiter cannot invalidate Ready.
@@ -271,6 +274,8 @@ that every duration, fault, or recovery path has been tested.
 [u-host-cancel]: ../../../crates/daemon/src/transform_unit/host_tests.rs#L427
 [u-panic]: ../../../crates/daemon/src/transform_unit/host_tests.rs#L465
 [u-child]: ../../../crates/daemon/src/transform_unit/host_tests.rs#L496
+[k-read-cancel]: ../../../crates/daemon/tests/kernel_read_lifetime.rs#L108
+[k-read-unit]: ../../../crates/daemon/tests/kernel_read_lifetime.rs#L217
 [u-failure]: ../../../crates/daemon/src/transform_unit/tests.rs#L917
 [u-meter]: ../../../crates/daemon/src/metered_decode.rs#L1488
 [u-meter-spent]: ../../../crates/daemon/src/metered_decode.rs#L1531
@@ -348,7 +353,7 @@ Checks added with the mode-gated authorizer (implementation base
 [mode-restore-test]: ../../../crates/storage/src/lib.rs#L5413-L5465
 [baseline-gate-test]: ../../../crates/storage/src/lib.rs#L5471-L5501
 [surface-guard-test]: ../../../crates/storage/src/lib.rs#L5508-L5528
-[gate-tests]: ../../../crates/storage/src/lib.rs#L2315-L2654
+[gate-tests]: ../../../crates/storage/src/lib.rs#L3028-L3368
 [flush-unwind-test]: ../../../crates/storage/src/lib.rs#L5530-L5572
 
 ## History render
@@ -458,19 +463,19 @@ Production guards go to
 above mean no check was identified in the stated inspected scope, not a claim
 that no related check exists anywhere in the repository.
 
-[read-guards]: ../../../crates/daemon/src/kernel_routes/read.rs#L383-L550
-[injectable-test]: ../../../crates/daemon/src/canonical_memory.rs#L1669
-[revision-test]: ../../../crates/daemon/src/canonical_memory.rs#L1741
-[dropped-test]: ../../../crates/daemon/src/canonical_memory.rs#L1977
-[suffix-test]: ../../../crates/daemon/src/canonical_memory.rs#L1994
-[memory-budget-test]: ../../../crates/daemon/src/canonical_memory.rs#L2033
-[withheld-test]: ../../../crates/daemon/src/canonical_memory.rs#L2094
+[read-guards]: ../../../crates/daemon/src/kernel_routes/read.rs#L504-L641
+[injectable-test]: ../../../crates/daemon/src/canonical_memory.rs#L1670
+[revision-test]: ../../../crates/daemon/src/canonical_memory.rs#L1742
+[dropped-test]: ../../../crates/daemon/src/canonical_memory.rs#L1978
+[suffix-test]: ../../../crates/daemon/src/canonical_memory.rs#L1995
+[memory-budget-test]: ../../../crates/daemon/src/canonical_memory.rs#L2034
+[withheld-test]: ../../../crates/daemon/src/canonical_memory.rs#L2095
 [transform-memory-test]: ../../../crates/daemon/tests/transform_canonical_memory.rs#L46
 [lag-test]: ../../../crates/daemon/tests/transform_canonical_memory.rs#L242
 [disabled-test]: ../../../crates/daemon/tests/transform_canonical_memory.rs#L349
 [configured-budget-test]: ../../../crates/daemon/tests/transform_canonical_memory.rs#L385
-[row-cap-test]: ../../../crates/daemon/tests/kernel_routes.rs#L1958
-[byte-cap-test]: ../../../crates/daemon/tests/kernel_routes.rs#L2112
+[row-cap-test]: ../../../crates/daemon/tests/kernel_routes.rs#L1960
+[byte-cap-test]: ../../../crates/daemon/tests/kernel_routes.rs#L2114
 [permits]: ../../../crates/host-runtime/src/dispatch.rs#L981-L1008
 [handler-fence]: ../../../crates/host-runtime/src/dispatch.rs#L1028-L1184
 [close-gate]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1649
@@ -483,7 +488,7 @@ that no related check exists anywhere in the repository.
 [upload-keep-test]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L1103
 [scope-install]: ../../../crates/storage/src/lib.rs#L1210-L1235
 [scope-restore]: ../../../crates/storage/src/lib.rs#L1237-L1292
-[facade-scope]: ../../../crates/memory-store/src/lib.rs#L5755-L5778
+[facade-scope]: ../../../crates/memory-store/src/lib.rs#L5771-L5794
 [shadow-create-test]: ../../../crates/storage/src/lib.rs#L3488
 [shadow-test]: ../../../crates/storage/src/lib.rs#L3534
 [lower-test]: ../../../crates/storage/src/lib.rs#L3579
@@ -508,26 +513,26 @@ that no related check exists anywhere in the repository.
 [shape-test]: ../../../crates/daemon/src/decay_render.rs#L644
 [tight-test]: https://github.com/ahrav/eidnara/blob/9132344/crates/daemon/src/decay_render.rs#L765-L800
 [cache-test]: ../../../crates/daemon/src/token_cache.rs#L188-L205
-[preparation]: ../../../crates/memory-store/src/lib.rs#L2339-L2377
-[audit-tx]: ../../../crates/memory-store/src/lib.rs#L2380-L2407
-[receipt-test]: ../../../crates/memory-store/src/lib.rs#L18826-L18867
-[bound-test]: ../../../crates/memory-store/src/lib.rs#L23217-L23248
-[scan-rollback-test]: ../../../crates/memory-store/src/lib.rs#L23044-L23129
-[identity-test]: ../../../crates/memory-store/src/lib.rs#L16042
-[json-identity-test]: ../../../crates/memory-store/src/lib.rs#L15899
-[trace-identity-test]: ../../../crates/memory-store/src/lib.rs#L16109
-[served-columns]: ../../../crates/kernel/src/admission.rs#L4407
-[cross-project]: ../../../crates/daemon/tests/kernel_routes.rs#L1366
-[project-scope]: ../../../crates/daemon/tests/kernel_routes.rs#L1803
-[historical-read]: ../../../crates/daemon/tests/kernel_routes.rs#L1875
-[object-filter]: ../../../crates/daemon/tests/kernel_routes.rs#L2016
-[selection-reference]: ../../../crates/daemon/tests/kernel_routes.rs#L2080
+[preparation]: ../../../crates/memory-store/src/lib.rs#L2355-L2393
+[audit-tx]: ../../../crates/memory-store/src/lib.rs#L2396-L2423
+[receipt-test]: ../../../crates/memory-store/src/lib.rs#L18846-L18887
+[bound-test]: ../../../crates/memory-store/src/lib.rs#L23237-L23268
+[scan-rollback-test]: ../../../crates/memory-store/src/lib.rs#L23064-L23149
+[identity-test]: ../../../crates/memory-store/src/lib.rs#L16062
+[json-identity-test]: ../../../crates/memory-store/src/lib.rs#L15919
+[trace-identity-test]: ../../../crates/memory-store/src/lib.rs#L16129
+[served-columns]: ../../../crates/kernel/src/admission.rs#L4866
+[cross-project]: ../../../crates/daemon/tests/kernel_routes.rs#L1368
+[project-scope]: ../../../crates/daemon/tests/kernel_routes.rs#L1805
+[historical-read]: ../../../crates/daemon/tests/kernel_routes.rs#L1877
+[object-filter]: ../../../crates/daemon/tests/kernel_routes.rs#L2018
+[selection-reference]: ../../../crates/daemon/tests/kernel_routes.rs#L2082
 [render-category]: ../../../crates/daemon/src/memory_render.rs#L257
 [render-markup]: ../../../crates/daemon/src/memory_render.rs#L284
 [render-content-cap]: ../../../crates/daemon/src/memory_render.rs#L308
 [render-vocabulary]: ../../../crates/daemon/src/memory_render.rs#L352
 [render-order]: ../../../crates/daemon/src/memory_render.rs#L375
-[parse-admission]: ../../../crates/daemon/src/lib.rs#L16400-L16413
+[parse-admission]: ../../../crates/daemon/src/lib.rs#L16401-L16414
 [byte-charge]: ../../../crates/host-runtime/src/wire.rs#L430-L481
 [decode-admission]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L406-L425
 [route-overlap]: ../../../crates/host-runtime/tests/dispatch.rs#L1135
@@ -544,10 +549,10 @@ that no related check exists anywhere in the repository.
 [egress-exhaustion]: ../../../crates/host-runtime/tests/dispatch.rs#L1034
 [reserved-isolation]: ../../../crates/host-runtime/tests/dispatch.rs#L1262
 [general-isolation]: ../../../crates/host-runtime/tests/dispatch.rs#L1384
-[request-cap]: ../../../crates/daemon/src/lib.rs#L19921
-[parse-nodes]: ../../../crates/daemon/src/lib.rs#L20653-L20659
-[parse-copies]: ../../../crates/daemon/src/lib.rs#L20660-L20669
-[parse-dense]: ../../../crates/daemon/src/lib.rs#L20670-L20681
+[request-cap]: ../../../crates/daemon/src/lib.rs#L19922
+[parse-nodes]: ../../../crates/daemon/src/lib.rs#L20654-L20660
+[parse-copies]: ../../../crates/daemon/src/lib.rs#L20661-L20670
+[parse-dense]: ../../../crates/daemon/src/lib.rs#L20671-L20682
 [upload-restore]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L1130
 [upload-begin]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L1203
 [upload-replace]: ../../../crates/daemon/src/kernel_routes/ingest.rs#L1258
@@ -615,8 +620,8 @@ that no related check exists anywhere in the repository.
 [rename-test]: ../../../crates/storage/src/lib.rs#L5187
 [resource-pragma-test]: ../../../crates/storage/src/lib.rs#L5233
 [eviction-probe]: ../../../crates/storage/src/lib.rs#L5277
-[profile-test]: ../../../crates/memory-store/src/lib.rs#L16020
-[pass-probe]: ../../../crates/daemon/src/lib.rs#L27160
+[profile-test]: ../../../crates/memory-store/src/lib.rs#L16040
+[pass-probe]: ../../../crates/daemon/src/lib.rs#L27161
 [t-host-work]: ../../../crates/host-runtime/tests/dispatch.rs#L1956
 [t-secondary-work]: ../../../crates/host-runtime/src/handler.rs#L943
 [t-cooperative-work]: ../../../crates/host-runtime/tests/dispatch.rs#L1542
@@ -625,7 +630,7 @@ that no related check exists anywhere in the repository.
 [t-refused-work]: ../../../crates/host-runtime/src/handler.rs#L901
 [t-deadline-work]: ../../../crates/host-runtime/src/runtime/close_tests.rs#L861
 [t-rejection-work]: ../../../crates/host-runtime/src/runtime/close_tests.rs#L897
-[sort-spill]: ../../../crates/memory-store/src/lib.rs#L16054
+[sort-spill]: ../../../crates/memory-store/tests/sorter_spill.rs#L12
 [rescan-flush-test]: ../../../crates/storage/src/lib.rs#L5664
 [foreign-wal-test]: ../../../crates/storage/src/lib.rs#L5627
 [unretained-policy-test]: ../../../crates/storage/src/lib.rs#L5748

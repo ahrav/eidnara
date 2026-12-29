@@ -20,7 +20,7 @@ use crate::dispatch::{
 };
 use crate::frame_channel::{FrameSender, InboundEvent, OutboundFrame, ReadClose, RejectedFrame};
 use crate::handler::HostHandler;
-use crate::ring_transport::{PreparedRing, ShmReceiver};
+use crate::ring_transport::{PrepareError, PreparedRing, ShmReceiver};
 use crate::routing::CloseDecision;
 use crate::runtime::HostShared;
 use crate::wire::{FrameId, encode_owned_frame, pure_header_flags};
@@ -28,7 +28,9 @@ use crate::wire::{FrameId, encode_owned_frame, pure_header_flags};
 /// The pending-request map contains only consumer-originated requests; host Pings use a separate namespace.
 pub type PendingKey = (u16, u32, u64);
 
-/// Off-reader rejections reach this bound only when global pending capacity is exhausted and egress is contended.
+/// The most off-reader rejections and `host.shutdown` requests of one connection that hold a permit at once. Each gives
+/// its permit back once its answer is published to the peer's ring, or is dropped unpublished. The next one closes the
+/// connection, also for a client that reads and sends more than these at once, faster than they are published.
 const MAX_INFLIGHT_BUSY_REJECTS: usize = 32;
 
 ///
@@ -93,7 +95,9 @@ pub struct GenerationCore {
     pub pending: Mutex<HashMap<PendingKey, PendingEntry>>,
     /// The `pings` map stores outstanding host-originated Pings by correlation with their flags and send time.
     pub pings: Mutex<HashMap<u64, PingProbe>>,
-    /// This bound prevents a client that floods control frames past global capacity from creating unbounded `server_busy` rejection-emission tasks.
+    /// Bounds this connection's no-dispatch rejections and `host.shutdown` requests together, so a client that floods
+    /// control frames past global capacity cannot create unbounded `server_busy` rejection-emission tasks. The next one
+    /// past the bound retires the generation.
     pub busy_rejects: Arc<tokio::sync::Semaphore>,
     /// One credit per admitted request, taken before dispatch and released only when the
     /// terminal's transport block physically returns. Sized so admitted terminals can never
@@ -107,7 +111,8 @@ pub struct GenerationCore {
 /// fixed ring descriptors, commit activation, then retain the socket only as
 /// peer-lifetime evidence while application frames use the ring.
 ///
-/// `handshake_permit` releases when authenticated capacity is acquired or the socket closes.
+/// `handshake_permit` releases when authenticated capacity is acquired or the socket closes. Where no capacity comes
+/// free within `place_wait`, the peer gets the message that says so in place of the descriptors.
 ///
 /// This task owns the setup socket and ring candidate together. Any setup
 /// failure or unexpected socket closure retires that exact ring generation.
@@ -116,6 +121,8 @@ pub async fn run_connection<H: HostHandler>(
     mut stream: UnixStream,
     handshake_permit: OwnedSemaphorePermit,
 ) {
+    // The wait for a place is spent from the client's own two seconds, which run while it signs in too.
+    let place_deadline = Instant::now() + shared.timing.place_wait;
     let auth = crate::auth::authenticate_server(
         &mut stream,
         shared.auth_key.bytes(),
@@ -126,13 +133,33 @@ pub async fn run_connection<H: HostHandler>(
     .await;
     // `role` is unverified reporting metadata.
     // `role` does not affect admission for a valid proof.
-    if auth.is_err() {
+    let Ok(peer) = auth else {
         return;
-    }
+    };
 
-    // Authenticated capacity is acquired before the generation is published.
-    let Ok(connection_permit) = shared.connection_permits.clone().try_acquire_owned() else {
-        return;
+    // Authenticated capacity is acquired before the generation is published. A connection that ends gives its permit
+    // back behind its close, and the memory of its rings once its peer has let go of them, so the last place can be free
+    // a moment later than its client knows. A start check dials and closes right ahead of the connection that stays.
+    // The process keeps places for its own clients, so that its runs and the terminals take none from each other.
+    let is_own = shared.limits.own_connections > 0 && peer.is_own();
+    let permits = if is_own {
+        &shared.own_permits
+    } else {
+        &shared.connection_permits
+    };
+    let permit = match permits.clone().try_acquire_owned() {
+        Ok(permit) => Some(permit),
+        Err(_) => tokio::select! {
+            // Every place comes free behind a stop, so nobody is told of a full daemon then.
+            () = shared.shutdown.cancelled() => return,
+            waited = timeout_at(place_deadline, permits.clone().acquire_owned()) => {
+                waited.ok().and_then(Result::ok)
+            }
+        },
+    };
+    let Some(connection_permit) = permit else {
+        // The write holds the handshake permit.
+        return tell_full(&shared, &mut stream).await;
     };
     drop(handshake_permit);
     let _connection_permit = connection_permit;
@@ -143,8 +170,24 @@ pub async fn run_connection<H: HostHandler>(
     let ingress = shared.ingress_budget.clone();
     let queue_frames = shared.limits.writer_queue_frames;
     let frame_deadline = shared.timing.frame_deadline;
-    let mut prepared =
-        tokio::task::spawn_blocking(move || ring.prepare(ingress, queue_frames, frame_deadline));
+    let held = crate::ring_transport::HeldEgress {
+        egress: shared.egress_budget.clone(),
+        bound: shared.timing.stall_bound,
+        budget_wait: shared
+            .timing
+            .budget_wait(shared.limits.all_connections() - 1),
+    };
+    let mut prepared = tokio::task::spawn_blocking(move || {
+        let room_by = place_deadline.into_std();
+        ring.prepare_held(
+            ingress,
+            queue_frames,
+            frame_deadline,
+            Some(held),
+            room_by,
+            is_own,
+        )
+    });
     // A timed-out `prepare` continues because `spawn_blocking` cannot abort it.
     // A dropped `CancellationToken` does not cancel `root`; late completion
     // discards `sender` and cancels `root`.
@@ -160,7 +203,7 @@ pub async fn run_connection<H: HostHandler>(
             return;
         }
     };
-    let Ok(Ok(PreparedRing {
+    let PreparedRing {
         descriptor,
         descriptors,
         sender,
@@ -168,9 +211,10 @@ pub async fn run_connection<H: HostHandler>(
         io,
         root,
         read_cancel,
-    })) = prepared
-    else {
-        return;
+    } = match prepared {
+        Ok(Ok(prepared)) => prepared,
+        Ok(Err(PrepareError::NoRoom)) => return tell_full(&shared, &mut stream).await,
+        Ok(Err(PrepareError::Unavailable)) | Err(_) => return,
     };
     let Ok(token) = activation_token() else {
         sender.discard();
@@ -214,6 +258,12 @@ pub async fn run_connection<H: HostHandler>(
     }));
     serve_generation(&shared, generation, receiver, io_task).await;
     shared.ring.record_reclamation();
+}
+
+/// Tells a peer that proved the key why it gets no connection.
+async fn tell_full<H: HostHandler>(shared: &HostShared<H>, stream: &mut UnixStream) {
+    let deadline = Instant::now() + shared.timing.transport_setup_deadline;
+    let _ = crate::setup_socket::send_full(stream, deadline).await;
 }
 
 fn activation_token() -> Result<String, ()> {
@@ -368,6 +418,12 @@ pub(crate) async fn read_loop<H: HostHandler>(
                 return ReadExit::Peer;
             }
         };
+        // Once a close is seen here, what the endpoint had received ahead of it is dispatched no more (protocol §12); the
+        // request in hand may still be, where the close comes behind this look. A graceful drain cancels `read_cancel`
+        // alone and still serves what it had received.
+        if generation.token.is_cancelled() {
+            return ReadExit::Peer;
+        }
 
         match event {
             InboundEvent::Rejected(RejectedFrame { corr }) => {
@@ -379,14 +435,12 @@ pub(crate) async fn read_loop<H: HostHandler>(
                 }
                 watermark = corr;
                 // Off-reader like the other rejections (contended egress
-                // must not block this reader from a queued Pong), but with a
-                // written-signal: if the transport's body drain on the next
-                // `recv` fails, the close fences exactly this authoritative
-                // frame (protocol §7.1). Rejected frames consume no pending
+                // must not block this reader from a queued Pong). Rejected
+                // frames consume no pending
                 // permit, so the per-generation rejection semaphore is what
-                // bounds these emissions. Acquired BEFORE spawning: past the
+                // bounds these emissions, each until its frame is published. Acquired BEFORE spawning: past the
                 // bound a peer streaming oversize bodies would otherwise
-                // accumulate tasks, oneshots, and captured Arcs, so
+                // accumulate tasks and captured Arcs, so
                 // exhaustion retires instead.
                 let Ok(reject_permit) = generation.busy_rejects.clone().try_acquire_owned() else {
                     generation.token.cancel();
@@ -396,13 +450,13 @@ pub(crate) async fn read_loop<H: HostHandler>(
                 let shared_task = Arc::clone(shared);
                 let gen_task = Arc::clone(generation);
                 shared.spawn_tracked(generation.read_tasks.track_future(async move {
-                    let _reject_permit = reject_permit;
                     crate::dispatch::emit_authoritative_rejection(
                         &shared_task,
                         &gen_task,
                         FrameId::control(corr),
                         CODE_INVALID_CONTROL_REQUEST,
                         "control body exceeds profile cap",
+                        reject_permit,
                     )
                     .await;
                 }));
@@ -562,18 +616,21 @@ fn decode_control_frame(
     Some((corr, action))
 }
 
-async fn handle_control<H: HostHandler>(
+pub(crate) async fn handle_control<H: HostHandler>(
     shared: &Arc<HostShared<H>>,
     generation: &Arc<GenerationCore>,
     corr: u64,
     action: ControlAction,
 ) {
-    // Every channel-0 request — including semantic rejections — is one
+    // Every channel-0 request but `host.shutdown` — including semantic rejections — is one
     // consumer request against the global unsettled bound; at capacity the
     // no-dispatch `server_busy` terminal takes precedence over the semantic
     // error (protocol §8.3).
     //
     // Reserved `route.open` uses the reserved pool so it remains possible when the general pool is full.
+    //
+    // `host.shutdown` stands under the bound of its own connection that no-dispatch rejections share, so no other
+    // connection's requests can have a stop refused. With that bound held it closes the connection.
     let pending_pool = match &action {
         ControlAction::RouteOpen { target, .. }
             if shared.targets.class_of(&target.module_id)
@@ -581,9 +638,16 @@ async fn handle_control<H: HostHandler>(
         {
             &shared.reserved_pending_permits
         }
+        ControlAction::HostShutdown => &generation.busy_rejects,
         _ => &shared.pending_permits,
     };
     let Ok(pending_permit) = pending_pool.clone().try_acquire_owned() else {
+        if matches!(action, ControlAction::HostShutdown) {
+            // No rejection, which would try the same bound again.
+            generation.token.cancel();
+            generation.writer.discard();
+            return;
+        }
         crate::dispatch::emit_rejection(
             shared,
             generation,
@@ -625,6 +689,7 @@ async fn handle_control<H: HostHandler>(
                     &gen_task,
                     FrameId::control(corr),
                     body,
+                    None,
                 )
                 .await
                 .is_err()
@@ -637,15 +702,46 @@ async fn handle_control<H: HostHandler>(
             let shared_task = Arc::clone(shared);
             let gen_task = Arc::clone(generation);
             shared.spawn_tracked(generation.read_tasks.track_future(async move {
-                let _pending_permit = pending_permit;
-                crate::dispatch::handle_host_shutdown(&shared_task, &gen_task, corr).await;
+                let permit = pending_permit;
+                crate::dispatch::handle_host_shutdown(&shared_task, &gen_task, corr, permit).await;
             }));
         }
         ControlAction::HostStatus => {
+            #[cfg(feature = "test-support")]
+            if host_status_is_refused(&shared.daemon_id) {
+                crate::dispatch::emit_rejection(
+                    shared,
+                    generation,
+                    FrameId::control(corr),
+                    crate::control::CODE_SERVER_BUSY,
+                    "host.status is refused for a test",
+                )
+                .await;
+                return;
+            }
+            // The answer takes one of the connection's terminal credits, as an admitted request's terminal does, and
+            // holds it until its block returns, so a connection that asks and reads nothing holds no more of the
+            // terminal reserve than its credits; with none left the request is refused busy.
+            let Ok(credit) = generation.terminal_credits.clone().try_acquire_owned() else {
+                crate::dispatch::emit_rejection(
+                    shared,
+                    generation,
+                    FrameId::control(corr),
+                    crate::control::CODE_SERVER_BUSY,
+                    "terminal capacity exhausted",
+                )
+                .await;
+                return;
+            };
             let shared_task = Arc::clone(shared);
             let gen_task = Arc::clone(generation);
             shared.spawn_tracked(generation.read_tasks.track_future(async move {
                 let _pending_permit = pending_permit;
+                #[cfg(feature = "test-support")]
+                if HOLD_HOST_STATUS.load(Ordering::Acquire) {
+                    gen_task.read_cancel.cancelled().await;
+                    return;
+                }
                 // Sanitizing from the borrowed snapshot avoids one unbudgeted deep clone of the raw metrics per request; the guard drops before the await.
                 let body = {
                     let report = shared_task
@@ -669,13 +765,39 @@ async fn handle_control<H: HostHandler>(
                             }),
                         );
                     }
-                    crate::control::host_status_response_json(&report, diagnostics)
+                    let open_files = crate::OpenFiles::read(&shared_task.limits);
+                    if open_files.falls_short()
+                        && let serde_json::Value::Object(fields) = &mut diagnostics
+                    {
+                        fields.insert(
+                            "open_files".to_owned(),
+                            serde_json::json!({
+                                "limit": open_files.limit,
+                                "needed": open_files.needed,
+                            }),
+                        );
+                    }
+                    crate::control::host_status_response_json(
+                        &report,
+                        diagnostics,
+                        shared_task.wire_digest.as_deref(),
+                    )
                 };
+                // An answer that fits one terminal slice is charged to the terminal reserve, so a client that stops
+                // reading cannot starve it through the egress pool; a larger one is charged to the egress pool, since
+                // the reserve is sized at one slice a credit.
+                let budget =
+                    if body.len() + HEADER_LEN <= crate::config::TERMINAL_FRAME_BYTES as usize {
+                        &shared_task.terminal_budget
+                    } else {
+                        &shared_task.egress_budget
+                    };
                 if emit_catalog_response(
-                    &shared_task.egress_budget,
+                    budget,
                     &gen_task,
                     FrameId::control(corr),
                     &body,
+                    Some(credit),
                 )
                 .await
                 .is_err()
@@ -693,7 +815,7 @@ async fn handle_control<H: HostHandler>(
             let gen_task = Arc::clone(generation);
             shared.spawn_lifecycle(generation.read_tasks.track_future(async move {
                 let _pending_permit = pending_permit;
-                open_route(shared_task, gen_task, corr, target, identity).await;
+                open_route(shared_task, gen_task, corr, target, *identity).await;
             }));
         }
     }
@@ -704,6 +826,7 @@ async fn emit_catalog_response(
     generation: &GenerationCore,
     id: FrameId,
     body: &[u8],
+    credit: Option<tokio::sync::OwnedSemaphorePermit>,
 ) -> Result<(), ()> {
     if body.len() > crate::wire::MAX_BODY_LEN as usize
         || generation.writer.is_retired()
@@ -711,35 +834,24 @@ async fn emit_catalog_response(
     {
         return Err(());
     }
-    let deadline = generation.writer.admission_deadline();
-    let frame = reserve_catalog_frame(budget, generation, deadline, id, body).await?;
-    generation
-        .writer
-        .send_before(frame, deadline)
-        .await
-        .map_err(|_| ())
+    let mut frame = reserve_catalog_frame(budget, generation, id, body).await?;
+    frame.credit = credit;
+    generation.writer.send(frame).await.map_err(|_| ())
 }
 
 async fn reserve_catalog_frame(
     budget: &crate::wire::ByteBudget,
     generation: &GenerationCore,
-    deadline: Instant,
     id: FrameId,
     body: &[u8],
 ) -> Result<OutboundFrame, ()> {
     let frame_bytes = body.len().checked_add(HEADER_LEN).ok_or(())?;
     let charged_bytes = u32::try_from(frame_bytes).map_err(|_| ())?;
-    let charge = tokio::select! {
-        biased;
-        () = generation.token.cancelled() => return Err(()),
-        charge = timeout_at(deadline, budget.charge(charged_bytes)) => match charge {
-            Ok(Some(charge)) => charge,
-            Ok(None) | Err(_) => {
-                generation.token.cancel();
-                return Err(());
-            }
-        },
-    };
+    let deadline = generation.writer.budget_deadline();
+    let charge =
+        crate::dispatch::charge_frame_or_cancel(budget, generation, charged_bytes, deadline, None)
+            .await
+            .ok_or(())?;
     if generation.token.is_cancelled() {
         return Err(());
     }
@@ -869,6 +981,39 @@ async fn liveness_loop(
             }
         }
     }
+}
+
+#[cfg(feature = "test-support")]
+static HOLD_HOST_STATUS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Test hook: from this call on, this process's host admits each `host.status` request and never answers it. The
+/// request holds its pending permit and its credit until its connection's read side ends, so a client that connected
+/// and authenticated gets no reply to its status call.
+#[cfg(feature = "test-support")]
+pub fn hold_host_status_for_test() {
+    HOLD_HOST_STATUS.store(true, Ordering::Release);
+}
+
+#[cfg(feature = "test-support")]
+static REFUSED_HOST_STATUS: Mutex<Vec<[u8; 16]>> = Mutex::new(Vec::new());
+
+/// Test hook: from this call on, the host of this process whose daemon id is `daemon_id` refuses each `host.status`
+/// request with `server_busy` at once, and serves every other request as before. A client then learns no wire word
+/// of a host whose `route.open` it could still send.
+#[cfg(feature = "test-support")]
+pub fn refuse_host_status_for_test(daemon_id: [u8; 16]) {
+    let mut refused = REFUSED_HOST_STATUS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    refused.push(daemon_id);
+}
+
+#[cfg(feature = "test-support")]
+fn host_status_is_refused(daemon_id: &[u8; 16]) -> bool {
+    let refused = REFUSED_HOST_STATUS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    refused.contains(daemon_id)
 }
 
 #[cfg(test)]

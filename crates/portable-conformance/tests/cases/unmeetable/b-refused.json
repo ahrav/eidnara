@@ -1,0 +1,8 @@
+{
+  "name": "a case that expects more results than its limit allows",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "alpha", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {"count": 2}}}
+  ]
+}

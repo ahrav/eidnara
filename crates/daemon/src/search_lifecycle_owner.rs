@@ -25,6 +25,7 @@ use crate::claim_sources::{
 use crate::coverage::ProjectionCoverage;
 use crate::embedding_dispatch::{DispatchBounds, InputEnvelope, LaneIdentity};
 use crate::embedding_supervisor::{DrainReport, Maintained, SliceBounds, Unresolved};
+use crate::panic_words::how_it_ended;
 use crate::projection_admission::{
     AdmissionInputs, Closed, InputRefusal, ProjectionAdmission, Refresh, SelectedProjection,
 };
@@ -32,8 +33,8 @@ use crate::projection_gates::{
     Denial, EntryPoint, Gate, InvalidationIdentity, ProjectionHook, RuntimeManifest,
 };
 use crate::projection_lifecycle::{
-    Cause, ConsumerBinding, ControlState, IntentRefusal, LifecycleIntent, LifecycleRequest,
-    MAX_RECORD_BYTES, ProjectionLifecycle, Recorded, Transition,
+    Cause, ConsumerBinding, ControlState, DisabledIntent, IntentRefusal, LifecycleIntent,
+    LifecycleRequest, MAX_RECORD_BYTES, ProjectionLifecycle, Recorded, Transition,
 };
 #[cfg(feature = "test-support")]
 use crate::search_catchup::EpisodeEvent;
@@ -220,12 +221,26 @@ pub struct ProjectionProgress {
     pub rebuilds_completed: u64,
     /// Renewals of a rebuild whose deadline lapsed.
     pub rebuilds_renewed: u64,
-    /// The reason the last slice gave for leaving the record or its Current family where it was, followed by the reason the last observation of the selected family failed when it did, or the refusal of the recording that slice asked for; `None` after a slice that advanced the record, found the family current or caught it up, or found the home unregistered or disabled, and from the time the loop writes the recording a slice asked for until the next slice ends. A slice that hands a supervisor back for joining leaves the earlier value when that supervisor drains, whatever its catch-up episode found, and reports the failed drain when it does not.
+    /// The reason the last slice gave for leaving the record or its Current family where it was, followed by the reason the last observation of the selected family failed when it did, or the refusal of the recording that slice asked for; `None` after a slice that advanced the record, found the family current or caught it up, or found the home unregistered or disabled, and from the time the loop writes the recording a slice asked for until the next slice ends. A slice that hands a supervisor back for joining leaves the earlier value when that supervisor drains, whatever its catch-up episode found, and reports the failed drain when it does not. The status reports it behind the claim-source slice's reason, through [`Self::blocked_text`].
     pub blocked: Option<String>,
     /// Why the last observation of the selected family failed; `None` after an observation that succeeded or expected no selected family, and after a slice that found the record disabled. Any other slice that ends before its observation keeps the value, as it keeps `checkpoint`.
     unobserved: Option<String>,
+    /// The blocked end of the claim-source runner's last change page, or else of its last reconcile or scan page, as the log line `claim sources <reason>` names it; `None` once the last page of each kind ended otherwise, and after a slice of a paused runner. A slice that failed and lifecycle slices leave it alone.
+    pub(crate) claim_sources: Option<String>,
     /// The attempt this process's slice loop last recorded or renewed, and when, on the monotonic clock.
     building: Option<(String, Instant)>,
+}
+
+impl ProjectionProgress {
+    /// The status's `blocked`: the last claim-source slice's blocked end, ahead of [`Self::blocked`] where both stand, so
+    /// a bound on the text's length cuts the lifecycle's reason before the claim sources'.
+    pub fn blocked_text(&self) -> Option<String> {
+        match (&self.claim_sources, &self.blocked) {
+            (Some(claims), Some(lifecycle)) => Some(format!("claim sources {claims}; {lifecycle}")),
+            (Some(claims), None) => Some(format!("claim sources {claims}")),
+            (None, lifecycle) => lifecycle.clone(),
+        }
+    }
 }
 
 #[cfg(feature = "test-support")]
@@ -246,11 +261,13 @@ pub enum SliceEvent {
     Episode(EpisodeEvent),
     /// A handed-back supervisor's drain begins under the grace given.
     Draining(Duration),
+    /// The slice loop is cancelled and waits for the slice under way, which a test may still hold.
+    Cancelled,
     /// The slice loop enters its idle wait, which a wake of the owner's `requested` signal ends early.
     Idle,
     /// A request has taken its entry clock reading and is about to wait for the manager.
     RequestEntered,
-    /// An abandonment has read the Disabled record that authorizes it and is about to release its consumer through the kernel.
+    /// An abandonment has read the Disabled record that authorizes it and the kernel's snapshot, and is about to release its consumer through the kernel.
     AbandonmentAuthorized,
 }
 
@@ -317,6 +334,12 @@ impl SearchLifecycleOwner {
     #[cfg(feature = "test-support")]
     pub fn tap_slice_events_for_test(&self, tap: impl Fn(&SliceEvent) + Send + Sync + 'static) {
         *self.slice_tap.lock().unwrap_or_else(|p| p.into_inner()) = Some(Arc::new(tap));
+    }
+
+    /// Ends the slice loop's idle wait as a recorded request does, so a test meets the next slice at once.
+    #[cfg(feature = "test-support")]
+    pub fn wake_slices_for_test(&self) {
+        self.requested.notify_one();
     }
 
     /// The directory sync after the next authorized recovery's record rename fails once, leaving that record's durability unknown for a replay to reconcile.
@@ -467,7 +490,9 @@ impl SearchLifecycleOwner {
     ) -> Result<ProjectionIdentity, SpecRefusal> {
         let lane = match self.local_embeddings.status() {
             LocalEmbeddingsStatus::Ready(lane) => LaneIdentity::from(&lane),
-            LocalEmbeddingsStatus::Starting => return Err(SpecRefusal::LaneNotReady("starting")),
+            LocalEmbeddingsStatus::Idle | LocalEmbeddingsStatus::Starting => {
+                return Err(SpecRefusal::LaneNotReady("starting"));
+            }
             LocalEmbeddingsStatus::Disabled { .. } => {
                 return Err(SpecRefusal::LaneNotReady("disabled"));
             }
@@ -517,6 +542,8 @@ impl SearchLifecycleOwner {
                 );
                 // The bound runs from the slice's start, so time spent waiting for the manager is not granted again here, and it only shortens the deadline fixed before the manager was taken.
                 let budget = budget.bounded_by(slice_started + slice);
+                // A slice that both records are there for is the index's need of the model, and this is the one place of the daemon that names it. A home without the records never loads it, and a request that reads the identity finds the lane as it is.
+                self.local_embeddings.require();
                 let identity = self.identity(inputs.manifest(), &budget)?;
                 let bounds = coverage_bounds(inputs.manifest())?;
                 Ok((inputs, identity, bounds, budget))
@@ -625,10 +652,10 @@ impl SearchLifecycleOwner {
         ) {
             Ok(true) => {}
             Ok(false) if *progress == ClaimProgress::Unregistered => {}
-            Ok(false) => eprintln!(
+            Ok(false) => reportln!(
                 "daemon: claim sources stay registered: the consumer trails the tip at shutdown"
             ),
-            Err(error) => eprintln!("daemon: claim sources stay registered: {error}"),
+            Err(error) => reportln!("daemon: claim sources stay registered: {error}"),
         }
     }
 
@@ -930,7 +957,7 @@ impl SearchLifecycleOwner {
                     || "unknown".to_owned(),
                     |(_, since)| since.elapsed().as_millis().to_string(),
                 );
-            eprintln!(
+            reportln!(
                 "daemon: search lifecycle rebuild completed: attempt={} consumer={} cause={:?} target={} elapsed_ms={elapsed}",
                 record.attempt_id,
                 record.consumer.consumer_id,
@@ -1089,18 +1116,18 @@ impl SearchLifecycleOwner {
         }
     }
 
-    /// Explicit operator abandonment releases the Disabled record's consumer through the kernel's audited `ConsumerAbandonment`, recording `operator_id` and `reason` and returning the consumer id. Eligibility requires the disable to have released the local family, recorded its prefix, and left deregistration pending; only the kernel release of a consumer behind its tip remains. A retry replays the same kernel commit. An eligible record with an already-absent consumer returns the consumer id for deregistration reconciliation. Ineligible records return `None`. The manager lock spans the record read through the kernel release, ordering a recovery intent recorded under the manager before or after the abandonment. After release, the consumer's absence refuses recovery until the disable's cleanup marks the record deregistered.
+    /// Explicit operator abandonment releases the Disabled record's consumer through the kernel's audited `ConsumerAbandonment`, recording `operator_id` and `reason` and returning [`Abandoned`], which says whether the disable's cleanup is still the caller's to run. Eligibility requires the disable to have released the local family, recorded its prefix, and left deregistration pending; only the kernel release of a consumer behind its tip remains. A retry replays the same kernel commit. An eligible record with an already-absent consumer needs no other commit. Ineligible records return `None`. The manager lock spans the record read through the kernel release and the mark, ordering a recovery intent recorded under the manager before or after the abandonment. After release, the consumer's absence refuses recovery until the record is marked deregistered, by the disable's cleanup inside its envelope and without that cleanup from `DEADLINE_MARGIN_MS` ahead of the envelope's end.
     ///
     /// # Errors
     ///
-    /// Returns [`BuildError::Invalid`] if `operator_id` or `reason` is empty after trimming or exceeds 512 bytes. Returns [`BuildError::Expired`] if acquiring the manager exhausts `budget` or the disable's cleanup envelope ends within `DEADLINE_MARGIN_MS`. Propagates the kernel's abandonment refusal.
+    /// Returns [`BuildError::Invalid`] if `operator_id` or `reason` is empty after trimming or exceeds 512 bytes, and, with nothing released, if the record has no cleanup envelope, which a repeated disable gives it. Returns [`BuildError::Expired`] if acquiring the manager exhausts `budget`. Propagates the kernel's abandonment refusal. Returns [`BuildError::Mutation`] with [`ProjectionError::IdentityMismatch`], and nothing released, if the record names another kernel. An error can also follow the release and leave the record unmarked; a retry goes on from there, unless it finds the consumer registered again, which it refuses. A kernel restored between the call's first and last reading is refused as well, and a retry reads it anew.
     pub fn abandon_disabled_consumer(
         &self,
         operator_id: &str,
         reason: &str,
         now: i64,
         budget: &EvalBudget,
-    ) -> Result<Option<String>, BuildError> {
+    ) -> Result<Option<Abandoned>, BuildError> {
         if [operator_id, reason]
             .iter()
             .any(|field| field.trim().is_empty() || field.len() > ABANDONMENT_FIELD_BYTES)
@@ -1120,45 +1147,82 @@ impl SearchLifecycleOwner {
         ) else {
             return Ok(None);
         };
+        // Only the envelope's presence is asked ahead of the release; the time it leaves is read behind it.
+        if disabled.episodes.is_none() {
+            return Err(BuildError::Invalid("missing cleanup envelope"));
+        }
+        // Opening syncs the directory, so the record that authorizes the release is durable ahead of it. A disable in flight does not hold the manager and may have changed the record since.
+        let lifecycle = ProjectionLifecycle::open(&self.home)?;
+        if lifecycle.read() != ControlState::Disabled(disabled.clone()) {
+            return Err(IntentRefusal::Disabled.into());
+        }
+        let consumer = handoff.consumer.consumer_id.clone();
+        // As the disable's cleanup does, another kernel than the record's is refused ahead of any write to it: its consumer can have the same name. The release, and the reading that the mark rests on, are refused in another history than this snapshot's.
+        let snapshot = || {
+            self.kernel
+                .capture_consumer_tip_within_budget(budget, &consumer)
+        };
+        let ahead = snapshot()?;
+        if ahead.database_incarnation_id != handoff.kernel_incarnation_id {
+            return Err(ProjectionError::IdentityMismatch.into());
+        }
+        let history = ahead.target.incarnation;
         #[cfg(feature = "test-support")]
         self.tap(SliceEvent::AbandonmentAuthorized);
-        let consumer = handoff.consumer.consumer_id.clone();
-        if self
-            .kernel
-            .outbox_consumer_checkpoint_within_budget(budget, &consumer)?
-            .is_none()
-        {
-            return Ok(Some(consumer));
+        if ahead.consumer_checkpoint.is_some() {
+            self.kernel.commit_within_budget(
+                budget,
+                kernel::CommitIntent {
+                    producer: "search-operator".to_owned(),
+                    operation_key: format!("abandon-{consumer}"),
+                    request_digest: abandonment_digest(&consumer, operator_id, reason),
+                    actor: "operator".to_owned(),
+                    cause: "operator consumer abandonment".to_owned(),
+                },
+                |envelope| {
+                    self.kernel.require_incarnation(history)?;
+                    envelope.abandon_outbox_consumer(
+                        &consumer,
+                        kernel::ConsumerAbandonment {
+                            operator_id: operator_id.to_owned(),
+                            reason: reason.to_owned(),
+                            abandoned_at: now,
+                            barrier_id: None,
+                        },
+                    )?;
+                    Ok(String::new())
+                },
+            )?;
         }
-        // The release deadline reserves DEADLINE_MARGIN_MS of the cleanup envelope for cleanup.
-        let margin = Duration::from_millis(DEADLINE_MARGIN_MS);
-        let release_by = cleanup_end(&disabled)?
-            .checked_sub(margin)
-            .filter(|release_by| *release_by > Instant::now())
-            .ok_or(BuildError::Expired)?;
-        self.kernel.commit_within_budget(
-            &budget.linked().bounded_by(release_by),
-            kernel::CommitIntent {
-                producer: "search-operator".to_owned(),
-                operation_key: format!("abandon-{consumer}"),
-                request_digest: abandonment_digest(&consumer, operator_id, reason),
-                actor: "operator".to_owned(),
-                cause: "operator consumer abandonment".to_owned(),
-            },
-            |envelope| {
-                envelope.abandon_outbox_consumer(
-                    &consumer,
-                    kernel::ConsumerAbandonment {
-                        operator_id: operator_id.to_owned(),
-                        reason: reason.to_owned(),
-                        abandoned_at: now,
-                        barrier_id: None,
-                    },
-                )?;
-                Ok(String::new())
-            },
-        )?;
-        Ok(Some(consumer))
+        let behind = snapshot()?;
+        if behind.target.incarnation != history {
+            return Err(ProjectionError::IdentityMismatch.into());
+        }
+        // A consumer registered again behind its abandonment is not released by the replay of that commit.
+        if behind.consumer_checkpoint.is_some() {
+            return Err(BuildError::Invalid(
+                "abandoned consumer is registered again",
+            ));
+        }
+        // The disable's cleanup runs only while more than DEADLINE_MARGIN_MS of its envelope remains; from there on this call marks the record itself. The envelope is read behind the release, whose wait can use it up.
+        let cleanup_follows = match cleanup_end(&disabled) {
+            Ok(end) => end > Instant::now() + Duration::from_millis(DEADLINE_MARGIN_MS),
+            Err(BuildError::Expired) => false,
+            Err(error) => return Err(error),
+        };
+        if cleanup_follows {
+            return Ok(Some(Abandoned {
+                consumer_id: consumer,
+                settled: None,
+            }));
+        }
+        let mut settled = disabled.clone();
+        settled.deregistered = true;
+        lifecycle.update_disabled(&disabled, &settled)?;
+        Ok(Some(Abandoned {
+            consumer_id: consumer,
+            settled: Some(settled),
+        }))
     }
 
     /// Refreshes admission from the records and the daemon's current observation, then advances the lifecycle record one step. The slice ends within the manifest's `supervisor_slice_ms`, within `budget`, and, for an active record, within that record's own deadline.
@@ -1800,6 +1864,13 @@ impl SearchLifecycleOwner {
         verdict.map_err(|code| self.named_refusal(code))
     }
 
+    /// `false` when no family is selected, so [`Self::pin`] would refuse; `true` when one is, or when a slice or another reader has the manager and the answer is not known. It reads memory alone and never waits, so an async caller may ask; it admits nothing.
+    pub fn may_hold_family(&self) -> bool {
+        self.try_lock_free().is_none_or(
+            |managed| matches!(&*managed, Managed::Selection(selection) if selection.has_selected()),
+        )
+    }
+
     pub fn pin_refusal(&self, error: &BuildError) -> &'static str {
         refusal_code(error)
             .map(|code| self.named_refusal(code))
@@ -2061,6 +2132,14 @@ fn next_consumer_id(existing: &str) -> String {
         .and_then(|ordinal| ordinal.parse::<u64>().ok())
         .map_or(1, |ordinal| ordinal.saturating_add(1));
     format!("{REGISTERED_CONSUMER}-{next}")
+}
+
+/// An abandoned consumer, and whether the disable is settled behind its release.
+#[derive(Debug)]
+pub struct Abandoned {
+    pub consumer_id: String,
+    /// The record as the abandonment marked it. A recovery may follow at once, so the caller runs no disable behind it. `None` leaves the disable's cleanup to the caller.
+    pub settled: Option<DisabledIntent>,
 }
 
 /// What a rebuild replaces, which consumer it reads through, and why.
@@ -2442,7 +2521,10 @@ pub async fn run_slices(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
     if let Err(join) =
         tokio::task::spawn_blocking(move || releasing.release_claim_sources(crate::now_ms())).await
     {
-        eprintln!("daemon: claim source release ended abnormally: {join}");
+        reportln!(
+            "daemon: claim source release ended abnormally: {}",
+            how_it_ended(&join)
+        );
     }
 }
 
@@ -2480,6 +2562,8 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
     let mut reporter = SliceReporter::default();
     let mut registration_reporter = SliceReporter::default();
     let mut claim_report = None;
+    // The blocked end of the last change page and of the last reconcile or scan page, which alternate while the runner reconciles and scans. A page replaces its own kind's reason alone, a slice that failed (it has its detail) none, and a paused runner's slice, which reports nothing, clears both.
+    let mut claim_blocked = [None, None];
     let mut renewals = RenewalSchedule::new(Instant::now());
     loop {
         // One claim-source slice runs before each lifecycle slice, so a large source backlog advances a bounded page at a time and every lifecycle slice still runs.
@@ -2497,22 +2581,39 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
                 claims.await
             }
         };
-        let (claims_continue, detail) = match claimed {
-            Ok(Ok(None)) => (false, None),
-            Ok(Ok(Some(report))) => (
-                report.advanced(),
-                match &report.end {
-                    MaterializationEnd::Blocked(blocked) => Some(format!("blocked: {blocked:?}")),
+        let mut page = None;
+        let (claims_continue, detail, blocked) = match claimed {
+            Ok(Ok(None)) => (false, None, None),
+            Ok(Ok(Some(report))) => {
+                page = Some(usize::from(report.scan));
+                // A blocked end names the first storage failure, where the store's own mapping latched it.
+                let texts = match &report.end {
+                    MaterializationEnd::Blocked(end) => Some(claim_blocked_texts(
+                        end,
+                        owner.kernel.artifact_latch_cause(),
+                    )),
                     _ => None,
-                },
+                };
+                let (detail, blocked) = texts.unzip();
+                (report.advanced(), detail, blocked)
+            }
+            Ok(Err(error)) => (false, Some(format!("failed: {error}")), None),
+            Err(join) => (
+                false,
+                Some(format!("slice ended abnormally: {}", how_it_ended(&join))),
+                None,
             ),
-            Ok(Err(error)) => (false, Some(format!("failed: {error}"))),
-            Err(join) => (false, Some(format!("slice ended abnormally: {join}"))),
         };
+        if let Some(page) = page {
+            claim_blocked[page] = blocked;
+        } else if detail.is_none() {
+            claim_blocked = [None, None];
+        }
+        owner.lock_progress().claim_sources = claim_blocked.iter().flatten().next().cloned();
         // A repeated report is printed once, so a runner held at one commit does not flood the log.
         if detail != claim_report {
             if let Some(detail) = &detail {
-                eprintln!("daemon: claim sources {detail}");
+                reportln!("daemon: claim sources {detail}");
             }
             claim_report = detail;
         }
@@ -2528,6 +2629,8 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
             outcome = &mut slice => outcome,
             () = cancel.cancelled() => {
                 budget.cancel();
+                #[cfg(feature = "test-support")]
+                owner.tap(SliceEvent::Cancelled);
                 slice.await
             }
         };
@@ -2548,13 +2651,16 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
             }
             Ok(outcome) => outcome,
             Err(join) => {
-                eprintln!("daemon: search lifecycle slice ended abnormally: {join}");
+                reportln!(
+                    "daemon: search lifecycle slice ended abnormally: {}",
+                    how_it_ended(&join)
+                );
                 owner.admission().close();
                 return;
             }
         };
         if let Some(report) = reporter.report(&outcome, Instant::now()) {
-            eprintln!("daemon: search lifecycle {report}");
+            reportln!("daemon: search lifecycle {report}");
         }
         owner.observe_outcome(&outcome);
         if cancel.is_cancelled() {
@@ -2584,7 +2690,7 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
                 if recording == Recording::Renewal {
                     let attempts = renewals.attempted(Instant::now());
                     if let Some(recorded) = &recorded {
-                        eprintln!(
+                        reportln!(
                             "daemon: search lifecycle renewed expired rebuild: attempt={} consumer={} cause={:?} renewal_attempts={attempts} deadline={}",
                             recorded.attempt_id,
                             recorded.consumer.consumer_id,
@@ -2620,6 +2726,26 @@ async fn run_slice_loop(owner: Arc<SearchLifecycleOwner>, cancel: CancellationTo
             () = owner.requested.notified() => {}
         }
     }
+}
+
+/// A blocked claim-source end as the log line and as the status carry it: `blocked: <end>`, and behind it, where the
+/// store recorded its first failure, `; the artifact store latched at <cause>`. The log's text holds the end whole.
+/// The status's holds the end cut to the characters that leave room for its own prefix and for the latch clause
+/// inside the wire's bound on `progress.blocked`, so a long object id shortens the end and not the first failure;
+/// a cause longer than the bound is still cut by the wire.
+pub(crate) fn claim_blocked_texts(
+    end: &dyn std::fmt::Debug,
+    cause: Option<&str>,
+) -> (String, String) {
+    let end = format!("blocked: {end:?}");
+    let latch = cause
+        .map(|cause| format!("; the artifact store latched at {cause}"))
+        .unwrap_or_default();
+    // `ProjectionProgress::blocked_text` puts `claim sources ` ahead of the text.
+    let taken = "claim sources ".len() + latch.chars().count();
+    let room = crate::search_lifecycle_wire::REASON_CHARS.saturating_sub(taken);
+    let kept: String = end.chars().take(room).collect();
+    (format!("{end}{latch}"), format!("{kept}{latch}"))
 }
 
 /// What the slice loop records after a slice.
@@ -2676,12 +2802,15 @@ async fn record_if_admitted(
                 owner.refused_recording(detail);
             }
             if let Some(report) = reporter.report(&refused, Instant::now()) {
-                eprintln!("daemon: search lifecycle {report}");
+                reportln!("daemon: search lifecycle {report}");
             }
             None
         }
         Err(join) => {
-            eprintln!("daemon: search registration ended abnormally: {join}");
+            reportln!(
+                "daemon: search registration ended abnormally: {}",
+                how_it_ended(&join)
+            );
             None
         }
     }
@@ -2777,6 +2906,7 @@ mod tests {
             replayed: 0,
             retired: 0,
             exclusions: Vec::new(),
+            scan: false,
             end,
         }
     }

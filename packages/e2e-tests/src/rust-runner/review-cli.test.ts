@@ -11,12 +11,13 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { HostClient, isHostCallError } from "@eidnara/opencode/shared/host-client";
+import { type HostClient, isHostCallError } from "@eidnara/opencode/shared/host-client";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { type ReviewCommandDependencies, runReviewCommand } from "../../../cli/src/commands/review";
 import { raiseMemoriesAuthority } from "../bedrock-peer/classify";
 import { waitFor } from "../harness-primitives";
 import { waitForChildExit } from "../process-exit";
+import { dialDaemon } from "./dial";
 import { buildDirectHostFixture, detectRustModePrereqs, HermeticHostStack } from "./hermetic-host";
 
 const fixturePrereqs = detectRustModePrereqs();
@@ -38,7 +39,7 @@ function commandDependencies(dataDir: string): {
     const clients: HostClient[] = [];
     const deps: ReviewCommandDependencies = {
         connect: async (connectionFile) => {
-            const client = await HostClient.connect({ connectionFile, requestTimeoutMs: 5_000 });
+            const client = await dialDaemon({ connectionFile, requestTimeoutMs: 5_000 });
             clients.push(client);
             return client;
         },

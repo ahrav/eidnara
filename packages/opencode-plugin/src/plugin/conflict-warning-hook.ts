@@ -20,6 +20,7 @@ import {
 } from "../shared/conflict-detector";
 import { FOLD_AUTHORITY_WARNING_MARKERS } from "../shared/fold-authority-status";
 import { log } from "../shared/logger";
+import { fetchBesideProxy } from "../shared/loopback-fetch";
 import { normalizeSDKResponse } from "../shared/normalize-sdk-response";
 import type { SqliteReader } from "../shared/sqlite";
 import { jsonField } from "../shared/sqlite-helpers";
@@ -115,7 +116,7 @@ async function deleteMessage(
     const url = `${serverUrl}/session/${encodeURIComponent(sessionId)}/message/${encodeURIComponent(messageId)}`;
 
     try {
-        const response = await fetch(url, {
+        const response = await fetchBesideProxy(url, {
             method: "DELETE",
             headers: auth ? { Authorization: auth } : {},
             signal: AbortSignal.timeout(10_000),

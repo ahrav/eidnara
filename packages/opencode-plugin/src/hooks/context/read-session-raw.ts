@@ -482,6 +482,21 @@ export function buildInMemoryTailRawMessages(args: {
     return { messages: out, absoluteMessageCount: Math.max(0, ord - 1), anchorFound };
 }
 
+/** The data of one part of a message as OpenCode has stored it, `undefined` where it has no such part. */
+export function readStoredPartFromDb(
+    db: SqliteReader,
+    sessionId: string,
+    messageId: string,
+    partId: string,
+): unknown {
+    const row = db
+        .prepare(
+            "SELECT message_id, data FROM part WHERE id = ? AND message_id = ? AND session_id = ?",
+        )
+        .get(partId, messageId, sessionId);
+    return isRawPartRow(row) ? parseJsonUnknown(row.data) : undefined;
+}
+
 export function readRawSessionMessagePartsByIdFromDb(
     db: SqliteReader,
     sessionId: string,

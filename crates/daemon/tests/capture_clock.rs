@@ -1,0 +1,319 @@
+//! The capture queue of a daemon whose wall clock steps while it runs.
+//!
+//! The clock steps through `kernel::test_clock`, which every clock reading of the capture queue adds, while
+//! monotonic time keeps its pace. The step is process-wide, and the summarizer's model is a setting of the user
+//! tier alone, so the daemon runs in a child of this test binary with a configuration home of its own.
+
+#![cfg(unix)]
+
+mod support;
+
+use std::time::Duration;
+
+use daemon::memory_reviewer::lifecycle::sweep_and_sample;
+use memory_store::MemoryStore;
+use serde_json::json;
+use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
+use tokio::time::Instant;
+
+const MINUTE_MS: i64 = 60_000;
+const HOUR_MS: i64 = 60 * MINUTE_MS;
+const DAY_MS: i64 = 24 * HOUR_MS;
+/// How long the test waits for the answer that offers the turn again.
+const ASKED_FOR: Duration = Duration::from_secs(8);
+/// Longer than the one second for which the queue holds a turn behind its first failed dispatch: what the test
+/// lets pass before it asks whether the clock it set back holds the turn.
+const PAST_THE_FIRST_WAIT: Duration = Duration::from_millis(1_500);
+
+/// Queues one turn, issues its extraction and answers that the provider could not be reached, the answer with the
+/// clock `ahead_ms` ahead of the host's. Sets the clock a minute behind that, where the turn is `pending` also
+/// once its one second has run. Then puts the clock right and asks for the queue's next work, which is the turn
+/// again at the first ask, answered before [`ASKED_FOR`] has passed.
+async fn a_failed_dispatch_is_offered_again(ahead_ms: i64) {
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        user_tier: true,
+        ..StartOptions::default()
+    })
+    .await;
+    let next =
+        json!({"method": "memory.capture.next", "session_id": SESSION, "model": "fixture/model"});
+
+    let queued = daemon
+        .call(
+            json!({"method": "memory.capture", "session_id": SESSION, "messages": [
+                {"id": "typed-rule", "role": "user", "text": "Always run the linter before a commit."},
+            ]}),
+        )
+        .await;
+    assert_eq!(queued["jobs"].as_array().map(Vec::len), Some(1), "{queued}");
+    let work = daemon.call(next.clone()).await;
+    assert_eq!(work["state"], "work", "{work}");
+    kernel::test_clock::step(ahead_ms);
+    let failed = daemon
+        .call(json!({
+            "method": "memory.capture.submit",
+            "session_id": SESSION,
+            "lease": work["lease"],
+            "error": "provider_unavailable",
+        }))
+        .await;
+    assert_eq!(failed["state"], "pending", "{failed}");
+    // The stored deadline stands a second ahead of the clock at the failure, so a minute behind that clock it
+    // holds the turn, also once that second has run: the minute is in the wait too. With no deadline stored, or
+    // one by another clock, the turn is offered here. So it is where the steps of this clock reach no stamp of
+    // the queue: both rows of the test would then run under one clock.
+    kernel::test_clock::step(-MINUTE_MS);
+    tokio::time::sleep(PAST_THE_FIRST_WAIT).await;
+    let held = daemon.call(next.clone()).await;
+    assert_eq!(held["state"], "pending", "{held}");
+    kernel::test_clock::step(MINUTE_MS - ahead_ms);
+
+    // The clock is right again and the turn's second has run, so the first ask is answered with the turn: in the
+    // control because its wait is over, and an hour ahead because the stamp stands further ahead than a dispatch
+    // stores. Were the first wait as long as `PAST_THE_FIRST_WAIT`, the control would answer `pending` here, and
+    // the check above could not tell a clock that steps from one that does not.
+    let asked = Instant::now();
+    let answer = tokio::time::timeout(ASKED_FOR, daemon.call(next.clone())).await;
+    // An answer that is ready past the deadline still ends the call, so the clock is read behind it.
+    let (Ok(answer), true) = (answer, asked.elapsed() <= ASKED_FOR) else {
+        panic!("no answer within {ASKED_FOR:?} of a failure {ahead_ms} ms ahead");
+    };
+    assert_eq!(
+        answer["state"], "work",
+        "behind a failure {ahead_ms} ms ahead: {answer}"
+    );
+    daemon.shutdown().await;
+}
+
+/// The clock reads an hour ahead when the provider fails a turn's extraction, and is put right before the retry:
+/// a time service's correction of a clock that started wrong. The control is the same failure under a clock that
+/// does not move.
+#[tokio::test]
+async fn a_failed_dispatch_is_offered_again_within_seconds_where_the_clock_was_set_back_an_hour() {
+    const CHILD: &str = "EIDNARA_TEST_CAPTURE_CLOCK_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(
+                a_failed_dispatch_is_offered_again_within_seconds_where_the_clock_was_set_back_an_hour
+            ),
+            CHILD,
+            r#"{"history_summarizer": {"model": "test/model"}}"#,
+        );
+        return;
+    }
+    a_failed_dispatch_is_offered_again(0).await;
+    a_failed_dispatch_is_offered_again(HOUR_MS).await;
+}
+
+/// Three extractions of one message end with no answer while the daemon has answered for no other, so the message rests
+/// for half an hour, and the next answer for another message ends that rest. Here the clock stands six hours ahead at
+/// the third end and is set right behind it. A claim sets the end of the rest to six hours from its own clock, and the
+/// message still rests. The answer for the other message ends the rest all the same.
+#[tokio::test]
+async fn an_answer_ends_a_rest_whose_end_a_claim_has_set() {
+    const CHILD: &str = "EIDNARA_TEST_CAPTURE_CLOCK_REST_CHILD";
+    const PAST_THE_BACKOFF_MS: i64 = 129_000;
+    const RESTS: &str = "The service listens on port 8080.";
+    const BESIDE: &str = "Always run the linter before a commit.";
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(an_answer_ends_a_rest_whose_end_a_claim_has_set),
+            CHILD,
+            r#"{"history_summarizer": {"model": "test/model"}}"#,
+        );
+        return;
+    }
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        user_tier: true,
+        ..StartOptions::default()
+    })
+    .await;
+    let queue = async |id: &str, text: &str| {
+        let messages = json!([{"id": id, "role": "user", "text": text}]);
+        let queued = daemon
+            .call(json!({"method": "memory.capture", "session_id": SESSION, "messages": messages}))
+            .await;
+        assert_eq!(queued["jobs"].as_array().map(Vec::len), Some(1), "{queued}");
+    };
+    let next = async || {
+        let next = json!({"method": "memory.capture.next", "session_id": SESSION, "model": "fixture/model"});
+        daemon.call(next).await
+    };
+    // The one message that `work` asks the model for.
+    let asked = |work: &serde_json::Value| {
+        let prompt: serde_json::Value =
+            serde_json::from_str(work["prompt"].as_str().expect("the claim issues work")).unwrap();
+        assert_eq!(prompt["messages"].as_array().map(Vec::len), Some(1));
+        prompt["messages"][0].clone()
+    };
+
+    queue("rests", RESTS).await;
+    for ahead_ms in [0, 0, 6 * HOUR_MS] {
+        let work = next().await;
+        assert_eq!(asked(&work)["text"], RESTS);
+        kernel::test_clock::step(ahead_ms);
+        let ended = json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"],
+            "error": "provider_unavailable"});
+        assert_eq!(daemon.call(ended).await["state"], "pending");
+        kernel::test_clock::step(PAST_THE_BACKOFF_MS - ahead_ms);
+    }
+    let pause_ends_at = || -> i64 {
+        let store = daemon.memory_store().unwrap();
+        store
+            .with_conn_for_test(|conn| {
+                let sql =
+                    "SELECT paused_until_ms FROM memory_capture_jobs WHERE message_id='rests'";
+                conn.query_row(sql, [], |row| row.get(0))
+            })
+            .unwrap()
+    };
+    let stored = pause_ends_at();
+    assert_eq!(next().await["state"], "pending", "the message rests");
+    assert!(pause_ends_at() < stored, "the claim has set the rest's end");
+
+    queue("beside", BESIDE).await;
+    let work = next().await;
+    let beside = asked(&work);
+    assert_eq!(beside["text"], BESIDE);
+    let output = json!({"version": 1, "decisions": [{"message_id": beside["id"], "memories": []}]});
+    let answered = json!({"method": "memory.capture.submit", "session_id": SESSION, "lease": work["lease"],
+        "model": work["model"], "output": output.to_string()});
+    assert_eq!(daemon.call(answered).await["state"], "processed");
+    assert_eq!(asked(&next().await)["text"], RESTS);
+    daemon.shutdown().await;
+}
+
+/// Runs one maintenance pass over `store` by the stepped clock, beside the daemon's own.
+fn pass(store: &MemoryStore) {
+    let wall = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap();
+    let now_ms = i64::try_from(wall.as_millis()).unwrap() + kernel::wall_clock_step_ms();
+    sweep_and_sample(store, None, now_ms, None, &|| false).unwrap();
+}
+
+/// The id of each message, the error it ended with, and whether its text still stands.
+fn rows(store: &MemoryStore) -> Vec<(String, Option<String>, bool)> {
+    store
+        .with_conn_for_test(|conn| {
+            conn.prepare(
+                "SELECT message_id,last_error,text<>'' FROM memory_capture_jobs ORDER BY rowid",
+            )?
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?
+            .collect()
+        })
+        .unwrap()
+}
+
+fn expired(id: &str) -> (String, Option<String>, bool) {
+    (id.to_owned(), Some("source_expired".to_owned()), false)
+}
+
+/// Hands in one message under `id`, and answers the daemon's word on it.
+async fn capture(daemon: &KernelDaemon, id: &str) -> serde_json::Value {
+    let messages =
+        json!([{"id": id, "role": "user", "text": format!("Run the linter before {id}.")}]);
+    let answer = daemon
+        .call(json!({"method": "memory.capture", "session_id": SESSION, "messages": messages}))
+        .await;
+    answer["state"].clone()
+}
+
+/// The user turns capture off in an open session while one message has waited 31 days and one eight. The pass ends the
+/// first. A harness asks for work each half hour for two hours and is turned away by the file, and such calls hold nothing to
+/// the seven days. The one call behind a yes does so an hour later.
+#[tokio::test]
+async fn while_the_users_file_says_no_a_pass_holds_what_waits_to_its_30_days() {
+    const CHILD: &str = "EIDNARA_TEST_CAPTURE_CLOCK_NO_CHILD";
+    const YES: &str = r#"{"history_summarizer": {"model": "test/model"}}"#;
+    const NO: &str =
+        r#"{"history_summarizer": {"model": "test/model"}, "memory": {"auto_capture": false}}"#;
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(while_the_users_file_says_no_a_pass_holds_what_waits_to_its_30_days),
+            CHILD,
+            YES,
+        );
+        return;
+    }
+    let config_home = std::path::PathBuf::from(std::env::var_os("XDG_CONFIG_HOME").unwrap());
+    let user_file = config_home.join("eidnara/eidnara.jsonc");
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        user_tier: true,
+        ..StartOptions::default()
+    })
+    .await;
+    let store = daemon.memory_store().unwrap();
+    let next = async || {
+        let next = json!({"method": "memory.capture.next", "session_id": SESSION, "model": "fixture/model"});
+        daemon.call(next).await
+    };
+
+    assert_eq!(capture(&daemon, "the 31 days").await, "accepted");
+    kernel::test_clock::step(23 * DAY_MS);
+    assert_eq!(capture(&daemon, "the 8 days").await, "accepted");
+    kernel::test_clock::step(8 * DAY_MS);
+
+    std::fs::write(&user_file, NO).unwrap();
+    assert_eq!(capture(&daemon, "the no").await, "disabled");
+    for half_hours in 0..=4 {
+        if half_hours > 0 {
+            kernel::test_clock::step(HOUR_MS / 2);
+        }
+        assert_eq!(next().await["state"], "disabled");
+        pass(&store);
+    }
+    let waits = ("the 8 days".to_owned(), None, true);
+    assert_eq!(rows(&store), [expired("the 31 days"), waits]);
+
+    std::fs::write(&user_file, YES).unwrap();
+    assert_eq!(next().await["state"], "work");
+    kernel::test_clock::step(HOUR_MS);
+    pass(&store);
+    assert_eq!(rows(&store), ["the 31 days", "the 8 days"].map(expired));
+    daemon.shutdown().await;
+}
+
+/// One call reads the queue and holds its lease. Another session's call is answered `pending` ahead of the queue 23 hours
+/// later, so it asks for nothing: 25 hours behind the first call a message of eight days waits on, where the same pass ends
+/// one that is past its 30 days.
+#[tokio::test]
+async fn a_call_that_finds_the_lease_taken_is_no_ask_of_the_queue() {
+    const CHILD: &str = "EIDNARA_TEST_CAPTURE_CLOCK_LEASE_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(a_call_that_finds_the_lease_taken_is_no_ask_of_the_queue),
+            CHILD,
+            r#"{"history_summarizer": {"model": "test/model"}}"#,
+        );
+        return;
+    }
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        user_tier: true,
+        ..StartOptions::default()
+    })
+    .await;
+    let store = daemon.memory_store().unwrap();
+    let next =
+        json!({"method": "memory.capture.next", "session_id": SESSION, "model": "fixture/model"});
+    assert_eq!(capture(&daemon, "the 32 days").await, "accepted");
+    kernel::test_clock::step(24 * DAY_MS);
+    assert_eq!(capture(&daemon, "the 8 days").await, "accepted");
+    kernel::test_clock::step(7 * DAY_MS - HOUR_MS);
+
+    assert_eq!(daemon.call(next.clone()).await["state"], "work");
+    let second = daemon.bind_another(9, "pi").await;
+    kernel::test_clock::step(23 * HOUR_MS);
+    assert_eq!(daemon.call_on(second, next).await["state"], "pending");
+    for _ in 0..2 {
+        kernel::test_clock::step(HOUR_MS);
+        pass(&store);
+    }
+    let waits = ("the 8 days".to_owned(), None, true);
+    assert_eq!(rows(&store), [expired("the 32 days"), waits]);
+    daemon.shutdown().await;
+}

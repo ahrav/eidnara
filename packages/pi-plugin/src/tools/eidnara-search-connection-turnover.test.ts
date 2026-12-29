@@ -44,7 +44,7 @@ function search() {
     );
 }
 
-it("eidnara_search returns its results when a transform deadline closes the shared connection under it", async () => {
+it("eidnara_search returns its results when the connection is lost while its ranking and a transform are pending", async () => {
     const call: ModuleCall = (args) => moduleClient.call(args);
     await harness.warm(call, SESSION);
     const searching = search();
@@ -52,9 +52,9 @@ it("eidnara_search returns its results when a transform deadline closes the shar
     expect((await harness.nextRequest()).json.method).toBe("retrieval.query");
     expect(harness.connections).toBe(1);
 
-    // The ranking and the transform both stay pending until the transform's deadline expires and its transport closes the connection.
-    const expired = await harness.expiringTransform(call, SESSION);
-    expect(expired).toMatchObject({ kind: "outcome_unknown" });
+    // The ranking and the transform are both pending when the daemon closes the connection.
+    const lost = await harness.lostTransform(call, SESSION);
+    expect(lost).toMatchObject({ kind: "outcome_unknown" });
     expect(harness.clients[0]?.isClosed).toBe(true);
 
     const { result, answered } = await harness.serve(searching);

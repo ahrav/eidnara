@@ -2,24 +2,26 @@
 
 import { isAbsolute } from "node:path";
 import type { TuiPlugin, TuiPluginApi, TuiThemeCurrent } from "@opencode-ai/plugin/tui";
+import { useTerminalDimensions } from "@opentui/solid";
 import { createMemo } from "solid-js";
 import packageJson from "../../package.json";
-import { loadPluginConfig } from "../config";
-import { isCompactionEnabled } from "../config/agent-disable";
-import { shownPlainText, UnknownConfigKeyError } from "../config/schema/eidnara";
+import { type LoadResultDetailed, loadSessionConfigDetailed } from "../config";
+import { compactionOffCause, isCompactionEnabled } from "../config/agent-disable";
+import { RefusedConfigError, shownPlainText } from "../config/schema/eidnara";
 import { openCodeConfigFileNotice } from "../shared/config-refusal-notice";
 import {
     type ConflictResult,
     detectConflicts,
+    type ResolvedCompaction,
     resolveCompactionForBoot,
 } from "../shared/conflict-detector";
 import { fixConflicts } from "../shared/conflict-fixer";
 import { formatThresholdPercent } from "../shared/format-threshold";
-import { formatMemoryCount, formatMemoryStatus } from "../shared/rpc-types";
+import { formatMemoryStatus } from "../shared/rpc-types";
 import { formatTailHygiene } from "../shared/tail-hygiene-status";
 import { formatWindowDerivationLine } from "../shared/window-geometry";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../shared/with-timeout";
-import { compactionOffSidebarRows, nativeCompactionContextLabel } from "./compaction-off";
+import { nativeCompactionContextLabel } from "./compaction-off";
 import {
     type SocketNotification,
     startNotificationSocket,
@@ -27,18 +29,20 @@ import {
 } from "./data/notification-socket";
 import {
     closeRpc,
-    getRpcGeneration,
     hasLiveEndpoint,
     initRpcClient,
     loadStatusDetail,
     loadToastDurationMs,
     type StatusDetail,
 } from "./data/session-rpc";
+import { ResultDialog, ScrollingDialog } from "./result-dialog";
 import {
-    createSidebarContentSlot,
-    kickRecompProgressRefresh,
-    refreshSidebarSnapshot,
-} from "./slots/sidebar-content";
+    EVERYTHING_ELSE,
+    EVERYTHING_ELSE_NOTE,
+    memoryRootRows,
+    summarizerState,
+} from "./sidebar-values";
+import { createSidebarContentSlot } from "./slots/sidebar-content";
 
 const DEFAULT_TOAST_DURATION_MS = 5000;
 let unifiedToastDurationMs = DEFAULT_TOAST_DURATION_MS;
@@ -104,6 +108,7 @@ function showConfigWarningsOnMount(
     });
 }
 
+/** Answers `false` for a toast that is muted. */
 function showToast(
     api: TuiPluginApi,
     input: {
@@ -111,47 +116,128 @@ function showToast(
         variant: "info" | "warning" | "error" | "success";
         durationOverrideMs?: number;
     },
-): void {
+): boolean {
     const duration =
         typeof input.durationOverrideMs === "number" && Number.isFinite(input.durationOverrideMs)
             ? input.durationOverrideMs
             : getToastDurationMs();
     // A positive per-call override still shows a toast when toast_duration_ms is 0.
     if (!(duration > 0)) {
-        return;
+        return false;
     }
     api.ui.toast({
         message: input.message,
         variant: input.variant,
         duration,
     });
+    return true;
 }
 
+const REFUSED = "Eidnara's configuration is refused, and OpenCode's compaction is as it was";
+
+/** What a look for conflicts goes by beside OpenCode's files. */
+function conflictMode(loaded: LoadResultDetailed | undefined) {
+    return {
+        compactionEnabled: isCompactionEnabled(loaded?.config ?? {}),
+        offCause: compactionOffCause(loaded?.config ?? {}),
+        // As doctor does, the repair leaves OpenCode's compaction as found while the file is refused.
+        authorityUnknown: loaded?.admission.status !== "admitted",
+    };
+}
+
+/**
+ * An answer sooner than this behind the dialog's coming is one to something else: whoever opens a session again can type
+ * yes to the agent's last question at once, and nobody has read the findings by then.
+ */
+const CONFLICT_UNREAD_MS = 2_000;
+/** It stands ahead of the findings, since a small terminal cuts the end of a dialog. */
+const CONFLICT_QUESTION =
+    "Type yes to fix these, and any other conflict found then. That edits OpenCode's settings and those of the plugins " +
+    "named below. Enter alone changes nothing.";
+
+/** `files` is OpenCode's compaction by its files at the start, where `result` can go by the running OpenCode's word. */
 function showConflictDialog(
     api: TuiPluginApi,
     directory: string,
     result: ConflictResult,
-    redetect: () => ConflictResult,
+    files: ResolvedCompaction,
 ) {
     const disabled = result.disposition === "disable";
     const findings = [...result.reasons, ...result.unresolved].join("\n");
     const stillWord = disabled ? "Disabled" : "Warning";
+    const leave = () => {
+        showToast(api, {
+            message: disabled
+                ? "Eidnara remains disabled. Run: eidnara doctor"
+                : "The configuration warning remains. Run: eidnara doctor",
+            variant: "warning",
+        });
+    };
+    // The dialog opens by itself and can edit another plugin's settings. In OpenCode's own question Enter is a yes, also
+    // one that was meant for the prompt, so the yes is a word that nobody types by accident.
+    const openedAt = performance.now();
     api.ui.dialog.replace(() => (
-        <api.ui.DialogConfirm
+        <api.ui.DialogPrompt
             title={disabled ? "⚠️ Eidnara Disabled" : "⚠️ Eidnara Warning"}
-            message={`${findings}\n\nFix these conflicts automatically?`}
-            onConfirm={() => {
+            description={() => (
+                <text
+                    fg={api.theme.current.textMuted}
+                >{`${CONFLICT_QUESTION}\n\n${findings}`}</text>
+            )}
+            placeholder="yes"
+            onConfirm={(answer) => {
+                // DialogPrompt leaves its dialog open.
+                api.ui.dialog.clear();
+                const isUnread = performance.now() - openedAt < CONFLICT_UNREAD_MS;
+                if (isUnread || answer.trim().toLowerCase() !== "yes") {
+                    leave();
+                    return;
+                }
                 // `fixConflicts` edits only existing files and lets `writeFileSync` errors escape, so both
                 // an empty action list and a thrown error mean the conflict stands.
                 let actions: string[] = [];
                 let failure: string | null = null;
+                let current = [findings];
+                // The files can have changed since the dialog opened, so the one write and the dialog behind it go
+                // by a look of their own.
+                let loaded: LoadResultDetailed | undefined;
                 try {
-                    actions = fixConflicts(directory, result);
+                    loaded = loadSessionConfigDetailed(directory);
+                } catch {
+                    // As at the start, a file that is refused leaves the mode unknown and the other repairs possible.
+                }
+                const mode = conflictMode(loaded);
+                // The repair goes by the files, as the server plugin does at its next start. The running host is not asked
+                // again: its word of the start tells what stands beside them, for a key whose value in them is as it was.
+                const look = () => {
+                    const found = detectConflicts(directory, mode);
+                    const { nativeCompaction: now } = found;
+                    const { nativeCompaction: said } = result;
+                    const resolvedCompaction = {
+                        auto: now.auto === files.auto ? said.auto : now.auto,
+                        prune: now.prune === files.prune ? said.prune : now.prune,
+                    };
+                    const beside = detectConflicts(directory, { ...mode, resolvedCompaction });
+                    const told = [found, beside].flatMap((by) => [...by.reasons, ...by.unresolved]);
+                    const standing = new Set(told.map((t) => t.replace(" (resolved config)", "")));
+                    if (mode.authorityUnknown) standing.add(REFUSED);
+                    return { found, standing: [...standing] };
+                };
+                try {
+                    const { found, standing } = look();
+                    current = loaded?.config.enabled === false ? [] : standing;
+                    if (current.length > 0) actions = fixConflicts(directory, found);
                 } catch (error) {
                     failure = error instanceof Error ? error.message : String(error);
                 }
-                // DialogConfirm calls dialog.clear() after onConfirm, so defer the next dialog
+                const written = actions.length > 0 || failure !== null;
+                if (written) current = look().standing;
+                // Behind the end of this dialog, whichever of the two ends it.
                 setTimeout(() => {
+                    if (!written && current.length === 0) {
+                        showConfigFileDialog(api, "Nothing left to repair. Restart OpenCode.");
+                        return;
+                    }
                     if (failure !== null || actions.length === 0) {
                         const outcome =
                             failure !== null
@@ -160,7 +246,7 @@ function showConflictDialog(
                         api.ui.dialog.replace(() => (
                             <api.ui.DialogAlert
                                 title={`⚠️ Eidnara Still ${stillWord}`}
-                                message={`${outcome}\n\n${findings}\n\nResolve these by hand, then restart OpenCode. Run \`eidnara doctor\` for the settings each conflict needs.`}
+                                message={`${outcome}\n\n${current.join("\n")}\n\nResolve these by hand, then restart OpenCode. Run \`eidnara doctor\` for the settings each conflict needs.`}
                                 onConfirm={() => {
                                     showToast(api, {
                                         message: disabled
@@ -174,22 +260,16 @@ function showConflictDialog(
                         return;
                     }
                     const actionSummary = actions.map((a) => `• ${a}`).join("\n");
-                    const remaining = redetect();
-                    // An unresolved source outlives any file edit, including one only the host observed.
-                    const remainingFindings = [
-                        ...remaining.reasons,
-                        ...new Set([...result.unresolved, ...remaining.unresolved]),
-                    ];
                     api.ui.dialog.replace(() => (
                         <api.ui.DialogAlert
                             title={
-                                remainingFindings.length === 0
+                                current.length === 0
                                     ? "✅ Configuration Fixed"
                                     : "⚠️ Configuration Partly Fixed"
                             }
                             message={`${actionSummary}${
-                                remainingFindings.length > 0
-                                    ? `\n\nStill unresolved:\n${remainingFindings.map((f) => `• ${f}`).join("\n")}`
+                                current.length > 0
+                                    ? `\n\nStill unresolved:\n${current.map((f) => `• ${f}`).join("\n")}`
                                     : ""
                             }\n\nPlease restart OpenCode for changes to take effect.`}
                             onConfirm={() => {
@@ -205,14 +285,7 @@ function showConflictDialog(
                     ));
                 }, 50);
             }}
-            onCancel={() => {
-                showToast(api, {
-                    message: disabled
-                        ? "Eidnara remains disabled. Run: eidnara doctor"
-                        : "The configuration warning remains. Run: eidnara doctor",
-                    variant: "warning",
-                });
-            }}
+            onCancel={leave}
         />
     ));
 }
@@ -221,20 +294,6 @@ function fmt(n: number): string {
     if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
     if (n >= 1_000) return `${Math.round(n / 1_000)}K`;
     return String(n);
-}
-
-function fmtBytes(n: number): string {
-    if (n >= 1_048_576) return `${(n / 1_048_576).toFixed(1)} MB`;
-    if (n >= 1_024) return `${Math.round(n / 1_024)} KB`;
-    return `${n} B`;
-}
-
-function relTime(ms: number): string {
-    const d = Date.now() - ms;
-    if (d < 60_000) return "just now";
-    if (d < 3_600_000) return `${Math.floor(d / 60_000)}m ago`;
-    if (d < 86_400_000) return `${Math.floor(d / 3_600_000)}h ago`;
-    return `${Math.floor(d / 86_400_000)}d ago`;
 }
 
 function getSessionId(api: TuiPluginApi): string | null {
@@ -250,17 +309,27 @@ function getSessionId(api: TuiPluginApi): string | null {
 }
 
 const R = (props: { t: TuiThemeCurrent; l: string; v: string; fg?: string }) => (
-    <box width="100%" flexDirection="row" justifyContent="space-between">
-        <text fg={props.t.textMuted}>{props.l}</text>
+    <box width="100%" flexDirection="row" justifyContent="space-between" gap={1}>
+        <text fg={props.t.textMuted} flexShrink={0}>
+            {props.l}
+        </text>
         <text fg={props.fg ?? props.t.text}>{props.v}</text>
     </box>
 );
 
-const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
+/** From this width on OpenCode gives a dialog its full 60 columns, and two sections fit beside each other. */
+const TWO_SECTIONS_MIN_WIDTH = 62;
+
+/** What needs the user stands first, since a small terminal shows the top of the dialog until it is scrolled. */
+export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
     const theme = createMemo(() => (props.api as any).theme.current);
     const t = () => theme();
     const s = () => props.s;
     const compactionOff = () => s().compaction_enabled === false;
+    const terminal = useTerminalDimensions();
+    const stacked = () => terminal().width < TWO_SECTIONS_MIN_WIDTH;
+    // In a column the basis is a height, and one of 0 would lay the sections over one another.
+    const sectionBasis = () => (stacked() ? "auto" : 0);
 
     const contextLimit = () =>
         s().contextLimit > 0
@@ -310,14 +379,13 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                 label: "Memories",
                 tokens: d.memoryTokens,
                 color: COLORS.memories,
-                detail: `(${d.memoryBlockCount})`,
             });
         if (d.profileTokens > 0)
             segs.push({ label: "User Profile", tokens: d.profileTokens, color: COLORS.profile });
 
         if (d.conversationTokens > 0)
             segs.push({
-                label: "Conversation*",
+                label: EVERYTHING_ELSE,
                 tokens: d.conversationTokens,
                 color: COLORS.conversation,
             });
@@ -335,22 +403,34 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
 
     const barSegments = () => breakdownSegments().segs.filter((seg) => seg.tokens > 0);
 
+    const rootRows = () =>
+        memoryRootRows(s()).map(({ label, root }) => (
+            <R t={t()} l={label} v={root} fg={t().textMuted} />
+        ));
+
+    const authorityLines = () => s().foldAuthorityLines?.slice(1) ?? [];
+    const isWarning = (line: string) => line.startsWith("- ⚠");
+    const attention = () => [
+        ...(s().lastTransformError ? [{ text: `⚠ ${s().lastTransformError}`, fg: t().error }] : []),
+        ...(s().summarizerNotice
+            ? [{ text: `⚠ ${s().summarizerNotice!.text}`, fg: t().warning }]
+            : []),
+        ...authorityLines()
+            .filter(isWarning)
+            .map((line) => ({ text: line.replace(/^- /, ""), fg: t().warning })),
+        ...(s().captureStatus ? [{ text: s().captureStatus, fg: t().text }] : []),
+        ...(s().memoryNotice ? [{ text: s().memoryNotice, fg: t().warning }] : []),
+    ];
+
     return (
-        <box
-            flexDirection="column"
-            width="100%"
-            paddingLeft={2}
-            paddingRight={2}
-            paddingTop={1}
-            paddingBottom={1}
-        >
-            {/* Title */}
-            <box justifyContent="center" width="100%" marginBottom={1} flexDirection="row" gap={2}>
-                <text fg={t().accent}>
-                    <b>⚡ Eidnara Status</b>
-                </text>
-                <text fg={t().textMuted}>v{packageJson.version}</text>
-            </box>
+        <ScrollingDialog api={props.api} title={`⚡ Eidnara Status v${packageJson.version}`}>
+            {attention().length > 0 && (
+                <box marginBottom={1} width="100%" flexDirection="column">
+                    {attention().map(({ text, fg }) => (
+                        <text fg={fg}>{text}</text>
+                    ))}
+                </box>
+            )}
 
             <box flexDirection="row" justifyContent="space-between" width="100%">
                 {compactionOff() ? (
@@ -420,9 +500,7 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                         </box>
                     );
                 })}
-                <text fg={t().textMuted}>
-                    * Conversation includes Reasoning; hygiene excludes it
-                </text>
+                <text fg={t().textMuted}>{EVERYTHING_ELSE_NOTE}</text>
                 {s().tailHygiene !== undefined && (
                     <R
                         t={t()}
@@ -431,162 +509,36 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                         fg={s().tailHygiene!.evaluable ? t().accent : t().warning}
                     />
                 )}
+                {!compactionOff() && (
+                    <R
+                        t={t()}
+                        l="HistorySummarizer"
+                        v={summarizerState(s()).label}
+                        fg={summarizerState(s()).warns ? t().warning : t().textMuted}
+                    />
+                )}
             </box>
 
-            {/* HistorySummarizer progress, full width; the server reports it only while a
-                run is active or has just finished. */}
-            {!compactionOff() &&
-                s().recompProgress &&
-                (() => {
-                    const p = s().recompProgress!;
-                    const verb =
-                        p.kind === "upgrade" ? "Upgrade" : p.kind === "embed" ? "Embed" : "Recomp";
-                    return (
-                        <box marginTop={1} width="100%" flexDirection="column">
-                            <text fg={t().text}>
-                                <b>{verb}</b>
-                            </text>
-                            {(() => {
-                                if (p.phase === "recomp") {
-                                    const frac =
-                                        p.totalMessages > 0
-                                            ? p.processedMessages / p.totalMessages
-                                            : 0;
-                                    const width = 24;
-                                    const filled = Math.round(
-                                        Math.max(0, Math.min(1, frac)) * width,
-                                    );
-                                    const bar =
-                                        p.totalMessages > 0
-                                            ? `[${"█".repeat(filled)}${"░".repeat(width - filled)}]`
-                                            : "(starting…)";
-                                    const activeLabel =
-                                        p.kind === "upgrade"
-                                            ? "upgrading"
-                                            : p.kind === "embed"
-                                              ? "embedding"
-                                              : "comparting";
-                                    return (
-                                        <>
-                                            <R
-                                                t={t()}
-                                                l={activeLabel}
-                                                v={
-                                                    p.totalMessages > 0
-                                                        ? `${bar} ${Math.round(frac * 100)}%`
-                                                        : bar
-                                                }
-                                                fg={t().warning}
-                                            />
-                                            {p.note ? (
-                                                <R
-                                                    t={t()}
-                                                    l="Status"
-                                                    v={p.note}
-                                                    fg={t().textMuted}
-                                                />
-                                            ) : null}
-                                            {p.kind === "embed" ? (
-                                                <R
-                                                    t={t()}
-                                                    l="HistorySegments"
-                                                    v={`${p.processedMessages}/${p.totalMessages} embedded`}
-                                                    fg={t().textMuted}
-                                                />
-                                            ) : (
-                                                <R
-                                                    t={t()}
-                                                    l="HistorySegments"
-                                                    v={`${p.history_segmentsCreated} (${p.passCount} pass${p.passCount === 1 ? "" : "es"})`}
-                                                    fg={t().textMuted}
-                                                />
-                                            )}
-                                        </>
-                                    );
-                                }
-                                if (p.phase === "migration")
-                                    return (
-                                        <R
-                                            t={t()}
-                                            l="Status"
-                                            v={p.note ?? "Migrating memories ⟳"}
-                                            fg={t().warning}
-                                        />
-                                    );
-                                if (p.phase === "done")
-                                    return (
-                                        <R
-                                            t={t()}
-                                            l="Status"
-                                            v={`✓ ${verb} complete`}
-                                            fg={t().accent}
-                                        />
-                                    );
-                                if (p.phase === "skipped")
-                                    return (
-                                        <R
-                                            t={t()}
-                                            l="Status"
-                                            v={p.message ?? `${verb} stopped early`}
-                                            fg={t().textMuted}
-                                        />
-                                    );
-                                return (
-                                    <R
-                                        t={t()}
-                                        l="Status"
-                                        v={`✗ ${verb} failed${p.message ? `: ${p.message}` : ""}`}
-                                        fg={t().error}
-                                    />
-                                );
-                            })()}
-                        </box>
-                    );
-                })()}
-
-            <box flexDirection="row" width="100%" marginTop={1} gap={4}>
+            <box
+                flexDirection={stacked() ? "column" : "row"}
+                width="100%"
+                marginTop={1}
+                gap={stacked() ? 1 : 4}
+            >
                 {compactionOff() ? (
-                    <box flexDirection="column" flexGrow={1} flexBasis={0}>
+                    <box flexDirection="column" flexGrow={1} flexBasis={sectionBasis()}>
                         <text fg={t().text}>
                             <b>Knowledge</b>
                         </text>
-                        {compactionOffSidebarRows(s()).map((row) => (
-                            <R
-                                t={t()}
-                                l={row.label}
-                                v={row.value}
-                                fg={row.label === "Memories" ? t().accent : t().textMuted}
-                            />
-                        ))}
-                        {s().readyConditionalNoteCount > 0 && (
-                            <R
-                                t={t()}
-                                l="Conditional Notes"
-                                v={`${s().readyConditionalNoteCount} ready`}
-                                fg={t().accent}
-                            />
-                        )}
-                        {s().lastMemoryClassifierRunAt && (
-                            <R
-                                t={t()}
-                                l="MemoryClassifier"
-                                v={`last ${relTime(s().lastMemoryClassifierRunAt!)}`}
-                                fg={t().textMuted}
-                            />
-                        )}
+                        <R t={t()} l="Memories" v={formatMemoryStatus(s())} fg={t().accent} />
+                        {rootRows()}
                     </box>
                 ) : (
                     <>
-                        <box flexDirection="column" flexGrow={1} flexBasis={0}>
+                        <box flexDirection="column" flexGrow={1} flexBasis={sectionBasis()}>
                             <text fg={t().text}>
                                 <b>Tags</b>
                             </text>
-                            <R
-                                t={t()}
-                                l="Active"
-                                v={`${s().activeTags} (~${fmtBytes(s().activeBytes)})`}
-                            />
-                            <R t={t()} l="Dropped" v={String(s().droppedTags)} />
                             <R t={t()} l="Total" v={String(s().totalTags)} fg={t().textMuted} />
                             <box marginTop={1}>
                                 <text fg={t().text}>
@@ -645,26 +597,13 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                             </box>
                             <R
                                 t={t()}
-                                l="Active"
-                                v={
-                                    s().memoryState && s().memoryState !== "available"
-                                        ? formatMemoryStatus(s())
-                                        : formatMemoryCount(s())
-                                }
-                                fg={
-                                    s().memoryState && s().memoryState !== "available"
-                                        ? t().warning
-                                        : t().accent
-                                }
+                                l="Memories"
+                                v={formatMemoryStatus(s())}
+                                fg={s().memoryState === "available" ? t().accent : t().warning}
                             />
-                            <R
-                                t={t()}
-                                l="Injected"
-                                v={String(s().memoryBlockCount)}
-                                fg={t().textMuted}
-                            />
+                            {rootRows()}
                         </box>
-                        <box flexDirection="column" flexGrow={1} flexBasis={0}>
+                        <box flexDirection="column" flexGrow={1} flexBasis={sectionBasis()}>
                             <text fg={t().text}>
                                 <b>Reductions</b>
                             </text>
@@ -672,11 +611,6 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                                 t={t()}
                                 l="Execute threshold"
                                 v={`${formatThresholdPercent(s().executeThreshold)}%${s().executeThresholdClamped ? "*" : ""}`}
-                            />
-                            <R
-                                t={t()}
-                                l="Last reduce anchor"
-                                v={`${fmt(s().lastNudgeTokens)} tok`}
                             />
                             <box marginTop={1}>
                                 <text fg={t().text}>
@@ -737,18 +671,16 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                                     v={`~${fmt(s().compressionBudget!)} tok (${s().compressionUsage} used)`}
                                 />
                             )}
-                            {s().lastMemoryClassifierRunAt && (
-                                <R
-                                    t={t()}
-                                    l="MemoryClassifier"
-                                    v={`last ${relTime(s().lastMemoryClassifierRunAt!)}`}
-                                    fg={t().textMuted}
-                                />
-                            )}
                         </box>
                     </>
                 )}
             </box>
+
+            {s().checkoutNotice && (
+                <box marginTop={1} width="100%">
+                    <text fg={t().textMuted}>{s().checkoutNotice}</text>
+                </box>
+            )}
 
             {/* Compaction timing, from the same helper the text status uses */}
             {(s().compactionTiming?.length ?? 0) > 0 && (
@@ -764,25 +696,29 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                 </box>
             )}
 
-            {(s().foldAuthorityLines?.length ?? 0) > 0 && (
+            {(s().modelUsage?.length ?? 0) > 0 && (
                 <box marginTop={1} width="100%" flexDirection="column">
                     <text fg={t().text}>
-                        <b>Fold Authority</b>
+                        <b>{s().modelUsage?.[0]?.replace(/^#+ /, "")}</b>
                     </text>
                     {s()
-                        .foldAuthorityLines?.slice(1)
+                        .modelUsage?.slice(1)
                         .map((line) => (
-                            <text fg={line.startsWith("- ⚠") ? t().warning : t().textMuted}>
-                                {line.replace(/^- /, "")}
-                            </text>
+                            <text fg={t().textMuted}>{line.replace(/^( *)- /, "$1")}</text>
                         ))}
                 </box>
             )}
 
-            {/* Error (full width, conditional) */}
-            {s().lastTransformError && (
-                <box marginTop={1} width="100%">
-                    <text fg={t().error}>⚠ {s().lastTransformError}</text>
+            {authorityLines().length > 0 && (
+                <box marginTop={1} width="100%" flexDirection="column">
+                    <text fg={t().text}>
+                        <b>Fold Authority</b>
+                    </text>
+                    {authorityLines()
+                        .filter((line) => !isWarning(line))
+                        .map((line) => (
+                            <text fg={t().textMuted}>{line.replace(/^- /, "")}</text>
+                        ))}
                 </box>
             )}
 
@@ -832,12 +768,7 @@ const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                     />
                 )}
             </box>
-
-            {/* Footer */}
-            <box marginTop={1} justifyContent="flex-end" width="100%">
-                <text fg={t().textMuted}>Esc to close</text>
-            </box>
-        </box>
+        </ScrollingDialog>
     );
 };
 
@@ -862,9 +793,15 @@ function getModelKeyFromMessages(api: TuiPluginApi, sessionId: string): string |
     return undefined;
 }
 
+/**
+ * Opens the status dialog. Where the read of what it shows fails, a dialog with a text opens instead: that
+ * of the `answer`, which is the status as the command read it. An answer leaves an open dialog as it is,
+ * since nobody waits at it.
+ */
 async function showStatusDialog(
     api: TuiPluginApi,
     targetSessionId = getSessionId(api),
+    answer?: { title: string; message: string },
 ): Promise<boolean> {
     const sessionId = targetSessionId;
     if (!sessionId) {
@@ -876,23 +813,19 @@ async function showStatusDialog(
     const modelKey = getModelKeyFromMessages(api, sessionId);
     const detail = await loadStatusDetail(sessionId, directory, modelKey);
     if (getSessionId(api) !== sessionId) return false;
-
-    // Resolve only after the dialog closes so callers queue subsequent dialogs afterward.
-    return new Promise((resolve) => {
-        api.ui.dialog.replace(
-            () => <StatusDialog api={api} s={detail} />,
-            () => resolve(true),
-        );
-    });
+    if (answer && api.ui.dialog.open) return false;
+    if (typeof detail === "object") {
+        api.ui.dialog.replace(() => <StatusDialog api={api} s={detail} />);
+    } else {
+        const unread = { title: "Eidnara Status: Unavailable", message: detail };
+        const { title, message } = answer ?? unread;
+        showResultDialog(api, title, message);
+    }
+    return true;
 }
 
-function showResultDialog(api: TuiPluginApi, title: string, message: string): Promise<boolean> {
-    return new Promise((resolve) => {
-        api.ui.dialog.replace(
-            () => <api.ui.DialogAlert title={title} message={message} onConfirm={() => {}} />,
-            () => resolve(true),
-        );
-    });
+function showResultDialog(api: TuiPluginApi, title: string, message: string): void {
+    api.ui.dialog.replace(() => <ResultDialog api={api} title={title} message={message} />);
 }
 
 type TuiProbeResult = {
@@ -1192,32 +1125,31 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
     if (directory === undefined) return;
     // The TUI gates RPC discovery and socket startup so disabled installations perform no idle work.
     // `isCompactionEnabled` receives the loaded config to avoid deriving compaction mode from `directory` alone.
-    let pluginConfig: ReturnType<typeof loadPluginConfig> | undefined;
+    let loaded: LoadResultDetailed | undefined;
     try {
-        pluginConfig = loadPluginConfig(directory);
+        loaded = loadSessionConfigDetailed(directory);
     } catch (error) {
-        if (error instanceof UnknownConfigKeyError) {
+        if (error instanceof RefusedConfigError) {
             showConfigFileDialog(api, openCodeConfigFileNotice(error));
             if (!(await hasLiveEndpoint(directory))) return;
         }
     }
-    // The entry reports config warnings even when the plugin is disabled.
+    const pluginConfig = loaded?.config;
+    // Only the user's own file turns the plugin off, and its warnings then concern nothing that runs.
+    // The plugin log and `eidnara doctor` still give them.
+    if (pluginConfig?.enabled === false) return;
     if (pluginConfig?.configWarnings?.length) {
         showConfigWarningsOnMount(api, pluginConfig.configWarnings, pluginConfig.toast_duration_ms);
     }
-    if (pluginConfig?.enabled === false) return;
     // `resolveCompactionForBoot` uses host-resolved config because the scanner treats missing config as enabled.
     const resolvedCompaction = await resolveCompactionForBoot(api.client);
-    const compactionEnabled = isCompactionEnabled(pluginConfig ?? {});
     const conflictResult = detectConflicts(directory, {
-        compactionEnabled,
+        ...conflictMode(loaded),
         resolvedCompaction: resolvedCompaction ?? undefined,
     });
     if (conflictResult.disposition !== "none") {
-        // The running host keeps its boot configuration, so the repair is re-checked against the files.
-        showConflictDialog(api, directory, conflictResult, () =>
-            detectConflicts(directory, { compactionEnabled }),
-        );
+        const { nativeCompaction } = detectConflicts(directory, conflictMode(loaded));
+        showConflictDialog(api, directory, conflictResult, nativeCompaction);
     }
     if (conflictResult.disposition === "disable") return;
 
@@ -1237,7 +1169,6 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
     // The notification handler rechecks the active session because it can change between queueing and delivery.
     const handleNotification = async (n: SocketNotification): Promise<boolean> => {
         const requestedSessionId = getSessionId(api);
-        const generation = getRpcGeneration();
         // The notification handler returns `false` for another session so the notification remains unacknowledged.
         // gets it.
         if (n.sessionId !== undefined && n.sessionId !== requestedSessionId) {
@@ -1245,50 +1176,38 @@ const tui: TuiPlugin = async (api, _options, _meta) => {
         }
         if (n.type === "toast") {
             const p = n.payload;
-            showToast(api, {
-                message: String(p.message ?? ""),
+            const message = String(p.message ?? "");
+            const shown = showToast(api, {
+                message,
                 variant: (p.variant as "info" | "warning" | "error" | "success") ?? "info",
                 durationOverrideMs:
                     typeof p.duration === "number" && Number.isFinite(p.duration)
                         ? p.duration
                         : undefined,
             });
+            // Muted progress is over by the time anybody could look. An answer that nobody sees would
+            // count as shown, so it opens as a dialog, whose title is the heading of its text.
+            if (!shown && p.answer === true) {
+                showResultDialog(api, String(p.title), message.replace(/^## .*\n+/, ""));
+            }
             return true;
         }
         if (n.type !== "action") return false;
         const action = n.payload?.action;
-        const stillActive = () =>
-            getRpcGeneration() === generation && getSessionId(api) === requestedSessionId;
+        if (action !== "show-status-dialog" && action !== "show-result-dialog") return false;
+        const title = String(n.payload.title ?? "Eidnara");
+        const message = String(n.payload.message ?? "");
         if (action === "show-status-dialog") {
-            return stillActive() && (await showStatusDialog(api, requestedSessionId));
+            return showStatusDialog(api, requestedSessionId, { title, message });
         }
-        if (action === "refresh-sidebar") {
-            if (!stillActive()) return false;
-            refreshSidebarSnapshot();
-            return true;
-        }
-        if (action === "wrapup-progress-kick") {
-            // The wrapup handler starts the fast progress poll after `/eidnara-wrapup` because it emits no message events for the sidebar poll to observe.
-            // The start toast arrives through the ignored-message notification path.
-            if (!stillActive()) return false;
-            kickRecompProgressRefresh();
-            return true;
-        }
-        if (action === "show-flush-dialog") {
-            const flushMsg = String(n.payload?.message ?? "Flushed.");
-            return stillActive() && (await showResultDialog(api, "Flush", flushMsg));
-        }
-        if (action === "show-result-dialog") {
-            const title = String(n.payload?.title ?? "Eidnara");
-            const body = String(n.payload?.message ?? "");
-            return stillActive() && (await showResultDialog(api, title, body));
-        }
-        return false;
+        showResultDialog(api, title, message);
+        return true;
     };
 
     startNotificationSocket({
         getSessionId: () => getSessionId(api),
         onNotification: handleNotification,
+        isDialogOpen: () => api.ui.dialog.open,
         // The socket opens only once the server is reachable, so the configured duration loads then and
         // again after each reconnect; the socket holds that connection's backlog until the load settles.
         onConnected: refreshToastDurationMs,

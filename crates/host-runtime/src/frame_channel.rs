@@ -8,6 +8,7 @@
 //! decoder sees them; nothing exposes a slice over the shared mapping.
 
 use std::io;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, PoisonError, RwLock};
 
 use tokio::sync::mpsc;
@@ -26,7 +27,9 @@ pub(crate) mod contract_tests;
 pub enum ReadClose {
     /// CleanEof reports a clean close at a frame boundary before any byte of the next frame.
     CleanEof,
-    /// Corrupt reports structural stream corruption, a transport fault, or a read-deadline expiry.
+    /// Corrupt reports structural stream corruption, a transport or publication fault, a panic of
+    /// the endpoint, the frame deadline's expiry on an unpublished frame, or a retirement under
+    /// the stall rule.
     Corrupt(&'static str),
     /// The read side was cancelled; the writer may still be draining.
     Cancelled,
@@ -200,6 +203,8 @@ type AdmissionGate = Arc<RwLock<()>>;
 
 #[derive(Clone)]
 pub struct FrameSender {
+    /// Names this writer's charges among the waits of the shared egress budget.
+    id: u64,
     tx: mpsc::Sender<OutboundFrame>,
     retired: CancellationToken,
     generation: CancellationToken,
@@ -207,9 +212,16 @@ pub struct FrameSender {
     finish: CancellationToken,
     admission: AdmissionGate,
     admission_timeout: Duration,
+    budget_timeout: Duration,
 }
 
 impl FrameSender {
+    /// Bounds the waits of this writer's charges by `timeout` in place of the admission timeout.
+    pub(crate) fn with_budget_timeout(mut self, timeout: Duration) -> Self {
+        self.budget_timeout = timeout;
+        self
+    }
+
     /// Closes admission before the endpoint drains, so every frame `send` admitted is published and none admitted afterwards is silently dropped.
     pub fn finish(&self) {
         self.retired.cancel();
@@ -228,6 +240,12 @@ impl FrameSender {
 
     pub fn admission_deadline(&self) -> Instant {
         Instant::now() + self.admission_timeout
+    }
+
+    /// When a charge that is asked for now gives up its wait for a budget that all connections share. The peer of this
+    /// writer has no part in such a wait, so a frame that has its bytes gets an [`Self::admission_deadline`] of its own.
+    pub(crate) fn budget_deadline(&self) -> Instant {
+        Instant::now() + self.budget_timeout
     }
 
     /// An expired admission deadline retires the writer and the generation.
@@ -262,6 +280,10 @@ impl FrameSender {
 
     pub fn is_retired(&self) -> bool {
         self.retired.is_cancelled()
+    }
+
+    pub(crate) fn id(&self) -> u64 {
+        self.id
     }
 }
 
@@ -308,7 +330,9 @@ pub(crate) fn frame_sender(
     let discard = CancellationToken::new();
     let finish = CancellationToken::new();
     let admission: AdmissionGate = Arc::new(RwLock::new(()));
+    static WRITERS: AtomicU64 = AtomicU64::new(0);
     let sender = FrameSender {
+        id: WRITERS.fetch_add(1, Ordering::Relaxed),
         tx,
         retired: retired.clone(),
         generation: generation.clone(),
@@ -316,6 +340,7 @@ pub(crate) fn frame_sender(
         finish: finish.clone(),
         admission: Arc::clone(&admission),
         admission_timeout,
+        budget_timeout: admission_timeout,
     };
     let queue = SenderQueue {
         rx,

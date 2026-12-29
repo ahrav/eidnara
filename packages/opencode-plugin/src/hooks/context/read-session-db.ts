@@ -1,7 +1,6 @@
 import { existsSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { getDataDir } from "../../shared/data-path";
-import { log } from "../../shared/logger";
+import { getOpenCodeDbPath } from "../../shared/data-path";
+import { log, sessionLog } from "../../shared/logger";
 import {
     Database,
     type SqliteReader,
@@ -25,13 +24,6 @@ interface PartDataRow {
 interface UserMessageCursorRow {
     id?: unknown;
     timeCreated?: unknown;
-}
-
-function getOpenCodeDbPath(): string {
-    // `OPENCODE_DB` is OpenCode's own override, so the plugin reads the database OpenCode selected.
-    const override = process.env.OPENCODE_DB;
-    if (typeof override === "string" && override.length > 0) return override;
-    return join(getDataDir(), "opencode", "opencode.db");
 }
 
 export function refreshOpenCodeDbPresence(): boolean {
@@ -225,7 +217,11 @@ export function isMidTurn(_deps: unknown, sessionId: string): boolean {
     try {
         return withReadOnlySessionDb((db) => isMidTurnFromOpenCodeDb(db, sessionId));
     } catch (error) {
-        log("[eidnara] failed to inspect OpenCode mid-turn state; treating as mid-turn:", error);
+        sessionLog(
+            sessionId,
+            "failed to inspect OpenCode mid-turn state; treating as mid-turn:",
+            error,
+        );
         return true;
     }
 }
@@ -428,13 +424,13 @@ export function getMessageTimesFromOpenCodeDb(
             }
         });
     } catch (error) {
-        log("[eidnara] failed to resolve message times from OpenCode DB:", error);
+        sessionLog(sessionId, "failed to resolve message times from OpenCode DB:", error);
     }
 
     return result;
 }
 
-/** The newest assistant row with a model, regardless of usage tokens; `messageID` is that row's id. */
+/** The newest assistant row with a model, regardless of usage tokens and leaving out the summaries of compactions; `messageID` is that row's id. */
 export function findLastAssistantModelFromOpenCodeDb(
     sessionId: string,
 ): { messageID: string; providerID: string; modelID: string; agent?: string } | null {
@@ -452,6 +448,7 @@ export function findLastAssistantModelFromOpenCodeDb(
                        AND ${jsonField("data", "$.role")} = 'assistant'
                        AND ${jsonField("data", "$.providerID")} IS NOT NULL
                        AND ${jsonField("data", "$.modelID")} IS NOT NULL
+                       AND COALESCE(${jsonField("data", "$.summary")}, 0) <> 1
                      ORDER BY time_created DESC, id DESC
                      LIMIT 1`,
                 )
@@ -476,7 +473,7 @@ export function findLastAssistantModelFromOpenCodeDb(
             };
         });
     } catch (error) {
-        log("[eidnara] failed to recover live model from OpenCode DB:", error);
+        sessionLog(sessionId, "failed to recover live model from OpenCode DB:", error);
         return null;
     }
 }
@@ -508,7 +505,7 @@ export function sessionHasCompactionSummaryInOpenCodeDb(sessionId: string): bool
             return row !== null && row !== undefined;
         });
     } catch (error) {
-        log("[eidnara] failed to probe compaction summary in OpenCode DB:", error);
+        sessionLog(sessionId, "failed to probe compaction summary in OpenCode DB:", error);
         return false;
     }
 }
@@ -588,7 +585,7 @@ export function findLastAssistantUsageFromOpenCodeDb(
             };
         });
     } catch (error) {
-        log("[eidnara] failed to recover assistant usage from OpenCode DB:", error);
+        sessionLog(sessionId, "failed to recover assistant usage from OpenCode DB:", error);
         return null;
     }
 }

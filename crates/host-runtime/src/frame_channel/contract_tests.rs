@@ -149,7 +149,7 @@ pub(crate) async fn saturation_holds_at_frame_bound_and_spares_control_capacity<
     let h = factory
         .connect(ContractConfig {
             queue_frames: 1,
-            publish_hook: Some(Arc::new(move |_, _| {
+            publish_hook: Some(Arc::new(move |_, _, _, _| {
                 published_tx.send_modify(|count| *count += 1);
             })),
             ..ContractConfig::default()
@@ -351,7 +351,7 @@ pub(crate) async fn discard_drops_queued_frames_and_releases_charges<F: ChannelF
     let hook_release = Arc::clone(&release);
     let h = factory
         .connect(ContractConfig {
-            publish_hook: Some(Arc::new(move |_, _| {
+            publish_hook: Some(Arc::new(move |_, _, _, _| {
                 let (released, changed) = &*hook_release;
                 let mut released = released.lock().expect("publication gate lock");
                 while !*released {

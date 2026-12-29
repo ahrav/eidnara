@@ -1,0 +1,24 @@
+{
+  "name": "a reach is denied and maps nothing before Bind, under another gateway's handle, where Bind listed no reach and for an alias Bind did not list",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"workspace": {"name": "c"}},
+    {"put": {"memory": "in-b", "workspace": "b", "category": "DECISION", "summary": "delta", "rationale": "the memory each of these reaches would map", "writer": "assistant", "lineage": "in-b"}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "denied"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["north", "south"], "operations": ["find", "read", "reach"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["north"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "north", "outcome": "denied"}]}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["north"], "operations": ["find", "read", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "handle_of": "h", "expect": "denied"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["north"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "north", "outcome": "denied"}]}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["north"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "north", "outcome": "denied"}]}}},
+    {"bind": {"gateway": "k", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["north"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "k", "sources": [{"source": "north", "workspace": "b"}], "expect": "denied"}},
+    {"find": {"gateway": "k", "query": "delta", "sources": ["north"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "north", "outcome": "denied"}]}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}, {"source": "west", "workspace": "b"}], "expect": "denied"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["north", "west"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "north", "outcome": "denied"}, {"source": "west", "outcome": "denied"}]}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
+    {"reach": {"gateway": "h", "sources": [{"source": "north", "workspace": "c"}], "expect": "reached"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["north"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["in-b"], "sources": [{"source": "north", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

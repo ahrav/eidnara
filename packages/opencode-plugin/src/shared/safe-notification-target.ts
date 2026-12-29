@@ -61,7 +61,7 @@ export interface SafeTargetOptions {
  *
  *   unreadable (fail-open).
  * On `"skip"`, posting can permanently suppress the session's title generation.
- * The caller either drops an ordinary notice or retains a command result for a later retry.
+ * The caller either drops an ordinary notice or retains a forced warning for a later retry.
  *
  */
 export async function waitForSafeNotificationTarget(

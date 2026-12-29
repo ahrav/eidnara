@@ -1,5 +1,16 @@
 # uo-p-producer-matches-request-subagent-flag
 
+## Dated note (2026-12-26, D83)
+
+The role rule is unchanged; the reachability is not. A native-authority
+child can record a `subagent` serve at a HARD. A folding child can do so
+at a committed initial or rebuilt block freeze of a nonempty available
+composition, with no HARD. The current four-case witness exercises the
+first kept folding pass:
+`crates/daemon/src/use_outcome_writer_tests.rs#the_session_role_follows_the_pass_subagent_flag_on_each_engine`.
+It asserts both roles on each engine. Earlier gates of the same test name
+are evidence for the older behavior only.
+
 ## Discovery trigger
 
 Spec #1145 C16.
@@ -34,8 +45,8 @@ None.
 
 #1155.
 
-Required faults and enabling state: A subagent request on the additive engine
-with a Canonical read; a primary on each engine.
+Required faults and enabling state: A committed freeze with an available
+composition for a child and a primary on both engines.
 
 ## Investigation log
 

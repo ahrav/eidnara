@@ -2,13 +2,16 @@
 //! and one route bound, and builds `kernel.*` requests.
 
 use std::fs;
+use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use daemon::context_capabilities::CapabilitySource;
 use daemon::dispatch::PreparedOutcome;
+use daemon::kernel_route_fixtures::route_identity;
 use daemon::kernel_routes::KernelState;
+use daemon::search_lifecycle_owner::{SearchLifecycleOwner, SliceEvent};
 use daemon::{Handler, dev_descriptor_at};
 use host_runtime::{
     BindOutcome, CompositeComponent, HostInit, PrimaryComponent, RouteHandle, RouteIdentity,
@@ -32,6 +35,53 @@ pub fn envelope(method: &str, project: &Path, body: Value) -> Value {
     request
 }
 
+/// A `transform` of `SESSION` at 90% of its context limit, whose tail is long enough for the summarizer to fire: eighty user messages of 800 words each.
+pub fn foldable_transform(revision: &str) -> Value {
+    let messages: Vec<Value> = (1..=80)
+        .map(|ordinal| {
+            json!({
+                "mid": format!("m{ordinal}"),
+                "ordinal": ordinal,
+                "ck": {
+                    "role": "user",
+                    "content": [{"kind": {"type": "text", "text": "word ".repeat(800)}}],
+                    "meta": {"harness_id": format!("m{ordinal}")},
+                },
+            })
+        })
+        .collect();
+    json!({
+        "method": "transform",
+        "kind": "transform",
+        "boundary": null,
+        "base_revision": revision,
+        "serializer_profile": "owned-llmrunner",
+        "session_id": SESSION,
+        "render_config": "foldable",
+        "usage": {"current_total_input_tokens": 90_000, "context_limit_tokens": 100_000},
+        "messages": messages,
+    })
+}
+
+/// A whole answer for every message of `work`'s prompt, each memory quoting its own message.
+pub fn whole_answer(work: &Value) -> String {
+    let prompt: Value = serde_json::from_str(work["prompt"].as_str().unwrap()).unwrap();
+    let decisions: Vec<Value> = prompt["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|message| {
+            json!({"message_id": message["id"], "memories": [{
+                "category": "PROJECT_RULES",
+                "content": message["text"],
+                "quote": message["text"],
+                "speaker": "user",
+            }]})
+        })
+        .collect();
+    json!({"version": 1, "decisions": decisions}).to_string()
+}
+
 pub struct StartOptions {
     pub data: Option<tempfile::TempDir>,
     pub project_config: Option<Value>,
@@ -40,7 +90,19 @@ pub struct StartOptions {
     pub capability_source: Option<Arc<dyn CapabilitySource>>,
     /// Runs the daemon's claim-source maintenance; off by default so background publication changes no tip or count a test reads.
     pub claim_sources: bool,
+    /// Loads the user tier of the process's environment into a route's configuration; off by default so a test holds whatever the invoking user's own file sets. A daemon with a `before_tier_read` loads it also where this is off.
+    pub user_tier: bool,
+    /// Loads the user tier under this directory into a route's configuration, in place of the environment's. A daemon with a `before_tier_read` loads the environment's all the same.
+    pub config_home: Option<PathBuf>,
+    /// Runs ahead of each tier read of a config load; see `Handler::with_tier_read_hook_for_test`.
+    pub before_tier_read: Option<BeforeTierRead>,
+    /// How long a route's open waits for its load, in place of the daemon's own bound.
+    pub open_load_bound: Option<Duration>,
+    /// The lane the handler embeds with, in place of a ready one over the test engine.
+    pub lane: Option<host_runtime::local_embeddings::LocalEmbeddingsComponent>,
 }
+
+pub type BeforeTierRead = Box<dyn Fn(Option<&Path>) + Send + Sync>;
 
 impl Default for StartOptions {
     fn default() -> Self {
@@ -51,11 +113,18 @@ impl Default for StartOptions {
             consumer_capabilities: Vec::new(),
             capability_source: None,
             claim_sources: false,
+            user_tier: false,
+            config_home: None,
+            before_tier_read: None,
+            open_load_bound: None,
+            lane: None,
         }
     }
 }
 
 pub struct KernelDaemon {
+    /// Dropped to end what [`Self::hold_slice`] holds, and so ahead of the handler.
+    held_slice: Arc<Mutex<Option<std::sync::mpsc::Sender<()>>>>,
     handler: Handler,
     /// The engine behind the handler's embedding lane, so a test can script one inference outcome.
     engine: Arc<super::embedding_fixtures::TestEngine>,
@@ -92,15 +161,29 @@ impl KernelDaemon {
         let project_config = options.project_config;
         let descriptor: StorageDescriptor = dev_descriptor_at(data.path().to_str().unwrap());
         let engine = super::embedding_fixtures::TestEngine::new();
-        let mut handler =
-            Handler::new().with_local_embeddings(super::embedding_fixtures::component(
+        let lane = options.lane.unwrap_or_else(|| {
+            super::embedding_fixtures::component(
                 &engine,
                 host_runtime::local_embeddings::LocalEmbeddingsLimits::default(),
-            ));
+            )
+        });
+        let mut handler = Handler::new().with_local_embeddings(lane);
+        if !options.user_tier {
+            handler = handler.without_user_tier_for_test();
+        }
+        if let Some(config_home) = &options.config_home {
+            handler = handler.with_user_tier_in_for_test(config_home);
+        }
         if let Some(source) = options.capability_source {
             handler = handler.with_capability_source(source);
         }
-        handler.disable_kernel_sampler_for_test();
+        if let Some(before_read) = options.before_tier_read {
+            handler = handler.with_tier_read_hook_for_test(before_read);
+        }
+        if let Some(bound) = options.open_load_bound {
+            handler = handler.with_open_load_bound_for_test(bound);
+        }
+        handler.disable_background_samplers_for_test();
         if !options.claim_sources {
             handler.pause_claim_sources_for_test();
         }
@@ -111,7 +194,8 @@ impl KernelDaemon {
         PrimaryComponent::initialize(&handler, init).await.unwrap();
         PrimaryComponent::activate(&handler).await.unwrap();
         let started = Instant::now();
-        while handler.kernel_state() != KernelState::Ready {
+        // The lifecycle's owner is bound right behind the kernel.
+        while handler.kernel_state() != KernelState::Ready || handler.search_lifecycle().is_none() {
             assert_ne!(
                 handler.kernel_state(),
                 KernelState::Unavailable,
@@ -144,17 +228,20 @@ impl KernelDaemon {
             project_root: project.clone(),
             harness: options.harness,
             session: SESSION.to_owned(),
+            principal: None,
             consumer_module_id: None,
             consumer_launch_nonce: None,
             consumer_capabilities: options.consumer_capabilities,
             admission_facts: None,
             credential_fingerprints: std::collections::BTreeMap::new(),
+            provider_addresses: Default::default(),
         };
         assert!(matches!(
             handler.bind(route, identity).await,
             BindOutcome::Accept
         ));
         Self {
+            held_slice: Arc::default(),
             handler,
             engine,
             route,
@@ -177,36 +264,16 @@ impl KernelDaemon {
 
     /// Binds a second route on the same handler and project, so two bindings can be observed side by side.
     pub async fn bind_another(&self, channel: u16, harness: &str) -> RouteHandle {
-        let route = RouteHandle { channel, epoch: 1 };
-        let identity = RouteIdentity {
-            project_root: self.project.clone(),
-            harness: harness.to_owned(),
-            session: SESSION.to_owned(),
-            consumer_module_id: None,
-            consumer_launch_nonce: None,
-            consumer_capabilities: Vec::new(),
-            admission_facts: None,
-            credential_fingerprints: std::collections::BTreeMap::new(),
-        };
-        assert!(matches!(
-            self.handler.bind(route, identity).await,
-            BindOutcome::Accept
-        ));
-        route
+        self.bind_root_as(channel, &self.project, harness).await
     }
 
     pub async fn bind_root(&self, channel: u16, root: &Path) -> RouteHandle {
+        self.bind_root_as(channel, root, "test").await
+    }
+
+    pub async fn bind_root_as(&self, channel: u16, root: &Path, harness: &str) -> RouteHandle {
         let route = RouteHandle { channel, epoch: 1 };
-        let identity = RouteIdentity {
-            project_root: root.to_path_buf(),
-            harness: "test".to_owned(),
-            session: SESSION.to_owned(),
-            consumer_module_id: None,
-            consumer_launch_nonce: None,
-            consumer_capabilities: Vec::new(),
-            admission_facts: None,
-            credential_fingerprints: std::collections::BTreeMap::new(),
-        };
+        let identity = route_identity(root, harness, SESSION);
         assert!(matches!(
             self.handler.bind(route, identity).await,
             BindOutcome::Accept
@@ -221,6 +288,17 @@ impl KernelDaemon {
     ) -> (PreparedOutcome, usize) {
         self.handler
             .dispatch_value_for_test_observed(self.route, request, cancel_before_step)
+            .await
+    }
+
+    /// [`Handler::dispatch_value_for_test_cancellable`] on this daemon's route.
+    pub async fn outcome_cancellable(
+        &self,
+        request: Value,
+        cancel: tokio_util::sync::CancellationToken,
+    ) -> (PreparedOutcome, usize) {
+        self.handler
+            .dispatch_value_for_test_cancellable(self.route, request, cancel)
             .await
     }
 
@@ -253,12 +331,12 @@ impl KernelDaemon {
         }
     }
 
-    pub async fn call_on(&self, route: RouteHandle, request: Value) -> Value {
+    pub async fn bytes_on(&self, route: RouteHandle, request: Value) -> Vec<u8> {
         match self.outcome_on(route, request).await {
             PreparedOutcome::Response(output) => {
                 let mut bytes = Vec::new();
                 output.measure().unwrap().write_to(&mut bytes).unwrap();
-                serde_json::from_slice(&bytes).unwrap()
+                bytes
             }
             PreparedOutcome::Error { code, message } => {
                 panic!("kernel route answered {code}: {message}")
@@ -338,6 +416,53 @@ impl KernelDaemon {
         self._data.path()
     }
 
+    /// Holds the search lifecycle's loop at the start of the first slice at which `look` finds what it looks for, and
+    /// answers that. The hold ends with the next call, which takes its place, or with the end of the daemon.
+    ///
+    /// The loop runs the claim-source slices, the lifecycle's slices and their recordings one after the other, so none
+    /// of them commits, moves the family or writes a file meanwhile. Other tasks of the daemon go on, among them a
+    /// supervisor of the embeddings that an earlier slice started, which can write to the family. A slice that a test
+    /// runs itself meets the hold as the loop's do, so a test that holds the loop runs none.
+    pub async fn hold_slice<T: Send + 'static>(
+        &self,
+        look: impl Fn(&SearchLifecycleOwner) -> Option<T> + Send + Sync + 'static,
+    ) -> T {
+        let owner = self.handler.search_lifecycle().expect("a bound owner");
+        let (looked_at, holder) = (Arc::downgrade(&owner), Arc::downgrade(&self.held_slice));
+        let (found, mut finds) = tokio::sync::mpsc::unbounded_channel();
+        let (release, held) = std::sync::mpsc::channel();
+        let held = Mutex::new(held);
+        let tap = move |event: &SliceEvent| match event {
+            SliceEvent::Waiting { .. } => {
+                let look = || looked_at.upgrade().and_then(|owner| look(&owner));
+                if let Some(find) = catch_unwind(AssertUnwindSafe(look)).transpose() {
+                    let holds = find.is_ok();
+                    let _ = found.send(find);
+                    if holds {
+                        // Nothing is sent: the wait ends when `release` is dropped.
+                        let _ = held.lock().unwrap().recv();
+                    }
+                }
+            }
+            SliceEvent::Cancelled => {
+                holder.upgrade().map(|held| held.lock().unwrap().take());
+            }
+            _ => {}
+        };
+        {
+            // Of two calls at once, one leaves both the tap and what ends its wait.
+            let mut held_slice = self.held_slice.lock().unwrap();
+            owner.tap_slice_events_for_test(tap);
+            *held_slice = Some(release);
+        }
+        owner.wake_slices_for_test();
+        let find = tokio::time::timeout(Duration::from_secs(120), finds.recv()).await;
+        let find =
+            find.unwrap_or_else(|_| panic!("no slice found it: {:?}", owner.lifecycle_record()));
+        find.expect("no later call took its place")
+            .unwrap_or_else(|panic| resume_unwind(panic))
+    }
+
     pub async fn shutdown(self) {
         self.handler.shutdown().await.unwrap();
     }
@@ -347,6 +472,23 @@ impl KernelDaemon {
         self.handler.shutdown().await.unwrap();
         self._data
     }
+
+    pub async fn call_on(&self, route: RouteHandle, request: Value) -> Value {
+        serde_json::from_slice(&self.bytes_on(route, request).await).unwrap()
+    }
+
+    /// The bytes of a `kernel.read` of `surface` at the tip, as text, so two reads compare byte for
+    /// byte and an unequal pair prints legibly.
+    pub async fn read_text(&self, surface: &str) -> String {
+        let request = read_request(&self.project, surface, None);
+        String::from_utf8(self.bytes_on(self.route, request).await).unwrap()
+    }
+
+    pub fn kernel_log(&self) -> PathBuf {
+        let mut log = self.store().db_path_for_test().as_os_str().to_owned();
+        log.push("-wal");
+        log.into()
+    }
 }
 
 fn digest(seed: &str) -> String {
@@ -354,7 +496,12 @@ fn digest(seed: &str) -> String {
     format!("{:x}", sha2::Sha256::digest(seed.as_bytes()))
 }
 
-fn commit_request(project: &Path, key: &str, digest_seed: &str, operations: Vec<Value>) -> Value {
+pub fn commit_request(
+    project: &Path,
+    key: &str,
+    digest_seed: &str,
+    operations: Vec<Value>,
+) -> Value {
     json!({
         "method": "kernel.commit",
         "session_id": SESSION,

@@ -8,8 +8,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use daemon::kernel_route_fixtures::{
     DOMAIN, admission, commit_request, egress_request, eligibility_request, ingest_begin_request,
-    ingest_finish_request, ingest_page_request, ingest_request, intent, project_scope_spec,
-    read_request, route_identity, seed_domain, sha256_hex, wire_intent,
+    ingest_finish_request, ingest_page_request, ingest_request, intent, place_decision_under,
+    project_scope_spec, read_request, route_identity, route_request, seed_domain, sha256_hex,
+    wire_intent,
 };
 use daemon::kernel_routes::KernelState;
 use daemon::{Handler, dev_descriptor_at};
@@ -38,6 +39,15 @@ fn kernel_root(descriptor: &StorageDescriptor) -> PathBuf {
     Path::new(path).parent().unwrap().join("kernel")
 }
 
+/// Writes a kernel file this build cannot read under `descriptor`'s root, ahead of the daemon's start.
+fn write_unreadable_kernel_file(descriptor: &StorageDescriptor) {
+    let root = kernel_root(descriptor);
+    fs::create_dir_all(&root).unwrap();
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
+    // A header shorter than SQLite's 100 bytes is neither pristine nor a kernel file.
+    fs::write(root.join("kernel.sqlite"), b"not a database").unwrap();
+}
+
 /// A handler whose cache and kernel stores are open, bound to one route.
 struct Daemon {
     _data: tempfile::TempDir,
@@ -49,16 +59,23 @@ struct Daemon {
 
 impl Daemon {
     async fn start() -> Self {
-        let data = tempfile::tempdir().unwrap();
+        Self::start_with(Handler::new().without_user_tier_for_test()).await
+    }
+
+    async fn start_with(handler: Handler) -> Self {
+        Self::start_in(tempfile::tempdir().unwrap(), handler, KernelState::Ready).await
+    }
+
+    /// A handler on the data directory `data`, whose kernel store's open ends in `state`.
+    async fn start_in(data: tempfile::TempDir, handler: Handler, state: KernelState) -> Self {
         let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
-        let handler = Handler::new();
         // Disable kernel sampling so assertions observe the controlled timestamp.
-        handler.disable_kernel_sampler_for_test();
+        handler.disable_background_samplers_for_test();
         PrimaryComponent::initialize(&handler, init(&descriptor))
             .await
             .unwrap();
         PrimaryComponent::activate(&handler).await.unwrap();
-        wait_for_state(&handler, KernelState::Ready).await;
+        wait_for_state(&handler, state).await;
         let project = data.path().join("project");
         fs::create_dir_all(&project).unwrap();
         let route = RouteHandle {
@@ -151,15 +168,47 @@ async fn a_second_daemon_on_the_same_root_starts_until_the_first_releases_its_le
     second.shutdown().await.unwrap();
 }
 
+/// A kernel store whose file cannot be read through the open's window is unavailable and no store that this build
+/// cannot use, in the state and on a route; the start behind the repair opens it.
+#[tokio::test]
+async fn a_kernel_store_whose_file_cannot_be_read_is_unavailable_and_not_unsupported() {
+    assert!(
+        !rustix::process::geteuid().is_root(),
+        "the mode below stops no read of root's"
+    );
+    let data = tempfile::tempdir().unwrap();
+    let root = kernel_root(&dev_descriptor_at(data.path().to_str().unwrap()));
+    fs::create_dir_all(root.parent().unwrap()).unwrap();
+    drop(kernel::KernelStore::open(&root).unwrap());
+    let mode = |mode| {
+        let file = root.join("kernel.sqlite");
+        fs::set_permissions(file, fs::Permissions::from_mode(mode)).unwrap();
+    };
+    mode(0o000);
+    let handler = Handler::new().without_user_tier_for_test();
+    handler.set_store_open_window_for_test(Duration::from_millis(60));
+    let daemon = Daemon::start_in(data, handler, KernelState::Unavailable).await;
+    assert_eq!(
+        daemon.handler.kernel_unavailable_reason_for_test(),
+        Some(daemon::kernel_routes::UnavailableReason::StoreUnavailable)
+    );
+    let request = read_with(&daemon.project, &json!({}));
+    let answer = daemon.call(daemon.route, request).await;
+    assert_state(&answer, "unavailable", Some("store_unavailable"));
+    daemon.handler.shutdown().await.unwrap();
+
+    mode(0o600);
+    let Daemon { _data: data, .. } = daemon;
+    let handler = Handler::new().without_user_tier_for_test();
+    let daemon = Daemon::start_in(data, handler, KernelState::Ready).await;
+    daemon.handler.shutdown().await.unwrap();
+}
+
 #[tokio::test]
 async fn a_kernel_file_this_build_cannot_read_leaves_the_kernel_unavailable() {
     let data = tempfile::tempdir().unwrap();
     let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
-    let root = kernel_root(&descriptor);
-    fs::create_dir_all(&root).unwrap();
-    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).unwrap();
-    // A header shorter than SQLite's 100 bytes is neither pristine nor a kernel file.
-    fs::write(root.join("kernel.sqlite"), b"not a database").unwrap();
+    write_unreadable_kernel_file(&descriptor);
 
     let handler = Handler::new();
     PrimaryComponent::initialize(&handler, init(&descriptor))
@@ -172,7 +221,16 @@ async fn a_kernel_file_this_build_cannot_read_leaves_the_kernel_unavailable() {
         handler.kernel_unavailable_reason_for_test(),
         Some(daemon::kernel_routes::UnavailableReason::StoreUnsupported)
     );
-    // The cache store still answers.
+    // The cache store still answers, and the daemon samples the capture queue in it.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let metrics = handler.health().await.metrics.expect("health metrics");
+        if metrics["memory_capture"]["waiting"] == 0 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{metrics}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     let route = RouteHandle {
         channel: 3,
         epoch: 1,
@@ -186,12 +244,17 @@ async fn a_kernel_file_this_build_cannot_read_leaves_the_kernel_unavailable() {
     handler.shutdown().await.unwrap();
 }
 
-/// Encodes a prepared response the way the transport would and parses it back.
-fn response_json(output: &daemon::dispatch::PreparedOutput) -> serde_json::Value {
+/// Encodes a prepared response the way the transport would.
+fn response_bytes(output: &daemon::dispatch::PreparedOutput) -> Vec<u8> {
     let measured = output.measure().expect("response measures");
     let mut bytes = Vec::with_capacity(measured.len());
     measured.write_to(&mut bytes).expect("response encodes");
-    serde_json::from_slice(&bytes).expect("response is JSON")
+    bytes
+}
+
+/// Encodes a prepared response the way the transport would and parses it back.
+fn response_json(output: &daemon::dispatch::PreparedOutput) -> serde_json::Value {
+    serde_json::from_slice(&response_bytes(output)).expect("response is JSON")
 }
 
 fn kernel_block(health: &host_runtime::HealthReport) -> serde_json::Value {
@@ -240,6 +303,7 @@ fn sanitized_module_metrics(health: &host_runtime::HealthReport) -> serde_json::
         serde_json::from_slice(&host_runtime::host_status_response_json(
             &composite,
             serde_json::json!({"state": "healthy"}),
+            None,
         ))
         .expect("status JSON");
     response["metrics"]["components"][daemon::DEFAULT_MODULE_ID]["metrics"].clone()
@@ -290,6 +354,41 @@ fn assert_matches_fixture(actual: &serde_json::Value, expected: &serde_json::Val
             assert_eq!(got, want, "{name}.{key}");
         }
     }
+}
+
+/// A facts sample whose wait is dropped, as the sampler's loop drops it at a stop, counts as a store job of the process
+/// until its read has ended. A sample spawned beside the tracker lets `store_jobs_ended` return, and with it the
+/// daemon's shutdown, while the read still holds the store.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_dropped_facts_sample_keeps_the_store_jobs_from_ending() {
+    use daemon::kernel_routes::store_jobs_ended;
+    use tokio::time::timeout;
+    const WINDOW: Duration = Duration::from_millis(200);
+    let daemon = Daemon::start().await;
+    let store = daemon.handler.kernel_store_for_test().unwrap();
+    let (hold, holding) = tokio::sync::oneshot::channel();
+    let (release, released) = std::sync::mpsc::channel::<()>();
+    let readers = std::thread::spawn(move || {
+        store.with_readers_held_for_test(|| {
+            let _ = hold.send(());
+            let _ = released.recv();
+        });
+    });
+    holding.await.expect("the readers are held");
+    let sample = daemon.handler.sample_kernel_health_for_test(now_ms());
+    assert!(
+        timeout(WINDOW, sample).await.is_err(),
+        "the sample waits for a reader"
+    );
+    assert!(
+        timeout(WINDOW, store_jobs_ended()).await.is_err(),
+        "the store jobs ended while the sample still read the store"
+    );
+    release.send(()).expect("the readers are still held");
+    timeout(Duration::from_secs(20), store_jobs_ended())
+        .await
+        .expect("the store jobs end once the sample has");
+    readers.join().unwrap();
 }
 
 /// The fixture records the sanitized block shapes a readiness consumer
@@ -400,12 +499,14 @@ fn capacity_warn_health(core_file_warn: bool, artifact_warn: bool) -> host_runti
             artifact_usage_bytes: if artifact_warn { cap - cap / 5 } else { 0 },
             artifact_cap_bytes: cap,
             artifact_warn,
+            artifact_ingestion_fail_closed: false,
             outbox_position_lag: Some(0),
             oldest_unconsumed_age_ms: None,
             retained_outbox_rows: 1,
             required_consumer_count: 1,
             lag_threshold_tripped: false,
         }),
+        latched: false,
     };
     host_runtime::HealthReport {
         status: host_runtime::HealthStatus::Ok,
@@ -1785,9 +1886,10 @@ async fn a_route_bound_through_a_symlink_stays_on_the_project_it_was_bound_to() 
     assert_state(&daemon.call(route, through_link).await, "available", None);
     let bound_scope = daemon.project_scope_id().await;
 
-    // Retargeting the link moves the spelling, not the binding: requests
-    // through the link now name another project, and the bound project's
-    // spelling still passes.
+    // Retargeting the link moves what the path names, not the route: a request
+    // in the bound spelling, or in its resolved form, is served under the
+    // project the bind resolved, and only a new open follows the link.
+    let bound_root = daemon.project.canonicalize().unwrap();
     let other = daemon._data.path().join("other");
     fs::create_dir_all(&other).unwrap();
     fs::remove_file(&link).unwrap();
@@ -1800,17 +1902,164 @@ async fn a_route_bound_through_a_symlink_stays_on_the_project_it_was_bound_to() 
         vec![],
     );
     retargeted["session_id"] = json!("session-c");
-    assert_state(
-        &daemon.call(route, retargeted).await,
-        "invalid",
-        Some("project_mismatch"),
+    assert_state(&daemon.call(route, retargeted).await, "available", None);
+
+    let fresh = RouteHandle {
+        channel: 13,
+        epoch: 1,
+    };
+    assert!(matches!(
+        daemon
+            .handler
+            .bind(fresh, route_identity(&link, "test", "session-b"))
+            .await,
+        BindOutcome::Accept
+    ));
+    let mut through_fresh = commit_request(
+        &link,
+        SESSION,
+        "via-fresh",
+        vec![insert_decision(3)],
+        vec![],
     );
-    let mut direct = read_request(&daemon.project, SESSION, "explicit_search", None);
-    direct["session_id"] = json!("session-c");
-    let read = daemon.call(route, direct).await;
-    assert_state(&read, "available", None);
-    assert_eq!(object_ids(&read), ["decision-object-1"]);
-    assert_eq!(read["rows"][0]["scope_id"], bound_scope);
+    through_fresh["session_id"] = json!("session-b");
+    assert_state(&daemon.call(fresh, through_fresh).await, "available", None);
+
+    // The scope of each directory's rows, worked from its real path's bytes.
+    let scope_of = |root: &Path| {
+        use sha2::Digest as _;
+        let root = root.canonicalize().unwrap();
+        let digest = sha2::Sha256::digest(root.as_os_str().as_bytes());
+        format!("project:{digest:x}")
+    };
+    assert_eq!(bound_scope, scope_of(&daemon.project));
+    let ids = [
+        "decision-object-1",
+        "decision-object-2",
+        "decision-object-3",
+    ];
+    for (channel, session, spelling, served, named) in [
+        (route, "session-c", &link, &ids[..2], &daemon.project),
+        (route, "session-c", &bound_root, &ids[..2], &daemon.project),
+        (fresh, "session-b", &link, &ids[2..], &other),
+    ] {
+        let search = read_request(spelling, session, "explicit_search", None);
+        // The keys name the first row of each project: the bound project's second row stays out.
+        let mut by_key = search.clone();
+        by_key["object_ids"] = json!([ids[0], ids[2]]);
+        for (request, rows) in [(search, served), (by_key, &served[..1])] {
+            let read = daemon.call(channel, request).await;
+            assert_state(&read, "available", None);
+            assert_eq!(object_ids(&read), rows);
+            for row in read["rows"].as_array().unwrap() {
+                assert_eq!(row["scope_id"], scope_of(named), "{row}");
+            }
+        }
+        let chain = daemon
+            .call(channel, chain_request(spelling, session, &ids))
+            .await;
+        assert_state(&chain, "available", None);
+        let states: Vec<&Value> = (chain["chains"].as_array().unwrap().iter())
+            .map(|entry| &entry["state"])
+            .collect();
+        let expected = ids.map(|id| match served.contains(&id) {
+            true => "resolved",
+            false => "absent",
+        });
+        assert_eq!(states, expected);
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Both callers of the binding's check take the two spellings the route holds and refuse every other,
+/// each with its own refusal: a third spelling of the same directory, the empty string, and bytes
+/// that name another directory.
+#[tokio::test]
+async fn a_third_spelling_of_the_bound_root_is_refused() {
+    let daemon = Daemon::start().await;
+    let real = daemon.project.canonicalize().unwrap();
+    let link = daemon._data.path().join("link");
+    std::os::unix::fs::symlink(&real, &link).unwrap();
+    // A root that is not UTF-8 has a lossy string that names no directory.
+    let not_utf8 = real.with_file_name(std::ffi::OsStr::from_bytes(b"project-\xff"));
+    fs::create_dir(&not_utf8).unwrap();
+    let link_to_bytes = daemon._data.path().join("link-to-bytes");
+    std::os::unix::fs::symlink(&not_utf8, &link_to_bytes).unwrap();
+    let with_separator = |root: &Path| PathBuf::from(format!("{}/", root.display()));
+    // The root with the case of its last name changed names another directory.
+    let other_case = real.with_file_name(real.file_name().unwrap().to_ascii_uppercase());
+    assert_ne!(other_case, real);
+    for (channel, opened, accepted, refused) in [
+        (
+            12,
+            &real,
+            vec![real.clone()],
+            vec![
+                link.clone(),
+                with_separator(&real),
+                PathBuf::new(),
+                other_case,
+            ],
+        ),
+        (
+            13,
+            &link,
+            vec![link.clone(), real.clone()],
+            vec![with_separator(&link), with_separator(&real)],
+        ),
+        (
+            15,
+            &with_separator(&link),
+            vec![with_separator(&link), real.clone()],
+            vec![link.clone(), with_separator(&real)],
+        ),
+        (
+            14,
+            &link_to_bytes,
+            vec![link_to_bytes.clone()],
+            vec![PathBuf::from(not_utf8.to_string_lossy().into_owned())],
+        ),
+    ] {
+        let route = RouteHandle { channel, epoch: 1 };
+        assert!(matches!(
+            daemon
+                .handler
+                .bind(route, route_identity(opened, "test", "session-c"))
+                .await,
+            BindOutcome::Accept
+        ));
+        let spellings = (accepted.iter().map(|root| (root, true)))
+            .chain(refused.iter().map(|root| (root, false)));
+        for (spelling, accepts) in spellings {
+            let read = read_request(spelling, "session-c", "explicit_search", None);
+            let read = daemon.call(route, read).await;
+            if accepts {
+                assert_state(&read, "available", None);
+            } else {
+                assert_state(&read, "invalid", Some("project_mismatch"));
+            }
+            for mut request in [
+                json!({"method": "memory.capture.status"}),
+                json!({"method": "memory.review.classify.next", "classifier": "test/classifier"}),
+            ] {
+                request["session_id"] = json!("session-c");
+                request["project_root"] = json!(spelling);
+                let outcome = daemon
+                    .handler
+                    .dispatch_value_for_test(route, request.clone())
+                    .await;
+                match outcome {
+                    PreparedOutcome::Response(_) => assert!(accepts, "{request}"),
+                    PreparedOutcome::Error { code, message } => {
+                        assert!(!accepts, "{request}: {message}");
+                        assert_eq!(code, "invalid_params");
+                        assert!(message.ends_with("project does not match the route"));
+                    }
+                    PreparedOutcome::Streamed => panic!("{request} streamed"),
+                }
+            }
+        }
+    }
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -2764,8 +3013,7 @@ impl Recorder {
 }
 
 impl Daemon {
-    /// Asks the gate and dispatches through `recorder` exactly when it allows,
-    /// returning the wire decision.
+    /// Asks the gate, dispatches through `recorder` exactly when it allows, and returns the wire decision.
     async fn egress(
         &self,
         recorder: &Recorder,
@@ -2787,7 +3035,8 @@ impl Daemon {
                 ),
             )
             .await;
-        assert_state(&response, "available", None);
+        let whole = json!({"state": {"kind": "available"}, "decision": response["decision"]});
+        assert_eq!(response, whole);
         if response["decision"] == json!("allowed") {
             recorder.dispatch();
         }
@@ -2833,19 +3082,28 @@ async fn egress_fixture(daemon: &Daemon) -> [String; 3] {
         .commit(
             "create-owners",
             vec![
-                citing_decision(1, "evidence-normal"),
-                citing_decision(3, "evidence-sensitive"),
+                citing_decision(1, &normal.evidence_id),
+                citing_decision(3, &sensitive.evidence_id),
+                citing_decision(6, &secret.evidence_id),
             ],
             vec![],
         )
         .await;
     assert_state(&owners, "available", None);
+    let normal_b = store
+        .ingest_artifact(ingest_request(
+            "normal-b",
+            b"public bytes",
+            Sensitivity::Normal,
+        ))
+        .unwrap();
+    assert_eq!(normal_b.digest, normal.digest);
     let (route_b, project_b) = daemon.bind_project("project-b").await;
     let mut write_b = commit_request(
         &project_b,
         SESSION,
         "b",
-        vec![citing_decision(2, "evidence-normal")],
+        vec![citing_decision(2, &normal_b.evidence_id)],
         vec![],
     );
     write_b["session_id"] = json!("session-b");
@@ -2858,19 +3116,18 @@ async fn egress_gate_rejects_sensitive_remote_and_all_secret_without_a_request()
     let daemon = Daemon::start().await;
     let [normal, sensitive, secret] = egress_fixture(&daemon).await;
     let recorder = Recorder(std::sync::atomic::AtomicUsize::new(0));
-    let owner = "decision-object-1";
+    let [owner_1, owner_3, owner_6] = [1, 3, 6].map(|index| format!("decision-object-{index}"));
 
     assert_eq!(
         daemon
-            .egress(&recorder, &sensitive, "remote", "normal", owner)
+            .egress(&recorder, &sensitive, "remote", "normal", &owner_3)
             .await,
         refused("under_declared")
     );
-    // An honest declaration of the same artifact fails on its destination,
-    // which pins the refusal above to the declaration alone.
+    // An honest declaration of the same artifact fails on its destination: the refusal above is the declaration's.
     assert_eq!(
         daemon
-            .egress(&recorder, &sensitive, "remote", "sensitive", owner)
+            .egress(&recorder, &sensitive, "remote", "sensitive", &owner_3)
             .await,
         refused("sensitive_remote")
     );
@@ -2878,7 +3135,7 @@ async fn egress_gate_rejects_sensitive_remote_and_all_secret_without_a_request()
         for asserted in ["normal", "sensitive", "secret"] {
             assert_eq!(
                 daemon
-                    .egress(&recorder, &secret, destination, asserted, owner)
+                    .egress(&recorder, &secret, destination, asserted, &owner_6)
                     .await,
                 refused("secret"),
                 "{destination} {asserted}"
@@ -2887,7 +3144,7 @@ async fn egress_gate_rejects_sensitive_remote_and_all_secret_without_a_request()
     }
     assert_eq!(
         daemon
-            .egress(&recorder, &"a".repeat(64), "remote", "normal", owner)
+            .egress(&recorder, &"a".repeat(64), "remote", "normal", &owner_1)
             .await,
         refused("unknown_sensitive")
     );
@@ -2895,19 +3152,19 @@ async fn egress_gate_rejects_sensitive_remote_and_all_secret_without_a_request()
         daemon
             .egress(&recorder, &normal, "remote", "normal", "decision-object-2")
             .await,
-        refused("wrong_scope")
+        refused("unknown_sensitive")
     );
     assert_eq!(
         daemon
             .egress(&recorder, &normal, "remote", "normal", "never-written")
             .await,
-        refused("wrong_scope")
+        refused("unknown_sensitive")
     );
     assert_eq!(recorder.requests(), 0, "a refusal made a provider request");
 
     assert_eq!(
         daemon
-            .egress(&recorder, &normal, "remote", "normal", owner)
+            .egress(&recorder, &normal, "remote", "normal", &owner_1)
             .await,
         json!("allowed")
     );
@@ -2939,7 +3196,7 @@ async fn egress_gate_requires_the_owning_object_to_cite_the_artifact() {
         daemon
             .egress(&recorder, &normal, "remote", "normal", "decision-object-3")
             .await,
-        refused("wrong_scope")
+        refused("unknown_sensitive")
     );
     assert_eq!(
         daemon
@@ -3010,7 +3267,7 @@ async fn egress_gate_requires_the_owning_object_to_be_live_and_unsuperseded() {
         daemon
             .egress(&recorder, &normal, "remote", "normal", "decision-object-1")
             .await,
-        refused("wrong_scope")
+        refused("unknown_sensitive")
     );
     assert_eq!(
         daemon
@@ -3286,8 +3543,8 @@ async fn another_projects_objects_are_not_found_through_commit_targets_or_tokens
         )
         .await;
     assert_state(&own, "available", None);
-    // Only `implements` feeds the alignment projection; any other dependency
-    // kind may cite a live object that carries no scope, such as the domain.
+    // Every dependency kind is held to the bound project, so a row that
+    // carries no scope, such as the domain's, answers as an id never written.
     let cites_domain = daemon
         .commit(
             "cite-domain",
@@ -3295,7 +3552,7 @@ async fn another_projects_objects_are_not_found_through_commit_targets_or_tokens
             vec![],
         )
         .await;
-    assert_state(&cites_domain, "available", None);
+    assert_state(&cites_domain, "invalid", Some("not_found"));
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -3639,14 +3896,7 @@ impl Daemon {
 
     /// Binds a second route on the same session and project as the first.
     async fn bind_sibling(&self, channel: u16) -> RouteHandle {
-        let route = RouteHandle { channel, epoch: 1 };
-        assert!(matches!(
-            self.handler
-                .bind(route, route_identity(&self.project, "test", SESSION))
-                .await,
-            BindOutcome::Accept
-        ));
-        route
+        self.bind_as(channel, "test").await
     }
 
     fn read_artifact(&self, response: &Value) -> Vec<u8> {
@@ -4698,6 +4948,11 @@ async fn assert_disposition_approval_scope(chain: ApprovalChain) {
     for (approval, scope) in approvals {
         seed_approval(&daemon, approval, scope);
     }
+    // A model learns no more of another project's approval than of an unknown id.
+    let foreign = vec![disposition("approval-foreign", "quarantine")];
+    daemon
+        .assert_refused_without_writing("foreign-subject", foreign, "not_found")
+        .await;
 
     for (index, (root_approval, scope)) in (1..).zip(approvals) {
         let approval = match chain {
@@ -4780,7 +5035,10 @@ async fn assert_disposition_approval_scope(chain: ApprovalChain) {
         };
         let approval = approval.as_str();
         let classes = (SourceClass::ModelInference, TaintClass::AssistantInference);
-        for (case_index, case) in (0..).zip(["explicit", "inherited", "cached", "override"]) {
+        for (case_index, case) in
+            (0..).zip(["explicit", "inherited", "cached", "override", "by_model"])
+        {
+            let unprotected = matches!(case, "explicit" | "by_model");
             let subject_index = index * 10 + case_index;
             let subject = format!("store-decision-object-{subject_index}");
             let key = format!("relax-{index}-{case}");
@@ -4788,7 +5046,7 @@ async fn assert_disposition_approval_scope(chain: ApprovalChain) {
                 .store()
                 .commit(intent(&format!("quarantine-{key}")), |envelope| {
                     envelope.insert_decision(store_decision(subject_index, &scope_id, &subject))?;
-                    if case != "explicit" {
+                    if !unprotected {
                         let mut request = admission(&subject, EventKind::Verify, None, classes);
                         request.event.approval_object_id = Some(approval.to_string());
                         let decision = envelope.record_admission(request)?;
@@ -4814,7 +5072,7 @@ async fn assert_disposition_approval_scope(chain: ApprovalChain) {
                 .unwrap();
             assert_eq!(
                 stored_approval.as_deref(),
-                (case != "explicit").then_some(approval)
+                (!unprotected).then_some(approval)
             );
             assert_eq!(stored_disposition(&daemon, &subject), "quarantined");
             let admission_rows = admission_row_count(&daemon);
@@ -4832,11 +5090,24 @@ async fn assert_disposition_approval_scope(chain: ApprovalChain) {
                 ));
             }
             operations.push(match case {
-                "explicit" => disposition_with_approval(&subject, "mark_stale", approval),
+                _ if unprotected => disposition_with_approval(&subject, "mark_stale", approval),
                 "override" => disposition_with_approval(&subject, "mark_stale", "approval-local"),
                 _ => disposition(&subject, "mark_stale"),
             });
-            let response = daemon.commit(&key, operations, vec![]).await;
+            if !unprotected {
+                let key = format!("{key}-as-model");
+                let dispositions = operations[1..].to_vec();
+                daemon
+                    .assert_refused_without_writing(&key, dispositions, "admission_policy")
+                    .await;
+                let behind_an_insert = daemon.commit(&key, operations.clone(), vec![]).await;
+                assert_state(&behind_an_insert, "invalid", Some("admission_policy"));
+            }
+            let response = if case == "by_model" {
+                daemon.commit(&key, operations, vec![]).await
+            } else {
+                daemon.commit_by_user(&key, operations, false).await
+            };
 
             if scope == Some(scope_id.as_str()) || case == "override" {
                 assert_state(&response, "available", None);
@@ -4933,16 +5204,22 @@ async fn a_disposition_needs_a_live_admitted_decision() {
             Ok(String::new())
         })
         .unwrap();
+    seed_approval(&daemon, "approval-retired", Some(&scope_id));
+    daemon
+        .store()
+        .commit(intent("retire-approval"), |envelope| {
+            envelope.retire_decision("approval-retired")?;
+            Ok(String::new())
+        })
+        .unwrap();
     let rows = admission_row_count(&daemon);
 
-    let retired = daemon
-        .commit(
-            "dispose-retired",
-            vec![disposition("decision-object-2", "quarantine")],
-            vec![],
-        )
-        .await;
-    assert_state(&retired, "invalid", Some("not_found"));
+    for retired in ["decision-object-2", "approval-retired"] {
+        let operations = vec![disposition(retired, "quarantine")];
+        daemon
+            .assert_refused_without_writing(retired, operations, "not_found")
+            .await;
+    }
     let unadmitted = daemon
         .commit(
             "dispose-unadmitted",
@@ -5540,6 +5817,7 @@ async fn a_disposition_preview_refuses_an_operation_whose_authority_an_earlier_o
         operations.clone(),
         vec![],
     );
+    request["source_kind"] = json!("user");
     request["preview"] = json!(true);
     let refused = daemon
         .handler
@@ -5556,7 +5834,7 @@ async fn a_disposition_preview_refuses_an_operation_whose_authority_an_earlier_o
     // Each operation previews alone; the relaxation is granted while the
     // approval still holds.
     let alone = daemon
-        .preview("approval-alone", vec![operations[0].clone()])
+        .commit_by_user("approval-alone", vec![operations[0].clone()], true)
         .await;
     assert_state(&alone, "available", None);
     assert_eq!(
@@ -5564,13 +5842,13 @@ async fn a_disposition_preview_refuses_an_operation_whose_authority_an_earlier_o
         "{alone}"
     );
     let alone = daemon
-        .preview("relax-alone", vec![operations[1].clone()])
+        .commit_by_user("relax-alone", vec![operations[1].clone()], true)
         .await;
     assert_state(&alone, "available", None);
     assert_eq!(alone["previews"][0]["denied"], false, "{alone}");
     assert_eq!(alone["previews"][0]["disposition"], "stale", "{alone}");
 
-    let applied = daemon.commit("coupled", operations, vec![]).await;
+    let applied = daemon.commit_by_user("coupled", operations, false).await;
     assert_state(&applied, "available", None);
     assert_eq!(
         applied["dispositions"][1],
@@ -5584,6 +5862,7 @@ async fn a_disposition_preview_refuses_an_operation_whose_authority_an_earlier_o
         }),
         "the commit denies the relaxation the preview declined to judge: {applied}"
     );
+    assert_eq!(stored_disposition(&daemon, "approval-1"), "quarantined");
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -5692,6 +5971,13 @@ impl Daemon {
             request["preview"] = json!(true);
         }
         self.call(self.route, request).await
+    }
+
+    /// A commit, or a preview, as the user's command sends it.
+    async fn commit_by_user(&self, key: &str, operations: Vec<Value>, preview: bool) -> Value {
+        let cause = "/eidnara-memory-mark";
+        self.commit_as(key, operations, "user", "user:opencode", cause, preview)
+            .await
     }
 
     /// Ingests one evidence artifact and cites it from a decision of the bound
@@ -6209,7 +6495,8 @@ async fn a_dispute_is_denied_against_a_more_restrictive_prior_and_lateral_from_s
 /// demotes its dependents in the same commit; each `approval_revoked` row the
 /// cascade writes carries the dispute's reason under its own subject, and the
 /// disputed approval keeps its historical maturity while its effective
-/// support falls to `candidate`.
+/// support falls to `candidate`. A model's source kind is refused the same
+/// dispute, and an event on the dependent that names the approval.
 #[tokio::test]
 async fn a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_dependents() {
     let daemon = Daemon::start().await;
@@ -6240,12 +6527,16 @@ async fn a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_depende
     assert_ne!(approval_prior.maturity, "candidate");
     let evidence = daemon.project_evidence("cited", 9).await;
 
+    let operations = vec![dispute("approval", "mark_disputed", cites_id(&evidence))];
+    daemon
+        .assert_refused_without_writing("dispute-approval", operations.clone(), "admission_policy")
+        .await;
+    let on_dependent = disposition_with_approval("decision-object-1", "mark_stale", "approval");
+    daemon
+        .assert_refused_without_writing("on-dependent", vec![on_dependent], "admission_policy")
+        .await;
     let disputed = daemon
-        .commit(
-            "dispute-approval",
-            vec![dispute("approval", "mark_disputed", cites_id(&evidence))],
-            vec![],
-        )
+        .commit_by_user("dispute-approval", operations, false)
         .await;
     assert_state(&disputed, "available", None);
     let approval = latest_admission(&daemon, "approval");
@@ -6264,6 +6555,10 @@ async fn a_dispute_on_an_authority_bearer_copies_its_reason_onto_demoted_depende
         (None, None, None),
         "a cascade row is not a dispute"
     );
+    let behind_cascade = vec![disposition("decision-object-1", "mark_stale")];
+    daemon
+        .assert_refused_without_writing("behind-cascade", behind_cascade, "admission_policy")
+        .await;
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -6321,15 +6616,19 @@ async fn a_dispute_judges_every_citer_and_both_evidence_fields_together() {
             Ok(String::new())
         })
         .unwrap();
-    let cite_foreign = |key: &str, evidence_id: &str, index: i64| {
+    let scope_a = daemon.project_scope_id().await;
+    let cite_in = |scope: &str, key: &str, evidence_id: &str, index: i64| {
         store
             .commit(intent(&format!("foreign-{key}")), |envelope| {
-                let mut spec = store_decision(index, "a-foreign-scope", &format!("foreign-{key}"));
+                let mut spec = store_decision(index, scope, &format!("foreign-{key}"));
                 spec.evidence_id = Some(evidence_id.to_string());
                 envelope.insert_decision(spec)?;
                 Ok(String::new())
             })
             .unwrap();
+    };
+    let cite_foreign = |key: &str, evidence_id: &str, index: i64| {
+        cite_in("a-foreign-scope", key, evidence_id, index);
     };
     let shared = daemon.project_evidence("shared", 9).await;
     cite_foreign("shared", &shared, 50);
@@ -6353,6 +6652,7 @@ async fn a_dispute_judges_every_citer_and_both_evidence_fields_together() {
         .evidence_id;
     cite_foreign("first-a", &foreign_first, 52);
     cite_foreign("first-b", &foreign_first, 53);
+    // The route itself takes no first citation of it once another project's row cites it.
     assert_state(
         &daemon
             .commit(
@@ -6361,9 +6661,14 @@ async fn a_dispute_judges_every_citer_and_both_evidence_fields_together() {
                 vec![],
             )
             .await,
-        "available",
-        None,
+        "invalid",
+        Some("not_found"),
     );
+    cite_in(&scope_a, "own-last", &foreign_first, 54);
+    // Behind its own project's citation it does, though the foreign scope is met first.
+    let cites = vec![citing_decision(10, &foreign_first)];
+    let taken = daemon.commit("cite-beside-foreign", cites, vec![]).await;
+    assert_state(&taken, "available", None);
     let applied = daemon
         .commit(
             "foreign-first",
@@ -6878,7 +7183,11 @@ async fn a_plugin_route_cannot_write_rows_under_the_verifier_id_prefixes() {
     witness_object["spec"]["object_id"] = json!(ids.witness_object_id);
     let mut successor = decision_spec(6);
     successor["object_id"] = json!(ids.object_id);
+    // An erase retires the evidence it finds under the ids that a claim unit's key derives.
+    let mut evidence = observation_implementing(7, "decision-object-1");
+    evidence["spec"]["object_id"] = json!(format!("srcev-object:{}", "a".repeat(64)));
     let operations = [
+        ("evidence", evidence),
         (
             "object",
             json!({"op": "insert_decision", "spec": decision_object}),
@@ -7114,9 +7423,12 @@ fn sized_decision(index: i64, scope_id: Option<&str>, summary_bytes: usize) -> D
     spec
 }
 
-/// The kernel's scope prefilter keeps a decision with no scope for every project, and the route's scope filter
-/// serves it to none. A page whose first chunk holds more of those than the row cap reads on, so the project
-/// rows older than them are served and the read reports no truncation.
+/// A project's page serves its rows on both sides of more decisions with no scope than the row cap, and reports
+/// no truncation. Three rows are at most the rows a page's first chunk asks for, so the kernel reads the
+/// project's commits and leaves those
+/// decisions out. Once the project's rows can fill a page the kernel walks: its scope prefilter keeps a decision
+/// with no scope for every project, the route's scope filter serves it to none, and a page whose chunk holds
+/// more of those than the rows it asked for reads on.
 #[tokio::test]
 async fn a_read_continues_past_the_rows_its_scope_filter_drops() {
     use daemon::kernel_routes::read::MAX_READ_ROWS;
@@ -7178,6 +7490,726 @@ async fn a_read_continues_past_the_rows_its_scope_filter_drops() {
     let named = daemon.call(daemon.route, named).await;
     assert_state(&named, "available", None);
     assert_eq!(named["rows"], json!([read["rows"][0], read["rows"][2]]));
+    // The kernel's chunk under the project's term holds the three rows alone: it read the project's commits.
+    assert_eq!(
+        project_chunk_ids(&daemon, None).await,
+        [
+            "decision-object-3",
+            "decision-object-1",
+            "decision-object-2"
+        ]
+    );
+
+    // Eight more project rows than a page holds, newer than every row above: the project can now fill a page,
+    // so its second page is read by the walk, past the decisions with no scope.
+    let grown: Vec<i64> = (10..10 + (MAX_READ_ROWS + 8) as i64).collect();
+    for (batch, indexes) in grown.chunks(256).enumerate() {
+        let operations = indexes.iter().copied().map(insert_decision).collect();
+        let response = daemon
+            .commit(&format!("grown-{batch}"), operations, vec![])
+            .await;
+        assert_state(&response, "available", None);
+    }
+    let first = daemon.read("explicit_search", None).await;
+    assert_state(&first, "available", None);
+    assert_eq!(first["truncated"], true);
+    let first_rows = first["rows"].as_array().unwrap();
+    assert_eq!(first_rows.len(), MAX_READ_ROWS);
+    let last = &first_rows[MAX_READ_ROWS - 1]["object"];
+    let mut second = read_request(
+        &daemon.project,
+        SESSION,
+        "explicit_search",
+        first["known_as_of"].as_i64(),
+    );
+    second["before"] = json!({
+        "created_commit_seq": last["created_commit_seq"],
+        "object_id": last["object_id"],
+    });
+    let second = daemon.call(daemon.route, second).await;
+    assert_state(&second, "available", None);
+    let served = served_order(&second);
+    assert_eq!(served.len(), 8 + 3);
+    assert_eq!(
+        served[8..],
+        [
+            "decision-object-3",
+            "decision-object-1",
+            "decision-object-2"
+        ]
+    );
+    assert_eq!(second["truncated"], false);
+    // The second page's chunk holds decisions with no scope: the kernel walked.
+    let after = (
+        last["created_commit_seq"].as_i64().unwrap(),
+        last["object_id"].as_str().unwrap(),
+    );
+    assert!(
+        project_chunk_ids(&daemon, Some(after))
+            .await
+            .iter()
+            .any(|id| id.starts_with("store-decision-object-"))
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// The object ids of the kernel's first chunk of the project's page after `after`, read at the tip under the
+/// project's term with the bound of a page's first chunk, as the route reads it.
+async fn project_chunk_ids(daemon: &Daemon, after: Option<(i64, &str)>) -> Vec<String> {
+    use daemon::kernel_routes::read::MAX_READ_ROWS;
+    use kernel::{Dimension, ScopeTermFilter, ServingPosition, Surface};
+
+    let store = daemon.store();
+    let terms = store.scope_terms(&daemon.project_scope_id().await).unwrap();
+    let value = terms[0].exact_value.clone().unwrap();
+    store
+        .visible_chunk_as_of_in_scope(
+            Surface::ExplicitSearch,
+            store.tip().unwrap(),
+            after.map(|(created_commit_seq, object_id)| ServingPosition {
+                created_commit_seq,
+                object_id,
+            }),
+            MAX_READ_ROWS + 1,
+            u64::MAX,
+            Some(ScopeTermFilter {
+                dimension: Dimension::Project,
+                value: &value,
+            }),
+            None,
+            None,
+        )
+        .unwrap()
+        .rows
+        .into_iter()
+        .map(|entry| entry.row.object.object_id)
+        .collect()
+}
+
+/// Writes, in a commit of its own, a scope with one `branch` term and no project term, and one decision under it.
+fn commit_branch_scoped_decision(store: &kernel::KernelStore, index: i64) {
+    store
+        .commit(intent("branch-scope"), |envelope| {
+            envelope.insert_scope(ScopeSpec {
+                scope_id: "scope-branch".to_string(),
+                object_id: "scope-branch".to_string(),
+                domain_id: DOMAIN.to_string(),
+                source_kind: "fixture".to_string(),
+                source_id: "scope-branch".to_string(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+                terms: vec![ScopeTermSpec {
+                    dimension: "branch".to_string(),
+                    operator: "set".to_string(),
+                    set_values: Some(vec!["main".to_string()]),
+                    ..ScopeTermSpec::default()
+                }],
+            })?;
+            envelope.insert_decision(store_decision(index, "scope-branch", "branch-lineage"))?;
+            envelope.record_admission(admission(
+                &format!("store-decision-object-{index}"),
+                EventKind::Other,
+                None,
+                (SourceClass::ExplicitUser, TaintClass::UserExplicit),
+            ))?;
+            Ok(String::new())
+        })
+        .unwrap();
+}
+
+/// The project's rows 1 and 2, then another writer's decision 9 under a scope with no project term in a commit
+/// of its own, then the project's row 3. The project's rows are at most the rows a page's first chunk asks for,
+/// so the kernel reads the
+/// project's commits, and its chunk leaves decision 9 out.
+async fn project_beside_a_branch_scoped_decision() -> Daemon {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let older = daemon
+        .commit(
+            "older",
+            vec![insert_decision(1), insert_decision(2)],
+            vec![],
+        )
+        .await;
+    assert_state(&older, "available", None);
+    commit_branch_scoped_decision(&store, 9);
+    let newest = daemon
+        .commit("newest", vec![insert_decision(3)], vec![])
+        .await;
+    assert_state(&newest, "available", None);
+    assert_eq!(
+        project_chunk_ids(&daemon, None).await,
+        [
+            "decision-object-3",
+            "decision-object-1",
+            "decision-object-2"
+        ]
+    );
+    daemon
+}
+
+/// A decision under another writer's scope that has no project term, in a commit that holds no row of the
+/// project, whose stored `branch` set is no JSON: the project's page is served, since the kernel reads the
+/// project's commits and never returns that decision. The route fails a read that meets the decision, as a read
+/// of its id shows; a walk of every commit meets it, and the base tree, which walks, answers `unavailable`.
+#[tokio::test]
+async fn another_writers_undecodable_scope_leaves_the_projects_page_served() {
+    let daemon = project_beside_a_branch_scoped_decision().await;
+    let read_damaged_row = || async {
+        let mut named = read_request(&daemon.project, SESSION, "explicit_search", None);
+        named["object_ids"] = json!(["store-decision-object-9"]);
+        daemon.call(daemon.route, named).await
+    };
+    // Undamaged, the row's scope names no project, so a read of its id serves nothing.
+    let undamaged = read_damaged_row().await;
+    assert_state(&undamaged, "available", None);
+    assert_eq!(undamaged["rows"], json!([]));
+    let changed = core_connection(&daemon)
+        .execute(
+            "UPDATE scope_term SET set_values=CAST('not json' AS BLOB) WHERE scope_id='scope-branch'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    assert!(matches!(
+        daemon.store().scope_terms("scope-branch"),
+        Err(kernel::KernelError::CorruptCanonicalRow)
+    ));
+
+    let read = daemon.read("explicit_search", None).await;
+    assert_state(&read, "available", None);
+    assert_eq!(
+        served_order(&read),
+        [
+            "decision-object-3",
+            "decision-object-1",
+            "decision-object-2"
+        ]
+    );
+    assert_eq!(read["truncated"], false);
+    // A page that starts after a cursor also chooses its form by the rule, and so is served.
+    let mut after_newest = read_request(
+        &daemon.project,
+        SESSION,
+        "explicit_search",
+        read["known_as_of"].as_i64(),
+    );
+    after_newest["before"] = json!({
+        "created_commit_seq": read["rows"][0]["object"]["created_commit_seq"],
+        "object_id": "decision-object-3",
+    });
+    let page = daemon.call(daemon.route, after_newest).await;
+    assert_state(&page, "available", None);
+    assert_eq!(
+        served_order(&page),
+        ["decision-object-1", "decision-object-2"]
+    );
+    let named = read_damaged_row().await;
+    assert_state(&named, "unavailable", Some("store_unsupported"));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// The defect of [`another_writers_undecodable_scope_leaves_the_projects_page_served`] in the project's own
+/// scope, a second term whose stored `branch` set is no JSON, fails the project's page closed, read by the
+/// project's commits on the same store.
+#[tokio::test]
+async fn an_undecodable_term_of_the_projects_own_scope_fails_its_page() {
+    let daemon = project_beside_a_branch_scoped_decision().await;
+    let scope_id = daemon.project_scope_id().await;
+    add_undecodable_branch_term(&daemon, &scope_id);
+
+    let read = daemon.read("explicit_search", None).await;
+    assert_state(&read, "unavailable", Some("store_unsupported"));
+    assert!(read.get("rows").is_none(), "{read}");
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// The project's own scope with a term whose stored dimension is not UTF-8 fails the project's page closed. The
+/// read by the scope's commits cannot find the scope's rows by that term, so without the route's check of the
+/// project's own scope the page would answer `available` with the row of the alternate scope that also names the
+/// project; a check that ran only for an empty page would serve that row as well.
+#[tokio::test]
+async fn an_undecodable_dimension_of_the_projects_own_scope_fails_its_page() {
+    let daemon = project_beside_a_branch_scoped_decision().await;
+    let scope_id = daemon.project_scope_id().await;
+    commit_alias_scoped_decision(&daemon, 20);
+    let healthy = daemon.read("explicit_search", None).await;
+    assert_state(&healthy, "available", None);
+    assert_eq!(
+        served_order(&healthy),
+        [
+            "store-decision-object-20",
+            "decision-object-3",
+            "decision-object-1",
+            "decision-object-2"
+        ]
+    );
+    let changed = core_connection(&daemon)
+        .execute(
+            "UPDATE scope_term SET dimension=CAST(x'70726f6a656374ff' AS TEXT)
+             WHERE scope_id=?1 AND dimension='project'",
+            [&scope_id],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+
+    let read = daemon.read("explicit_search", None).await;
+    assert_state(&read, "unavailable", Some("store_unavailable"));
+    assert!(read.get("rows").is_none(), "{read}");
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Adds to the scope `scope_id` a `branch` term whose stored set is no JSON, so its terms no longer load.
+fn add_undecodable_branch_term(daemon: &Daemon, scope_id: &str) {
+    core_connection(daemon)
+        .execute(
+            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+             VALUES(?1,(SELECT MAX(ordinal)+1 FROM scope_term WHERE scope_id=?1),'branch','set',
+                    CAST('not json' AS BLOB))",
+            [scope_id],
+        )
+        .unwrap();
+    assert!(matches!(
+        daemon.store().scope_terms(scope_id),
+        Err(kernel::KernelError::CorruptCanonicalRow)
+    ));
+}
+
+/// Writes, in a commit of its own, the scope `scope-alias`, which names the project by its digest under an id
+/// that is not the project's own, and the admitted decision `store-decision-object-{index}` under it.
+fn commit_alias_scoped_decision(daemon: &Daemon, index: i64) {
+    let root = daemon.project.canonicalize().unwrap();
+    daemon
+        .store()
+        .commit(intent("alias-scope"), |envelope| {
+            envelope.insert_scope(project_scope_spec(
+                "scope-alias",
+                &sha256_hex(root.to_string_lossy().as_bytes()),
+            ))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    commit_admitted(
+        &daemon.store(),
+        "alias-row",
+        vec![store_decision(index, "scope-alias", "alias-lineage")],
+    );
+}
+
+/// The project's own scope belongs to a page from the commit that created it. A page pinned before that commit
+/// serves the row of an alternate scope that names the project, though the own scope is damaged at the tip; a
+/// page at or after that commit fails, also a page past the own scope's one row that holds none of its rows.
+#[tokio::test]
+async fn the_projects_own_scope_counts_from_the_commit_that_created_it() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    commit_alias_scoped_decision(&daemon, 1);
+    let before = daemon.tip();
+    let created = daemon.commit("own", vec![insert_decision(1)], vec![]).await;
+    assert_state(&created, "available", None);
+    let own = daemon.read("explicit_search", None).await;
+    assert_eq!(
+        served_order(&own),
+        ["decision-object-1", "store-decision-object-1"]
+    );
+    let own_row = &own["rows"][0];
+    let scope_id = own_row["scope_id"].as_str().unwrap().to_string();
+    let created_at = own_row["object"]["created_commit_seq"].as_i64().unwrap();
+    assert!(created_at > before);
+    add_undecodable_branch_term(&daemon, &scope_id);
+
+    let pinned = daemon.read("explicit_search", Some(before)).await;
+    assert_state(&pinned, "available", None);
+    assert_eq!(served_order(&pinned), ["store-decision-object-1"]);
+    for as_of in [Some(created_at), None] {
+        let read = daemon.read("explicit_search", as_of).await;
+        assert_state(&read, "unavailable", Some("store_unsupported"));
+        assert!(read.get("rows").is_none(), "{read}");
+    }
+    let mut past_own = read_request(
+        &daemon.project,
+        SESSION,
+        "explicit_search",
+        Some(created_at),
+    );
+    past_own["before"] = json!({
+        "created_commit_seq": created_at,
+        "object_id": "decision-object-1",
+    });
+    let page = daemon.call(daemon.route, past_own).await;
+    assert_state(&page, "unavailable", Some("store_unsupported"));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A project term of the project's own scope that loads as stored but is no canonical term, an `exact` term with
+/// no value, fails the project's page closed. The kernel's match of the stored project term in its chunk query finds
+/// no value in that term, so the scope matches no project and no chunk of the page holds its row: without the check's
+/// canonical decode the page would answer `available` with no rows.
+#[tokio::test]
+async fn a_project_term_of_the_projects_own_scope_that_is_not_canonical_fails_its_page() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let created = daemon.commit("own", vec![insert_decision(1)], vec![]).await;
+    assert_state(&created, "available", None);
+    let scope_id = daemon.project_scope_id().await;
+    let changed = core_connection(&daemon)
+        .execute(
+            "UPDATE scope_term SET exact_value=NULL WHERE scope_id=?1 AND dimension='project'",
+            [&scope_id],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    assert!(daemon.store().scope_terms(&scope_id).is_ok());
+
+    let read = daemon.read("explicit_search", None).await;
+    assert_state(&read, "unavailable", Some("store_unsupported"));
+    assert!(read.get("rows").is_none(), "{read}");
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A damaged own scope fails a page that the kernel reads by the walk, also a page past every row of that scope.
+/// The project's six rows outnumber the store's other rows, so the walk serves the project; another writer's later
+/// commit puts the page's snapshot past the commit of the cursor. The route's first chunk of a cursor page past the
+/// project's rows walks and the page holds the alternate scope's row alone, before the damage and, once the own scope
+/// holds a `branch` term that loads as stored and is no canonical term, an empty set, refuses.
+#[tokio::test]
+async fn a_walked_page_past_every_row_of_a_damaged_own_scope_refuses() {
+    use daemon::kernel_routes::read::{MAX_READ_ROW_BYTES, MAX_READ_ROWS};
+
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    commit_alias_scoped_decision(&daemon, 1);
+    let created = daemon
+        .commit("own", (1..=6).map(insert_decision).collect(), vec![])
+        .await;
+    assert_state(&created, "available", None);
+    commit_branch_scoped_decision(&store, 9);
+    let first = daemon.read("explicit_search", None).await;
+    assert_eq!(served_order(&first).len(), 7);
+    let last_own = first["rows"][5].clone();
+    let scope_id = last_own["scope_id"].as_str().unwrap().to_string();
+    assert_eq!(last_own["object"]["object_id"], "decision-object-6");
+    let position = (
+        last_own["object"]["created_commit_seq"].as_i64().unwrap(),
+        "decision-object-6",
+    );
+    let snapshot = first["known_as_of"].as_i64().unwrap();
+    assert!(snapshot > position.0, "{snapshot} {position:?}");
+    let value = store.scope_terms(&scope_id).unwrap()[0]
+        .exact_value
+        .clone()
+        .unwrap();
+    // The first chunk of the cursor page as the route reads it: at the page's snapshot, after the cursor, with the
+    // bounds of a first chunk, no form passed and the project's own scope to check.
+    let chunk = store
+        .visible_chunk_as_of_in_scope(
+            kernel::Surface::ExplicitSearch,
+            snapshot,
+            Some(kernel::ServingPosition {
+                created_commit_seq: position.0,
+                object_id: position.1,
+            }),
+            MAX_READ_ROWS + 1,
+            MAX_READ_ROW_BYTES as u64,
+            Some(kernel::ScopeTermFilter {
+                dimension: kernel::Dimension::Project,
+                value: &value,
+            }),
+            None,
+            Some(&scope_id),
+        )
+        .unwrap();
+    assert!(!chunk.scope_commits);
+    let past_own = || {
+        let mut request = read_request(&daemon.project, SESSION, "explicit_search", Some(snapshot));
+        request["before"] = json!({
+            "created_commit_seq": position.0,
+            "object_id": position.1,
+        });
+        daemon.call(daemon.route, request)
+    };
+    let healthy = past_own().await;
+    assert_state(&healthy, "available", None);
+    assert_eq!(served_order(&healthy), ["store-decision-object-1"]);
+
+    core_connection(&daemon)
+        .execute(
+            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,set_values)
+             VALUES(?1,(SELECT MAX(ordinal)+1 FROM scope_term WHERE scope_id=?1),'branch','set',
+                    CAST('[]' AS BLOB))",
+            [&scope_id],
+        )
+        .unwrap();
+    let terms = store.scope_terms(&scope_id).unwrap();
+    assert!(kernel::CanonicalScope::from_term_specs(&terms).is_err());
+    let refused = past_own().await;
+    assert_state(&refused, "unavailable", Some("store_unsupported"));
+    assert!(refused.get("rows").is_none(), "{refused}");
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// The project's page beside a scope at the project's reserved id that names another project and holds a
+/// `branch` term, and an alternate scope that names the project with one admitted decision. `damage` runs on the
+/// reserved scope's stored terms, with that scope's id as its one parameter, before the read.
+async fn page_beside_a_foreign_scope_at_the_reserved_id(damage: &str) -> Value {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let root = daemon.project.canonicalize().unwrap();
+    let reserved = format!("project:{}", sha256_hex(root.to_string_lossy().as_bytes()));
+    store
+        .commit(intent("squat"), |envelope| {
+            let mut spec = project_scope_spec(&reserved, &sha256_hex(b"another-project"));
+            spec.terms.push(ScopeTermSpec {
+                dimension: "branch".to_string(),
+                operator: "set".to_string(),
+                set_values: Some(vec!["main".to_string()]),
+                ..ScopeTermSpec::default()
+            });
+            envelope.insert_scope(spec)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    commit_alias_scoped_decision(&daemon, 1);
+    let changed = core_connection(&daemon)
+        .execute(damage, [&reserved])
+        .unwrap();
+    assert_eq!(changed, 1);
+    let read = daemon.read("explicit_search", None).await;
+    daemon.handler.shutdown().await.unwrap();
+    read
+}
+
+/// A scope at the project's reserved id whose readable project term names another project is that project's,
+/// so a damaged term of it off the project dimension leaves the project's page served. A stored project term that
+/// does not load (its payload is not UTF-8) names no project for certain, and fails the page.
+#[tokio::test]
+async fn a_scope_at_the_reserved_id_that_names_another_project_is_no_part_of_the_page() {
+    let off_project = page_beside_a_foreign_scope_at_the_reserved_id(
+        "UPDATE scope_term SET set_values=CAST('not json' AS BLOB)
+         WHERE scope_id=?1 AND dimension='branch'",
+    )
+    .await;
+    assert_state(&off_project, "available", None);
+    assert_eq!(served_order(&off_project), ["store-decision-object-1"]);
+
+    let on_project = page_beside_a_foreign_scope_at_the_reserved_id(
+        "UPDATE scope_term SET payload=x'ff' WHERE scope_id=?1 AND dimension='project'",
+    )
+    .await;
+    assert_state(&on_project, "unavailable", Some("store_unsupported"));
+    assert!(on_project.get("rows").is_none(), "{on_project}");
+}
+
+#[tokio::test]
+async fn another_writers_undecodable_scope_in_a_listed_commit_leaves_the_page_served() {
+    let daemon = project_beside_a_branch_scoped_decision().await;
+    let store = daemon.store();
+    let project_scope = daemon.project_scope_id().await;
+    let value = store.scope_terms(&project_scope).unwrap()[0]
+        .exact_value
+        .clone()
+        .unwrap();
+    commit_range_scope(&store, &value);
+    commit_admitted(
+        &store,
+        "beside-a-range",
+        vec![
+            store_decision(10, "scope-elsewhere", "lineage-10"),
+            store_decision(11, "scope-branch", "lineage-11"),
+        ],
+    );
+    commit_admitted(
+        &store,
+        "beside-the-project",
+        vec![
+            store_decision(12, &project_scope, "lineage-12"),
+            store_decision(13, "scope-branch", "lineage-13"),
+        ],
+    );
+    // The kernel lists the commit of the range scope's row 10, and leaves the `branch` rows 11 and 13 out.
+    assert_eq!(
+        project_chunk_ids(&daemon, None).await,
+        [
+            "store-decision-object-12",
+            "store-decision-object-10",
+            "decision-object-3",
+            "decision-object-1",
+            "decision-object-2"
+        ]
+    );
+    let changed = core_connection(&daemon)
+        .execute(
+            "UPDATE scope_term SET set_values=CAST('not json' AS BLOB) WHERE scope_id='scope-branch'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+
+    let read = daemon.read("explicit_search", None).await;
+    assert_state(&read, "available", None);
+    assert_eq!(
+        served_order(&read),
+        [
+            "store-decision-object-12",
+            "decision-object-3",
+            "decision-object-1",
+            "decision-object-2"
+        ]
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+fn commit_range_scope(store: &kernel::KernelStore, value: &str) {
+    store
+        .commit(intent("range-scope"), |envelope| {
+            envelope.insert_scope(ScopeSpec {
+                scope_id: "scope-elsewhere".to_string(),
+                object_id: "scope-elsewhere".to_string(),
+                domain_id: DOMAIN.to_string(),
+                source_kind: "fixture".to_string(),
+                source_id: "scope-elsewhere".to_string(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+                terms: vec![ScopeTermSpec {
+                    dimension: "project".to_string(),
+                    operator: "range".to_string(),
+                    range_start: Some(format!("{value}~")),
+                    ..ScopeTermSpec::default()
+                }],
+            })?;
+            Ok(String::new())
+        })
+        .unwrap();
+}
+
+/// A project read by its commits whose first chunk its payload budget ends, beside another writer's undecodable
+/// scope in a commit that holds no project row: its continuation is read by the commits too, so the page is
+/// served whole; the same defect in the project's own scope fails the page.
+#[tokio::test]
+async fn a_page_read_by_its_commits_reads_them_past_a_chunk_its_budget_ends() {
+    const NEWER: i64 = 4093;
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let older = daemon
+        .commit("older", vec![insert_decision(1)], vec![])
+        .await;
+    assert_state(&older, "available", None);
+    let project_scope = daemon.project_scope_id().await;
+    let value = store.scope_terms(&project_scope).unwrap()[0]
+        .exact_value
+        .clone()
+        .unwrap();
+    commit_branch_scoped_decision(&store, 9);
+    commit_range_scope(&store, &value);
+    let unscoped: Vec<i64> = (100..4400).collect();
+    for (batch, indexes) in unscoped.chunks(256).enumerate() {
+        let specs = indexes
+            .iter()
+            .map(|&index| sized_decision(index, None, 16))
+            .collect();
+        commit_admitted(&store, &format!("unscoped-{batch}"), specs);
+    }
+    let large = (20_000..20_020)
+        .map(|index| sized_decision(index, Some("scope-elsewhere"), 480 * 1024))
+        .collect();
+    commit_admitted(&store, "large-range", large);
+    let newer: Vec<i64> = (10..10 + NEWER).collect();
+    for (batch, indexes) in newer.chunks(256).enumerate() {
+        let operations = indexes.iter().copied().map(insert_decision).collect();
+        let response = daemon
+            .commit(&format!("newer-{batch}"), operations, vec![])
+            .await;
+        assert_state(&response, "available", None);
+    }
+    let chunk = store
+        .visible_chunk_as_of_in_scope(
+            kernel::Surface::ExplicitSearch,
+            store.tip().unwrap(),
+            None,
+            daemon::kernel_routes::read::MAX_READ_ROWS + 1,
+            daemon::kernel_routes::read::MAX_READ_ROW_BYTES as u64,
+            Some(kernel::ScopeTermFilter {
+                dimension: kernel::Dimension::Project,
+                value: &value,
+            }),
+            None,
+            None,
+        )
+        .unwrap();
+    assert!(chunk.scope_commits);
+    assert!(!chunk.exhausted);
+    assert_eq!(chunk.rows.len(), NEWER as usize + 20);
+    // The premise of the page below: at the continuation's bounds the rule alone would walk, and the form the
+    // route passes on reads by the commits.
+    let last = &chunk.rows.last().unwrap().row.object;
+    let continuation = |form: Option<bool>| {
+        store
+            .visible_chunk_as_of_in_scope(
+                kernel::Surface::ExplicitSearch,
+                store.tip().unwrap(),
+                Some(kernel::ServingPosition {
+                    created_commit_seq: last.created_commit_seq,
+                    object_id: &last.object_id,
+                }),
+                daemon::kernel_routes::read::MAX_READ_ROWS + 1 - NEWER as usize,
+                u64::MAX,
+                Some(kernel::ScopeTermFilter {
+                    dimension: kernel::Dimension::Project,
+                    value: &value,
+                }),
+                form,
+                None,
+            )
+            .unwrap()
+            .scope_commits
+    };
+    assert!(!continuation(None));
+    assert!(continuation(Some(true)));
+    // The page is read at the first chunk's snapshot after the oldest project row is retired at the tip, so a
+    // later chunk read at the tip instead would leave that row out.
+    let snapshot = chunk.known_as_of;
+    let retired = daemon
+        .commit(
+            "retire-oldest",
+            vec![json!({"op": "retire_decision", "object_id": "decision-object-1"})],
+            vec![token("decision-object-1", snapshot)],
+        )
+        .await;
+    assert_state(&retired, "available", None);
+    let changed = core_connection(&daemon)
+        .execute(
+            "UPDATE scope_term SET set_values=CAST('not json' AS BLOB) WHERE scope_id='scope-branch'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+
+    let read = daemon.read("explicit_search", Some(snapshot)).await;
+    assert_state(&read, "available", None);
+    assert_eq!(read["known_as_of"], snapshot);
+    assert_eq!(read["tip"], daemon.tip());
+    assert_eq!(read["truncated"], false);
+    let served = served_order(&read);
+    // The newer rows in serving order, newest commit first and each commit's rows by object id, then the oldest.
+    let mut expected: Vec<String> = Vec::new();
+    for batch in newer.chunks(256).rev() {
+        let mut ids: Vec<String> = batch
+            .iter()
+            .map(|index| format!("decision-object-{index}"))
+            .collect();
+        ids.sort();
+        expected.extend(ids);
+    }
+    expected.push("decision-object-1".to_string());
+    assert_eq!(served, expected);
+
+    add_undecodable_branch_term(&daemon, &project_scope);
+    let read = daemon.read("explicit_search", None).await;
+    assert_state(&read, "unavailable", Some("store_unsupported"));
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -7424,7 +8456,10 @@ async fn a_page_decodes_a_payload_stored_in_another_layout_and_refuses_one_that_
 
 /// A page that fills at the end of a chunk reads on to learn whether a row follows it. The rows after the full
 /// page are ones the scope filter drops, so only a later chunk holds the row that decides `truncated`: with that
-/// row the read reports truncation, and without it the same page reports none.
+/// row the read reports truncation, and without it the same page reports none. A retired project row makes the
+/// project's stored rows more than a first chunk asks for, so the page is read by the walk, and the kernel's first
+/// chunk is checked to end short of the deciding row. Both pages are the seeded project rows in serving order, and
+/// a row of no project that only a later chunk of the walk reaches, once damaged, fails the page.
 #[tokio::test]
 async fn a_full_page_reads_later_chunks_to_decide_truncation() {
     use daemon::kernel_routes::read::MAX_READ_ROWS;
@@ -7459,12 +8494,56 @@ async fn a_full_page_reads_later_chunks_to_decide_truncation() {
         .chain((20_000..20_010).map(|index| sized_decision(index, None, 16)))
         .collect();
     commit_admitted(&store, "newest", newest);
+    // One more project row, retired before the reads, makes the project's stored rows one more than a page's first
+    // chunk asks for, so the page is read by the walk: its first chunk ends with the newest commit and its rows
+    // of no project, short of the page's end, and only a later chunk holds the row that decides `truncated`.
+    let sentinel = daemon
+        .commit("sentinel", vec![insert_decision(2)], vec![])
+        .await;
+    assert_state(&sentinel, "available", None);
+    let retired = daemon
+        .commit(
+            "retire-sentinel",
+            vec![json!({"op": "retire_decision", "object_id": "decision-object-2"})],
+            vec![token("decision-object-2", daemon.tip())],
+        )
+        .await;
+    assert_state(&retired, "available", None);
+    let value = store.scope_terms(&scope_id).unwrap()[0]
+        .exact_value
+        .clone()
+        .unwrap();
+    let first = store
+        .visible_chunk_as_of_in_scope(
+            kernel::Surface::ExplicitSearch,
+            store.tip().unwrap(),
+            None,
+            MAX_READ_ROWS + 1,
+            daemon::kernel_routes::read::MAX_READ_ROW_BYTES as u64,
+            Some(kernel::ScopeTermFilter {
+                dimension: kernel::Dimension::Project,
+                value: &value,
+            }),
+            None,
+            None,
+        )
+        .unwrap();
+    assert!(!first.scope_commits);
+    assert!(!first.exhausted);
+    assert!(!first.rows.iter().any(|entry| {
+        ["decision-object-0", "store-decision-object-0"]
+            .contains(&entry.row.object.object_id.as_str())
+    }));
+    // The page: the newest commit's project rows by object id, then the project row of the commit `next`.
+    let mut expected: Vec<String> = (10_000..10_000 + MAX_READ_ROWS as i64 - 1)
+        .map(|index| format!("store-decision-object-{index}"))
+        .collect();
+    expected.sort();
+    expected.push("decision-object-1".to_string());
 
     let over = daemon.read("explicit_search", None).await;
     assert_state(&over, "available", None);
-    let served = served_order(&over);
-    assert_eq!(served.len(), MAX_READ_ROWS);
-    assert_eq!(served.last().map(String::as_str), Some("decision-object-1"));
+    assert_eq!(served_order(&over), expected);
     assert_eq!(over["truncated"], true);
 
     let snapshot = over["known_as_of"].as_i64().unwrap();
@@ -7478,8 +8557,22 @@ async fn a_full_page_reads_later_chunks_to_decide_truncation() {
     assert_state(&retired, "available", None);
     let exact = daemon.read("explicit_search", None).await;
     assert_state(&exact, "available", None);
-    assert_eq!(served_order(&exact), served);
+    assert_eq!(served_order(&exact), expected);
     assert_eq!(exact["truncated"], false);
+
+    // A row of no project in the commit `unscoped-oldest`, which only a later chunk of the walk reaches, whose
+    // stored decision kind is not UTF-8: the page that walks on to decide `truncated` fails on it.
+    let changed = core_connection(&daemon)
+        .execute(
+            "UPDATE decisions SET decision_kind=CAST(x'ff' AS TEXT)
+             WHERE object_id='store-decision-object-0'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    let damaged = daemon.read("explicit_search", None).await;
+    assert_state(&damaged, "unavailable", Some("store_unavailable"));
+    assert!(damaged.get("rows").is_none(), "{damaged}");
     daemon.handler.shutdown().await.unwrap();
 }
 
@@ -7532,4 +8625,2754 @@ async fn a_lagging_claim_consumer_leaves_a_gated_read_and_health_as_they_are() {
     assert_eq!(kernel["oldest_unconsumed_age_ms"], serde_json::Value::Null);
     assert_eq!(kernel["lag_threshold_tripped"], false);
     daemon.handler.shutdown().await.unwrap();
+}
+
+// ---------------------------------------------------------------------------
+// `kernel.chain`
+// ---------------------------------------------------------------------------
+
+fn chain_request(project: &Path, session: &str, ids: &[&str]) -> Value {
+    let mut request = route_request("kernel.chain", session, project);
+    request["ids"] = json!(ids);
+    request
+}
+
+fn absent() -> Value {
+    json!({"state": "absent"})
+}
+
+fn resolved(
+    first_id: &str,
+    head_id: &str,
+    head_first_id: &str,
+    revision: i64,
+    live: bool,
+) -> Value {
+    json!({
+        "state": "resolved",
+        "first_id": first_id,
+        "head_id": head_id,
+        "head_first_id": head_first_id,
+        "head_revision": revision,
+        "head_live": live,
+    })
+}
+
+/// The entry of a live head the commit route wrote: it admits a memory as a
+/// candidate, below verified, which the explicit-search surface serves with a
+/// label, so the head's caution is `inferred`.
+fn candidate(first_id: &str, head_id: &str, head_first_id: &str, revision: i64) -> Value {
+    let mut entry = resolved(first_id, head_id, head_first_id, revision, true);
+    entry["caution"] = json!("inferred");
+    entry
+}
+
+impl Daemon {
+    async fn chain(&self, ids: &[&str]) -> Value {
+        let response = self
+            .call(self.route, chain_request(&self.project, SESSION, ids))
+            .await;
+        assert_state(&response, "available", None);
+        response
+    }
+
+    /// `kernel.chain` on the second project's route.
+    async fn chain_on(&self, route: RouteHandle, project: &Path, ids: &[&str]) -> Value {
+        let response = self
+            .call(route, chain_request(project, "session-b", ids))
+            .await;
+        assert_state(&response, "available", None);
+        response
+    }
+
+    /// `kernel.chain`'s reply on the first project's route, as the transport
+    /// would write it.
+    async fn chain_bytes(&self, ids: &[&str]) -> Vec<u8> {
+        let request = chain_request(&self.project, SESSION, ids);
+        let PreparedOutcome::Response(output) = self
+            .handler
+            .dispatch_value_for_test(self.route, request)
+            .await
+        else {
+            panic!("kernel.chain did not respond");
+        };
+        response_bytes(&output)
+    }
+
+    /// The scope id of the second project, read back off its first row.
+    async fn scope_id_on(&self, route: RouteHandle, project: &Path) -> String {
+        let read = self
+            .call(
+                route,
+                read_request(project, "session-b", "explicit_search", None),
+            )
+            .await;
+        read["rows"][0]["scope_id"].as_str().unwrap().to_string()
+    }
+}
+
+/// A revise keeps the first id; the head is the successor at its revision (KR1).
+#[tokio::test]
+async fn a_revised_memory_keeps_its_first_id_and_leads_to_the_successor() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let before = daemon.chain(&["decision-object-1"]).await;
+    assert_eq!(
+        before["chains"],
+        json!([candidate(
+            "decision-object-1",
+            "decision-object-1",
+            "decision-object-1",
+            1,
+        )])
+    );
+    let revised = daemon
+        .commit(
+            "revise",
+            vec![supersede_decision(1, decision_spec(2))],
+            vec![],
+        )
+        .await;
+    assert_state(&revised, "available", None);
+    let after = daemon
+        .chain(&["decision-object-1", "decision-object-2"])
+        .await;
+    let entry = candidate(
+        "decision-object-1",
+        "decision-object-2",
+        "decision-object-1",
+        2,
+    );
+    assert_eq!(after["chains"], json!([entry, entry]));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Each memory merged into a new survivor is its own first id, and the
+/// survivor, created with two predecessors, is a first id of its own (KR2).
+#[tokio::test]
+async fn merged_memories_lead_to_a_survivor_that_starts_a_chain() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    daemon
+        .commit(
+            "create",
+            vec![insert_decision(1), insert_decision(2)],
+            vec![],
+        )
+        .await;
+    let merged = daemon
+        .commit(
+            "merge",
+            vec![
+                supersede_decision(1, decision_spec(3)),
+                supersede_decision(2, decision_spec(3)),
+            ],
+            vec![],
+        )
+        .await;
+    assert_state(&merged, "available", None);
+    let chains = daemon
+        .chain(&[
+            "decision-object-1",
+            "decision-object-2",
+            "decision-object-3",
+        ])
+        .await;
+    assert_eq!(
+        chains["chains"],
+        json!([
+            candidate(
+                "decision-object-1",
+                "decision-object-3",
+                "decision-object-3",
+                3,
+            ),
+            candidate(
+                "decision-object-2",
+                "decision-object-3",
+                "decision-object-3",
+                3,
+            ),
+            candidate(
+                "decision-object-3",
+                "decision-object-3",
+                "decision-object-3",
+                3,
+            ),
+        ])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A later fold into a live survivor leads the folded id to it and leaves the
+/// survivor's first id as it was (KR2).
+#[tokio::test]
+async fn a_fold_into_a_live_survivor_keeps_the_survivors_first_id() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let mut folded = decision_spec(3);
+    folded["source_revision"] = json!(1);
+    daemon
+        .commit(
+            "create",
+            vec![
+                insert_decision(1),
+                json!({"op": "insert_decision", "spec": folded}),
+            ],
+            vec![],
+        )
+        .await;
+    daemon
+        .commit(
+            "revise",
+            vec![supersede_decision(1, decision_spec(2))],
+            vec![],
+        )
+        .await;
+    let survivor = candidate(
+        "decision-object-1",
+        "decision-object-2",
+        "decision-object-1",
+        2,
+    );
+    let before = daemon.chain(&["decision-object-2"]).await;
+    assert_eq!(before["chains"], json!([survivor]));
+    let fold = daemon
+        .commit(
+            "fold",
+            vec![supersede_decision(3, decision_spec(2))],
+            vec![],
+        )
+        .await;
+    assert_state(&fold, "available", None);
+    let after = daemon
+        .chain(&["decision-object-2", "decision-object-3"])
+        .await;
+    assert_eq!(
+        after["chains"],
+        json!([
+            survivor,
+            candidate(
+                "decision-object-3",
+                "decision-object-2",
+                "decision-object-1",
+                2,
+            ),
+        ])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A retired memory still resolves, to a head that is not live (KR3).
+#[tokio::test]
+async fn a_retired_memory_resolves_to_a_head_that_is_not_live() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    daemon
+        .commit(
+            "revise",
+            vec![supersede_decision(1, decision_spec(2))],
+            vec![],
+        )
+        .await;
+    let retired = daemon
+        .commit(
+            "retire",
+            vec![json!({"op": "retire_decision", "object_id": "decision-object-2"})],
+            vec![],
+        )
+        .await;
+    assert_state(&retired, "available", None);
+    let chains = daemon
+        .chain(&["decision-object-1", "decision-object-2"])
+        .await;
+    let entry = resolved(
+        "decision-object-1",
+        "decision-object-2",
+        "decision-object-1",
+        2,
+        false,
+    );
+    assert_eq!(chains["chains"], json!([entry, entry]));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// An id inside another project's chain answers exactly as an id never
+/// written, and resolves on its own project's route (IS2).
+#[tokio::test]
+async fn a_foreign_chain_member_answers_as_an_unwritten_id() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let (route_b, project_b) = daemon.bind_project("project-b").await;
+    let created = commit_b(
+        &daemon,
+        route_b,
+        &project_b,
+        "create-b",
+        vec![insert_decision(5)],
+    )
+    .await;
+    assert_state(&created, "available", None);
+    let revise = vec![supersede_decision(5, decision_spec(6))];
+    let revised = commit_b(&daemon, route_b, &project_b, "revise-b", revise).await;
+    assert_state(&revised, "available", None);
+    let on_a = daemon
+        .chain(&["decision-object-5", "never-written", "decision-object-6"])
+        .await;
+    assert_eq!(on_a["chains"], json!([absent(), absent(), absent()]));
+    // The whole reply for the foreign id is the reply for an unwritten one, byte for byte.
+    assert_eq!(
+        daemon.chain_bytes(&["decision-object-5"]).await,
+        daemon.chain_bytes(&["never-written"]).await
+    );
+    // The comparison sees a difference where there is one.
+    assert_ne!(
+        daemon.chain_bytes(&["decision-object-1"]).await,
+        daemon.chain_bytes(&["never-written"]).await
+    );
+    let on_b = daemon
+        .chain_on(
+            route_b,
+            &project_b,
+            &["decision-object-5", "decision-object-1"],
+        )
+        .await;
+    assert_eq!(
+        on_b["chains"],
+        json!([
+            candidate(
+                "decision-object-5",
+                "decision-object-6",
+                "decision-object-5",
+                6,
+            ),
+            absent(),
+        ])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// The whole reply for one id that the caller's project does not hold: Section 7.12's `absent` entry.
+const ABSENT_REPLY: &str = r#"{"chains":[{"state":"absent"}],"state":{"kind":"available"}}"#;
+
+/// Turns the unused `set_values` of the one row a route writes for the scope `scope_id`, its `exact` project
+/// term, from NULL into a blob of no bytes, so that the scope's terms no longer load: the state that one
+/// changed byte of the store's file leaves and that the store's open check passes.
+fn empty_the_unused_set_of_the_project_term(daemon: &Daemon, scope_id: &str) {
+    let changed = core_connection(daemon)
+        .execute(
+            "UPDATE scope_term SET set_values=x'' WHERE scope_id=?1 AND dimension='project'",
+            [scope_id],
+        )
+        .unwrap();
+    assert_eq!(changed, 1);
+    assert!(matches!(
+        daemon.store().scope_terms(scope_id),
+        Err(kernel::KernelError::CorruptCanonicalRow)
+    ));
+}
+
+/// Another project's id answers as an id never written also where that project's stored scope does not load:
+/// on `kernel.chain` byte for byte, alone and with the caller's own id resolved behind it, and on a commit
+/// that retires it, replaces it, holds a token on it or records an observation that implements it (IS2). A
+/// dispute of the caller's own decision that cites evidence the other project alone cites answers as one that
+/// cites an evidence id never ingested. Two
+/// stored states leave the scope unable to load with its `exact` project value as stored: a further `branch`
+/// term whose stored set is no JSON, which no route writes, and the emptied unused set of the project term.
+/// The value names the other project, and nothing else of the scope is read: a route that loads every term
+/// first answers `unavailable` for the foreign id alone, and so tells it from the id never written. The
+/// project the scope belongs to still fails on it, on both routes, so a route that answers `absent` for every
+/// scope that does not load fails here too.
+#[tokio::test]
+async fn a_foreign_id_answers_as_an_unwritten_id_under_a_scope_that_does_not_load() {
+    let damages: [fn(&Daemon, &str); 2] = [
+        add_undecodable_branch_term,
+        empty_the_unused_set_of_the_project_term,
+    ];
+    for (case, damage) in damages.into_iter().enumerate() {
+        let daemon = Daemon::start().await;
+        let store = daemon.store();
+        seed_domain(&store);
+        let created = daemon
+            .commit("create", vec![insert_decision(1)], vec![])
+            .await;
+        assert_state(&created, "available", None);
+        let (route_b, project_b) = daemon.bind_project("project-b").await;
+        let create = vec![insert_decision(5)];
+        let created = commit_b(&daemon, route_b, &project_b, "create-b", create).await;
+        assert_state(&created, "available", None);
+        let evidence = store
+            .ingest_artifact(ingest_request("foreign", b"foreign", Sensitivity::Normal))
+            .unwrap()
+            .evidence_id;
+        let cite = vec![citing_decision(7, &evidence)];
+        let cited = commit_b(&daemon, route_b, &project_b, "cite-b", cite).await;
+        assert_state(&cited, "available", None);
+        let scope_b = daemon.scope_id_on(route_b, &project_b).await;
+        damage(&daemon, &scope_b);
+
+        let own = candidate(
+            "decision-object-1",
+            "decision-object-1",
+            "decision-object-1",
+            1,
+        );
+        let not_found = json!({"state": {"kind": "invalid", "reason": "not_found"}});
+        let mut behind = Vec::new();
+        for id in ["decision-object-5", "never-written"] {
+            let reply = daemon.chain_bytes(&[id]).await;
+            assert_eq!(String::from_utf8(reply).unwrap(), ABSENT_REPLY, "{id}");
+            let reply = daemon.chain_bytes(&[id, "decision-object-1"]).await;
+            let decoded: Value = serde_json::from_slice(&reply).unwrap();
+            assert_state(&decoded, "available", None);
+            assert_eq!(decoded["chains"], json!([absent(), own]), "{id}");
+            behind.push(reply);
+            let tip = daemon.tip();
+            let commits = [
+                (json!({"op": "retire_decision", "object_id": id}), vec![]),
+                (
+                    json!({"op": "supersede_decision", "replaced_object_id": id, "spec": decision_spec(2)}),
+                    vec![],
+                ),
+                (insert_decision(3), vec![token(id, tip)]),
+                (observation_implementing(4, id), vec![]),
+            ];
+            for (index, (operation, tokens)) in commits.into_iter().enumerate() {
+                let key = format!("names-{id}-{index}-{case}");
+                let refused = daemon.commit(&key, vec![operation], tokens).await;
+                assert_eq!(refused, not_found, "{id}, commit {index}");
+            }
+            assert_eq!(daemon.tip(), tip, "a refused commit writes nothing");
+        }
+        assert_eq!(behind[0], behind[1], "with the caller's own id behind it");
+        assert!(is_live(&store, "decision-object-5"));
+        let tip = daemon.tip();
+        for evidence_id in [evidence.as_str(), "evidence-never-ingested"] {
+            for event in ["mark_disputed", "contradict"] {
+                let key = format!("cites-{evidence_id}-{event}-{case}");
+                let cites = vec![dispute("decision-object-1", event, cites_id(evidence_id))];
+                let refused = daemon.commit(&key, cites, vec![]).await;
+                assert_eq!(refused, not_found, "{event} citing {evidence_id}");
+            }
+        }
+        assert_eq!(daemon.tip(), tip, "a refused dispute writes nothing");
+
+        let request = chain_request(&project_b, "session-b", &["decision-object-5"]);
+        let own_lookup = daemon.call(route_b, request).await;
+        assert_state(&own_lookup, "unavailable", Some("store_unsupported"));
+        assert!(own_lookup.get("chains").is_none(), "{own_lookup}");
+        let retire = vec![json!({"op": "retire_decision", "object_id": "decision-object-5"})];
+        let own_commit = commit_b(&daemon, route_b, &project_b, "retire-own", retire).await;
+        assert_state(&own_commit, "unavailable", Some("store_unsupported"));
+        daemon.handler.shutdown().await.unwrap();
+    }
+}
+
+/// A scope that names the project by a set, with no `exact` term, is loaded whole and names it: its row
+/// resolves on `kernel.chain` and is retired through the commit route. A scope test that takes a scope
+/// without the caller's `exact` value for another project's fails here.
+#[tokio::test]
+async fn a_row_under_a_project_set_that_holds_the_caller_resolves_and_is_retired() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let root = daemon.project.canonicalize().unwrap();
+    store
+        .commit(intent("set-scope"), |envelope| {
+            let mut scope = project_scope_spec("scope-set", "unused");
+            scope.terms[0] = ScopeTermSpec {
+                dimension: "project".to_string(),
+                operator: "set".to_string(),
+                set_values: Some(vec![
+                    sha256_hex(b"another-project"),
+                    sha256_hex(root.to_string_lossy().as_bytes()),
+                ]),
+                ..ScopeTermSpec::default()
+            };
+            envelope.insert_scope(scope)?;
+            envelope.insert_decision(store_decision(2, "scope-set", "set-lineage"))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let id = "store-decision-object-2";
+    assert_eq!(
+        daemon.chain(&[id]).await["chains"],
+        json!([resolved(id, id, id, 1, true)])
+    );
+    let retired = daemon
+        .commit(
+            "retire-under-a-set",
+            vec![json!({"op": "retire_decision", "object_id": id})],
+            vec![],
+        )
+        .await;
+    assert_state(&retired, "available", None);
+    assert!(!is_live(&store, id));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A row under a scope whose `exact` project value the redactor rewrote belongs to no route's project. Its
+/// id answers on `kernel.chain` as an id never written, byte for byte, while its scope loads and once the
+/// scope does not: a scope test that loads such a scope whole answers `unavailable` for the row alone.
+#[tokio::test]
+async fn a_row_under_a_redacted_project_value_answers_as_an_unwritten_id() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    store
+        .commit(intent("redacted-scope"), |envelope| {
+            envelope.insert_scope(project_scope_spec("scope-redacted", SECRET))?;
+            envelope.insert_decision(store_decision(3, "scope-redacted", "redacted-lineage"))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let stored = store.scope_terms("scope-redacted").unwrap();
+    assert!(!stored[0].exact_value.as_deref().unwrap().contains(SECRET));
+    for loads in [true, false] {
+        if !loads {
+            empty_the_unused_set_of_the_project_term(&daemon, "scope-redacted");
+        }
+        for id in ["store-decision-object-3", "never-written"] {
+            let reply = daemon.chain_bytes(&[id]).await;
+            assert_eq!(
+                String::from_utf8(reply).unwrap(),
+                ABSENT_REPLY,
+                "{id}, loads: {loads}"
+            );
+        }
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Object `chain-<label>-<index>` of a store-written lineage, at revision `index + 1`.
+fn chain_spec(label: &str, index: i64, scope_id: &str) -> DecisionSpec {
+    let mut spec = store_decision(index, scope_id, &format!("chain-{label}-lineage"));
+    spec.decision_id = format!("chain-{label}-decision-{index}");
+    spec.object_id = format!("chain-{label}-{index}");
+    spec.source_revision = index + 1;
+    spec
+}
+
+/// Writes `chain-<label>-<index>` for each index of `indices`, one commit each:
+/// index 0 as a new decision, every other as the correction of the one before.
+fn extend_chain(
+    store: &kernel::KernelStore,
+    label: &str,
+    scope_id: &str,
+    indices: std::ops::RangeInclusive<i64>,
+) {
+    for index in indices {
+        store
+            .commit(intent(&format!("chain-{label}-{index}")), |envelope| {
+                let spec = chain_spec(label, index, scope_id);
+                if index == 0 {
+                    envelope.insert_decision(spec)?;
+                } else {
+                    envelope.correct_decision(&format!("chain-{label}-{}", index - 1), spec)?;
+                }
+                Ok(String::new())
+            })
+            .unwrap();
+    }
+}
+
+/// A walk that steps onto an object of another project answers `absent`, in
+/// each direction, as a row with no scope does.
+#[tokio::test]
+async fn a_walk_onto_another_projects_object_answers_absent() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let scope_a = daemon.project_scope_id().await;
+    let (route_b, project_b) = daemon.bind_project("project-b").await;
+    let created = commit_b(
+        &daemon,
+        route_b,
+        &project_b,
+        "create-b",
+        vec![insert_decision(2)],
+    )
+    .await;
+    assert_state(&created, "available", None);
+    let scope_b = daemon.scope_id_on(route_b, &project_b).await;
+    extend_chain(&store, "x", &scope_a, 0..=0);
+    let before = daemon.chain(&["chain-x-0"]).await;
+    assert_eq!(
+        before["chains"],
+        json!([resolved("chain-x-0", "chain-x-0", "chain-x-0", 1, true)])
+    );
+    // The correction's successor names the second project's scope.
+    extend_chain(&store, "x", &scope_a, 1..=1);
+    place_decision_under(&store, "chain-x-1", &scope_b);
+    let on_a = daemon.chain(&["chain-x-0", "chain-x-1"]).await;
+    assert_eq!(on_a["chains"], json!([absent(), absent()]));
+    let on_b = daemon
+        .chain_on(route_b, &project_b, &["chain-x-1", "chain-x-0"])
+        .await;
+    assert_eq!(on_b["chains"], json!([absent(), absent()]));
+    let mut unscoped = chain_spec("u", 0, &scope_a);
+    unscoped.scope_id = None;
+    store
+        .commit(intent("unscoped"), |envelope| {
+            envelope.insert_decision(unscoped)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    assert_eq!(
+        daemon.chain(&["chain-u-0"]).await["chains"],
+        json!([absent()])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A stored set that is no JSON text fails the listing of scopes and not the
+/// request: each id is read by its id, so a row under a further scope of the
+/// project resolves, and another project's id and an unwritten one are absent.
+#[tokio::test]
+async fn a_lookup_goes_on_where_a_stored_set_that_is_no_json_fails_its_listing() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let root = daemon.project.canonicalize().unwrap();
+    let digest = sha256_hex(root.as_os_str().as_bytes());
+    for (label, project) in [("own", digest.as_str()), ("other", "b"), ("bad", "c")] {
+        let write = store.commit(intent(label), |envelope| {
+            envelope.insert_scope(project_scope_spec(label, project))?;
+            Ok(String::new())
+        });
+        write.unwrap();
+        extend_chain(&store, label, label, 0..=0);
+    }
+    let damaged = core_connection(&daemon).execute(
+        "UPDATE scope_term SET operator='set',set_values=CAST('[' AS BLOB) WHERE scope_id='bad'",
+        [],
+    );
+    assert_eq!(damaged, Ok(1));
+    let own = resolved("chain-own-0", "chain-own-0", "chain-own-0", 1, true);
+    let reply = daemon
+        .chain(&["chain-other-0", "never", "chain-own-0"])
+        .await;
+    assert_eq!(reply["chains"], json!([absent(), absent(), own]));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A daemon whose store holds the admitted decision `store-decision-object-1` under a scope of another project,
+/// for [`name_the_bound_project`] to change and [`found_on`] to ask for.
+async fn daemon_beside_another_projects_scope() -> Daemon {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    commit_scope(&daemon, "other", "b");
+    commit_admitted(&store, "row", vec![store_decision(1, "other", "lineage")]);
+    daemon
+}
+
+fn commit_scope(daemon: &Daemon, scope_id: &str, project: &str) {
+    let write = daemon.store().commit(intent(scope_id), |envelope| {
+        envelope.insert_scope(project_scope_spec(scope_id, project))?;
+        Ok(String::new())
+    });
+    write.unwrap();
+}
+
+/// Gives the scope `other` the bound project's value in place, as no writer of the kernel does: the store gains no
+/// scope, so a request finds the row under it only where it lists the scopes behind this change.
+fn name_the_bound_project(daemon: &Daemon) {
+    let root = daemon.project.canonicalize().unwrap();
+    let changed = core_connection(daemon).execute(
+        "UPDATE scope_term SET exact_value=?1 WHERE scope_id='other'",
+        [sha256_hex(root.as_os_str().as_bytes())],
+    );
+    assert_eq!(changed, Ok(1));
+}
+
+/// Whether the lookup, the read by ids and the matching page of `route` each find the row.
+async fn found_on(daemon: &Daemon, route: RouteHandle) -> [bool; 3] {
+    let id = "store-decision-object-1";
+    let chain = chain_request(&daemon.project, SESSION, &[id]);
+    let mut named = read_request(&daemon.project, SESSION, "explicit_search", None);
+    let mut matching = named.clone();
+    named["object_ids"] = json!([id]);
+    matching["matching"] = json!("because");
+    matching["decisions_of"] = json!(DOMAIN);
+    let chain = daemon.call(route, chain).await;
+    let [named, matching] = [
+        daemon.call(route, named).await,
+        daemon.call(route, matching).await,
+    ];
+    [
+        chain["chains"][0]["state"] == "resolved",
+        object_ids(&named) == [id],
+        object_ids(&matching) == [id],
+    ]
+}
+
+/// A route's requests list the store's scopes once, at the first of them, and again once the store has gained a
+/// scope: the route that listed ahead of the change does not see it, where one that lists at each request would,
+/// and sees it behind a new scope of a third project. A route bound since lists for itself.
+#[tokio::test]
+async fn a_routes_second_request_lists_no_scopes_and_one_behind_a_new_scope_does() {
+    let daemon = daemon_beside_another_projects_scope().await;
+    assert_eq!(found_on(&daemon, daemon.route).await, [false; 3]);
+    name_the_bound_project(&daemon);
+    assert_eq!(found_on(&daemon, daemon.route).await, [false; 3]);
+    let sibling = daemon.bind_sibling(8).await;
+    assert_eq!(found_on(&daemon, sibling).await, [true; 3]);
+    assert_eq!(found_on(&daemon, daemon.route).await, [false; 3]);
+    commit_scope(&daemon, "third", "c");
+    assert_eq!(found_on(&daemon, daemon.route).await, [true; 3]);
+    // A listing, and a statement that passes over the scope terms, now fail: each request reads by the kept lists.
+    let damage = "UPDATE scope_term SET operator='set',set_values=x'' WHERE scope_id='third'";
+    assert_eq!(core_connection(&daemon).execute(damage, []), Ok(1));
+    assert_eq!(found_on(&daemon, daemon.route).await, [true; 3]);
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A closed route's lists are gone: the channel bound again to the same session and project lists anew, where
+/// lists kept by the channel, the session or the project would still leave the row out.
+#[tokio::test]
+async fn a_closed_routes_lists_of_scopes_are_gone() {
+    let daemon = daemon_beside_another_projects_scope().await;
+    assert_eq!(found_on(&daemon, daemon.route).await, [false; 3]);
+    name_the_bound_project(&daemon);
+    CompositeComponent::route_gone(&daemon.handler, daemon.route).await;
+    let again = daemon.bind_sibling(daemon.route.channel).await;
+    assert_eq!(again, daemon.route);
+    assert_eq!(found_on(&daemon, again).await, [true; 3]);
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A chain of 1,025 links, one past what a hop bound of 1,024 holds, resolves
+/// from its head, from its first id and from one link below its head, and
+/// another project's route answers `absent` for each.
+#[tokio::test]
+async fn a_chain_of_1025_links_resolves_from_its_head_its_first_id_and_below_it() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let scope_a = daemon.project_scope_id().await;
+    let (route_b, project_b) = daemon.bind_project("project-b").await;
+    extend_chain(&store, "a", &scope_a, 0..=1025);
+    let ids = ["chain-a-1025", "chain-a-0", "chain-a-1024"];
+    let entry = resolved("chain-a-0", "chain-a-1025", "chain-a-0", 1026, true);
+    assert_eq!(
+        daemon.chain(&ids).await["chains"],
+        json!([entry, entry, entry])
+    );
+    let foreign = daemon.chain_on(route_b, &project_b, &ids).await;
+    assert_eq!(foreign["chains"], json!([absent(), absent(), absent()]));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// The route's hop bound is 65,536. `chain-h-0` to `chain-h-65537` are
+/// written by one commit, and a second folds each but the last into the
+/// next, so `chain-h-<i>` walks `65,537 - i` hops forward to the last. A fold
+/// is a later commit than its survivor's creating one, so no row has a
+/// predecessor that counts: each id is its own first id, and the forward walk
+/// alone meets the bound. `chain-h-1` walks 65,536 hops and resolves.
+/// `chain-h-0` walks one hop more and answers `unresolved`, which is the hop
+/// bound's and not the row total's, since the one-object id behind it
+/// resolves. Another project's route answers `absent` for both.
+#[tokio::test]
+async fn a_walk_of_65536_hops_resolves_and_one_hop_more_answers_unresolved() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let scope_a = daemon.project_scope_id().await;
+    let (route_b, project_b) = daemon.bind_project("project-b").await;
+    let last = 65_537;
+    store
+        .commit(intent("chain-h-rows"), |envelope| {
+            for index in 0..=last {
+                envelope.insert_decision(chain_spec("h", index, &scope_a))?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("chain-h-folds"), |envelope| {
+            for index in 0..last {
+                let survivor = chain_spec("h", index + 1, &scope_a);
+                envelope.correct_decision(&format!("chain-h-{index}"), survivor)?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    let head = "chain-h-65537";
+    assert_eq!(
+        daemon.chain(&["chain-h-1"]).await["chains"],
+        json!([resolved("chain-h-1", head, head, 65_538, true)])
+    );
+    let single = candidate(
+        "decision-object-1",
+        "decision-object-1",
+        "decision-object-1",
+        1,
+    );
+    assert_eq!(
+        daemon.chain(&["chain-h-0", "decision-object-1"]).await["chains"],
+        json!([{"state": "unresolved"}, single])
+    );
+    let foreign = daemon
+        .chain_on(route_b, &project_b, &["chain-h-0", "chain-h-1"])
+        .await;
+    assert_eq!(foreign["chains"], json!([absent(), absent()]));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A chain of 1,025 links whose first id, `chain-l-0`, was made by merging
+/// 130,047 rows into it. The head's backward walk reads a link row and a load
+/// for each link, 2,050 rows, and at `chain-l-0` the merged rows' links and
+/// their loads, 260,094: 262,144 in all, the request's whole row total. Asked
+/// first in its request the head resolves; the same id behind it runs out of
+/// rows and answers `unresolved`, as does a one-object id behind both, which
+/// resolves when it is asked alone. The first id came from a merge of more
+/// than 20 records, outside the promise, and `chain-l-1024`, one below the
+/// head, asked alone answers `unresolved`: one row forward, 2,048 back to
+/// `chain-l-0` and 260,094 there leave one row for the head's backward walk.
+#[tokio::test]
+async fn an_id_asked_first_in_its_request_has_the_whole_row_total() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let scope_a = daemon.project_scope_id().await;
+    let merged = 130_047;
+    let source = |index: i64| {
+        let mut spec = chain_spec("l", index, &scope_a);
+        spec.decision_id = format!("chain-l-merged-decision-{index}");
+        spec.object_id = format!("chain-l-merged-{index}");
+        spec.source_revision = 0;
+        spec
+    };
+    store
+        .commit(intent("chain-l-merged"), |envelope| {
+            for index in 0..merged {
+                envelope.insert_decision(source(index))?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("chain-l-merge"), |envelope| {
+            for index in 0..merged {
+                let first = chain_spec("l", 0, &scope_a);
+                envelope.correct_decision(&format!("chain-l-merged-{index}"), first)?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    extend_chain(&store, "l", &scope_a, 1..=1025);
+    let entry = resolved("chain-l-0", "chain-l-1025", "chain-l-0", 1026, true);
+    let head = "chain-l-1025";
+    let past = daemon
+        .chain(&[head, head, "never-written", "decision-object-1"])
+        .await;
+    let unresolved = json!({"state": "unresolved"});
+    assert_eq!(
+        past["chains"],
+        json!([entry, unresolved, absent(), unresolved])
+    );
+    assert_matches_route_fixture(&past, "chain-available-three-states.json");
+    let single = candidate(
+        "decision-object-1",
+        "decision-object-1",
+        "decision-object-1",
+        1,
+    );
+    assert_eq!(
+        daemon.chain(&["decision-object-1"]).await["chains"],
+        json!([single])
+    );
+    assert_eq!(
+        daemon.chain(&["chain-l-1024"]).await["chains"],
+        json!([unresolved])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// The survivor's backward step reads all 4,096 folded rows, so 64 copies of
+/// its id exhaust the 262,144-row request budget and resolve. A folded id
+/// costs one row more, its step onto the survivor, so behind 63 copies it
+/// answers `unresolved`.
+#[tokio::test]
+async fn a_request_past_its_row_total_answers_unresolved_for_the_rest() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let scope_a = daemon.project_scope_id().await;
+    let survivor = chain_spec("f", 5000, &scope_a);
+    store
+        .commit(intent("fold-sources"), |envelope| {
+            envelope.insert_decision(survivor.clone())?;
+            for index in 0..4096 {
+                envelope.insert_decision(chain_spec("f", index, &scope_a))?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("folds"), |envelope| {
+            for index in 0..4096 {
+                envelope.correct_decision(&format!("chain-f-{index}"), survivor.clone())?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    let entry = resolved("chain-f-5000", "chain-f-5000", "chain-f-5000", 5001, true);
+    let full = daemon.chain(&["chain-f-5000"; 64]).await;
+    assert_eq!(full["chains"], json!(vec![entry.clone(); 64]));
+    let mut ids = vec!["chain-f-5000"; 63];
+    ids.push("chain-f-0");
+    let past = daemon.chain(&ids).await;
+    let mut expected = vec![entry; 63];
+    expected.push(json!({"state": "unresolved"}));
+    assert_eq!(past["chains"], json!(expected));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A resolved entry of a chain whose first id and head are 43,657 bytes long
+/// encodes to 101 + 3 × 43,657 = 131,072 bytes, so 64 of them take exactly the
+/// reply's 8 MiB cap and resolve. An entry whose head is one byte longer
+/// encodes to 131,073 bytes and has no ceiling of its own: asked first, ahead
+/// of 63 of the others, it resolves, and the 64th entry, which would bring
+/// the reply to 8,388,609 bytes, answers `unresolved`. The long ids are ones an
+/// earlier build admitted, before the commit bounded a decision's object id at
+/// 512 bytes.
+#[tokio::test]
+async fn a_reply_past_its_byte_cap_answers_unresolved_for_the_rest() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let scope_a = daemon.project_scope_id().await;
+    let wide = |label: &str, head_bytes: usize| {
+        let first = format!("{label}{}", "a".repeat(43_657 - label.len()));
+        let head = format!("{label}{}", "h".repeat(head_bytes - label.len()));
+        let middle = format!("chain-{label}-1");
+        let mut specs = [0, 1, 2].map(|index| chain_spec(label, index, &scope_a));
+        specs[0].object_id.clone_from(&first);
+        specs[2].object_id.clone_from(&head);
+        let replaced = [None, Some(first.as_str()), Some(middle.as_str())];
+        for (index, (spec, replaced)) in specs.into_iter().zip(replaced).enumerate() {
+            kernel::earlier_build_ids::admit(|| {
+                store.commit(intent(&format!("wide-{label}-{index}")), |envelope| {
+                    match replaced {
+                        None => envelope.insert_decision(spec).map(drop)?,
+                        Some(replaced) => envelope.correct_decision(replaced, spec).map(drop)?,
+                    }
+                    Ok(String::new())
+                })
+            })
+            .unwrap();
+        }
+        (resolved(&first, &head, &first, 3, true), middle)
+    };
+
+    let (entry, middle) = wide("w", 43_657);
+    let chains = daemon.chain(&[middle.as_str(); 64]).await;
+    assert_eq!(chains["chains"], json!(vec![entry.clone(); 64]));
+
+    let (longer_entry, longer) = wide("v", 43_658);
+    let mut ids = vec![longer.as_str()];
+    ids.extend([middle.as_str(); 63]);
+    let chains = daemon.chain(&ids).await;
+    let mut expected = vec![longer_entry];
+    expected.extend(vec![entry; 62]);
+    expected.push(json!({"state": "unresolved"}));
+    assert_eq!(chains["chains"], json!(expected));
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// An observation's correction resolves as a decision's does: the walk and
+/// the predecessor read select on registry columns for every kind, and an
+/// observation's own row supplies the scope the walk tests.
+#[tokio::test]
+async fn a_corrected_observation_resolves_to_its_successor() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let scope_a = daemon.project_scope_id().await;
+    let mut first = code_observation(1, "observed-lineage");
+    first.scope_id = Some(scope_a.clone());
+    let mut second = code_observation(2, "observed-lineage");
+    second.scope_id = Some(scope_a);
+    second.source_revision = 2;
+    store
+        .commit(intent("observe"), |envelope| {
+            envelope.insert_observation(first)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("observe-again"), |envelope| {
+            envelope.correct_observation("observation-object-1", second)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let entry = resolved(
+        "observation-object-1",
+        "observation-object-2",
+        "observation-object-1",
+        2,
+        true,
+    );
+    assert_eq!(
+        daemon
+            .chain(&["observation-object-1", "observation-object-2"])
+            .await["chains"],
+        json!([entry, entry])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A store that fails inside a walk fails the request: `chain-e-0` and
+/// `chain-g-0`, a predecessor of the merge that made `chain-g-5`, are under a
+/// scope of their own that names the project, and once that scope's term no
+/// longer decodes, the step onto `chain-e-0` from `chain-e-1`, the named
+/// `chain-e-0` itself, and the merge's scope test from `chain-g-5` each answer
+/// `store_unsupported` with no entries, also behind an unwritten id.
+#[tokio::test]
+async fn a_store_failure_inside_a_walk_fails_the_request() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    let scope_a = daemon.project_scope_id().await;
+    let root = daemon.project.canonicalize().unwrap();
+    store
+        .commit(intent("member-scope"), |envelope| {
+            envelope.insert_scope(project_scope_spec(
+                "scope-member",
+                &sha256_hex(root.to_string_lossy().as_bytes()),
+            ))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    extend_chain(&store, "e", &scope_a, 0..=1);
+    store
+        .commit(intent("merge-sources"), |envelope| {
+            envelope.insert_decision(chain_spec("g", 0, &scope_a))?;
+            envelope.insert_decision(chain_spec("g", 1, &scope_a))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    store
+        .commit(intent("merge"), |envelope| {
+            for source in ["chain-g-0", "chain-g-1"] {
+                envelope.correct_decision(source, chain_spec("g", 5, &scope_a))?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+    for member in ["chain-e-0", "chain-g-0"] {
+        place_decision_under(&store, member, "scope-member");
+    }
+    let ids = ["never-written", "chain-e-1", "chain-g-5"];
+    let entry = resolved("chain-e-0", "chain-e-1", "chain-e-0", 2, true);
+    let merged = resolved("chain-g-5", "chain-g-5", "chain-g-5", 6, true);
+    assert_eq!(
+        daemon.chain(&ids).await["chains"],
+        json!([absent(), entry, merged])
+    );
+
+    let damaged = core_connection(&daemon)
+        .execute(
+            "UPDATE scope_term SET exact_value=NULL, set_values=x'00ff' WHERE scope_id='scope-member'",
+            [],
+        )
+        .unwrap();
+    assert_eq!(damaged, 1);
+    for failing in ["chain-e-1", "chain-e-0", "chain-g-5"] {
+        let ids = ["never-written", failing];
+        let failed = daemon
+            .call(daemon.route, chain_request(&daemon.project, SESSION, &ids))
+            .await;
+        assert_state(&failed, "unavailable", Some("store_unsupported"));
+        assert!(failed.get("chains").is_none(), "{failing}: {failed}");
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A lookup of 64 ids is served and leaves the commit log's tip where it was;
+/// a commit moves it, so the comparison can see a write (KR4).
+#[tokio::test]
+async fn a_lookup_of_sixty_four_ids_appends_nothing_to_the_commit_log() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    daemon
+        .commit(
+            "revise",
+            vec![supersede_decision(1, decision_spec(2))],
+            vec![],
+        )
+        .await;
+    let unwritten: Vec<String> = (0..62).map(|index| format!("never-{index}")).collect();
+    let mut ids = vec!["decision-object-1", "decision-object-2"];
+    ids.extend(unwritten.iter().map(String::as_str));
+    let tip = daemon.tip();
+    let chains = daemon.chain(&ids).await;
+    assert_eq!(daemon.tip(), tip);
+    let entries = chains["chains"].as_array().unwrap();
+    assert_eq!(entries.len(), 64);
+    let entry = candidate(
+        "decision-object-1",
+        "decision-object-2",
+        "decision-object-1",
+        2,
+    );
+    assert_eq!(entries[..2], [entry.clone(), entry]);
+    assert!(entries[2..].iter().all(|entry| *entry == absent()));
+    daemon
+        .commit("create-3", vec![insert_decision(3)], vec![])
+        .await;
+    assert_eq!(daemon.tip(), tip + 1);
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A request with no ids, with 65, without the field or with an unknown field
+/// is refused as invalid parameters.
+#[tokio::test]
+async fn a_chain_request_outside_its_shape_is_refused() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let too_many: Vec<String> = (0..65).map(|index| format!("never-{index}")).collect();
+    let too_many: Vec<&str> = too_many.iter().map(String::as_str).collect();
+    let mut missing = chain_request(&daemon.project, SESSION, &[]);
+    missing.as_object_mut().unwrap().remove("ids");
+    let mut unknown = chain_request(&daemon.project, SESSION, &["never-written"]);
+    unknown["idz"] = json!([]);
+    for request in [
+        chain_request(&daemon.project, SESSION, &[]),
+        chain_request(&daemon.project, SESSION, &too_many),
+        missing,
+        unknown,
+    ] {
+        let outcome = daemon
+            .handler
+            .dispatch_value_for_test(daemon.route, request)
+            .await;
+        assert!(
+            matches!(&outcome, PreparedOutcome::Error { code, .. } if code == "invalid_params"),
+            "{outcome:?}"
+        );
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+// ---------------------------------------------------------------------------
+// A route whose memory is off
+// ---------------------------------------------------------------------------
+
+/// Turns memory off in the own configuration of the project at `root`, for the routes opened there from now on.
+fn turn_memory_off(root: &Path) {
+    fs::create_dir_all(root.join(".eidnara")).unwrap();
+    let text = json!({"memory": {"enabled": false}}).to_string();
+    fs::write(root.join(".eidnara/eidnara.jsonc"), text).unwrap();
+}
+
+impl Daemon {
+    async fn bind_as(&self, channel: u16, harness: &str) -> RouteHandle {
+        let route = RouteHandle { channel, epoch: 1 };
+        let identity = route_identity(&self.project, harness, SESSION);
+        assert!(matches!(
+            self.handler.bind(route, identity).await,
+            BindOutcome::Accept
+        ));
+        route
+    }
+
+    /// The answer to `request` and the units the handler submitted for it: every store read of `kernel.read` and
+    /// `kernel.chain` runs in one.
+    async fn call_counting_units(&self, route: RouteHandle, request: Value) -> (Value, usize) {
+        let (outcome, units) = self
+            .handler
+            .dispatch_value_for_test_observed(route, request, false)
+            .await;
+        let PreparedOutcome::Response(output) = outcome else {
+            panic!("kernel route answered {outcome:?}");
+        };
+        (response_json(&output), units)
+    }
+
+    /// Checks that `route` answers each form of `kernel.read` with a page of no row at snapshot 0, `kernel.chain`
+    /// with `absent` and `retrieval.query` with `disabled`, each without a store read, and still refuses a request
+    /// that fails the route's checks or its own.
+    async fn assert_serves_no_memory(&self, route: RouteHandle) {
+        let root = &self.project;
+        for form in memory_read_forms() {
+            let page = json!({
+                "gated": form.get("gated").is_some(),
+                "known_as_of": 0,
+                "rows": [],
+                "state": {"kind": "available"},
+                "tip": 0,
+                "truncated": false,
+            });
+            let answer = self
+                .call_counting_units(route, read_with(root, &form))
+                .await;
+            assert_eq!(answer, (page, 0), "{form}");
+        }
+        let ids = ["decision-object-1", "never-written", "decision-object-1"];
+        let request = chain_request(root, SESSION, &ids);
+        let chains = json!({
+            "chains": [absent(), absent(), absent()],
+            "state": {"kind": "available"},
+        });
+        assert_eq!(self.call_counting_units(route, request).await, (chains, 0));
+
+        let too_many = vec!["never-written"; 65];
+        let mut no_session = read_with(root, &json!({}));
+        no_session.as_object_mut().unwrap().remove("session_id");
+        let mut no_root = read_with(root, &json!({}));
+        no_root.as_object_mut().unwrap().remove("project_root");
+        for (code, request) in [
+            ("bad_request", no_session),
+            ("invalid_params", no_root),
+            (
+                "session_mismatch",
+                read_request(root, "session-b", "explicit_search", None),
+            ),
+            ("session_mismatch", chain_request(root, "session-b", &ids)),
+            (
+                "invalid_params",
+                read_with(root, &json!({"object_ids": too_many})),
+            ),
+            (
+                "invalid_params",
+                read_with(root, &json!({"matching": "-", "decisions_of": DOMAIN})),
+            ),
+            ("invalid_params", read_with(root, &json!({"unknown": true}))),
+            ("invalid_params", chain_request(root, SESSION, &[])),
+            ("invalid_params", chain_request(root, SESSION, &too_many)),
+            ("invalid_params", chain_with_an_unknown_member(root)),
+        ] {
+            let shown = request.to_string();
+            let (outcome, units) = self
+                .handler
+                .dispatch_value_for_test_observed(route, request, false)
+                .await;
+            assert!(
+                matches!(&outcome, PreparedOutcome::Error { code: refused, .. } if refused == code),
+                "{shown}: {outcome:?}"
+            );
+            assert_eq!(units, 0, "{shown}");
+        }
+        let elsewhere = root.join("elsewhere");
+        for (reason, request) in [
+            (
+                "invalid_input",
+                read_with(root, &json!({"surface": "no-such-surface"})),
+            ),
+            ("invalid_input", read_with(root, &json!({"as_of": -1}))),
+            ("project_mismatch", read_with(&elsewhere, &json!({}))),
+            ("project_mismatch", chain_request(&elsewhere, SESSION, &ids)),
+            (
+                "project_mismatch",
+                route_request("retrieval.query", SESSION, &elsewhere),
+            ),
+        ] {
+            let (answer, units) = self.call_counting_units(route, request).await;
+            assert_state(&answer, "invalid", Some(reason));
+            assert_eq!(units, 0, "{answer}");
+        }
+        let ranking = route_request("retrieval.query", SESSION, root);
+        let ranked = self.call_counting_units(route, ranking).await;
+        let disabled = json!({"kind": "terminal", "terminal": "disabled"});
+        assert_eq!(ranked, (disabled, 0));
+    }
+
+    /// Checks that `route` refuses a commit, its preview, a body that holds no commit and each of the requests that the
+    /// store has `applied` by the admission policy, and that a root of another project is refused ahead of that.
+    async fn assert_refuses_a_commit(&self, route: RouteHandle, applied: &[Value]) {
+        let commit = |root, operation| {
+            commit_request(root, SESSION, "with-memory-off", vec![operation], vec![])
+        };
+        let mut preview = commit(
+            &self.project,
+            disposition("decision-object-1", "mark_stale"),
+        );
+        preview["preview"] = json!(true);
+        for request in [
+            commit(&self.project, insert_decision(2)),
+            preview,
+            route_request("kernel.commit", SESSION, &self.project),
+        ]
+        .iter()
+        .chain(applied)
+        {
+            // The whole answer, so that no member tells this refusal from another of the admission policy.
+            let refused = json!({"state": {"kind": "invalid", "reason": "admission_policy"}});
+            assert_eq!(
+                self.call(route, request.clone()).await,
+                refused,
+                "{request}"
+            );
+        }
+        let foreign = commit(&self.project.join("elsewhere"), insert_decision(2));
+        let answer = self.call(route, foreign).await;
+        assert_state(&answer, "invalid", Some("project_mismatch"));
+    }
+}
+
+/// A chain request within its bounds that holds a member the route does not know.
+fn chain_with_an_unknown_member(root: &Path) -> Value {
+    let mut request = chain_request(root, SESSION, &["decision-object-1"]);
+    request["unknown"] = json!(true);
+    request
+}
+
+/// Runs `round` until one round leaves the two counts of `readers` where they stood. The daemon's own passes take
+/// readers too and stand five seconds apart at the least, so the rounds go on for twice that at the most. A request
+/// that takes a reader moves a count at every round. A read that a daemon makes once, for its first such request, goes
+/// unseen. A round opens its routes from the channel it is given up.
+async fn assert_takes_no_reader(
+    readers: impl Fn() -> (usize, usize),
+    mut round: impl AsyncFnMut(u16),
+) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let mut channel = 21;
+    loop {
+        let before = readers();
+        round(channel).await;
+        let after = readers();
+        if after == before {
+            return;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "a reader was taken with memory off at each round, the last from {before:?} to {after:?}"
+        );
+        channel += 10;
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+}
+
+/// The members of the forms of `kernel.read`: plain, at a snapshot of each surface the gateway does not read, at a
+/// snapshot above any tip, which the store alone could refuse, at snapshot 0, the least a route serves, behind a
+/// position ahead of every row, gated, by ids and matching.
+fn memory_read_forms() -> [Value; 9] {
+    [
+        json!({}),
+        json!({"as_of": 1, "surface": "auto_inject"}),
+        json!({"as_of": 1, "surface": "auto_search"}),
+        json!({"as_of": 1_000_000}),
+        json!({"as_of": 0}),
+        json!({"before": {"created_commit_seq": 1_000_000, "object_id": ""}}),
+        json!({"gated": true}),
+        json!({"object_ids": ["decision-object-1"]}),
+        json!({"matching": "decision", "decisions_of": DOMAIN}),
+    ]
+}
+
+/// A read of the `explicit_search` surface at `root` with `members` in place of or beside the plain request's.
+fn read_with(root: &Path, members: &Value) -> Value {
+    let mut request = read_request(root, SESSION, "explicit_search", None);
+    let members = members.as_object().unwrap().clone();
+    request.as_object_mut().unwrap().extend(members);
+    request
+}
+
+/// On a route opened while the project's configuration turns memory off, `kernel.read` and `kernel.chain` answer as
+/// for a project with no memory, whatever harness opened it, and `retrieval.query` ranks nothing. A gate keyed on
+/// the gateway's harness word serves the row to the plugins' routes, one keyed on its surface answers another surface
+/// at the store's snapshot, and one that reads the store first submits a unit or takes a reader of the store, also
+/// where it then drops what it read. `kernel.commit` writes on a `cli` route alone: one that runs a preview ahead of
+/// its refusal takes a reader, and one that writes ahead of it moves the store's tip. One that looks for a receipt ahead
+/// of its refusal answers a commit that was applied, and its preview, from what the store recorded.
+#[tokio::test]
+async fn a_route_whose_memory_is_off_reads_a_project_with_no_memory() {
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let commit =
+        |key, operation| commit_request(&daemon.project, SESSION, key, vec![operation], vec![]);
+    let kept = commit("kept", insert_decision(1));
+    assert_state(
+        &daemon.call(daemon.route, kept.clone()).await,
+        "available",
+        None,
+    );
+    // A reader of the store is taken through its plain lock or under a request's budget, and either way moves one of
+    // these two counts. A served read moves the second, and `a_served_read_takes_no_reader_through_the_plain_lock`
+    // holds that a plain read moves the first.
+    let readers = || {
+        (
+            store.plain_reader_acquisitions_for_test(),
+            store.controlled_acquisitions_for_test(),
+        )
+    };
+    for form in memory_read_forms() {
+        if form.get("gated").is_none() && form.get("as_of").is_none() {
+            let request = read_with(&daemon.project, &form);
+            let before = readers();
+            let (read, units) = daemon.call_counting_units(daemon.route, request).await;
+            assert_eq!(object_ids(&read), ["decision-object-1"], "{form}");
+            assert_eq!(units, 1, "{form}");
+            assert_ne!(readers().1, before.1, "{form}");
+        }
+    }
+    // The route serves snapshot 0, and the store refuses one below it with the words the other routes below refuse it
+    // with.
+    let least = daemon.read("explicit_search", Some(0)).await;
+    assert_state(&least, "available", None);
+    let below = daemon.read("explicit_search", Some(-1)).await;
+    assert_state(&below, "invalid", Some("invalid_input"));
+    // A preview takes dispositions alone, so a preview of a recorded commit is one of this mark.
+    let mark = commit("marked", disposition("decision-object-1", "mark_stale"));
+    assert_state(
+        &daemon.call(daemon.route, mark.clone()).await,
+        "available",
+        None,
+    );
+    let mut mark_preview = mark.clone();
+    mark_preview["preview"] = json!(true);
+    let applied = [kept, mark, mark_preview];
+
+    turn_memory_off(&daemon.project);
+    let tip = store.tip().unwrap();
+    assert_takes_no_reader(readers, async |channel| {
+        let mut plugins = Vec::new();
+        for (offset, harness) in [(0, "opencode"), (1, "pi"), (2, "another-harness")] {
+            let route = daemon.bind_as(channel + offset, harness).await;
+            daemon.assert_serves_no_memory(route).await;
+            plugins.push(route);
+        }
+        let observer = daemon.bind_as(channel + 3, "cli").await;
+        daemon.assert_serves_no_memory(observer).await;
+        for route in plugins {
+            daemon.assert_refuses_a_commit(route, &applied).await;
+        }
+    })
+    .await;
+    let observer = daemon.bind_as(20, "cli").await;
+    assert_eq!(store.tip().unwrap(), tip, "a refused commit wrote");
+
+    // The receipts are there to answer from: a route that may commit replays each of the three.
+    for route in [observer, daemon.route] {
+        for request in &applied {
+            let replayed = daemon.call(route, request.clone()).await;
+            assert_eq!(replayed["receipt"]["replayed"], true, "{replayed}");
+        }
+    }
+    let write = commit("written-with-memory-off", insert_decision(2));
+    assert_state(&daemon.call(observer, write).await, "available", None);
+    // The route opened while memory was on serves both rows.
+    let read = daemon.read("explicit_search", None).await;
+    assert_eq!(
+        object_ids(&read),
+        ["decision-object-1", "decision-object-2"]
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// The same answers stand where the store did not open, so neither they nor the refusals tell the store's state. A
+/// route whose memory is on answers `unavailable` there, ahead of its request's own checks. A gate behind the store's
+/// state answers `unavailable` on both routes, and a build that checks the body first on every route refuses the
+/// malformed requests of both.
+#[tokio::test]
+async fn a_route_whose_memory_is_off_answers_the_same_where_the_store_did_not_open() {
+    let data = tempfile::tempdir().unwrap();
+    write_unreadable_kernel_file(&dev_descriptor_at(data.path().to_str().unwrap()));
+    let handler = Handler::new().without_user_tier_for_test();
+    let daemon = Daemon::start_in(data, handler, KernelState::Unavailable).await;
+
+    turn_memory_off(&daemon.project);
+    let off = daemon.bind_as(21, "opencode").await;
+    daemon.assert_serves_no_memory(off).await;
+    daemon.assert_refuses_a_commit(off, &[]).await;
+
+    for request in [
+        read_with(&daemon.project, &json!({})),
+        read_with(&daemon.project, &json!({"unknown": true})),
+        chain_request(&daemon.project, SESSION, &["decision-object-1"]),
+        chain_request(&daemon.project, SESSION, &[]),
+        chain_with_an_unknown_member(&daemon.project),
+        route_request("retrieval.query", SESSION, &daemon.project),
+        route_request("kernel.commit", SESSION, &daemon.project),
+    ] {
+        let answer = daemon.call(daemon.route, request).await;
+        assert_state(&answer, "unavailable", Some("store_unsupported"));
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A gateway's route opened over a configuration file that could not be read whole answers as one whose memory is
+/// off, and asks nothing of the store: it submits no unit and takes no reader, and it answers the same where the
+/// store did not open. A gate that reads the store and drops the rows gives a gateway the same answers. The
+/// route opened ahead of the fault is the control that the row is there to read.
+#[tokio::test]
+async fn a_gateways_route_over_an_unread_file_asks_nothing_of_the_store() {
+    fn empty_the_file(root: &Path) {
+        fs::create_dir_all(root.join(".eidnara")).unwrap();
+        fs::write(root.join(".eidnara/eidnara.jsonc"), "").unwrap();
+    }
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let commit = daemon.commit("kept", vec![insert_decision(1)], vec![]);
+    assert_state(&commit.await, "available", None);
+    let readers = || {
+        (
+            store.plain_reader_acquisitions_for_test(),
+            store.controlled_acquisitions_for_test(),
+        )
+    };
+    empty_the_file(&daemon.project);
+    assert_takes_no_reader(readers, async |channel| {
+        let gateway = daemon.bind_as(channel, "cli").await;
+        daemon.assert_serves_no_memory(gateway).await;
+    })
+    .await;
+    let request = read_with(&daemon.project, &json!({}));
+    let (read, units) = daemon.call_counting_units(daemon.route, request).await;
+    assert_eq!(
+        (object_ids(&read), units),
+        (vec!["decision-object-1".to_owned()], 1)
+    );
+    daemon.handler.shutdown().await.unwrap();
+
+    let data = tempfile::tempdir().unwrap();
+    write_unreadable_kernel_file(&dev_descriptor_at(data.path().to_str().unwrap()));
+    let handler = Handler::new().without_user_tier_for_test();
+    let daemon = Daemon::start_in(data, handler, KernelState::Unavailable).await;
+    empty_the_file(&daemon.project);
+    let gateway = daemon.bind_as(21, "cli").await;
+    daemon.assert_serves_no_memory(gateway).await;
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// R1: every reader a served `kernel.read` takes runs its statements on the limited reader, under its request's
+/// budget. The kernel counts the readers whose statements run on the plain connection, taken through its plain lock
+/// or under a budget that bounds the wait alone. The count stands still across a
+/// page read that reads a decision behind its chunk (the page's tip, chunk, scope terms and unread decisions), a
+/// read by ids (its tip, rows, scope terms, payload sizes and decisions) and a served gated read (the gate's tip
+/// and outbox lag ahead of the page), and it moves at a plain read. A route that called a plain kernel read, or one
+/// that bounds its wait alone, at one of those reads moves it at every read.
+#[tokio::test]
+async fn a_served_read_takes_no_reader_through_the_plain_lock() {
+    // Over the 64 KiB a chunk carries inline, so a page reads this decision's text behind its chunk.
+    const LARGE: usize = 100 * 1024;
+    const LARGE_ID: &str = "store-decision-object-1000";
+
+    let daemon = Daemon::start().await;
+    let store = daemon.store();
+    seed_domain(&store);
+    let seeded = daemon
+        .commit("seed", vec![insert_decision(1)], vec![])
+        .await;
+    assert_state(&seeded, "available", None);
+    let scope_id = daemon.project_scope_id().await;
+    commit_admitted(
+        &store,
+        "large",
+        vec![sized_decision(1000, Some(&scope_id), LARGE)],
+    );
+    daemon.register_caught_up_consumer("projector");
+
+    let plain = || store.plain_reader_acquisitions_for_test();
+    let before = plain();
+    store.tip().unwrap();
+    assert!(plain() > before, "a plain read moves the count");
+    let before = plain();
+    store
+        .tip_within_budget(&kernel::applicability::EvalBudget::unbounded())
+        .unwrap();
+    assert!(
+        plain() > before,
+        "a read that bounds its wait alone moves the count"
+    );
+
+    let page = read_request(&daemon.project, SESSION, "explicit_search", None);
+    let mut by_ids = page.clone();
+    by_ids["object_ids"] = json!(["decision-object-1", LARGE_ID]);
+    let gated = gated_read_request(&daemon.project, "explicit_search", 1);
+    // Both rows hold the term. A page asked with `top` counts them and reads the newer by id, or reads best first.
+    let mut counts = page.clone();
+    counts["matching"] = json!("because");
+    counts["decisions_of"] = json!(DOMAIN);
+    counts["top"] = json!(1);
+    let mut best_first = counts.clone();
+    best_first["room"] = json!(2);
+    let both = ["decision-object-1", LARGE_ID];
+    for (name, request, ids, count) in [
+        ("page", page, &both[..], None),
+        ("by ids", by_ids, &both, None),
+        ("gated", gated, &both, None),
+        ("counts", counts, &both[1..], Some("ranked")),
+        ("best first", best_first, &both[1..], Some("ranked_at_most")),
+    ] {
+        // This fixture turns the facts sampler off. One pass of the memory reviewer's lifecycle takes the plain lock
+        // several times and can span reads in a row; its passes stand five seconds apart at the least, so the reads go
+        // on until one runs clear of a pass, for twice that at the most. A route that takes a plain reader moves the
+        // count at every read.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+        let mut moved = Vec::new();
+        while !moved.contains(&0) && std::time::Instant::now() < deadline {
+            let before = plain();
+            let read = daemon.call(daemon.route, request.clone()).await;
+            assert_state(&read, "available", None);
+            assert_eq!(object_ids(&read), ids, "{name}");
+            if let Some(count) = count {
+                assert_eq!(read[count], 2, "{name}");
+            }
+            let large = read["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .find(|row| row["object"]["object_id"] == LARGE_ID)
+                .unwrap();
+            assert_eq!(
+                large["decision"]["payload"]["summary"]
+                    .as_str()
+                    .map(str::len),
+                Some(LARGE),
+                "{name}"
+            );
+            moved.push(plain() - before);
+        }
+        assert!(
+            moved.contains(&0),
+            "{name}: readers off the limited reader at each of {} reads, the first {:?}",
+            moved.len(),
+            &moved[..moved.len().min(8)]
+        );
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// `explicit_search` serves heads with policy revision 0; the kernel's prior
+/// loader refuses their admission rows.
+#[tokio::test]
+async fn a_labeled_head_whose_own_admission_the_loader_refuses_is_disputed() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    for index in [1, 2] {
+        let created = daemon
+            .commit(
+                &format!("create-{index}"),
+                vec![insert_decision(index)],
+                vec![],
+            )
+            .await;
+        assert_state(&created, "available", None);
+    }
+    let stale = daemon
+        .commit(
+            "stale",
+            vec![disposition("decision-object-1", "mark_stale")],
+            vec![],
+        )
+        .await;
+    assert_state(&stale, "available", None);
+    assert_eq!(stored_disposition(&daemon, "decision-object-1"), "stale");
+    core_connection(&daemon)
+        .execute(
+            "UPDATE admission_decisions SET policy_revision=0
+             WHERE subject_object_id='decision-object-1'",
+            [],
+        )
+        .unwrap();
+    let read = daemon.read("explicit_search", None).await;
+    assert_eq!(
+        object_ids(&read),
+        ["decision-object-1", "decision-object-2"]
+    );
+    assert!(
+        read["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|row| row["labeled"] == true),
+        "{read}"
+    );
+    let mut refused = resolved(
+        "decision-object-1",
+        "decision-object-1",
+        "decision-object-1",
+        1,
+        true,
+    );
+    refused["caution"] = json!("disputed");
+    let chains = daemon
+        .chain(&["decision-object-1", "decision-object-2"])
+        .await;
+    assert_eq!(
+        chains["chains"],
+        json!([
+            refused,
+            candidate(
+                "decision-object-2",
+                "decision-object-2",
+                "decision-object-2",
+                2,
+            ),
+        ])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// The own admission is read for a labeled head alone: a hidden head and a head served with no label resolve with
+/// no caution, also once the kernel's loader refuses the own admission rows of each. A route that read the own
+/// admission of every served head, or of every head, would answer `disputed` for one of them. Nor do the entries
+/// change once those own rows hold text that is not UTF-8, a store error for the loader: a route that read the own
+/// admission ahead of the surface's verdict and handed on every error but the policy's would fail the lookup.
+#[tokio::test]
+async fn a_hidden_head_and_one_served_with_no_label_resolve_with_no_caution() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let mut secret = decision_spec(1);
+    secret["sensitivity"] = json!("secret");
+    let created = daemon
+        .commit(
+            "create",
+            vec![json!({"op": "insert_decision", "spec": secret})],
+            vec![],
+        )
+        .await;
+    assert_state(&created, "available", None);
+    assert_eq!(stored_disposition(&daemon, "decision-object-1"), "active");
+    assert!(object_ids(&daemon.read("explicit_search", None).await).is_empty());
+    let scope_id: String = core_connection(&daemon)
+        .query_row(
+            "SELECT scope_id FROM decisions WHERE object_id='decision-object-1'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    daemon
+        .store()
+        .commit(intent("verified"), |envelope| {
+            envelope.insert_observation(code_observation(1, "verified-lineage"))?;
+            envelope.insert_decision(store_decision(1, &scope_id, "verified-lineage"))?;
+            envelope.record_admission(admission(
+                "store-decision-object-1",
+                EventKind::CodeObserved,
+                Some("observation-object-1"),
+                (SourceClass::TrustedLocalCode, TaintClass::CurrentCode),
+            ))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let unlabeled = |read: &Value| {
+        assert_eq!(object_ids(read), ["store-decision-object-1"]);
+        assert_eq!(read["rows"][0]["labeled"], false, "{read}");
+    };
+    unlabeled(&daemon.read("explicit_search", None).await);
+    let ids = ["decision-object-1", "store-decision-object-1"];
+    let entries = json!([
+        resolved(
+            "decision-object-1",
+            "decision-object-1",
+            "decision-object-1",
+            1,
+            true,
+        ),
+        resolved(
+            "store-decision-object-1",
+            "store-decision-object-1",
+            "store-decision-object-1",
+            1,
+            true,
+        ),
+    ]);
+    assert_eq!(daemon.chain(&ids).await["chains"], entries);
+    let refused = core_connection(&daemon)
+        .execute(
+            "UPDATE admission_decisions SET policy_revision=0
+             WHERE subject_object_id IN ('decision-object-1','store-decision-object-1')",
+            [],
+        )
+        .unwrap();
+    assert!(refused >= 2, "{refused} own admission rows");
+    unlabeled(&daemon.read("explicit_search", None).await);
+    assert_eq!(daemon.chain(&ids).await["chains"], entries);
+    let unreadable = core_connection(&daemon)
+        .execute(
+            "UPDATE admission_decisions SET outcome=CAST(x'ff' AS TEXT)
+             WHERE subject_object_id IN ('decision-object-1','store-decision-object-1')",
+            [],
+        )
+        .unwrap();
+    assert!(unreadable >= 2, "{unreadable} own admission rows");
+    unlabeled(&daemon.read("explicit_search", None).await);
+    assert_eq!(daemon.chain(&ids).await["chains"], entries);
+    daemon.handler.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_served_head_whose_id_the_redactor_flags_is_disputed() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let created = daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    assert_state(&created, "available", None);
+    let flagged = "AKIAQ7RSTUVWXYZ23456";
+    core_connection(&daemon)
+        .execute_batch(&format!(
+            "CREATE TEMP TABLE o AS SELECT * FROM object_registry WHERE object_id='decision-object-1';
+             UPDATE o SET object_id='{flagged}';
+             INSERT INTO object_registry SELECT * FROM o;
+             CREATE TEMP TABLE d AS SELECT * FROM decisions WHERE object_id='decision-object-1';
+             UPDATE d SET decision_id='{flagged}', object_id='{flagged}';
+             INSERT INTO decisions SELECT * FROM d;
+             CREATE TEMP TABLE a AS SELECT * FROM admission_decisions
+               WHERE subject_object_id='decision-object-1';
+             UPDATE a SET admission_decision_id=admission_decision_id||'-flagged',
+                          subject_object_id='{flagged}';
+             INSERT INTO admission_decisions SELECT * FROM a;"
+        ))
+        .unwrap();
+    let read = daemon.read("explicit_search", None).await;
+    assert!(
+        read["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|row| row["object"]["object_id"] == flagged && row["labeled"] == true),
+        "{read}"
+    );
+    let mut disputed = resolved(flagged, flagged, flagged, 1, true);
+    disputed["caution"] = json!("disputed");
+    let chains = daemon.chain(&[flagged, "decision-object-1"]).await;
+    assert_eq!(
+        chains["chains"],
+        json!([
+            disputed,
+            candidate(
+                "decision-object-1",
+                "decision-object-1",
+                "decision-object-1",
+                1,
+            ),
+        ])
+    );
+    daemon.handler.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_store_error_reading_a_labeled_heads_own_admission_fails_the_lookup() {
+    let daemon = Daemon::start().await;
+    seed_domain(&daemon.store());
+    let created = daemon
+        .commit("create", vec![insert_decision(1)], vec![])
+        .await;
+    assert_state(&created, "available", None);
+    let stale = daemon
+        .commit(
+            "stale",
+            vec![disposition("decision-object-1", "mark_stale")],
+            vec![],
+        )
+        .await;
+    assert_state(&stale, "available", None);
+    core_connection(&daemon)
+        .execute(
+            "UPDATE admission_decisions SET outcome=CAST(x'ff' AS TEXT)
+             WHERE subject_object_id='decision-object-1'",
+            [],
+        )
+        .unwrap();
+    let read = daemon.read("explicit_search", None).await;
+    assert_eq!(read["rows"][0]["labeled"], true, "{read}");
+    let response = daemon
+        .call(
+            daemon.route,
+            chain_request(&daemon.project, SESSION, &["decision-object-1"]),
+        )
+        .await;
+    assert_state(&response, "unavailable", Some("store_unavailable"));
+    assert!(response.get("chains").is_none(), "{response}");
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// A daemon whose artifact store one failed file sync latched samples the block the fixture keys
+/// `kernel_ingestion_fail_closed`, through the host's sanitizer, and keeps reporting it on later samples; the same
+/// daemon read `false` before the fault, also with the capacity warning raised on its sampled facts. A member set by
+/// the capacity warning, or cleared by a later sample, fails, and so does a latch that changes the health status.
+#[tokio::test]
+async fn a_latched_artifact_store_samples_the_recorded_latched_block() {
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/kernel-health-blocks.json"
+    )))
+    .unwrap();
+    let daemon = Daemon::start().await;
+    let store = daemon.handler.kernel_store_for_test().unwrap();
+    daemon.register_caught_up_consumer("projector");
+    let acked = insert_domains(&store, 1, 1);
+    store.mark_outbox_published_through(2, 1).unwrap();
+    store.acknowledge_outbox("projector", acked, 1).unwrap();
+    daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+    let healthy = daemon.handler.health().await;
+    assert_matches_fixture(
+        &sanitized_kernel_block(&healthy),
+        &fixture["healthy"],
+        "healthy",
+    );
+    // The block's member is the latch alone: the store's own facts with the capacity warning raised still read false.
+    let mut warned = store.facts(now_ms()).unwrap();
+    warned.artifact_budget.warn = true;
+    let block = daemon::kernel_routes::health::KernelFactsBlock::from_facts(&warned);
+    assert!(block.artifact_warn, "the block carries the warning");
+    assert!(!block.artifact_ingestion_fail_closed);
+
+    let failed = store.ingest_artifact_with_fault_for_test(
+        ingest_request("latch", b"latch", kernel::Sensitivity::Normal),
+        kernel::ArtifactIngestFault::FileSync,
+    );
+    assert!(failed.is_err(), "the faulted ingest fails");
+    for _ in 0..2 {
+        daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+        let latched = daemon.handler.health().await;
+        // The latch does not itself degrade `health`: the fixture's block holds the lag flag false, so the status
+        // is the one this daemon reported before the fault.
+        assert_eq!(
+            latched.status, healthy.status,
+            "the latch alone changes no health status"
+        );
+        assert_matches_fixture(
+            &sanitized_kernel_block(&latched),
+            &fixture["kernel_ingestion_fail_closed"],
+            "kernel_ingestion_fail_closed",
+        );
+    }
+    daemon.handler.shutdown().await.unwrap();
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Hold {
+    Nothing,
+    ProjectTier,
+    UserTier,
+}
+
+impl Hold {
+    /// A table whose `enabled` the user's tier alone may set. Each case sets its own in the held project's tier, so each load of that tier reports a warning that names the case.
+    fn user_only_table(self) -> &'static str {
+        match self {
+            Self::Nothing => "source_capture",
+            Self::ProjectTier => "verifier",
+            Self::UserTier => "contradiction_candidates",
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_held_tier_read_of_one_open_holds_no_other_route() {
+    // The standing route's transform must trigger a config load for the tier-read hook to observe it, so this test sets a summarizer model in a user tier of its own.
+    const CHILD: &str = "EIDNARA_TEST_HELD_TIER_READ_USER_CONFIG";
+    if std::env::var_os(CHILD).is_none() {
+        let output = user_tier_child::run_with_user_tier(
+            stringify!(a_held_tier_read_of_one_open_holds_no_other_route),
+            CHILD,
+            r#"{ "history_summarizer": { "model": "model-a" } }"#,
+        );
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        for hold in [Hold::ProjectTier, Hold::UserTier] {
+            let table = hold.user_only_table();
+            let warning =
+                format!("daemon: config warning: ignoring /{table}/enabled from project tier");
+            assert!(
+                stderr.contains(&warning),
+                "{hold:?}: the held load reports its warnings: {stderr}"
+            );
+        }
+        return;
+    }
+    // The control runs last: a thread writes the warnings and nothing flushes it at the exit, so each held case's warning has a case's time to get out.
+    for hold in [Hold::ProjectTier, Hold::UserTier, Hold::Nothing] {
+        others_are_served_beside(hold).await;
+    }
+}
+
+async fn others_are_served_beside(hold: Hold) {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex, mpsc};
+
+    const BOUND: Duration = Duration::from_secs(30);
+
+    let (begun, mut read_begun) = tokio::sync::mpsc::unbounded_channel();
+    let (release, held) = mpsc::channel::<()>();
+    let gate = Arc::new(Mutex::new(None));
+    let standing_loads = Arc::new(AtomicUsize::new(0));
+    let handler = Handler::new().with_tier_read_hook_for_test({
+        let gate = Arc::clone(&gate);
+        let standing_loads = Arc::clone(&standing_loads);
+        move |project_root: Option<&Path>| {
+            if project_root.is_some_and(|root| root.ends_with("project")) {
+                standing_loads.fetch_add(1, Ordering::SeqCst);
+            }
+            let named = match hold {
+                Hold::Nothing => false,
+                Hold::ProjectTier => project_root.is_some_and(|root| root.ends_with("held")),
+                Hold::UserTier => project_root.is_none(),
+            };
+            // The first named read behind the arming takes the receiver, so one read is held.
+            let held: Option<mpsc::Receiver<()>> =
+                named.then(|| gate.lock().unwrap().take()).flatten();
+            if let Some(held) = held {
+                begun.send(()).unwrap();
+                // A failed assertion drops the sender, which releases the read as well.
+                let _ = held.recv();
+            }
+        }
+    });
+    let daemon =
+        Arc::new(Daemon::start_with(handler.with_open_load_bound_for_test(5 * BOUND)).await);
+    *gate.lock().unwrap() = Some(held);
+
+    let open = |name: &'static str, channel: u16| {
+        let daemon = Arc::clone(&daemon);
+        let root = daemon._data.path().join(name);
+        fs::create_dir_all(&root).unwrap();
+        let memory_off = name == "held";
+        let tier = root.join(".eidnara/eidnara.jsonc");
+        if memory_off {
+            let table = hold.user_only_table();
+            let text = json!({ "memory": { "enabled": false }, table: { "enabled": true } });
+            fs::create_dir(root.join(".eidnara")).unwrap();
+            fs::write(&tier, text.to_string()).unwrap();
+        }
+        tokio::spawn(async move {
+            let route = RouteHandle { channel, epoch: 1 };
+            let outcome = daemon
+                .handler
+                .bind(route, route_identity(&root, "pi", name))
+                .await;
+            assert!(matches!(outcome, BindOutcome::Accept), "{name}");
+            let request = read_request(&root, name, "explicit_search", None);
+            assert_state(&daemon.call(route, request).await, "available", None);
+            // A route serves under the config its open loaded, the project's own tier included: the tier leaves memory on by now, and a load at the request would find it so. A tier that was removed would not do, since its opt-out stands in for the missing file. The memory tool answers on a route of a plugin's harness alone, so the opens bind as `pi`.
+            let expected = if memory_off {
+                fs::write(&tier, "{}").unwrap();
+                "memory is off for this project"
+            } else {
+                "memory reads are served from canonical kernel state"
+            };
+            let memory = json!({ "name": "eidnara_memory", "arguments": { "action": "get" } });
+            let answer = daemon.call(route, memory).await.to_string();
+            assert!(answer.contains(expected), "{name}: {answer}");
+        })
+    };
+
+    let held_open = open("held", 21);
+    if hold != Hold::Nothing {
+        tokio::time::timeout(BOUND, read_begun.recv())
+            .await
+            .expect("the held open reaches its tier read");
+    }
+
+    tokio::time::timeout(BOUND, open("unrelated", 22))
+        .await
+        .unwrap_or_else(|_| panic!("{hold:?}: the unrelated open has no answer"))
+        .unwrap();
+    let standing = tokio::spawn({
+        let daemon = Arc::clone(&daemon);
+        async move { daemon.read("explicit_search", None).await }
+    });
+    let standing = tokio::time::timeout(BOUND, standing)
+        .await
+        .unwrap_or_else(|_| panic!("{hold:?}: the standing route has no answer"))
+        .unwrap();
+    assert_state(&standing, "available", None);
+
+    let loads_before = standing_loads.load(Ordering::SeqCst);
+    let pass = tokio::spawn({
+        let daemon = Arc::clone(&daemon);
+        let request = json!({
+            "method": "transform",
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "held-tier-read",
+            "serializer_profile": "owned-llmrunner",
+            "session_id": SESSION,
+            "render_config": "held-tier-read",
+            "messages": [{
+                "mid": "m1",
+                "ordinal": 1,
+                "ck": {
+                    "role": "user",
+                    "content": [{"kind": {"type": "text", "text": "live prompt"}}],
+                    "meta": {"harness_id": "m1"}
+                }
+            }]
+        });
+        async move { daemon.call(daemon.route, request).await }
+    });
+    let pass = tokio::time::timeout(BOUND, pass)
+        .await
+        .unwrap_or_else(|_| panic!("{hold:?}: the standing route's pass has no answer"))
+        .unwrap();
+    assert_eq!(pass["status"], "ok", "{hold:?}: {pass}");
+    assert!(
+        standing_loads.load(Ordering::SeqCst) > loads_before,
+        "{hold:?}: the pass loads the config: {pass}"
+    );
+
+    if hold != Hold::Nothing {
+        assert!(!held_open.is_finished(), "{hold:?}: the read is still held");
+    }
+    drop(release);
+    tokio::time::timeout(BOUND, held_open)
+        .await
+        .unwrap_or_else(|_| panic!("{hold:?}: the released open has no answer"))
+        .unwrap();
+    daemon.handler.shutdown().await.unwrap();
+}
+
+#[path = "kernel_routes/matching_pages.rs"]
+mod matching_pages;
+#[path = "support/user_tier_child.rs"]
+mod user_tier_child;
+
+/// CS2 at the daemon: each health answer says what the open store says of its refused commits at that answer, over
+/// the sample it last took. A ready block carries the member set, with its cause, and cleared again with no new sample
+/// and no change of the health status; a block ahead of the first sample, a stale one and a failed sample's carry it as
+/// `true` alone, and a closed store's carries none. The daemon has given the store an observer, whose lines this does not
+/// read. A member read at the sample alone, or one that degrades the health, fails here.
+#[tokio::test]
+async fn each_health_answer_carries_a_refused_commit_over_the_last_sample() {
+    // SAFETY: this test binary registers, unregisters and frees no VFS, so SQLite's own VFSes stand under the
+    // built-in names for the life of the process.
+    unsafe { storage::log_sync_fault::install_log_sync_faults() };
+    let fixture: serde_json::Value = serde_json::from_str(include_str!(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/kernel-health-blocks.json"
+    )))
+    .unwrap();
+    let daemon = Daemon::start().await;
+    let store = daemon.handler.kernel_store_for_test().unwrap();
+    daemon.register_caught_up_consumer("projector");
+    let acked = insert_domains(&store, 1, 1);
+    store.mark_outbox_published_through(2, 1).unwrap();
+    store.acknowledge_outbox("projector", acked, 1).unwrap();
+    let root = kernel_root(&daemon.descriptor);
+    let refuse = |cause: &str| {
+        let fail = match cause {
+            "no_space" => storage::log_sync_fault::fail_log_writes,
+            "io_error" => storage::log_sync_fault::fail_log_syncs,
+            _ => panic!("no fault gives {cause}"),
+        };
+        let fault = fail(&root, usize::MAX);
+        let refused = store.commit(intent("refused"), |_| Ok(String::new()));
+        assert_eq!(refused.map(|_| ()), Err(kernel::KernelError::Io));
+        drop(fault);
+    };
+    let land = |key: &str| {
+        let landed = store.commit(intent(key), |_| Ok(String::new())).unwrap();
+        assert!(!landed.replayed);
+    };
+    let members = |block: &serde_json::Value| {
+        ["commit_refused_for_storage", "commit_refusal_cause"].map(|name| block.get(name).cloned())
+    };
+    let set = |cause: &str| [Some(json!(true)), Some(json!(cause))];
+    // An answer over a block with no facts: its state, its sample's time as the daemon gives it, and the members.
+    let answered = async || {
+        let health = daemon.handler.health().await;
+        let block = sanitized_kernel_block(&health);
+        (
+            block["kernel_state"].clone(),
+            kernel_block(&health)["sampled_at_ms"].clone(),
+            members(&block),
+        )
+    };
+    // A store keeps its first observer, so one given to the installed store is told of a transition only where the
+    // daemon gave none.
+    let told = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let late = std::sync::Arc::clone(&told);
+    store.observe_refused_commits(move |_, _| {
+        late.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    });
+
+    // Ahead of the first sample.
+    refuse("io_error");
+    let starting = json!("starting");
+    assert_eq!(
+        answered().await,
+        (starting.clone(), json!(null), set("io_error"))
+    );
+    land("lands-unsampled");
+    assert_eq!(answered().await, (starting, json!(null), [None, None]));
+
+    // Over a ready sample.
+    daemon.handler.sample_kernel_health_for_test(now_ms()).await;
+    let healthy = daemon.handler.health().await;
+    refuse("no_space");
+    let answer = daemon.handler.health().await;
+    assert_eq!(answer.status, healthy.status);
+    let block = sanitized_kernel_block(&answer);
+    let name = "kernel_commit_refused_for_storage";
+    assert_matches_fixture(&block, &fixture[name], name);
+    let sampled_at = kernel_block(&healthy)["sampled_at_ms"].clone();
+    assert_eq!(block["sampled_at_ms"], sampled_at, "no new sample");
+    let request = json!({"method": "status", "session_id": "session-a"});
+    let status = daemon.call(daemon.route, request).await;
+    assert_eq!(members(&status["kernel"]), set("no_space"));
+    land("lands-sampled");
+    let block = sanitized_kernel_block(&daemon.handler.health().await);
+    assert_matches_fixture(&block, &fixture["healthy"], "healthy");
+
+    // Over a stale sample.
+    let unavailable = json!("unavailable");
+    daemon.handler.expire_kernel_health_for_test();
+    refuse("io_error");
+    assert_eq!(
+        answered().await,
+        (unavailable.clone(), sampled_at.clone(), set("io_error"))
+    );
+    land("lands-stale");
+    assert_eq!(
+        answered().await,
+        (unavailable.clone(), sampled_at, [None, None])
+    );
+
+    // Over a failed sample: the store refuses a time below zero ahead of any read.
+    daemon.handler.sample_kernel_health_for_test(-1).await;
+    refuse("no_space");
+    assert_eq!(
+        answered().await,
+        (unavailable.clone(), json!(-1), set("no_space"))
+    );
+    land("lands-failed");
+    assert_eq!(
+        answered().await,
+        (unavailable.clone(), json!(-1), [None, None])
+    );
+    assert_eq!(told.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+    // A closed store.
+    refuse("no_space");
+    daemon.handler.shutdown().await.unwrap();
+    let (state, _, members) = answered().await;
+    assert_eq!((state, members), (unavailable, [None, None]));
+}
+
+/// Bytes, a question about them and its answers.
+struct EgressRow {
+    held: &'static str,
+    digest: String,
+    asserted: &'static str,
+    owner: String,
+    local: &'static str,
+    remote: &'static str,
+}
+
+type HeldClass = (&'static str, Sensitivity, ProviderEgress);
+
+/// Ingests `payload` and commits the decision `index` that cites it, for the project
+/// of `b` or for the daemon's own. Returns the digest.
+async fn hold(
+    daemon: &Daemon,
+    b: Option<&(RouteHandle, PathBuf)>,
+    index: i64,
+    payload: &str,
+    (_, sensitivity, provider_egress): HeldClass,
+) -> String {
+    let key = index.to_string();
+    let mut request = ingest_request(&key, payload.as_bytes(), sensitivity);
+    request.provider_egress = provider_egress;
+    let handle = daemon.store().ingest_artifact(request).unwrap();
+    let cite = vec![citing_decision(index, &handle.evidence_id)];
+    let committed = match b {
+        Some((route, root)) => commit_b(daemon, *route, root, &key, cite).await,
+        None => daemon.commit(&key, cite, vec![]).await,
+    };
+    assert_state(&committed, "available", None);
+    assert!(is_live(
+        &daemon.store(),
+        &format!("decision-object-{index}")
+    ));
+    handle.digest
+}
+
+fn purge(daemon: &Daemon, digest: &str) {
+    daemon
+        .store()
+        .delete_artifact(ArtifactDeletionRequest {
+            intent: intent(digest),
+            identity: ArtifactDeletionIdentity::Digest(digest.to_string()),
+            kind: ArtifactDeletionKind::Purge,
+            operator_id: Some("operator-1".to_string()),
+            target_locator: Some("incident://egress-table".to_string()),
+            reason: Some("purged by an operator".to_string()),
+            deleted_at: 42,
+        })
+        .unwrap();
+}
+
+#[tokio::test]
+async fn an_egress_decision_answers_by_the_routes_own_scope() {
+    use ProviderEgress::{LocalOnly, RemoteAllowed};
+    use Sensitivity::{Normal, Secret, Sensitive};
+
+    let normal = ("normal", Normal, RemoteAllowed);
+    let local_only = ("normal, local only", Normal, LocalOnly);
+    let sensitive = ("sensitive", Sensitive, RemoteAllowed);
+    let secret = ("secret", Secret, RemoteAllowed);
+    let daemon = Daemon::start().await;
+    egress_fixture(&daemon).await;
+    let cites_nothing = vec![insert_decision(10), insert_decision(58)];
+    let cites_nothing = daemon.commit("10", cites_nothing, vec![]).await;
+    assert_state(&cites_nothing, "available", None);
+    let b = daemon.bind_project("project-b").await;
+    let store = daemon.store();
+    let digest_of = |index: i64| sha256_hex(format!("bytes {index}").as_bytes());
+    let recorder = Recorder(std::sync::atomic::AtomicUsize::new(0));
+    // Asked ahead of its write, the owner of 31 is nobody's. Row group 2 asks for it again behind the write, which
+    // rejects an answer that is kept from an earlier question.
+    for (destination, word) in [("local", "wrong_scope"), ("remote", "unknown_sensitive")] {
+        let early = daemon
+            .egress(
+                &recorder,
+                &digest_of(31),
+                destination,
+                "normal",
+                "decision-object-31",
+            )
+            .await;
+        assert_eq!(early, refused(word), "{destination}, ahead of the write");
+    }
+
+    // 31 to 33 and 35 are cited by an owner that is served, but for the secret of 35. The owners of 36 and 37 are
+    // contradicted below: they stay live, and no surface serves them. That of 39 is retired and that of 42 superseded,
+    // and the evidence that each cites stays live. That of 58 is contradicted too, and cites by an event alone.
+    for (index, class) in [
+        (31, normal),
+        (32, local_only),
+        (33, sensitive),
+        (35, secret),
+        (36, sensitive),
+        (37, local_only),
+        (39, sensitive),
+        (42, sensitive),
+    ] {
+        hold(&daemon, None, index, &format!("bytes {index}"), class).await;
+    }
+    let changed = daemon
+        .commit(
+            "change-owners",
+            vec![
+                disposition("decision-object-36", "contradict"),
+                disposition("decision-object-37", "contradict"),
+                disposition("decision-object-58", "contradict"),
+                json!({"op": "retire_decision", "object_id": "decision-object-39"}),
+                json!({"op": "supersede_decision", "replaced_object_id": "decision-object-42", "spec": decision_spec(43)}),
+            ],
+            vec![],
+        )
+        .await;
+    assert_state(&changed, "available", None);
+    // Owner 38 was never admitted, and stands under another scope id that names the route's project. Owner 44 is as
+    // live and cites as it does, under no scope: a row that names no project is no route's own.
+    let root = daemon.project.canonicalize().unwrap();
+    let project = sha256_hex(root.to_string_lossy().as_bytes());
+    store
+        .commit(intent("alias-scope"), |envelope| {
+            envelope.insert_scope(project_scope_spec("scope-alias", &project))?;
+            Ok(String::new())
+        })
+        .unwrap();
+    for (index, scope_id) in [(38, Some("scope-alias")), (44, None)] {
+        let key = index.to_string();
+        let bytes = format!("bytes {index}");
+        let evidence = store
+            .ingest_artifact(ingest_request(&key, bytes.as_bytes(), Sensitive))
+            .unwrap()
+            .evidence_id;
+        store
+            .commit(intent(&format!("owner-{index}")), |envelope| {
+                let mut owner = store_decision(index, "scope-alias", &format!("lineage-{index}"));
+                owner.object_id = format!("decision-object-{index}");
+                owner.scope_id = scope_id.map(str::to_string);
+                owner.evidence_id = Some(evidence);
+                envelope.insert_decision(owner)?;
+                Ok(String::new())
+            })
+            .unwrap();
+        assert!(is_live(&store, &format!("decision-object-{index}")));
+    }
+    // An observation is an owner as a decision is: that of 45 cites sensitive bytes.
+    let evidence = store
+        .ingest_artifact(ingest_request("45", b"bytes 45", Sensitive))
+        .unwrap()
+        .evidence_id;
+    store
+        .commit(intent("observation-45"), |envelope| {
+            let mut observed = code_observation(45, "lineage-45");
+            observed.scope_id = Some("scope-alias".to_string());
+            observed.evidence_id = Some(evidence);
+            envelope.insert_observation(observed)?;
+            Ok(String::new())
+        })
+        .unwrap();
+    assert!(is_live(&store, "observation-object-45"));
+
+    // The owners of 51 to 56 cite the bytes by an event among others and by no row of their own, as a captured memory
+    // does; that of 56 is project B's. Owner 31 cites the bytes of 57 so, beside the bytes that its own row cites.
+    let captured = (51..=55).map(insert_decision).collect();
+    let captured = daemon.commit("captured", captured, vec![]).await;
+    assert_state(&captured, "available", None);
+    let theirs = commit_b(&daemon, b.0, &b.1, "captured-b", vec![insert_decision(56)]).await;
+    assert_state(&theirs, "available", None);
+    for (index, owner, (_, sensitivity, egress)) in [
+        (51, 51, sensitive),
+        (52, 52, secret),
+        (53, 53, local_only),
+        (54, 54, normal),
+        (55, 55, sensitive),
+        (56, 56, sensitive),
+        (57, 31, sensitive),
+        (58, 58, sensitive),
+    ] {
+        let payload = format!("bytes {index}");
+        let mut request = ingest_request(&index.to_string(), payload.as_bytes(), sensitivity);
+        request.provider_egress = egress;
+        let evidence = store.ingest_artifact(request).unwrap().evidence_id;
+        store
+            .commit(intent(&format!("event-{index}")), |envelope| {
+                for evidence_id in ["evidence-normal", &evidence, "evidence-normal"] {
+                    let event = kernel::DecisionEventSpec {
+                        event_kind: "cited".to_string(),
+                        payload: kernel::DecisionEventPayload {
+                            summary: "cited".to_string(),
+                        },
+                        evidence_id: Some(evidence_id.to_string()),
+                        recorded_at: 1,
+                    };
+                    envelope.append_decision_event(&format!("decision-{owner}"), event)?;
+                }
+                Ok(String::new())
+            })
+            .unwrap();
+    }
+    purge(&daemon, &digest_of(55));
+
+    // Digests with an owner that the route's project does not have.
+    let mut elsewhere = vec![
+        ("nobody's", "a".repeat(64), 2),
+        ("the route's own, local only", digest_of(32), 21),
+        ("the route's own, sensitive", digest_of(33), 21),
+        ("the route's own, secret", digest_of(35), 21),
+        ("the route's own, by an event", digest_of(51), 21),
+        ("sensitive, by an event", digest_of(56), 56),
+    ];
+    for (index, class) in [
+        (21, normal),
+        (22, local_only),
+        (23, sensitive),
+        (24, secret),
+    ] {
+        let digest = hold(&daemon, Some(&b), index, &format!("bytes {index}"), class).await;
+        elsewhere.push((class.0, digest, index));
+    }
+    let their_purged = hold(&daemon, Some(&b), 25, "bytes 25", normal).await;
+    purge(&daemon, &their_purged);
+    elsewhere.push(("purged", their_purged, 25));
+    let own_purged = hold(&daemon, None, 30, "bytes 30", normal).await;
+    purge(&daemon, &own_purged);
+    let mut not_the_routes_own = Vec::new();
+    for (index, held) in [
+        (30, "the route's own, purged"),
+        (39, "the route's own, of a retired owner"),
+        (42, "the route's own, of a superseded owner"),
+        (44, "sensitive, of an owner under no scope"),
+        (55, "the route's own, by an event and purged"),
+    ] {
+        not_the_routes_own.push(EgressRow {
+            held,
+            digest: digest_of(index),
+            asserted: "normal",
+            owner: format!("decision-object-{index}"),
+            local: "wrong_scope",
+            remote: "unknown_sensitive",
+        });
+    }
+    for (held, digest, their_owner) in elsewhere {
+        for asserted in ["normal", "sensitive", "secret"] {
+            // The route's own that cites other bytes, and by an event, its own that cites none, the other project's,
+            // and none.
+            for owner in [
+                "decision-object-1".to_string(),
+                "decision-object-54".to_string(),
+                "decision-object-10".to_string(),
+                format!("decision-object-{their_owner}"),
+                "never-written".to_string(),
+            ] {
+                not_the_routes_own.push(EgressRow {
+                    held,
+                    digest: digest.clone(),
+                    asserted,
+                    owner,
+                    local: "wrong_scope",
+                    remote: "unknown_sensitive",
+                });
+            }
+        }
+    }
+
+    let mut the_routes_own = Vec::new();
+    for (index, asserted, local, remote) in [
+        (31, "normal", "allowed", "allowed"),
+        (31, "secret", "allowed", "allowed"),
+        (32, "normal", "allowed", "provider_restricted"),
+        (33, "normal", "under_declared", "under_declared"),
+        (33, "sensitive", "allowed", "sensitive_remote"),
+        (35, "normal", "secret", "secret"),
+        (36, "normal", "under_declared", "under_declared"),
+        (36, "sensitive", "wrong_scope", "sensitive_remote"),
+        (37, "normal", "wrong_scope", "provider_restricted"),
+        (38, "normal", "under_declared", "under_declared"),
+        (38, "sensitive", "wrong_scope", "sensitive_remote"),
+        (51, "normal", "under_declared", "under_declared"),
+        (51, "sensitive", "wrong_scope", "sensitive_remote"),
+        (52, "normal", "secret", "secret"),
+        (53, "normal", "wrong_scope", "provider_restricted"),
+        (54, "normal", "wrong_scope", "wrong_scope"),
+        (58, "normal", "under_declared", "under_declared"),
+    ] {
+        the_routes_own.push(EgressRow {
+            held: "the route's own",
+            digest: digest_of(index),
+            asserted,
+            owner: format!("decision-object-{index}"),
+            local,
+            remote,
+        });
+    }
+    // The bytes of 57 and of 45 are the route's own under an owner that is told their class and backs no `allowed`:
+    // one that cites them by an event beside the bytes of its own row, which it is allowed, and an observation.
+    for (digest, owner, asserted, local, remote) in [
+        (
+            57,
+            "decision-object-31",
+            "normal",
+            "under_declared",
+            "under_declared",
+        ),
+        (
+            57,
+            "decision-object-31",
+            "sensitive",
+            "wrong_scope",
+            "sensitive_remote",
+        ),
+        (
+            45,
+            "observation-object-45",
+            "normal",
+            "under_declared",
+            "under_declared",
+        ),
+    ] {
+        the_routes_own.push(EgressRow {
+            held: "the route's own",
+            digest: digest_of(digest),
+            asserted,
+            owner: owner.to_string(),
+            local,
+            remote,
+        });
+    }
+
+    let digest = hold(&daemon, None, 40, "bytes of both", normal).await;
+    hold(&daemon, Some(&b), 41, "bytes of both", sensitive).await;
+    let held_by_both = vec![EgressRow {
+        held: "normal here and sensitive there",
+        digest,
+        asserted: "normal",
+        owner: "decision-object-40".to_string(),
+        local: "under_declared",
+        remote: "under_declared",
+    }];
+
+    let before = write_counts(&daemon);
+    let mut report = String::new();
+    for (rejects, rows) in [
+        (
+            "scope, liveness or the citation is unread, or read behind a stored class or a tombstone, or for one destination alone",
+            not_the_routes_own,
+        ),
+        (
+            "an own owner's class is hidden, or one that is not served or cites by an event alone is allowed",
+            the_routes_own,
+        ),
+        (
+            "a digest carries one class for all its holders, a known limit that is cured where this is allowed",
+            held_by_both,
+        ),
+    ] {
+        for row in rows {
+            for (destination, word) in [("local", row.local), ("remote", row.remote)] {
+                let expected = match word {
+                    "allowed" => json!("allowed"),
+                    reason => refused(reason),
+                };
+                let answer = daemon
+                    .egress(
+                        &recorder,
+                        &row.digest,
+                        destination,
+                        row.asserted,
+                        &row.owner,
+                    )
+                    .await;
+                if answer != expected {
+                    report += &format!(
+                        "{rejects}: {} bytes, {destination}, asserted {}, {}: {answer}, not {expected}\n",
+                        row.held, row.asserted, row.owner
+                    );
+                }
+            }
+        }
+    }
+    assert!(report.is_empty(), "{report}");
+    assert_eq!(
+        recorder.requests(),
+        6,
+        "one request for each allowed answer, and none for a refusal"
+    );
+    // The holder's own route is allowed what the table refuses this one, which is then refused it again, and the
+    // holder is allowed it again: a repeated question reads the same answer.
+    for (route, root, session, decision) in [
+        (b.0, &b.1, "session-b", json!("allowed")),
+        (
+            daemon.route,
+            &daemon.project,
+            SESSION,
+            refused("unknown_sensitive"),
+        ),
+        (b.0, &b.1, "session-b", json!("allowed")),
+    ] {
+        let question = egress_request(
+            root,
+            session,
+            &digest_of(21),
+            "remote",
+            "normal",
+            "decision-object-21",
+        );
+        let answer = daemon.call(route, question).await;
+        assert_eq!(
+            answer,
+            json!({"state": {"kind": "available"}, "decision": decision}),
+            "{session}"
+        );
+    }
+    assert_eq!(write_counts(&daemon), before, "a decision wrote");
+    daemon.handler.shutdown().await.unwrap();
+}
+
+/// Another project's owner answers an egress decision as an id never written also where that project's stored scope
+/// does not load, whatever the owner cites: by its own row, by an event alone, or not at all. The scope's `exact`
+/// project value names the other project, and nothing else of it is read. A route that loads every term of a citing
+/// owner's scope answers `unavailable` for the bytes that the other project holds, and so tells them from bytes that
+/// nobody holds. The project that the scope belongs to still fails on it, for an owner that cites the bytes and for one
+/// that does not, since the scope is asked ahead of the citation: a route that answers the pair for every scope that
+/// does not load fails here too.
+#[tokio::test]
+async fn an_egress_decision_answers_a_foreign_owner_as_unwritten_under_a_scope_that_does_not_load()
+{
+    let damages: [fn(&Daemon, &str); 2] = [
+        add_undecodable_branch_term,
+        empty_the_unused_set_of_the_project_term,
+    ];
+    for damage in damages {
+        let daemon = Daemon::start().await;
+        let store = daemon.store();
+        seed_domain(&store);
+        let b = daemon.bind_project("project-b").await;
+        let sensitive = (
+            "sensitive",
+            Sensitivity::Sensitive,
+            ProviderEgress::RemoteAllowed,
+        );
+        // Project B's owner 21 cites the bytes by its own row, and its owner 22 by an event alone.
+        let held = hold(&daemon, Some(&b), 21, "bytes 21", sensitive).await;
+        let by_event = vec![insert_decision(22)];
+        let by_event = commit_b(&daemon, b.0, &b.1, "by-event", by_event).await;
+        assert_state(&by_event, "available", None);
+        store
+            .commit(intent("event-22"), |envelope| {
+                let event = kernel::DecisionEventSpec {
+                    event_kind: "cited".to_string(),
+                    payload: kernel::DecisionEventPayload {
+                        summary: "cited".to_string(),
+                    },
+                    evidence_id: Some("evidence-21".to_string()),
+                    recorded_at: 1,
+                };
+                envelope.append_decision_event("decision-22", event)?;
+                Ok(String::new())
+            })
+            .unwrap();
+        let nobodys = "a".repeat(64);
+        let ask_b = |digest: &str, owner: &str| {
+            let question = egress_request(&b.1, "session-b", digest, "remote", "normal", owner);
+            daemon.call(b.0, question)
+        };
+        // The control: over the whole scope each owner is told the class of the bytes it cites.
+        for owner in ["decision-object-21", "decision-object-22"] {
+            let told =
+                json!({"state": {"kind": "available"}, "decision": refused("under_declared")});
+            assert_eq!(ask_b(&held, owner).await, told, "{owner}");
+        }
+        let scope_b = daemon.scope_id_on(b.0, &b.1).await;
+        damage(&daemon, &scope_b);
+
+        let recorder = Recorder(std::sync::atomic::AtomicUsize::new(0));
+        for owner in ["decision-object-21", "decision-object-22", "never-written"] {
+            for digest in [&held, &nobodys] {
+                for (destination, word) in
+                    [("local", "wrong_scope"), ("remote", "unknown_sensitive")]
+                {
+                    let answer = daemon
+                        .egress(&recorder, digest, destination, "normal", owner)
+                        .await;
+                    assert_eq!(answer, refused(word), "{owner}, {digest}, {destination}");
+                }
+            }
+        }
+        for digest in [&held, &nobodys] {
+            let own = ask_b(digest, "decision-object-21").await;
+            assert_state(&own, "unavailable", Some("store_unsupported"));
+            assert!(own.get("decision").is_none(), "{own}");
+        }
+        daemon.handler.shutdown().await.unwrap();
+    }
 }

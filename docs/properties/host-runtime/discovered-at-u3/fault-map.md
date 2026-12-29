@@ -73,7 +73,7 @@ fault. `F1` through `F3` are inputs rather than faults; the rows say so.
 
 | Class | Description | Available today |
 | --- | --- | --- |
-| **F0** test execution in CI | A workflow job that builds and runs the checks a record's oracle lives in | **Yes.** `ci.yml:118` and `:126` run `cargo test --workspace --all-targets --all-features --locked` under two toolchains; `:122` runs `--doc`. Every binary and inline module in scope executes, twice, on `ubuntu-latest` (`:14`). Two `#[ignore]` tests and six ORT-gated early returns are the whole exception list; see `F8` |
+| **F0** test execution in CI | A workflow job that builds and runs the checks a record's oracle lives in | **Yes.** In `.github/workflows/ci.yml`, `test-shards` and `eval-campaign` together run every target of the workspace with all features on the pinned toolchain, `test-shards` runs the doctests beside them, and `stable` with `stable-tests` runs every target again on the stable one. Every binary and inline module in scope executes on `ubuntu-latest`: once on a pull request, and a second time on a push run of `main` while the stable toolchain differs from the pinned one. At `572315a` two `#[ignore]` tests and six ORT-gated early returns were the whole exception list; see `F8` |
 | **F1** a committed vector and a test-local oracle | Fixed inputs, a committed output literal, and an implementation of the same derivation that does not call the crate | **Yes, for four of five vector records.** `raw_client::proof` (`tests/support/raw_client.rs:251-269`) is an HMAC transcript written against the protocol text; `raw_client::header` and `decode_header` (`:271-299`) are a hand-written codec; `vector_inputs()` supplies the proof inputs. At `572315a` the closure-digest oracle was a Python `json.dumps(sort_keys=True, indent=2)` run recorded in the evidence file and not in the tree, the bundle-fingerprint oracle was `tests/fixtures/generate-synapse-tiny.py`, in the tree but run by hand, and the credential-fingerprint oracle was a Python run recorded in the evidence file only. After `572315a` each of those three records also has an in-tree Rust oracle that runs whenever CI runs the Rust test jobs; the `F1` caveats below name them and their limits |
 | **F2** a single-field perturbation of a vector input | One logical input field changed while the other inputs are held fixed, so the output must change; a one-byte edit, a whole-digest replacement, and a selector change each count as one field | **Partial.** At `572315a`, `proof_folds_every_input` (`tests/protocol_vectors.rs:75`) perturbs key, both nonces, and daemon id, but against `raw_client::proof`, not `compute_proof`; `ordered_extensions_are_part_of_manifest_identity` (`tests/harness_closure.rs:408`) perturbs one manifest field; `credential_fingerprint_matches_the_committed_vector` (`src/model_execution/subprocess.rs:1660`) perturbs the key only (`:1674-1679`); and no perturbation of the host proof, the credential row fields, or the header fields exists. After `572315a`, `every_artifact_hash_and_embedding_scalar_participates_in_the_fingerprint` (`crates/host-runtime/src/local_embeddings/bundle.rs:1114`) changes each listed field of one synthetic bundle manifest with two initializers alone and asserts that `canonical_fingerprint` moves; it covers only the fields it mutates. The one-bit artifact flip is an `F7` file-integrity fault, because `load_bundle` rejects it by the artifact's own digest before the fingerprint comparison |
 | **F3** environment value shapes | Relative, empty, and absent `XDG_DATA_HOME` and `HOME` | **Yes, and it is a pure function.** `default_data_root(DataRootEnv)` (`src/instance.rs:155`) takes the two values as arguments; `default_root_follows_xdg_then_home` (`:867`) drives all five shapes (`:878-903`). The production arm that reads the process environment (`:138-141`) is not driven, by design |
@@ -103,15 +103,15 @@ name.
 
 **After `572315a`, every `F1` record has an in-tree oracle that runs whenever CI
 runs the Rust test jobs, and the Python runs in the evidence files are
-historical.** The Rust test jobs are `test-shards`, selected by the `test` path
-filter, and `stable`, selected by the `rust` filter
-(`.github/workflows/ci.yml:702-709`, `:808-815`). Both run on every push to
+historical.** The Rust test jobs are `test-shards` and `eval-campaign`, selected by
+the `test` path filter, and `stable` with `stable-tests`, selected by the `rust` filter, all in
+`.github/workflows/ci.yml`. They run on every push run of
 `main`, merge-group, scheduled, and dispatched run, when the filter step fails,
 and on a pull request whose changed paths match the filter; every path under
-`crates/**` matches both (`.github/workflows/ci.yml:117-118`, `:147-157`). The
-`stable` job runs its test step only when the stable toolchain differs from
-1.98 (`.github/workflows/ci.yml:858-859`). A pull request that changes only
-files under `docs/properties/host-runtime/` runs neither job. The three added
+`crates/**` matches both filters. `stable` and `stable-tests` run their test steps only when the
+stable toolchain differs from 1.98 and the event is not a pull request, so on a
+pull request the other two run the oracles. A pull request that changes only
+files under `docs/properties/host-runtime/` runs none of the four. The three added
 oracles have these limits:
 
 - `the_committed_local_embeddings_tiny_bundle_is_the_generated_bundle`
@@ -127,12 +127,12 @@ oracles have these limits:
   the same two steps, so the test's independence covers the typed `Serialize`
   impl only.
 - `credential_fingerprint_matches_the_documented_derivation_across_rows`
-  (`crates/host-runtime/src/model_execution/subprocess.rs:3457`) checks
+  (`crates/host-runtime/src/model_execution/subprocess.rs:3460`) checks
   `source_claim` for the environment rows it generates against a test-local
   encoder that imports `SOURCE_CLAIM_DOMAIN` and
   `SOURCE_CLAIM_CANONICALIZATION` from production, so a wrong value of either
   constant is caught only by the committed literal
-  (`crates/host-runtime/src/model_execution/subprocess.rs:3352-3372`).
+  (`crates/host-runtime/src/model_execution/subprocess.rs:3355-3375`).
 
 **`F8`'s absence makes six green tests vacuous, and the records that name them
 say `partial`.** A reader who counts `wrong_ort_identity_disables_the_lane` as
@@ -237,7 +237,7 @@ the five places it would be easiest to write.
 | `u3_manifest_digest_computed_over_sorted_json` | `canonical_manifest` (`harness_closure.rs:254`) ran `sort_json` before hashing | Every digest. Records the canonicalization step without asserting two orderings agreed |
 | `u3_manifest_digest_matched_committed_fixture` | `manifest_digest(pi-valid.json)` returned the literal | The ordinary path of `tests/harness_closure.rs:429` |
 | `u3_credential_row_selected_from_a_multi_provider_snapshot` | `provider_row` chose one row from a snapshot holding at least two provider credentials | Legal, produced by `:2840`. Precondition of "exactly one provider row" without asserting no second row leaked |
-| `u3_credential_value_cap_rejected_a_row` | `subprocess.rs:161` returned the over-cap error | The specified rejection path, produced by `:2840`'s cap case. The only observable form of the 16 KiB cap |
+| `u3_credential_value_cap_rejected_a_row` | `crates/host-runtime/src/model_execution/subprocess.rs:219-221` returned the over-cap error | The specified rejection path, produced by the cap case of `tests/model_execution_subprocess.rs:4454`. The only observable form of the 16 KiB cap |
 | `u3_bundle_fingerprint_recomputed_at_load` | `load_bundle` recomputed `canonical_fingerprint` and compared it with the manifest's | Every load. Precondition of `a_stale_fingerprint_disables_the_lane` without asserting the comparison's outcome |
 | `u3_bundle_artifact_digest_verified_at_load` | One artifact's SHA-256 was computed and compared during load | Every load, once per artifact. The precondition `:282` depends on |
 | `u3_model_execution_send_deduplicated_against_a_live_run` | `Supervisor::send` returned an existing run id for an identical key and body | The ordinary dedup path, produced by `:126` and `:165` |

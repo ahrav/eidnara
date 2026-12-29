@@ -566,11 +566,15 @@ impl KernelStore {
 
     /// Returns a registered consumer's durable checkpoint, or `None` for an unregistered `consumer_id`.
     /// A reader snapshot answers it, so a consumer whose acknowledgement reply
-    /// was lost learns what the kernel committed without taking the writer.
+    /// was lost learns what the kernel committed without taking the writer. A caller takes a consumer's presence or
+    /// absence as proof of its registration or release, so the tip is recorded as acknowledged ahead of the answer:
+    /// a write of the record of acknowledged commits, behind a wait of a quarter of a second at most for its lock.
     ///
     /// # Errors
     ///
-    /// Returns [`KernelError::InvalidInput`] when `consumer_id` is empty.
+    /// Returns [`KernelError::InvalidInput`] when `consumer_id` is empty, and [`KernelError::Io`] when the tip, which
+    /// the answer rests on, cannot be recorded as acknowledged, also where the record's lock is not released in
+    /// time; a repeat answers once the record takes the write.
     pub fn outbox_consumer_checkpoint(
         &self,
         consumer_id: &str,
@@ -578,7 +582,9 @@ impl KernelStore {
         self.outbox_consumer_checkpoint_inner(&crate::open::AcquireLimit::default(), consumer_id)
     }
 
-    /// Budget exhaustion returns `KernelError::Deadline` rather than reporting an absent consumer.
+    /// [`Self::outbox_consumer_checkpoint`] under `budget`: budget exhaustion returns `KernelError::Deadline` rather
+    /// than reporting an absent consumer. It writes the record as that function does and answers its
+    /// [`KernelError::Io`]; the wait for the record's lock is the fixed quarter second and does not follow `budget`.
     pub fn outbox_consumer_checkpoint_within_budget(
         &self,
         budget: &crate::applicability::EvalBudget,
@@ -604,6 +610,7 @@ impl KernelStore {
             )
             .optional()
             .map_err(map_sqlite)?;
+        self.record_acknowledged_tip(&reader)?;
         limit.check()?;
         Ok(checkpoint)
     }
@@ -612,7 +619,7 @@ impl KernelStore {
     ///
     /// # Errors
     ///
-    /// Returns [`KernelError::InvalidInput`] when `consumer_id` is empty, [`KernelError::CorruptCanonicalRow`] when the database identity is missing or malformed, and [`KernelError::Deadline`] when the budget is exhausted.
+    /// Returns [`KernelError::InvalidInput`] when `consumer_id` is empty, [`KernelError::CorruptCanonicalRow`] when the database identity is missing or malformed, [`KernelError::Deadline`] when the budget is exhausted, and [`KernelError::Io`] when the tip, which the answer rests on, cannot be recorded as acknowledged.
     pub fn capture_consumer_tip_within_budget(
         &self,
         budget: &crate::applicability::EvalBudget,
@@ -640,6 +647,7 @@ impl KernelStore {
                 database_incarnation_id: checked_database_incarnation_id(database_incarnation_id)?,
                 consumer_checkpoint,
             };
+            self.record_acknowledged(through_commit)?;
             limit.check()?;
             Ok(snapshot)
         })
@@ -713,18 +721,22 @@ impl KernelStore {
     ///
     /// # Errors
     ///
-    /// Returns [`KernelError::NoRequiredConsumers`] when no consumer is registered, since an empty consumer set names no safe horizon.
+    /// Returns [`KernelError::NoRequiredConsumers`] when no consumer is registered, since an empty consumer set names no safe horizon. Returns [`KernelError::InvalidCheckpoint`] and deletes nothing when a checkpoint stands above the committed tip, which only a damaged row does.
     pub fn prune_outbox(&self) -> Result<OutboxPruneResult, KernelError> {
         let mut writer = self.lock_writer()?;
         let tx = begin_fenced_write(&mut writer, self.lease_epoch())?;
-        let horizon = tx
+        let (horizon, highest) = tx
             .query_row_cached(
-                "SELECT MIN(checkpoint_commit_seq) FROM outbox_consumers",
+                "SELECT MIN(checkpoint_commit_seq),MAX(checkpoint_commit_seq) FROM outbox_consumers",
                 [],
-                |row| row.get::<_, Option<i64>>(0),
+                |row| Ok(Option::<i64>::zip(row.get(0)?, row.get::<_, Option<i64>>(1)?)),
             )
             .map_err(map_sqlite)?
             .ok_or(KernelError::NoRequiredConsumers)?;
+        // Such a checkpoint names no commit, so it says nothing of what its consumer has read, also where another one's is lower.
+        if highest > crate::commit_read::tip(&tx).map_err(map_sqlite)? {
+            return Err(KernelError::InvalidCheckpoint);
+        }
         tx.execute_cached(
             "DELETE FROM durable_text_redactions
              WHERE owner_kind='outbox' AND owner_id IN (

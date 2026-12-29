@@ -11,9 +11,17 @@ describe("normalizeEidnaraSearchArgs", () => {
     it("unwraps the imitated-reduced argument shape", () => {
         const args = {
             reduced: true,
-            summary: JSON.stringify({ query: "nested lookup", sources: ["memory"] }),
+            summary: JSON.stringify({ query: "nested lookup", sources: ["memory", "session"] }),
         };
-        expect(normalizeEidnaraSearchArgs(args)).toMatchObject({ query: "nested lookup" });
+        expect(normalizeEidnaraSearchArgs(args)).toMatchObject({
+            query: "nested lookup",
+            sources: ["memory", "session"],
+        });
+        const unknown = {
+            reduced: true,
+            summary: JSON.stringify({ query: "nested lookup", sources: ["notes"] }),
+        };
+        expect(normalizeEidnaraSearchArgs(unknown)).toEqual(unknown);
     });
 
     it("keeps malformed nested summaries as-is instead of guessing", () => {
@@ -27,11 +35,18 @@ describe("extractEidnaraSearchQueryInput", () => {
         expect(extractEidnaraSearchQueryInput({ query: "  spaced query  " })).toEqual({
             ok: true,
             query: "spaced query",
+            ids: null,
+            snapshotOnly: false,
         });
     });
 
     it("returns the empty query for omitted input", () => {
-        expect(extractEidnaraSearchQueryInput({})).toEqual({ ok: true, query: "" });
+        expect(extractEidnaraSearchQueryInput({})).toEqual({
+            ok: true,
+            query: "",
+            ids: null,
+            snapshotOnly: false,
+        });
     });
 
     it("rejects an over-cap query with the byte violation", () => {

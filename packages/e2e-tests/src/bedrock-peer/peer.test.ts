@@ -119,6 +119,20 @@ describe("bedrock peer", () => {
                 }),
             ),
         );
+        const scripted = JSON.parse(
+            captureAnswer(
+                JSON.stringify({
+                    messages: [{ id: "u1", role: "user", text: "Use bun. Thanks." }],
+                }),
+                [
+                    { category: "PROJECT_RULES", quote: "Use bun." },
+                    { category: "PROJECT_RULES", quote: "Use npm." },
+                ],
+            ),
+        );
+        expect(scripted.decisions[0].memories).toEqual([
+            { category: "PROJECT_RULES", content: "Use bun.", quote: "Use bun.", speaker: "user" },
+        ]);
         expect(capture.decisions).toEqual([
             {
                 message_id: "u1",
@@ -145,8 +159,13 @@ describe("bedrock peer", () => {
             2,
         );
         expect(completedWrapupRounds("## Eidnara Wrapup  compacted 1 message (1 round)")).toBe(1);
+        // OpenCode names the outcome in the heading, also of a completed one.
+        expect(completedWrapupRounds("## Eidnara Wrapup: Completed\n\nx (3 rounds)")).toBe(3);
         expect(
             completedWrapupRounds("## Eidnara Wrapup — Partial\n\nstopped (1 round)"),
+        ).toBeUndefined();
+        expect(
+            completedWrapupRounds("## Eidnara Wrapup: Partial\n\nstopped (1 round)"),
         ).toBeUndefined();
         expect(completedWrapupRounds("## Eidnara Wrapup\n\nStarting wrapup…")).toBeUndefined();
         expect(completedWrapupRounds("## Eidnara Wrapup\n\nNothing to compact.")).toBeUndefined();

@@ -5,8 +5,11 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use crate::handler::{ManifestSnapshot, RouteClass, RouteIdentity, RouteTarget, TargetKind};
-use crate::model_execution::source_health;
+use crate::handler::{
+    AddressDifferences, CredentialDifferences, ManifestSnapshot, RouteClass, RouteDifferences,
+    RouteIdentity, RouteTarget, TargetKind,
+};
+use crate::model_execution::{bedrock, network, provider_address, source_health};
 
 pub const CODE_INVALID_CONTROL_REQUEST: &str = "invalid_control_request";
 pub const CODE_UNSUPPORTED_OPERATION: &str = "unsupported_operation";
@@ -53,6 +56,7 @@ pub(crate) const MAX_MODULE_ID_LEN: usize = 128;
 pub(crate) const MAX_PROJECT_ROOT_LEN: usize = 4096;
 pub(crate) const MAX_HARNESS_LEN: usize = 128;
 pub(crate) const MAX_SESSION_LEN: usize = 256;
+pub(crate) const MAX_PRINCIPAL_LEN: usize = 256;
 pub(crate) const MAX_LAUNCH_NONCE_LEN: usize = 256;
 pub(crate) const MAX_CAPABILITY_LEN: usize = 64;
 pub(crate) const MAX_CAPABILITIES: usize = 32;
@@ -78,7 +82,7 @@ pub enum ControlAction {
     },
     RouteOpen {
         target: RouteTarget,
-        identity: RouteIdentity,
+        identity: Box<RouteIdentity>,
     },
     HostShutdown,
     HostStatus,
@@ -200,6 +204,17 @@ fn parse_route_open(
     if let Err(err) = check_string("session", session, MAX_SESSION_LEN, true) {
         return invalid(&err);
     }
+    let principal = match identity.get("principal") {
+        None => None,
+        Some(serde_json::Value::String(principal)) => {
+            if let Err(err) = check_string("identity.principal", principal, MAX_PRINCIPAL_LEN, true)
+            {
+                return invalid(&err);
+            }
+            Some(principal.clone())
+        }
+        Some(_) => return invalid("identity.principal must be a string"),
+    };
 
     let (consumer_module_id, consumer_launch_nonce) = match fields.get("consumer_identity") {
         None | Some(serde_json::Value::Null) => (None, None),
@@ -296,6 +311,24 @@ fn parse_route_open(
         Some(_) => return invalid("credential_fingerprints must be an object"),
     };
 
+    let provider_addresses = match identity.get("provider_addresses") {
+        None | Some(serde_json::Value::Null) => BTreeMap::new(),
+        Some(serde_json::Value::Object(entries)) => {
+            let mut out = BTreeMap::new();
+            for (provider, value) in entries {
+                let Some(entry) = value
+                    .as_str()
+                    .filter(|entry| provider_address::is_entry(provider, entry))
+                else {
+                    return invalid("provider address is outside its form");
+                };
+                out.insert(provider.clone(), entry.to_owned());
+            }
+            out
+        }
+        Some(_) => return invalid("provider_addresses must be an object"),
+    };
+
     let Some(parsed_kind) = TargetKind::parse(kind) else {
         return ControlAction::Reject {
             code: CODE_TARGET_UNAVAILABLE,
@@ -320,16 +353,18 @@ fn parse_route_open(
             module_id: module_id.clone(),
             kind: parsed_kind,
         },
-        identity: RouteIdentity {
+        identity: Box::new(RouteIdentity {
             project_root: PathBuf::from(project_root),
             harness: harness.clone(),
             session: session.clone(),
+            principal,
             consumer_module_id,
             consumer_launch_nonce,
             consumer_capabilities,
             admission_facts,
             credential_fingerprints,
-        },
+            provider_addresses,
+        }),
     }
 }
 
@@ -494,13 +529,30 @@ enum ClientControlResponse {
     RouteOpen {
         route_channel: u16,
         route_epoch: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        credential_differences: Option<CredentialDifferences>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        address_differences: Option<AddressDifferences>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        harness_unavailable: Option<&'static str>,
     },
 }
 
-pub fn route_open_response_json(channel: u16, epoch: u32) -> Vec<u8> {
+pub fn route_open_response_json(
+    channel: u16,
+    epoch: u32,
+    differences: Option<RouteDifferences>,
+    harness_unavailable: Option<&'static str>,
+) -> Vec<u8> {
+    let (credential_differences, address_differences) = differences
+        .map(|found| (found.credentials, found.addresses))
+        .unzip();
     serde_json::to_vec(&ClientControlResponse::RouteOpen {
         route_channel: channel,
         route_epoch: epoch,
+        credential_differences,
+        address_differences,
+        harness_unavailable,
     })
     .expect("route response serialization cannot fail")
 }
@@ -534,10 +586,10 @@ pub(crate) fn components(
 
 /// Retains only kernel health fields with declared types and ranges.
 ///
-/// An invalid field is dropped independently while the rest of the block survives.
+/// An invalid field is dropped independently, a cause with the flag it stands beside, while the rest of the block survives.
 /// A block without a recognized `kernel_state` is dropped whole so a consumer renders the kernel as unknown rather than reading a half-valid block.
 /// An invalid numeric or boolean field is dropped to absent rather than replaced by `null` so a consumer's numeric test never sees a `null` in its place.
-/// `unavailable_reason` is permitted only when `kernel_state` is `unavailable`.
+/// `unavailable_reason` is permitted only when `kernel_state` is `unavailable`, and `commit_refusal_cause` only beside `commit_refused_for_storage` `true` and as `no_space` or `io_error`; a wrong cause drops the cause alone.
 fn sanitize_kernel_block(raw: &serde_json::Value) -> Option<serde_json::Value> {
     // 2^53 is the largest N such that every integer in [0, N] is exactly representable as an IEEE 754 double.
     let raw = raw.as_object()?;
@@ -589,10 +641,23 @@ fn sanitize_kernel_block(raw: &serde_json::Value) -> Option<serde_json::Value> {
             None => {}
         }
     }
-    for name in ["core_file_warn", "artifact_warn", "lag_threshold_tripped"] {
+    for name in [
+        "core_file_warn",
+        "artifact_warn",
+        "artifact_ingestion_fail_closed",
+        "lag_threshold_tripped",
+        "commit_refused_for_storage",
+    ] {
         if let Some(value) = raw.get(name).and_then(serde_json::Value::as_bool) {
             block.insert(name.to_owned(), serde_json::Value::Bool(value));
         }
+    }
+    if block.get("commit_refused_for_storage") == Some(&serde_json::Value::Bool(true))
+        && let Some(cause @ ("no_space" | "io_error")) = raw
+            .get("commit_refusal_cause")
+            .and_then(serde_json::Value::as_str)
+    {
+        block.insert("commit_refusal_cause".to_owned(), cause.into());
     }
     Some(serde_json::Value::Object(block))
 }
@@ -708,7 +773,7 @@ const MAX_COUNTER: u64 = 1 << 53;
 
 pub(crate) const SOURCE_CAPTURE_KEY: &str = "source_capture";
 /// `SOURCE_CAPTURE_COUNTERS` defines the counter allowlist for `metrics.source_capture` in `docs/host-wire-protocol.md`.
-const SOURCE_CAPTURE_COUNTERS: [&str; 45] = [
+const SOURCE_CAPTURE_COUNTERS: [&str; 47] = [
     "admitted",
     "refused_queue_full",
     "refused_resident_short",
@@ -722,6 +787,8 @@ const SOURCE_CAPTURE_COUNTERS: [&str; 45] = [
     "kernel_error",
     "worker_panicked",
     "adapter_refused",
+    "transient_source_capture",
+    "transient_failed_command",
     "units_published",
     "units_replayed",
     "units_memo_skipped",
@@ -885,6 +952,15 @@ fn sanitize_context_metrics(
     {
         sanitized_metrics.insert(SOURCE_CAPTURE_KEY.to_owned(), source_capture);
     }
+    if let Some(queue) = metrics
+        .and_then(|metrics| metrics.get(MEMORY_CAPTURE_KEY))
+        .and_then(|raw| sanitize_counters(raw, &MEMORY_CAPTURE_COUNTERS))
+    {
+        sanitized_metrics.insert(
+            MEMORY_CAPTURE_KEY.to_owned(),
+            serde_json::Value::Object(queue),
+        );
+    }
     if let Some(candidates) = metrics
         .and_then(|metrics| metrics.get(CONTRADICTION_CANDIDATES_KEY))
         .and_then(|raw| sanitize_counters(raw, &CONTRADICTION_CANDIDATES_COUNTERS))
@@ -900,6 +976,91 @@ fn sanitize_context_metrics(
     {
         sanitized_metrics.insert(VERIFIER_KEY.to_owned(), serde_json::Value::Object(verifier));
     }
+    if let Some(failures) = metrics
+        .and_then(|metrics| metrics.get(SUMMARIZER_FAILURES_KEY))
+        .and_then(sanitize_summarizer_failures)
+    {
+        sanitized_metrics.insert(SUMMARIZER_FAILURES_KEY.to_owned(), failures);
+    }
+    if let Some(sessions) = metrics
+        .and_then(|metrics| metrics.get(UNSUPPORTED_SESSIONS_KEY))
+        .filter(|value| {
+            value
+                .as_u64()
+                .is_some_and(|count| count <= MAX_UNSUPPORTED_SESSIONS as u64)
+        })
+    {
+        sanitized_metrics.insert(UNSUPPORTED_SESSIONS_KEY.to_owned(), sessions.clone());
+    }
+}
+
+pub(crate) const SUMMARIZER_FAILURES_KEY: &str = "summarizer_failures";
+/// The most models of one run in `summarizer_failures`.
+pub const MAX_FAILED_MODELS: usize = 4;
+pub(crate) const UNSUPPORTED_SESSIONS_KEY: &str = "session_state_unsupported_sessions";
+/// The most sessions that `session_state_unsupported_sessions` tells apart (`docs/host-wire-protocol.md`, Section 7.6).
+pub const MAX_UNSUPPORTED_SESSIONS: usize = 1024;
+/// The largest place in a chain that every consumer reads exactly, 2^53 - 1.
+const MAX_MODEL_POSITION: u64 = 9_007_199_254_740_991;
+/// The causes that the wire contract names (`docs/host-wire-protocol.md`, `metrics.summarizer_failures`).
+const SUMMARIZER_FAILURE_CAUSES: [&str; 11] = [
+    "credential_missing",
+    "credential_refused",
+    "aws_login",
+    "aws_credentials",
+    "provider_unsupported",
+    "unavailable",
+    "refused",
+    "harness_unavailable",
+    "too_long",
+    "unusable_answer",
+    "unknown",
+];
+
+/// The block is all-or-nothing: one value outside the contract drops it, so a consumer never takes a part of the failures for the whole. No name of a model is in the contract.
+fn sanitize_summarizer_failures(raw: &serde_json::Value) -> Option<serde_json::Value> {
+    /// The members `names` of `raw`, which has no other.
+    fn members<'a, const N: usize>(
+        raw: &'a serde_json::Value,
+        names: [&str; N],
+    ) -> Option<[&'a serde_json::Value; N]> {
+        let object = raw.as_object().filter(|object| object.len() == N)?;
+        let mut found = [raw; N];
+        for (slot, name) in found.iter_mut().zip(names) {
+            *slot = object.get(name)?;
+        }
+        Some(found)
+    }
+    let is_failure = |failure: &serde_json::Value| {
+        members(failure, ["position", "cause"]).is_some_and(|[position, cause]| {
+            position
+                .as_u64()
+                .is_some_and(|position| (1..=MAX_MODEL_POSITION).contains(&position))
+                && cause
+                    .as_str()
+                    .is_some_and(|cause| SUMMARIZER_FAILURE_CAUSES.contains(&cause))
+        })
+    };
+    let is_run = |run: &serde_json::Value| {
+        members(run, ["model_chain_digest", "models"]).is_some_and(|[digest, models]| {
+            digest.as_str().is_some_and(|digest| {
+                digest.len() == 64
+                    && digest
+                        .bytes()
+                        .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+            }) && models.as_array().is_some_and(|models| {
+                (1..=MAX_FAILED_MODELS).contains(&models.len())
+                    && models.iter().all(is_failure)
+                    && models
+                        .windows(2)
+                        .all(|pair| pair[0]["position"].as_u64() < pair[1]["position"].as_u64())
+            })
+        })
+    };
+    let runs = raw.as_object().filter(|runs| !runs.is_empty())?;
+    runs.iter()
+        .all(|(harness, run)| matches!(harness.as_str(), "opencode" | "pi") && is_run(run))
+        .then(|| raw.clone())
 }
 
 pub fn host_shutdown_response_json() -> Vec<u8> {
@@ -912,6 +1073,7 @@ pub fn host_shutdown_response_json() -> Vec<u8> {
 pub fn host_status_response_json(
     report: &crate::handler::HealthReport,
     shared_memory: serde_json::Value,
+    wire_digest: Option<&str>,
 ) -> Vec<u8> {
     let health = report.status.as_str();
     let mut components = serde_json::Map::new();
@@ -921,7 +1083,7 @@ pub fn host_status_response_json(
         (
             "local_embeddings",
             LOCAL_EMBEDDINGS_STATE_KEY,
-            &["ready", STATE_STARTING, "degraded", "unsupported"][..],
+            &["ready", "idle", STATE_STARTING, "degraded", "unsupported"][..],
         ),
         (
             MODEL_EXECUTION_COMPONENT,
@@ -957,6 +1119,13 @@ pub fn host_status_response_json(
             sanitize_context_metrics(metrics, &mut sanitized_metrics);
         }
         if module == MODEL_EXECUTION_COMPONENT
+            && let Some(network) = metrics
+                .and_then(|metrics| metrics.get(network::NETWORK_KEY))
+                .and_then(network::sanitize)
+        {
+            sanitized_metrics.insert(network::NETWORK_KEY.to_owned(), network);
+        }
+        if module == MODEL_EXECUTION_COMPONENT
             && let Some(aws_credentials) = metrics
                 .and_then(|metrics| metrics.get(source_health::AWS_CREDENTIALS_KEY))
                 .and_then(source_health::sanitize)
@@ -966,6 +1135,20 @@ pub fn host_status_response_json(
                 aws_credentials,
             );
         }
+        if module == MODEL_EXECUTION_COMPONENT
+            && let Some(shown) = metrics
+                .and_then(|metrics| metrics.get(bedrock::BEDROCK_ENDPOINT_KEY))
+                .and_then(bedrock::sanitize)
+        {
+            sanitized_metrics.insert(bedrock::BEDROCK_ENDPOINT_KEY.to_owned(), shown);
+        }
+        if module == MODEL_EXECUTION_COMPONENT
+            && let Some(shown) = metrics
+                .and_then(|metrics| metrics.get(provider_address::PROVIDER_ADDRESSES_KEY))
+                .and_then(provider_address::sanitize)
+        {
+            sanitized_metrics.insert(provider_address::PROVIDER_ADDRESSES_KEY.to_owned(), shown);
+        }
         components.insert(
             module.to_owned(),
             serde_json::json!({
@@ -974,13 +1157,16 @@ pub fn host_status_response_json(
             }),
         );
     }
-    serde_json::to_vec(&serde_json::json!({
+    let mut response = serde_json::json!({
         "op": OP_HOST_STATUS,
         "health": health,
         "metrics": {"components": components},
         "shared_memory": shared_memory,
-    }))
-    .expect("host status serialization cannot fail")
+    });
+    if let Some(word) = wire_digest {
+        response["wire_digest"] = word.into();
+    }
+    serde_json::to_vec(&response).expect("host status serialization cannot fail")
 }
 
 /// `serde_json` accepts only UTF-8; reject duplicate keys to prevent order-dependent field handling.
@@ -1192,6 +1378,83 @@ mod tests {
         }
     }
 
+    /// A refused member refuses the whole `route.open`, and the message is fixed: it holds nothing that the caller wrote.
+    #[test]
+    fn provider_addresses_are_closed_and_bounded() {
+        let stated = |member: serde_json::Value| {
+            let mut request = minimal_route_open();
+            request["identity"]["provider_addresses"] = member;
+            match parse(&request) {
+                ControlAction::RouteOpen { identity, .. } => Ok(identity.provider_addresses),
+                ControlAction::Reject { code, message } => Err((code, message)),
+                _ => panic!("a route.open is taken or refused"),
+            }
+        };
+        for nothing in [serde_json::Value::Null, serde_json::json!({})] {
+            assert_eq!(stated(nothing), Ok(BTreeMap::new()));
+        }
+        let every = serde_json::json!({
+            "amazon-bedrock": "not_moved",
+            "anthropic": "https://gw.corp:8443/hunter-two",
+            "google": "http://[::1]/v1",
+            "openai": "not_moved",
+        });
+        let taken = stated(every.clone()).expect("one entry for each provider");
+        assert_eq!(serde_json::json!(taken), every);
+
+        let no_object = "provider_addresses must be an object";
+        let no_entry = "provider address is outside its form";
+        for (refused, expected) in [
+            (serde_json::json!("hunter-two"), no_object),
+            (serde_json::json!(["hunter-two"]), no_object),
+            (serde_json::json!(false), no_object),
+            (serde_json::json!({"hunter-two": "not_moved"}), no_entry),
+            (
+                serde_json::json!({"anthropic": "not_moved", "openai-codex": "not_moved"}),
+                no_entry,
+            ),
+            (serde_json::json!({"anthropic": null}), no_entry),
+            (
+                serde_json::json!({"anthropic": {"url": "https://gw.corp/hunter-two"}}),
+                no_entry,
+            ),
+            (
+                serde_json::json!({"anthropic": "https://gw.corp?key=hunter-two"}),
+                no_entry,
+            ),
+            (
+                serde_json::json!({"amazon-bedrock": "https://gw.corp/hunter-two"}),
+                no_entry,
+            ),
+        ] {
+            let answer = stated(refused.clone()).expect_err("outside the form");
+            let expected = (CODE_INVALID_CONTROL_REQUEST, expected.to_owned());
+            assert_eq!(answer, expected, "{refused}");
+        }
+        for (member, is_taken) in [
+            (r#""provider_addresses":{"openai":"not_moved"}"#, true),
+            (
+                r#""provider_addresses":{"openai":"not_moved","openai":"not_moved"}"#,
+                false,
+            ),
+            (r#""provider_addresses":{},"provider_addresses":{}"#, false),
+        ] {
+            let body = minimal_route_open()
+                .to_string()
+                .replace(r#""harness":"#, &format!(r#"{member},"harness":"#));
+            let action = parse_control(body.as_bytes(), false, &two_target_index());
+            if is_taken {
+                assert!(matches!(action, ControlAction::RouteOpen { .. }), "{body}");
+            } else {
+                let refused = ControlAction::Reject {
+                    code: CODE_INVALID_CONTROL_REQUEST,
+                    message: "malformed control JSON".to_owned(),
+                };
+                assert_eq!(action, refused, "{body}");
+            }
+        }
+    }
+
     #[test]
     fn management_surface_targets_parse_with_their_declared_classes() {
         for (module, class) in [
@@ -1254,6 +1517,47 @@ mod tests {
 
         request["identity"]["session"] = serde_json::Value::String("se\0ssion".to_owned());
         assert_eq!(reject_code(parse(&request)), CODE_INVALID_CONTROL_REQUEST);
+    }
+
+    /// The member's row of the limits table, literal by literal: a name of 256 bytes is the longest, counted in bytes.
+    #[test]
+    fn a_principal_is_an_optional_bounded_string_of_the_identity() {
+        let parsed = |principal: Option<serde_json::Value>| {
+            let mut request = minimal_route_open();
+            if let Some(principal) = principal {
+                request["identity"]["principal"] = principal;
+            }
+            parse(&request)
+        };
+        let named = |action| match action {
+            ControlAction::RouteOpen { identity, .. } => identity.principal,
+            other => panic!("{}", reject_code(other)),
+        };
+        assert_eq!(named(parsed(None)), None);
+        for principal in ["alice".to_owned(), "p".repeat(256), "\u{e9}".repeat(128)] {
+            let request = Some(serde_json::json!(principal));
+            assert_eq!(named(parsed(request)), Some(principal));
+        }
+        for refused in [
+            serde_json::json!(""),
+            serde_json::json!("p".repeat(257)),
+            serde_json::json!("\u{e9}".repeat(129)),
+            serde_json::json!("al\0ice"),
+            serde_json::json!(7),
+            serde_json::json!(["alice"]),
+            serde_json::json!(null),
+        ] {
+            let action = parsed(Some(refused.clone()));
+            assert_eq!(
+                reject_code(action),
+                CODE_INVALID_CONTROL_REQUEST,
+                "{refused}"
+            );
+        }
+        // A member that the identity does not know is ignored, as before.
+        let mut request = minimal_route_open();
+        request["identity"]["principals"] = serde_json::json!([null]);
+        assert_eq!(named(parse(&request)), None);
     }
 
     #[test]
@@ -1457,6 +1761,7 @@ mod tests {
         let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
             &report,
             serde_json::json!({"state": "healthy"}),
+            None,
         ))
         .expect("status JSON");
         assert_eq!(response["op"], "host.status");
@@ -1479,6 +1784,7 @@ mod tests {
             !String::from_utf8(host_status_response_json(
                 &report,
                 serde_json::json!({"state": "healthy"}),
+                None
             ))
             .expect("UTF-8")
             .contains("secret detail"),
@@ -1502,6 +1808,7 @@ mod tests {
             let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
                 &report,
                 serde_json::json!({"state": "healthy"}),
+                None,
             ))
             .expect("status JSON");
             response["metrics"]["components"]["model_execution"]["metrics"].clone()
@@ -1522,6 +1829,211 @@ mod tests {
     }
 
     #[test]
+    fn host_status_passes_the_summarizer_failures_whole_or_not_at_all() {
+        let status = |summarizer_failures: serde_json::Value| {
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(serde_json::json!({
+                    "components": {"context": {"status": "ok", "metrics": {
+                        "storage_state": "ready",
+                        "summarizer_failures": summarizer_failures,
+                    }}}
+                })),
+            };
+            let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
+                &report,
+                serde_json::json!({"state": "healthy"}),
+                None,
+            ))
+            .expect("status JSON");
+            response["metrics"]["components"]["context"]["metrics"]
+                .get("summarizer_failures")
+                .cloned()
+        };
+        // The plugins' decoder is held to both of these files as well.
+        let shapes: serde_json::Value =
+            serde_json::from_str(include_str!("../../daemon/assets/summarizer-failures.json"))
+                .unwrap();
+        for good in shapes["accepted"].as_array().unwrap() {
+            assert_eq!(status(good.clone()).as_ref(), Some(good));
+        }
+        for bad in shapes["refused"].as_array().unwrap() {
+            assert_eq!(status(bad.clone()), None, "{bad}");
+        }
+        let causes: Vec<String> =
+            serde_json::from_str(include_str!("../../daemon/assets/summarizer-causes.json"))
+                .unwrap();
+        assert_eq!(causes, SUMMARIZER_FAILURE_CAUSES);
+    }
+
+    #[test]
+    fn host_status_keeps_a_count_of_unsupported_sessions_within_its_bound_alone() {
+        let count = |sessions: serde_json::Value| {
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(serde_json::json!({"components": {"context": {
+                    "status": "ok",
+                    "metrics": {"session_state_unsupported_sessions": sessions},
+                }}})),
+            };
+            let shared_memory = serde_json::json!({"state": "healthy"});
+            let response = host_status_response_json(&report, shared_memory, None);
+            let response: serde_json::Value = serde_json::from_slice(&response).unwrap();
+            response["metrics"]["components"]["context"]["metrics"]
+                .get("session_state_unsupported_sessions")
+                .cloned()
+        };
+        for kept in [0, 1, 1_024] {
+            assert_eq!(count(kept.into()), Some(kept.into()));
+        }
+        for dropped in [
+            1_025.into(),
+            (-1).into(),
+            1.5.into(),
+            "ses-1".into(),
+            serde_json::Value::Null,
+        ] {
+            assert_eq!(count(dropped), None);
+        }
+    }
+
+    #[test]
+    fn host_status_shows_no_more_of_a_bedrock_address_than_its_host() {
+        let status = |address: &str| {
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(serde_json::json!({
+                    "components": {"model_execution": {"status": "ok", "metrics": {
+                        "model_execution_state": "ready",
+                        "bedrock_endpoint": address,
+                    }}}
+                })),
+            };
+            let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
+                &report,
+                serde_json::json!({"state": "healthy"}),
+                None,
+            ))
+            .expect("status JSON");
+            response["metrics"]["components"]["model_execution"]["metrics"].clone()
+        };
+        assert_eq!(
+            status("https://gw.corp:8443")["bedrock_endpoint"],
+            "https://gw.corp:8443"
+        );
+        assert_eq!(
+            status("https://user:canary@gw.corp"),
+            serde_json::json!({"model_execution_state": "ready"})
+        );
+    }
+
+    #[test]
+    fn host_status_shows_no_more_of_a_kept_address_than_its_host() {
+        let status = |kept: serde_json::Value| {
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(serde_json::json!({
+                    "components": {"model_execution": {"status": "ok", "metrics": {
+                        "model_execution_state": "ready",
+                        "provider_addresses": kept,
+                    }}}
+                })),
+            };
+            let shared_memory = serde_json::json!({"state": "healthy"});
+            let response = host_status_response_json(&report, shared_memory, None);
+            let response: serde_json::Value = serde_json::from_slice(&response).expect("JSON");
+            response["metrics"]["components"]["model_execution"]["metrics"]
+                .get("provider_addresses")
+                .cloned()
+        };
+        let whole = serde_json::json!({
+            "opencode": {"anthropic": "https://gw.corp:8443", "amazon-bedrock": "not_moved"},
+            "pi": {"google": "not_shown", "openai": "http://[::1]"},
+        });
+        assert_eq!(status(whole.clone()), Some(whole));
+        let in_part = serde_json::json!({
+            "opencode": {
+                "amazon-bedrock": "https://gw.corp",
+                "anthropic": "https://gw.corp/canary",
+                "google": "canary",
+                "mistral": "not_moved",
+                "openai": "not_moved",
+            },
+            "pi": {"openai": "https://user:canary@gw.corp"},
+            "cli": {"openai": "not_moved"},
+        });
+        let kept = serde_json::json!({"opencode": {"openai": "not_moved"}});
+        assert_eq!(status(in_part), Some(kept));
+        for port in ["0", "0443", "65536", "99999"] {
+            let of = |port: &str| serde_json::json!({"pi": {"openai": format!("https://gw.corp:{port}")}});
+            assert_eq!(status(of(port)), None, "{port}");
+            assert_eq!(status(of("65535")), Some(of("65535")));
+        }
+        let long = format!(
+            "https://{}",
+            "a".repeat(provider_address::MAX_ADDRESS_BYTES)
+        );
+        assert_eq!(status(serde_json::json!({"pi": {"openai": long}})), None);
+        assert_eq!(
+            status(serde_json::json!({"pi": {"openai": "https://GW.corp"}})),
+            None
+        );
+        assert_eq!(
+            status(serde_json::json!({"pi": {"amazon-bedrock": "not_shown"}})),
+            None
+        );
+        for nothing in [
+            serde_json::json!({}),
+            serde_json::json!({"pi": {}}),
+            serde_json::json!({"pi": ["not_moved"]}),
+            serde_json::json!("not_moved"),
+        ] {
+            assert_eq!(status(nothing.clone()), None, "{nothing}");
+        }
+    }
+
+    #[test]
+    fn host_status_names_the_network_settings_and_holds_no_value() {
+        let status = |network: serde_json::Value| {
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(serde_json::json!({
+                    "components": {"model_execution": {"status": "ok", "metrics": {
+                        "model_execution_state": "ready",
+                        "network": network,
+                    }}}
+                })),
+            };
+            let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
+                &report,
+                serde_json::json!({"state": "healthy"}),
+                None,
+            ))
+            .expect("status JSON");
+            response["metrics"]["components"]["model_execution"]["metrics"].clone()
+        };
+        let block = serde_json::json!({
+            "taken": ["HTTPS_PROXY"],
+            "left_out": {"NODE_EXTRA_CA_CERTS": "file_missing"},
+        });
+        assert_eq!(status(block.clone())["network"], block);
+        for other in [
+            serde_json::Value::Null,
+            serde_json::json!({"taken": ["http://user:canary@proxy"], "left_out": {}}),
+        ] {
+            assert_eq!(
+                status(other),
+                serde_json::json!({"model_execution_state": "ready"})
+            );
+        }
+    }
+
+    #[test]
     fn host_status_names_a_failing_component_without_metrics() {
         let report = crate::handler::HealthReport {
             status: crate::handler::HealthStatus::Failing,
@@ -1537,6 +2049,7 @@ mod tests {
         let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
             &report,
             serde_json::json!({"state": "healthy"}),
+            None,
         ))
         .expect("status JSON");
         assert_eq!(response["health"], "failing");
@@ -1569,6 +2082,7 @@ mod tests {
             let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
                 &report,
                 serde_json::json!({"state": "healthy"}),
+                None,
             ))
             .expect("status JSON");
             response["metrics"]["components"]["context"].clone()
@@ -1581,12 +2095,36 @@ mod tests {
             );
         }
         // Includes states admitted by another component's allowlist to verify `storage_state` drops them.
-        for state in ["degraded", "unsupported", "broken"] {
+        for state in ["idle", "degraded", "unsupported", "broken"] {
             assert_eq!(
                 context_of(state),
                 serde_json::json!({"status": "ok", "metrics": {}}),
                 "`{state}` is outside the `storage_state` set and is dropped"
             );
+        }
+    }
+
+    #[test]
+    fn status_reports_each_state_of_the_embedding_lane() {
+        for state in ["ready", "idle", "starting", "degraded", "unsupported"] {
+            let lane = serde_json::json!({
+                "status": "ok",
+                "metrics": {"local_embeddings_state": state},
+            });
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(serde_json::json!({
+                    "components": {"local_embeddings": lane.clone()}
+                })),
+            };
+            let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
+                &report,
+                serde_json::json!({"state": "healthy"}),
+                None,
+            ))
+            .expect("status JSON");
+            assert_eq!(response["metrics"]["components"]["local_embeddings"], lane);
         }
     }
 
@@ -1610,6 +2148,7 @@ mod tests {
             let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
                 report,
                 serde_json::json!({"state": "healthy"}),
+                None,
             ))
             .expect("status JSON");
             let metrics = response["metrics"]["components"]["context"]["metrics"]
@@ -1782,8 +2321,44 @@ mod tests {
 
     #[test]
     fn route_open_response_keeps_its_tag() {
+        // If the host compared no credentials and has a runner, the answer has the bytes that a host without the members sends.
+        assert_eq!(
+            route_open_response_json(7, 77, None, None),
+            br#"{"op":"route.open","route_channel":7,"route_epoch":77}"#
+        );
+        assert_eq!(
+            route_open_response_json(7, 77, None, Some("descriptor_absent")),
+            br#"{"op":"route.open","route_channel":7,"route_epoch":77,"harness_unavailable":"descriptor_absent"}"#
+        );
+        let credentials = CredentialDifferences::from([
+            (
+                "anthropic",
+                crate::handler::CredentialDifference::AbsentOnHost,
+            ),
+            (
+                "openai",
+                crate::handler::CredentialDifference::AbsentOnRoute,
+            ),
+        ]);
+        let addresses = AddressDifferences::from([
+            ("google", crate::handler::AddressDifference::AbsentOnRoute),
+            ("openai", crate::handler::AddressDifference::Differs),
+        ]);
+        let differences = RouteDifferences {
+            credentials,
+            addresses,
+        };
         let decoded: serde_json::Value =
-            serde_json::from_slice(&route_open_response_json(7, 77)).unwrap();
+            serde_json::from_slice(&route_open_response_json(7, 77, Some(differences), None))
+                .unwrap();
+        assert_eq!(
+            decoded["credential_differences"],
+            serde_json::json!({"anthropic": "absent_on_host", "openai": "absent_on_route"})
+        );
+        assert_eq!(
+            decoded["address_differences"],
+            serde_json::json!({"google": "absent_on_route", "openai": "differs"})
+        );
         assert_eq!(decoded["op"], "route.open");
         assert_eq!(decoded["route_channel"], 7);
         assert_eq!(decoded["route_epoch"], 77);
@@ -1882,6 +2457,7 @@ mod memory_reviewer_block_tests {
         let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
             report,
             serde_json::json!({"state": "healthy"}),
+            None,
         ))
         .expect("status JSON");
         response["metrics"]["components"]["context"]["metrics"]
@@ -1997,6 +2573,7 @@ mod source_capture_block_tests {
         let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
             &report,
             serde_json::json!({"state": "healthy"}),
+            None,
         ))
         .expect("status JSON");
         response["metrics"]["components"]["context"]["metrics"]
@@ -2057,6 +2634,7 @@ mod source_capture_block_tests {
             let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
                 &report,
                 serde_json::json!({"state": "healthy"}),
+                None,
             ))
             .expect("status JSON");
             response["metrics"]["components"]["context"]["metrics"]
@@ -2198,6 +2776,7 @@ mod verifier_block_tests {
         let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
             &report,
             serde_json::json!({"state": "healthy"}),
+            None,
         ))
         .expect("status JSON");
         response["metrics"]["components"]["context"]["metrics"]
@@ -2249,5 +2828,189 @@ mod verifier_block_tests {
             })
             .collect();
         assert_eq!(documented, VERIFIER_COUNTERS.into_iter().collect());
+    }
+}
+
+pub(crate) const MEMORY_CAPTURE_KEY: &str = "memory_capture";
+/// `MEMORY_CAPTURE_COUNTERS` defines the allowlist for `metrics.memory_capture` in `docs/host-wire-protocol.md`: the
+/// capture queue as counts, ages and waits, with no text and no identity.
+const MEMORY_CAPTURE_COUNTERS: [&str; 12] = [
+    "waiting",
+    "leased",
+    "retrying",
+    "paused",
+    "prepared",
+    "oldest_pending_age_ms",
+    "next_pause_end_in_ms",
+    "stored",
+    "given_up",
+    "ended",
+    "refused",
+    "sampled_at_ms",
+];
+
+#[cfg(test)]
+mod memory_capture_block_tests {
+    use super::*;
+
+    fn queue_of(block: serde_json::Value) -> Option<serde_json::Value> {
+        let report = crate::handler::HealthReport {
+            status: crate::handler::HealthStatus::Ok,
+            detail: None,
+            metrics: Some(serde_json::json!({
+                "components": { "context": { "status": "ok",
+                    "metrics": { "storage_state": "ready", "memory_capture": block } } }
+            })),
+        };
+        let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
+            &report,
+            serde_json::json!({"state": "healthy"}),
+            None,
+        ))
+        .expect("status JSON");
+        response["metrics"]["components"]["context"]["metrics"]
+            .get(MEMORY_CAPTURE_KEY)
+            .cloned()
+    }
+
+    /// A host that passed the block through as the component wrote it would let a project's name, a session's id, an
+    /// error text or a typed word that a later daemon put beside the counts reach every reader of `host.status`.
+    #[test]
+    fn the_capture_queue_block_keeps_its_documented_counts_and_nothing_else() {
+        assert_eq!(
+            queue_of(serde_json::json!({
+                "waiting": 3, "leased": 1, "retrying": 2, "paused": 1, "prepared": 0,
+                "oldest_pending_age_ms": 93_600_000_u64, "next_pause_end_in_ms": 1_740_000,
+                "stored": 12, "given_up": 1, "ended": 0, "refused": 16,
+                "sampled_at_ms": 1_798_337_218_984_u64,
+                "sources_of_one_project": 3,
+                "project": "/home/user/secret-project", "session_id": "ses-1",
+                "last_error": "model_failed", "text": "Always run the linter.",
+                "oldest": {"message_id": "m1"},
+            })),
+            Some(serde_json::json!({
+                "waiting": 3, "leased": 1, "retrying": 2, "paused": 1, "prepared": 0,
+                "oldest_pending_age_ms": 93_600_000_u64, "next_pause_end_in_ms": 1_740_000,
+                "stored": 12, "given_up": 1, "ended": 0, "refused": 16,
+                "sampled_at_ms": 1_798_337_218_984_u64,
+            }))
+        );
+        assert_eq!(
+            queue_of(serde_json::json!({
+                "waiting": -1, "leased": "1", "retrying": 1.5, "paused": null,
+                "stored": 1_u64 << 60, "given_up": 1_u64 << 53,
+            })),
+            Some(serde_json::json!({ "given_up": 1_u64 << 53 }))
+        );
+        assert!(queue_of(serde_json::json!("ready")).is_none());
+        assert!(queue_of(serde_json::json!([1])).is_none());
+
+        let doc = include_str!("../../../docs/host-wire-protocol.md");
+        let lines: Vec<&str> = doc.lines().collect();
+        let first = lines
+            .iter()
+            .position(|line| line.starts_with("| `waiting`"))
+            .expect("the capture queue table");
+        let documented: std::collections::BTreeSet<&str> = lines[first..]
+            .iter()
+            .take_while(|line| line.starts_with('|'))
+            .flat_map(|line| {
+                line.split(" | ")
+                    .next()
+                    .unwrap_or_default()
+                    .split('`')
+                    .skip(1)
+                    .step_by(2)
+            })
+            .collect();
+        assert_eq!(documented, MEMORY_CAPTURE_COUNTERS.into_iter().collect());
+    }
+}
+
+#[cfg(test)]
+mod kernel_block_tests {
+    use super::*;
+
+    /// The latch's member passes as the boolean it is and is dropped as anything else, so a consumer reads `true`,
+    /// `false` or absent, never a string or a number in its place.
+    #[test]
+    fn status_keeps_the_latch_member_as_a_boolean_only() {
+        let kernel_of = |value: serde_json::Value| {
+            let report = crate::handler::HealthReport {
+                status: crate::handler::HealthStatus::Ok,
+                detail: None,
+                metrics: Some(
+                    serde_json::json!({"components": {"context": {"status": "ok", "metrics": {
+                        "kernel": {"kernel_state": "ready", "artifact_ingestion_fail_closed": value},
+                    }}}}),
+                ),
+            };
+            let response: serde_json::Value = serde_json::from_slice(&host_status_response_json(
+                &report,
+                serde_json::json!({"state": "healthy"}),
+                None,
+            ))
+            .expect("status JSON");
+            response["metrics"]["components"]["context"]["metrics"]["kernel"]
+                .get("artifact_ingestion_fail_closed")
+                .cloned()
+        };
+        assert_eq!(
+            kernel_of(serde_json::json!(true)),
+            Some(serde_json::json!(true))
+        );
+        assert_eq!(
+            kernel_of(serde_json::json!(false)),
+            Some(serde_json::json!(false))
+        );
+        for wrong in [
+            serde_json::json!("true"),
+            serde_json::json!(1),
+            serde_json::Value::Null,
+        ] {
+            assert_eq!(kernel_of(wrong.clone()), None, "{wrong} is dropped");
+        }
+    }
+
+    /// The refused commit's member passes as the boolean it is and is dropped as anything else; its cause passes
+    /// beside `true` alone and as one of the two closed words alone.
+    #[test]
+    fn status_keeps_a_refused_commits_cause_beside_true_alone() {
+        let both = |refused: serde_json::Value, cause: serde_json::Value| {
+            let block = sanitize_kernel_block(&serde_json::json!({
+                "kernel_state": "ready",
+                "commit_refused_for_storage": refused,
+                "commit_refusal_cause": cause,
+            }));
+            let mut block = block.expect("the block survives");
+            block.as_object_mut().unwrap().remove("kernel_state");
+            block
+        };
+        use serde_json::json;
+        for cause in ["no_space", "io_error"] {
+            assert_eq!(
+                both(json!(true), json!(cause)),
+                json!({"commit_refused_for_storage": true, "commit_refusal_cause": cause})
+            );
+            assert_eq!(
+                both(json!(false), json!(cause)),
+                json!({"commit_refused_for_storage": false})
+            );
+            for wrong in [json!("true"), json!(1), json!(null)] {
+                assert_eq!(both(wrong, json!(cause)), json!({}));
+            }
+        }
+        for wrong in [
+            json!("disk_full"),
+            json!(""),
+            json!(1),
+            json!(true),
+            json!(null),
+        ] {
+            assert_eq!(
+                both(json!(true), wrong),
+                json!({"commit_refused_for_storage": true})
+            );
+        }
     }
 }

@@ -34,10 +34,15 @@ pub struct ChunkLine {
     /// message_id is the last flat block's `<mid>#<index>` ID.
     /// message_id is empty only when the raw message has no flat blocks.
     pub message_id: String,
-    /// anchorable is true only when message_id names a real flat block.
+    /// anchorable is true only when message_id names a real flat block of a message that is no host summary message.
     /// A history_segment must end on an anchorable block to avoid impossible coverage boundaries.
     #[serde(default = "chunk_line_anchorable_by_default")]
     pub anchorable: bool,
+}
+
+/// True for a host summary message, the one kind of message with blocks that is not anchorable.
+pub(crate) fn is_host_summary(line: &ChunkLine) -> bool {
+    !line.anchorable && !line.message_id.is_empty()
 }
 
 fn chunk_line_anchorable_by_default() -> bool {
@@ -63,6 +68,9 @@ pub struct HistorySummarizerChunk {
     /// tool_only_ranges may contain only tool-only transcript noise.
     #[serde(default)]
     pub tool_only_ranges: Vec<MessageRange>,
+    /// The messages in which nobody says a word: each holds a tool's call or its output, or nothing at all, and no text, no file and no part that the daemon does not know. The end of a history_segment moves over these alone. A range of `tool_only_ranges` can have others, for the chunk shows no text that has the form of a harness's own.
+    #[serde(default)]
+    pub tool_only_ordinals: Vec<u64>,
     /// completed_tool_arcs identifies invocation/result ranges whose terminal publication boundary must remain atomic.
     #[serde(default)]
     pub completed_tool_arcs: Vec<MessageRange>,
@@ -266,6 +274,21 @@ fn validation_error(message: impl Into<String>) -> HistorySummarizerValidationEr
     }
 }
 
+/// What an output without one complete `<output>` root lacks. The reason is stored and logged, and the
+/// output is not, so it names the fault and quotes nothing.
+fn output_root_fault(text: &str) -> &'static str {
+    let opens = output_tag_regex()
+        .find_iter(text)
+        .any(|tag| !tag.as_str().starts_with("</"));
+    if opens {
+        "nothing closes its <output>"
+    } else if text.contains("<history_segment") {
+        "its history_segments have no <output> before them"
+    } else {
+        "it holds no <output> and no history_segment"
+    }
+}
+
 /// The parser requires one complete history_summarizer-output envelope and uses the TypeScript host parser's permissive extraction semantics within that root.
 /// Malformed inner XML yields fewer usable structures for validation to assess.
 pub fn parse_history_segment_output(
@@ -274,9 +297,11 @@ pub fn parse_history_segment_output(
     // Models wrap the document in a Markdown fence or add a sentence after it; the one
     // complete root is still required, and everything outside it is ignored rather than fatal.
     let Some(root) = output_document_regex().captures(text) else {
-        return Err(validation_error(
-            "HistorySummarizer output must be one complete <output> root document.",
-        ));
+        return Err(validation_error(format!(
+            "HistorySummarizer output must be one complete <output> root document: {}; it is {} bytes long.",
+            output_root_fault(text),
+            text.len()
+        )));
     };
     let root_body = root
         .name("body")
@@ -592,17 +617,13 @@ pub fn validate_history_summarizer_output(
         ));
     }
 
-    heal_history_segment_gaps(
-        &mut parsed.history_segments,
-        &chunk.tool_only_ranges,
-        &present_ordinals,
-    );
+    heal_history_segment_gaps(&mut parsed.history_segments, chunk, &present_ordinals);
+    join_history_segments_that_end_on_a_host_summary(&mut parsed, &chunk.lines, &present_ordinals);
     heal_terminal_completed_tool_arc(
         &mut parsed.history_segments,
         &mut parsed.unprocessed_from,
-        &chunk.completed_tool_arcs,
+        chunk,
         &present_ordinals,
-        chunk.end_index,
     );
 
     let emitted = map_parsed_history_segments_to_chunk(
@@ -680,32 +701,35 @@ pub fn validate_history_summarizer_output(
     }
 
     let persisted_count = history_segments.len() as u64;
-    // Q30: history is valid from here on. The proposed fact set is judged as a whole: one bad citation rejects every fact, and the failure travels with the valid history instead of failing publication. A fact proves its source through its citations' native ordinals, not through a segment anchor, so a citation into a discarded provisional segment is a recorded rejection rather than a silent drop; every persisted segment, including a force-kept final one, is citable because the citation names exact native bytes rather than a boundary.
-    let proposed = parsed.facts;
+    // Q30: history is valid from here on. The proposed fact set is judged as a whole: one bad citation rejects every fact, and the failure travels with the valid history instead of failing publication. A fact proves its source through its citations' native ordinals, not through a segment anchor; every persisted segment, including a force-kept final one, is citable because the citation names exact native bytes rather than a boundary.
     let citable = history_segments
         .first()
-        .zip(history_segments.last())
-        .map(|(first, last)| first.start_message..=last.end_message);
+        .map(|first| first.start_message..=chunk.end_index);
+    // The next run reads each message behind the last history_segment that stays, so a fact that cites such a message alone
+    // is found again there. One that cites a message on this side too is lost: no run reads both once more.
+    let is_of_this_run = |fact: &FactCandidate| {
+        let mut cited = fact
+            .citations
+            .iter()
+            .filter_map(|citation| chunk.aliases.resolve(&citation.alias));
+        cited.all(|frozen| frozen.ordinal <= last_new_end)
+    };
     let (extraction, facts) = if !options.memory_enabled {
         (ExtractionOutcome::NotRequested, Vec::new())
     } else if let Some(failure) = parsed.fact_syntax_failure {
         (ExtractionOutcome::Rejected { failure }, Vec::new())
-    } else if proposed.is_empty() {
-        if parsed.facts_block_present {
-            (ExtractionOutcome::NoFacts, Vec::new())
-        } else {
-            (ExtractionOutcome::NotRequested, Vec::new())
-        }
+    } else if parsed.facts.is_empty() && !parsed.facts_block_present {
+        (ExtractionOutcome::NotRequested, Vec::new())
+    } else if let Err(failure) = check_fact_set(&parsed.facts, &chunk.aliases, citable) {
+        (ExtractionOutcome::Rejected { failure }, Vec::new())
     } else {
-        match check_fact_set(&proposed, &chunk.aliases, citable) {
-            Ok(()) => (
-                ExtractionOutcome::Accepted {
-                    count: proposed.len(),
-                },
-                proposed,
-            ),
-            Err(failure) => (ExtractionOutcome::Rejected { failure }, Vec::new()),
-        }
+        let mut facts = parsed.facts;
+        facts.retain(is_of_this_run);
+        let outcome = match facts.len() {
+            0 => ExtractionOutcome::NoFacts,
+            count => ExtractionOutcome::Accepted { count },
+        };
+        (outcome, facts)
     };
     // Claims attach to the persisted segments only: a claim citing a discarded
     // provisional segment leaves with it, and the block never changes which
@@ -996,41 +1020,49 @@ fn parse_events(text: &str) -> Vec<ParsedEvent> {
     events
 }
 
-fn boundary_splits_completed_tool_arc(boundary: u64, arcs: &[MessageRange]) -> bool {
+pub(crate) fn boundary_splits_completed_tool_arc(boundary: u64, arcs: &[MessageRange]) -> bool {
     arcs.iter()
         .any(|arc| completed_tool_arc_crosses_boundary(arc.start, arc.end, boundary))
 }
 
+/// Moves the end of the last history_segment behind the rest of a tool call that it stops in, over messages in which nobody says a word. Where another one stands there, the end stays in the middle of the call, and the answer is refused for that: no history_segment tells of what was said.
 fn heal_terminal_completed_tool_arc(
     history_segments: &mut [ParsedHistorySegment],
     unprocessed_from: &mut Option<u64>,
-    arcs: &[MessageRange],
+    chunk: &HistorySummarizerChunk,
     present_ordinals: &[u64],
-    chunk_end: u64,
 ) {
+    let arcs = &chunk.completed_tool_arcs;
     let Some(last) = history_segments.last_mut() else {
         return;
     };
-    let original_end = last.end_message;
+    let mut end = last.end_message;
     for _ in 0..=arcs.len() {
-        let boundary = last.end_message.saturating_add(1);
+        let boundary = end.saturating_add(1);
         let next_end = arcs
             .iter()
             .filter(|arc| {
-                arc.end <= chunk_end
+                arc.end <= chunk.end_index
                     && completed_tool_arc_crosses_boundary(arc.start, arc.end, boundary)
             })
             .map(|arc| arc.end)
             .max()
-            .unwrap_or(last.end_message);
-        if next_end == last.end_message {
+            .unwrap_or(end);
+        if next_end == end {
             break;
         }
-        last.end_message = next_end;
+        end = next_end;
     }
-    if last.end_message != original_end
-        && let Some(unprocessed) = unprocessed_from.as_mut()
+    let mut taken_in = present_ordinals
+        .iter()
+        .filter(|ordinal| **ordinal > last.end_message && **ordinal <= end);
+    if end == last.end_message
+        || !taken_in.all(|ordinal| chunk.tool_only_ordinals.contains(ordinal))
     {
+        return;
+    }
+    last.end_message = end;
+    if let Some(unprocessed) = unprocessed_from.as_mut() {
         *unprocessed = next_present_after(present_ordinals, last.end_message)
             .unwrap_or_else(|| last.end_message.saturating_add(1));
     }
@@ -1038,7 +1070,7 @@ fn heal_terminal_completed_tool_arc(
 
 fn heal_history_segment_gaps(
     history_segments: &mut [ParsedHistorySegment],
-    tool_only_ranges: &[MessageRange],
+    chunk: &HistorySummarizerChunk,
     present_ordinals: &[u64],
 ) {
     for i in 1..history_segments.len() {
@@ -1056,15 +1088,67 @@ fn heal_history_segment_gaps(
             continue;
         }
         let fully_inside_tool_only = omitted_present.iter().all(|ordinal| {
-            tool_only_ranges
-                .iter()
-                .any(|range| range.start <= *ordinal && range.end >= *ordinal)
+            chunk.tool_only_ordinals.contains(ordinal)
+                && (chunk.tool_only_ranges.iter())
+                    .any(|range| range.start <= *ordinal && range.end >= *ordinal)
         });
         // Only tool-only gaps may be absorbed; narrative gaps reject before the publish path advances the durable boundary.
         if fully_inside_tool_only {
             history_segments[i - 1].end_message = *omitted_present
                 .last()
                 .expect("non-empty omitted present ordinals checked above");
+        }
+    }
+}
+
+/// Joins a history_segment that ends on a host summary message, whose line holds blocks and is not anchorable, to the one that starts right behind it.
+/// The joined history_segment starts at the head's start and keeps the next one's title and episode type; its texts are the head's, then the next one's, and its importance is the larger, a missing one read as the store's 50.
+/// A side-channel index above the head's goes down by one.
+/// A pair with a gap or an overlap between them, a reversed range, a reserved episode type on the head, or no tiers in one of them stays invalid for the checks that follow.
+fn join_history_segments_that_end_on_a_host_summary(
+    parsed: &mut ParsedHistorySegmentOutput,
+    lines: &[ChunkLine],
+    present_ordinals: &[u64],
+) {
+    let joined = |head: &str, next: &str| match (head, next) {
+        ("", text) | (text, "") => text.to_string(),
+        (head, next) => format!("{head}\n\n{next}"),
+    };
+    let tier = |head: &Option<String>, next: &Option<String>| {
+        Some(joined(head.as_deref()?, next.as_deref()?))
+    };
+    let importance = |segment: &ParsedHistorySegment| segment.importance.or(Some(50));
+    let mut index = 0;
+    while let [head, next, ..] = &mut parsed.history_segments[index..] {
+        let mut head_end = lines.iter().filter(|line| line.ordinal == head.end_message);
+        if !head_end.any(is_host_summary)
+            || head.end_message < head.start_message
+            || next.end_message < next.start_message
+            || head.episode_type.as_deref() == Some(memory_store::ARCHIVE_EPISODE_TYPE)
+            || next_present_after(present_ordinals, head.end_message) != Some(next.start_message)
+        {
+            index += 1;
+            continue;
+        }
+        next.start_message = head.start_message;
+        next.content = joined(&head.content, &next.content);
+        next.p1 = tier(&head.p1, &next.p1);
+        next.p2 = tier(&head.p2, &next.p2);
+        next.p3 = tier(&head.p3, &next.p3);
+        next.p4 = tier(&head.p4, &next.p4);
+        next.importance = importance(head).max(importance(next));
+        parsed.history_segments.remove(index);
+        let events = parsed.events.iter_mut();
+        let observations = parsed.user_observations.iter_mut();
+        let primers = parsed.primer_candidates.iter_mut();
+        for at in events
+            .map(|event| &mut event.at_history_segment)
+            .chain(observations.map(|observation| &mut observation.origin_history_segment_index))
+            .chain(primers.map(|primer| &mut primer.origin_history_segment_index))
+            .flatten()
+            .filter(|at| **at > index as u64 + 1)
+        {
+            *at -= 1;
         }
     }
 }
@@ -1095,7 +1179,7 @@ fn map_parsed_history_segments_to_chunk(
         };
         if !end_line.anchorable || end_line.message_id.is_empty() {
             return Err(format!(
-                "HistorySegment ending at raw message {} cannot anchor a boundary because that message has no flat blocks",
+                "HistorySegment ending at raw message {} cannot anchor a boundary because that message has no flat blocks or is a host summary message",
                 history_segment.end_message
             ));
         }
@@ -1206,6 +1290,13 @@ fn validate_parsed_history_segments(
             return None;
         }
         if unprocessed_from == chunk_end.saturating_add(1) {
+            return None;
+        }
+        // The prompt does not say what a model writes here once it has covered everything, and some
+        // name the last message they did. In a chunk of one message a segment can be about nothing
+        // else, so no message is lost. In a longer chunk the same index can mean that the last
+        // segment ends too late, over messages that it does not tell of.
+        if chunk_ordinals == [unprocessed_from] {
             return None;
         }
         if unprocessed_from < chunk_start || unprocessed_from > chunk_end {
@@ -1554,6 +1645,7 @@ mod tests {
                 .collect(),
             present_ordinals: (start..=end).collect(),
             tool_only_ranges: Vec::new(),
+            tool_only_ordinals: Vec::new(),
             completed_tool_arcs: Vec::new(),
         }
     }
@@ -1799,6 +1891,7 @@ full narrative
             ],
             present_ordinals: vec![1, 1, 2],
             tool_only_ranges: Vec::new(),
+            tool_only_ordinals: Vec::new(),
             completed_tool_arcs: Vec::new(),
         };
         let duplicate_error = validate_chunk_coverage(&duplicate).expect("duplicate rejected");
@@ -1827,6 +1920,7 @@ full narrative
             ],
             present_ordinals: vec![1, 2, 3],
             tool_only_ranges: Vec::new(),
+            tool_only_ordinals: Vec::new(),
             completed_tool_arcs: Vec::new(),
         };
         let decreasing_error = validate_chunk_coverage(&decreasing).expect("decrease rejected");
@@ -1842,6 +1936,33 @@ full narrative
         for malformed in [rootless, truncated, nested.as_str()] {
             let error = parse_history_segment_output(malformed).expect_err("invalid root rejected");
             assert!(error.message.contains("<output> root document"));
+        }
+        // The stored reason names what is missing, and no word of the output.
+        let prose = "I cannot summarize SECRET-PLAN.";
+        let cut = "<OUTPUT lang=\"en\"><history_segments>SECRET-PLAN";
+        let headless = format!("{rootless}</output>");
+        for (output, fault) in [
+            (truncated, "nothing closes its <output>"),
+            (cut, "nothing closes its <output>"),
+            (
+                rootless,
+                "its history_segments have no <output> before them",
+            ),
+            (
+                headless.as_str(),
+                "its history_segments have no <output> before them",
+            ),
+            (prose, "it holds no <output> and no history_segment"),
+            ("", "it holds no <output> and no history_segment"),
+        ] {
+            let error = parse_history_segment_output(output).expect_err("invalid root rejected");
+            assert_eq!(
+                error.message,
+                format!(
+                    "HistorySummarizer output must be one complete <output> root document: {fault}; it is {} bytes long.",
+                    output.len()
+                )
+            );
         }
         // Two complete documents are still two, wherever the second one sits.
         let doubled = format!(
@@ -1873,6 +1994,36 @@ full narrative
         assert_eq!(parsed.history_segments, bare.history_segments);
     }
 
+    /// A model that has covered everything can name the last message it did, and not the one behind
+    /// it. With one message in the chunk that loses nothing. With more it can also mean that a
+    /// segment ends over messages it does not tell of.
+    #[test]
+    fn the_index_of_the_last_message_is_taken_for_covered_in_a_chunk_of_one_message_alone() {
+        let validate = |chunk: &HistorySummarizerChunk, covered: (u64, u64), tag: u64| {
+            let text = xml(&[(covered.0, covered.1, "covered")], tag, "");
+            validate_history_summarizer_output(&text, chunk, &[], ValidateOptions::default())
+        };
+        for tag in [4, 5] {
+            let validated = validate(&chunk(4, 4), (4, 4), tag).expect("the one message is told");
+            assert_eq!(validated.history_segments.len(), 1);
+            assert_eq!(validated.history_segments[0].end_message, 4);
+            assert_eq!(validated.unprocessed_from, 5);
+        }
+        for tag in [3, 6] {
+            let error = validate(&chunk(4, 4), (4, 4), tag).expect_err("no message of the chunk");
+            assert!(error.message.contains("is outside chunk 4-4"), "{error}");
+        }
+        for tag in [4, 5] {
+            let error = validate(&chunk(4, 5), (4, 5), tag).expect_err("one of two can be untold");
+            assert!(
+                error
+                    .message
+                    .contains("does not match completed chunk boundary 6"),
+                "{error}"
+            );
+        }
+    }
+
     #[test]
     fn history_segment_end_must_be_anchorable() {
         let mut chunk = chunk(1, 2);
@@ -1894,12 +2045,223 @@ full narrative
     }
 
     #[test]
+    fn a_history_segment_that_ends_on_a_host_summary_message_joins_the_next() {
+        let side = r#"<events><causal_incident at_history_segment="1"><summary>one</summary></causal_incident><causal_incident at_history_segment="2"><summary>two</summary></causal_incident></events><user_observations>
+* [at_history_segment=2] Works at night.
+</user_observations><primer_candidates><primer at_history_segment="2">What runs at night?</primer></primer_candidates>"#;
+        let text = xml(&[(1, 2, "first"), (3, 5, "second")], 6, side).replacen(
+            r#"importance="50""#,
+            r#"importance="90""#,
+            1,
+        );
+        let text = text
+            .replacen("<p4 />", "<p4>first cue</p4>", 1)
+            .replacen("<p4 />", "<p4>second cue</p4>", 1)
+            .replace(
+                r#"title="second" episode_type="feature""#,
+                r#"title="second" episode_type="bugfix""#,
+            );
+        let mut chunk = chunk(1, 5);
+        let emergency = ValidateOptions {
+            in_emergency: true,
+            ..ValidateOptions::default()
+        };
+        let apart = validate_history_summarizer_output(&text, &chunk, &[], emergency).unwrap();
+        assert_eq!(ranges(&apart), [(1, 2), (3, 5)]);
+        assert_eq!(side_indexes(&apart), [1, 2, 2, 2]);
+
+        chunk.lines[1].anchorable = false;
+        let joined =
+            validate_history_summarizer_output(&text, &chunk, &[], ValidateOptions::default())
+                .unwrap();
+        assert_eq!(ranges(&joined), [(1, 5)]);
+        assert!(!joined.discarded_last);
+        assert_eq!(side_indexes(&joined), [1, 1, 1, 1]);
+        let segment = &joined.history_segments[0];
+        assert_eq!(segment.start_message_id, "msg-1");
+        assert_eq!(segment.end_message_id, "msg-5");
+        assert_eq!(segment.title, "second");
+        assert_eq!(segment.importance, Some(90));
+        assert_eq!(segment.content, "first full\n\nsecond full");
+        assert_eq!(segment.p1.as_deref(), Some("first full\n\nsecond full"));
+        assert_eq!(segment.p2.as_deref(), Some("first short\n\nsecond short"));
+        assert_eq!(segment.p3.as_deref(), Some("first\n\nsecond"));
+        assert_eq!(segment.p4.as_deref(), Some("first cue\n\nsecond cue"));
+        assert_eq!(segment.episode_type.as_deref(), Some("bugfix"));
+    }
+
+    #[test]
+    fn a_missing_importance_or_an_empty_tier_joins_as_the_store_reads_it() {
+        let mut chunk = chunk(1, 5);
+        chunk.lines[1].anchorable = false;
+        let answer = xml(&[(1, 2, "first"), (3, 5, "second")], 6, "");
+        let low = answer
+            .replacen("<p4 />", "<p4>first cue</p4>", 1)
+            .replacen(r#" importance="50""#, "", 1)
+            .replace(r#" importance="50""#, r#" importance="10""#);
+        let high = answer
+            .replacen(r#" importance="50""#, r#" importance="10""#, 1)
+            .replace(r#" importance="50""#, "");
+        let below = low.replacen(
+            r#"episode_type="feature""#,
+            r#"episode_type="feature" importance="20""#,
+            1,
+        );
+        let above = low.replace(r#" importance="10""#, r#" importance="90""#);
+        for (text, importance) in [(low, 50), (high, 50), (below, 20), (above, 90)] {
+            let joined =
+                validate_history_summarizer_output(&text, &chunk, &[], ValidateOptions::default())
+                    .unwrap();
+            assert_eq!(joined.history_segments[0].importance, Some(importance));
+            let p4 = text.contains("first cue").then_some("first cue");
+            assert_eq!(
+                joined.history_segments[0].p4.as_deref(),
+                Some(p4.unwrap_or_default())
+            );
+        }
+    }
+
+    #[test]
+    fn a_joined_segment_keeps_eight_claims_and_the_last_for_a_key() {
+        let claim = |key: usize, cite: &str, value: &str| {
+            format!("<claim><key>k.{key}</key><cite>[{cite}]</cite><value>{value}</value></claim>")
+        };
+        let mut claims: String = (0..5).map(|key| claim(key, "s1:0-5", "hello")).collect();
+        claims += &claim(0, "s3:6-11", "world");
+        claims.extend((5..9).map(|key| claim(key, "s3:0-5", "hello")));
+        let text = xml(
+            &[(1, 2, "first"), (3, 5, "second")],
+            6,
+            &format!("<claims>{claims}</claims>"),
+        );
+        let mut chunk = aliased_chunk(1, 5);
+        chunk.lines[1].anchorable = false;
+        let joined =
+            validate_history_summarizer_output(&text, &chunk, &[], ValidateOptions::default())
+                .unwrap();
+        assert_eq!(ranges(&joined), [(1, 5)]);
+        let kept: Vec<_> = joined.history_segments[0]
+            .claims
+            .iter()
+            .map(|claim| (claim.key.as_str(), claim.value.as_str(), claim.ordinal))
+            .collect();
+        assert_eq!(
+            kept,
+            [
+                ("k.1", "hello", 1),
+                ("k.2", "hello", 1),
+                ("k.3", "hello", 1),
+                ("k.4", "hello", 1),
+                ("k.0", "world", 3),
+                ("k.5", "hello", 3),
+                ("k.6", "hello", 3),
+                ("k.7", "hello", 3),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_join_lowers_only_the_indexes_above_its_head() {
+        let events = (1..=4)
+            .map(|at| format!(r#"<causal_incident at_history_segment="{at}"><summary>e{at}</summary></causal_incident>"#))
+            .collect::<String>();
+        let text = xml(
+            &[(1, 2, "a"), (3, 4, "b"), (5, 6, "c"), (7, 8, "d")],
+            9,
+            &format!("<events>{events}</events>"),
+        )
+        .replace(
+            r#"title="c" episode_type="feature" importance="50""#,
+            r#"title="c" episode_type="feature" importance="90""#,
+        );
+        let validate = |end: u64, summaries: &[usize]| {
+            let mut chunk = chunk(1, end);
+            for ordinal in summaries {
+                chunk.lines[ordinal - 1].anchorable = false;
+            }
+            validate_history_summarizer_output(&text, &chunk, &[], ValidateOptions::default())
+                .unwrap()
+        };
+        let joined = validate(20, &[4]);
+        assert_eq!(ranges(&joined), [(1, 2), (3, 6), (7, 8)]);
+        assert_eq!(side_indexes(&joined), [1, 2, 2, 3]);
+        assert_eq!(joined.history_segments[1].importance, Some(90));
+
+        let twice = validate(20, &[4, 6]);
+        assert_eq!(ranges(&twice), [(1, 2), (3, 8)]);
+        assert_eq!(side_indexes(&twice), [1, 2, 2, 2]);
+
+        let dropped = validate(9, &[4]);
+        assert_eq!(ranges(&dropped), [(1, 2), (3, 6)]);
+        assert!(dropped.discarded_last);
+    }
+
+    #[test]
+    fn an_answer_the_join_does_not_fit_stays_refused() {
+        let mut chunk = chunk(1, 5);
+        chunk.lines[1].anchorable = false;
+        let refusal_over = |chunk: &HistorySummarizerChunk, text: &str| {
+            validate_history_summarizer_output(text, chunk, &[], ValidateOptions::default())
+                .expect_err("the answer is refused")
+                .message
+        };
+        let refusal = |text: &str| refusal_over(&chunk, text);
+        let last = xml(&[(1, 2, "first")], 3, "");
+        assert!(refusal(&last).contains("cannot anchor a boundary"));
+        let gap = xml(&[(1, 2, "first"), (4, 5, "second")], 6, "");
+        assert!(refusal(&gap).contains("cannot anchor a boundary"));
+        let overlap = xml(&[(1, 2, "first"), (2, 5, "second")], 6, "");
+        assert!(refusal(&overlap).contains("cannot anchor a boundary"));
+        let flat = xml(&[(1, 2, "first"), (3, 5, "second")], 6, "").replacen(
+            "<p1>first full</p1><p2>first short</p2><p3>first</p3><p4 />",
+            "first flat",
+            1,
+        );
+        assert!(refusal(&flat).contains("missing the tiered paraphrase"));
+        let reversed_next = xml(&[(1, 2, "first"), (3, 1, "second")], 2, "");
+        assert!(refusal(&reversed_next).contains("cannot anchor a boundary"));
+        let reversed_head = xml(&[(1, 2, "a"), (3, 2, "b"), (3, 5, "c")], 6, "");
+        assert!(refusal(&reversed_head).contains("cannot anchor a boundary"));
+        let reversed_first = xml(&[(3, 2, "b"), (3, 5, "c")], 6, "");
+        assert!(refusal(&reversed_first).contains("cannot anchor a boundary"));
+        let reserved = xml(&[(1, 2, "first"), (3, 5, "second")], 6, "").replacen(
+            r#"episode_type="feature""#,
+            &format!(r#"episode_type="{}""#, memory_store::ARCHIVE_EPISODE_TYPE),
+            1,
+        );
+        assert!(refusal(&reserved).contains("cannot anchor a boundary"));
+        let two = xml(&[(1, 2, "first"), (3, 5, "second")], 6, "");
+        let mut blockless = chunk.clone();
+        blockless.lines[1].message_id.clear();
+        assert!(refusal_over(&blockless, &two).contains("cannot anchor a boundary"));
+    }
+
+    fn ranges(validated: &ValidatedChunk) -> Vec<(u64, u64)> {
+        let segments = validated.history_segments.iter();
+        segments
+            .map(|segment| (segment.start_message, segment.end_message))
+            .collect()
+    }
+
+    fn side_indexes(validated: &ValidatedChunk) -> Vec<u64> {
+        let events = validated.events.iter();
+        let observations = validated.user_observations.iter();
+        let primers = validated.primer_candidates.iter();
+        events
+            .filter_map(|event| event.at_history_segment)
+            .chain(observations.filter_map(|item| item.origin_history_segment_index))
+            .chain(primers.filter_map(|item| item.origin_history_segment_index))
+            .collect()
+    }
+
+    #[test]
     fn terminal_unprocessed_boundary_closes_a_completed_arc_forward() {
         let mut row_chunk = chunk(98, 128);
         row_chunk.completed_tool_arcs = vec![MessageRange {
             start: 123,
             end: 124,
         }];
+        row_chunk.tool_only_ordinals = vec![124];
         let text = xml(&[(98, 123, "covered prefix")], 124, "");
 
         let validated = validate_history_summarizer_output(
@@ -1972,6 +2334,7 @@ full narrative
                 .collect(),
             present_ordinals: vec![1, 2, 100],
             tool_only_ranges: Vec::new(),
+            tool_only_ordinals: Vec::new(),
             completed_tool_arcs: Vec::new(),
         };
         let text = xml(&[(1, 1, "first"), (2, 2, "provisional")], 100, "");
@@ -2066,14 +2429,10 @@ full narrative
         .expect("discard-last should still make forward progress");
 
         assert!(result.discarded_last);
-        // Facts are not anchor-filtered: the citation into the discarded segment (`s3`, ordinal 3) is a recorded rejection of the whole set.
-        assert_eq!(
-            result.extraction,
-            ExtractionOutcome::Rejected {
-                failure: ExtractionFailure::OutsideAcceptedSegment
-            }
-        );
-        assert!(result.facts.is_empty());
+        // Facts are not anchor-filtered: the one that cites the discarded segment (`s3`, ordinal 3) is left to the next run, and
+        // takes no other along.
+        assert_eq!(result.extraction, ExtractionOutcome::Accepted { count: 1 });
+        assert_eq!(result.facts[0].content, "Keep the earlier rule.");
         assert!(result.events.is_empty());
         assert!(result.user_observations.is_empty());
         assert!(result.primer_candidates.is_empty());

@@ -52,11 +52,10 @@ const AWAITING_CONSUMER = new Map<string, string>([
         "test infrastructure: built and run as child process, never imported",
     ],
     ["plugin/types.ts", "type-only"],
+    ["shared/host-lifecycle/wire-document.d.ts", "type-only"],
     ["tui/types/opencode-plugin-tui.d.ts", "type-only"],
-    ["shared/context-limit-provenance.ts", "type-only"],
     ["shared/opencode-config-dir-types.ts", "type-only"],
     ["shared/format-bytes.ts", "no consumer; the TUI formats bytes with its own local helper"],
-    ["shared/kernel-client-testing/state-table.ts", "tool tests (U3)"],
     ["shared/subagent-runner.ts", "context_researcher (U3)"],
     ["shared/transcript.ts", "hooks (U4)"],
     [

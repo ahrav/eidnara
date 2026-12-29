@@ -347,6 +347,9 @@ mod unix {
     /// Milliseconds every model call waits before it answers, the qualification
     /// campaign's fake-model latency.
     const SUMMARIZER_LATENCY_ENV: &str = "EIDNARA_FIXTURE_SUMMARIZER_LATENCY_MS";
+    /// Set to `1`, a session whose harness calls a provider elsewhere differs from this host, as from `eidnara-host`.
+    /// The harnesses of the tests call the tests' own peers, so the host takes such a session for its own otherwise.
+    const MOVED_CLAIMS_DIFFER_ENV: &str = "EIDNARA_FIXTURE_MOVED_CLAIMS_DIFFER";
 
     /// Runs the configured summarizer command over one request as the leader
     /// of its own process group. Dropping this future before the command
@@ -713,7 +716,9 @@ mod unix {
         /// Runs MemoryReviewer passes until one settles nothing, and answers the runs settled.
         ReviewDrain,
         /// Every live message, tool, and repository-document descriptor at the kernel tip: its
-        /// class and identity fields.
+        /// class, its identity fields, and under `source_class` the source class the Kernel
+        /// admitted it under, `null` where the descriptor holds no admission. The admissions are
+        /// read page by page behind the listing, each page in a preview of its own.
         LiveSourceDescriptors,
         /// The live `source_capture` metrics block and whether every capture job has settled.
         SourceCaptureReport,
@@ -940,10 +945,20 @@ mod unix {
                 let page = kernel
                     .live_source_descriptors(class, tip, after.as_deref(), page_rows, &budget)
                     .map_err(|_| "kernel_unavailable")?;
-                for row in page.rows {
+                // The classes the Kernel admitted the page's descriptors under, which a capture rule decides, read in one preview within the call's budget.
+                let (_, admissions) = kernel
+                    .preview_within_budget(&budget, |preview| {
+                        page.rows
+                            .iter()
+                            .map(|row| preview.subject_admission(&row.object_id))
+                            .collect::<Result<Vec<_>, _>>()
+                    })
+                    .map_err(|_| "kernel_unavailable")?;
+                for (row, admission) in page.rows.into_iter().zip(admissions) {
                     rows.push(serde_json::json!({
                         "class": row.detail.class,
                         "identity": row.detail.identity,
+                        "source_class": admission.map(|(prior, _)| prior.source_class.as_str()),
                     }));
                 }
                 match page.next {
@@ -1522,7 +1537,7 @@ mod unix {
         let bundle: serde_json::Value = serde_json::from_slice(&bundle_bytes)?;
         let (runtime_manifest, campaign) = crate::search_admission::records(&bundle)?;
         Ok(ProductionSearch {
-            lane: crate::payload_local_embeddings::component(payload_root, sha256_of),
+            lane: crate::payload_local_embeddings::component(payload_root, sha256_of, None),
             runtime_manifest: serde_json::to_vec(&runtime_manifest)?,
             campaign: serde_json::to_vec(&campaign)?,
             model: bundle["model"].as_str().unwrap_or("unnamed").to_owned(),
@@ -1595,6 +1610,8 @@ mod unix {
             search,
         } = parse_args()?;
         prepare_state_root(&root)?;
+        let root = host_runtime::data_dir_path(Some(&root))?;
+        daemon::name_sqlite_temporary_directory(&root)?;
         // The payload is validated before the socket is bound; its admission records are written only once this process owns the state root and has built its host.
         let production = match &search {
             SearchRoute::Legacy => None,
@@ -1651,12 +1668,19 @@ mod unix {
                 )?,
             ),
         };
+        let model_execution =
+            if std::env::var_os(MOVED_CLAIMS_DIFFER_ENV).is_some_and(|set| set == "1") {
+                model_execution
+            } else {
+                model_execution.taking_moved_claims()
+            };
         // The worker runs here as it does under `eidnara-host`: a root whose user tier sets `memory_reviewer.enabled` is reviewed through this host's model execution. The fixture's envelope carries no credential for the reviewer's own connection, so an activation record opens nothing here.
         let memory_reviewer_host = Arc::new(daemon::memory_reviewer::worker::MemoryReviewerHost {
             supervisor: model_execution.supervisor(),
             credentials: Default::default(),
             credential_identities: Default::default(),
             worker_instance: "memory_reviewer-worker:direct-host-fixture".to_owned(),
+            names_bedrock_endpoint: false,
         });
         let handler = daemon::Handler::new_with_connection_file(Some(publication.clone()))
             .with_memory_reviewer_host(memory_reviewer_host);
@@ -1940,6 +1964,7 @@ static GLOBAL_ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
 #[cfg(unix)]
 fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
     daemon::process_memory::limit_c_heap_arenas();
+    daemon::descriptor_table::reserve();
     tokio::runtime::Builder::new_multi_thread()
         .worker_threads(4)
         .enable_all()

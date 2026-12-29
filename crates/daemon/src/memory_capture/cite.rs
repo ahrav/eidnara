@@ -100,7 +100,7 @@ pub(super) enum BlockRule {
 }
 
 impl BlockRule {
-    fn as_str(self) -> &'static str {
+    pub(super) fn as_str(self) -> &'static str {
         match self {
             Self::Block => "block",
             Self::Span => "span",
@@ -118,10 +118,10 @@ pub(super) struct Citation {
 }
 
 /// The settlement key of the source publish a job's citation reads, or
-/// `None` for a harness source capture never serves or a hashed source id,
-/// neither of which a publish can make citable.
+/// `None` for a harness source capture never serves or a source id that
+/// names no stored message, neither of which a publish can make citable.
 pub(super) fn settlement_key(job: &CaptureJob) -> Option<SessionIdentity> {
-    if is_hashed_source_id(&job.message_id) {
+    if names_no_stored_message(job) {
         return None;
     }
     Some(SessionIdentity {
@@ -296,8 +296,8 @@ fn read_blocks(
 impl Citation {
     /// Reads the live descriptors of the job's message inside `envelope`, so
     /// the read, the anchor, the decisions, and their citation events share
-    /// one view. `settlement` is what the session's source publish reached
-    /// before the submit; `Off` means consent is off and nothing is read.
+    /// one view. `settlement` is what the session's source publish reached before the
+    /// submit; `Off` means consent is off or the route names a principal: nothing is read.
     pub(super) fn lookup(
         envelope: &Envelope<'_>,
         job: &CaptureJob,
@@ -328,7 +328,7 @@ impl Citation {
                 .collect())
         })?;
         if blocks.is_empty() {
-            return Ok(empty(if is_hashed_source_id(&job.message_id) {
+            return Ok(empty(if names_no_stored_message(job) {
                 CitationReason::SourceIdUnjoinable
             } else if settlement == SettlementOutcome::BudgetExpired {
                 CitationReason::PublishBudgetExpired
@@ -407,7 +407,7 @@ pub(super) fn anchor_spec(job: &CaptureJob, head: &FrozenHead) -> Option<AnchorS
     let digest = lower_hex(&Sha256::digest(format!("{}:{oid}", job.job_id).as_bytes()));
     Some(AnchorSpec {
         anchor_id: format!("anchor_{}", &digest[..32]),
-        object_id: format!("anchorobj_{}", &digest[..32]),
+        object_id: format!("{ANCHOR_OBJECT_ID_PREFIX}{}", &digest[..32]),
         domain_id: "memory".into(),
         source_kind: "assistant".into(),
         source_id: "memory_capture".into(),
@@ -418,6 +418,21 @@ pub(super) fn anchor_spec(job: &CaptureJob, head: &FrozenHead) -> Option<AnchorS
             captures: Vec::new(),
         },
     })
+}
+
+/// What the OpenCode plugin's id for the typed line of a command that runs in
+/// a subagent opens with (`offerCommandLine`).
+const COMMAND_LINE_ID_PREFIX: &str = "opencode-command-";
+
+/// Whether the job's source id names no message its harness stores, so that no
+/// publish and no descriptor can hold it: a fragment's hashed id, or the id
+/// made for a command's typed line. Only citations ask this. To the statement
+/// rules such a line is a whole message, which a fragment
+/// ([`is_hashed_source_id`]) is not.
+fn names_no_stored_message(job: &CaptureJob) -> bool {
+    is_hashed_source_id(&job.message_id)
+        || (job.message_id.starts_with(COMMAND_LINE_ID_PREFIX)
+            && Harness::parse(&job.harness) == Some(Harness::OpenCode))
 }
 
 #[cfg(test)]
@@ -556,6 +571,7 @@ mod tests {
             prepared: None,
             attempts: 0,
             failures: 0,
+            rowid: 1,
         };
         assert_eq!(
             settlement_key(&job("pi", "pi-1")),
@@ -574,6 +590,9 @@ mod tests {
             settlement_key(&job("pi", &format!("{}:0", "a".repeat(64)))),
             None
         );
+        let line = "opencode-command-5a0c7b1e-7d8f-4a51-9c3e-0b1d2e3f4a5b";
+        assert_eq!(settlement_key(&job("opencode", line)), None);
+        assert!(settlement_key(&job("pi", line)).is_some());
     }
 
     /// An identity the source-identity encoder refuses can hold no
@@ -592,6 +611,7 @@ mod tests {
             prepared: None,
             attempts: 0,
             failures: 0,
+            rowid: 1,
         };
         assert!(message_lineages(&job, 0..MAX_CITATION_BLOCKS).is_empty());
         let dir = tempfile::tempdir().unwrap();
@@ -741,6 +761,7 @@ mod tests {
             prepared: None,
             attempts: 0,
             failures: 0,
+            rowid: 1,
         };
         let dir = tempfile::tempdir().unwrap();
         let kernel = kernel::KernelStore::open(dir.path()).unwrap();
@@ -949,3 +970,8 @@ mod tests {
         }
     }
 }
+
+// Placed after the test module so the cited lines above keep their numbers.
+/// What precedes the digest in the object id of a job's anchor.
+#[allow(clippy::items_after_test_module)]
+pub(crate) const ANCHOR_OBJECT_ID_PREFIX: &str = "anchorobj_";

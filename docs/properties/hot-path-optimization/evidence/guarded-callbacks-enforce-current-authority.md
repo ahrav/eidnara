@@ -281,7 +281,7 @@ passes 86 tests. The anchors below are to that merged tree.
 [scope-install]: ../../../../crates/storage/src/lib.rs#L1190-L1292
 [mode-hold]: ../../../../crates/storage/src/lib.rs#L1093-L1095
 [apply]: ../../../../crates/storage/src/lib.rs#L2154-L2192
-[gate-tests]: ../../../../crates/storage/src/lib.rs#L2315-L2654
+[gate-tests]: ../../../../crates/storage/src/lib.rs#L3028-L3368
 [probe]: ../../../../crates/storage/src/lib.rs#L5035-L5132
 [read-witness]: ../../../../crates/storage/src/lib.rs#L5348-L5377
 [temp-write]: ../../../../crates/storage/src/lib.rs#L5384-L5407
@@ -304,13 +304,13 @@ passes 86 tests. The anchors below are to that merged tree.
 [pin]: ../../../../crates/storage/src/lib.rs#L1026-L1042
 [maintenance-exit]: ../../../../crates/storage/src/lib.rs#L565-L574
 [unwind-test]: ../../../../crates/storage/src/lib.rs#L2596-L2645
-[profile]: ../../../../crates/memory-store/src/lib.rs#L496-L538
-[profile-test]: ../../../../crates/memory-store/src/lib.rs#L15582-L15609
-[sort-spill]: ../../../../crates/memory-store/src/lib.rs#L15616-L15641
-[capacity]: ../../../../crates/memory-store/src/lib.rs#L478
+[profile]: ../../../../crates/memory-store/src/lib.rs#L512-L554
+[profile-test]: ../../../../crates/memory-store/src/lib.rs#L15602-L15629
+[sort-spill]: ../../../../crates/memory-store/src/lib.rs#L15636-L15661
+[capacity]: ../../../../crates/memory-store/src/lib.rs#L494
 [resource-pragmas]: ../../../../crates/storage/src/lib.rs#L5184-L5222
 [eviction-probe]: ../../../../crates/storage/src/lib.rs#L5228-L5287
-[pass-probe]: ../../../../crates/daemon/src/lib.rs#L27053-L27083
+[pass-probe]: ../../../../crates/daemon/src/lib.rs#L27054-L27084
 [flush-test]: ../../../../crates/storage/src/lib.rs#L5530-L5572
 [rescan-flush-test]: ../../../../crates/storage/src/lib.rs#L5616-L5655
 [foreign-wal-test]: ../../../../crates/storage/src/lib.rs#L5579-L5609

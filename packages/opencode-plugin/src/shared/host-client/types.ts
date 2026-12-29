@@ -1,4 +1,5 @@
 import type { AwsSourceSelection } from "./aws-source";
+import type { Deadline } from "./deadline";
 /**
  *
  * The wire-protocol definitions come from `docs/host-wire-protocol.md`.
@@ -12,6 +13,8 @@ export interface BindIdentity {
     project_root: string;
     harness: string;
     session: string;
+    /** The principal on whose behalf the route is opened. A claim: it grants nothing and selects which records the route serves. */
+    principal?: string;
     credential_fingerprints?: CredentialFingerprints;
 }
 
@@ -20,6 +23,28 @@ export type ModelExecutionProvider = "anthropic" | "google" | "openai" | "amazon
 
 /** Partial because `docs/host-wire-protocol.md` reads an absent provider as no claim, not a denied one. */
 export type CredentialFingerprints = Readonly<Partial<Record<ModelExecutionProvider, string>>>;
+
+/**
+ * Where the harness sends the calls of each provider that the route states one for: `not_moved`, or an address. An absent
+ * provider is one of which the route says nothing.
+ */
+export type ProviderAddresses = Readonly<Partial<Record<ModelExecutionProvider, string>>>;
+
+/** How the credential that a route claims for a provider differs from the host's credential. */
+export type CredentialDifference = "differs" | "absent_on_host" | "absent_on_route";
+
+/** The providers for which a route and the host do not hold the same credential. An empty object means that no provider differs. */
+export type CredentialDifferences = Readonly<
+    Partial<Record<ModelExecutionProvider, CredentialDifference>>
+>;
+
+/** How a route's entry for a provider stands to the one that the host keeps for the route's harness. */
+export type AddressDifference = "absent_on_route" | "differs";
+
+/** The providers for which a route's entry is missing or is not the kept one. An empty object does not say that the host keeps one. */
+export type AddressDifferences = Readonly<
+    Partial<Record<ModelExecutionProvider, AddressDifference>>
+>;
 
 /** `RouteTarget` serializes with `kind` as its snake_case tag. */
 export type RouteTarget =
@@ -55,6 +80,8 @@ export interface CatalogSnapshot {
 export interface HostStatusSnapshot {
     health: "ok" | "degraded" | "failing";
     metrics: Record<string, unknown>;
+    /** The host's wire word; absent where the answer names none that is well formed. */
+    wireDigest?: string;
     /** Ring diagnostics when the host reports them; absent on hosts that do not. */
     sharedMemory?: Record<string, unknown>;
 }
@@ -127,6 +154,8 @@ export interface RequestOptions {
     priority?: Priority;
     admissionClass?: AdmissionClass;
     timeoutMs?: number;
+    /** The body is written ahead of this end or not at all. A caller gives an end that comes before that of `timeoutMs`, which then bounds the wait for the answer alone. A body that was not written is reported at the end of `timeoutMs`; a caller that wants to hear of it at this end aborts then. */
+    sendBy?: Deadline;
     /** The facade attaches `HostCallError.cleanup` when this signal aborts the request. */
     signal?: AbortSignal;
     /** When `expectedDaemonId` is set, the client rejects before publication unless it matches the active authenticated daemon ID. */

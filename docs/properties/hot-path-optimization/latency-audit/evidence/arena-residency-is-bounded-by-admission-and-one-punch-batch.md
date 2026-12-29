@@ -133,8 +133,8 @@ piece once; none asserts the inequality over a run or measures an idle ring.
 [idle-select]: ../../../../../crates/host-runtime/src/ring_transport.rs#L582-L617
 [t-limits]: ../../../../../crates/host-runtime/src/ring_transport.rs#L1052-L1074
 [runtime-limits]: ../../../../../crates/host-runtime/src/runtime.rs#L792-L796
-[config-default]: ../../../../../crates/host-runtime/src/config.rs#L78-L83
-[config-validate]: ../../../../../crates/host-runtime/src/config.rs#L127-L131
+[config-default]: ../../../../../crates/host-runtime/src/config.rs#L81-L86
+[config-validate]: ../../../../../crates/host-runtime/src/config.rs#L130-L134
 [profile]: ../../../../../crates/shm-transport/src/profile.rs#L683-L697
 [charge]: ../../../../../crates/shm-transport/src/profile.rs#L155-L158
 [arena-const]: ../../../../../crates/shm-transport/src/arena.rs#L4-L7
@@ -160,4 +160,4 @@ piece once; none asserts the inequality over a run or measures an idle ring.
 [native-reserve]: ../../../../../packages/shm-native/src/lib.rs#L1024
 [bench]: ../../../../../crates/shm-transport/benches/hardware_envelope.rs#L296-L306
 [wire751]: ../../../../host-wire-protocol.md#L440
-[wire77]: ../../../../host-wire-protocol.md#L666
+[wire77]: ../../../../host-wire-protocol.md#L676

@@ -141,8 +141,8 @@ not exist because the host was never supposed to have them: the terminal report 
 built **client-side**. `classifySharedMemoryFailure`
 (`packages/plugin/src/shared/host-client/shared-memory-failure.ts:10-30`) maps
 an observed error to a `SharedMemoryTerminalClass` (`types.ts:68-73`), and
-`policy.ts:648-672` passes the result to `terminalSharedMemoryDiagnostics`
-(`policy.ts:854-872`), which constructs the entire terminal object - `state`,
+`policy.ts:652-676` passes the result to `terminalSharedMemoryDiagnostics`
+(`policy.ts:858-876`), which constructs the entire terminal object - `state`,
 `error_class`, zeroed `bounds`, `accounting: null`, and both derived counters -
 without consulting the host. So `reachable` was location coverage over locations
 that were never meant to be there, and the record was hunting in the wrong

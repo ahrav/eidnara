@@ -1,9 +1,10 @@
-import { detectOverflow } from "../../features/context/overflow-detection";
+import { detectOverflow, type OverflowDetection } from "../../features/context/overflow-detection";
 import { clearWorkMetricsCarry, clearWorkMetricsCarryIfFolded } from "../../plugin/rpc-handlers";
 import { clearSidebarSnapshotCache } from "../../plugin/sidebar-snapshot-cache";
 import type { BoundedSessionMap } from "../../shared/bounded-session-map";
-import { log, sessionLog } from "../../shared/logger";
-import { refreshModelLimitsAfterAuthOnce } from "../../shared/models-dev-cache";
+import { log, logFact, sessionLog } from "../../shared/logger";
+import { type ModelLimits, refreshModelLimitsAfterAuthOnce } from "../../shared/models-dev-cache";
+import { isRecord } from "../../shared/record-type-guard";
 import { removeCompactionMarkerForSession } from "./compaction-marker-manager";
 import {
     clearToolPermissionDenied,
@@ -11,17 +12,19 @@ import {
 } from "./eidnara-reduce-availability";
 import {
     type ContextUsage,
+    getEventSession,
     getMessageRemovedInfo,
     getMessageUpdatedAssistantInfo,
     getMessageUpdatedInfo,
-    getSessionCreatedInfo,
     getSessionErrorInfo,
     getSessionProperties,
+    type MessageUpdatedAssistantInfo,
 } from "./event-payloads";
-import { resolveContextLimit, resolveSessionId } from "./event-resolvers";
-import { recordChildSession } from "./live-session-state";
+import { resolveSessionId, shareOfWindow } from "./event-resolvers";
+import { type LiveSessionState, recordSession } from "./live-session-state";
 import { findLastAssistantModelFromOpenCodeDb } from "./read-session-db";
 import { invalidateTrueRawTokenCache } from "./read-session-true-raw-tokens";
+import { isLengthRefusal, type Refusals } from "./refusals";
 
 export interface ContextUsageEntry {
     usage: ContextUsage;
@@ -54,6 +57,22 @@ export function isOlderThanNewestResponse(
 export interface EventHandlerDeps {
     contextUsageMap: BoundedSessionMap<ContextUsageEntry>;
     onSessionCacheInvalidated?: (sessionId: string) => void;
+    /**
+     * A request of the session is over, or OpenCode sends the latest one again. `answered` is
+     * `true` for an assistant message that ended by itself and for one that the user stopped.
+     * OpenCode creates that message, `rowId`, ahead of the request, and can update it again once it
+     * is complete.
+     */
+    onRequestOver?: (sessionId: string, answered: boolean, rowId?: string) => void;
+    refusals?: Refusals;
+    /** The provider refused the session's latest request as too long. */
+    onRefusedForLength?: (sessionId: string) => void;
+    /** No compaction of the session is under way. */
+    onCompactionOver?: (sessionId: string) => void;
+    /** The session's turn is over, or the user stopped it. */
+    onTurnOver?: (sessionId: string) => void;
+    /** Called with each message of the user that OpenCode reports, ahead of what it reports of the turn behind it. */
+    onPromptShown?: (sessionId: string, messageId: string) => void;
     /** Fires when a message at or after the newest usage response is removed; `model` is the newest remaining persisted response's model, or `undefined` when none remains. */
     onNewestResponseRemoved?: (
         sessionId: string,
@@ -62,53 +81,153 @@ export interface EventHandlerDeps {
     onSessionDeleted?: (sessionId: string, directory?: string) => void;
     /** The in-process client OpenCode hands the plugin; the post-auth model-limit re-warm reads provider metadata through it. */
     client?: unknown;
+    /** This instance's model limits; without them every model counts with the default limit. */
+    modelLimits?: ModelLimits;
     /**
      * `internalChildSessions` tracks `eidnara-` child sessions so transform and system-prompt hooks exempt them from the Eidnara pipeline.
      */
     internalChildSessions?: Set<string>;
-    /** `subagentSessions` records every session created with a non-empty `parentID`, in memory only. */
+    /** `subagentSessions` records every session that a record names with a non-empty `parentID`, in memory only. */
     subagentSessions?: Set<string>;
+    /** What the session events say of each session; see `recordSession`. */
+    sessionOrigins?: LiveSessionState["sessionOrigins"];
+    deletedSessions?: LiveSessionState["deletedSessions"];
+    namedDirectoryBySession?: Map<string, string>;
+    sessionMetadataReadStateBySession?: LiveSessionState["sessionMetadataReadStateBySession"];
 }
 
-/** An overflow error means the host will rebuild the window, so the session's injection cache is stale. */
+/** Shown once in a session that Eidnara folds: no compaction of OpenCode's follows a refusal there. */
+export const REFUSED_FOR_LENGTH_NOTICE =
+    "The model refused this request as too long. Your message is still in the session, so send a short one, " +
+    'such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second try. If ' +
+    "that does not help, /eidnara-status says whether summaries fail here, and why. Or start a new session.";
+
+/** The same for the terminals of other sessions, where no terminal shows the one that was refused. */
+export const REFUSED_ELSEWHERE_NOTICE =
+    "The model refused a request as too long. Your message is still in that session, so send a short one " +
+    'there, such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second ' +
+    "try. If that does not help, /eidnara-status there says whether summaries fail, and why. Or start a new session.";
+
+/** Both again where the daemon can make no summary for the session, or where the provider refused the key at the last run. OpenCode's own makes room at once. */
+export const REFUSED_UNFOLDED_NOTICE =
+    "The model refused this request as too long, and Eidnara can make no summary in this session. Type /compact, " +
+    'and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".';
+export const REFUSED_UNFOLDED_ELSEWHERE_NOTICE =
+    "The model refused a request as too long, and Eidnara can make no summary in that session. Type /compact " +
+    "there, and OpenCode makes one. Your message is still in that session: send a short one behind that, such " +
+    'as "go on".';
+
+/** Both again where the session's last summary run got no answer from its provider. A short message helps only once the provider answers again. */
+export const REFUSED_NO_ANSWER_NOTICE =
+    "The model refused this request as too long, and the last try to summarize gave no answer from its provider. " +
+    "Type /compact to have OpenCode make room now; or send a short message, such as " +
+    '"go on", once the provider answers again.';
+export const REFUSED_NO_ANSWER_ELSEWHERE_NOTICE =
+    "The model refused a request as too long, and the last try to summarize gave no answer from its provider. " +
+    "Type /compact in that session to have OpenCode make room now; or send a short message there, such as " +
+    '"go on", once the provider answers again.';
+
+/**
+ * An error of OpenCode's own is `{ name, data }`, and one with another name can quote the words of a
+ * refusal. Those in `detection` serve an error that OpenCode gave no name.
+ */
+function isRefusedForLength(error: unknown, detection: OverflowDetection): boolean {
+    if (isRecord(error) && typeof error.name === "string" && isRecord(error.data))
+        return isLengthRefusal(error);
+    return detection.isOverflow;
+}
+
+/** The next request can be a rebuilt one, so the session's injection cache is stale. */
 function invalidateOnOverflow(
     deps: EventHandlerDeps,
     sessionId: string,
     error: unknown,
     via: string,
+    info?: MessageUpdatedAssistantInfo,
 ): void {
     const detection = detectOverflow(error);
-    if (!detection.isOverflow) {
-        return;
-    }
+    const refused = isRefusedForLength(error, detection);
+    if (!detection.isOverflow && !refused) return;
     sessionLog.warn(
         sessionId,
         `overflow detected via ${via}: reportedLimit=${detection.reportedLimit ?? "unknown"} provenance=${detection.reportedLimitProvenance ?? "n/a"} pattern=${detection.matchedPattern ?? "n/a"}`,
     );
+    logFact("overflow", { reported_limit: detection.reportedLimit }, sessionId);
     deps.onSessionCacheInvalidated?.(sessionId);
+    // The summary of a compaction is no request of the conversation. A fork copies messages with their
+    // times, so one that is older than its session by the clock is taken for a copy.
+    const sessionCreatedAt = deps.sessionOrigins?.peek(sessionId);
+    const isCopy =
+        typeof sessionCreatedAt === "number" && (info?.createdAt ?? Infinity) < sessionCreatedAt;
+    if (!refused || info?.summary || isCopy) return;
+    if (deps.refusals?.refuse(sessionId, info?.messageID)) deps.onRefusedForLength?.(sessionId);
+}
+
+/**
+ * Whether a completed assistant message ended by itself or was stopped by the user. OpenCode
+ * completes the message of an overflow with no `finish` and no error, and a refusal by the provider
+ * or a reason it does not know has a `finish` of its own.
+ */
+function answers(info: { finish?: string | undefined; error?: unknown }): boolean {
+    if (info.error !== undefined && info.error !== null)
+        return isRecord(info.error) && info.error.name === "MessageAbortedError";
+    return info.finish === "stop" || info.finish === "tool-calls";
+}
+
+/**
+ * Counts the share of each held usage anew, for limits that have just come: one that a poll recovered from
+ * OpenCode's database, and those of the other sessions, as well as the one whose answer asked for them.
+ */
+function countAnew(usages: BoundedSessionMap<ContextUsageEntry>, limits: ModelLimits): void {
+    for (const [, entry] of usages.entries()) {
+        if (!entry.model) continue;
+        const percentage = shareOfWindow(entry.usage.inputTokens, entry.model, limits);
+        // A pass can hold the usage object, so it is replaced and not changed.
+        entry.usage = { ...entry.usage, percentage };
+    }
 }
 
 export function createEventHandler(deps: EventHandlerDeps) {
+    const { modelLimits, contextUsageMap } = deps;
+    if (modelLimits) modelLimits.onApplied = () => countAnew(contextUsageMap, modelLimits);
     return async (input: { event: { type: string; properties?: unknown } }): Promise<void> => {
         const properties = getSessionProperties(input.event.properties);
+
+        if (input.event.type === "session.status") {
+            const sessionId = resolveSessionId(properties);
+            const status = isRecord(input.event.properties) && input.event.properties.status;
+            if (sessionId && isRecord(status) && status.type === "retry")
+                deps.onRequestOver?.(sessionId, false);
+            return;
+        }
+
+        // A compaction that is called off, or that has nothing to summarize, ends with the idle
+        // session alone. An error can be about something else in the session.
+        if (input.event.type === "session.compacted" || input.event.type === "session.idle") {
+            const sessionId = resolveSessionId(properties);
+            if (sessionId) {
+                deps.onCompactionOver?.(sessionId);
+                deps.refusals?.compactionOver(sessionId);
+            }
+            if (sessionId && input.event.type === "session.idle") deps.onTurnOver?.(sessionId);
+        }
 
         if (input.event.type === "session.updated") {
             const sessionId = resolveSessionId(properties);
             if (sessionId) invalidateToolPermissionDenied(sessionId);
+            // OpenCode sends the whole session behind each prompt and command it has stored.
+            const session = getEventSession(input.event.properties);
+            if (session) recordSession(deps, session.id, session);
             return;
         }
 
         if (input.event.type === "session.created") {
-            const info = getSessionCreatedInfo(input.event.properties);
-            if (!info) {
-                return;
-            }
-
+            const session = getEventSession(input.event.properties);
             // Transform and system-prompt hooks exempt hidden `eidnara-` children; the sets are in memory only, and the session-directory read re-derives them after a restart.
-            if (recordChildSession(deps, info.id, info).internalChild) {
+            if (session && recordSession(deps, session.id, session).internalChild) {
                 sessionLog.debug(
-                    info.id,
-                    `marked internal eidnara child (title="${info.title}") — exempt from transform + injection`,
+                    session.id,
+                    `marked internal eidnara child (title="${session.title}"): exempt from transform + injection`,
                 );
             }
             return;
@@ -119,6 +238,8 @@ export function createEventHandler(deps: EventHandlerDeps) {
             if (!errInfo) {
                 return;
             }
+            if (isRecord(errInfo.error) && errInfo.error.name === "MessageAbortedError")
+                deps.onTurnOver?.(errInfo.sessionID);
             try {
                 invalidateOnOverflow(deps, errInfo.sessionID, errInfo.error, "session.error");
             } catch (error) {
@@ -144,6 +265,9 @@ export function createEventHandler(deps: EventHandlerDeps) {
                 return;
             }
 
+            if (updated.role === "user" && updated.messageID)
+                deps.onPromptShown?.(updated.sessionID, updated.messageID);
+
             // Streaming, edited, or retried messages of any role carry stale cached token estimates; a missing message ID widens the invalidation to the whole session.
             invalidateTrueRawTokenCache({
                 sessionId: updated.sessionID,
@@ -157,10 +281,18 @@ export function createEventHandler(deps: EventHandlerDeps) {
                 return;
             }
 
+            // The summary of a compaction ends no request of the conversation.
+            if (info.completedAt !== undefined && info.messageID && !info.summary) {
+                deps.onRequestOver?.(info.sessionID, answers(info), info.messageID);
+                // The message of an overflow ends with no `finish`, so any other end says that the request fitted.
+                if (info.finish !== undefined && (info.error === undefined || info.error === null))
+                    deps.refusals?.answer(info.sessionID, info.messageID);
+            }
+
             // OpenCode may report overflow through `session.error` or the assistant message error; either can arrive first or be absent.
             if (info.error !== undefined && info.error !== null) {
                 try {
-                    invalidateOnOverflow(deps, info.sessionID, info.error, "message.updated");
+                    invalidateOnOverflow(deps, info.sessionID, info.error, "message.updated", info);
                 } catch (error) {
                     sessionLog.warn(
                         info.sessionID,
@@ -173,6 +305,8 @@ export function createEventHandler(deps: EventHandlerDeps) {
             const now = Date.now();
             // An update to a row the work-metrics carry has already folded invalidates the carry.
             if (info.messageID) clearWorkMetricsCarryIfFolded(info.sessionID, info.messageID);
+            // A summary measures OpenCode's own call. Its compaction can still fail, and the conversation then goes on from the response ahead of it.
+            if (info.summary) return;
             const usageTokens = [
                 info.tokens?.input,
                 info.tokens?.cache?.read,
@@ -219,23 +353,19 @@ export function createEventHandler(deps: EventHandlerDeps) {
                     (info.tokens?.input ?? 0) +
                     (info.tokens?.cache?.read ?? 0) +
                     (info.tokens?.cache?.write ?? 0);
-                // The model-limit cache re-warms once after the first usage-bearing response so authenticated limits replace the startup catalog values.
-                if (deps.client) {
-                    await refreshModelLimitsAfterAuthOnce(
-                        deps.client as Parameters<typeof refreshModelLimitsAfterAuthOnce>[0],
-                    );
-                }
-                const contextLimit = resolveContextLimit(info.providerID, info.modelID);
-                const percentage = contextLimit > 0 ? (totalInputTokens / contextLimit) * 100 : 0;
-
+                const model =
+                    info.providerID && info.modelID
+                        ? { providerID: info.providerID, modelID: info.modelID }
+                        : undefined;
+                const percentage = shareOfWindow(totalInputTokens, model, deps.modelLimits);
                 sessionLog.debug(
                     info.sessionID,
-                    `event message.updated: totalInputTokens=${totalInputTokens} contextLimit=${contextLimit} percentage=${percentage.toFixed(1)}%`,
+                    `event message.updated: totalInputTokens=${totalInputTokens} percentage=${percentage.toFixed(1)}%`,
                 );
 
                 const cacheRead = info.tokens?.cache?.read;
                 const cacheWrite = info.tokens?.cache?.write;
-                deps.contextUsageMap.set(info.sessionID, {
+                const entry: ContextUsageEntry = {
                     usage: {
                         percentage,
                         inputTokens: totalInputTokens,
@@ -246,12 +376,19 @@ export function createEventHandler(deps: EventHandlerDeps) {
                     updatedAt: now,
                     lastResponseTime: now,
                     hasUsageTokens: true,
-                    model:
-                        info.providerID && info.modelID
-                            ? { providerID: info.providerID, modelID: info.modelID }
-                            : undefined,
+                    model,
                     messageID: info.messageID,
-                });
+                };
+                deps.contextUsageMap.set(info.sessionID, entry);
+
+                // The model limits re-warm once after the instance's first usage-bearing response so authenticated limits replace the startup catalog values.
+                // The usage does not wait for them: `countAnew` runs over what is held once they are there.
+                if (deps.client && deps.modelLimits) {
+                    void refreshModelLimitsAfterAuthOnce(
+                        deps.modelLimits,
+                        deps.client as Parameters<typeof refreshModelLimitsAfterAuthOnce>[1],
+                    );
+                }
             } catch (error) {
                 sessionLog.warn(
                     info.sessionID,
@@ -348,6 +485,7 @@ export function createEventHandler(deps: EventHandlerDeps) {
             invalidateTrueRawTokenCache({ sessionId, reason: "session.compacted" });
             // Compaction replaces the context the live usage measured, so the pre-compaction count must not carry over.
             deps.contextUsageMap.delete(sessionId);
+            deps.refusals?.compacted(sessionId);
             clearSidebarSnapshotCache(sessionId);
             deps.onSessionCacheInvalidated?.(sessionId);
             return;
@@ -376,6 +514,7 @@ export function createEventHandler(deps: EventHandlerDeps) {
             deps.onSessionCacheInvalidated?.(sessionId);
             deps.onSessionDeleted?.(sessionId, eventDirectory);
             deps.contextUsageMap.delete(sessionId);
+            deps.refusals?.end(sessionId);
             deps.subagentSessions?.delete(sessionId);
             deps.internalChildSessions?.delete(sessionId);
             invalidateTrueRawTokenCache({ sessionId, reason: "session.deleted" });

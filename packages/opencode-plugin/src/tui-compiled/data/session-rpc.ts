@@ -2,6 +2,10 @@
  * TUI data layer — pure RPC client, no direct SQLite access.
  */
 import { getEidnaraStorageDir } from "../../shared/data-path";
+import {
+    SESSION_OUTDATED,
+    UNCONFIRMED_DAEMON,
+} from "../../shared/host-lifecycle/unconfirmed-daemon";
 import { EidnaraRpcClient } from "../../shared/rpc-client";
 import type { SidebarSnapshot, StatusDetail } from "../../shared/rpc-types";
 
@@ -42,51 +46,20 @@ export function closeRpc(): void {
     rpcClient = null;
 }
 
-function isRpcError(value: unknown): boolean {
-    return value !== null && typeof value === "object" && "error" in value;
+/** Whether `value` is an error envelope, or no object at all, as a peer of another build can answer. */
+function isRpcError(value: unknown): value is { error: unknown } {
+    return value === null || typeof value !== "object" || "error" in value;
 }
 
-const EMPTY_SNAPSHOT: SidebarSnapshot = {
-    sessionId: "",
-    usagePercentage: 0,
-    inputTokens: 0,
-    contextLimit: 0,
-    systemPromptTokens: 0,
-    history_segmentCount: 0,
-    memoryCount: 0,
-    memoryState: null,
-    memoryBlockCount: 0,
-    pendingOpsCount: 0,
-    history_summarizerRunning: false,
-    history_segmentInProgress: false,
-    sessionNoteCount: 0,
-    readyConditionalNoteCount: 0,
-    cacheTtl: "5m",
-    lastTransformError: null,
-    lastMemoryClassifierRunAt: null,
-    projectIdentity: null,
-    history_segmentTokens: 0,
-    factTokens: 0,
-    memoryTokens: 0,
-    docsTokens: 0,
-    profileTokens: 0,
-    conversationTokens: 0,
-    toolCallTokens: 0,
-    toolDefinitionTokens: 0,
-    executeThreshold: 65,
-    newWorkTokens: null,
-    totalInputTokens: null,
-};
-
 /**
- * The client caches usable snapshots by session when RPC cannot return one.
- * - RPC call fails before a usable snapshot is received (timeout, abort, parse error)
- *   - Server returns an error envelope
+ * The client caches the newest answer by session for a call that brings none.
+ * - RPC call fails before an answer is received (timeout, abort, parse error)
+ *   - Server returns any other error envelope
  *
  * The 5-minute staleness ceiling prevents old data after long disconnects.
  */
 interface CachedSnapshot {
-    snapshot: SidebarSnapshot;
+    snapshot: SidebarSnapshot | typeof SESSION_OUTDATED;
     cachedAt: number;
 }
 const STICKY_TTL_MS = 5 * 60 * 1000;
@@ -98,9 +71,7 @@ function stickyKey(sessionId: string, directory: string): string {
     return `${sessionId}\u001f${directory}`;
 }
 
-function rememberSidebarSnapshot(snapshot: SidebarSnapshot, directory: string): void {
-    if (!snapshot.sessionId) return;
-    const key = stickyKey(snapshot.sessionId, directory);
+function rememberSidebarSnapshot(snapshot: CachedSnapshot["snapshot"], key: string): void {
     // The entry cap prevents unbounded growth across session switches.
     if (stickySidebarCache.size >= STICKY_MAX_ENTRIES && !stickySidebarCache.has(key)) {
         const firstKey = stickySidebarCache.keys().next().value;
@@ -112,97 +83,74 @@ function rememberSidebarSnapshot(snapshot: SidebarSnapshot, directory: string): 
     });
 }
 
+/** The counts of a remembered answer hold for a while. Whether a summary runs is known from an answer of now alone. */
 function recallSidebarSnapshot(
     sessionId: string,
     directory: string,
-    fallback: SidebarSnapshot,
-): SidebarSnapshot {
+): SidebarSnapshot | string | undefined {
     const key = stickyKey(sessionId, directory);
     const cached = stickySidebarCache.get(key);
-    if (!cached) return fallback;
+    if (!cached) return undefined;
     if (Date.now() - cached.cachedAt > STICKY_TTL_MS) {
         stickySidebarCache.delete(key);
-        return fallback;
+        return undefined;
     }
-    return cached.snapshot;
+    if (cached.snapshot === SESSION_OUTDATED) return SESSION_OUTDATED;
+    return { ...cached.snapshot, history_summarizerRunning: undefined };
 }
 
-/* */
+/**
+ * Answers `undefined` where no server answers and no answer of the last five minutes is held. Where Eidnara was updated
+ * while the session was open it answers the advice on that, and holds it as it holds the counts, until a snapshot comes.
+ */
 export async function loadSidebarSnapshot(
     sessionId: string,
     directory: string,
-): Promise<SidebarSnapshot> {
-    const empty: SidebarSnapshot = { ...EMPTY_SNAPSHOT, sessionId };
-    if (!rpcClient) return recallSidebarSnapshot(sessionId, directory, empty);
+): Promise<SidebarSnapshot | string | undefined> {
+    if (!rpcClient) return recallSidebarSnapshot(sessionId, directory);
     try {
         const result = await rpcClient.call<SidebarSnapshot>("sidebar-snapshot", {
             sessionId,
             directory,
         });
         if (isRpcError(result)) {
-            return recallSidebarSnapshot(sessionId, directory, empty);
+            if (result?.error === SESSION_OUTDATED)
+                rememberSidebarSnapshot(SESSION_OUTDATED, stickyKey(sessionId, directory));
+            return recallSidebarSnapshot(sessionId, directory);
         }
-        // Every successful snapshot, including a zero-token one, becomes the newest cached value so a later failure replays current memory counts rather than EMPTY_SNAPSHOT.
-        rememberSidebarSnapshot(result, directory);
+        // Every successful snapshot, including a zero-token one, becomes the newest cached value so a later failure replays current memory counts.
+        if (result.sessionId) rememberSidebarSnapshot(result, stickyKey(sessionId, directory));
         return result;
     } catch {
-        return recallSidebarSnapshot(sessionId, directory, empty);
+        return recallSidebarSnapshot(sessionId, directory);
     }
 }
 
-/* */
+const STATUS_UNREAD =
+    "The status could not be read. To check Eidnara's setup, run:\neidnara doctor";
+
+/**
+ * Answers a text for the user where the details could not be read: no server, an error answer or no answer in time. Of
+ * the errors those alone of a daemon of another install and of an update of this one have such a text. Behind it stands
+ * what the plugin knows to hold without the daemon.
+ */
 export async function loadStatusDetail(
     sessionId: string,
     directory: string,
     modelKey?: string,
-): Promise<StatusDetail> {
-    const emptyDetail: StatusDetail = {
-        ...EMPTY_SNAPSHOT,
-        sessionId,
-        tagCounter: 0,
-        activeTags: 0,
-        droppedTags: 0,
-        totalTags: 0,
-        activeBytes: 0,
-        lastResponseTime: 0,
-        lastNudgeTokens: 0,
-        lastTransformError: null,
-        isSubagent: false,
-        pendingOps: [],
-        contextLimit: 0,
-        cacheTtlMs: 0,
-        cacheRemainingMs: 0,
-        cacheExpired: false,
-        cacheNeverExpires: false,
-        executeThreshold: 65,
-        executeThresholdMode: "percentage",
-        protectedTagCount: 20,
-        historyBudgetPercentage: 0.15,
-        historyBlockTokens: 0,
-        compressionBudget: null,
-        compressionUsage: null,
-        toastDurationMs: 5000,
-        loggerDiagnostics: {
-            swallowedWriteCount: 0,
-            lastErrorMessage: null,
-            lastErrorTime: null,
-        },
-        awsCredentials: "unknown",
-    };
-
-    if (!rpcClient) return emptyDetail;
+): Promise<StatusDetail | string> {
+    if (!rpcClient) return STATUS_UNREAD;
     try {
-        const result = await rpcClient.call<StatusDetail>("status-detail", {
-            sessionId,
-            directory,
-            modelKey,
-        });
-        if (isRpcError(result)) {
-            return emptyDetail;
-        }
-        return result;
+        const result = await rpcClient.call<StatusDetail & { error?: string; stillHolds?: string }>(
+            "status-detail",
+            { sessionId, directory, modelKey },
+        );
+        if (!isRpcError(result)) return result;
+        const known = [UNCONFIRMED_DAEMON, SESSION_OUTDATED].find((text) => text === result?.error);
+        const why = known ?? STATUS_UNREAD;
+        return result?.stillHolds ? `${why}\n\n${result.stillHolds}` : why;
     } catch {
-        return emptyDetail;
+        return STATUS_UNREAD;
     }
 }
 

@@ -1,63 +1,29 @@
-import { existsSync, realpathSync, statSync } from "node:fs";
+import { existsSync, statSync } from "node:fs";
 import { dirname, isAbsolute, join, parse as parsePath, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { stringify as stringifyJsonc } from "comment-json";
 import { resolveLinkTarget, writeFileAtomic } from "../lib/atomic-write";
 import { ensureParentDir } from "../lib/fs-utils";
+import { installedPackageDir } from "../lib/installed-package";
 import { readJsoncConfig, readJsoncConfigForUpdate } from "../lib/jsonc-config";
 import { detectOpenCode } from "../lib/opencode-detect";
 import { detectConfigPaths, envFirstHomeDir, getEidnaraLogPath } from "../lib/paths";
 import type { HarnessAdapter, HarnessConfigPaths, PluginEntryResult } from "./types";
 
 const PLUGIN_NAME = "@eidnara/opencode";
-const CLI_PACKAGE_NAME = "@eidnara/cli";
-
-/** The `name` of `dir/package.json`, or undefined when the file is absent, unreadable, or nameless. */
-function packageName(dir: string): string | undefined {
-    try {
-        const name = (
-            JSON.parse(readRegularFileSync(join(dir, "package.json"))) as {
-                name?: unknown;
-            }
-        ).name;
-        return typeof name === "string" ? name : undefined;
-    } catch {
-        return undefined;
-    }
-}
 
 /**
  * The plugin entry setup writes: the `file://` URL of the `@eidnara/opencode` package directory
  * installed beside this CLI. OpenCode reads that directory's `package.json` and loads `main` as the
  * server plugin and `exports["./tui"]` as the TUI plugin, so one URL serves `opencode.json` and
- * `tui.json`. The package ships as a tarball (README, Install), and OpenCode resolves a bare
- * package name from the npm registry, so the entry names the installed files.
- *
- * The CLI's package root is the nearest directory above `moduleUrl` whose `package.json` names
- * `@eidnara/cli`. An install holds the plugin at `<root>/../opencode` (`node_modules/@eidnara/`);
- * a repository checkout holds it at `<root>/../opencode-plugin` (`packages/`).
+ * `tui.json`. OpenCode resolves a bare package name from the npm registry, where the package is not
+ * published, so the entry names the installed files.
  */
 export function installedPluginEntry(moduleUrl: string = import.meta.url): string {
-    let dir = dirname(fileURLToPath(moduleUrl));
-    const top = parsePath(dir).root;
-    while (packageName(dir) !== CLI_PACKAGE_NAME) {
-        if (dir === top) {
-            throw new Error(
-                `cannot find the ${CLI_PACKAGE_NAME} package that holds ${fileURLToPath(moduleUrl)}`,
-            );
-        }
-        dir = dirname(dir);
-    }
-    for (const sibling of ["opencode", "opencode-plugin"]) {
-        const candidate = join(dir, "..", sibling);
-        if (packageName(candidate) === PLUGIN_NAME) {
-            return pathToFileURL(realpathSync(candidate)).href;
-        }
-    }
-    throw new Error(
-        `${PLUGIN_NAME} is not installed beside ${CLI_PACKAGE_NAME} at ${dir}; install both tarballs into one directory as the README describes`,
-    );
+    return pathToFileURL(
+        installedPackageDir(PLUGIN_NAME, ["opencode", "opencode-plugin"], moduleUrl),
+    ).href;
 }
 
 export class OpenCodeAdapter implements HarnessAdapter {
@@ -201,18 +167,18 @@ function expandHomePrefix(path: string): string {
 }
 
 /**
- * Match a local plugin entry only when its nearest package.json identifies the
+ * The package directory of a local plugin entry, only when its nearest package.json identifies the
  * OpenCode Eidnara package. A basename substring is not sufficient: paths
  * such as `eidnara-theme` must not suppress the real plugin registration.
  */
-export function isDevPathPluginEntry(entry: unknown, baseDir: string = process.cwd()): boolean {
+export function devPathPluginRoot(entry: unknown, baseDir: string): string | undefined {
     const candidate =
         typeof entry === "string"
             ? entry
             : Array.isArray(entry) && typeof entry[0] === "string"
               ? entry[0]
               : null;
-    if (!candidate || !isLocalPathPluginEntry(entry)) return false;
+    if (!candidate || !isLocalPathPluginEntry(entry)) return undefined;
 
     let localPath: string;
     try {
@@ -230,14 +196,18 @@ export function isDevPathPluginEntry(entry: unknown, baseDir: string = process.c
             const packagePath = resolve(localPath, "package.json");
             if (existsSync(packagePath)) {
                 const pkg = JSON.parse(readRegularFileSync(packagePath)) as { name?: unknown };
-                return pkg.name === PLUGIN_NAME;
+                return pkg.name === PLUGIN_NAME ? localPath : undefined;
             }
             localPath = dirname(localPath);
         }
     } catch {
         // An unreadable or unresolved path cannot prove that our plugin is installed.
     }
-    return false;
+    return undefined;
+}
+
+export function isDevPathPluginEntry(entry: unknown, baseDir: string = process.cwd()): boolean {
+    return devPathPluginRoot(entry, baseDir) !== undefined;
 }
 
 /**
@@ -250,6 +220,8 @@ export function matchesPluginEntry(entry: unknown, pkgName: string): boolean {
     else if (Array.isArray(entry) && typeof entry[0] === "string") candidate = entry[0];
     if (!candidate) return false;
     if (isFileUrl(candidate)) return false;
+    // OpenCode reads `npm:<package>` as the package itself.
+    candidate = candidate.replace(/^npm:/, "");
     // The matcher uses the final `@` so scoped package names retain their scope.
     const at = candidate.lastIndexOf("@");
     const head = at > 0 ? candidate.slice(0, at) : candidate;

@@ -1,8 +1,13 @@
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import * as fs from "node:fs";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { HostCallError } from "../../shared/host-client";
+import { HostCallError, HostClient } from "../../shared/host-client";
+import * as hostLifecycle from "../../shared/host-lifecycle";
+import { connectionFilePath } from "../../shared/host-lifecycle/paths";
+import { setSessionOutdated } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import {
     ConnectionIdentityChangedError,
     isAvailable,
@@ -11,6 +16,12 @@ import {
     type KernelTransportCall,
     TokenCache,
 } from "../../shared/kernel-client";
+import { FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
+import { renderMemoryList } from "../../shared/memory-list";
+import { UPDATED_SENTENCE } from "../../testing/updated-package";
+import { executeEidnaraMemory } from "../../tools/eidnara-memory/execute";
+import { executeEidnaraSearch } from "../../tools/eidnara-search/execute";
+import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import {
     closeKernelSession,
     createKernelClient,
@@ -21,7 +32,13 @@ import {
     sharedConnectionFilesForTest,
     sharedStateForTest,
 } from "./kernel-transport";
-import { HostModuleTransport, type ManagedDemandStart } from "./module-transport";
+import {
+    __moduleTransportTest,
+    configureManagedDemandStart,
+    createLazyManagedDemandStart,
+    HostModuleTransport,
+    type ManagedDemandStart,
+} from "./module-transport";
 
 const PROJECT = "/repo/project";
 const SESSION = "session-a";
@@ -71,16 +88,89 @@ function client(transport: KernelTransport): KernelClient {
 }
 
 describe("createKernelTransport reachability gate", () => {
-    test("a managed transport with demand start is reachable before its connection file exists", () => {
+    test("a managed Kernel gate leaves the publication selection to the connection attempt", () => {
         const transport = managedTransport();
+        let selections = 0;
+        Object.defineProperty(transport, "connectionFilePath", {
+            get: () => {
+                selections++;
+                return null;
+            },
+        });
         expect(transport.canDemandStart()).toBe(true);
         expect(createKernelTransport(transport).connectionFileExists()).toBe(true);
+        expect(selections).toBe(0);
     });
 
     test("an explicit connection file never demand-starts, so a missing file is unreachable", () => {
         const transport = explicitTransport();
         expect(transport.canDemandStart()).toBe(false);
         expect(createKernelTransport(transport).connectionFileExists()).toBe(false);
+    });
+
+    test.each([
+        "confirmed refusal",
+        "metadata I/O failure",
+    ])("a passive default transport does not dial after %s", async (fault) => {
+        const dir = mkdtempSync(join(realpathSync(tmpdir()), "eidnara-root-gate-"));
+        const real = join(dir, "real");
+        const holder = join(dir, "holder");
+        mkdirSync(real, { mode: 0o700 });
+        mkdirSync(holder, { mode: 0o700 });
+        const spelled = fault === "confirmed refusal" ? join(holder, "data") : real;
+        if (fault === "confirmed refusal") {
+            symlinkSync(real, spelled);
+            execFileSync("chmod", ["1777", holder]);
+        }
+        const savedRoot = process.env.XDG_DATA_HOME;
+        const savedDemand = __moduleTransportTest.currentManagedDemandStart();
+        configureManagedDemandStart(undefined);
+        process.env.XDG_DATA_HOME = spelled;
+        let failLookup = fault === "metadata I/O failure";
+        const lstat = fs.lstatSync;
+        const lookup = spyOn(fs, "lstatSync").mockImplementation((file, options) => {
+            if (failLookup && file === spelled) {
+                throw Object.assign(new Error("failed metadata lookup"), { code: "EIO" });
+            }
+            return lstat(file, options);
+        });
+        const dial = spyOn(HostClient, "connect").mockRejectedValue(new Error("dial observed"));
+        try {
+            const module = new HostModuleTransport();
+            const transport = createKernelTransport(module);
+            const call = {
+                sessionId: SESSION,
+                projectRoot: dir,
+                method: "kernel.read",
+                body: { method: "kernel.read" },
+            } as const;
+            expect(module.canDemandStart()).toBe(false);
+            expect(module.connectionFilePath).toBeNull();
+            expect(transport.connectionFileExists()).toBe(false);
+            await expect(transport.call(call)).rejects.toMatchObject({ code: "data_dir_insecure" });
+            expect(dial).not.toHaveBeenCalled();
+
+            failLookup = false;
+            execFileSync("chmod", ["0700", holder]);
+            let admitted = module;
+            if (fault === "confirmed refusal") {
+                expect(module.connectionFilePath).toBeNull();
+                process.env.XDG_DATA_HOME = real;
+                admitted = new HostModuleTransport();
+            }
+            expect(admitted.connectionFilePath).toBe(connectionFilePath(real));
+            await expect(createKernelTransport(admitted).call(call)).rejects.toThrow(
+                "dial observed",
+            );
+            expect(dial).toHaveBeenCalledTimes(1);
+        } finally {
+            dial.mockRestore();
+            lookup.mockRestore();
+            configureManagedDemandStart(savedDemand);
+            if (savedRoot === undefined) delete process.env.XDG_DATA_HOME;
+            else process.env.XDG_DATA_HOME = savedRoot;
+            rmSync(dir, { recursive: true, force: true });
+        }
     });
 
     test("a kernel call on a managed demand-start transport reaches the transport", async () => {
@@ -166,6 +256,25 @@ describe("createKernelTransport candidates route", () => {
     });
 });
 
+describe("createKernelTransport chain route", () => {
+    test("kernel.chain passes the method guard and reaches the module transport", async () => {
+        const transport = createKernelTransport(managedTransport());
+        const sent = transport.call({
+            sessionId: SESSION,
+            projectRoot: PROJECT,
+            method: "kernel.chain",
+            body: {
+                method: "kernel.chain",
+                session_id: SESSION,
+                project_root: PROJECT,
+                ids: ["obj-decision"],
+            },
+        });
+        // A method outside the transport's set is refused with another message, before the dial.
+        await expect(sent).rejects.toThrow(/demand start must not run/);
+    });
+});
+
 describe("createKernelTransport store lifecycle translation", () => {
     function storageTransport(storage: "starting" | "unavailable"): HostModuleTransport {
         return new HostModuleTransport({
@@ -191,6 +300,196 @@ describe("createKernelTransport store lifecycle translation", () => {
             surface: "auto_inject",
         });
         expect(result.state).toEqual({ kind: "unavailable", reason: "store_unavailable" });
+    });
+});
+
+describe("a refused start", () => {
+    // Written by hand from the start notice that the user reads.
+    const SENTENCE =
+        "The daemon that runs is not confirmed as this install's. It can be from before an upgrade. " +
+        "Close every harness. If you updated Eidnara alone, run `eidnara daemon restart` with the HOME, XDG variables, " +
+        "API keys, AWS and proxy variables that the harness has; it keeps the harness release the daemon was started with. " +
+        "If you updated Pi or OpenCode, or the restart answers `harness_unavailable`, run `eidnara daemon stop` instead. " +
+        "Then open the harness. If this comes back and you use two harnesses, install the same release for both.";
+
+    test.each([
+        ["running", "native_payload_invalid", "as it was", SENTENCE],
+        ["running", "incompatible_daemon", "as it was", SENTENCE],
+        ["running", "authentication_failed", "as it was", undefined],
+        ["stopped", "native_payload_invalid", "as it was", undefined],
+        ["stopped", "incompatible_daemon", "as it was", undefined],
+        ["running", "incompatible_daemon", "updated", UPDATED_SENTENCE],
+        ["stopped", "native_payload_invalid", "updated", UPDATED_SENTENCE],
+        ["stopped", "authentication_failed", "updated", undefined],
+    ] as const)("is told by its cause to a caller, the tools and the list: %s, %s, package %s", async (state, reason, found, said) => {
+        const isUpdated = found === "updated";
+        const isUnconfirmed = said !== undefined;
+        setSessionOutdated(isUpdated);
+        let asked = 0;
+        let now: string = state;
+        // The pause is a second at first, and a slow host may take longer between two calls.
+        const clock = spyOn(performance, "now").mockReturnValue(1_000);
+        const policy = spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+            hasLaunchTarget: true,
+            demandStart: async () => {
+                asked += 1;
+                return {
+                    result: { ok: false, state: now, reason, remediation: null },
+                    storage: null,
+                };
+            },
+            obstacle: () => undefined,
+        } as never);
+        try {
+            const module = new HostModuleTransport({
+                demandStart: createLazyManagedDemandStart({
+                    declaringModuleUrl: import.meta.url,
+                    parentPackageName: "@eidnara/opencode",
+                }),
+            });
+            const failed = () =>
+                module
+                    .call({
+                        sessionId: SESSION,
+                        projectRoot: "/tmp",
+                        method: "session.status",
+                        body: { method: "session.status" },
+                    })
+                    .then(String, ({ code, message }) => [code, message]);
+            const refused = said ?? `managed daemon demand failed: ${reason}`;
+            expect(await failed()).toEqual([reason, refused]);
+            // The second call meets the pause that the first one began.
+            const [code, paused] = await failed();
+            expect(code).toBe("EIDNARA_HOST_CONNECTION_BACKOFF");
+            if (isUnconfirmed) expect(paused).toBe(said);
+            else expect(paused).toStartWith("daemon connection backoff active for another ");
+            expect(asked).toBe(1);
+
+            const kernel = client(createKernelTransport(module));
+            const read = async () => (await kernel.read({ surface: "explicit_search" })).state;
+            const unconfirmed = { kind: "unavailable", reason: "daemon_unconfirmed" } as const;
+            const absent = { kind: "unavailable", reason: "daemon_absent" } as const;
+            expect(await read()).toEqual(isUnconfirmed ? unconfirmed : absent);
+            module.endBackoff();
+            expect(await read()).toEqual(
+                isUnconfirmed ? unconfirmed : { kind: "invalid", reason: "internal" },
+            );
+            expect(asked).toBe(2);
+            if (!isUnconfirmed) return;
+            const list = await renderMemoryList({
+                client: kernel,
+                projectRoot: PROJECT,
+                request: { page: 1, words: [] },
+            });
+            expect(list?.text).toBe(`${said} (unavailable:daemon_unconfirmed)`);
+            const got = await executeEidnaraMemory({
+                client: kernel,
+                args: { action: "get", objectIds: ["mem_asked"] },
+                action: "get",
+                identity: { sessionId: SESSION, toolCallId: "call-get" },
+                actor: "a test",
+                disputeAdmitted: false,
+            });
+            expect(got).toBe(`Error: ${said}`);
+            const found = await executeEidnaraSearch(
+                { kernelClient: () => kernel, resolveProjectPath: () => PROJECT },
+                { query: "tabs", sources: ["memory"] },
+                { sessionID: SESSION, directory: "/tmp" },
+            );
+            expect(found).toEqual({ status: "invalid", text: `Error: ${said}` });
+            const summaries = await executeEidnaraSearch(
+                {
+                    kernelClient: () => kernel,
+                    resolveProjectPath: () => PROJECT,
+                    summaries: (request) => module.call(summariesCall(request)),
+                },
+                { query: "tabs", sources: ["session"] },
+                { sessionID: SESSION, directory: "/tmp" },
+            );
+            expect(summaries).toEqual({ status: "invalid", text: `Error: ${said}` });
+
+            // Once the other daemon has ended, the same reason is told by its code again. An update lasts.
+            now = "stopped";
+            module.endBackoff();
+            expect(await failed()).toEqual([
+                reason,
+                isUpdated ? said : `managed daemon demand failed: ${reason}`,
+            ]);
+        } finally {
+            setSessionOutdated(false);
+            clock.mockRestore();
+            policy.mockRestore();
+        }
+    });
+});
+
+describe("the lifetime of a kernel client", () => {
+    test("a route that the daemon refuses is not dropped for an instance that has ended meanwhile", async () => {
+        for (const ends of [true, false]) {
+            const lifetime = new AbortController();
+            let dropped = 0;
+            const client = createKernelClient({
+                sessionId: "ses",
+                projectRoot: "/repo",
+                config: {},
+                lifetime: lifetime.signal,
+                transport: {
+                    connectionFileExists: () => true,
+                    call: async () => {
+                        if (ends) lifetime.abort();
+                        throw new HostCallError("terminal", "no binding", "route_unbound");
+                    },
+                    ensureRoute: async () => {
+                        dropped += 1;
+                    },
+                },
+            });
+            const { state } = await client.read({ surface: "explicit_search" });
+            expect(state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+            expect(dropped).toBe(ends ? 0 : 1);
+        }
+    });
+
+    test("leaves a transport that is an instance of a class each of its members, and asks it nothing behind the end", async () => {
+        class Counted extends FakeKernelTransport {
+            asked = 0;
+            override connectionFileExists(): boolean {
+                this.asked += 1;
+                return super.connectionFileExists();
+            }
+        }
+        class Named extends Counted {
+            daemon = "first";
+            connectionIdentity(): string {
+                return this.daemon;
+            }
+        }
+        for (const transport of [new Counted(), new Named()]) {
+            const lifetime = new AbortController();
+            const client = createKernelClient({
+                sessionId: SESSION,
+                projectRoot: PROJECT,
+                config: {},
+                transport,
+                lifetime: lifetime.signal,
+            });
+            const read = () => client.read({ surface: "explicit_search" });
+            expect(isAvailable(await read())).toBe(true);
+            if (transport instanceof Named) transport.daemon = "second";
+            expect(isAvailable(await read())).toBe(true);
+            const named = transport.calls.map((call) => call.connectionIdentity);
+            expect(named).toEqual(
+                transport instanceof Named ? ["first", "second"] : [undefined, undefined],
+            );
+            const { asked } = transport;
+            expect(asked).toBeGreaterThan(0);
+
+            lifetime.abort();
+            const { state } = await read();
+            expect(state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+            expect(transport.calls).toHaveLength(2);
+            expect(transport.asked).toBe(asked);
+        }
     });
 });
 
@@ -258,6 +557,28 @@ describe("shared transport eviction", () => {
         expect(fresh.tokens.get(PROJECT, "mem_b")).toBeUndefined();
         const result = await stale.read({ surface: "auto_inject" });
         expect(result.state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+    });
+
+    test("a client that is resolved behind the end of its instance takes no state, and drops none that another has", async () => {
+        const last = files.at(-1) as string;
+        for (const file of files.slice(0, -1)) {
+            createKernelClient({ sessionId: SESSION, projectRoot: PROJECT, config: config(file) });
+        }
+        const resolve = (lifetime: AbortSignal) =>
+            createKernelClient({
+                sessionId: SESSION,
+                projectRoot: PROJECT,
+                config: config(last),
+                lifetime,
+            });
+        const late = resolve(AbortSignal.abort());
+        const { state } = await late.read({ surface: "explicit_search" });
+        expect(state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+        expect(sharedConnectionFilesForTest()).toEqual(files.slice(0, -1).map(keyOf));
+
+        // One of a live instance takes the place of the oldest.
+        resolve(new AbortController().signal);
+        expect(sharedConnectionFilesForTest()).toEqual(files.slice(1).map(keyOf));
     });
 
     test("the managed default and an explicit empty path never share a state", () => {
@@ -440,7 +761,7 @@ describe("shared-path connection identity", () => {
 
     afterEach(() => {
         resetKernelClientsForTest();
-        rmSync(dirname(connectionFile), { recursive: true, force: true });
+        if (connectionFile) rmSync(dirname(connectionFile), { recursive: true, force: true });
     });
 
     test("a daemon turnover discovered inside a call is refused, and the client's retry is built under the new generation", async () => {
@@ -650,7 +971,7 @@ describe("shared-path project root canonicalization", () => {
 
     afterEach(() => {
         resetKernelClientsForTest();
-        rmSync(dir, { recursive: true, force: true });
+        if (dir) rmSync(dir, { recursive: true, force: true });
     });
 
     test("a symlinked spelling resolves to the same token bucket as the resolved spelling", () => {

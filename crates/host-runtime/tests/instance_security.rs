@@ -120,9 +120,37 @@ async fn discovery_requires_every_publication_field() {
     fields.sort();
     assert_eq!(
         fields,
-        ["daemon_id", "daemon_ver", "key", "pid", "setup_socket"],
+        [
+            "daemon_id",
+            "daemon_ver",
+            "key",
+            "pid",
+            "setup_socket",
+            "wire_digest"
+        ],
         "the publication carries exactly the single-shape fields"
     );
+    assert_eq!(original["wire_digest"], host_runtime::wire_digest());
+    fields.retain(|name| name != "wire_digest");
+    let own = format!("\"{}\"", host_runtime::wire_digest());
+    for word in [
+        "null".to_owned(),
+        "\"0123\"".to_owned(),
+        own.to_uppercase(),
+        "[7]".to_owned(),
+        "1e999".to_owned(),
+        "\"\\ud800\"".to_owned(),
+        format!("{}{}", "[".repeat(200), "]".repeat(200)),
+        serde_json::json!({"$serde_json::private::RawValue": own}).to_string(),
+    ] {
+        let path = host.runtime_dir().join("another-word.json");
+        let candidate = original.to_string().replace(&own, &word);
+        std::fs::write(&path, candidate).expect("write candidate");
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600))
+            .expect("owner-only candidate");
+        let read = host_runtime::read_connection_file(&path).expect("no word rejects the file");
+        assert_eq!(read.wire_digest, None, "{word}");
+    }
 
     for name in &fields {
         let path = host.runtime_dir().join(format!("without-{name}.json"));

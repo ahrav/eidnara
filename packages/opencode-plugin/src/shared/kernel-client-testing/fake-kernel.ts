@@ -57,7 +57,7 @@ export interface FakeObject {
     labeled: boolean;
     /** The kernel's disposition ratchet; `active` unless a disposition event moved it. */
     disposition: FakeDisposition;
-    /** The approval the latest admission decision rests on; a disposition event that names none inherits it, as the kernel's `record_admission` does. */
+    /** The approval the object's standing rests on. A test sets it on a seeded row; a disposition event that names none inherits it and none changes it, as the kernel's `record_admission` keeps it. */
     approval_object_id: string | null;
     /**
      * The project root the row was written under. `null` marks a seeded row
@@ -260,6 +260,9 @@ function checkQueryRequest(body: Record<string, unknown>): void {
 }
 
 const GIT_OBJECT_ID = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+/** The members of a matching `kernel.read` page (`docs/host-wire-protocol.md`, Section 7.13). */
+const MATCHING_READ_FIELDS = ["matching", "decisions_of", "max_rows", "top", "room"] as const;
 const PERCENT_ESCAPE = /%[0-9A-Fa-f]{2}/;
 /** `confined_path::MAX_COMPONENTS` in the daemon. */
 const MAX_PATH_COMPONENTS = 16;
@@ -575,6 +578,12 @@ export class FakeKernel {
     }
 
     private readReply(body: Record<string, unknown>, projectRoot: string | null): WireReply {
+        // The fake serves no matching page (`docs/host-wire-protocol.md`, Section 7.13) and refuses each of its members, which no TypeScript caller sends; a null member reads as absent, as the daemon reads it.
+        for (const key of MATCHING_READ_FIELDS) {
+            if (body[key] !== undefined && body[key] !== null) {
+                throw invalidParams(`invalid kernel.read: \`${key}\` is not served`);
+            }
+        }
         const surface = body.surface;
         if (!(SURFACES as readonly unknown[]).includes(surface)) return invalid("invalid_input");
         const forced =
@@ -673,13 +682,19 @@ export class FakeKernel {
      * scripted state, the envelope limits, class resolution, then the receipt
      * lookup, so an over-declared class cannot replay a receipt.
      */
-    private commitPreflight(body: Record<string, unknown>):
+    private commitPreflight(
+        body: Record<string, unknown>,
+        projectRoot: string | null,
+    ):
         | { reply: WireReply }
         | {
               operations: Operation[];
               tokens: { object_id: string; known_as_of: number }[];
               sourceKind: string;
+              /** The resolved taint class, which decides whether a disposition may touch the user's authority. */
+              taint: string;
               intent: { operation_key: string; request_digest: string };
+              receiptKey: string;
               replayed: Receipt | null;
           } {
         if (this.nextCommitState) {
@@ -703,17 +718,27 @@ export class FakeKernel {
             return { reply: invalid("invalid_input") };
         }
         const intent = body.intent as { operation_key: string; request_digest: string };
-        const replayed = this.receipts.get(intent.operation_key) ?? null;
+        // The daemon keeps the operation keys of two projects apart.
+        const receiptKey = JSON.stringify([projectRoot, intent.operation_key]);
+        const replayed = this.receipts.get(receiptKey) ?? null;
         if (replayed && replayed.request_digest !== intent.request_digest) {
             return { reply: invalid("operation_key_reused") };
         }
-        return { operations, tokens, sourceKind: classes.sourceKind, intent, replayed };
+        return {
+            operations,
+            tokens,
+            sourceKind: classes.sourceKind,
+            taint: classes.taint,
+            intent,
+            receiptKey,
+            replayed,
+        };
     }
 
     private commitReply(body: Record<string, unknown>, projectRoot: string | null): WireReply {
-        const preflight = this.commitPreflight(body);
+        const preflight = this.commitPreflight(body, projectRoot);
         if ("reply" in preflight) return preflight.reply;
-        const { operations, tokens, sourceKind, intent, replayed } = preflight;
+        const { operations, tokens, sourceKind, taint, intent, receiptKey, replayed } = preflight;
         if (replayed) {
             return {
                 state: { kind: "available" },
@@ -862,11 +887,10 @@ export class FakeKernel {
                 if (!retired) return invalid("not_found");
                 invalidate(retired, null);
             } else if (operation.op === "disposition") {
-                const judged = this.judgeDisposition(operation, projectRoot, view);
+                const judged = this.judgeDisposition(operation, projectRoot, view, taint);
                 if ("reply" in judged) return judged.reply;
                 const row = stage(judged.result.object_id);
                 row.disposition = judged.result.disposition as FakeDisposition;
-                row.approval_object_id = judged.approval;
                 // An admission event is part of the receipt but does not advance the object's token.
                 touched.add(row.object_id);
                 dispositions.push(judged.result);
@@ -895,7 +919,7 @@ export class FakeKernel {
             merged: [...merged].sort(),
             dispositions,
         };
-        this.receipts.set(intent.operation_key, receipt);
+        this.receipts.set(receiptKey, receipt);
         return {
             state: { kind: "available" },
             receipt: { commit_seq: seq, replayed: false },
@@ -911,14 +935,18 @@ export class FakeKernel {
      * must be a live in-project decision, a cited approval a live in-project
      * object, and a move toward a less restrictive disposition without one is
      * recorded as denied with the disposition unchanged. An operation that
-     * names no approval inherits the target's stored one; `approval` is the
-     * one the recorded decision rests on.
+     * names no approval inherits the target's stored one, and no disposition
+     * changes the stored one, as the kernel keeps it for an event that raises
+     * no support. A reporter whose resolved taint is
+     * not `user_inferred` is refused, whatever it cites, on a seeded approval
+     * and on a decision that rests on an approval.
      */
     private judgeDisposition(
         operation: Operation,
         projectRoot: string | null,
         view: (objectId: string) => FakeObject | undefined,
-    ): { result: DispositionResult; approval: string | null } | { reply: WireReply } {
+        taint: string,
+    ): { result: DispositionResult } | { reply: WireReply } {
         const objectId = operation.object_id;
         const event = operation.event;
         if (
@@ -935,6 +963,13 @@ export class FakeKernel {
             target.object_kind !== "decision"
         ) {
             return { reply: invalid("not_found") };
+        }
+        // The daemon's `refuse_rewriting_user_authority`, behind the liveness check and ahead of the approval chain.
+        if (
+            taint !== "user_inferred" &&
+            (this.approvals.has(objectId) || target.approval_object_id !== null)
+        ) {
+            return { reply: invalid("admission_policy") };
         }
         const cited = operation.approval_object_id;
         if (cited !== undefined && typeof cited !== "string") {
@@ -966,7 +1001,6 @@ export class FakeKernel {
                 disposition: denied ? target.disposition : effect.disposition,
                 denied,
             },
-            approval,
         };
     }
 
@@ -979,7 +1013,7 @@ export class FakeKernel {
         if (operations.some((operation) => operation.op !== "disposition")) {
             throw invalidParams("kernel.commit preview supports disposition operations only");
         }
-        const preflight = this.commitPreflight(body);
+        const preflight = this.commitPreflight(body, projectRoot);
         if ("reply" in preflight) return preflight.reply;
         if (preflight.replayed) {
             return {
@@ -993,7 +1027,7 @@ export class FakeKernel {
         const staged = new Map<string, FakeObject>();
         const view = (id: string): FakeObject | undefined => staged.get(id) ?? this.objects.get(id);
         for (const operation of operations) {
-            const judged = this.judgeDisposition(operation, projectRoot, view);
+            const judged = this.judgeDisposition(operation, projectRoot, view, preflight.taint);
             if ("reply" in judged) return judged.reply;
             const target = view(judged.result.object_id) as FakeObject;
             const current = surfaceVisibilities(
@@ -1011,16 +1045,65 @@ export class FakeKernel {
             staged.set(target.object_id, {
                 ...target,
                 disposition: judged.result.disposition as FakeDisposition,
-                approval_object_id: judged.approval,
             });
             previews.push({ ...judged.result, current, projected, visibility_changes });
         }
         return { state: { kind: "available" }, known_as_of: this.tip, previews };
     }
 
+    /** Seeds the version that corrects `replaced`, as `seedDecision` seeds a row, and retires the one that it corrects. */
+    seedCorrection(replaced: string, input: Parameters<FakeKernel["seedDecision"]>[0]): FakeObject {
+        const before = this.objects.get(replaced) as FakeObject;
+        const { domain_id, source_kind, source_id, sensitivity, project_root } = before;
+        const object = this.seedDecision({
+            domain_id,
+            source_kind,
+            source_id,
+            sensitivity,
+            source_revision: before.source_revision + 1,
+            ...(project_root === null ? {} : { projectRoot: project_root }),
+            ...input,
+        });
+        before.invalidated_commit_seq = object.created_commit_seq;
+        before.superseded_by = object.object_id;
+        this.lastChange.set(replaced, object.created_commit_seq);
+        return object;
+    }
+
+    /** `kernel.chain` for the project alone: the head that each id's corrections lead to, `absent` for an id that the project does not hold or whose chain leaves it. */
+    private chainReply(ids: string[], projectRoot: string | null): WireReply {
+        if (ids.length === 0 || ids.length > 64)
+            throw invalidParams("kernel.chain takes 1 to 64 ids");
+        const held = (id: string): FakeObject | undefined => {
+            const object = this.objects.get(id);
+            return object && FakeKernel.inProject(object, projectRoot) ? object : undefined;
+        };
+        const chains = ids.map((id) => {
+            let head = held(id);
+            while (head?.superseded_by) head = held(head.superseded_by);
+            if (!head) return { state: "absent" };
+            const head_live = head.invalidated_commit_seq === null;
+            const labeled = FakeKernel.visibilityOn(head, "explicit_search") === "labeled";
+            const { disposition } = head;
+            const caution =
+                disposition === "stale"
+                    ? "outdated"
+                    : disposition === "disputed"
+                      ? "disputed"
+                      : "inferred";
+            return {
+                state: "resolved",
+                head_id: head.object_id,
+                head_live,
+                ...(head_live && labeled ? { caution } : {}),
+            };
+        });
+        return { state: { kind: "available" }, chains };
+    }
+
     reply(call: KernelTransportCall): WireReply {
         const body = call.body as Record<string, unknown>;
-        // The route is bound to the transport call's root; a body root that names another project is refused before any work. The daemon canonicalizes both roots first; the fake compares the strings.
+        // The route is bound to the transport call's root; a body root that names another project is refused before any work. The daemon accepts the bytes of the root the route was opened with or of its resolved form, both held since the open; the fake compares with the transport call's root alone.
         if (typeof body.project_root === "string" && body.project_root !== call.projectRoot) {
             return invalid("project_mismatch");
         }
@@ -1028,6 +1111,8 @@ export class FakeKernel {
         switch (call.method) {
             case "kernel.read":
                 return this.readReply(body, projectRoot);
+            case "kernel.chain":
+                return this.chainReply(body.ids as string[], projectRoot);
             case "retrieval.query":
                 checkQueryRequest(body);
                 return this.routeReply(body);

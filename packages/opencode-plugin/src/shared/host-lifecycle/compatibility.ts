@@ -1,7 +1,9 @@
+/// <reference path="./wire-document.d.ts" />
 /**
  * These functions return mismatches without stopping or replacing live daemons.
  */
 
+import { createHash } from "node:crypto";
 import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
 import type { DaemonReason } from "./contract";
 
@@ -11,8 +13,15 @@ const DAEMON_VERSION_PREFIX: string = hostRelease.versions.daemon.slice(
     hostRelease.versions.daemon.indexOf("/") + 1,
 );
 
+import wireDocument from "../../../../../docs/host-wire-protocol.md" with { type: "text" };
 import hostRelease from "../../../../../release/host-release.json";
 import type { EpochName, ModuleKey } from "./contract-vocabulary";
+
+/**
+ * This build's wire word, `wire_digest` of `docs/host-wire-protocol.md` Section 1. Each bundle holds the document's
+ * text. A Bun macro would hold the word alone, but Bun 1.3.14 leaves a macro out where a test loads this file late.
+ */
+export const WIRE_DIGEST: string = createHash("sha256").update(wireDocument).digest("hex");
 
 export type CompatibilityVerdict =
     | { ok: true }
@@ -63,9 +72,6 @@ function inHalfOpenRange(
     return compareTriples(version, min) >= 0 && compareTriples(version, max) < 0;
 }
 
-/**
- *
- */
 export function evaluateDaemonCompatibility(peer: AuthenticatedPeer): CompatibilityVerdict {
     const authenticatedDaemonVer = peer.daemonVer;
     const raw = authenticatedDaemonVer.startsWith(DAEMON_VERSION_PREFIX)
@@ -87,6 +93,16 @@ export function evaluateDaemonCompatibility(peer: AuthenticatedPeer): Compatibil
         };
     }
     return { ok: true };
+}
+
+/** `wireDigest` is the word of the daemon's `host.status`; a daemon that names none is another build's. */
+export function evaluateWire(wireDigest: string | undefined): CompatibilityVerdict {
+    if (wireDigest === WIRE_DIGEST) return { ok: true };
+    return {
+        ok: false,
+        reason: "incompatible_daemon",
+        detail: "daemon is of another build: its wire word is not this build's",
+    };
 }
 
 const FIXED_MODULES: ReadonlyArray<{
@@ -209,6 +225,7 @@ export interface CompatibilityInput {
      * untrusted text and never stand in for it.
      */
     authenticatedPeer: AuthenticatedPeer;
+    wireDigest?: string | undefined;
     catalog: CatalogEntry[];
     epochs: ObservedEpochs;
 }
@@ -223,8 +240,10 @@ export const COMPATIBILITY_STAGES = [
     {
         stage: "daemon",
         checkId: "compatibility.daemon",
-        evaluate: (input: CompatibilityInput): CompatibilityVerdict =>
-            evaluateDaemonCompatibility(input.authenticatedPeer),
+        evaluate: (input: CompatibilityInput): CompatibilityVerdict => {
+            const version = evaluateDaemonCompatibility(input.authenticatedPeer);
+            return version.ok ? evaluateWire(input.wireDigest) : version;
+        },
     },
     {
         stage: "modules",
@@ -248,7 +267,7 @@ export function compatibilityStageIndex(stage: CompatibilityStage): number {
 }
 
 /**
- * Demand, status, and doctor evaluate daemon range, modules, then epochs.
+ * Demand, status, and doctor evaluate the daemon's version range and `wireDigest`, then modules, then epochs.
  * Compatibility evaluation never stops, replaces, or restarts a daemon.
  */
 export function evaluateCompatibility(input: CompatibilityInput): CompatibilityVerdict {

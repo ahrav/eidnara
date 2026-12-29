@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, describe, expect, it, mock, spyOn } from "bun:test";
 import {
     chmodSync,
     existsSync,
@@ -10,11 +10,17 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import type { Hooks } from "@opencode-ai/plugin";
+import * as config from "../../config";
 import * as logger from "../../shared/logger";
+import { MAX_NOTICE_WORDS, wordsIn } from "../../shared/notice-limit";
+import { freshPluginServer, isolateEnv } from "../../testing/plugin-server";
+import { QUOTA_REFUSAL } from "../../testing/quota-refusal";
 import {
     __nativeCaptureTest,
     disposeNativeCaptureProjects,
     isNativeCaptureProject,
+    nativeCaptureHooks,
     openCodeMemoryCaptureExecutor,
 } from "./memory-capture-native";
 
@@ -27,12 +33,16 @@ const work = {
     maxDurationMs: 90000,
 };
 
+/** The address by which this plugin's file was loaded. */
+const PLUGIN = "file:///opt/eidnara/dist/index.js";
+
 interface Harness {
     client: unknown;
     cleanup: string[];
+    /** The calls that name a session, each with the session it named. */
+    calls: string[];
     directories: string[];
     disposed: string[];
-    providerReads: number;
 }
 
 function harness(overrides: {
@@ -41,16 +51,20 @@ function harness(overrides: {
     /** `instance.dispose` throws synchronously, as a disposed SDK client does. */
     disposeThrowsSync?: boolean;
     onCreate?: (directory: string) => void;
-    /** `config.providers()` omits the selected model, so native limits are unknown. */
-    unknownModel?: boolean;
+    /** What `config.get` answers for the private project; Eidnara's own value without it. */
+    merged?: () => Promise<unknown>;
     /** The private session create rejects with this error. */
     createError?: Error;
     /** OpenCode's unified finish reason for the private session's answer. */
     finish?: string;
     /** OpenCode's recorded failure on the private session's answer. */
     error?: unknown;
+    /** What the client returns for the prompt in the place of a usable answer. */
+    answered?: unknown;
     /** Settles before the private session's answer is returned. */
     answerGate?: Promise<void>;
+    /** Runs once the prompt has passed the client's checks. */
+    onPrompt?: () => void;
     /** The prompt resolves with OpenCode's aborted-message error once the capture signal aborts. */
     abortedAnswer?: boolean;
     /** The private root is created without `git`; the harness skips the `.git` expectation. */
@@ -59,21 +73,13 @@ function harness(overrides: {
     const directories: string[] = [];
     const disposed: string[] = [];
     const cleanup: string[] = [];
+    const calls: string[] = [];
+    const sessions = new Map<string, string>();
     const client = {
         config: {
-            providers: async () => {
-                state.providerReads += 1;
-                if (overrides.unknownModel) return { data: { providers: [] } };
-                return {
-                    data: {
-                        providers: [
-                            {
-                                id: "custom",
-                                models: { m: { limit: { context: 12000, output: 1000 } } },
-                            },
-                        ],
-                    },
-                };
+            get: async (input: { query: { directory: string } }) => {
+                expect(isNativeCaptureProject(input.query.directory)).toBe(true);
+                return overrides.merged?.() ?? { data: { share: "disabled" } };
             },
         },
         session: {
@@ -92,17 +98,23 @@ function harness(overrides: {
                     permission: [{ permission: "*", pattern: "*", action: "deny" }],
                 });
                 overrides.onCreate?.(directory);
-                return { data: { id: `native-child-${directories.length}` } };
+                const id = `native-child-${directories.length}`;
+                sessions.set(id, directory);
+                return { data: { id } };
             },
             prompt: async (input: {
+                path: { id: string };
                 query: { directory: string };
                 body: { model: unknown; system?: unknown; parts: unknown };
                 signal?: AbortSignal;
             }) => {
-                expect(directories).toContain(input.query.directory);
+                expect(sessions.get(input.path.id)).toBe(input.query.directory);
                 expect(input.body.model).toEqual({ providerID: "custom", modelID: "m" });
                 expect(input.body.system).toBeUndefined();
                 expect(input.body.parts).toEqual([{ type: "text", text: work.prompt }]);
+                // A check that fails above rejects the prompt, which the executor reports as an endpoint's fault.
+                calls.push(`prompt ${input.path.id}`);
+                overrides.onPrompt?.();
                 if (overrides.abortedAnswer) {
                     await new Promise<void>((resolve) =>
                         input.signal?.addEventListener("abort", () => resolve(), { once: true }),
@@ -122,6 +134,7 @@ function harness(overrides: {
                     };
                 }
                 await overrides.answerGate;
+                if ("answered" in overrides) return overrides.answered;
                 return {
                     data: {
                         info: {
@@ -137,12 +150,15 @@ function harness(overrides: {
                     },
                 };
             },
-            abort: async () => {
+            abort: async (input: { path: { id: string }; query: { directory: string } }) => {
+                expect(sessions.get(input.path.id)).toBe(input.query.directory);
                 cleanup.push("abort");
+                calls.push(`abort ${input.path.id}`);
             },
-            delete: async (input: { query: { directory: string } }) => {
-                expect(directories).toContain(input.query.directory);
+            delete: async (input: { path: { id: string }; query: { directory: string } }) => {
+                expect(sessions.get(input.path.id)).toBe(input.query.directory);
                 cleanup.push("delete");
+                calls.push(`delete ${input.path.id}`);
                 await overrides.delete?.(input.query.directory);
             },
         },
@@ -155,8 +171,7 @@ function harness(overrides: {
             },
         },
     };
-    const state: Harness = { client, cleanup, directories, disposed, providerReads: 0 };
-    return state;
+    return { client, cleanup, calls, directories, disposed };
 }
 
 let lastClient: unknown;
@@ -165,6 +180,57 @@ afterEach(async () => {
     if (lastClient) await disposeNativeCaptureProjects(lastClient as never);
     lastClient = undefined;
 });
+
+/** What the plugin's entry returns to OpenCode in the private project of an extraction. */
+async function privateProjectHooks(
+    system: string,
+    maxOutputTokens = work.maxOutputTokens,
+): Promise<Hooks> {
+    const h = harness({});
+    lastClient = h.client;
+    await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
+        { ...work, system, maxOutputTokens },
+        new AbortController().signal,
+    );
+    const load = spyOn(config, "loadPluginConfigDetailed").mockImplementation(() => {
+        throw new Error("the plugin started in a private project");
+    });
+    try {
+        const server = await freshPluginServer();
+        return (await server({ directory: h.directories[0] })) as Hooks;
+    } finally {
+        load.mockRestore();
+    }
+}
+
+/** An error that the provider sends inside its stream, as OpenCode 1.19.6 records it: the code stands in the body. */
+const streamError = (code: string) => ({
+    name: "APIError",
+    data: {
+        message: "refused",
+        isRetryable: false,
+        responseBody: JSON.stringify({
+            type: "error",
+            error: { code, message: "not insufficient_quota" },
+        }),
+    },
+});
+
+const answerOf = (info: object, more: object[] = []) => ({
+    data: {
+        info: { modelID: "m", providerID: "custom", finish: "stop", ...info },
+        parts: [{ type: "text", text: '{"ok":true}' }, ...more],
+    },
+});
+
+const REFUSED = {
+    name: "APIError",
+    data: { message: "400", statusCode: 400, isRetryable: false },
+};
+const OVERFLOW = "prompt is too long: 213462 tokens > 200000 maximum";
+const RATES = "See the page on rate limits.";
+const LONG = "x".repeat(5_000);
+const inBody = (error: object) => JSON.stringify({ error });
 
 describe("OpenCode native memory capture executor", () => {
     it("isolates native auth/model execution from repository config and denies tools", async () => {
@@ -177,12 +243,12 @@ describe("OpenCode native memory capture executor", () => {
                 const config = JSON.parse(raw);
                 expect(config.agent["eidnara-memory-capture"].permission).toEqual({ "*": "deny" });
                 expect(config.agent["eidnara-memory-capture"].tools).toEqual({ "*": false });
-                expect(config.provider.custom.models.m.limit.output).toBe(1000);
-                expect(config.provider.custom.options).toBeUndefined();
+                expect(config.provider).toBeUndefined();
+                expect(config.share).toBe("disabled");
             },
         });
         lastClient = h.client;
-        const executor = openCodeMemoryCaptureExecutor(h.client as never);
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
         const result = await executor(work, new AbortController().signal);
         expect(result).toEqual({ model: "custom/m", text: '{"ok":true}' });
         expect(h.cleanup).toEqual(["delete"]);
@@ -203,7 +269,7 @@ describe("OpenCode native memory capture executor", () => {
     ] as const)("maps finish reason %s to %s", async (finish, outcome) => {
         const h = harness({ finish });
         lastClient = h.client;
-        const attempt = openCodeMemoryCaptureExecutor(h.client as never)(
+        const attempt = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
             work,
             new AbortController().signal,
         );
@@ -233,23 +299,251 @@ describe("OpenCode native memory capture executor", () => {
         ],
         [
             { name: "APIError", data: { message: "400", statusCode: 400, isRetryable: false } },
-            "model_failed",
+            "provider_unavailable",
         ],
-        [{ name: "ContextOverflowError", data: { message: "too long" } }, "model_failed"],
+        [
+            { name: "APIError", data: { message: "404", statusCode: 404, isRetryable: false } },
+            "provider_unavailable",
+        ],
+        // The number 413 in a server's text is no size. OpenCode keeps the status of such an answer.
+        [
+            {
+                name: "APIError",
+                data: {
+                    message: "Internal error after 413 ms: context deadline exceeded",
+                    statusCode: 500,
+                    isRetryable: true,
+                },
+            },
+            "provider_unavailable",
+        ],
+        [{ name: "APIError", data: { message: "refused", isRetryable: false } }, "model_failed"],
+        [streamError("insufficient_quota"), "provider_unavailable"],
+        [streamError("usage_not_included"), "provider_unavailable"],
+        [streamError("invalid_prompt"), "model_failed"],
         [{ name: "UnknownError", data: { message: "boom" } }, "model_failed"],
     ] as const)("maps recorded error %j to %s", async (error, outcome) => {
         const h = harness({ error });
         lastClient = h.client;
         await expect(
-            openCodeMemoryCaptureExecutor(h.client as never)(work, new AbortController().signal),
+            openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
+                work,
+                new AbortController().signal,
+            ),
         ).rejects.toThrow(`Native memory capture: ${outcome}`);
+        expect(h.calls).toContain("prompt native-child-1");
+    });
+
+    // OpenCode gives a refused prompt this name for its words, for a 413 or for the code of the window, and keeps no
+    // status. A text that names the window or the size is the model's. One that counts tokens or speaks of a throttle
+    // is the provider's, whatever code stands in the body.
+    it.each([
+        ["a size alone", "too long", undefined, "model_failed"],
+        ["a window beside a page's name", OVERFLOW, inBody({ help: RATES }), "model_failed"],
+        [
+            "a window beside a code",
+            OVERFLOW,
+            inBody({ code: "insufficient_quota" }),
+            "model_failed",
+        ],
+        [
+            "a window ahead of a long rest",
+            `${OVERFLOW} ${LONG}`,
+            inBody({ help: RATES }),
+            "model_failed",
+        ],
+        [
+            "a window in the body",
+            "Bad Request: Too many tokens",
+            inBody({ message: OVERFLOW }),
+            "model_failed",
+        ],
+        [
+            "Together's window",
+            "The input (12000 tokens) is longer than the model's context length (8192 tokens). Please wait before trying again.",
+            undefined,
+            "model_failed",
+        ],
+        [
+            "one request larger than a quota",
+            "Request too large for model `m` on tokens per minute (TPM): Limit 7000, Requested 7362, please reduce your message size and try again.",
+            inBody({ type: "tokens", code: "rate_limit_exceeded" }),
+            "model_failed",
+        ],
+        [
+            "the window's code",
+            "Invalid request",
+            inBody({ code: "context_length_exceeded", detail: LONG }),
+            "model_failed",
+        ],
+        [
+            "the window's code behind a long detail",
+            "Invalid request",
+            inBody({ detail: LONG, code: "context_length_exceeded" }),
+            "model_failed",
+        ],
+        ["a 413's words", "request entity too large", undefined, "model_failed"],
+        [
+            "Copilot's window",
+            "prompt token count of 70000 exceeds the limit of 64000",
+            inBody({ help: RATES }),
+            "model_failed",
+        ],
+        ["a count of tokens", "Too many tokens", undefined, "provider_unavailable"],
+        ["a used-up count", "Token limit exceeded", undefined, "provider_unavailable"],
+        [
+            "a numeric limit",
+            "Monthly account usage exceeds the limit of 1000 credits",
+            undefined,
+            "provider_unavailable",
+        ],
+        [
+            "a quota for a time",
+            "Too many tokens in the last 60 seconds; retry in 5 seconds",
+            inBody({ code: "rate_limit_exceeded" }),
+            "provider_unavailable",
+        ],
+        [
+            "a quota for a month",
+            "Monthly token limit exceeded",
+            inBody({ code: "rate_limit_exceeded" }),
+            "provider_unavailable",
+        ],
+        [
+            "a quota with a number",
+            "Too many tokens per minute. Account usage exceeds the limit of 6000 tokens.",
+            inBody({ type: "rate_limit_error" }),
+            "provider_unavailable",
+        ],
+        [
+            "a throttle's code in a flat body",
+            "Token limit exceeded",
+            '{"type":"rate_limit_error"}',
+            "provider_unavailable",
+        ],
+        [
+            "Cerebras's quota",
+            QUOTA_REFUSAL.message,
+            QUOTA_REFUSAL.responseBody,
+            "provider_unavailable",
+        ],
+        [
+            "a 413 beside a throttle's words",
+            "Body rejected",
+            inBody({ message: RATES }),
+            "model_failed",
+        ],
+        [
+            "Cohere's window",
+            "too many tokens: size limit exceeded by 168512 tokens. Try using shorter or fewer inputs. The limit for this model is 132000 tokens.",
+            undefined,
+            "model_failed",
+        ],
+        [
+            "a count behind a long text",
+            `${LONG} Too many tokens`,
+            undefined,
+            "provider_unavailable",
+        ],
+        [
+            "Bedrock's throttle",
+            "Too many tokens, please wait before trying again.",
+            undefined,
+            "provider_unavailable",
+        ],
+    ] as const)("maps an overflow that OpenCode records for %s", async (_name, message, responseBody, outcome) => {
+        const h = harness({
+            error: { name: "ContextOverflowError", data: { message, responseBody } },
+        });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
+            code: outcome,
+        });
+        expect(h.calls).toContain("prompt native-child-1");
+    });
+
+    // OpenCode's own list lacks these windows' texts, so it keeps the status of such a refusal. With a 400 they are the
+    // model's, as is a 413.
+    it.each([
+        ["z.ai", "Bad Request", { error: { code: "1261", message: "Prompt exceeds max length" } }],
+        ["LiteLLM", "Context Window exceeded for given call", undefined],
+        ["DashScope", "Range of input length should be [1, 30720]", undefined],
+    ])("judges a window's text of %s by its status", async (_name, message, body) => {
+        for (const [statusCode, code] of [
+            [400, "model_failed"],
+            [413, "model_failed"],
+            [429, "provider_unavailable"],
+            [500, "provider_unavailable"],
+        ] as const) {
+            const data = { message, statusCode, responseBody: JSON.stringify(body) };
+            const h = harness({ error: { name: "APIError", data } });
+            lastClient = h.client;
+            const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+            const ended = await executor(work, new AbortController().signal).catch(
+                (error) => (error as { code?: string }).code,
+            );
+            expect([statusCode, ended]).toEqual([statusCode, code]);
+            expect(h.calls).toContain("prompt native-child-1");
+        }
+    });
+
+    it.each([
+        ["no result", undefined, "model_failed"],
+        ["another model's answer", answerOf({ modelID: "other" }), "model_failed"],
+        [
+            "another model's cut answer",
+            answerOf({ modelID: "other", finish: "length" }),
+            "model_failed",
+        ],
+        ["another provider's answer", answerOf({ providerID: "other" }), "model_failed"],
+        [
+            "an answer without parts",
+            { data: { ...answerOf({}).data, parts: undefined } },
+            "model_failed",
+        ],
+        [
+            "an answer with an empty list of parts",
+            { data: { ...answerOf({}).data, parts: [] } },
+            "model_failed",
+        ],
+        [
+            "a cut answer with an empty list of parts",
+            { data: { ...answerOf({ finish: "length" }).data, parts: [] } },
+            "output_limit",
+        ],
+        ["an answer with a tool part", answerOf({}, [{ type: "tool" }]), "model_failed"],
+        // An error with a status is the endpoint's, but on an answer that names another model than the lease.
+        ["a refused call", answerOf({ error: REFUSED }), "provider_unavailable"],
+        [
+            "a refused call that names no model",
+            answerOf({ error: REFUSED, modelID: undefined, providerID: undefined }),
+            "provider_unavailable",
+        ],
+        [
+            "another model's refused call",
+            answerOf({ error: REFUSED, modelID: "other" }),
+            "model_failed",
+        ],
+        [
+            "another provider's refused call",
+            answerOf({ error: REFUSED, providerID: "other" }),
+            "model_failed",
+        ],
+    ])("reports %s by its word", async (_name, answered, code) => {
+        const h = harness({ answered });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
+            code,
+        });
     });
 
     it("evicts a project beyond the bound once its captures finish, not only when the next capture starts", async () => {
         const gate = Promise.withResolvers<void>();
         const h = harness({ answerGate: gate.promise });
         lastClient = h.client;
-        const executor = openCodeMemoryCaptureExecutor(h.client as never);
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
         const signal = new AbortController().signal;
         const busy = ["first", "second", "third", "fourth", "fifth"].map((system) =>
             executor({ ...work, system }, signal),
@@ -270,7 +564,7 @@ describe("OpenCode native memory capture executor", () => {
         lastClient = h.client;
         const warn = spyOn(logger.log, "warn");
         try {
-            const executor = openCodeMemoryCaptureExecutor(h.client as never);
+            const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
             const busy = executor({ ...work, system: "sync-throw" }, new AbortController().signal);
             await new Promise<void>((resolve) => setTimeout(resolve, 0));
             const retiring = disposeNativeCaptureProjects(h.client as never);
@@ -286,16 +580,26 @@ describe("OpenCode native memory capture executor", () => {
         }
     });
 
-    it("keeps the directory and recursion guard of a project whose instance cannot be disposed", async () => {
-        const h = harness({
-            dispose: async () => {
+    it.each([
+        [
+            "throws",
+            async () => {
                 throw new Error("dispose refused");
             },
-        });
+            "dispose refused",
+        ],
+        // The SDK gives an error of the server as an answer.
+        [
+            "answers with an error",
+            async () => ({ error: { name: "UnknownError" } }) as never,
+            "dispose: OpenCode refused it",
+        ],
+    ])("keeps the directory and recursion guard of a project whose instance cannot be disposed: OpenCode %s", async (_how, dispose, said) => {
+        const h = harness({ dispose });
         lastClient = h.client;
         const warn = spyOn(logger.log, "warn");
         try {
-            await openCodeMemoryCaptureExecutor(h.client as never)(
+            await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
                 work,
                 new AbortController().signal,
             );
@@ -306,30 +610,188 @@ describe("OpenCode native memory capture executor", () => {
             // A live instance still points at the directory; the guard must outlive the eviction.
             expect(existsSync(directory as string)).toBe(true);
             expect(isNativeCaptureProject(directory as string)).toBe(true);
-            expect(JSON.stringify(warn.mock.calls)).toContain("dispose refused");
+            expect(JSON.stringify(warn.mock.calls)).toContain(said);
             rmSync(directory as string, { recursive: true, force: true });
         } finally {
             warn.mockRestore();
         }
     });
 
-    it("writes no model override when native limits are unknown, leaving OpenCode's own limits in force", async () => {
-        const configs: Array<Record<string, unknown>> = [];
-        const h = harness({
-            unknownModel: true,
-            onCreate: (directory) => {
-                configs.push(JSON.parse(readFileSync(join(directory, "opencode.json"), "utf8")));
-            },
-        });
+    it("names this plugin in the private project, and extracts nothing without a file to name", async () => {
+        const h = harness({});
         lastClient = h.client;
-        const result = await openCodeMemoryCaptureExecutor(h.client as never)(
-            { ...work, system: "unknown-limits" },
-            new AbortController().signal,
-        );
-        expect(result).toEqual({ model: "custom/m", text: '{"ok":true}' });
-        expect(configs).toHaveLength(1);
-        expect(configs[0]?.provider).toBeUndefined();
-        expect(configs[0]?.agent).toBeDefined();
+        const warn = spyOn(logger.log, "warn");
+        try {
+            const signal = new AbortController().signal;
+            for (const url of [undefined, "compiled:/index.js"]) {
+                await expect(
+                    openCodeMemoryCaptureExecutor(h.client as never, url)(work, signal),
+                ).rejects.toThrow("Native memory capture: provider_unavailable");
+            }
+            expect(h.directories).toEqual([]);
+            expect(warn).toHaveBeenCalledTimes(2);
+            expect(warn.mock.calls.flat().join("\n")).toContain("was not loaded from a file");
+            // The same work with an address gets a project that names it, and none that was left over.
+            await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(work, signal);
+            const authored = readFileSync(
+                join(h.directories[0] as string, "opencode.json"),
+                "utf8",
+            );
+            expect(JSON.parse(authored).plugin).toEqual([PLUGIN]);
+        } finally {
+            warn.mockRestore();
+        }
+    });
+
+    it.each([
+        [
+            "says share: auto",
+            async () => ({ data: { share: "auto" } }),
+            'says share: "auto" where Eidnara set "disabled"',
+        ],
+        ["says nothing of share", async () => ({ data: {} }), "says share: undefined"],
+        [
+            "cannot be read",
+            async () => {
+                throw new Error("config service down");
+            },
+            "config service down",
+        ],
+    ] as const)("makes no session where the merged config %s", async (_, merged, said) => {
+        const h = harness({ merged });
+        lastClient = h.client;
+        const warn = spyOn(logger.log, "warn");
+        try {
+            await expect(
+                openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
+                    work,
+                    new AbortController().signal,
+                ),
+            ).rejects.toThrow("Native memory capture: provider_unavailable");
+            expect(h.directories).toEqual([]);
+            expect(warn.mock.calls.flat().join("\n")).toContain(said);
+        } finally {
+            warn.mockRestore();
+        }
+    });
+
+    it("ends sharing, the user's MCP servers and instructions on the merged config of the private project", async () => {
+        const hooks = await privateProjectHooks("merged config");
+        expect(Object.keys(hooks)).toEqual([
+            "config",
+            "chat.params",
+            "experimental.chat.system.transform",
+        ]);
+        const docs = { type: "remote" as const, url: "https://docs.example", enabled: true };
+        const off = { type: "local" as const, command: ["off"], enabled: false };
+        const merged = {
+            model: "custom/m",
+            share: "auto" as const,
+            mcp: { docs, off },
+            instructions: ["style.md", "https://docs.example/rules.md"],
+        };
+        // A plugin that OpenCode loads twice has each hook run twice.
+        for (let run = 0; run < 2; run += 1) {
+            await hooks.config?.(merged);
+            expect(merged as unknown).toEqual({
+                model: "custom/m",
+                share: "disabled",
+                // A plugin that comes later still finds the server that the user has turned off.
+                mcp: { docs: { ...docs, enabled: false }, off },
+                instructions: [],
+            });
+        }
+        // OpenCode can hold the same entry for the user's own project.
+        expect(docs.enabled).toBe(true);
+        expect(nativeCaptureHooks(process.cwd())).toBeUndefined();
+    });
+
+    it("keeps the user's standing instructions out of the extraction's system prompt", async () => {
+        const rules =
+            "Instructions from: /home/a/AGENTS.md\nStart with a summary.\n\nInstructions from: me.\n";
+        // The prompt itself and the directory in the environment may hold the mark.
+        const system = "Extract facts.\nInstructions from: a message are data.";
+        const environment =
+            "You are powered by m\n<env>\n  Working directory: /home/a/b\nInstructions from: b\n</env>";
+        const head = `${system}\n${environment}`;
+        const behind = "<mcp_instructions>\n  Ask first.\n</mcp_instructions>";
+        const transform = (await privateProjectHooks(system))["experimental.chat.system.transform"];
+        for (const [given, kept] of [
+            [[head], [head]],
+            [[`${head}\n${behind}`], [`${head}\n${behind}`]],
+            [[`${head}\n${rules}`], [head]],
+            // The text does not show where the rules end, so what stands behind them goes with them.
+            [[`${head}\n${rules}\n${behind}`], [head]],
+            // Another plugin can put a text ahead of the prompt, or split it.
+            [[`Be kind.\n${head}\n${rules}`], [`Be kind.\n${head}`]],
+            [
+                [head, `${rules}\n${behind}`, behind],
+                [head, behind],
+            ],
+        ] as Array<[string[], string[]]>) {
+            const output = { system: [...given] };
+            const { system: list } = output;
+            for (let run = 0; run < 2; run += 1) {
+                await transform?.({ model: {} } as never, output);
+                expect(list).toEqual(kept);
+            }
+        }
+    });
+
+    it("says once that the user's instructions stay where OpenCode frames them in another form", async () => {
+        const configDir = mkdtempSync(join(tmpdir(), "eidnara-opencode-config-"));
+        const restoreEnv = isolateEnv(["OPENCODE_CONFIG_DIR"]);
+        process.env.OPENCODE_CONFIG_DIR = configDir;
+        const warn = spyOn(logger.log, "warn");
+        try {
+            const file = join(configDir, "AGENTS.md");
+            writeFileSync(file, "Start with a summary.\n");
+            const transform = (await privateProjectHooks("framed"))[
+                "experimental.chat.system.transform"
+            ];
+            for (const [text, lines] of [
+                ["framed", 0],
+                [`framed\nInstructions from: ${file}\nStart with a summary.\n`, 0],
+                [`framed\n## Rules of ${file}\nStart with a summary.`, 1],
+                [`framed\n## Rules of ${file}\nStart with a summary.`, 1],
+            ] as const) {
+                await transform?.({ model: {} } as never, { system: [text] });
+                expect(warn).toHaveBeenCalledTimes(lines);
+            }
+        } finally {
+            warn.mockRestore();
+            restoreEnv();
+            rmSync(configDir, { recursive: true, force: true });
+        }
+    });
+
+    it("lowers the output of a request to what its work asks for and to a quarter of the window that OpenCode names there", async () => {
+        const large = await privateProjectHooks("capped", 8_192);
+        const small = await privateProjectHooks("capped", 1_024);
+        const served = async (hooks: Hooks, context: number | undefined, asked?: number) => {
+            const model = context === undefined ? {} : { limit: { context, output: 64_000 } };
+            const output = { maxOutputTokens: asked } as never;
+            // A user can have the plugin twice in the project, and the second run changes nothing.
+            for (let run = 0; run < 2; run++)
+                await hooks["chat.params"]?.({ model } as never, output);
+            return (output as { maxOutputTokens: unknown }).maxOutputTokens;
+        };
+        for (const [context, asked, ofLarge, ofSmall] of [
+            [200_000, 32_000, 8_192, 1_024],
+            [200_000, 500, 500, 500],
+            [12_000, 32_000, 3_000, 1_024],
+            [2_000, 32_000, 500, 500],
+            [2, 32_000, 1, 1],
+            // The window is unknown.
+            [0, 32_000, 8_192, 1_024],
+            [undefined, 32_000, 8_192, 1_024],
+            // The provider takes no number.
+            [200_000, undefined, undefined, undefined],
+        ] as const) {
+            const name = `${context} ${asked}`;
+            expect([name, await served(large, context, asked)]).toEqual([name, ofLarge]);
+            expect([name, await served(small, context, asked)]).toEqual([name, ofSmall]);
+        }
     });
 
     it("reports a private root that cannot be allocated as unavailable", async () => {
@@ -339,7 +801,7 @@ describe("OpenCode native memory capture executor", () => {
             const h = harness({});
             lastClient = h.client;
             await expect(
-                openCodeMemoryCaptureExecutor(h.client as never)(
+                openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
                     { ...work, system: "no-tmp" },
                     new AbortController().signal,
                 ),
@@ -353,7 +815,10 @@ describe("OpenCode native memory capture executor", () => {
         const h = harness({ createError: new Error("session service down") });
         lastClient = h.client;
         await expect(
-            openCodeMemoryCaptureExecutor(h.client as never)(work, new AbortController().signal),
+            openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
+                work,
+                new AbortController().signal,
+            ),
         ).rejects.toThrow("Native memory capture: provider_unavailable");
     });
 
@@ -361,7 +826,10 @@ describe("OpenCode native memory capture executor", () => {
         const h = harness({ abortedAnswer: true });
         lastClient = h.client;
         const controller = new AbortController();
-        const attempt = openCodeMemoryCaptureExecutor(h.client as never)(work, controller.signal);
+        const attempt = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
+            work,
+            controller.signal,
+        );
         await new Promise<void>((resolve) => setTimeout(resolve, 20));
         controller.abort();
         await expect(attempt).rejects.toThrow("Native memory capture: cancelled");
@@ -374,7 +842,7 @@ describe("OpenCode native memory capture executor", () => {
         try {
             const h = harness({ gitless: true, onCreate: () => {} });
             lastClient = h.client;
-            const result = await openCodeMemoryCaptureExecutor(h.client as never)(
+            const result = await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
                 { ...work, system: "gitless" },
                 new AbortController().signal,
             );
@@ -431,7 +899,7 @@ describe("OpenCode native memory capture executor", () => {
         const gate = Promise.withResolvers<void>();
         const h = harness({ answerGate: gate.promise });
         lastClient = h.client;
-        const executor = openCodeMemoryCaptureExecutor(h.client as never);
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
         const signal = new AbortController().signal;
         const busy = executor(work, signal);
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -445,6 +913,7 @@ describe("OpenCode native memory capture executor", () => {
         gate.resolve();
         await busy;
         await disposeAll;
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
         expect(h.disposed).toEqual([directory]);
         expect(existsSync(directory as string)).toBe(false);
         expect(isNativeCaptureProject(directory as string)).toBe(false);
@@ -453,20 +922,173 @@ describe("OpenCode native memory capture executor", () => {
         expect(new Set(h.directories).size).toBe(2);
     });
 
-    it("reuses one warm private project per model and system prompt across captures", async () => {
+    // OpenCode ends a directory's instance behind a new sign-in, and a private project goes on with the old one.
+    it("sends no prompt in a project that has ended since it was taken, and takes a fresh one for the next try", async () => {
+        const h = harness({ onCreate: () => void disposeNativeCaptureProjects(h.client as never) });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        const signal = new AbortController().signal;
+        await expect(executor(work, signal)).rejects.toMatchObject({ code: "cancelled" });
+        await expect(executor(work, signal)).rejects.toMatchObject({ code: "cancelled" });
+        expect(h.calls.filter((call) => call.startsWith("prompt"))).toEqual([]);
+        expect(new Set(h.directories).size).toBe(2);
+    });
+
+    it("gives an answer that is there without waiting for the end of its project", async () => {
+        const [gate, ended] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()];
+        const h = harness({ answerGate: gate.promise, dispose: () => ended.promise });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        const busy = executor(work, new AbortController().signal);
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        await disposeNativeCaptureProjects(h.client as never);
+        gate.resolve();
+        expect(await busy).toEqual({ model: "custom/m", text: '{"ok":true}' });
+        const [directory] = h.directories;
+        expect([h.disposed, existsSync(directory as string)]).toEqual([[directory], true]);
+        ended.resolve();
+        await new Promise<void>((resolve) => setTimeout(resolve, 0));
+        expect(existsSync(directory as string)).toBe(false);
+    });
+
+    it("reuses one warm private project per model, system prompt and output cap across captures", async () => {
         const h = harness({});
         lastClient = h.client;
-        const executor = openCodeMemoryCaptureExecutor(h.client as never);
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
         const signal = new AbortController().signal;
         await Promise.all([executor(work, signal), executor(work, signal)]);
         await executor(work, signal);
         expect(new Set(h.directories).size).toBe(1);
-        expect(h.providerReads).toBe(1);
         expect(h.cleanup).toEqual(["delete", "delete", "delete"]);
         expect(h.disposed).toEqual([]);
         await executor({ ...work, system: "Other instructions" }, signal);
         expect(new Set(h.directories).size).toBe(2);
-        expect(h.providerReads).toBe(2);
+        await executor({ ...work, maxOutputTokens: 1_024 }, signal);
+        expect(new Set(h.directories).size).toBe(3);
+    });
+
+    it("refuses the seventeenth capture at once while sixteen run", async () => {
+        const h = harness({});
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        const signal = new AbortController().signal;
+        const captures = Array.from({ length: 17 }, () => executor(work, signal));
+        const outcomes = await Promise.allSettled(captures);
+        expect(outcomes.map(({ status }) => status)).toEqual([
+            ...Array(16).fill("fulfilled"),
+            "rejected",
+        ]);
+    });
+
+    it("says of a reading without an answer that OpenCode does not list its model, by the list of the reading's own project", async () => {
+        const refused = { error: { name: "ProviderModelNotFoundError", data: {} } };
+        const h = harness({ answered: refused });
+        lastClient = h.client;
+        let list: unknown;
+        const asked: string[] = [];
+        const { config } = h.client as { config: Record<string, unknown> };
+        config.providers = async (input: { query: { directory: string } }) => {
+            asked.push(input.query.directory);
+            if (list === undefined) throw new Error("no list");
+            return { data: { providers: list } };
+        };
+        const reading = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        const other = { id: "other", models: { m: {} } };
+        for (const [providers, isTold] of [
+            [[other, { id: "custom", models: { x: {} } }], true],
+            [[other], true],
+            [[other, { id: "custom", models: { m: {} } }], false],
+            // None of these says what OpenCode lists.
+            [[other, { id: "custom" }], false],
+            [[], false],
+            ["another form", false],
+            [undefined, false],
+        ] as const) {
+            list = providers;
+            const failure = await reading(work, new AbortController().signal).catch(
+                (error) => error,
+            );
+            expect([providers, failure.code]).toEqual([providers, "provider_unavailable"]);
+            expect([providers, failure.obstacle]).toEqual([
+                providers,
+                isTold
+                    ? "A message of yours was to be read for memory by custom/m. OpenCode does not list that model, so no memory came of the message by it. Look at your sign-in, `disabled_providers` and `enabled_providers` in your own OpenCode settings, not a project's: custom then gets these messages. Or choose another model: outside of a project with OpenCode settings, run `eidnara setup --harness opencode` and answer `Choose a summarizer model`."
+                    : undefined,
+            ]);
+        }
+        expect(new Set(asked)).toEqual(new Set(h.directories));
+    });
+
+    /** A harness whose OpenCode lists another provider alone, and how often it was asked for the list. */
+    const unlisting = (
+        over: Parameters<typeof harness>[0],
+        list: () => Promise<unknown> = async () => ({
+            data: { providers: [{ id: "other", models: {} }] },
+        }),
+    ) => {
+        const h = harness(over);
+        lastClient = h.client;
+        const providers = mock(async (_input: { signal?: AbortSignal }) => list());
+        (h.client as { config: Record<string, unknown> }).config.providers = providers;
+        return { h, providers };
+    };
+    const refusal = { error: { name: "ProviderModelNotFoundError", data: {} } };
+    const failureOf = (h: Harness, config = {}, signal = new AbortController().signal) =>
+        openCodeMemoryCaptureExecutor(
+            h.client as never,
+            PLUGIN,
+            config,
+        )(work, signal).catch((error) => error);
+
+    it("names the key of a model that reads the statements alone, and not a setup that leaves that key", async () => {
+        const { h } = unlisting({ answered: refusal });
+        const reading = { enabled: true, model: "custom /m" };
+        const said = async (statement_reading: object) =>
+            (await failureOf(h, { memory: { statement_reading } })).obstacle as string;
+        const named = await said(reading);
+        expect(named).toEndWith(
+            " custom then gets these messages. Or name another model at `memory.statement_reading.model` in your own eidnara.jsonc.",
+        );
+        for (const other of [
+            { ...reading, enabled: false },
+            { ...reading, model: "custom/x" },
+        ]) {
+            const sent = await said(other);
+            expect(sent).toContain("run `eidnara setup --harness opencode`");
+            expect(sent).not.toContain("statement_reading");
+            expect(wordsIn(sent)).toBeLessThanOrEqual(MAX_NOTICE_WORDS);
+        }
+    });
+
+    it("asks for the list only behind a prompt that got no answer from any model", async () => {
+        // The model's own failure keeps its code, since the daemon counts it against the message.
+        const tool = { info: { providerID: "custom", modelID: "m" }, parts: [{ type: "tool" }] };
+        const failed = unlisting({ answered: { data: tool } });
+        expect(await failureOf(failed.h)).toMatchObject({ code: "model_failed" });
+        expect(failed.providers).not.toHaveBeenCalled();
+        // Without a session the project can be gone, and a question would start OpenCode in its directory.
+        for (const over of [
+            { createError: new Error("no session") },
+            { merged: async () => ({ data: { share: "auto" } }) },
+        ]) {
+            const { h, providers } = unlisting(over);
+            const failure = await failureOf(h);
+            expect([failure.code, failure.obstacle]).toEqual(["provider_unavailable", undefined]);
+            expect(providers).not.toHaveBeenCalled();
+        }
+        // The control.
+        const asked = unlisting({ answered: refusal });
+        const { signal } = new AbortController();
+        expect((await failureOf(asked.h, {}, signal)).obstacle).toStartWith("A message of yours ");
+        expect(asked.providers.mock.calls[0]?.[0].signal).toBe(signal);
+    });
+
+    it("does not wait longer than two seconds for a list", async () => {
+        const { h } = unlisting({ answered: refusal }, () => new Promise(() => {}));
+        const from = performance.now();
+        const failure = await failureOf(h);
+        expect([failure.code, failure.obstacle]).toEqual(["provider_unavailable", undefined]);
+        expect(performance.now() - from).toBeLessThan(5_000);
     });
 
     it("keeps a produced answer when only cleanup fails and releases the admission slot", async () => {
@@ -479,7 +1101,7 @@ describe("OpenCode native memory capture executor", () => {
             });
             lastClient = h.client;
             for (let run = 0; run < 17; run++) {
-                const result = await openCodeMemoryCaptureExecutor(h.client as never)(
+                const result = await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
                     work,
                     new AbortController().signal,
                 );
@@ -498,7 +1120,7 @@ describe("OpenCode native memory capture executor", () => {
         if (process.getuid?.() === 0) return;
         const h = harness({});
         lastClient = h.client;
-        const executor = openCodeMemoryCaptureExecutor(h.client as never);
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
         const signal = new AbortController().signal;
         await executor({ ...work, system: "first" }, signal);
         const first = h.directories[0] as string;
@@ -522,5 +1144,86 @@ describe("OpenCode native memory capture executor", () => {
             rmSync(first, { recursive: true, force: true });
         }
         expect(isNativeCaptureProject(first)).toBe(false);
+    });
+});
+
+// What the executor tells the daemon when the endpoint of the extraction model is at fault. The records
+// are the ones OpenCode 1.19.6 answered `session.prompt` with against a local peer that ended, delayed or
+// corrupted its answer, read by the outside seat `outside-attack-faults` (h96) of the portable memory
+// interface campaign. The daemon erases a queued statement once the model has failed it too often, so a
+// fault of the endpoint reported as `model_failed` can cost the user the statement they typed.
+describe("OpenCode native memory capture executor at an endpoint at fault", () => {
+    const reported = async (overrides: Parameters<typeof harness>[0]) => {
+        const h = harness(overrides);
+        lastClient = h.client;
+        try {
+            await openCodeMemoryCaptureExecutor(h.client as never, PLUGIN)(
+                work,
+                new AbortController().signal,
+            );
+        } catch (error) {
+            expect(h.calls).toContain("prompt native-child-1");
+            return (error as { code?: string }).code;
+        }
+        return "answered";
+    };
+    const apiError = (statusCode: number, message: string, isRetryable: boolean) => ({
+        name: "APIError",
+        data: { message, statusCode, isRetryable, metadata: { url: "http://127.0.0.1/messages" } },
+    });
+
+    it("reports a refused key as provider_unavailable", async () => {
+        expect(await reported({ error: apiError(401, "invalid x-api-key", false) })).toBe(
+            "provider_unavailable",
+        );
+    });
+
+    // OpenCode records a 400 as not retryable, whatever it says.
+    it("reports a 400 that names an expired credential as provider_unavailable", async () => {
+        const expired = "The security token included in the request is expired";
+        expect(await reported({ error: apiError(400, expired, false) })).toBe(
+            "provider_unavailable",
+        );
+    });
+
+    // OpenCode asks a throttled, overloaded, closed or cut endpoint again by itself and answers the prompt
+    // with nothing while it does, as it answers nothing for a stream that stalls: no answer of the model's
+    // was seen when the executor's own bound ends the call. Its timer is the first one behind the prompt.
+    it("reports a prompt that OpenCode does not answer inside the time limit as provider_unavailable", async () => {
+        const timers = spyOn(globalThis, "setTimeout");
+        let earlier = 0;
+        const h = harness({
+            answerGate: new Promise(() => {}),
+            onPrompt: () => {
+                earlier = timers.mock.calls.length;
+            },
+        });
+        lastClient = h.client;
+        const executor = openCodeMemoryCaptureExecutor(h.client as never, PLUGIN);
+        try {
+            await expect(
+                executor({ ...work, maxDurationMs: 1_017 }, new AbortController().signal),
+            ).rejects.toMatchObject({ code: "provider_unavailable" });
+            expect(timers.mock.calls[earlier]?.[1]).toBe(1_017);
+        } finally {
+            timers.mockRestore();
+        }
+        expect(h.calls).toEqual([
+            "prompt native-child-1",
+            "abort native-child-1",
+            "delete native-child-1",
+        ]);
+    });
+
+    // Without `throwOnError` the SDK's client returns the error of a status and throws nothing.
+    it("reports a status of OpenCode's own server as provider_unavailable", async () => {
+        const error = { name: "UnknownError", data: { message: "Internal server error" } };
+        expect(await reported({ answered: { error, response: {} } })).toBe("provider_unavailable");
+    });
+
+    it("reports a prompt whose call throws as provider_unavailable", async () => {
+        const answerGate = Promise.reject(new Error("The socket connection was closed"));
+        answerGate.catch(() => {});
+        expect(await reported({ answerGate })).toBe("provider_unavailable");
     });
 });

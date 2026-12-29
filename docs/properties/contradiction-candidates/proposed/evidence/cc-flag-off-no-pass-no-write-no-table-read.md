@@ -1,6 +1,7 @@
 # cc-flag-off-no-pass-no-write-no-table-read
 
-Verified at the #1168 branch tip (base `cda655423`).
+Verified at the #1168 branch tip (base `cda655423`). The lines cited in
+`contradiction_candidates/read.rs` were read again for #1810.
 
 ## Discovery trigger
 
@@ -14,14 +15,14 @@ creates the table whatever the flag.
 - `crates/daemon/src/config.rs:310` the default is false; `:1397` classes the
   key `UserOnly` and `:759-762` pins that class at compile time;
   `contradiction_candidates_default_off_and_only_the_user_tier_enables_them`
-  (`:2867`) checks both. These four lines are in the current tree, corrected by
-  symbol from lines 295, 1377, 743 to 746, and 2654.
+  (`crates/daemon/src/config.rs:3076`) checks both. These four lines are in the
+  current tree, corrected by symbol from lines 295, 1377, 743 to 746, and 2654.
 - `crates/daemon/src/memory_reviewer/lifecycle.rs:492` the sweep reads the
   daemon-level value on each cleanup pass (`(step.enabled)()`) and hands it to
   the sweep (`:493-496`).
 - The pass is offered only when the route's frozen value consents; the
   capture job's offer carries it.
-- `crates/daemon/src/contradiction_candidates/read.rs:225` the read answers
+- `crates/daemon/src/contradiction_candidates/read.rs:227` the read answers
   `disabled` before reaching the store.
 
 ## Failure scenario

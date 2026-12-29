@@ -7,28 +7,36 @@ pub mod aws_refresh;
 pub mod aws_source;
 pub mod aws_transaction;
 pub mod backend;
+pub mod bedrock;
 pub mod config;
+pub mod network;
 pub mod opencode;
 pub mod pi;
 pub mod protocol;
+pub mod provider_address;
 pub mod source_claim;
 pub mod source_health;
 pub mod subprocess;
 pub mod supervisor;
+pub mod usage;
 
 use std::collections::{BTreeMap, HashMap};
-use std::sync::{Arc, Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
 use crate::composite::{CompositeComponent, SecondaryComponent, ShutdownError};
 use crate::handler::{
-    BindOutcome, HealthReport, HealthStatus, InitError, ManifestSnapshot, RequestCtx,
-    RequestOutcome, ResourceDeclaration, RouteClass, RouteHandle, RouteIdentity,
+    AddressDifference, AddressDifferences, BindOutcome, CredentialDifference,
+    CredentialDifferences, HealthReport, HealthStatus, InitError, ManifestSnapshot, RequestCtx,
+    RequestOutcome, ResourceDeclaration, RouteClass, RouteDifferences, RouteHandle, RouteIdentity,
+    RunnerQuestion,
 };
 
 use aws_refresh::SourceOwner;
 use aws_source::AwsProfileSource;
 use backend::{Harness, LlmExecutionBackend};
+use bedrock::BedrockEndpoint;
+use network::NetworkSettings;
 use protocol::{Request, RequestError};
 use source_claim::ClaimKey;
 use source_health::{SourceHealthCell, SourceKind, SourceObservation, SourceState};
@@ -43,13 +51,26 @@ pub struct ModelExecutionComponent {
     /// Each route handle maps to the session key validated at bind time.
     /// The map resolves body-less `subscribe` and `delete` requests to their session scope.
     routes: Arc<Mutex<HashMap<RouteHandle, SessionKey>>>,
-    route_fingerprints: Arc<Mutex<HashMap<RouteHandle, BTreeMap<String, String>>>>,
+    route_shown: Arc<Mutex<HashMap<RouteHandle, RouteShown>>>,
     credential_verifier: Option<Arc<CredentialVerifier>>,
+    first_shown: Mutex<FirstShown>,
+    /// See [`Self::taking_moved_claims`].
+    takes_moved_claims: bool,
     source_health: SourceHealthCell,
     /// The selected profile source's owner, closed and joined with the runs at shutdown.
     aws_owner: Option<SourceOwner>,
+    /// Whether the host was started without a credential for a model.
+    is_keyless: bool,
+    /// [`BedrockEndpoint::shown`] of the address the Pi children get.
+    bedrock_endpoint: Option<String>,
+    /// The settings whose [`NetworkSettings::report`] the health shows. Two empty members mean a
+    /// start without settings. `None` means the component was built without them, and the report is
+    /// `null`.
+    network: Option<Arc<NetworkSettings>>,
     /// The same root the backends write crash-ownership records to; `initialize` sweeps it.
     state_root: StateRoot,
+    /// The startup sweep, which outlives an `initialize` that is dropped; `shutdown` joins it once `initialize` has ended. The blocking job holds the tracker's token, so a runtime that shuts down does not end that wait under a running sweep.
+    sweeps: tokio_util::task::TaskTracker,
 }
 
 /// The expected claim, or the subreason that refuses it, for each provider in
@@ -70,9 +91,91 @@ impl ClaimTable {
     }
 }
 
+/// What an open route showed of its harness, kept for its model calls.
+#[derive(Clone, Default)]
+struct RouteShown {
+    claims: BTreeMap<String, String>,
+    /// The providers of which it states an address, and whether that is [`provider_address::NOT_MOVED`]. The host calls no
+    /// provider at another one, so it keeps none of a route.
+    stated: BTreeMap<String, bool>,
+}
+
+/// What the first accepted routes of each harness showed for each provider, kept in memory for as long as the host runs.
+/// Both members stand under one lock, so of two first routes at once the one whose claim takes its place also states the
+/// address.
+#[derive(Default)]
+struct FirstShown {
+    /// The first claim for a provider that the host holds no credential for. It stands in the place of the host's own,
+    /// so two routes with different credentials are told apart there as well.
+    claims: HashMap<(Harness, &'static str), String>,
+    /// The first entry of `identity.provider_addresses` that came under the host's own claim, or under the one that
+    /// stands in its place. That claim can come ahead of it, on a route that states nothing.
+    addresses: HashMap<(Harness, &'static str), String>,
+}
+
+impl FirstShown {
+    /// Whether the claim in `presented` for `provider` is the first one, which it is where none came before.
+    fn is_first_claim(
+        &mut self,
+        harness: Harness,
+        provider: &'static str,
+        presented: &BTreeMap<String, String>,
+    ) -> bool {
+        let Some(claim) = presented.get(provider) else {
+            return false;
+        };
+        let first = self
+            .claims
+            .entry((harness, provider))
+            .or_insert_with(|| claim.clone());
+        source_claim::presented_claim_matches(first, presented, provider)
+    }
+
+    /// Whether the host keeps another address than `entry`, which it keeps itself where it has none and `can_be_first`.
+    fn keeps_another_address(
+        &mut self,
+        harness: Harness,
+        provider: &'static str,
+        entry: &str,
+        can_be_first: bool,
+    ) -> bool {
+        let place = (harness, provider);
+        if can_be_first {
+            self.addresses
+                .entry(place)
+                .or_insert_with(|| entry.to_owned());
+        }
+        self.addresses.get(&place).is_some_and(|kept| kept != entry)
+    }
+
+    fn keeps_not_moved(&self, harness: Harness, provider: &'static str) -> bool {
+        self.addresses
+            .get(&(harness, provider))
+            .is_some_and(|kept| kept == provider_address::NOT_MOVED)
+    }
+
+    /// The kept addresses as [`provider_address::shown`] has them, by harness and provider.
+    fn shown_addresses(&self) -> serde_json::Value {
+        let mut shown = serde_json::json!({});
+        for ((harness, provider), entry) in &self.addresses {
+            shown[harness.as_str()][provider] = provider_address::shown(entry).into();
+        }
+        shown
+    }
+}
+
+/// Whether `presented` has [`source_claim::MOVED_CLAIM`] for `provider`.
+fn is_moved(presented: &BTreeMap<String, String>, provider: &str) -> bool {
+    presented
+        .get(provider)
+        .is_some_and(|claim| claim == source_claim::MOVED_CLAIM)
+}
+
 struct CredentialVerifier {
     env: EnvSnapshot,
     aws_source: Option<AwsProfileSource>,
+    /// See [`ModelExecutionComponent::taking_moved_claims`].
+    takes_moved_claims: bool,
     /// The verifier caches claims under the first installed connection key; `env` and
     /// `aws_source` stay fixed for its lifetime.
     claims: OnceLock<ClaimTable>,
@@ -101,12 +204,46 @@ impl CredentialVerifier {
         });
     }
 
+    /// Whether the claim in `presented` for `provider` is `held`, the host's own.
+    fn holds(&self, held: &str, presented: &BTreeMap<String, String>, provider: &str) -> bool {
+        source_claim::presented_claim_matches(held, presented, provider)
+            || (self.takes_moved_claims && is_moved(presented, provider))
+    }
+
+    /// `None` before the connection key is installed, and so before any route binds.
+    fn differences(
+        &self,
+        harness: Harness,
+        presented: &BTreeMap<String, String>,
+    ) -> Option<CredentialDifferences> {
+        let held = self.claims.get()?.row(harness);
+        let difference = |(provider, held): (&'static str, &Result<String, &'static str>)| {
+            let difference = match (held, presented.contains_key(provider)) {
+                (Ok(_), false) => CredentialDifference::AbsentOnRoute,
+                (Err(_), true) => CredentialDifference::AbsentOnHost,
+                (Ok(held), true) if !self.holds(held, presented, provider) => {
+                    CredentialDifference::Differs
+                }
+                _ => return None,
+            };
+            Some((provider, difference))
+        };
+        Some(
+            EnvSnapshot::SUPPORTED_PROVIDERS
+                .into_iter()
+                .zip(held)
+                .filter_map(difference)
+                .collect(),
+        )
+    }
+
+    /// The provider that a call for `provider` goes to, where the route's claim for it is the host's own.
     fn verify(
         &self,
         harness: Harness,
         provider: &str,
         presented: &BTreeMap<String, String>,
-    ) -> Result<(), &'static str> {
+    ) -> Result<&'static str, &'static str> {
         let claims = self.claims.get().ok_or("credential_snapshot_mismatch")?;
         let canonical = subprocess::canonical_provider(harness.as_str(), provider)
             .map_err(|error| error.subreason())?;
@@ -117,8 +254,8 @@ impl CredentialVerifier {
         let expected = claims.row(harness)[slot]
             .as_deref()
             .map_err(|reason| *reason)?;
-        if source_claim::presented_claim_matches(expected, presented, canonical) {
-            Ok(())
+        if self.holds(expected, presented, canonical) {
+            Ok(canonical)
         } else {
             Err("credential_snapshot_mismatch")
         }
@@ -130,12 +267,26 @@ impl ModelExecutionComponent {
         Self {
             supervisor: Arc::new(Supervisor::new(backend)),
             routes: Arc::new(Mutex::new(HashMap::new())),
-            route_fingerprints: Arc::new(Mutex::new(HashMap::new())),
+            route_shown: Arc::new(Mutex::new(HashMap::new())),
             credential_verifier: None,
+            first_shown: Mutex::default(),
+            takes_moved_claims: false,
             source_health: SourceHealthCell::new(SourceObservation::unknown(SourceKind::None)),
             aws_owner: None,
+            is_keyless: false,
+            bedrock_endpoint: None,
+            network: None,
             state_root,
+            sweeps: tokio_util::task::TaskTracker::new(),
         }
+    }
+
+    /// Says that the host was started without a credential, so each model call ends as `credential_missing` and the
+    /// health reports no harness as ready.
+    #[must_use]
+    pub fn without_credentials(mut self) -> Self {
+        self.is_keyless = true;
+        self
     }
 
     /// A profile source installs the verifier when `env` is empty.
@@ -149,16 +300,51 @@ impl ModelExecutionComponent {
         Self {
             supervisor: Arc::new(Supervisor::new(backend)),
             routes: Arc::new(Mutex::new(HashMap::new())),
-            route_fingerprints: Arc::new(Mutex::new(HashMap::new())),
+            route_shown: Arc::new(Mutex::new(HashMap::new())),
             source_health: SourceHealthCell::new(initial),
             credential_verifier: Some(Arc::new(CredentialVerifier {
                 env,
                 aws_source,
+                takes_moved_claims: false,
                 claims: OnceLock::new(),
             })),
+            first_shown: Mutex::default(),
+            takes_moved_claims: false,
             aws_owner: None,
+            is_keyless: false,
+            bedrock_endpoint: None,
+            network: None,
             state_root,
+            sweeps: tokio_util::task::TaskTracker::new(),
         }
+    }
+
+    /// Takes `source_claim::MOVED_CLAIM` for a credential like another, and for the host's own where the host has one, and
+    /// has no word for the address of a provider that a route claims so and states no entry for.
+    /// It is for a test whose harness and host both call the test's own peers. A session of a harness that calls a
+    /// provider elsewhere differs from every other host, so that host calls no model for it and keeps none of its text
+    /// for one.
+    #[must_use]
+    pub fn taking_moved_claims(mut self) -> Self {
+        self.takes_moved_claims = true;
+        if let Some(verifier) = self.credential_verifier.as_mut().and_then(Arc::get_mut) {
+            verifier.takes_moved_claims = true;
+        }
+        self
+    }
+
+    /// Reports in this component's health where the Pi children's Bedrock calls go.
+    #[must_use]
+    pub fn with_bedrock_endpoint(mut self, endpoint: Option<&BedrockEndpoint>) -> Self {
+        self.bedrock_endpoint = endpoint.map(BedrockEndpoint::shown);
+        self
+    }
+
+    /// Reports by name which of `settings` the children get.
+    #[must_use]
+    pub fn with_network(mut self, settings: Arc<NetworkSettings>) -> Self {
+        self.network = Some(settings);
+        self
     }
 
     /// Reports a profile source owner's observation as this component's source health and
@@ -178,6 +364,24 @@ impl ModelExecutionComponent {
 
     pub fn source_health(&self) -> SourceHealthCell {
         self.source_health.clone()
+    }
+
+    /// Whether the host calls `provider`, whose claim is its own, by what the route showed of the address: only where the
+    /// route states that its harness has not moved it and the kept entry says the same. A host of a test that takes moved
+    /// claims ([`Self::taking_moved_claims`]) calls it for the zeros without an entry as well.
+    fn verify_address(
+        &self,
+        harness: Harness,
+        provider: &'static str,
+        shown: &RouteShown,
+    ) -> Result<(), &'static str> {
+        let first = self.first_shown.lock();
+        let first = first.unwrap_or_else(PoisonError::into_inner);
+        let agrees = match shown.stated.get(provider) {
+            Some(is_not_moved) => *is_not_moved && first.keeps_not_moved(harness, provider),
+            None => self.takes_moved_claims && is_moved(&shown.claims, provider),
+        };
+        agrees.then_some(()).ok_or("provider_address_mismatch")
     }
 
     fn key_of_route(&self, route: RouteHandle) -> Option<SessionKey> {
@@ -230,7 +434,7 @@ async fn respond(ctx: &RequestCtx, body: Vec<u8>) -> RequestOutcome {
 }
 
 impl CompositeComponent for ModelExecutionComponent {
-    fn install_connection_key(&self, key: [u8; 32]) {
+    fn install_connection_key(&self, key: [u8; 32], _daemon_id: [u8; 16]) {
         if let Some(verifier) = &self.credential_verifier {
             verifier.install(&key);
         }
@@ -254,6 +458,64 @@ impl CompositeComponent for ModelExecutionComponent {
             general_task_hold_bound: 0,
             route_class: RouteClass::Reserved,
         }
+    }
+
+    /// A component without a verifier was started without credentials, so the host lacks every credential that the
+    /// route claims. Where the host lacks one and another route of the harness claimed another one first, the route reads
+    /// as one that differs from the host. So does one whose harness calls the provider elsewhere, whether the host has a
+    /// credential or not, and that claim takes no place of a first one.
+    ///
+    /// A route's address for a provider is compared with the kept one behind that, whatever the word for its claim is.
+    fn route_differences(&self, identity: &RouteIdentity) -> Option<RouteDifferences> {
+        let harness = Harness::parse(&identity.harness)?;
+        let presented = &identity.credential_fingerprints;
+        let mut credentials: CredentialDifferences = match &self.credential_verifier {
+            Some(verifier) => verifier.differences(harness, presented)?,
+            None => EnvSnapshot::SUPPORTED_PROVIDERS
+                .into_iter()
+                .filter(|provider| presented.contains_key(*provider))
+                .map(|provider| (provider, CredentialDifference::AbsentOnHost))
+                .collect(),
+        };
+        let mut first = self
+            .first_shown
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        for (provider, difference) in &mut credentials {
+            if *difference == CredentialDifference::AbsentOnHost
+                && ((is_moved(presented, provider) && !self.takes_moved_claims)
+                    || !first.is_first_claim(harness, provider, presented))
+            {
+                *difference = CredentialDifference::Differs;
+            }
+        }
+        let mut addresses = AddressDifferences::new();
+        for provider in EnvSnapshot::SUPPORTED_PROVIDERS {
+            let Some(entry) = identity.provider_addresses.get(provider) else {
+                if !(self.takes_moved_claims && is_moved(presented, provider)) {
+                    addresses.insert(provider, AddressDifference::AbsentOnRoute);
+                }
+                continue;
+            };
+            // Behind the loop above, `AbsentOnHost` is the word for the first claim alone.
+            let claims_as_the_host = presented.contains_key(provider)
+                && matches!(
+                    credentials.get(provider),
+                    None | Some(CredentialDifference::AbsentOnHost)
+                );
+            if first.keeps_another_address(harness, provider, entry, claims_as_the_host) {
+                addresses.insert(provider, AddressDifference::Differs);
+            }
+        }
+        Some(RouteDifferences {
+            credentials,
+            addresses,
+        })
+    }
+
+    fn harness_unavailable(&self, identity: &RouteIdentity) -> Option<RunnerQuestion> {
+        self.supervisor
+            .missing_runner(Harness::parse(&identity.harness)?)
     }
 
     async fn bind(&self, route: RouteHandle, identity: RouteIdentity) -> BindOutcome {
@@ -283,7 +545,13 @@ impl CompositeComponent for ModelExecutionComponent {
             harness,
             session: identity.session,
         };
-        let credential_fingerprints = identity.credential_fingerprints;
+        let entries = identity.provider_addresses.into_iter();
+        let shown = RouteShown {
+            claims: identity.credential_fingerprints,
+            stated: entries
+                .map(|(provider, entry)| (provider, entry == provider_address::NOT_MOVED))
+                .collect(),
+        };
         let mut routes = self
             .routes
             .lock()
@@ -296,10 +564,10 @@ impl CompositeComponent for ModelExecutionComponent {
             };
         }
         routes.insert(route, key);
-        self.route_fingerprints
+        self.route_shown
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(route, credential_fingerprints);
+            .insert(route, shown);
         BindOutcome::Accept
     }
 
@@ -332,7 +600,8 @@ impl CompositeComponent for ModelExecutionComponent {
                 }
                 // The handler checks harness availability before credentials because descriptor failures take precedence over credential failures.
                 // The probe opens, hashes, and stats closure nodes, so it runs on the blocking pool like the execution-path resolution; a stalled closure store must not occupy runtime workers.
-                let supervisor = Arc::clone(&self.supervisor);
+                // It keeps the backend alone: one that outlasts its budget is waited for by nobody, and the supervisor ends ahead of the instance lock.
+                let backend = self.supervisor.backend();
                 let harness = key.harness;
                 // The probe also races request cancellation and a fixed budget so stalled sends cannot pin the reserved handler slots.
                 let probe = tokio::select! {
@@ -342,9 +611,7 @@ impl CompositeComponent for ModelExecutionComponent {
                     }
                     probe = tokio::time::timeout(
                         config::AVAILABILITY_PROBE_BUDGET,
-                        subprocess::off_runtime(move || {
-                            supervisor.harness_unavailable_reason(harness)
-                        }),
+                        subprocess::off_runtime(move || backend.unavailable_reason(harness)),
                     ) => probe,
                 };
                 match probe {
@@ -355,16 +622,18 @@ impl CompositeComponent for ModelExecutionComponent {
                     }
                 }
                 if let Some(verifier) = &self.credential_verifier {
-                    let fingerprints = self
-                        .route_fingerprints
+                    let shown = self
+                        .route_shown
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .get(&ctx.route)
                         .cloned()
                         .unwrap_or_default();
-                    if let Err(reason) = verifier.verify(key.harness, &send.provider, &fingerprints)
-                    {
-                        return app_error("harness_unavailable", reason);
+                    let verified = verifier
+                        .verify(key.harness, &send.provider, &shown.claims)
+                        .and_then(|provider| self.verify_address(key.harness, provider, &shown));
+                    if let Err(reason) = verified {
+                        return app_error(protocol::CREDENTIAL_UNAVAILABLE_CODE, reason);
                     }
                 }
                 match self.supervisor.send(&key, send, &ctx.body) {
@@ -426,7 +695,7 @@ impl CompositeComponent for ModelExecutionComponent {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .remove(&route);
-        self.route_fingerprints
+        self.route_shown
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .remove(&route);
@@ -435,20 +704,21 @@ impl CompositeComponent for ModelExecutionComponent {
     async fn health(&self) -> HealthReport {
         // The wire contract admits `ready | unavailable`; `unavailable` means no supported harness can run.
         // A harness whose descriptor resolves but whose snapshot holds no usable credential rejects every send at `CredentialVerifier::verify`, so it cannot run either.
-        // The descriptor probes open, hash, and stat closure nodes, so they run on the blocking pool; a probe that cannot complete reads as unavailable.
+        // A closure that stands is not read for this answer. One that does not is opened and hashed, so the questions
+        // run on the blocking pool; one that cannot complete reads as unavailable.
         // The probe is bounded well under the host's lifecycle callback deadline so a stalled closure store degrades ModelExecution instead of making the health callback host-fatal.
-        let supervisor = Arc::clone(&self.supervisor);
-        let descriptor_unavailable = tokio::time::timeout(
-            config::AVAILABILITY_PROBE_BUDGET,
-            subprocess::off_runtime(move || {
-                [Harness::OpenCode, Harness::Pi]
-                    .map(|harness| supervisor.harness_unavailable_reason(harness).is_some())
-            }),
-        )
-        .await
-        .ok()
-        .and_then(Result::ok)
-        .unwrap_or([true, true]);
+        // Each harness has a job and a budget of its own: while the pool has a slot, one whose closure is still opening does
+        // not hide one that runs.
+        let probe = |harness| {
+            let backend = self.supervisor.backend();
+            tokio::time::timeout(
+                config::AVAILABILITY_PROBE_BUDGET,
+                subprocess::off_runtime(move || backend.standing_reason(harness).is_some()),
+            )
+        };
+        let (opencode, pi) = tokio::join!(probe(Harness::OpenCode), probe(Harness::Pi));
+        let descriptor_unavailable =
+            [opencode, pi].map(|answer| answer.ok().and_then(Result::ok).unwrap_or(true));
         let source = self.source_health.get();
         let owner_runnable = self.aws_owner.is_some() && source.state != SourceState::Invalid;
         let unavailable = [Harness::OpenCode, Harness::Pi]
@@ -457,32 +727,40 @@ impl CompositeComponent for ModelExecutionComponent {
             .all(|(harness, descriptor_unavailable)| {
                 descriptor_unavailable
                     || (!owner_runnable
-                        && self.credential_verifier.as_ref().is_some_and(|verifier| {
-                            !verifier.env.any_credential_available(harness.as_str())
-                        }))
+                        && (self.is_keyless
+                            || self.credential_verifier.as_ref().is_some_and(|verifier| {
+                                !verifier.env.any_credential_available(harness.as_str())
+                            })))
             });
-        let aws_credentials = source.to_json();
-        if unavailable {
-            return HealthReport {
-                status: HealthStatus::Degraded,
-                detail: None,
-                metrics: Some(serde_json::json!({
-                    "model_execution_state": "unavailable",
-                    source_health::AWS_CREDENTIALS_KEY: aws_credentials,
-                })),
-            };
+        let (status, state) = if unavailable {
+            (HealthStatus::Degraded, "unavailable")
+        } else {
+            (HealthStatus::Ok, "ready")
+        };
+        let mut metrics = serde_json::json!({
+            "model_execution_state": state,
+            source_health::AWS_CREDENTIALS_KEY: source.to_json(),
+            network::NETWORK_KEY: self.network.as_ref().map(|network| network.report()),
+        });
+        if let Some(shown) = &self.bedrock_endpoint {
+            metrics[bedrock::BEDROCK_ENDPOINT_KEY] = shown.as_str().into();
+        }
+        let first = self.first_shown.lock();
+        let first = first.unwrap_or_else(PoisonError::into_inner);
+        if !first.addresses.is_empty() {
+            metrics[provider_address::PROVIDER_ADDRESSES_KEY] = first.shown_addresses();
         }
         HealthReport {
-            status: HealthStatus::Ok,
+            status,
             detail: None,
-            metrics: Some(serde_json::json!({
-                "model_execution_state": "ready",
-                source_health::AWS_CREDENTIALS_KEY: aws_credentials,
-            })),
+            metrics: Some(metrics),
         }
     }
 
     async fn shutdown(&self) -> Result<(), ShutdownError> {
+        // The host may release the instance lock once this returns, so the sweep of an abandoned `initialize` ends first. The wait has no deadline. It covers every sweep because the caller has ended `initialize`; a closed tracker still takes jobs.
+        self.sweeps.close();
+        self.sweeps.wait().await;
         // One run can leave several residue classes at once; suppressing any of them would hide
         // caller-private material or registry state, so all are aggregated into one error.
         // The registry wait and the drain share one settle deadline.
@@ -508,7 +786,7 @@ impl CompositeComponent for ModelExecutionComponent {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clear();
-        self.route_fingerprints
+        self.route_shown
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clear();
@@ -536,7 +814,7 @@ impl CompositeComponent for ModelExecutionComponent {
             // A run or refresh that this shutdown stopped has just reported a removal. The shutdown is non-graceful whatever the registry holds a moment later, so the verdicts stand as counted and the wait for the registry is left out.
             counted
         };
-        // A removal that returned an error left its directory's files in place, under the directory's name or another. The count is read after the registry wait, whose last sample found every job returned, and one run can appear in both numbers, so the larger one is reported.
+        // A removal that returned an error or was never attempted may have left its directory in place, under the directory's name or another. The count is read after the registry check, which can be left out or can end beside a job still running. One run can appear in both numbers, so the larger one is reported.
         let residue = residue.max(self.state_root.removal_errors());
         // Cleanup residue outranks a clean report: caller-private prompt material may remain on disk.
         if residue > 0 {
@@ -560,7 +838,7 @@ impl CompositeComponent for ModelExecutionComponent {
     }
 }
 
-/// The settle grace starts at shutdown, so time spent draining runs counts toward the grace for outstanding filesystem jobs.
+/// The settle grace starts at shutdown, once an abandoned startup sweep has ended, so time spent draining runs counts toward the grace for outstanding filesystem jobs.
 const RESIDUE_SETTLE_GRACE: Duration = Duration::from_secs(5);
 const RESIDUE_POLL_INTERVAL: Duration = Duration::from_millis(50);
 /// After runs stop, the registry read gets at least one second even if draining exhausted the settle grace.
@@ -578,7 +856,7 @@ impl ModelExecutionComponent {
 
     /// The private run directories and crash-ownership records this host still holds once every run has returned.
     ///
-    /// `counted` holds the removals of private run files and of records that outlasted their bounded wait. Each count is a verdict reached when its run or refresh ended, and the job it waited on keeps running, so shutdown reads the registry: an entry that still names this process is residue, and a clear registry read once every filesystem job of this process has returned shows that each removal has returned and that no entry is still to be written. A removal that returned an error is counted where it returns, and `shutdown` reports that count beside this answer. The read repeats until then or until [`RESIDUE_SETTLE_GRACE`] ends, which gives a job still in flight the time to finish. A clear registry beside a job still running at the end of the grace, or a registry that cannot be read inside it, proves nothing, so the counted verdicts stand.
+    /// `counted` holds the removals of private run files and of records that outlasted their bounded wait. Each count is a verdict reached when its run or refresh ended, and the job it waited on keeps running, so shutdown reads the registry: an entry that still names this process is residue, and a clear registry read once every filesystem job of this process has returned shows that each removal has returned and that no entry is still to be written. A removal that returned an error or was never attempted is counted apart, and `shutdown` reports that count beside this answer. The read repeats until then or until [`RESIDUE_SETTLE_GRACE`] ends, which gives a job still in flight the time to finish. A clear registry beside a job still running at the end of the grace proves nothing, so the counted verdicts stand. A read that fails, or that the deadline cuts short, changes nothing: what the last whole read answered stands, and the counted verdicts where there was none.
     ///
     /// Shutdown reserves at least [`RESIDUE_READ_FLOOR`] for the registry check even if the drain consumes the grace.
     async fn residue_on_disk(
@@ -592,6 +870,8 @@ impl ModelExecutionComponent {
         let now = tokio::time::Instant::now();
         let deadline = grace_ends.max(now + RESIDUE_READ_FLOOR);
         let read_deadline = std::time::Instant::now() + (deadline - now);
+        // What the last whole read answered.
+        let mut answer = counted;
         loop {
             // Read before the registry, so a job that finishes between the two has its entry on disk for the read.
             let idle = subprocess::filesystem_jobs_idle();
@@ -604,18 +884,18 @@ impl ModelExecutionComponent {
                 })
             });
             let Ok(Ok(Ok(found))) = tokio::time::timeout_at(deadline, read).await else {
-                return counted;
+                return answer;
             };
-            if idle && found == subprocess::group_registry::OwnResidue::default() {
-                return (0, 0);
-            }
-            if tokio::time::Instant::now() + RESIDUE_POLL_INTERVAL >= grace_ends {
-                // The registry read is authoritative once all jobs return. While a job is running, its entry may appear after the read, so `counted` supplies a lower bound for each residue class.
-                return if idle {
-                    (found.run_dirs, found.records)
-                } else {
-                    (counted.0.max(found.run_dirs), counted.1.max(found.records))
-                };
+            // The registry read is authoritative once all jobs return. While a job is running, its entry may appear after the read, so `counted` supplies a lower bound for each residue class.
+            answer = if idle {
+                (found.run_dirs, found.records)
+            } else {
+                (counted.0.max(found.run_dirs), counted.1.max(found.records))
+            };
+            // `counted` holds a verdict here, so only a clear registry with every job returned answers `(0, 0)`.
+            if answer == (0, 0) || tokio::time::Instant::now() + RESIDUE_POLL_INTERVAL >= grace_ends
+            {
+                return answer;
             }
             tokio::time::sleep(RESIDUE_POLL_INTERVAL).await;
         }
@@ -635,7 +915,12 @@ impl SecondaryComponent for ModelExecutionComponent {
         }
         // Both sweeps walk `/proc` and may block for the member grace; the composite initializes siblings concurrently on one task, so the sweeps run on the blocking pool.
         let state_root = self.state_root.clone();
-        let swept = tokio::task::spawn_blocking(move || {
+        // The job sweeps only with the tracker's token, sent once its spawn has returned. Where the pool has no thread at all and its first one cannot start, `spawn_blocking` panics and leaves the job queued: the panic drops `admit`, so that job sweeps nothing, and `shutdown` does not wait for it.
+        let (admit, admitted) = std::sync::mpsc::channel();
+        let job = tokio::task::spawn_blocking(move || {
+            let Ok(_tracked) = admitted.recv() else {
+                return Ok(());
+            };
             subprocess::group_registry::sweep_orphaned_groups(&state_root).map_err(|err| {
                 InitError(format!(
                     "model_execution could not sweep crash-orphaned process groups: {err}"
@@ -647,9 +932,9 @@ impl SecondaryComponent for ModelExecutionComponent {
                 ))
             })?;
             Ok(())
-        })
-        .await;
-        match swept {
+        });
+        let _ = admit.send(self.sweeps.token());
+        match job.await {
             Ok(result) => result,
             Err(join) => Err(InitError(format!(
                 "model_execution crash-orphan sweep did not complete: {join}"
@@ -676,36 +961,22 @@ mod tests {
         }
     }
 
-    /// Drives `settling` on the paused clock one poll interval at a time, with the real time each registry read needs to return, and calls `at_step` before each step.
-    async fn settle(
-        settling: impl Future<Output = (usize, usize)>,
-        mut at_step: impl FnMut(usize),
-    ) -> (usize, usize) {
-        let mut settling = std::pin::pin!(settling);
-        for step in 0..200 {
-            at_step(step);
-            tokio::select! {
-                biased;
-                settled = &mut settling => return settled,
-                () = tokio::time::advance(RESIDUE_POLL_INTERVAL) => {
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-            }
-        }
-        panic!("the settle wait ends with its grace");
-    }
-
-    /// Waits until a parked job reports that it runs.
-    async fn started(running: &std::sync::mpsc::Receiver<()>) {
-        loop {
-            match running.try_recv() {
-                Ok(()) => return,
-                Err(std::sync::mpsc::TryRecvError::Empty) => tokio::task::yield_now().await,
-                Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                    panic!("the job ended before it parked")
-                }
-            }
-        }
+    /// Holds a filesystem job slot from a runtime of its own until `release` is sent or dropped, and returns once the job runs. A blocking job of the test's runtime would keep the paused clock from advancing by itself.
+    fn park() -> (std::sync::mpsc::Sender<()>, std::thread::JoinHandle<()>) {
+        let (started, running) = std::sync::mpsc::channel::<()>();
+        let (release, parked) = std::sync::mpsc::channel::<()>();
+        let job = std::thread::spawn(move || {
+            tokio::runtime::Builder::new_current_thread()
+                .build()
+                .expect("the job's runtime")
+                .block_on(subprocess::off_runtime(move || {
+                    started.send(()).expect("the test waits for the job");
+                    let _ = parked.recv();
+                }))
+                .expect("job result");
+        });
+        running.recv().expect("the job runs");
+        (release, job)
     }
 
     fn grace() -> tokio::time::Instant {
@@ -713,6 +984,8 @@ mod tests {
     }
 
     /// A creation that a run stopped waiting for is a filesystem job that still holds its slot. While one runs, a clear registry read says nothing about the entry the job will write, so the verdicts stand when the grace ends. Once the job has returned, the next clear read settles them.
+    ///
+    /// Each registry read is a blocking job of the test's runtime, so the paused clock stands while a read is out and jumps only between two reads. A slow host thus loses no read to the end of the grace.
     #[cfg(target_os = "linux")]
     #[tokio::test(start_paused = true)]
     async fn a_clear_registry_settles_the_verdicts_only_once_every_filesystem_job_has_returned() {
@@ -724,20 +997,9 @@ mod tests {
             subprocess::group_registry::own_residue(&root).expect("registry reads"),
             subprocess::group_registry::OwnResidue::default()
         );
-        let park = || {
-            let (started, running) = std::sync::mpsc::channel::<()>();
-            let (release, parked) = std::sync::mpsc::channel::<()>();
-            let job = tokio::spawn(subprocess::off_runtime(move || {
-                started.send(()).expect("the test waits for the job");
-                let _ = parked.recv();
-            }));
-            (running, release, job)
-        };
-
-        let (running, release, job) = park();
-        started(&running).await;
+        let (release, job) = park();
         assert_eq!(
-            settle(component.residue_on_disk((1, 1), grace()), |_| {}).await,
+            component.residue_on_disk((1, 1), grace()).await,
             (1, 1),
             "a job still running at the end of the grace leaves the verdicts as counted"
         );
@@ -745,7 +1007,7 @@ mod tests {
         let entry =
             subprocess::PrivateDir::create(&root, "model_execution-pi").expect("private run dir");
         assert_eq!(
-            settle(component.residue_on_disk((0, 1), grace()), |_| {}).await,
+            component.residue_on_disk((0, 1), grace()).await,
             (1, 1),
             "beside a running job each class reports the larger of its verdicts and its entries"
         );
@@ -759,7 +1021,7 @@ mod tests {
         )
         .expect("crash-ownership record");
         assert_eq!(
-            settle(component.residue_on_disk((1, 0), grace()), |_| {}).await,
+            component.residue_on_disk((1, 0), grace()).await,
             (1, 1),
             "beside a running job each class reports the larger of its verdicts and its entries"
         );
@@ -768,7 +1030,7 @@ mod tests {
             subprocess::PrivateDir::create(&root, "model_execution-pi").expect("private run dir")
         });
         assert_eq!(
-            settle(component.residue_on_disk((1, 3), grace()), |_| {}).await,
+            component.residue_on_disk((1, 3), grace()).await,
             (2, 3),
             "beside a running job each class reports the larger of its verdicts and its entries"
         );
@@ -777,29 +1039,48 @@ mod tests {
         }
         record.remove().expect("record removed");
         release.send(()).expect("the job is released");
-        job.await.expect("job task").expect("job result");
+        job.join().expect("the job returns");
 
-        let (running, release, job) = park();
-        started(&running).await;
-        let settled = settle(component.residue_on_disk((1, 1), grace()), |step| {
-            // The job returns a second into the grace. The slots are shared by every test of this process, so the step waits until all of them are free before the settle wait samples them again.
-            if step == 20 {
-                release.send(()).expect("the job is released");
-                for _ in 0..4_000 {
-                    if subprocess::filesystem_jobs_idle() {
-                        break;
-                    }
-                    std::thread::sleep(Duration::from_millis(1));
+        let (release, job) = park();
+        // The job returns a second into the grace. The slots are shared by every test of this process, so this waits until all of them are free before the settle wait samples them again.
+        let returns = async {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            release.send(()).expect("the job is released");
+            for _ in 0..4_000 {
+                if subprocess::filesystem_jobs_idle() {
+                    break;
                 }
+                std::thread::sleep(Duration::from_millis(1));
             }
-        })
-        .await;
+        };
+        let (settled, ()) = tokio::join!(component.residue_on_disk((1, 1), grace()), returns);
         assert_eq!(
             settled,
             (0, 0),
             "the clear registry settles the verdicts once the job has returned"
         );
-        job.await.expect("job task").expect("job result");
+        job.join().expect("the job returns");
+    }
+
+    /// A failed read stands for one that the deadline cuts short: both take the same way out. The reads before it found a run directory that no verdict counted.
+    #[cfg(target_os = "linux")]
+    #[tokio::test(start_paused = true)]
+    async fn a_registry_read_that_fails_leaves_the_answer_of_the_last_whole_read() {
+        let dir = tempfile::tempdir().expect("state root dir");
+        let root = StateRoot::resolve(Some(dir.path())).expect("state root resolves");
+        let runs = root.run_root().expect("run root");
+        let component = ModelExecutionComponent::new(Arc::new(NoRuns), root.clone());
+        let _entry =
+            subprocess::PrivateDir::create(&root, "model_execution-pi").expect("private run dir");
+        let _job = park();
+        let moves = async {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            std::fs::rename(&runs, runs.with_file_name("moved-aside")).expect("the run root moves");
+            assert!(subprocess::group_registry::own_residue(&root).is_err());
+        };
+        // The move comes first where both wake at once, so no read sees half of it.
+        let ((), answer) = tokio::join!(biased; moves, component.residue_on_disk((0, 1), grace()));
+        assert_eq!(answer, (1, 1));
     }
 
     const PROVIDERS: [&str; 7] = [
@@ -838,6 +1119,7 @@ mod tests {
             let verifier = CredentialVerifier {
                 env: env.clone(),
                 aws_source: aws_source.clone(),
+                takes_moved_claims: false,
                 claims: OnceLock::new(),
             };
             assert_eq!(
@@ -869,7 +1151,7 @@ mod tests {
                         Ok(_) => {
                             assert_eq!(
                                 verifier.verify(harness, provider, &claim_under(&key)),
-                                Ok(())
+                                Ok(canonical)
                             );
                             assert_eq!(
                                 verifier.verify(harness, provider, &claim_under(&other_key)),

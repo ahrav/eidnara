@@ -12,6 +12,14 @@ does.
 
 All references at commit `e447c927`.
 
+Dated note, 2026-12-24: superseded on the occupant's mode. `c84a39303` took the third
+clause out, since a crash between `bind` and the chmod leaves the host's own socket at
+a loose mode and the next start then refused it. The code asks for a socket owned by
+the effective uid and nothing more. So the third clause in the quoted code, "Drop the
+mode clause" below, shape 3 in the list of shapes, and the question on the mode mask
+describe `e447c927` alone. A socket of the effective uid at mode `0666` is replaced
+today, and `own_stale_socket_with_loose_mode_is_replaced` holds that for `0755`.
+
 `crates/host-runtime/src/setup_socket.rs:27-50`:
 
 ```

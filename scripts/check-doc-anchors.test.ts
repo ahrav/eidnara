@@ -6,8 +6,11 @@ import { dirname, join, resolve } from "node:path";
 
 import {
     checkAnchors,
+    definedNames,
+    type Entry,
     type FileChange,
     findAnchors,
+    findDefinitionCitations,
     gitRepository,
     type Hunk,
     mapRange,
@@ -124,6 +127,111 @@ describe("findAnchors", () => {
     });
 });
 
+describe("findDefinitionCitations", () => {
+    test("reads a name behind a path in running text, in a link, and in a reference definition", () => {
+        const text =
+            "`crates/d/src/config.rs#read_tier`, a.tsx#View: and [`x`](b.rs#other_name)\n" +
+            '[tier]: ../../crates/d/src/config.rs#read_tier "a title"\n`./near.mjs#run`\n' +
+            "[near]: b.rs#other_name\n[near]: <b.rs#other_name>\n[a](<b.rs#other_name>) [a]( b.rs#other_name)\n```\ncat a.rs#fenced\n```\n";
+        expect(findDefinitionCitations(text).map(({ line, path, name, form }) => [line, path, name, form])).toEqual([
+            [1, "crates/d/src/config.rs", "read_tier", "bare"],
+            [1, "a.tsx", "View", "bare"],
+            [1, "b.rs", "other_name", "relative"],
+            [2, "../../crates/d/src/config.rs", "read_tier", "relative"],
+            [3, "./near.mjs", "run", "relative"],
+            [4, "b.rs", "other_name", "relative"],
+            [5, "b.rs", "other_name", "relative"],
+            [6, "b.rs", "other_name", "relative"],
+            [6, "b.rs", "other_name", "relative"],
+            [8, "a.rs", "fenced", "bare"],
+        ]);
+    });
+
+    test("leaves a path inside a URL or a link's query alone, and reads the citation beside it", () => {
+        const text =
+            "intro\n[Install](README.md?source=crates/d/src/config.rs#install) `a.rs#one`\n" +
+            "https://unpkg.com/pkg@1.2.3/dist/index.js#foo and `a.rs#two`? <https://x.test/?file=src/a.rs#foo> a.rs#three?\n" +
+            "[ref]: page.md?from=a.rs#top\n";
+        expect(findDefinitionCitations(text).map(({ line, text }) => [line, text])).toEqual([
+            [2, "a.rs#one"],
+            [3, "a.rs#two"],
+            [3, "a.rs#three"],
+        ]);
+    });
+
+    test("leaves line fragments, headings, permalinks, and files without definitions alone", () => {
+        const text =
+            "[a](../src/a.rs#L3-L5) a.rs#L7 docs/x.md#a-heading https://github.com/o/r/blob/abc/src/a.rs#name ci.yml#job #name\n";
+        expect(findDefinitionCitations(text)).toEqual([]);
+        expect(findAnchors("`src/a.rs#name` and [n](../src/a.rs#name)\n")).toEqual([]);
+    });
+
+    test("reads a qualified or hyphenated name whole, so that it is refused and not passed over", () => {
+        expect(findDefinitionCitations("a.rs#Type::method a.ts#a-title\n").map(({ name }) => name)).toEqual(["Type::method", "a-title"]);
+    });
+});
+
+describe("definedNames", () => {
+    test("reads each kind of Rust definition and no use, comment, or field", () => {
+        const text = `
+pub(crate) const fn one() {}
+    pub async unsafe fn two() {}
+unsafe extern "C" fn three() {}
+pub struct Four { field: u32 }
+enum Five { Variant }
+union Six { a: u8 }
+pub trait Seven {
+    type Eight;
+}
+mod nine;
+pub(in crate::x) static mut TEN: u8 = 0;
+const ELEVEN: u8 = 1;
+macro_rules! twelve { () => {} }
+// fn comment() {}
+use crate::used;
+    called(2);
+`;
+        expect([...definedNames("a.rs", text)]).toEqual(
+            ["one", "two", "three", "Four", "Five", "Six", "Seven", "Eight", "nine", "TEN", "ELEVEN", "twelve"],
+        );
+    });
+
+    test("reads each kind of TypeScript definition and no use, comment, or member", () => {
+        const text = `
+export default async function one() {}
+export function* two() {}
+export abstract class Three {
+    method(): void {}
+}
+interface Four { member: string }
+export type Five = string;
+export type Box<T> = T[];
+type Wrapped
+    = string;
+export const enum Six { A }
+declare namespace Seven {}
+    let eight = 1;
+export const $nine = 2;
+var ten;
+// const comment = 1;
+import { used } from "./used";
+import {
+    type Imported,
+    type Renamed as Local,
+    type Last
+} from "./types";
+export {
+    type Exported,
+    type Shown as Other,
+} from "./types";
+called(2);
+`;
+        expect([...definedNames("a.ts", text)]).toEqual(
+            ["one", "two", "Three", "Four", "Five", "Box", "Wrapped", "Six", "Seven", "eight", "$nine", "ten"],
+        );
+    });
+});
+
 describe("mapRange", () => {
     const hunks = parseHunks("@@ -2,0 +3,2 @@\n@@ -10,2 +12,1 @@\n");
 
@@ -164,6 +272,35 @@ describe("checkAnchors", () => {
         expect(messages(checkAnchors(repo).findings)).toEqual([
             "docs/p/catalog.md:2: src/a.rs:20-21 cites lines that moved to src/a.rs:22-23",
         ]);
+    });
+
+    test("reports the drift of a bare anchor kept in a pinned document as a notice, and fails its link and its added anchor", () => {
+        const kept = "Check: `src/a.rs:20-21` and [a](../../src/a.rs#L30) hold.";
+        const report = (head: string) =>
+            checkAnchors(
+                repository(
+                    { "docs/p/catalog.md": `${head}${kept}\nNew: \`src/a.rs:90\`.\n`, "src/a.rs": SOURCE },
+                    { "docs/p/catalog.md": modified("docs/p/catalog.md"), "src/a.rs": modified("src/a.rs") },
+                    {
+                        "docs/p/catalog.md": parseHunks(`@@ -${head.split("\n").length},0 +${head.split("\n").length + 1} @@\n`),
+                        "src/a.rs": parseHunks("@@ -1,0 +2,2 @@\n"),
+                    },
+                ),
+            );
+        const tails = (entries: Entry[]) => entries.map((entry) => entry.message);
+        const moved = "src/a.rs:20-21 cites lines that moved to src/a.rs:22-23";
+        const link = "](../../src/a.rs#L30) cites lines that moved to src/a.rs:32-32";
+        const past = "src/a.rs:90 cites past the end of src/a.rs (40 lines)";
+
+        const pinned = report("# Catalog\n\n<!-- line anchors: pinned -->\n");
+        expect(tails(pinned.notices)).toEqual([moved]);
+        expect(tails(pinned.findings).sort()).toEqual([link, past].sort());
+
+        for (const head of ["# Catalog\n\n", "# Catalog\n\n```\n<!-- line anchors: pinned -->\n```\n", "<!-- line anchors: pinned -->\n"]) {
+            const plain = report(head);
+            expect(plain.notices).toEqual([]);
+            expect(tails(plain.findings).sort()).toEqual([moved, link, past].sort());
+        }
     });
 
     test("reports the same drift in an untouched document as a notice", () => {
@@ -333,6 +470,83 @@ describe("checkAnchors", () => {
             "docs/p/catalog.md:2: src/old.rs:20 cites lines that moved to src/new.rs:21-21",
             "docs/p/catalog.md:3: src/gone.rs:3 cites a file this change deletes",
         ]);
+    });
+});
+
+describe("checkAnchors on a cited definition", () => {
+    const found = (files: Record<string, string>) => messages(checkAnchors(repository(files, {}, {})).findings);
+
+    test("accepts a name that its file defines, once or twice, wherever it stands", () => {
+        const files = { "docs/p/a.md": "`src/a.rs#kept` and [`kept`](../../src/a.rs#kept)\n" };
+        expect(found({ ...files, "src/a.rs": "fn kept() {}\n" })).toEqual([]);
+        expect(found({ ...files, "src/a.rs": `${SOURCE}fn kept() {}\n    fn kept() {}\n` })).toEqual([]);
+    });
+
+    test("fails a name that its file does not define, also in a document this change does not touch", () => {
+        const files = {
+            "docs/p/a.md": "`src/a.rs#gone`\n[`gone`](../../src/a.rs#gone)\n`src/a.rs#Type::kept`\n",
+            "src/a.rs": "fn kept() { gone(); }\n",
+        };
+        expect(found(files)).toEqual([
+            "docs/p/a.md:1: src/a.rs#gone names nothing that src/a.rs defines",
+            "docs/p/a.md:2: ../../src/a.rs#gone names nothing that src/a.rs defines",
+            "docs/p/a.md:3: src/a.rs#Type::kept names nothing that src/a.rs defines",
+        ]);
+    });
+
+    test("fails a path that names no file or several", () => {
+        const files = {
+            "docs/a.md": "`src/none.rs#kept`\n`lib.rs#kept`\n[`kept`](lib.rs#kept)\n",
+            "a/lib.rs": "fn kept() {}\n",
+            "b/lib.rs": "fn kept() {}\n",
+        };
+        expect(found(files)).toEqual([
+            "docs/a.md:1: src/none.rs#kept names no single tracked file",
+            "docs/a.md:2: lib.rs#kept names no single tracked file",
+            "docs/a.md:3: lib.rs#kept names no single tracked file",
+        ]);
+        expect(found({ "docs/a.md": "[`kept`](lib.rs#kept)\n", "docs/lib.rs": "fn kept() {}\n", "b/lib.rs": "" })).toEqual([]);
+    });
+
+    test("reports a gone name that a pinned document keeps as a notice, and fails its link and an added one", () => {
+        const pin = "# Catalog\n\n<!-- line anchors: pinned -->\n";
+        const old = "Was `src/a.rs#gone`, see [a](../src/a.rs#gone).\n";
+        const link = "../src/a.rs#gone names nothing that src/a.rs defines";
+        const bare = "src/a.rs#gone names nothing that src/a.rs defines";
+        const source = { "src/a.rs": "fn kept() {}\n" };
+        const untouched = checkAnchors(repository({ ...source, "docs/c.md": `${pin}${old}` }, {}, {}));
+        expect(messages(untouched.notices)).toEqual([`docs/c.md:4: ${bare}`]);
+        expect(messages(untouched.findings)).toEqual([`docs/c.md:4: ${link}`]);
+
+        const edited = checkAnchors(
+            repository(
+                { ...source, "docs/c.md": `${pin}Now ${old}New: \`src/a.rs#never\`.\n` },
+                { "docs/c.md": modified("docs/c.md") },
+                { "docs/c.md": parseHunks("@@ -4 +4,2 @@\n") },
+                {},
+                { "docs/c.md": `${pin}${old}` },
+            ),
+        );
+        expect(messages(edited.notices)).toEqual([`docs/c.md:4: ${bare}`]);
+        expect(messages(edited.findings)).toEqual([
+            `docs/c.md:4: ${link}`,
+            "docs/c.md:5: src/a.rs#never names nothing that src/a.rs defines",
+        ]);
+
+        const added = checkAnchors(repository({ ...source, "docs/c.md": `${pin}Now \`src/a.rs#gone\`.\n` }, { "docs/c.md": { kind: "added" } }, {}));
+        expect(messages(added.notices)).toEqual([]);
+        expect(messages(added.findings)).toEqual([`docs/c.md:4: ${bare}`]);
+    });
+
+    test("resolves a link in angle brackets from its document, also where the root has a file of that name", () => {
+        const files = {
+            "docs/c.md": "# Catalog\n\n<!-- line anchors: pinned -->\n[a](<a.rs#gone>)\n",
+            "docs/a.rs": "fn kept() {}\n",
+            "a.rs": "fn gone() {}\n",
+        };
+        const report = checkAnchors(repository(files, {}, {}));
+        expect(messages(report.notices)).toEqual([]);
+        expect(messages(report.findings)).toEqual(["docs/c.md:4: a.rs#gone names nothing that docs/a.rs defines"]);
     });
 });
 
@@ -514,6 +728,22 @@ describe("gitRepository", () => {
                 "::error file=docs/a.md,line=2::src/a.rs:99 cites past the end of src/a.rs (40 lines)\n",
         );
         expect(spawnSync("bun", [SCRIPT], { cwd: repo, encoding: "utf8" }).status).toBe(2);
+    });
+
+    test("the command fails on a renamed definition that an untouched document cites, and passes one that moved", () => {
+        write("src/a.rs", "fn cited() {}\n");
+        write("docs/a.md", "`src/a.rs#cited`\n");
+        git("add", ".");
+        git("commit", "-q", "-m", "base");
+        const base = git("rev-parse", "HEAD");
+        write("src/a.rs", `${SOURCE}fn cited() {}\n`);
+        git("commit", "-q", "-am", "move");
+        expect(spawnSync("bun", [SCRIPT, base], { cwd: repo, encoding: "utf8" }).status).toBe(0);
+        write("src/a.rs", "fn renamed() {}\n");
+        git("commit", "-q", "-am", "rename");
+        const run = spawnSync("bun", [SCRIPT, base], { cwd: repo, encoding: "utf8" });
+        expect(run.status).toBe(1);
+        expect(run.stdout).toBe("::error file=docs/a.md,line=1::src/a.rs#cited names nothing that src/a.rs defines\n");
     });
 
     test("the first parent of a pull-request merge commit excludes edits the base branch made meanwhile", () => {

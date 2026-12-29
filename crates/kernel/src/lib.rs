@@ -15,6 +15,8 @@ mod cas;
 mod claim_causality;
 mod claim_facts;
 mod commit_read;
+mod commit_record;
+pub mod commit_refusal;
 mod consumer_obligations;
 mod current_input;
 mod durable_fs;
@@ -27,6 +29,7 @@ mod memory_reviewer_hold;
 mod object_write;
 pub(crate) mod open;
 mod outbox;
+mod pooled;
 mod redaction;
 mod retention;
 mod review_acceptance;
@@ -45,10 +48,11 @@ pub mod write_observer;
 pub use admission::{
     AdmissionDecision, AdmissionDomainSpec, AdmissionEvent, AdmissionRequest, ChunkDecision,
     ChunkRow, DecisionContent, Disposition, DisputeReporter, EffectiveMaturity, EgressCandidate,
-    EgressSnapshot, Evaluation, EvaluationInputs, EventKind, Maturity, Outcome, POLICY_REVISION,
-    PriorDecision, ScopeTermFilter, ServedClass, ServedRow, ServingPosition, SourceClass, Surface,
+    EgressSnapshot, Evaluation, EvaluationInputs, EventKind, MatchingCandidate, MatchingDecisions,
+    Maturity, Outcome, POLICY_REVISION, PriorDecision, ScopeListSlot, ScopeTermFilter,
+    ScopesThatCanMatch, ServedClass, ServedRow, ServingPosition, SourceClass, Surface,
     SurfaceVisibility, TaintClass, VisibilityRow, VisibleAsOf, VisibleChunk, VisibleRow,
-    evaluate_admission, served_visibility_row, surface_visibility,
+    WalkBounds, evaluate_admission, served_visibility_row, surface_visibility,
 };
 pub use anchor::{
     ANCHOR_CAPTURE_SCHEMA, AnchorCapture, AnchorCondition, AnchorDecodeError, AnchorEvaluation,
@@ -79,7 +83,7 @@ pub use cas::{
 #[cfg(feature = "test-support")]
 pub use cas::{
     ArtifactDeletionFault, ArtifactDeletionHook, ArtifactGcFault, ArtifactIngestFault,
-    ArtifactIngestHook,
+    ArtifactIngestHook, ArtifactStorageStep,
 };
 pub use cas::{HARNESS_CAPTURE_RETENTION_CLASS, MEMORY_REVIEWER_CAPTURE_RETENTION_CLASS};
 pub use claim_causality::{
@@ -103,6 +107,8 @@ pub use current_input::{
     CurrentInputDescriptor, CurrentInputExpectation, CurrentInputGuard, EligibilityBinding,
     StaleCurrentInput, StaleInput,
 };
+#[cfg(feature = "test-support")]
+pub use durable_fs::last_synced_directory_for_test;
 pub use eligibility::{
     EligibilityBatch, EligibilityCandidate, EligibilityVerdict, MAX_ELIGIBILITY_CANDIDATES,
     MAX_ELIGIBILITY_OBJECT_ID_BYTES, ProjectScope, SelectedOccurrence, SurfaceEligibilityBatch,
@@ -112,7 +118,8 @@ pub use envelope::{
     AlignmentProjectionSpec, CommitIntent, CommitReceipt, DependentObservationQuery, DomainSpec,
     Envelope, KnownAsOf, OPERATOR_REDACTION_PLACEHOLDER, ObjectRow, ObjectState, Preview,
     RemediationTarget, RepositoryProvenance, Sensitivity, StagingCandidateRow,
-    StagingCandidateSpec, TokenCheck, TokenConflict,
+    StagingCandidateSpec, SupersessionPredecessor, SupersessionPredecessors, SupersessionRow,
+    TokenCheck, TokenConflict,
 };
 pub use evidence_liveness::{EvidenceLiveness, EvidenceLivenessError, MAX_EVIDENCE_LIVENESS_IDS};
 pub use facts::{ArtifactBudgetFacts, KernelFacts, MAIN_FILE_WARN_BYTES, OutboxLag};
@@ -131,8 +138,9 @@ pub use memory_reviewer_hold::{
 };
 #[cfg(feature = "test-support")]
 pub use open::{ClassificationChange, OpenPhase};
-pub use open::{KernelError, KernelStore, kernel_baseline_digest};
+pub use open::{KernelError, KernelStore, kernel_baseline_digest, store_refused_by_its_record};
 pub use outbox::{ConsumerAbandonment, ConsumerTipSnapshot, OutboxEntry, OutboxPruneResult};
+pub use redaction::is_clean_identity;
 pub use retention::{
     STAGING_DELETE_BATCH_RUNS, STAGING_RETENTION_MS, StagingMaintenanceResult, StagingTerminalState,
 };
@@ -150,8 +158,8 @@ pub use review_staging::{
     REVIEW_WITNESS_KIND, ReviewBinding, ReviewDependencies, ReviewLifecycle, ReviewOwner,
     ReviewPayload, ReviewProposal, ReviewQuestionTemplate, ReviewReadError, ReviewReadRefusal,
     ReviewStageError, ReviewStageRefusal, ReviewStagedReference, ReviewStagedRow,
-    ReviewStagingSpec, ReviewSubject, SourceDependency, SourceSpan, SubjectOrigin, Uncertainty,
-    provisional_result_identity,
+    ReviewStagingSpec, ReviewSubject, SourceDependency, SourceSpan, SubjectOrigin,
+    TRANSIENT_DIGEST, Uncertainty, provisional_result_identity,
 };
 pub use scope::{
     CanonicalScope, Dimension, GraphOracle, MatchOutcome, ScopeFormError, ScopeMatchContext,
@@ -162,11 +170,12 @@ pub use scope::{
 pub use slice::{
     ALIGNMENT_DEPENDENCY_KIND, APPROVAL_REVOKE_KIND, AlignmentRebuild, AlignmentRow,
     AlignmentSnapshot, DECISION_CHANGE_KINDS, DECISION_CORRECT_KIND, DECISION_EVENT_APPEND_KIND,
-    DECISION_INSERT_KIND, DECISION_RETIRE_KIND, DecisionEventOutcome, DecisionEventPayload,
-    DecisionEventSpec, DecisionPage, DecisionPayload, DecisionRow, DecisionSpec,
-    DecisionWriteOutcome, LINKED_EVENT_WINDOW, LinkedEvidence, ObservationDependencySpec,
-    ObservationPayload, ObservationRow, ObservationSpec, ObservationWriteOutcome, PagedDecision,
-    RetirementOutcome, SliceSnapshot,
+    DECISION_INSERT_KIND, DECISION_RETIRE_KIND, DecisionAttribution, DecisionEventOutcome,
+    DecisionEventPayload, DecisionEventSpec, DecisionPage, DecisionPayload, DecisionRow,
+    DecisionSpec, DecisionWriteOutcome, EvidenceStanding, LINKED_EVENT_WINDOW, LinkedEvidence,
+    OPERATOR_REMEDIATION_KIND, ObservationDependencySpec, ObservationPayload, ObservationRow,
+    ObservationSpec, ObservationWriteOutcome, PagedDecision, PayloadScan, RetirementOutcome,
+    SliceSnapshot, StoredDecision,
 };
 pub use snapshot_read::SnapshotRead;
 pub use source_descriptor::{
@@ -220,7 +229,10 @@ impl CachedSql for rusqlite::Connection {
 }
 
 /// A constraint violation is permanent and a lock wait is retryable, so collapsing both into `Io` would make either untreatable.
+/// An error of the corrupt class answers `Io` as every other unnamed code does, and is noted by [`note_corrupt`], as [`commit_refusal`] notes a storage error.
 pub(crate) fn map_sqlite(error: rusqlite::Error) -> KernelError {
+    note_corrupt(&error);
+    commit_refusal::note(&error);
     let rusqlite::Error::SqliteFailure(failure, _) = &error else {
         return KernelError::Io;
     };
@@ -232,6 +244,25 @@ pub(crate) fn map_sqlite(error: rusqlite::Error) -> KernelError {
         }
         _ => KernelError::Io,
     }
+}
+
+/// Notes an engine error of the corrupt class, and no other, for the calling thread, so that the pooled connection it
+/// met is replaced before a later use. A site that answers an engine error in a type of its own calls this first, and
+/// [`commit_refusal::note`] too where an intent commit runs it.
+pub(crate) fn note_corrupt(error: &rusqlite::Error) {
+    use rusqlite::ffi::ErrorCode;
+    if let Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) = error.sqlite_error_code() {
+        pooled::note_corrupt_class();
+    }
+}
+
+/// The mapping of a site that answers `Io` for every engine error, a lock wait among them: it notes what
+/// [`map_sqlite`] notes. A new statement takes [`map_sqlite`], unless the read it serves documents `Io` for that
+/// failure or has a mapping of its own.
+pub(crate) fn map_sqlite_to_io(error: rusqlite::Error) -> KernelError {
+    note_corrupt(&error);
+    commit_refusal::note(&error);
+    KernelError::Io
 }
 
 /// Wall-clock milliseconds since the Unix epoch, saturating rather than failing so
@@ -272,5 +303,39 @@ pub mod test_clock {
     /// The sum of every step so far, in milliseconds.
     pub(crate) fn offset_ms() -> i64 {
         OFFSET_MS.load(Ordering::SeqCst)
+    }
+}
+
+/// Admits a decision's object id and lineage as an earlier build did, up to the redaction scan's 512 KiB, for a
+/// test that holds a store that build wrote; only a build with `test-support` can admit them.
+pub mod earlier_build_ids {
+    #[cfg(feature = "test-support")]
+    use std::cell::Cell;
+
+    #[cfg(feature = "test-support")]
+    thread_local! {
+        static ADMITTED: Cell<bool> = const { Cell::new(false) };
+    }
+
+    /// Runs `write` on this thread with each decision's object id and lineage admitted as an earlier build
+    /// admitted them.
+    #[cfg(feature = "test-support")]
+    pub fn admit<T>(write: impl FnOnce() -> T) -> T {
+        struct Restore(bool);
+        impl Drop for Restore {
+            fn drop(&mut self) {
+                ADMITTED.with(|admitted| admitted.set(self.0));
+            }
+        }
+        let _restore = Restore(ADMITTED.with(|admitted| admitted.replace(true)));
+        write()
+    }
+
+    /// Whether `admit` runs on this thread; never in a build without `test-support`.
+    pub(crate) fn admitted() -> bool {
+        #[cfg(feature = "test-support")]
+        return ADMITTED.with(Cell::get);
+        #[cfg(not(feature = "test-support"))]
+        false
     }
 }

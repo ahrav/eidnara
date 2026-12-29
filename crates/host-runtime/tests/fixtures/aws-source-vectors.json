@@ -138,14 +138,14 @@
       }
     },
     {
-      "name": "empty profile",
+      "name": "empty profile is environment mode",
       "env": {
         "HOME": "/home/u",
         "AWS_PROFILE": "",
         "AWS_REGION": "us-east-1"
       },
       "expect": {
-        "error": "empty"
+        "mode": "environment"
       }
     },
     {
@@ -215,15 +215,24 @@
       }
     },
     {
-      "name": "empty credentials override",
+      "name": "empty overrides are the default files",
       "env": {
         "HOME": "/home/u",
         "AWS_PROFILE": "corp",
         "AWS_REGION": "us-east-1",
+        "AWS_CONFIG_FILE": "",
         "AWS_SHARED_CREDENTIALS_FILE": ""
       },
       "expect": {
-        "error": "empty"
+        "mode": "profile",
+        "source": {
+          "kind": "profile",
+          "profile": "corp",
+          "region": "us-east-1",
+          "config_file": "/home/u/.aws/config",
+          "credentials_file": "/home/u/.aws/credentials",
+          "sso_cache_root": "/home/u/.aws/sso/cache"
+        }
       }
     },
     {

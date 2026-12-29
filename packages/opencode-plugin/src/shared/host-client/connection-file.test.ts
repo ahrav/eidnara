@@ -11,12 +11,14 @@ import {
     realpath,
     rename,
     rm,
+    stat,
     symlink,
     writeFile,
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
+import { lstatConnectionPublication } from "../host-lifecycle/paths";
 import {
     ConnectionFileError,
     MAX_CONNECTION_FILE_LEN,
@@ -183,7 +185,7 @@ describe("direct-file snapshot", () => {
 
     test("rejects a group- or other-writable ancestor above the parent", async () => {
         // An ancestor writable by another user lets that user rename a whole subtree into place.
-        for (const mode of [0o777, 0o775, 0o757, 0o722, 0o702]) {
+        for (const mode of [0o777, 0o757, 0o722, 0o702]) {
             const grandparent = freshPath(`loose-ancestor-${mode.toString(8)}`);
             const dirPath = path.join(grandparent, "run");
             await mkdir(dirPath, { recursive: true, mode: 0o700 });
@@ -192,6 +194,33 @@ describe("direct-file snapshot", () => {
             await chmod(grandparent, mode);
             await expectFailure(filePath, "insecure_permissions");
         }
+    });
+
+    test("accepts a group-writable directory above the file in the user's private group alone, and none that the product makes", async () => {
+        const dataRoot = freshPath("group-writable-root");
+        const made = path.join(dataRoot, "eidnara");
+        await mkdir(path.join(made, "run"), { recursive: true, mode: 0o700 });
+        const filePath = path.join(made, "run", "connection.json");
+        await writePrivateFile(filePath, JSON.stringify(validJson()));
+        const elsewhere = path.join(dataRoot, "elsewhere");
+        await mkdir(elsewhere, { mode: 0o700 });
+        const otherFile = path.join(elsewhere, "connection.json");
+        await writePrivateFile(otherFile, JSON.stringify(validJson()));
+        await chmod(dataRoot, 0o775);
+        // The ids of the account that runs the test decide which answer is right.
+        const uid = process.geteuid?.();
+        const { gid } = await stat(dataRoot);
+        const privateGroup =
+            uid !== 0 && uid !== 65_534 && uid === gid && uid === process.getegid?.();
+        for (const file of [filePath, otherFile]) {
+            if (privateGroup) expect((await readConnectionFile(file, options())).pid).toBe(4_242);
+            else await expectFailure(file, "insecure_permissions");
+        }
+        await chmod(dataRoot, 0o700);
+        await chmod(made, 0o775);
+        await expectFailure(filePath, "insecure_permissions");
+        await chmod(elsewhere, 0o770);
+        await expectFailure(otherFile, "insecure_permissions");
     });
 
     test("accepts a world-writable sticky ancestor and a group-readable ancestor", async () => {
@@ -230,16 +259,45 @@ describe("direct-file snapshot", () => {
         await expectFailure(filePath, "foreign_owner", { uid });
     });
 
-    test("resolves a relative path against the working directory before the ancestor walk", async () => {
-        const dirPath = freshPath("relative-run-dir");
-        await mkdir(dirPath, { mode: 0o700 });
-        const filePath = path.join(dirPath, "connection.json");
-        await writePrivateFile(filePath, JSON.stringify(validJson()));
-        const snapshot = await readConnectionFile(
-            path.relative(process.cwd(), filePath),
-            options(),
-        );
-        expect(snapshot.pid).toBe(4_242);
+    test("an absolute connection pathname has no parent component", async () => {
+        const dir = freshPath("parent-spelling-\uFFFD");
+        await mkdir(path.join(dir, "inside"), { recursive: true, mode: 0o700 });
+        const file = path.join(dir, "connection.json");
+        await writePrivateFile(file, JSON.stringify(validJson()));
+        let opens = 0;
+        const afterOpen = () => {
+            opens++;
+        };
+        await expectFailure(`${dir}/inside/../connection.json`, "data_dir_insecure", { afterOpen });
+        expect(opens).toBe(0);
+        expect((await readConnectionFile(file, options({ afterOpen }))).pid).toBe(4_242);
+        expect(opens).toBe(1);
+    });
+
+    test("a relative connection path rejects a parent component before discovery", async () => {
+        const dir = await mkdtemp(path.join(process.cwd(), "eidnara-relative-run-"));
+        try {
+            const file = path.join(dir, "connection.json");
+            await writePrivateFile(file, JSON.stringify(validJson()));
+            await symlink(dir, path.join(dir, "link"));
+            const relative = path.relative(process.cwd(), dir);
+            const input = `${relative}/link/../connection.json`;
+            let opens = 0;
+            const afterOpen = () => {
+                opens++;
+            };
+            expect(lstatConnectionPublication(input)).toBeNull();
+            await expectFailure(input, "data_dir_insecure", { afterOpen });
+            expect(opens).toBe(0);
+
+            const admitted = path.relative(process.cwd(), file);
+            expect(lstatConnectionPublication(admitted)?.isFile()).toBe(true);
+            const snapshot = await readConnectionFile(admitted, options({ afterOpen }));
+            expect(snapshot.pid).toBe(4_242);
+            expect(opens).toBe(1);
+        } finally {
+            await rm(dir, { recursive: true, force: true });
+        }
     });
 
     test("fails closed without a restart when the mode is relaxed after the read", async () => {

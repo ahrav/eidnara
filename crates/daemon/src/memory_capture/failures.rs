@@ -26,6 +26,11 @@
 //! newest row on that lineage is the command's record: a later marked result
 //! supersedes it, and a later unmarked result rewrites it as resolved.
 //!
+//! A result of a tool that the route lists as transient
+//! ([`crate::transient`]), by the name that the result itself has, is none
+//! that is read here: a marked one writes no row and is counted as left out,
+//! and an unmarked one resolves none while the tool is listed.
+//!
 //! A record's id derives from the session entry that holds the result and
 //! from the tool call's id, so the daemon records the results of a harness
 //! whose result rows carry an entry id of their own. Pi's do.
@@ -46,9 +51,14 @@ use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
 use super::native::{completes_failure_line, is_output_failure_line, printable};
-use super::{CAPTURE_SOURCE_KIND, COMMIT_WAIT, GATE_POLL, capture_enabled};
+use super::switch::CaptureWord;
+use super::{
+    CAPTURE_SOURCE_KIND, COMMIT_WAIT, CommitGate, GATE_POLL, UserConsent, capture_enabled,
+};
 use crate::healing::SerializerProfile;
 use crate::kernel_routes::{self, ProjectBinding};
+use crate::source_capture::Count;
+use crate::tool_vocabulary::command_line;
 use crate::{HandlerCore, SessionBinding};
 
 /// The first part of the source lineage of every failure record. The lineage
@@ -220,9 +230,13 @@ struct Candidate<'a> {
     /// The id of the tool call the result answers: Pi's native id.
     call: &'a str,
     tool: &'a str,
+    /// The tool that the result itself names, by which it is a transient one.
+    result_of: &'a str,
     /// The command line the call carries, as written.
     command: &'a str,
     output: &'a OutputKind,
+    /// When the harness began the message that holds the call, in milliseconds.
+    called_at_ms: Option<i64>,
     /// When the harness wrote the result, in milliseconds.
     at_ms: Option<i64>,
 }
@@ -235,6 +249,7 @@ struct Readable<'a> {
     command: &'a str,
     /// The text of a result the harness marked.
     marked: Option<&'a str>,
+    called_at_ms: Option<i64>,
     at_ms: i64,
 }
 
@@ -252,6 +267,9 @@ struct Input {
     /// The text of a result the harness marked. An unmarked result's text
     /// decides nothing and stays in the window.
     marked: Option<String>,
+    /// When the harness began the message that holds the call, in
+    /// milliseconds, and `None` where it gives no time.
+    called_at_ms: Option<i64>,
     /// When the harness wrote the result, in milliseconds.
     at_ms: i64,
 }
@@ -326,14 +344,14 @@ pub(crate) struct FailureMemo {
 /// retirement, and then finds its entry gone when it takes the gate, or
 /// after the gate's release, as a pass handed off after the delete.
 pub(crate) struct DeleteFence<'a> {
-    gate: Option<std::sync::MutexGuard<'a, ()>>,
+    gate: Option<std::sync::MutexGuard<'a, super::DeletedSessions>>,
     memo: &'a Mutex<FailureMemo>,
     session: &'a str,
 }
 
 impl<'a> DeleteFence<'a> {
     pub(crate) fn raise(
-        gate: std::sync::MutexGuard<'a, ()>,
+        gate: std::sync::MutexGuard<'a, super::DeletedSessions>,
         memo: &'a Mutex<FailureMemo>,
         session: &'a str,
     ) -> Self {
@@ -345,6 +363,13 @@ impl<'a> DeleteFence<'a> {
             gate: Some(gate),
             memo,
             session,
+        }
+    }
+
+    /// Leaves the session's id with the gate, once the store has deleted its rows, as the deletion with `number`.
+    pub(crate) fn session_deleted(&mut self, number: u64) {
+        if let Some(deleted) = &mut self.gate {
+            deleted.insert(self.session, number);
         }
     }
 }
@@ -553,18 +578,6 @@ impl FailureMemo {
             format!("{FAILURE_SOURCE_ID}:{digest}"),
         )
     }
-}
-
-/// The command line a tool call carries: the value of `command` when it is
-/// a string with a character other than whitespace, else that of `cmd`
-/// when it is one. A shell tool of any name carries one. An array of
-/// strings is the arguments of one program and no command line, so a call
-/// that carries one alone carries no command line.
-fn command_line(input: &Value) -> Option<&str> {
-    ["command", "cmd"]
-        .into_iter()
-        .filter_map(|name| input.get(name)?.as_str())
-        .find(|text| !text.trim().is_empty())
 }
 
 /// The text of a tool result and whether the harness marked it as an error:
@@ -1250,8 +1263,9 @@ fn summary_of(unit: &Observed, session: &str, failure: &Failure) -> String {
 /// its pinned entry is current, so a result handed off before a delete
 /// writes nothing after it.
 pub(crate) struct FailureCheckpoint {
+    consent: UserConsent<CaptureWord>,
     kernel: Arc<kernel_routes::KernelOpenCoordinator>,
-    commit_gate: Arc<Mutex<()>>,
+    commit_gate: Arc<CommitGate>,
     project: ProjectBinding,
     pin: MemoPin,
     pending: Vec<Pending>,
@@ -1272,8 +1286,12 @@ struct MemoPin {
 }
 
 impl Drop for MemoPin {
+    /// Runs also while a holder that met the poisoned memo unwinds, where a second panic would end the process.
     fn drop(&mut self) {
-        let mut memo = self.memo.lock().expect("failure memo mutex");
+        let mut memo = self
+            .memo
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         memo.release(&self.session, self.epoch);
     }
 }
@@ -1303,7 +1321,7 @@ fn carried(value: Option<&Value>) -> Option<&str> {
 /// when the row's message is that entry's message, so a message that a
 /// context handler changed, and one whose entry the plugin cannot read,
 /// carry no entry's identity. Source capture reads a row by the same field.
-fn entry_row(row: &Value) -> bool {
+pub(crate) fn entry_row(row: &Value) -> bool {
     row.get("type").and_then(Value::as_str) == Some("message")
 }
 
@@ -1341,6 +1359,7 @@ fn native_result_id(row: &Value) -> Option<&str> {
 struct Waiting<'a> {
     tool: &'a str,
     command: &'a str,
+    called_at_ms: Option<i64>,
 }
 
 /// The tool turn under way while a window's results are paired.
@@ -1436,10 +1455,20 @@ fn command_results<'a>(
                     }
                     if let Some(command) = command_line(input).filter(|_| role == "assistant") {
                         let tool = name.as_str();
-                        turn.calls.insert(id, Waiting { tool, command });
+                        let waiting = Waiting {
+                            tool,
+                            command,
+                            called_at_ms: message.ck.meta.created_at_ms,
+                        };
+                        turn.calls.insert(id, waiting);
                     }
                 }
-                BlockKind::ToolResult { id, output, .. } => {
+                BlockKind::ToolResult {
+                    id,
+                    tool_name,
+                    output,
+                    ..
+                } => {
                     let call = execution_id(block, id);
                     if !held || native_result_id(row) != Some(call) {
                         continue;
@@ -1447,13 +1476,15 @@ fn command_results<'a>(
                     if !turn.answered.insert(call) {
                         turn.shared.insert(call);
                     }
-                    if let Some(Waiting { tool, command }) = turn.calls.remove(call) {
+                    if let Some(waiting) = turn.calls.remove(call) {
                         turn.paired.push(Candidate {
                             entry: message.mid.as_str(),
                             call,
-                            tool,
-                            command,
+                            tool: waiting.tool,
+                            result_of: tool_name.as_str(),
+                            command: waiting.command,
                             output: &output.kind,
+                            called_at_ms: waiting.called_at_ms,
                             at_ms: message.ck.meta.created_at_ms,
                         });
                     }
@@ -1475,9 +1506,11 @@ impl HandlerCore {
     /// Copies of the command results of the window that this session's
     /// memo has not judged (see [`command_results`]), for a primary Pi
     /// session whose configuration permits memory capture and consents to
-    /// source capture: a record is a durable copy of part of a tool result,
-    /// which source capture retains under that consent. The consent read is
-    /// the one the session's route saved when it was bound. The pass hands
+    /// source capture, on a route that names nobody: a record is a durable
+    /// copy of part of a tool result, which source capture retains under
+    /// that consent, and it stands under the project. The consent read is
+    /// the one the session's route saved when it was bound, off for a pass
+    /// that carries `memory_enabled` as `false`. The pass hands
     /// off the earliest [`MAX_RESULTS_PER_PASS`] unjudged results whose
     /// copies fit [`MAX_HANDOFF_BYTES`] together. Each result is measured
     /// where it stands in the window and copied once it fits (see
@@ -1504,7 +1537,7 @@ impl HandlerCore {
             pi,
             &binding.harness,
         );
-        if !consents || !capture_enabled(binding) {
+        if !consents || !capture_enabled(binding) || binding.principal.is_some() {
             return None;
         }
         let kernel = self.kernel.kernel_store().ok()?;
@@ -1516,6 +1549,20 @@ impl HandlerCore {
         // A Pi window reaches the daemon as the session's rows.
         let native = request.native_messages.as_deref()?;
         let mut considered = command_results(&request.messages, native)?;
+        let tools = &binding.config.transient_tools;
+        let mut left_out = 0;
+        considered.retain(|candidate| {
+            if !tools.matches(candidate.result_of) {
+                return true;
+            }
+            // By the harness's mark alone: a count by the text would tell of it.
+            left_out += usize::from(matches!(
+                candidate.output,
+                OutputKind::ErrorText { .. } | OutputKind::ErrorContent { .. }
+            ));
+            false
+        });
+        (self.source_capture).leave_out(Count::TransientFailedCommand, tools, left_out);
         let digest =
             |candidate: &Candidate<'_>| call_digest(scope, candidate.entry, candidate.call);
         let (epoch, history) = {
@@ -1555,6 +1602,9 @@ impl HandlerCore {
             });
         }
         Some(FailureCheckpoint {
+            consent: self
+                .capture_consent
+                .for_session(&binding.config.session_keys),
             kernel: Arc::clone(&self.kernel),
             commit_gate: Arc::clone(&self.capture_commit_gate),
             project: binding.kernel_project.clone(),
@@ -1600,6 +1650,7 @@ impl<'a> Candidate<'a> {
             tool: self.tool,
             command: Some(self.command).filter(|command| command.len() <= MAX_OUTPUT_BYTES)?,
             marked: marked.then_some(text),
+            called_at_ms: self.called_at_ms,
             at_ms,
         })
     }
@@ -1622,6 +1673,7 @@ impl Readable<'_> {
             tool: self.tool.to_owned(),
             command: self.command.to_owned(),
             marked: self.marked.map(str::to_owned),
+            called_at_ms: self.called_at_ms,
             at_ms: self.at_ms,
         }
     }
@@ -1777,6 +1829,7 @@ impl FailureCheckpoint {
     /// of the result.
     fn record(self, interrupt: &Arc<AtomicBool>) -> usize {
         let Self {
+            consent,
             kernel,
             commit_gate,
             project,
@@ -1802,7 +1855,7 @@ impl FailureCheckpoint {
                 .clone(),
         };
         let left = |reason: &dyn std::fmt::Display| {
-            eprintln!("daemon: tool failure record left unwritten: {reason}");
+            reportln!("daemon: tool failure record left unwritten: {reason}");
         };
         // The session's id stands in a record's text and rationale, so it is
         // judged whole, once.
@@ -1811,13 +1864,23 @@ impl FailureCheckpoint {
             left(&"the redactor changes the session's id, or it holds a control character");
         }
         let stopped = || cancel.is_cancelled() || interrupt.load(Ordering::Acquire);
+        let CaptureWord::Yes { read_from, .. } = consent.word() else {
+            return 0;
+        };
         let mut written = 0;
         for result in &pending {
             if stopped() {
                 break;
             }
             let unit = match &result.input {
-                Some(input) if session_whole => input.observe(writer.scope).map_err(Some),
+                // A command that was called under the user's no can end behind it.
+                Some(input)
+                    if session_whole
+                        && read_from.takes(input.called_at_ms)
+                        && read_from.takes(Some(input.at_ms)) =>
+                {
+                    input.observe(writer.scope).map_err(Some)
+                }
                 _ => Err(None),
             };
             // The gate orders the Kernel reads, the commit, and the memo
@@ -1829,9 +1892,7 @@ impl FailureCheckpoint {
                 match commit_gate.try_lock() {
                     Ok(gate) => break gate,
                     Err(std::sync::TryLockError::WouldBlock) => std::thread::sleep(GATE_POLL),
-                    Err(std::sync::TryLockError::Poisoned(_)) => {
-                        panic!("capture publication mutex")
-                    }
+                    Err(std::sync::TryLockError::Poisoned(held)) => break held.into_inner(),
                 }
             };
             let judged = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -2395,8 +2456,10 @@ mod tests {
             entry: "entry-1",
             call: "call-1",
             tool: "bash",
+            result_of: "bash",
             command,
             output: &output,
+            called_at_ms: Some(900),
             at_ms: Some(1_000),
         };
         let readable = candidate
@@ -4239,8 +4302,10 @@ mod tests {
             entry,
             call: call_id,
             tool,
+            result_of: tool,
             command: "make",
             output: &output,
+            called_at_ms: Some(900),
             at_ms,
         };
         let of = |at_ms| candidate("entry-1", "call-1", "bash", at_ms).readable(OBSERVED);
@@ -4301,8 +4366,10 @@ mod tests {
                 entry: "entry-1",
                 call: "call-1",
                 tool: "bash",
+                result_of: "bash",
                 command: call,
                 output: &output,
+                called_at_ms: Some(900),
                 at_ms: Some(1_000),
             };
             let readable = candidate.readable(OBSERVED).unwrap();
@@ -4336,8 +4403,10 @@ mod tests {
                 entry: "entry-1",
                 call: "call-1",
                 tool: "bash",
+                result_of: "bash",
                 command,
                 output,
+                called_at_ms: Some(900),
                 at_ms: Some(1_000),
             };
             assert_eq!(candidate.readable(OBSERVED).is_some(), read);
@@ -4678,7 +4747,7 @@ mod tests {
         let (_directory, history) = a_history();
         let memo = Mutex::new(FailureMemo::default());
         memo.lock().unwrap().follow(history);
-        let gate = Mutex::new(());
+        let gate = CommitGate::default();
         let pin = || memo.lock().unwrap().pin("s1");
         let current = |epoch| memo.lock().unwrap().current("s1", epoch);
         let before = pin();

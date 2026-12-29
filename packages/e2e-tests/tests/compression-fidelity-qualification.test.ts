@@ -86,7 +86,7 @@ describe.skipIf(!rustPrereqs.ok)("compression fidelity: fixture qualification", 
         expect(source.corpusSha256).toBe(COMPRESSION_FIDELITY_CORPUS_SHA256);
         expect(source.source).toBe(reviewed.id);
         expect(source.leakProbes.length).toBeGreaterThan(0);
-        seedSource(h, sessionId, source);
+        await seedSource(h, sessionId, source);
         await h.restart({ eidnaraConfig: EIDNARA_CONFIG });
         await h.host.scriptCases([SCENARIO, "filler", "filler", "filler"]);
 

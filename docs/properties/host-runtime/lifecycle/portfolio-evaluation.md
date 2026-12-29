@@ -116,7 +116,8 @@ claim, with any cache-key concern belonging to a later part.
    pong pre-answer guard's absence is an oversight; whether a promoted generation
    is owed a goodbye during drain; whether a failed phase demotion should abort
    unpublication; whether pre-coordination releases are trusted by definition;
-   whether the twelve unforwarded wedge reasons are contract or diagnostics;
+   whether the twelve unforwarded wedge reasons are contract or diagnostics
+   (diagnostics, by #1824);
    whether the CI exclusion is deliberate; and how the freshness window and the
    phase budgets should be coupled. Several decide whether a record is a defect, a
    documentation fix, or a non-issue.
@@ -138,7 +139,8 @@ under abort, the two quarantine caps, and the reason-id producer table. Those ne
 no new infrastructure and several are single unit tests.
 
 Not ready: the five queued gaps, the seven records blocked on a normative decision,
-and the records whose enforcement is architectural rather than behavioural. Handing
+and the records whose enforcement is architectural rather than behavioural. The seven are the
+count at that evaluation; the wedge record has had its answer since #1824. Handing
 those to test implementation would encode a guess about intended behaviour, or
 would write a test where a lint is the right instrument.
 

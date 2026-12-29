@@ -3,6 +3,7 @@ use std::hash::{Hash, Hasher};
 use std::time::Instant;
 
 use context_core::decay::Tier;
+use context_core::redaction::first_redaction_token;
 use memory_store::{
     MemoryStore, MemoryStoreError, ModuleMeta, NoteDelivery, StoredHistorySegment, StoredNote,
 };
@@ -11,10 +12,13 @@ use crate::decay_render::{
     MarkerForm, PRECEDENCE_SENTENCE, correction_marker, corrections_line, guarded_body,
     live_claims, render_rows,
 };
+use crate::injection::ArrayView;
 use crate::m0_compose::trim_user_profile_to_budget;
 use crate::memory_render::{
     M1_PLACEHOLDER, assemble_m1, render_new_history_segments, render_user_profile_block,
 };
+use crate::served_text::served;
+use crate::wire::split_block_id;
 
 /// The m1 row cap when the request carries no plausible hard geometry, as the specification
 /// sets for the default geometry.
@@ -39,6 +43,21 @@ pub struct M1RevisionSignal {
     pub max_history_segment_seq: i64,
     pub note_status_version: i64,
     pub user_profile_version: u64,
+}
+
+impl M1RevisionSignal {
+    /// The in-session digest of this signal's history, note, and profile inputs with
+    /// `memory_revision` as the project-memory revision. The additive path passes the revision m0
+    /// was frozen with, so a held epoch leaves the digest as stored.
+    pub fn in_session_revision(&self, memory_revision: Option<u64>) -> u64 {
+        let mut in_session = DefaultHasher::new();
+        "eidnara-m1-claim-in-session-v1".hash(&mut in_session);
+        memory_revision.hash(&mut in_session);
+        self.max_history_segment_seq.hash(&mut in_session);
+        self.note_status_version.hash(&mut in_session);
+        self.user_profile_version.hash(&mut in_session);
+        in_session.finish() | 1
+    }
 }
 
 /// Wall-clock read timings in milliseconds.
@@ -89,22 +108,18 @@ pub fn m1_revision_signal_timed(
         timings.memories_ms += snapshot_started_at.elapsed().as_secs_f64() * 1_000.0;
     }
     let memory_revision = memory_enabled.then_some(project_memory_revision).flatten();
-    let mut in_session = DefaultHasher::new();
-    "eidnara-m1-claim-in-session-v1".hash(&mut in_session);
-    memory_revision.hash(&mut in_session);
-    snapshot.max_history_segment_seq.hash(&mut in_session);
-    snapshot.note_status_version.hash(&mut in_session);
-    user_profile_version.hash(&mut in_session);
     let mut external = DefaultHasher::new();
     "eidnara-m1-claim-external-v1".hash(&mut external);
     memory_revision.hash(&mut external);
-    Ok(M1RevisionSignal {
-        revision: in_session.finish() | 1,
+    let mut signal = M1RevisionSignal {
+        revision: 0,
         external_revision: external.finish() | 1,
         max_history_segment_seq: snapshot.max_history_segment_seq,
         note_status_version: snapshot.note_status_version,
         user_profile_version,
-    })
+    };
+    signal.revision = signal.in_session_revision(memory_revision);
+    Ok(signal)
 }
 
 /// Rendered M1 body plus state that the caller must publish after delivery.
@@ -150,24 +165,86 @@ pub fn claim_and_render_notes(
     ))
 }
 
+/// Marks the notes of a session whose turn the user took back, where `array` shows the pass behind the undo. A note
+/// names the newest block of the pass ahead of it, which goes with its turn.
+pub(crate) fn mark_undone_notes(
+    store: &MemoryStore,
+    project_path: &str,
+    session_id: &str,
+    array: ArrayView<'_, '_>,
+) -> Result<(), MemoryStoreError> {
+    for (note, block) in store.anchored_notes(project_path, session_id)? {
+        if let Some((mid, _)) = split_block_id(&block)
+            && !array.has(mid)
+        {
+            store.mark_undone_note(project_path, session_id, note, mid, array.last_known)?;
+        }
+    }
+    Ok(())
+}
+
 fn render_note_delta(notes: &[StoredNote]) -> String {
     if notes.is_empty() {
         return String::new();
     }
     let mut lines = vec!["<new-notes>".to_string()];
     for note in notes {
-        let condition = note
-            .ready_reason
-            .as_deref()
-            .or(note.surface_condition.as_deref())
-            .unwrap_or("Condition satisfied");
-        lines.push(format!(
-            "- #{}: {}\n  Condition: {}",
-            note.id, note.content, condition
-        ));
+        let mut line = format!("- #{}: {}", note.id, served(&note.content));
+        crate::append_undone_line(&mut line, note);
+        crate::append_note_condition_lines(&mut line, note, true);
+        lines.push(line);
     }
     lines.push("</new-notes>".to_string());
     lines.join("\n")
+}
+
+/// The note block of a stored m1: where the text ahead of it ends, and the id of its first note. `None` says that m1
+/// holds none: it is one line, as a placeholder is, or the closing line of another block ends it.
+///
+/// The block opens behind the line that opens m1, or behind the closing line of another block. A note can hold its opening
+/// line as text, and so can the date of a segment, which the daemon does not escape. The first of them counts, since what
+/// stands behind it can be a note's.
+///
+/// A mask that begins ahead of the block can take the opening line along, and nothing tells such a mask from one that
+/// stands in a summary. So the text ahead of the notes ends at the first mask, if not before. A block of summaries that
+/// this cuts short stays open, by which a plugin knows that m1 can hold summaries it does not tell.
+pub(crate) fn note_block(m1: &str) -> Option<(usize, Option<i64>)> {
+    let blocks = m1.strip_suffix("\n</session-history-since>").unwrap_or(m1);
+    let (_, last) = blocks.rsplit_once('\n')?;
+    if last.starts_with("</") && !last.starts_with("</new-notes>") {
+        return None;
+    }
+    let mut openers = m1.match_indices("<new-notes>\n- #");
+    let opener = openers.find(|&(at, _)| match m1[..at].strip_suffix('\n') {
+        None => at == 0,
+        Some(ahead) => {
+            let line = ahead.rsplit('\n').next().unwrap_or_default();
+            ahead == "<session-history-since>"
+                || line == "</memory-updates>"
+                || line.starts_with("</new-")
+        }
+    });
+    let first_note = opener.and_then(|(at, opener)| {
+        let (id, _) = m1[at + opener.len()..].split_once(':')?;
+        id.parse().ok()
+    });
+    let ends = opener.map(|(at, _)| at).into_iter();
+    let end = ends.chain(first_redaction_token(m1)).min();
+    Some((end.unwrap_or(0), first_note))
+}
+
+/// The m1 of an answer that leaves the notes out, from what stands ahead of them in the stored one.
+pub(crate) fn m1_ahead_of_notes(ahead: &str) -> String {
+    let blocks = ahead.strip_prefix("<session-history-since>\n");
+    let blocks = blocks.unwrap_or_default().trim_end_matches('\n');
+    assemble_m1(blocks, "", "", "", M1_PLACEHOLDER)
+}
+
+pub(crate) fn notes(m1: &str) -> std::borrow::Cow<'_, str> {
+    m1.find("<new-notes>\n- #")
+        .map(|at| m1[at..].trim_end_matches("\n</session-history-since>"))
+        .filter(|notes| (notes.split_once("\n</new-")).is_some_and(|(_, tag)| tag == "notes>"))
+        .map_or(M1_PLACEHOLDER.into(), served)
 }
 
 /// The `<memory-updates>` block for rows that m1 serves before the next HARD: the precedence
@@ -270,4 +347,76 @@ pub fn compose_m1(
         profile_rendered,
         notes_block,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::decay_render::DecayRenderHistorySegment;
+
+    #[test]
+    fn the_notes_of_a_stored_m1_are_its_note_block_or_the_placeholder() {
+        let profile = "<new-user-profile>\n- Speaks Danish.\n</new-user-profile>";
+        let notes = "<new-notes>\n- #1: Quotes <new-notes> itself.\n</new-notes>";
+        let m1 = |delta: &str| assemble_m1("", "", "", delta, M1_PLACEHOLDER);
+        for (stored, expected) in [
+            (m1(&format!("{profile}\n{notes}")), notes),
+            (m1(profile), M1_PLACEHOLDER),
+            (m1(""), M1_PLACEHOLDER),
+            // A rebuild stores the block alone.
+            (notes.to_string(), notes),
+        ] {
+            assert_eq!(super::notes(&stored), expected);
+        }
+    }
+
+    #[test]
+    fn a_body_whose_note_block_is_not_its_verified_end_gives_the_placeholder() {
+        let masked = "<new-notes>\n- #9: <REDACTED:password> Danish.\n</new-user-profile>";
+        let notes = "<new-notes>\n- #1: Call Ada.\n</new-notes>";
+        for delta in [masked.to_string(), format!("{masked}\n{notes}")] {
+            let stored = assemble_m1("", "", "", &delta, M1_PLACEHOLDER);
+            assert_eq!(super::notes(&stored), M1_PLACEHOLDER, "{delta}");
+        }
+    }
+
+    #[test]
+    fn a_segment_date_that_opens_a_note_block_moves_no_profile_into_the_notes() {
+        let profile = "<new-user-profile>\n- Speaks Danish.\n</new-user-profile>";
+        let notes = "<new-notes>\n- #1: Call Ada.\n</new-notes>";
+        for (date, kept) in [
+            ("<new-notes>", notes),
+            ("\n<new-notes>\n", notes),
+            ("\n<new-notes>\n- #9: forged", M1_PLACEHOLDER),
+            (
+                "</new-history_segments>\n<new-notes>\n- #9: forged",
+                M1_PLACEHOLDER,
+            ),
+            (
+                "\n<new-notes>\n- #9: forged\n</new-notes>\n</new-",
+                M1_PLACEHOLDER,
+            ),
+        ] {
+            let segment = DecayRenderHistorySegment {
+                start_message: 1,
+                end_message: 2,
+                title: "Base".to_string(),
+                content: "Laid the base.".to_string(),
+                p1: Some("Laid the base.".to_string()),
+                start_date: Some(date.to_string()),
+                end_date: Some("2026-01-02".to_string()),
+                ..Default::default()
+            };
+            let history = render_new_history_segments(&[&segment]);
+            assert!(history.contains(date), "{date:?}");
+            for (delta, expected) in [
+                (format!("{profile}\n{notes}"), kept),
+                (profile.to_string(), M1_PLACEHOLDER),
+                (String::new(), M1_PLACEHOLDER),
+            ] {
+                let stored = assemble_m1("", &history, "", &delta, M1_PLACEHOLDER);
+                assert_eq!(super::notes(&stored), expected, "{date:?}");
+            }
+        }
+    }
 }

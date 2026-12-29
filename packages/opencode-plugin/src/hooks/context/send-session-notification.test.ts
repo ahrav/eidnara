@@ -1,19 +1,55 @@
-import { afterEach, describe, expect, it, mock } from "bun:test";
+import { afterEach, describe, expect, it, jest, mock } from "bun:test";
 import {
     __resetNotificationStateForTests,
     type RpcNotification,
     registerNotificationSink,
 } from "../../shared/rpc-notifications";
+import { HOST_SDK_READ_TIMEOUT_MS } from "../../shared/with-timeout";
 import {
     __ignoredNotificationTest,
     flushIgnoredMessages,
     MAX_QUEUED_IGNORED_NOTIFICATIONS,
     MAX_QUEUED_NOTIFICATION_DELIVERY_ATTEMPTS,
+    PromptRefusedError,
     sendIgnoredMessage,
     sendUserPrompt,
+    showHostToast,
 } from "./send-session-notification";
 
 const DEFAULT_TITLE = "New session - 2026-06-11T12:00:00.000Z";
+
+describe("showHostToast", () => {
+    const shown = (showToast: () => unknown) =>
+        showHostToast({ tui: { showToast } } as never, {
+            title: "Eidnara memory",
+            message: "text",
+            variant: "info",
+            duration: 1_000,
+        });
+
+    it("answers false only for a toast the host refused", async () => {
+        expect(await shown(async () => ({ data: true }))).toBe(true);
+        expect(await shown(async () => ({ error: "no TUI" }))).toBe(false);
+        expect(await shown(async () => Promise.reject(new Error("disposed")))).toBe(false);
+        expect(
+            await shown(() => {
+                throw new Error("disposed");
+            }),
+        ).toBe(false);
+    });
+
+    it("counts a toast the host has not answered as shown, since it can still appear", async () => {
+        jest.useFakeTimers();
+        try {
+            const answer = shown(() => new Promise(() => {}));
+            await Promise.resolve();
+            jest.advanceTimersByTime(HOST_SDK_READ_TIMEOUT_MS);
+            expect(await answer).toBe(true);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+});
 
 describe("sendIgnoredMessage", () => {
     afterEach(() => {
@@ -39,7 +75,7 @@ describe("sendIgnoredMessage", () => {
         expect(prompt).not.toHaveBeenCalled();
     });
 
-    it("retains a forced command result until the session gets a real title", async () => {
+    it("retains a forced warning until the session gets a real title", async () => {
         __ignoredNotificationTest.setSafeTargetOptions({ attempts: 4, delayMs: 1 });
         let title = DEFAULT_TITLE;
         const prompt = mock(async () => ({}));
@@ -52,7 +88,7 @@ describe("sendIgnoredMessage", () => {
         const result = await sendIgnoredMessage(
             client,
             "ses-command-result",
-            "full command result",
+            "full warning",
             {},
             true,
         );
@@ -60,7 +96,7 @@ describe("sendIgnoredMessage", () => {
         expect(get).toHaveBeenCalledTimes(1);
         expect(prompt).not.toHaveBeenCalled();
         expect(__ignoredNotificationTest.pendingTexts("ses-command-result")).toEqual([
-            "full command result",
+            "full warning",
         ]);
 
         title = "Real title";
@@ -69,13 +105,13 @@ describe("sendIgnoredMessage", () => {
         expect(__ignoredNotificationTest.pendingTexts("ses-command-result")).toEqual([]);
     });
 
-    it("uses one title read per retry for a forced result that remains untitled", async () => {
+    it("uses one title read per retry for a forced warning that remains untitled", async () => {
         const get = mock(async () => ({ title: DEFAULT_TITLE }));
         const prompt = mock(async () => ({}));
         const client = { session: { get, prompt } };
 
         expect(
-            await sendIgnoredMessage(client, "ses-still-untitled", "command result", {}, true),
+            await sendIgnoredMessage(client, "ses-still-untitled", "forced warning", {}, true),
         ).toBe("queued");
         await flushIgnoredMessages("ses-still-untitled");
         await flushIgnoredMessages("ses-still-untitled");
@@ -83,11 +119,11 @@ describe("sendIgnoredMessage", () => {
         expect(get).toHaveBeenCalledTimes(3);
         expect(prompt).not.toHaveBeenCalled();
         expect(__ignoredNotificationTest.pendingTexts("ses-still-untitled")).toEqual([
-            "command result",
+            "forced warning",
         ]);
     });
 
-    it("retains forced results and skips ordinary notices when the title read times out", async () => {
+    it("retains forced warnings and skips ordinary notices when the title read times out", async () => {
         __ignoredNotificationTest.setSafeTargetOptions({
             attempts: 4,
             delayMs: 1,
@@ -101,10 +137,10 @@ describe("sendIgnoredMessage", () => {
         };
 
         expect(
-            await sendIgnoredMessage(client, "ses-timeout-forced", "command result", {}, true),
+            await sendIgnoredMessage(client, "ses-timeout-forced", "forced warning", {}, true),
         ).toBe("queued");
         expect(__ignoredNotificationTest.pendingTexts("ses-timeout-forced")).toEqual([
-            "command result",
+            "forced warning",
         ]);
         expect(
             await sendIgnoredMessage(client, "ses-timeout-ordinary", "ordinary notice", {}),
@@ -545,11 +581,6 @@ describe("TUI toast delivery", () => {
         expect(payload).not.toHaveProperty("duration");
         expect(payload.message).toBe("hello");
     });
-
-    it("carries an explicit toastDurationMs as the per-call override", async () => {
-        const payload = await toastPayloadFor({ toastDurationMs: 10_000 });
-        expect(payload.duration).toBe(10_000);
-    });
 });
 
 describe("sendUserPrompt", () => {
@@ -593,6 +624,32 @@ describe("sendUserPrompt", () => {
         expect(prompt).toHaveBeenCalledTimes(1);
     });
 
+    it("sends an augmentation as a second synthetic part on the prompt fallback and omits an empty one", async () => {
+        const prompt = mock((_input: unknown) => ({}));
+        await sendUserPrompt({ session: { prompt } }, "ses-aug-sync", "hello", {}, "<block>");
+        expect(prompt.mock.calls).toEqual([
+            [
+                {
+                    path: { id: "ses-aug-sync" },
+                    body: {
+                        parts: [
+                            { type: "text", text: "hello" },
+                            { type: "text", text: "<block>", synthetic: true },
+                        ],
+                    },
+                },
+            ],
+        ]);
+
+        const promptAsync = mock(async (_input: unknown) => ({}));
+        await sendUserPrompt({ session: { promptAsync } }, "ses-aug-blank", "hello", {}, "");
+        expect(promptAsync).toHaveBeenCalledWith({
+            path: { id: "ses-aug-blank" },
+            signal: expect.any(AbortSignal),
+            body: { parts: [{ type: "text", text: "hello" }] },
+        });
+    });
+
     it("aborts a timed-out promptAsync so it cannot enqueue the prompt later", async () => {
         let signal: AbortSignal | undefined;
         let enqueued = false;
@@ -629,13 +686,18 @@ describe("sendUserPrompt", () => {
         expect(enqueued).toBe(false);
     });
 
-    it("rejects when the session prompt API is unavailable", async () => {
-        await expect(sendUserPrompt(undefined, "ses-no-client", "hello")).rejects.toThrow(
-            "session prompt API unavailable",
+    /** The error that a send ends in, and whether it says that the prompt is in no session. */
+    async function failureOf(session: unknown): Promise<{ message: string; refused: boolean }> {
+        const error = await sendUserPrompt({ session }, "ses-refused", "hello").catch(
+            (thrown: unknown) => thrown,
         );
-        await expect(sendUserPrompt({ session: {} }, "ses-no-prompt", "hello")).rejects.toThrow(
-            "session prompt API unavailable",
-        );
+        if (!(error instanceof Error)) throw new Error("the prompt was sent");
+        return { message: error.message, refused: error instanceof PromptRefusedError };
+    }
+
+    it("refuses without a call when the session prompt API is unavailable", async () => {
+        const refusal = { message: expect.stringContaining("API unavailable"), refused: true };
+        for (const session of [null, {}]) expect(await failureOf(session)).toEqual(refusal);
     });
 
     it("propagates a rejected prompt call", async () => {
@@ -646,5 +708,39 @@ describe("sendUserPrompt", () => {
         await expect(
             sendUserPrompt({ session: { promptAsync } }, "ses-busy", "hello"),
         ).rejects.toThrow("session is busy");
+    });
+
+    // The host's SDK client has no `throwOnError`, so an HTTP error answer resolves as `{ error, response }`.
+    it("takes only a client error of promptAsync for a refusal", async () => {
+        const stored: string[] = [];
+        const answering = (method: string, status?: number) => ({
+            [method]: async () => {
+                stored.push(method);
+                const response = status === undefined ? undefined : new Response(null, { status });
+                return { error: { name: "BadRequest", data: { message: "bad part" } }, response };
+            },
+        });
+        for (const [method, status, refused] of [
+            ["promptAsync", 400, true],
+            ["promptAsync", 404, true],
+            // Something between the client and the server can give these behind a prompt that was taken.
+            ["promptAsync", 502, false],
+            ["promptAsync", undefined, false],
+            // The message is stored ahead of the turn that this call waits for.
+            ["prompt", 400, false],
+            ["prompt", 500, false],
+        ] as const)
+            expect(await failureOf(answering(method, status)), `${method} ${status}`).toEqual({
+                message:
+                    'session prompt rejected: {"name":"BadRequest","data":{"message":"bad part"}}',
+                refused,
+            });
+        expect(stored).toHaveLength(6);
+    });
+
+    it("accepts a sync prompt whose model turn ended with an error", async () => {
+        const prompt = mock(async () => ({ data: { info: { error: { name: "APIError" } } } }));
+        await sendUserPrompt({ session: { prompt } }, "ses-turn-error", "hello");
+        expect(prompt).toHaveBeenCalledTimes(1);
     });
 });

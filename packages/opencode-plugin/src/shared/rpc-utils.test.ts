@@ -1,17 +1,13 @@
 /// <reference types="bun-types" />
 
 import { afterEach, describe, expect, test } from "bun:test";
-import { type execFileSync, execFileSync as spawnSyncExecFile } from "node:child_process";
+import type { execFileSync } from "node:child_process";
 import type { readFileSync } from "node:fs";
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { join } from "node:path";
 import {
     __resetRpcIdentityTestHooks,
     __setRpcIdentityTestHooks,
-    classifyProcessKind,
-    discoverLivePiProcessIds,
-    inspectLivePiProcesses,
     isPidAlive,
     isPidIdentityPlausible,
     parseRpcPortFile,
@@ -54,17 +50,6 @@ function tasklistOutput(entries: Array<[number, string]>): string {
     return [
         '"Image Name","PID","Session Name","Session#","Mem Usage"',
         ...entries.map(([pid, command]) => `"${command}","${pid}","Console","1","10,000 K"`),
-    ].join("\r\n");
-}
-
-/** `ConvertTo-Csv` writes a null `CommandLine` as an empty, unquoted field. */
-function cimProcessListOutput(entries: Array<[number, string, string | null]>): string {
-    return [
-        '"ProcessId","Name","CommandLine"',
-        ...entries.map(
-            ([pid, name, commandLine]) =>
-                `"${pid}","${name}",${commandLine === null ? "" : `"${commandLine.replaceAll('"', '""')}"`}`,
-        ),
     ].join("\r\n");
 }
 
@@ -143,332 +128,6 @@ describe("parseRpcPortFile", () => {
         expect(parseRpcPortFile("0")).toBeNull();
         expect(parseRpcPortFile("65536")).toBeNull();
     });
-});
-
-describe("classifyProcessKind", () => {
-    test("classifies OpenCode server, OpenCode instance, Pi, and unknown commands", () => {
-        expect(classifyProcessKind("/usr/local/bin/opencode serve --hostname 127.0.0.1")).toBe(
-            "OpenCode server",
-        );
-        expect(classifyProcessKind("node /opt/opencode/bin/opencode --continue")).toBe(
-            "OpenCode instance (TUI/CLI)",
-        );
-        expect(
-            classifyProcessKind(
-                "bun /workspace/node_modules/@mariozechner/pi-coding-agent/dist/cli.js",
-            ),
-        ).toBe("Pi");
-        expect(classifyProcessKind("/usr/bin/other --flag")).toBe("process");
-        expect(classifyProcessKind(null)).toBe("process");
-    });
-
-    test("recognizes serve flags and Windows-style executable paths", () => {
-        expect(classifyProcessKind("opencode --serve=true")).toBe("OpenCode server");
-        __setRpcIdentityTestHooks({ platform: "win32" });
-        expect(classifyProcessKind("C:\\Tools\\OpenCode.exe")).toBe("OpenCode instance (TUI/CLI)");
-        expect(classifyProcessKind("PI.cmd --model test")).toBe("Pi");
-    });
-
-    test("keeps POSIX case and backslashes significant", () => {
-        __setRpcIdentityTestHooks({ platform: "linux" });
-        expect(classifyProcessKind("/usr/local/bin/PI --model test")).toBe("process");
-        expect(classifyProcessKind("/opt/tools/data\\pi")).toBe("process");
-        expect(classifyProcessKind("/usr/local/bin/pi --model test")).toBe("Pi");
-    });
-
-    test("finds the package marker in flattened ps text when the script path contains spaces", () => {
-        // `ps -o command=` drops argument boundaries, so the path splits at each space.
-        expect(
-            classifyProcessKind("node /tmp/eidnara review space/pi-coding-agent/dist/cli.js"),
-        ).toBe("Pi");
-        expect(classifyProcessKind("node /srv/my app/worker.js --output /tmp/pi")).toBe("process");
-        // The marker stops counting at the first option, where the script's own arguments begin.
-        expect(classifyProcessKind("node /srv/app.js --output /tmp/pi-coding-agent.log")).toBe(
-            "process",
-        );
-        expect(
-            classifyProcessKind(
-                "node --require ./setup.js /tmp/my dir/pi-coding-agent/dist/cli.js --model test",
-            ),
-        ).toBe("Pi");
-        // Exact argv from /proc keeps the boundary, so a marker in a later argument stays an argument.
-        expect(
-            classifyProcessKind("node\u0000/srv/worker.js\u0000/opt/pi-coding-agent/data.json"),
-        ).toBe("process");
-    });
-
-    test("ignores pi-named option values and program arguments", () => {
-        expect(classifyProcessKind("node --require pi app.js")).toBe("process");
-        expect(classifyProcessKind("node app.js --model pi")).toBe("process");
-        expect(classifyProcessKind("node /srv/worker.js --output /tmp/pi")).toBe("process");
-        expect(classifyProcessKind("python worker.py --format pi")).toBe("process");
-        expect(classifyProcessKind("python worker.py --format opencode")).toBe("process");
-        expect(classifyProcessKind("/usr/bin/vim /home/dev/notes/pi")).toBe("process");
-        expect(classifyProcessKind("bash -c cd /work && pi --model test")).toBe("process");
-    });
-
-    test("locates the script past interpreter flags, interpreter option values, and `bun run`", () => {
-        expect(
-            classifyProcessKind(
-                "node --enable-source-maps /opt/node_modules/@earendil-works/pi-coding-agent/dist/cli.js",
-            ),
-        ).toBe("Pi");
-        expect(
-            classifyProcessKind(
-                "bun run /opt/node_modules/@mariozechner/pi-coding-agent/dist/cli.js",
-            ),
-        ).toBe("Pi");
-        expect(
-            classifyProcessKind(
-                "node --require ./setup.js /opt/node_modules/@mariozechner/pi-coding-agent/dist/cli.js",
-            ),
-        ).toBe("Pi");
-        expect(
-            classifyProcessKind("node\u0000-r\u0000/opt/pi-coding-agent/hook.js\u0000app.js"),
-        ).toBe("process");
-        expect(classifyProcessKind("deno run --config /etc/pi/deno.json /srv/app.ts")).toBe(
-            "process",
-        );
-        expect(classifyProcessKind("node --diagnostic-dir /tmp/pi /srv/app.js")).toBe("process");
-        expect(classifyProcessKind("node --diagnostic-dir=/tmp/pi /srv/app.js")).toBe("process");
-    });
-
-    test("tokenizes quoted paths and NUL-separated cmdline arguments", () => {
-        __setRpcIdentityTestHooks({ platform: "win32" });
-        expect(
-            classifyProcessKind(
-                '"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\dev\\AppData\\Roaming\\npm\\node_modules\\@mariozechner\\pi-coding-agent\\dist\\cli.js"',
-            ),
-        ).toBe("Pi");
-        expect(classifyProcessKind('"C:\\Program Files\\OpenCode\\opencode.exe" serve')).toBe(
-            "OpenCode server",
-        );
-        __setRpcIdentityTestHooks({ platform: "linux" });
-        expect(classifyProcessKind("/opt/pi/bin/pi\u0000--model\u0000test\u0000")).toBe("Pi");
-        expect(classifyProcessKind("node\u0000/tmp/my app/worker.js\u0000--model\u0000pi")).toBe(
-            "process",
-        );
-    });
-});
-
-describe("discoverLivePiProcessIds", () => {
-    test("finds Pi-family harness commands while excluding the current process", () => {
-        __setRpcIdentityTestHooks({
-            processListExecFileSync: (() =>
-                [
-                    ` ${process.pid} /usr/local/bin/pi`,
-                    " 41001 /usr/local/bin/pi --model test",
-                    " 41002 node /opt/node_modules/@mariozechner/pi-coding-agent/dist/cli.js",
-                    " 41003 bun /opt/node_modules/@oh-my-pi/pi-coding-agent/dist/cli.js",
-                    " 41004 /Applications/OpenCode.app/Contents/MacOS/opencode",
-                    " 41005 node /workspace/pi-plugin/src/index.ts",
-                    " 41006 npm install @earendil-works/pi-coding-agent",
-                    " 41007 /usr/local/bin/omp --model test",
-                    " 41008 /usr/bin/node --max-old-space-size=4096 /opt/pi/bin/pi",
-                    " 41009 '/opt/pi/bin/pi' --model test",
-                    " 41010 /opt/tools/omp.cmd --flag",
-                    " 41011 sh -c exec pi --model test",
-                    " 41012 /usr/bin/timeout 3600 /usr/local/bin/pi --resume",
-                    " 41013 node /opt/pi/bin/pi.cmd",
-                ].join("\n")) as typeof execFileSync,
-        });
-
-        expect(discoverLivePiProcessIds()).toEqual([
-            41001, 41002, 41003, 41007, 41008, 41009, 41010, 41011, 41012, 41013,
-        ]);
-    });
-
-    test("discovery and classification agree on every Pi-family command shape", () => {
-        const commands = [
-            "/usr/local/bin/pi --model test",
-            "node /opt/node_modules/@mariozechner/pi-coding-agent/dist/cli.js",
-            "node --enable-source-maps /opt/node_modules/@earendil-works/pi-coding-agent/dist/cli.js",
-            "/usr/bin/node --max-old-space-size=4096 /opt/pi/bin/pi",
-            "'/opt/pi/bin/pi' --model test",
-            "/opt/tools/omp.cmd --flag",
-            "/Applications/OpenCode.app/Contents/MacOS/opencode",
-            "node /workspace/pi-plugin/src/index.ts",
-            "npm install @earendil-works/pi-coding-agent",
-        ];
-        __setRpcIdentityTestHooks({
-            processListExecFileSync: (() =>
-                [
-                    ` ${process.pid} bun test`,
-                    ...commands.map((command, index) => ` ${50_000 + index} ${command}`),
-                ].join("\n")) as typeof execFileSync,
-        });
-
-        const discovered = new Set(discoverLivePiProcessIds());
-        for (const [index, command] of commands.entries()) {
-            expect(discovered.has(50_000 + index)).toBe(classifyProcessKind(command) === "Pi");
-        }
-    });
-
-    test("reports uncertainty instead of treating an unavailable process list as empty", () => {
-        __setRpcIdentityTestHooks({
-            processListExecFileSync: (() => {
-                throw new Error("ps unavailable");
-            }) as typeof execFileSync,
-        });
-
-        expect(inspectLivePiProcesses()).toEqual({
-            state: "unreadable",
-            processIds: [],
-            error: "ps unavailable",
-        });
-    });
-
-    test("treats ps output that omits the calling process as unreadable", () => {
-        for (const output of [
-            "",
-            "ps: not supported in this sandbox\n",
-            " 41001 /usr/local/bin/pi\n",
-        ]) {
-            __setRpcIdentityTestHooks({
-                processListExecFileSync: (() => output) as typeof execFileSync,
-            });
-            expect(inspectLivePiProcesses()).toEqual({
-                state: "unreadable",
-                processIds: [],
-                error: "ps output did not list the current process",
-            });
-        }
-
-        // The caller alone is a complete, empty answer.
-        __setRpcIdentityTestHooks({
-            processListExecFileSync: (() => ` ${process.pid} bun test\n`) as typeof execFileSync,
-        });
-        expect(inspectLivePiProcesses()).toEqual({ state: "known", processIds: [] });
-    });
-
-    test("reads Windows command lines through CIM so a Pi hosted by node.exe is found", () => {
-        const calls: Array<{ file: string; args: readonly string[] }> = [];
-        __setRpcIdentityTestHooks({
-            platform: "win32",
-            processListExecFileSync: ((file: string | URL, args: readonly string[] = []) => {
-                calls.push({ file: String(file), args });
-                return cimProcessListOutput([
-                    [process.pid, "pi.exe", "pi.exe --model test"],
-                    [
-                        41001,
-                        "node.exe",
-                        '"C:\\Program Files\\nodejs\\node.exe" "C:\\Users\\dev\\AppData\\Roaming\\npm\\node_modules\\@mariozechner\\pi-coding-agent\\dist\\cli.js"',
-                    ],
-                    [
-                        41002,
-                        "node.exe",
-                        '"C:\\Program Files\\nodejs\\node.exe" C:\\work\\server.js',
-                    ],
-                    [41003, "opencode.exe", "C:\\Tools\\opencode.exe serve"],
-                    [41004, "pi.exe", null],
-                    [41005, "chrome.exe", null],
-                ]);
-            }) as typeof execFileSync,
-        });
-
-        expect(inspectLivePiProcesses()).toEqual({ state: "known", processIds: [41001, 41004] });
-        expect(calls).toHaveLength(1);
-        expect(calls[0].file).toBe("powershell.exe");
-        expect(calls[0].args.at(-1)).toContain("Get-CimInstance Win32_Process");
-    });
-
-    test("fails closed on Windows when a runtime image hides its command line", () => {
-        __setRpcIdentityTestHooks({
-            platform: "win32",
-            processListExecFileSync: (() =>
-                cimProcessListOutput([
-                    [41001, "pi.exe", "pi.exe --model test"],
-                    [41002, "node.exe", null],
-                ])) as typeof execFileSync,
-        });
-
-        expect(inspectLivePiProcesses()).toEqual({
-            state: "unreadable",
-            processIds: [],
-            error: "command line unavailable for node.exe (pid 41002)",
-        });
-    });
-
-    test("treats Windows process-list output without a CSV header as unreadable", () => {
-        __setRpcIdentityTestHooks({
-            platform: "win32",
-            processListExecFileSync: (() =>
-                "Get-CimInstance : Access denied") as typeof execFileSync,
-        });
-
-        expect(inspectLivePiProcesses()).toEqual({
-            state: "unreadable",
-            processIds: [],
-            error: "PowerShell process list unavailable",
-        });
-    });
-
-    test("keeps a Windows process whose command line spans lines, and fails closed on a torn record", () => {
-        const multiline = cimProcessListOutput([
-            [
-                41001,
-                "node.exe",
-                'node.exe "C:\\x\\pi-coding-agent\\dist\\cli.js" --prompt "line one\r\nline two"',
-            ],
-            [41002, "pi.exe", "pi.exe --model test"],
-        ]);
-        __setRpcIdentityTestHooks({
-            platform: "win32",
-            processListExecFileSync: (() => multiline) as typeof execFileSync,
-        });
-        expect(inspectLivePiProcesses()).toEqual({ state: "known", processIds: [41001, 41002] });
-
-        // An unterminated quote means the output was cut; nothing after it can be trusted.
-        __setRpcIdentityTestHooks({
-            platform: "win32",
-            processListExecFileSync: (() =>
-                `${cimProcessListOutput([[41002, "pi.exe", "pi.exe --model test"]])}\r\n"41003","node.exe","node.exe C:\\x`) as typeof execFileSync,
-        });
-        expect(inspectLivePiProcesses()).toEqual({
-            state: "unreadable",
-            processIds: [],
-            error: "PowerShell process list unavailable",
-        });
-    });
-
-    test.skipIf(process.platform === "win32")(
-        "probes the real process list even when NODE_ENV is test",
-        () => {
-            // Bun resolves executables against the launch-time PATH, so only a child process can see the fake `ps`.
-            const binDir = mkdtempSync(join(tmpdir(), "eidnara-fake-ps-"));
-            const fakePs = join(binDir, "ps");
-            // `$PPID` inside the fake `ps` is the probing process, which a real list always contains.
-            writeFileSync(
-                fakePs,
-                `#!/bin/sh\nprintf ' %s bun\\n 41999 /usr/local/bin/pi --model test\\n' "$PPID"\n`,
-            );
-            chmodSync(fakePs, 0o755);
-            try {
-                const output = spawnSyncExecFile(
-                    process.execPath,
-                    [
-                        "-e",
-                        'import { inspectLivePiProcesses } from "./rpc-utils.ts"; console.log(JSON.stringify(inspectLivePiProcesses()));',
-                    ],
-                    {
-                        cwd: import.meta.dir,
-                        encoding: "utf8",
-                        env: {
-                            ...process.env,
-                            NODE_ENV: "test",
-                            PATH: `${binDir}${delimiter}${process.env.PATH ?? ""}`,
-                        },
-                    },
-                );
-                expect(JSON.parse(String(output).trim())).toEqual({
-                    state: "known",
-                    processIds: [41999],
-                });
-            } finally {
-                rmSync(binDir, { recursive: true, force: true });
-            }
-        },
-    );
 });
 
 describe("isPidAlive", () => {
@@ -678,6 +337,29 @@ describe("isPidIdentityPlausible", () => {
             }),
         });
         expect(isPidIdentityPlausible(record(0))).toBe("inconclusive");
+    });
+
+    test.each([
+        ["node /opt/opencode/bin/opencode --continue", "plausible"],
+        ["node --require ./setup.js /opt/bin/opencode serve", "plausible"],
+        ["sh -c exec opencode serve", "plausible"],
+        ["/usr/bin/timeout 3600 /usr/local/bin/opencode", "plausible"],
+        ["'/opt/open code/opencode' serve", "plausible"],
+        // An option's value and an argument of another program name nothing that runs.
+        ["node --require opencode app.js", "inconclusive"],
+        ["node\u0000-r\u0000/opt/opencode\u0000app.js", "inconclusive"],
+        ["node /srv/worker.js --output /srv/opencode", "inconclusive"],
+        ["python worker.py --format opencode", "implausible"],
+        ["/usr/bin/vim /home/dev/notes/opencode", "implausible"],
+        // Case and backslashes count on POSIX.
+        ["/usr/local/bin/OpenCode serve", "implausible"],
+        ["/opt/tools/data\\opencode", "implausible"],
+    ] as const)("finds the program that %j runs", (cmdline, verdict) => {
+        __setRpcIdentityTestHooks({
+            platform: "linux",
+            readFileSync: linuxFiles({ [`/proc/${PID}/cmdline`]: cmdline }),
+        });
+        expect(isPidIdentityPlausible(record(0))).toBe(verdict);
     });
 
     test("uses ps start time and command probes on non-Linux platforms", () => {

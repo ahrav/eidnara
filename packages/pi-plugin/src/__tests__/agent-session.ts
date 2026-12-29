@@ -11,6 +11,8 @@ import {
     createAgentSession,
     DefaultResourceLoader,
     type ExtensionFactory,
+    type ExtensionUIContext,
+    ModelRegistry,
     ModelRuntime,
     SessionManager,
     SettingsManager,
@@ -41,18 +43,32 @@ export async function createTestAgentSession(args: {
     cwd: string;
     extensionFactories: ExtensionFactory[];
     additionalModelId?: string;
+    /** The window of the additional model; that of the first when unset. */
+    additionalContextWindow?: number;
     sessionManager?: SessionManager;
     contextWindow?: number;
+    /** Selects a virtual model that declares this window and routes to the first model. */
+    virtualWindow?: number;
     settings?: Record<string, unknown>;
     /** Tool names to enable; none when unset. */
     tools?: string[];
     tokenSize?: { min?: number; max?: number };
     tokensPerSecond?: number;
+    /** The interface the extensions see, as in Pi's TUI; the session has none when unset. */
+    ui?: Pick<ExtensionUIContext, "notify"> &
+        Partial<Pick<ExtensionUIContext, "setStatus" | "custom" | "select">>;
 }): Promise<TestAgentSession> {
     const faux = fauxProvider({
         provider: "faux",
         models: ["faux-model", ...(args.additionalModelId ? [args.additionalModelId] : [])].map(
-            (id) => ({ id, contextWindow: args.contextWindow ?? 200_000, maxTokens: 8_192 }),
+            (id, index) => ({
+                id,
+                contextWindow:
+                    (index > 0 ? args.additionalContextWindow : undefined) ??
+                    args.contextWindow ??
+                    200_000,
+                maxTokens: 8_192,
+            }),
         ),
         ...(args.tokenSize ? { tokenSize: args.tokenSize } : {}),
         ...(args.tokensPerSecond ? { tokensPerSecond: args.tokensPerSecond } : {}),
@@ -83,12 +99,28 @@ export async function createTestAgentSession(args: {
         modelsPath: null,
         refreshOnCreate: false,
     });
-    // Pi checks configured auth before an extension may switch models. The faux request itself needs none.
-    if (args.additionalModelId && faux.provider.auth.apiKey) {
+    // Pi checks configured auth before an extension may switch models and before a virtual model may
+    // route. The faux request itself needs none.
+    const checked = args.additionalModelId !== undefined || args.virtualWindow !== undefined;
+    if (checked && faux.provider.auth.apiKey) {
         faux.provider.auth.apiKey.check = async () => ({ type: "api_key" });
     }
     modelRuntime.registerNativeProvider(faux.provider);
+    if (args.virtualWindow !== undefined) {
+        modelRuntime.registerVirtualModel({
+            provider: "faux",
+            id: "auto",
+            name: "auto",
+            contextWindow: args.virtualWindow,
+            maxTokens: 8_192,
+            route: () => ({ model: faux.getModel(), thinkingLevel: "off" }),
+        });
+    }
     await modelRuntime.setRuntimeApiKey("faux", "test-key");
+    // The runtime checks its providers in the background, and a check of all of them can overtake the
+    // one for this key. Until one has ended, a virtual model routes to no model of the provider.
+    while (args.virtualWindow !== undefined && !modelRuntime.hasConfiguredAuth("faux"))
+        await Bun.sleep(1);
     const sessionManager = args.sessionManager ?? SessionManager.inMemory(args.cwd);
     const resourceLoader = new DefaultResourceLoader({
         cwd: args.cwd,
@@ -105,13 +137,24 @@ export async function createTestAgentSession(args: {
         cwd: args.cwd,
         agentDir: args.cwd,
         modelRuntime,
-        model: faux.getModel(),
+        model: new ModelRegistry(modelRuntime).find("faux", "auto") ?? faux.getModel(),
         settingsManager,
         sessionManager,
         resourceLoader,
         ...(args.tools ? { tools: args.tools } : { noTools: "all" as const }),
     });
-    await session.bindExtensions({});
+    await session.bindExtensions(
+        args.ui
+            ? {
+                  uiContext: {
+                      setStatus: () => undefined,
+                      setWidget: () => undefined,
+                      ...args.ui,
+                  } as unknown as ExtensionUIContext,
+                  mode: "tui",
+              }
+            : {},
+    );
     return {
         session,
         modelRuntime,

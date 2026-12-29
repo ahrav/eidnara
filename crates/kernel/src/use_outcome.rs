@@ -527,6 +527,31 @@ fn decision_object_ids(tx: &Transaction<'_>, id: &str) -> Result<Vec<String>, Ke
         .map_err(map_sqlite)
 }
 
+impl Envelope<'_> {
+    /// [`KernelStore::served_sessions_for`] restricted to the serves recorded under `project_digest`, as counts, derived in one statement at this envelope's own snapshot, so a caller judges the object and counts its serves in one state; an object the project never served counts `(0, 0)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns storage errors.
+    pub fn served_counts(
+        &self,
+        project_digest: &str,
+        object_id: &str,
+    ) -> Result<ServedCounts, KernelError> {
+        let (served, disputed): (i64, i64) = self
+            .tx
+            .query_row_cached(&SERVED_COUNTS_SQL, [object_id, project_digest], |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .map_err(map_read)?;
+        let count = |rows: i64| u64::try_from(rows).map_err(|_| KernelError::CorruptCanonicalRow);
+        Ok(ServedCounts {
+            served_sessions: count(served)?,
+            disputed_after_serve: count(disputed)?,
+        })
+    }
+}
+
 impl KernelStore {
     /// `served_set` returns all serving records of one session, including retired records, oldest first with their decision ids, or `None` when the session has no record. A record with zero decision rows represents a serve of an empty composition. Records persist after retirement, so the result size and the number of decision-row queries grow with the session's lifetime count of distinct served compositions.
     ///
@@ -653,37 +678,25 @@ impl KernelStore {
         Ok(advanced)
     }
 
-    /// [`Self::served_sessions_for`] restricted to the serves recorded under `project_digest`, as counts, derived in one statement at one snapshot; an object the project never served counts `(0, 0)`.
-    ///
-    /// # Errors
-    ///
-    /// Returns storage and lock errors.
+    /// [`Envelope::served_counts`] at a snapshot of its own.
+    #[cfg(feature = "test-support")]
     pub fn served_counts_for(
         &self,
         budget: &crate::applicability::EvalBudget,
         project_digest: &str,
         object_id: &str,
     ) -> Result<ServedCounts, KernelError> {
-        let limit = budget.acquire_limit();
-        let (served, disputed): (i64, i64) = self
-            .reader_with_limit(&limit)?
-            .query_row_cached(&SERVED_COUNTS_SQL, [object_id, project_digest], |row| {
-                Ok((row.get(0)?, row.get(1)?))
-            })
-            .map_err(map_read)?;
-        limit.check()?;
-        Ok(ServedCounts {
-            served_sessions: u64::try_from(served).map_err(|_| KernelError::CorruptCanonicalRow)?,
-            disputed_after_serve: u64::try_from(disputed)
-                .map_err(|_| KernelError::CorruptCanonicalRow)?,
+        self.preview_within_budget(budget, |preview| {
+            preview.served_counts(project_digest, object_id)
         })
+        .map(|(_, counts)| counts)
     }
 
     /// Retires serving records whose `retain_until` is before `now` and that no committed admission row with a live subject cites: at most [`MAX_EXPIRED_USE_OUTCOMES_PER_CALL`] per call, oldest deadline first, in one commit. Each record is rechecked under the writer and gets its own reserved receipt keyed by `now` and its id, so a citation committed after selection keeps it and a record another sweep retired since selection is skipped. The commit's own receipt is keyed by `now` and a digest of the page's ids, so only a repeat of the same page at this cutoff replays; a replay retires nothing and reports the cited rows its scan read. A page that retires nothing commits nothing.
     ///
     /// # Errors
     ///
-    /// Returns the first storage, lock, or fence error; nothing in its page is retired.
+    /// Returns the first storage, lock, or fence error; nothing in its page is reported retired, though behind [`KernelError::Io`] the page's commit can be durable.
     pub fn expire_use_outcomes(&self, now: i64) -> Result<UseOutcomeExpiry, KernelError> {
         self.expire_use_outcomes_after_selection(now, || {})
     }
@@ -706,7 +719,7 @@ impl KernelStore {
         let mut writer = self.lock_writer()?;
         let outcome = commit_with_writer(
             &mut writer,
-            self.lease_epoch(),
+            self,
             reserved_expiry_intent(EXPIRY_PRODUCER, EXPIRY_CAUSE, now, &page_key(&page)),
             |envelope| {
                 // Every record's receipt shares the producer, actor, and cause; only the key differs.

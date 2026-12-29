@@ -281,20 +281,15 @@ fn active_scan_audit_expires_with_its_capture_source_text() {
             .enqueue_memory_capture(capture_source("native-1"), 1)
             .unwrap(),
     );
+    let completed_row = store.capture_row_for_test("/project", &completed);
     assert_ne!(scan_audit_counts(temp.path()), ScanAuditCounts::EMPTY);
     assert!(
         store
-            .begin_memory_capture_attempt("/project", &completed, 0)
+            .begin_memory_capture_attempt(completed_row, 0)
             .unwrap()
     );
-    store
-        .prepare_memory_capture("/project", &completed, "[]")
-        .unwrap();
-    assert!(
-        store
-            .complete_memory_capture("/project", &completed, 7)
-            .unwrap()
-    );
+    store.prepare_memory_capture(completed_row, "[]").unwrap();
+    assert!(store.complete_memory_capture(completed_row, 7).unwrap());
     assert_eq!(
         scan_audit_counts(temp.path()),
         ScanAuditCounts::EMPTY,
@@ -306,13 +301,14 @@ fn active_scan_audit_expires_with_its_capture_source_text() {
             .enqueue_memory_capture(capture_source("native-2"), 2)
             .unwrap(),
     );
+    let abandoned_row = store.capture_row_for_test("/project", &abandoned);
     assert_ne!(scan_audit_counts(temp.path()), ScanAuditCounts::EMPTY);
     for _ in 0..MAX_CAPTURE_ATTEMPTS {
         store
-            .begin_memory_capture_attempt("/project", &abandoned, 0)
+            .begin_memory_capture_attempt(abandoned_row, 0)
             .unwrap();
         store
-            .fail_memory_capture("/project", &abandoned, "extraction_failed", 0, true, 50)
+            .fail_memory_capture(abandoned_row, "extraction_failed", 0, true, 50)
             .unwrap();
     }
     assert_eq!(
@@ -332,14 +328,11 @@ fn active_scan_audit_expires_with_its_capture_source_text() {
             .enqueue_memory_capture(capture_source("native-refused"), 3)
             .unwrap(),
     );
+    let refused_row = store.capture_row_for_test("/project", &refused);
     let source_audit = scan_audit_counts(temp.path());
     assert_ne!(source_audit, ScanAuditCounts::EMPTY);
-    store
-        .begin_memory_capture_attempt("/project", &refused, 0)
-        .unwrap();
-    store
-        .prepare_memory_capture("/project", &refused, "[]")
-        .unwrap();
+    store.begin_memory_capture_attempt(refused_row, 0).unwrap();
+    store.prepare_memory_capture(refused_row, "[]").unwrap();
     assert_ne!(
         scan_audit_counts(temp.path()),
         source_audit,
@@ -353,8 +346,7 @@ fn active_scan_audit_expires_with_its_capture_source_text() {
         );
         outcome = store
             .refuse_memory_capture_commit(
-                "/project",
-                &refused,
+                refused_row,
                 ("[]", attempts),
                 "kernel_write_refused",
                 0,
@@ -370,6 +362,38 @@ fn active_scan_audit_expires_with_its_capture_source_text() {
         scan_audit_counts(temp.path()),
         ScanAuditCounts::EMPTY,
         "an abandoned refused plan releases the audits of its text and its frozen output"
+    );
+
+    // A deleted project's source goes with its frozen output, by the delete's own write.
+    let deleted = accepted_capture(
+        store
+            .enqueue_memory_capture(capture_source("native-deleted"), 3)
+            .unwrap(),
+    );
+    let deleted_row = store.capture_row_for_test("/project", &deleted);
+    store.begin_memory_capture_attempt(deleted_row, 0).unwrap();
+    store.prepare_memory_capture(deleted_row, "[]").unwrap();
+    assert_ne!(scan_audit_counts(temp.path()), ScanAuditCounts::EMPTY);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let abandoned = store.abandon_captures_of_project("/project", 4, deadline, &|| false);
+    assert!(abandoned.unwrap());
+    assert_eq!(scan_audit_counts(temp.path()), ScanAuditCounts::EMPTY);
+
+    // No harness has asked this queue for work, so the source is kept for the 30 days. The same message is offered each
+    // time, so the enqueue that drops the source stores nothing beside it. The last one prunes an hour after the one
+    // before.
+    let offer = |now_ms: i64| {
+        store
+            .enqueue_memory_capture(capture_source("native-waiting"), now_ms)
+            .unwrap();
+        scan_audit_counts(temp.path())
+    };
+    assert_ne!(offer(3), ScanAuditCounts::EMPTY);
+    assert_ne!(offer(2_592_000_003), ScanAuditCounts::EMPTY);
+    assert_eq!(
+        offer(2_595_600_003),
+        ScanAuditCounts::EMPTY,
+        "an expired source releases its text and the scan audit of that text"
     );
 
     accepted_capture(
@@ -398,25 +422,20 @@ fn reconciliation_retry_retires_the_frozen_output_audit_and_keeps_the_source_aud
             .enqueue_memory_capture(capture_source("native-1"), 1)
             .unwrap(),
     );
+    let job_row = store.capture_row_for_test("/project", &job);
     let source_audit = scan_audit_counts(temp.path());
     assert_ne!(source_audit, ScanAuditCounts::EMPTY);
 
     for attempt in 1..=3 {
-        assert!(
-            store
-                .begin_memory_capture_attempt("/project", &job, 0)
-                .unwrap()
-        );
-        store
-            .prepare_memory_capture("/project", &job, "[]")
-            .unwrap();
+        assert!(store.begin_memory_capture_attempt(job_row, 0).unwrap());
+        store.prepare_memory_capture(job_row, "[]").unwrap();
         assert_ne!(
             scan_audit_counts(temp.path()),
             source_audit,
             "frozen output records its own audit"
         );
         store
-            .retry_memory_capture_reconciliation("/project", &job, ("[]", attempt), 0, 50)
+            .retry_memory_capture_reconciliation(job_row, ("[]", attempt), 0, 50)
             .unwrap();
         assert_eq!(
             scan_audit_counts(temp.path()),
@@ -425,10 +444,8 @@ fn reconciliation_retry_retires_the_frozen_output_audit_and_keeps_the_source_aud
         );
     }
 
-    store
-        .prepare_memory_capture("/project", &job, "[]")
-        .unwrap();
-    assert!(store.complete_memory_capture("/project", &job, 7).unwrap());
+    store.prepare_memory_capture(job_row, "[]").unwrap();
+    assert!(store.complete_memory_capture(job_row, 7).unwrap());
     assert_eq!(scan_audit_counts(temp.path()), ScanAuditCounts::EMPTY);
 }
 
@@ -444,11 +461,8 @@ fn prepare_that_loses_a_terminal_race_records_no_frozen_output_audit() {
             .enqueue_memory_capture(capture_source("native-1"), 1)
             .unwrap(),
     );
-    assert!(
-        store
-            .begin_memory_capture_attempt("/project", &job, 0)
-            .unwrap()
-    );
+    let job_row = store.capture_row_for_test("/project", &job);
+    assert!(store.begin_memory_capture_attempt(job_row, 0).unwrap());
     let before = scan_audit_counts(temp.path());
 
     // Hold SQLite's write lock so the prepare's preliminary read sees a pending
@@ -460,14 +474,15 @@ fn prepare_that_loses_a_terminal_race_records_no_frozen_output_audit() {
     deletion
         .execute("DELETE FROM memory_capture_jobs WHERE job_id=?1", [&job])
         .unwrap();
-    let worker = {
-        let store = Arc::clone(&store);
-        let job = job.clone();
-        std::thread::spawn(move || store.prepare_memory_capture("/project", &job, "[]"))
-    };
-    std::thread::sleep(Duration::from_millis(500));
-    deletion.commit().unwrap();
-    assert_eq!(worker.join().unwrap().unwrap(), None);
+    // The worker takes the row read above: looked up behind the deletion's
+    // commit it would be gone, and the lookup panics on a missing row.
+    let prepared = std::thread::scope(|scope| {
+        let worker = scope.spawn(|| store.prepare_memory_capture(job_row, "[]"));
+        std::thread::sleep(Duration::from_millis(500));
+        deletion.commit().unwrap();
+        worker.join().unwrap()
+    });
+    assert_eq!(prepared.unwrap(), None);
 
     assert_eq!(
         scan_audit_counts(temp.path()),
@@ -631,6 +646,7 @@ fn lineage_copy_links_source_scans_without_rescanning_and_survives_source_deleti
             compaction_observed: true,
             anchor: Some(&anchor),
             now_ms: 2,
+            knows_shape: &|_| true,
         })
         .unwrap();
     assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -1541,6 +1557,68 @@ fn a_provider_rule_detection_persists_its_label_in_scan_detections() {
         .collect::<rusqlite::Result<Vec<_>>>()
         .unwrap();
     assert_eq!(labels, vec!["slack_token".to_string()]);
+}
+
+/// A vendor's token that a user names in a sentence never reaches the capture
+/// queue, whose text a pasted row stores as it stands: not with a mark behind it,
+/// and not beside words that clear a finding of the corpus rules. The audit names
+/// the vendor.
+#[test]
+fn a_captured_message_stores_no_vendor_token() {
+    let body = "q8Zt3Kp1Lm9Xw2Vb7Ny4Rc6Hd0J";
+    for (token, marker, label) in [
+        (
+            format!("ya29.a0AfH6SMB{body}"),
+            "<GOOGLE_OAUTH_TOKEN_REDACTED>",
+            "google_oauth_token",
+        ),
+        (
+            format!("glpat-{body}.01.0a1bcdefg"),
+            "<GITLAB_TOKEN_REDACTED>",
+            "gitlab_token",
+        ),
+        (
+            format!("gldt-{}", &body[..20]),
+            "<GITLAB_TOKEN_REDACTED>",
+            "gitlab_token",
+        ),
+        (
+            ["npm_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5", "0Zb5Hm"].concat(),
+            "<NPM_TOKEN_REDACTED>",
+            "npm_token",
+        ),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let descriptor = MemoryStore::test_descriptor(temp.path(), "production-capture-token");
+        let store = MemoryStore::open(&descriptor).unwrap();
+        let message = |token: &str| {
+            format!(
+                "Our test token is {token}, please rotate it on Friday (the old one was {token}). Not {token}."
+            )
+        };
+        accepted_capture(
+            store
+                .enqueue_memory_capture(
+                    CaptureSource {
+                        text: &message(&token),
+                        ..capture_source("native-1")
+                    },
+                    1,
+                )
+                .unwrap(),
+        );
+        let queued = store.pending_memory_captures("/project", "pi", 1).unwrap();
+        assert_eq!(queued[0].text, message(marker));
+        let connection = Connection::open(temp.path().join("memory.sqlite")).unwrap();
+        let labels = connection
+            .prepare("SELECT DISTINCT label_id FROM scan_detections")
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(0))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap();
+        assert_eq!(labels, [label]);
+    }
 }
 
 #[test]

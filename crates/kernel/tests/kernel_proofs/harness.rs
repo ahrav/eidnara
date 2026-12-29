@@ -166,6 +166,7 @@ impl Proof {
         let expected = match fault {
             RestoreFault::BeforeDisplace | RestoreFault::AfterDisplace => KernelError::Fault,
             RestoreFault::RecoveryFailure => KernelError::InvalidRestore,
+            RestoreFault::MarkerRemoval => KernelError::InvalidRestore,
         };
         assert_eq!(error, expected, "{fault:?}");
         self.restart();

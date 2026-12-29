@@ -4,13 +4,14 @@
  */
 
 import { type ChildProcess, spawn } from "node:child_process";
-import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { resolveEidnaraUserConfigPath } from "@eidnara/opencode/config/config-paths";
 import { isSecretKey, keepsScalarValue } from "@eidnara/opencode/shared/redaction";
 import { FIXTURE_KEY } from "../mock-provider/server";
-import { waitForChildExit } from "../process-exit";
+import { SurvivingChildError, waitForChildExit } from "../process-exit";
+import { noteFixtureRoot } from "../rust-runner/fixture-root";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
@@ -59,6 +60,7 @@ export interface SpawnedOpencode {
     url: string;
     port: number;
     env: IsolatedEnv;
+    pid: number | undefined;
     kill: () => Promise<void>;
     stdout: () => string;
     stderr: () => string;
@@ -75,6 +77,8 @@ export interface SpawnOptions {
     openCodeConfigExtra?: Record<string, unknown>;
     /** Override the mock model's context token limit. Default 200000. */
     modelContextLimit?: number;
+    /** Leaves both limits of the mock model out. */
+    omitModelLimit?: boolean;
     /** Override the mock model's output token limit, which OpenCode sends as `max_tokens`. Default 8192. */
     modelOutputLimit?: number;
     /** The mock provider's model id; a forwarding run names the real model here. */
@@ -83,6 +87,8 @@ export interface SpawnOptions {
     mockApiKey?: string;
     /** Reuse an isolated env so direct host starts before OpenCode and survives serve restarts. */
     existingEnv?: IsolatedEnv;
+    /** Starts OpenCode over the files that `writeConfigs` and a step since have left in `existingEnv`, and writes none. */
+    keepsConfigs?: boolean;
     /** User-tier host connection file. When set, the user config carries `host.connection_file`. */
     userHostConnectionFile?: string;
     /**
@@ -90,6 +96,8 @@ export interface SpawnOptions {
      * caller runs its own host or none.
      */
     provisionHost?: boolean;
+    /** The plugin OpenCode loads, a bundle or a package directory; the workspace's bundle when absent. */
+    pluginEntry?: string;
     /** `projectEidnaraConfig` is written to `<workdir>/.eidnara/eidnara.jsonc` when set. */
     projectEidnaraConfig?: Record<string, unknown>;
     /**
@@ -109,9 +117,10 @@ export interface SpawnOptions {
      * `bedrock` makes `amazon-bedrock` the only credentialed provider: it is pointed at
      * `baseURL`, the built-in `anthropic` provider at `anthropicSentinelURL`, the mock Anthropic
      * provider is left out, and the child gets no `ANTHROPIC_API_KEY`. Its AWS credentials
-     * travel in `extraEnv`.
+     * travel in `extraEnv`. Without an address the config names none, and OpenCode calls the
+     * provider's own.
      */
-    bedrock?: { baseURL: string; region: string; model: string; anthropicSentinelURL: string };
+    bedrock?: { baseURL?: string; region: string; model: string; anthropicSentinelURL?: string };
 }
 
 /**
@@ -141,7 +150,8 @@ export function createIsolatedEnv(): IsolatedEnv {
     // The prefix is what `reapRecordedRustProcesses` scans for; the rest stays short because
     // the direct host binds a Unix socket under `dataDir` and the path is bounded by `SUN_LEN`.
     const unique = `opencode-e2e-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-    const base = join(tmpdir(), unique);
+    // The real path, as the daemon and the plugin name it where the temporary directory lies behind a link.
+    const base = join(realpathSync(tmpdir()), unique);
     const configDir = join(base, "config");
     const dataDir = join(base, "data");
     const cacheDir = join(base, "cache");
@@ -151,6 +161,7 @@ export function createIsolatedEnv(): IsolatedEnv {
     for (const d of [configDir, dataDir, cacheDir, workdir]) {
         mkdirSync(d, { recursive: true });
     }
+    noteFixtureRoot(dataDir);
     return { configDir, dataDir, cacheDir, workdir };
 }
 
@@ -179,8 +190,8 @@ export function userEidnaraConfigPath(env: IsolatedEnv): string {
  * Writes `opencode.json`, the user-tier `eidnara.jsonc`, and the project `.eidnara/eidnara.jsonc`.
  * The eidnara defaults use small thresholds so tests reach the transform's execute path quickly.
  */
-function writeConfigs(env: IsolatedEnv, mockProviderURL: string, opts: SpawnOptions): void {
-    const pluginSpec = `file://${pluginEntryPath()}`;
+export function writeConfigs(env: IsolatedEnv, mockProviderURL: string, opts: SpawnOptions): void {
+    const pluginSpec = `file://${opts.pluginEntry ?? pluginEntryPath()}`;
     /** Every caller-supplied config channel is written to disk beside the others, and all three are `Record<string, unknown>` — an easy mix-up — so each is guarded rather than only the one an unauthenticated serve reads. */
     const extra = canonicalConfig(opts.openCodeConfigExtra, "openCodeConfigExtra") ?? {};
     const eidnaraConfig = canonicalConfig(opts.eidnaraConfig, "eidnaraConfig");
@@ -189,17 +200,24 @@ function writeConfigs(env: IsolatedEnv, mockProviderURL: string, opts: SpawnOpti
     const extraWithoutProvider = { ...extra };
     delete extraWithoutProvider.provider;
 
-    const limit = {
-        context: opts.modelContextLimit ?? 200000,
-        output: opts.modelOutputLimit ?? 8192,
-    };
+    const limit = opts.omitModelLimit
+        ? undefined
+        : {
+              context: opts.modelContextLimit ?? 200000,
+              output: opts.modelOutputLimit ?? 8192,
+          };
     const harnessProviders: Record<string, unknown> = opts.bedrock
         ? {
               "amazon-bedrock": {
-                  options: { baseURL: opts.bedrock.baseURL, region: opts.bedrock.region },
+                  options: {
+                      ...(opts.bedrock.baseURL ? { baseURL: opts.bedrock.baseURL } : {}),
+                      region: opts.bedrock.region,
+                  },
                   models: { [opts.bedrock.model]: { limit } },
               },
-              anthropic: { options: { baseURL: opts.bedrock.anthropicSentinelURL } },
+              ...(opts.bedrock.anthropicSentinelURL
+                  ? { anthropic: { options: { baseURL: opts.bedrock.anthropicSentinelURL } } }
+                  : {}),
           }
         : {
               "mock-anthropic": {
@@ -467,7 +485,7 @@ function rejectOnSpawnError(child: ChildProcess, cancellation?: AbortSignal): Pr
     });
 }
 
-async function stopChild(child: ChildProcess, timeoutMs = 3_000): Promise<void> {
+export async function stopChild(child: ChildProcess, timeoutMs = 3_000): Promise<void> {
     if (child.exitCode !== null || child.signalCode !== null || child.pid === undefined) return;
 
     const exitedAfterTerm = waitForChildExit(child, timeoutMs);
@@ -477,7 +495,7 @@ async function stopChild(child: ChildProcess, timeoutMs = 3_000): Promise<void> 
     const exitedAfterKill = waitForChildExit(child, timeoutMs);
     child.kill("SIGKILL");
     if (!(await exitedAfterKill)) {
-        throw new Error("opencode serve did not exit after SIGKILL");
+        throw new SurvivingChildError("opencode did not exit after SIGKILL");
     }
 }
 
@@ -536,6 +554,31 @@ function isInheritableEnvKey(key: string): boolean {
     // Dropping ambient secrets leaves `extraEnv` as the only caller-secret channel, so `assertSecretsBoundToLoopback` covers all caller secrets.
     if (isSensitiveEnvKey(key)) return false;
     return true;
+}
+
+/**
+ * The environment of an OpenCode process over `env`: this process's inheritable variables, the
+ * isolated directories, the fixture key where `fixtureKey` holds, and `extraEnv` over them.
+ */
+export function openCodeChildEnv(
+    env: IsolatedEnv,
+    options: { fixtureKey: boolean; extraEnv?: Record<string, string> },
+): Record<string, string> {
+    const childEnv: Record<string, string> = {};
+    for (const [key, value] of Object.entries(process.env)) {
+        if (value === undefined) continue;
+        if (!isInheritableEnvKey(key)) continue;
+        childEnv[key] = value;
+    }
+    childEnv.OPENCODE_CONFIG_DIR = env.configDir;
+    childEnv.XDG_CONFIG_HOME = env.configDir;
+    childEnv.XDG_DATA_HOME = env.dataDir;
+    childEnv.XDG_CACHE_HOME = env.cacheDir;
+    // OpenCode's start waits for its npm install of `@opencode-ai/plugin`. The audit of that install computes for
+    // about two minutes where npm's cache holds no earlier result, and OpenCode drops its report.
+    childEnv.npm_config_audit = "false";
+    if (options.fixtureKey) childEnv.ANTHROPIC_API_KEY = FIXTURE_KEY;
+    return { ...childEnv, ...options.extraEnv };
 }
 
 /**
@@ -630,22 +673,13 @@ async function spawnOpencodeWithProvision(
         const env = resolvedOpts.existingEnv ?? createIsolatedEnv();
         const port = resolvedOpts.port ?? (await pickFreePort());
 
-        writeConfigs(env, resolvedOpts.mockProviderURL, resolvedOpts);
+        if (!resolvedOpts.keepsConfigs)
+            writeConfigs(env, resolvedOpts.mockProviderURL, resolvedOpts);
 
-        const childEnv: Record<string, string> = {};
-        for (const [key, value] of Object.entries(process.env)) {
-            if (value === undefined) continue;
-            if (!isInheritableEnvKey(key)) continue;
-            childEnv[key] = value;
-        }
-        childEnv.OPENCODE_CONFIG_DIR = env.configDir;
-        childEnv.XDG_CONFIG_HOME = env.configDir;
-        childEnv.XDG_DATA_HOME = env.dataDir;
-        childEnv.XDG_CACHE_HOME = env.cacheDir;
-        if (!resolvedOpts.bedrock) childEnv.ANTHROPIC_API_KEY = FIXTURE_KEY;
-        for (const [key, value] of Object.entries(resolvedOpts.extraEnv ?? {})) {
-            childEnv[key] = value;
-        }
+        const childEnv = openCodeChildEnv(env, {
+            fixtureKey: !resolvedOpts.bedrock,
+            extraEnv: resolvedOpts.extraEnv,
+        });
 
         // Sensitive `extraEnv` requires `hostname: "127.0.0.1"` unless `allowSecretEnvOffLoopback` is true.
         child = spawn("opencode", ["serve", "--port", String(port), "--hostname", hostname], {
@@ -676,6 +710,7 @@ async function spawnOpencodeWithProvision(
             url,
             port,
             env,
+            pid: child.pid,
             stdout: () => stdoutBuf,
             stderr: () => stderrBuf,
             hostStack: resources?.host,
@@ -691,6 +726,7 @@ async function spawnOpencodeWithProvision(
         throw new Error(
             `opencode serve failed to start.\n--- stdout ---\n${stdoutBuf}\n--- stderr ---\n${stderrBuf}\n\n${String(error)}` +
                 (cleanupError === undefined ? "" : `\ncleanup failed: ${String(cleanupError)}`),
+            { cause: cleanupError },
         );
     }
 }
@@ -704,7 +740,6 @@ export const __spawnOpencodeTest = {
     canonicalizeSpawnConfigs,
     isInheritableEnvKey,
     rejectOnSpawnError,
-    stopChild,
     spawnOpencodeWithProvision,
     writeConfigs,
 };

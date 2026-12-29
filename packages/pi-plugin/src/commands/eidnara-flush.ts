@@ -1,7 +1,8 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
+import { FLUSH_STATUS_TIMEOUT_MS, flushAnswer } from "@eidnara/opencode/shared/flush-answer";
 import {
-    COMPACTION_OFF_COMMAND_UNAVAILABLE,
     callDaemonSession,
+    compactionOffCommandText,
     type DaemonSessionDeps,
 } from "./daemon-session-routes";
 import { resolveSessionId, sendCtxStatusMessage } from "./pi-command-utils";
@@ -24,22 +25,26 @@ export function registerCtxFlushCommand(pi: ExtensionAPI, deps: RegisterCtxFlush
             if (deps.compactionOff) {
                 sendCtxStatusMessage(pi, {
                     title: "/eidnara-flush",
-                    text: COMPACTION_OFF_COMMAND_UNAVAILABLE,
+                    text: compactionOffCommandText(deps.compactionOff),
                     level: "warning",
                 });
                 return;
             }
 
             let result: string;
+            const status = await callDaemonSession(
+                deps,
+                ctx,
+                "session.status",
+                { method: "session.status", session_id: sessionId },
+                FLUSH_STATUS_TIMEOUT_MS,
+            ).catch(() => undefined);
             try {
                 const value = await callDaemonSession(deps, ctx, "session.flush", {
                     method: "session.flush",
                     session_id: sessionId,
                 });
-                result =
-                    value.armed === false
-                        ? "No pending operations to flush."
-                        : "Flushed: Changes take effect on next message.";
+                result = flushAnswer(value, status).text;
             } catch (error) {
                 result = `Error: Failed to flush context operations. ${error instanceof Error ? error.message : String(error)}`;
             }

@@ -1,6 +1,7 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, spyOn, test } from "bun:test";
 import { ConnectionFileError } from "../host-client/connection-file";
 import { HostCallError } from "../host-client/errors";
+import * as logger from "../logger";
 import {
     ConnectionIdentityChangedError,
     type DecisionSpecInput,
@@ -16,7 +17,7 @@ import {
     kernelMemorySnapshotFrom,
     StoreLifecycleError,
 } from "./client";
-import { readSearchMemorySnapshot } from "./snapshot-read";
+import { readSearchMemorySnapshot, readStaleMarks } from "./snapshot-read";
 import { MAX_COMMIT_OPERATIONS, MAX_COMMIT_TOKENS, MAX_READ_OBJECT_IDS } from "./wire";
 
 const PROJECT = "/repo/project";
@@ -225,6 +226,29 @@ describe("KernelClient gating", () => {
         expect(result.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
         expect(transport.bodies("kernel.commit")).toHaveLength(1);
     });
+
+    test("a write that the host ended as cancelled may have been applied, and is not sent again", async () => {
+        const ended = () => new HostCallError("terminal", "request cancelled", "cancelled");
+        for (const isCallers of [true, false]) {
+            const transport = new FakeTransport();
+            const controller = new AbortController();
+            transport.queue(() => {
+                if (isCallers) controller.abort();
+                throw ended();
+            });
+            const result = await client(transport).create(spec, {
+                ...intent,
+                signal: controller.signal,
+            });
+            expect(result.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
+            expect(transport.bodies("kernel.commit")).toHaveLength(1);
+        }
+        // A read leaves nothing that anybody could be in doubt of.
+        const read = await client(new FakeTransport().queue(ended())).read({
+            surface: "auto_inject",
+        });
+        expect(read.state).toEqual({ kind: "invalid", reason: "internal" });
+    });
 });
 
 describe("KernelClient transport mapping", () => {
@@ -254,6 +278,25 @@ describe("KernelClient transport mapping", () => {
         expect(transport.calls).toHaveLength(2);
     });
 
+    test("outcome_unknown on a lookup of newest versions reissues once, under the session and the project of the client", async () => {
+        const chains = [{ state: "resolved", head_id: "mem_b", head_live: true }];
+        const transport = new FakeTransport().queue(
+            new HostCallError("outcome_unknown", "deadline", "request_deadline"),
+            { state: { kind: "available" }, chains },
+        );
+        const result = await client(transport).chainHeads({ objectIds: ["mem_a"] });
+        expect(isAvailable(result) && [...result.heads]).toEqual([["mem_a", "mem_b"]]);
+        const sent = {
+            method: "kernel.chain",
+            session_id: SESSION,
+            project_root: PROJECT,
+            ids: ["mem_a"],
+        };
+        expect(transport.calls.map(({ body }) => body)).toEqual([sent, sent]);
+        // The 2 s that `staleMarks` waits at most are its own: a door's answer rests on this one.
+        expect(transport.calls[0]?.timeoutMs).toBeGreaterThan(2_000);
+    });
+
     test("a second outcome_unknown on the same read is daemon_absent", async () => {
         const transport = new FakeTransport().queue(
             new HostCallError("outcome_unknown", "deadline"),
@@ -276,6 +319,37 @@ describe("KernelClient transport mapping", () => {
         const bodies = transport.bodies("kernel.commit");
         expect(bodies).toHaveLength(2);
         expect(JSON.stringify(bodies[0])).toBe(JSON.stringify(bodies[1]));
+    });
+
+    test("an admission_policy refusal or a used key settles a first send and leaves a reissued write outcome_unknown", async () => {
+        // A route whose memory is off refuses ahead of the receipt lookup, so a refusal behind an ambiguous send says nothing of that send.
+        const refused = { state: { kind: "invalid", reason: "admission_policy" } };
+        // A used key behind a reissue can be that of the first send, applied and its memory erased since.
+        const used = { state: { kind: "invalid", reason: "operation_key_reused" } };
+        // A `not_found` comes from inside the commit's transaction, behind the receipt lookup, so behind a reissue it
+        // still settles the write. A busy store and a conflict behind a reissue are returned as they came, as before.
+        const missing = { state: { kind: "invalid", reason: "not_found" } };
+        const busy = { state: { kind: "unavailable", reason: "store_busy" } };
+        const advanced = { state: { kind: "conflict", reason: "known_as_of_advanced" } };
+        const lost = () => new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+        const unbound = new HostCallError("terminal", "no binding", "route_unbound");
+        const unknown = { kind: "unavailable", reason: "outcome_unknown" };
+        for (const [replies, state] of [
+            [[refused], refused.state],
+            [[unbound, refused], refused.state],
+            [[lost(), refused], unknown],
+            [[used], used.state],
+            [[lost(), used], unknown],
+            [[lost(), unbound, refused], unknown],
+            [[lost(), missing], missing.state],
+            [[lost(), busy], busy.state],
+            [[lost(), advanced], advanced.state],
+        ] as const) {
+            const transport = new FakeTransport().queue(...replies);
+            const result = await client(transport).create(spec, intent);
+            expect(result.state).toEqual(state as typeof result.state);
+            expect(transport.bodies("kernel.commit")).toHaveLength(replies.length);
+        }
     });
 
     test("an already-expired deadline is cancelled before any transport call", async () => {
@@ -462,6 +536,31 @@ describe("KernelClient transport mapping", () => {
         expect(transport.bodies("kernel.commit")).toHaveLength(2);
     });
 
+    test("a refused start is daemon_unconfirmed for a write, and outcome_unknown behind one that was sent", async () => {
+        const refused = () =>
+            Object.assign(new Error("refused"), { code: "incompatible_daemon", state: "running" });
+        const write = (transport: FakeTransport) => client(transport).create(spec, intent);
+        const first = await write(new FakeTransport().queue(refused()));
+        expect(first.state).toEqual({ kind: "unavailable", reason: "daemon_unconfirmed" });
+        const sent = new HostCallError("outcome_unknown", "deadline", "request_deadline");
+        const second = await write(new FakeTransport().queue(sent, refused()));
+        expect(second.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
+    });
+
+    test("an error whose members cannot be read is invalid(internal)", async () => {
+        for (const name of ["behind", "state"]) {
+            const error = Object.defineProperty(new Error("odd"), name, {
+                get: () => {
+                    throw new Error("unreadable");
+                },
+            });
+            const result = await client(new FakeTransport().queue(error)).read({
+                surface: "auto_inject",
+            });
+            expect([name, result.state]).toEqual([name, { kind: "invalid", reason: "internal" }]);
+        }
+    });
+
     test("other terminal codes, foreign errors, and terminal connection-file faults are invalid(internal), not daemon_absent", async () => {
         // host-client treats every connection-file code but `deadline_expired` as terminal; a foreign-owned or insecure file is a misconfiguration, not a daemon that is not running.
         for (const error of [
@@ -475,6 +574,25 @@ describe("KernelClient transport mapping", () => {
             const transport = new FakeTransport().queue(error);
             const result = await client(transport).read({ surface: "auto_inject" });
             expect(result.state).toEqual({ kind: "invalid", reason: "internal" });
+        }
+    });
+
+    test("the log line of an internal fault shows the daemon's answer with its secrets masked", async () => {
+        const made = ["made", "up", "value"].join("-");
+        const assignment = ["password", "=", made].join("");
+        const warn = spyOn(logger.sessionLog, "warn").mockImplementation(() => {});
+        try {
+            const transport = new FakeTransport().queue(
+                new HostCallError("terminal", `refused, ${assignment}`, "bad_request"),
+            );
+            await client(transport).read({ surface: "auto_inject" });
+            expect(warn.mock.calls.length).toBe(1);
+            const [session, line] = warn.mock.calls[0];
+            expect(session).toBe(SESSION);
+            expect(line).toContain("(terminal/bad_request): refused, ");
+            expect(line).not.toContain(made);
+        } finally {
+            warn.mockRestore();
         }
     });
 
@@ -522,6 +640,35 @@ describe("KernelClient transport mapping", () => {
         expect(commits[0]?.tokens).toEqual([{ object_id: "mem_a", known_as_of: 5 }]);
         expect(commits[1]?.tokens).toEqual([{ object_id: "mem_a", known_as_of: 2 }]);
         expect(kernel.tokens.get(PROJECT, "mem_a")).toEqual({ object_id: "mem_a", known_as_of: 3 });
+    });
+
+    test("a row carries the mark of one principal's record as the caller gave it, and none where it gave none", async () => {
+        const reply = commitReply(3, false, "mem_a");
+        const transport = new FakeTransport().queue(readReply(2, "mem_a"), reply, reply, reply);
+        const kernel = client(transport);
+        await kernel.read({ surface: "auto_inject" });
+        const marked: DecisionSpecInput = { ...spec, principal_only: true };
+        await kernel.create(marked, intent);
+        await kernel.revise("mem_a", marked, intent);
+        await kernel.create(spec, intent);
+        const sent = transport.bodies("kernel.commit").map((body) => body.operations);
+        expect(sent).toMatchObject([[{ spec: marked }], [{ spec: marked }], [{ spec }]]);
+        expect(JSON.stringify(sent[2])).not.toContain("principal_only");
+    });
+
+    test("a read whose row says that it is hidden or secret gives no token of any of its rows", async () => {
+        const hidden = { ...row("mem_b", 5), visibility: "hidden", labeled: false };
+        const { object, ...rest } = row("mem_b", 5);
+        const secret = { ...rest, object: { ...object, sensitivity: "secret" } };
+        for (const contradictory of [undefined, hidden, secret]) {
+            const reply = readReply(5, "mem_a");
+            if (contradictory) reply.rows.push(contradictory);
+            const kernel = client(new FakeTransport().queue(reply));
+            const { state } = await kernel.read({ surface: "explicit_search" });
+            expect(state.kind).toBe(contradictory ? "invalid" : "available");
+            const token = kernel.tokens.get(PROJECT, "mem_a");
+            expect(token?.known_as_of).toBe(contradictory ? undefined : 5);
+        }
     });
 
     test("a connection identity refusal after a reissued write stays outcome_unknown", async () => {
@@ -697,6 +844,22 @@ describe("KernelClient reads", () => {
         expect(transport.calls).toHaveLength(3);
         expect(c.tokens.get(PROJECT, "o1")).toBeUndefined();
         expect(c.tokens.knownAsOfFor(PROJECT)).toBeUndefined();
+    });
+
+    test("a page whose snapshot diverged is not read again with its cursor, and the tokens drop", async () => {
+        for (const refusal of [new ConnectionIdentityChangedError(), DIVERGED]) {
+            const transport = new FakeTransport().queue(readReply(5, "o1"), refusal);
+            const c = client(transport);
+            await c.read({ surface: "explicit_search" });
+            const page = await c.read({
+                surface: "explicit_search",
+                asOf: 5,
+                before: { createdCommitSeq: 1, objectId: "o1" },
+            });
+            expect(page.state).toEqual({ kind: "unavailable", reason: "snapshot_diverged" });
+            expect(transport.calls).toHaveLength(2);
+            expect(c.tokens.get(PROJECT, "o1")).toBeUndefined();
+        }
     });
 
     test("a filtered read carries object_ids on the wire", async () => {
@@ -1003,6 +1166,29 @@ describe("KernelClient mutations", () => {
         expect(c.tokens.get(PROJECT, "o1")).toBeUndefined();
     });
 
+    test("a target whose connection changed behind the refresh is read once more and not called retracted", async () => {
+        for (const changes of [1, 2]) {
+            const transport = new FakeTransport();
+            transport.identity = "daemon-0";
+            const reads = [3, 8].map((knownAsOf, index) => () => {
+                if (index < changes) transport.identity = `daemon-${index + 1}`;
+                return readReply(knownAsOf, "o1");
+            });
+            transport.queue(...reads, commitReply(9, false, "o1"));
+            const result = await client(transport).archive("o1", intent);
+            expect(transport.bodies("kernel.read")).toHaveLength(2);
+            expect(transport.bodies("kernel.commit").map((body) => body.tokens)).toEqual(
+                changes === 1 ? [[{ object_id: "o1", known_as_of: 8 }]] : [],
+            );
+            // The second change is told as it is. The commit is not tried a third time.
+            expect(result.state).toEqual(
+                changes === 1
+                    ? { kind: "available" }
+                    : { kind: "unavailable", reason: "snapshot_diverged" },
+            );
+        }
+    });
+
     test("a target still absent after the refresh read is never committed", async () => {
         const transport = new FakeTransport().queue(readReply(3, "other"));
         const result = await client(transport).archive("foreign", intent);
@@ -1058,9 +1244,19 @@ describe("KernelClient mutations", () => {
     });
 
     test("a truncated one-object refresh with no row is an internal error, not a retraction", async () => {
+        // The words for that state send the reader to the plugin's log.
+        const lines: unknown[] = [];
+        const warn = spyOn(logger.sessionLog, "warn").mockImplementation((_session, line) => {
+            lines.push(line);
+        });
         const transport = new FakeTransport().queue({ ...readReply(3), truncated: true });
-        const result = await client(transport).archive("o1", intent);
+        const result = await client(transport)
+            .archive("o1", intent)
+            .finally(() => warn.mockRestore());
         expect(result.state).toEqual({ kind: "invalid", reason: "internal" });
+        expect(lines).toEqual([
+            "memory kernel.read failed as invalid:internal: one object alone did not fit an answer",
+        ]);
         expect(transport.bodies("kernel.read")).toHaveLength(1);
         expect(transport.bodies("kernel.commit")).toHaveLength(0);
     });
@@ -1213,13 +1409,25 @@ describe("kernelMemorySnapshotFrom", () => {
 describe("readSearchMemorySnapshot", () => {
     const gatedFlags = (transport: FakeTransport) =>
         transport.bodies("kernel.read").map((body) => body.gated);
+    /** Of `o1` and `o2`, the first alone is marked stale. */
+    const MARKS = {
+        state: { kind: "available" },
+        chains: [
+            { state: "resolved", head_id: "o1", caution: "outdated" },
+            { state: "resolved", head_id: "o2", caution: "inferred" },
+        ],
+    };
 
     test("an available gated read is the snapshot, in one read", async () => {
-        const transport = new FakeTransport().queue({ ...readReply(9, "o1"), gated: true });
+        const transport = new FakeTransport().queue(
+            { ...readReply(9, "o1", "o2"), gated: true },
+            MARKS,
+        );
         const snapshot = await readSearchMemorySnapshot(client(transport));
         expect(snapshot.state).toEqual({ kind: "available" });
-        expect(snapshot.rows.map((row) => row.object.object_id)).toEqual(["o1"]);
+        expect(snapshot.rows.map((row) => row.object.object_id)).toEqual(["o1", "o2"]);
         expect(gatedFlags(transport)).toEqual([true]);
+        expect(snapshot.markedStale).toEqual({ ids: new Set(["o1"]), atLeast: false });
     });
 
     test("a state that leaves the canonical rows complete carries the rows of an ungated read under the gate's state", async () => {
@@ -1229,14 +1437,120 @@ describe("readSearchMemorySnapshot", () => {
             const transport = new FakeTransport().queue(
                 { state },
                 { ...readReply(9, "o1", "o2"), truncated: true },
+                MARKS,
             );
             const signal = new AbortController().signal;
             const snapshot = await readSearchMemorySnapshot(client(transport), signal);
             expect(snapshot).toMatchObject({ state, knownAsOf: 9, truncated: true });
             expect(snapshot.rows.map((row) => row.object.object_id)).toEqual(["o1", "o2"]);
             expect(gatedFlags(transport)).toEqual([true, false]);
-            expect(transport.calls.map((call) => call.signal)).toEqual([signal, signal]);
+            // The third call asks which of the labeled rows are marked stale.
+            expect(transport.calls.map((call) => call.signal)).toEqual(Array(3).fill(signal));
+            expect(transport.bodies("kernel.chain")).toMatchObject([{ ids: ["o1", "o2"] }]);
+            expect(snapshot.markedStale).toEqual({ ids: new Set(["o1"]), atLeast: false });
         }
+    });
+
+    test("a status read moves no token of a writer that read ahead of it", async () => {
+        const lagging = { kind: "stale", lag_positions: 4, oldest_unconsumed_age_ms: 61_000 };
+        for (const replies of [[readReply(9, "o1")], [{ state: lagging }, readReply(9, "o1")]]) {
+            const transport = new FakeTransport().queue(readReply(5, "o1"), ...replies, MARKS);
+            const reader = client(transport);
+            await reader.read({ surface: "explicit_search" });
+            await readSearchMemorySnapshot(reader);
+            expect(reader.tokens.get(PROJECT, "o1")?.known_as_of).toBe(5);
+            // An ordinary read does move it.
+            transport.calls.length = 0;
+            await client(new FakeTransport().queue(readReply(9, "o1")), true, {
+                tokens: reader.tokens,
+            }).read({ surface: "explicit_search" });
+            expect(reader.tokens.get(PROJECT, "o1")?.known_as_of).toBe(9);
+        }
+    });
+
+    test("marks that another daemon can have given leave the rows, and are not known", async () => {
+        const many = Array.from({ length: 65 }, (_, at) => `m${at}`);
+        const marks = (ids: string[]) => ({
+            state: { kind: "available" },
+            chains: ids.map((id) => ({ state: "resolved", head_id: id, caution: "outdated" })),
+        });
+        for (const turnover of ["ahead of the first call", "between two calls"] as const) {
+            const transport = new FakeTransport();
+            transport.identity = "gen-1";
+            const turn = (at: typeof turnover, reply: object) => () => {
+                if (at === turnover) transport.identity = "gen-2";
+                return reply;
+            };
+            transport.queue(
+                turn("ahead of the first call", readReply(9, ...many)),
+                turn("between two calls", marks(many.slice(0, 64))),
+                marks(many.slice(64)),
+            );
+            const snapshot = await readSearchMemorySnapshot(client(transport));
+            expect(snapshot.state).toEqual({ kind: "available" });
+            expect(snapshot.rows).toHaveLength(65);
+            expect(snapshot.markedStale).toBeNull();
+            // Behind a change that it has seen the lookup asks no more.
+            if (turnover === "between two calls")
+                expect(transport.bodies("kernel.chain")).toHaveLength(1);
+        }
+    });
+
+    test("the question for the marks has two seconds, and less where the rows took long", async () => {
+        const many = Array.from({ length: 65 }, (_, at) => `m${at}`);
+        for (const [rowsTook, callTook, budgets] of [
+            [0, 100, [2_000, 1_900]],
+            [2_500, 100, [1_500, 1_400]],
+            // Spent by the first call, or by the rows: no more is asked, and the rows stand.
+            [0, 2_000, [2_000]],
+            [4_500, 100, []],
+        ] as const) {
+            let now = 0;
+            const transport = new FakeTransport();
+            const spend = (ms: number, reply: object) => async () => {
+                await Promise.resolve();
+                now += ms;
+                return reply;
+            };
+            const marks = (ids: string[]) => ({
+                state: { kind: "available" },
+                chains: ids.map(() => ({ state: "absent" })),
+            });
+            transport.queue(
+                spend(rowsTook, readReply(9, ...many)),
+                spend(callTook, marks(many.slice(0, 64))),
+                spend(callTook, marks(many.slice(64))),
+            );
+            const reader = client(transport, true, { clock: () => now });
+            const snapshot = await readSearchMemorySnapshot(reader);
+            const asked = transport.calls.filter(({ method }) => method === "kernel.chain");
+            expect(asked.map(({ timeoutMs }) => timeoutMs)).toEqual([...budgets]);
+            expect(snapshot.rows).toHaveLength(65);
+            const known = { ids: new Set(), atLeast: false };
+            expect(snapshot.markedStale).toEqual(budgets.length === 2 ? known : null);
+        }
+    });
+
+    test("every labeled row that it is given is asked about, past the bound of a snapshot too", async () => {
+        const many = Array.from({ length: 257 }, (_, at) => `m${at}`);
+        const transport = new FakeTransport().queue(readReply(9, ...many));
+        const reader = client(transport);
+        const read = await reader.read({ surface: "explicit_search" });
+        if (!isAvailable(read)) throw new Error(read.state.kind);
+        const reply: Reply = ({ body }) => ({
+            state: { kind: "available" },
+            chains: (body as { ids: string[] }).ids.map((id) => ({
+                state: "resolved",
+                head_id: id,
+                ...(id === "m256" ? { caution: "outdated" } : {}),
+            })),
+        });
+        transport.queue(...Array<Reply>(5).fill(reply));
+        expect(await readStaleMarks(reader, read.rows)).toEqual(new Set(["m256"]));
+        // A snapshot asks about the newest 256, and says that one was left out.
+        transport.queue(readReply(9, ...many), ...Array<Reply>(4).fill(reply));
+        const snapshot = await readSearchMemorySnapshot(reader);
+        expect(snapshot.markedStale).toEqual({ ids: new Set(), atLeast: true });
     });
 
     test("any other state is reported with no rows and no second read", async () => {

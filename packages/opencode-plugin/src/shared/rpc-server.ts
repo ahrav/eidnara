@@ -17,6 +17,7 @@ import {
     drainNotifications,
     isLegacySink,
     type NotificationSink,
+    offerWaitingAnswers,
     type RpcNotification,
     registerNotificationSink,
     scopeSeesSession,
@@ -97,6 +98,8 @@ export class EidnaraRpcServer {
     // The token blocks local processes and browser scripts that discover or guess the port from accessing protected endpoints.
     private readonly token = randomBytes(32).toString("hex");
     private helloHandoff: HelloHandoff | undefined;
+    /** Called behind the end of each connection, once its sink is gone. */
+    onSocketClosed: (() => void) | undefined;
 
     constructor(storageDir: string, directory: string) {
         this.portFilePath = rpcPortFilePath(storageDir, directory, process.pid, this.instanceId);
@@ -148,6 +151,7 @@ export class EidnaraRpcServer {
                     if (ws.data.authTimer) clearTimeout(ws.data.authTimer);
                     ws.data.unregister?.();
                     self.sockets.delete(ws);
+                    self.onSocketClosed?.();
                 },
             },
         });
@@ -374,9 +378,7 @@ export class EidnaraRpcServer {
             const sink: NotificationSink = {
                 sessionId: ws.data.sessionId,
                 protocol: ws.data.protocol,
-                send: (notification) => {
-                    this.sendFrame(ws, { type: "notification", notification });
-                },
+                send: (notification) => this.sendFrame(ws, { type: "notification", notification }),
             };
             ws.data.unregister = registerNotificationSink(sink);
             this.sockets.add(ws);
@@ -422,6 +424,12 @@ export class EidnaraRpcServer {
             }
             for (const notification of backlog) {
                 if (!this.sendFrame(ws, { type: "notification", notification })) return;
+            }
+            // An old terminal cannot acknowledge one by its id, and its request had the text.
+            if (usesExactAcknowledgements && ws.data.sessionId !== undefined) {
+                offerWaitingAnswers(ws.data.sessionId, (notification) =>
+                    this.sendFrame(ws, { type: "notification", notification }),
+                );
             }
             this.helloHandoff?.((notification) =>
                 this.sendFrame(ws, { type: "notification", notification }),

@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, setDefaultTimeout } from "bun:test";
 import { execFileSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir, userInfo } from "node:os";
 import { join } from "node:path";
+import { NO_SETTINGS } from "./configuration-tier";
 import {
     collectDiagnostics,
     type PiDiagnosticReport,
@@ -11,6 +12,7 @@ import {
     sanitizeString,
     sanitizeValue,
 } from "./diagnostics-pi";
+import { NO_TARGET } from "./paths";
 
 setDefaultTimeout(15_000);
 
@@ -67,6 +69,34 @@ describe("sanitizeValue Pi diagnostics redaction", () => {
             "https://example.com/plugin.tgz?<REDACTED:query>",
             "https://example.com/plugin.tgz?<REDACTED:query>",
         ]);
+    });
+
+    it("redacts digits alone behind another key, under a PIN, and behind a flag", () => {
+        const digits = ["4815", "1623"].join("");
+        for (const [input, expected] of [
+            [`login failed: password=${digits}`, "login failed: password=<REDACTED:password>"],
+            [`unlock --password ${digits}`, "unlock --password <REDACTED:password>"],
+            [`{"pin": ${digits}, "retries": 3}`, '{"pin": <REDACTED:number>, "retries": 3}'],
+        ]) {
+            expect(sanitizeString(input), input).toBe(expected);
+        }
+        expect(sanitizeValue({ door: { pin: 1234, spare_pin: digits, pinned: 3 } })).toEqual({
+            door: { pin: "<REDACTED>", spare_pin: "<REDACTED>", pinned: 3 },
+        });
+    });
+
+    it("redacts a password in the forms that people type", () => {
+        for (const [input, expected] of [
+            ["**password:** hunter2", "**password:** <REDACTED>"],
+            ["PGPASSWORD=hunter2 psql", "PGPASSWORD=<REDACTED> psql"],
+            ["DB_PWD=hunter2", "DB_PWD=<REDACTED:db_pwd>"],
+            ['{\\"password\\":\\"hunter2\\"}', '{\\"password\\":\\"<REDACTED:password>\\"}'],
+        ]) {
+            expect(sanitizeString(input), input).toBe(expected);
+        }
+        expect(sanitizeValue({ env: { db_pwd: "hunter2", PWD: "/srv/app" } })).toEqual({
+            env: { db_pwd: "<REDACTED>", PWD: "/srv/app" },
+        });
     });
 
     it("redacts string and numeric secrets under credential keys while keeping thresholds and token budgets", () => {
@@ -127,6 +157,7 @@ describe("sanitizeValue Pi diagnostics redaction", () => {
             sanitizeValue({
                 history_summarizer: { prompt: "Summarize the last sprint", model: "claude" },
                 context_researcher: { system_prompt: "Be terse" },
+                command: { review: { template: "Review Bluebird" } },
                 prompt_surface: {
                     default: "light",
                     tool_descriptions: { eidnara_search: "Find prior notes" },
@@ -136,6 +167,7 @@ describe("sanitizeValue Pi diagnostics redaction", () => {
         ).toEqual({
             history_summarizer: { prompt: "<REDACTED 25 chars>", model: "claude" },
             context_researcher: { system_prompt: "<REDACTED 8 chars>" },
+            command: { review: { template: "<REDACTED 15 chars>" } },
             prompt_surface: {
                 default: "light",
                 tool_descriptions: { eidnara_search: "<REDACTED 16 chars>" },
@@ -349,9 +381,10 @@ describe("renderDiagnosticsMarkdown", () => {
                 path: "/x/u.jsonc",
                 exists: true,
                 parseError: "bad\n## Log (last",
+                shown: NO_SETTINGS,
                 flags: {},
             },
-            projectConfig: { path: "/x/p.jsonc", exists: false, flags: {} },
+            projectConfig: { path: "/x/p.jsonc", exists: false, shown: NO_SETTINGS, flags: {} },
             loadedConfigPaths: [],
             loadWarnings: ["model key\n## Log (last\nunknown", "lone\r## Log (last"],
             conflicts: { knownConflicts: [], otherPiExtensions: [] },
@@ -390,8 +423,8 @@ describe("renderDiagnosticsMarkdown", () => {
                 packages: [],
             },
             configPaths: { agentDir: "/x", userConfig: "/x/u.jsonc", projectConfig: "/x/p.jsonc" },
-            userConfig: { path: "/x/u.jsonc", exists: false, flags: {} },
-            projectConfig: { path: "/x/p.jsonc", exists: false, flags: {} },
+            userConfig: { path: "/x/u.jsonc", exists: false, shown: NO_SETTINGS, flags: {} },
+            projectConfig: { path: "/x/p.jsonc", exists: false, shown: NO_SETTINGS, flags: {} },
             loadedConfigPaths: [],
             loadWarnings: [],
             conflicts: { knownConflicts: [], otherPiExtensions: [] },
@@ -553,6 +586,27 @@ describe("collectDiagnostics Pi path resolution", () => {
         expect(report.sessionDiscovery).toBe("unavailable");
     });
 
+    it("names a link without a target as the file that counts, also beside a .json that reads", async () => {
+        const { cwd, configHome } = isolateEnv();
+        const user = join(configHome, "eidnara", "eidnara.jsonc");
+        symlinkSync("gone", user);
+        writeFileSync(join(configHome, "eidnara", "eidnara.json"), '{ "enabled": true }');
+
+        const report = await collectDiagnostics(cwd);
+
+        expect(report.userConfig).toEqual({
+            path: user,
+            exists: true,
+            parseError: NO_TARGET,
+            refusal: "unreadable",
+            shown: { settings: [], unknown: 0 },
+            flags: {},
+        });
+        expect(report.loadWarnings.join("\n")).toContain("failed to load config: ENOENT");
+        expect(report.projectConfig.exists).toBe(false);
+        expect(report.projectConfig.parseError).toBeUndefined();
+    });
+
     it("keeps the raw slug as the label when a session file has no header", async () => {
         const { cwd, agentDir } = isolateEnv();
         const slugDir = join(agentDir, "sessions", "--tmp-plainproject--");
@@ -632,7 +686,19 @@ describe("collectDiagnostics Pi path resolution", () => {
         },
     );
 
-    it("recognizes a version-pinned Eidnara package and lists only the other extensions", async () => {
+    it("reports a configuration that does not load among its warnings", async () => {
+        const { cwd, configHome } = isolateEnv();
+        const userConfig = join(configHome, "eidnara", "eidnara.jsonc");
+        writeFileSync(userConfig, JSON.stringify({ no_such_key: true }));
+
+        const report = await collectDiagnostics(cwd);
+
+        expect(report.loadedConfigPaths).toEqual([]);
+        expect(report.loadWarnings.join("\n")).toContain("Unknown Eidnara configuration key");
+        expect(report.userConfig?.exists).toBe(true);
+    });
+
+    it("counts an npm source of the Eidnara package neither as registered nor among the other extensions", async () => {
         const { cwd, agentDir } = isolateEnv();
         writeFileSync(
             join(agentDir, "settings.json"),
@@ -641,7 +707,7 @@ describe("collectDiagnostics Pi path resolution", () => {
 
         const report = await collectDiagnostics(cwd);
 
-        expect(report.settings.hasEidnaraPackage).toBe(true);
+        expect(report.settings.hasEidnaraPackage).toBe(false);
         expect(report.conflicts.otherPiExtensions).toEqual(["npm:@eidnara/pi-extras"]);
     });
 

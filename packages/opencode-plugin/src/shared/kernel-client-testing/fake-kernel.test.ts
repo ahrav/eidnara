@@ -193,6 +193,33 @@ function seedThree(kernel: FakeKernel): void {
 }
 
 describe("FakeKernel read filtering and row cap", () => {
+    it("refuses each member of a matching page, which it does not serve, with invalid_params, and reads a null member as absent", () => {
+        const kernel = new FakeKernel();
+        seedThree(kernel);
+        for (const members of [
+            { matching: "oldest" },
+            { matching: "" },
+            { decisions_of: "memory" },
+            { max_rows: 2 },
+            { max_rows: 0 },
+            { max_rows: "2" },
+            { decisions_of: false },
+            { matching: "oldest", decisions_of: "memory", max_rows: 2 },
+            { top: 10 },
+            { top: 0 },
+            { room: 0 },
+        ]) {
+            expect(() => kernel.reply(readCall(members))).toThrow(
+                expect.objectContaining({ kind: "terminal", code: "invalid_params" }),
+            );
+        }
+        const plain = kernel.reply(readCall({})) as ReadReply;
+        expect(plain.rows.map((row) => row.object.object_id)).toEqual(["mem_c", "mem_b", "mem_a"]);
+        const nulls = { matching: null, decisions_of: null, max_rows: null, top: null, room: null };
+        expect(kernel.reply(readCall(nulls))).toEqual(plain);
+        expect(kernel.reply(readCall({ matching: undefined }))).toEqual(plain);
+    });
+
     it("scopes rows to the object_ids filter", () => {
         const kernel = new FakeKernel();
         seedThree(kernel);
@@ -291,6 +318,16 @@ describe("FakeKernel admission classes", () => {
             expect(reply).toEqual({ state: { kind: "invalid", reason: "class_over_declared" } });
             expect(kernel.objects.size).toBe(0);
             expect(kernel.tip).toBe(0);
+        }
+    });
+
+    it("answers invalid_input to an operation it does not serve, an erase among them", () => {
+        for (const op of ["erase_decision", "no_such_operation"]) {
+            const kernel = new FakeKernel();
+            const reply = kernel.reply(
+                commitCall([{ op, object_id: "mem_old", operator_id: "operator" }]),
+            );
+            expect(reply).toEqual({ state: { kind: "invalid", reason: "invalid_input" } });
         }
     });
 

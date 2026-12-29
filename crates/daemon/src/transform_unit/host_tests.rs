@@ -1,3 +1,6 @@
+#[path = "write_cancel_tests.rs"]
+mod write_cancel_tests;
+
 use super::*;
 use host_runtime::{
     Client, ClientRoute, HostConfig, HostError, HostHandler, HostInit, RequestOptions,
@@ -32,8 +35,8 @@ impl HostHandler for ObservedHandler {
         vec![self.handler.resources()]
     }
 
-    fn install_connection_key(&self, key: [u8; 32]) {
-        self.handler.install_connection_key(key);
+    fn install_connection_key(&self, key: [u8; 32], daemon_id: [u8; 16]) {
+        self.handler.install_connection_key(key, daemon_id);
     }
 
     async fn initialize(&self, init: HostInit) -> Result<(), InitError> {
@@ -102,6 +105,14 @@ impl HostHandler for ObservedHandler {
     }
 }
 
+#[derive(Debug, PartialEq, Eq)]
+struct PublishedError {
+    route: RouteHandle,
+    correlation: u64,
+    transform_permits: usize,
+    page_permits: (usize, usize),
+}
+
 struct DaemonHost {
     core: Arc<HandlerCore>,
     store: Arc<MemoryStore>,
@@ -110,7 +121,7 @@ struct DaemonHost {
     probe: RequestCtx,
     request_seen: oneshot::Receiver<(CancelSignal, usize)>,
     gone: oneshot::Receiver<(RouteHandle, usize)>,
-    error_published: oneshot::Receiver<(u16, usize)>,
+    error_published: oneshot::Receiver<PublishedError>,
     settle_gate: Arc<Mutex<Option<SettleGate>>>,
     join: tokio::task::JoinHandle<Result<(), HostError>>,
     stop_on_drop: tokio_util::sync::DropGuard,
@@ -129,8 +140,18 @@ impl DaemonHost {
         kernel: bool,
         harness: &str,
     ) -> Self {
-        let (handler, store, dir, project) =
-            handler_with_store(Arc::new(ProducerState::default()), config);
+        let built = handler_with_store(Arc::new(ProducerState::default()), config);
+        Self::start_over(built, hook, kernel, harness).await
+    }
+
+    /// A host over a store that a test wrote to, as a restart finds it.
+    async fn start_over(
+        (handler, store, dir, project): (Handler, Arc<MemoryStore>, tempfile::TempDir, PathBuf),
+        hook: Box<dyn FnOnce() + Send>,
+        kernel: bool,
+        harness: &str,
+    ) -> Self {
+        handler.disable_background_samplers_for_test();
         if kernel {
             handler
                 .kernel
@@ -177,13 +198,21 @@ impl DaemonHost {
         let (error_tx, error_published) = oneshot::channel();
         let error_tx = Mutex::new(Some(error_tx));
         let publish_core = Arc::clone(&core);
-        let publish_hook = Arc::new(move |kind, channel| {
+        let (page_jobs, page_bytes) = core.kernel.page_decode_semaphores_for_test();
+        let publish_hook = Arc::new(move |kind, channel, epoch, correlation| {
             if kind == host_runtime::wire::FrameType::Error
                 && channel != 0
                 && let Some(send) = error_tx.lock().unwrap().take()
             {
-                let permits = publish_core.transform_units.available_permits();
-                let _ = send.send((channel, permits));
+                let _ = send.send(PublishedError {
+                    route: RouteHandle { channel, epoch },
+                    correlation,
+                    transform_permits: publish_core.transform_units.available_permits(),
+                    page_permits: (
+                        page_jobs.available_permits(),
+                        page_bytes.available_permits(),
+                    ),
+                });
             }
         });
         let mut join = tokio::spawn(host_runtime::run_with_publish_hook(
@@ -209,11 +238,13 @@ impl DaemonHost {
                 project_root: project,
                 harness: harness.to_owned(),
                 session: "ses".to_owned(),
+                principal: None,
                 consumer_module_id: None,
                 consumer_launch_nonce: None,
                 consumer_capabilities: Vec::new(),
                 admission_facts: None,
                 credential_fingerprints: Default::default(),
+                provider_addresses: Default::default(),
             },
         ))
         .await
@@ -293,6 +324,35 @@ impl DaemonHost {
     }
 }
 
+/// A run that waited when the daemon stopped has no model call by the start alone, nor by the open of a route: the daemon asks
+/// for its connection at a pass of the session, whose binding says what the harness states. The wait here is a sample: it
+/// would miss a call that a timer brings later. With the host that verifies, `gateway-opencode.test.ts` of the end-to-end
+/// tests holds the same for a new run, which is refused until a session states where it calls the provider.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_run_that_waited_over_a_restart_asks_for_no_connection_ahead_of_a_pass() {
+    let producer = Arc::new(ProducerState::default());
+    let built = handler_with_store(Arc::clone(&producer), default_test_config());
+    let messages = seed_a_run_that_waits(&built.1, &producer);
+    let host = DaemonHost::start_over(built, Box::new(|| {}), false, "daemon-test").await;
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert_eq!(producer.connects.load(Ordering::SeqCst), 0);
+
+    let body = serde_json::to_vec(&request(messages)).unwrap();
+    watchdog(
+        host.client
+            .request(host.route, body, RequestOptions::default()),
+    )
+    .await
+    .unwrap();
+    watchdog(async {
+        while producer.connects.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(TEST_WAIT_POLL).await;
+        }
+    })
+    .await;
+    host.stop().await;
+}
+
 #[derive(Clone, Copy)]
 enum Interruption {
     RouteClose,
@@ -352,11 +412,10 @@ async fn interrupt_held_transform(interruption: Interruption) {
     drop(gate);
     if matches!(interruption, Interruption::RequestCancel) {
         // ResponseStream::cancel settles its receiver locally. The publication hook proves a server Error was emitted, but does not expose the error code.
-        assert_eq!(
-            watchdog(&mut host.error_published).await.unwrap(),
-            (host.route.handle().channel, TRANSFORM_UNITS_AT_ONCE),
-            "server Error publication must follow transform unit completion"
-        );
+        let published = watchdog(&mut host.error_published).await.unwrap();
+        assert_eq!(published.route, host.route.handle());
+        assert_eq!(published.correlation, response.correlation());
+        assert_eq!(published.transform_permits, TRANSFORM_UNITS_AT_ONCE);
         assert_eq!(ingress_available(), ingress_baseline);
         assert_eq!(
             host.core.transform_units.available_permits(),
@@ -461,26 +520,75 @@ async fn a_settled_direct_response_holds_its_decode_charges_until_it_publishes()
     host.stop().await;
 }
 
+/// Hands the child the words to panic with, so that it reads them at run time.
+const PANIC_WORDS_ENV: &str = "EIDNARA_PANIC_WORDS";
+const PANIC_CHILD_END: &str = "the last report of the child that panics";
+
 #[tokio::test(flavor = "current_thread")]
 async fn transform_panic_is_redacted_and_maps_to_wire_internal_error() {
     let child_name = format!(
         "{}::transform_panic_child",
         module_path!().split_once("::").unwrap().1,
     );
-    let child = tokio::process::Command::new(std::env::current_exe().unwrap())
+    let mut child = tokio::process::Command::new(std::env::current_exe().unwrap())
         .args(["--ignored", "--exact", &child_name, "--nocapture"])
         .env(PANIC_CHILD_ENV, "1")
+        .env(PANIC_WORDS_ENV, PANIC_CANARY)
         .kill_on_drop(true)
+        .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
         .unwrap();
+    // The diagnostic is a report of the log's writer, and a process that ends drops a report that is still queued.
+    // The child stays until its last report is read here, and the writer's queue keeps the diagnostic ahead of it.
+    let mut log = tokio::io::BufReader::new(child.stderr.take().unwrap());
+    let mut stderr = String::new();
+    watchdog(async {
+        while !stderr.ends_with(&format!("{PANIC_CHILD_END}\n")) {
+            if tokio::io::AsyncBufReadExt::read_line(&mut log, &mut stderr)
+                .await
+                .unwrap()
+                == 0
+            {
+                break;
+            }
+        }
+    })
+    .await;
+    // `wait_with_output` closes the child's standard input first.
     let output = watchdog(child.wait_with_output()).await.unwrap();
-    let stderr = String::from_utf8_lossy(&output.stderr);
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "child failed:\n{stdout}\n{stderr}");
     assert!(stdout.contains("1 passed"), "the exact child test must run");
-    assert!(stderr.contains("eidnara-host handler callback panicked (details redacted)"));
+    assert_eq!(
+        stderr
+            .matches("eidnara-host handler callback panicked (details redacted)")
+            .count(),
+        2,
+        "one of the transform and one of the store's work: {stderr}"
+    );
+    // The panics that no handler's guard is around.
+    let places: Vec<&str> = (stderr.lines())
+        .filter_map(|line| {
+            line.split_once("daemon: panicked at ")?
+                .1
+                .strip_suffix(" (words left out)")
+        })
+        .collect();
+    assert_eq!(places.len(), 3, "{stderr}");
+    for place in places {
+        let numbers = place
+            .strip_prefix(concat!(file!(), ":"))
+            .unwrap_or_default();
+        let is_number = |text: &str| text.parse::<u32>().is_ok();
+        assert!(
+            (numbers.split_once(':'))
+                .is_some_and(|(line, column)| is_number(line) && is_number(column)),
+            "{place}: {stderr}"
+        );
+    }
+    assert_eq!(stderr.matches("joined: it panicked").count(), 2, "{stderr}");
     assert!(
         !stderr.contains(PANIC_CANARY),
         "panic payload escaped redaction"
@@ -495,6 +603,8 @@ async fn transform_panic_is_redacted_and_maps_to_wire_internal_error() {
 #[ignore = "subprocess role launched by the panic-redaction parent test"]
 async fn transform_panic_child() {
     assert_eq!(std::env::var(PANIC_CHILD_ENV).as_deref(), Ok("1"));
+    // As the daemon does ahead of its host.
+    crate::panic_words::keep_words_out_of_the_log();
     let mut host = DaemonHost::start(Box::new(|| panic!("{PANIC_CANARY}"))).await;
     let (_, ingress_available) = host.probe.body.ingress_charge_for_test();
     let ingress_baseline = ingress_available();
@@ -503,11 +613,10 @@ async fn transform_panic_child() {
     assert_eq!(terminal.code(), "host.internal_error");
     assert_eq!(terminal.outcome(), SendOutcome::Terminal);
     assert_eq!(ingress_available(), ingress_baseline);
-    assert_eq!(
-        watchdog(&mut host.error_published).await.unwrap(),
-        (host.route.handle().channel, TRANSFORM_UNITS_AT_ONCE),
-        "server Error publication must follow transform unit completion"
-    );
+    let published = watchdog(&mut host.error_published).await.unwrap();
+    assert_eq!(published.route, host.route.handle());
+    assert_eq!(published.correlation, response.correlation());
+    assert_eq!(published.transform_permits, TRANSFORM_UNITS_AT_ONCE);
     assert!(
         host.store.load("ses").unwrap().row_version.is_some(),
         "panic hook must follow the real commit"
@@ -525,7 +634,24 @@ async fn transform_panic_child() {
     );
     assert_eq!(ingress_available(), ingress_baseline);
     assert!(host.core.bindings.lock().unwrap().by_route.is_empty());
+    // The store's work of a request that no route joins, such as a captured message's.
+    let stopped = crate::kernel_routes::blocking::<()>(|| panic!("{PANIC_CANARY}")).await;
+    assert!(stopped.is_err());
+    // A task and a thread of the daemon's own, whose end is reported by whoever waits for it.
+    let task: tokio::task::JoinHandle<()> = tokio::spawn(async { panic!("{PANIC_CANARY}") });
+    let work: tokio::task::JoinHandle<()> =
+        tokio::task::spawn_blocking(|| panic!("{PANIC_CANARY}"));
+    for ended in [task.await, work.await] {
+        let error = ended.unwrap_err();
+        reportln!("joined: {}", crate::panic_words::how_it_ended(&error));
+    }
+    // Words of the type of a literal that were read at run time, as a user's would be.
+    let read: &'static str = std::env::var(PANIC_WORDS_ENV).unwrap().leak();
+    assert!(std::panic::catch_unwind(|| std::panic::panic_any(read)).is_err());
     host.stop().await;
+    // The process stays until its parent has read this report: an exit drops what the writer has still queued.
+    reportln!("{PANIC_CHILD_END}");
+    let _ = std::io::stdin().read_line(&mut String::new());
 }
 
 /// The transport's own `handle` starts source capture after it settles the response: a capture-enabled native pass publishes its user text, and the slot and charge return.

@@ -4,8 +4,9 @@
 //! Logical settlement is distinct from socket-write outcome:
 //! `Settlement` records which terminal won; the writer reports whether bytes were sent.
 
-use std::sync::Arc;
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, PoisonError};
 
 use crate::wire::{EnvelopeHeader, Flags, FrameType, HEADER_LEN};
 use tokio::sync::oneshot;
@@ -19,6 +20,7 @@ use crate::frame_channel::{DirectFrame, InboundFrame, OutboundFrame};
 use crate::handler::{
     HostHandler, OutputBuffer, OutputParts, RequestCtx, RequestOutcome, RouteHandle, StreamClosed,
 };
+use crate::model_execution::backend::Harness;
 use crate::routing::{BindInstall, CloseDecision};
 use crate::runtime::HostShared;
 use crate::wire::{FrameId, encode_owned_frame, pure_header_flags, response_flags};
@@ -163,14 +165,17 @@ fn error_body_len(code: &str, message: &str, retry_after_ms: Option<u64>) -> usi
         }))
 }
 
-/// The caller must acquire egress capacity before building an error terminal body.
-/// `charge_frame_or_cancel` charges `bytes` or cancels the generation.
+/// The caller must acquire capacity before building an error terminal body.
+/// `charge_frame_or_cancel` charges `bytes` to `budget`, the one its caller names. It is the one
+/// place the charge of a frame the host sends waits, and the wait is recorded under the
+/// generation's writer. An answer passes the writer's `budget_deadline`: other connections hold
+/// what it waits for, and its own peer has no part in the wait. A stop of the host passes the one
+/// deadline that bounds its whole answer.
 ///
-/// `None` means cancellation won or egress admission exceeded the writer deadline.
-///
-/// `also_cancelled` is the request-scoped cancellation token.
-///
-async fn charge_frame_or_cancel(
+/// `None` means no charge. A cancelled request (`also_cancelled`) or generation ends the wait and
+/// cancels nothing; a frame larger than the budget, or a wait past `deadline`, cancels the
+/// generation.
+pub(crate) async fn charge_frame_or_cancel(
     budget: &crate::wire::ByteBudget,
     generation: &GenerationCore,
     bytes: u32,
@@ -187,7 +192,7 @@ async fn charge_frame_or_cancel(
         biased;
         () = request_cancelled => None,
         () = generation.token.cancelled() => None,
-        charge = timeout_at(deadline, budget.charge(bytes)) => match charge {
+        charge = timeout_at(deadline, budget.charge_for(bytes, generation.writer.id())) => match charge {
             Ok(Some(charge)) => Some(charge),
             // `None` means the frame exceeds the budget's capacity and no release can ever admit it.
             Ok(None) | Err(_) => {
@@ -200,7 +205,7 @@ async fn charge_frame_or_cancel(
 
 /// The budget charges bytes before `error_body_json_into` allocates the body.
 /// errors wait on the budget as bytes, not as retained encoded buffers.
-/// `charged_error_body` returns the deadline used for budget admission.
+/// `charged_error_body` returns the deadline of the frame's own writer, counted from the grant of its bytes.
 /// The returned deadline keeps serialization and queueing within one admission window.
 async fn charged_error_body(
     budget: &crate::wire::ByteBudget,
@@ -224,10 +229,11 @@ async fn charged_error_body(
         return Err(());
     }
     let frame_bytes = u32::try_from(body_len + HEADER_LEN).map_err(|_| ())?;
-    let deadline = generation.writer.admission_deadline();
+    let deadline = generation.writer.budget_deadline();
     let charge = charge_frame_or_cancel(budget, generation, frame_bytes, deadline, None)
         .await
         .ok_or(())?;
+    let deadline = generation.writer.admission_deadline();
     let body = error_body_json_into(
         // Without header capacity, `encode_owned_frame` reallocates the body buffer.
         // Reallocation transiently retains two near-maximum bodies under one charge.
@@ -280,8 +286,7 @@ pub async fn emit_frame(
     id: FrameId,
     body: Vec<u8>,
 ) -> Result<(), ()> {
-    let deadline = generation.writer.admission_deadline();
-    emit_frame_with_written(budget, generation, ty, flags, id, body, None, deadline).await
+    emit_frame_with_credit(budget, generation, ty, flags, id, body, None).await
 }
 
 /// `emit_frame` for a terminal that carries the request's credit to its block.
@@ -294,11 +299,7 @@ async fn emit_frame_with_credit(
     body: Vec<u8>,
     credit: Option<tokio::sync::OwnedSemaphorePermit>,
 ) -> Result<(), ()> {
-    let deadline = generation.writer.admission_deadline();
-    emit_frame_inner(
-        budget, generation, ty, flags, id, body, None, deadline, credit,
-    )
-    .await
+    emit_frame_inner(budget, generation, ty, flags, id, body, None, None, credit).await
 }
 
 /// `deadline` bounds charging, enqueueing, and write completion in one admission window.
@@ -314,11 +315,21 @@ async fn emit_frame_with_written(
     deadline: Instant,
 ) -> Result<(), ()> {
     emit_frame_inner(
-        budget, generation, ty, flags, id, body, written, deadline, None,
+        budget,
+        generation,
+        ty,
+        flags,
+        id,
+        body,
+        written,
+        Some(deadline),
+        None,
     )
     .await
 }
 
+/// `window` bounds charging, enqueueing and write completion together. Without one the charge waits by
+/// the writer's budget deadline, and the writer takes the charged frame by its own.
 #[allow(clippy::too_many_arguments)]
 async fn emit_frame_inner(
     budget: &crate::wire::ByteBudget,
@@ -328,7 +339,7 @@ async fn emit_frame_inner(
     id: FrameId,
     body: Vec<u8>,
     written: Option<Box<dyn FnOnce(Instant) + Send>>,
-    deadline: Instant,
+    window: Option<Instant>,
     credit: Option<tokio::sync::OwnedSemaphorePermit>,
 ) -> Result<(), ()> {
     if body.len() > crate::wire::MAX_BODY_LEN as usize
@@ -341,10 +352,12 @@ async fn emit_frame_inner(
         crate::wire::ByteCharge::none()
     } else {
         let frame_bytes = u32::try_from(body.len() + HEADER_LEN).map_err(|_| ())?;
+        let deadline = window.unwrap_or_else(|| generation.writer.budget_deadline());
         charge_frame_or_cancel(budget, generation, frame_bytes, deadline, None)
             .await
             .ok_or(())?
     };
+    let deadline = window.unwrap_or_else(|| generation.writer.admission_deadline());
     let (bytes, tail) = crate::wire::encode_split_frame(ty, flags, id, body).map_err(|_| ())?;
     generation
         .writer
@@ -596,7 +609,7 @@ impl StreamSink {
             return Err(StreamClosed);
         }
         let bytes = u32::try_from(max_len + HEADER_LEN).map_err(|_| StreamClosed)?;
-        let deadline = self.generation.writer.admission_deadline();
+        let deadline = self.generation.writer.budget_deadline();
         let charge = charge_frame_or_cancel(
             &self.budget,
             &self.generation,
@@ -632,7 +645,7 @@ impl StreamSink {
             return Err(StreamClosed);
         }
         let bytes = u32::try_from(exact_len + crate::wire::HEADER_LEN).map_err(|_| StreamClosed)?;
-        let deadline = self.generation.writer.admission_deadline();
+        let deadline = self.generation.writer.budget_deadline();
         let charge = charge_frame_or_cancel(
             &self.budget,
             &self.generation,
@@ -690,6 +703,7 @@ impl StreamSink {
 }
 
 /// The connection reader emits one no-dispatch rejection terminal in a task while the per-generation bound permits it.
+/// The rejection holds its permit until its frame is published.
 pub async fn emit_rejection<H: HostHandler>(
     shared: &Arc<HostShared<H>>,
     generation: &Arc<GenerationCore>,
@@ -698,17 +712,16 @@ pub async fn emit_rejection<H: HostHandler>(
     message: &'static str,
 ) {
     match generation.busy_rejects.clone().try_acquire_owned() {
-        Ok(reject_permit) => {
+        Ok(permit) => {
             let shared_task = Arc::clone(shared);
             let gen_task = Arc::clone(generation);
             shared.spawn_tracked(generation.read_tasks.track_future(async move {
-                let _reject_permit = reject_permit;
-                emit_error_terminal(&shared_task.terminal_budget, &gen_task, id, code, message)
+                emit_authoritative_rejection(&shared_task, &gen_task, id, code, message, permit)
                     .await;
             }));
         }
         Err(_) => {
-            // The connection reader retires the generation after 32 no-dispatch rejections are blocked on contended egress; awaiting inline can starve queued Pong processing for a frame deadline.
+            // The connection reader retires the generation once 32 no-dispatch rejections and stops together are unsettled; awaiting inline can starve queued Pong processing for as long as a charge waits.
             generation.token.cancel();
             generation.writer.discard();
         }
@@ -723,11 +736,17 @@ pub async fn emit_rejection<H: HostHandler>(
 /// Charge, encoding, enqueue, writer-retirement, and partial-write failures drop the hook without running it, reopening ownership for a later requester.
 /// Contenders wait for the active attempt's outcome; only a committed attempt replies without a second commit.
 /// Contenders receive a reply without a second commit only after the active attempt commits.
+/// `permit`, the request's place under its connection's bound, is held until the answer is published or given up.
 pub async fn handle_host_shutdown<H: HostHandler>(
     shared: &Arc<HostShared<H>>,
     generation: &Arc<GenerationCore>,
     corr: u64,
+    permit: tokio::sync::OwnedSemaphorePermit,
 ) {
+    // The shutdown answer draws on the terminal reserve at both places below that write it, as
+    // control rejections do, so its charge never waits for egress bytes that a peer holds unread. It still waits for
+    // the terminal reserve, and behind the attempt of another requester that owns the latch.
+    let answer_budget = &shared.terminal_budget;
     loop {
         // A reopen between `try_own` and the first poll must be handled because `notify_waiters` wakes only enabled or polled futures.
         // forever.
@@ -742,7 +761,7 @@ pub async fn handle_host_shutdown<H: HostHandler>(
                 let (written, completed) = oneshot::channel();
                 let deadline = generation.writer.admission_deadline();
                 let settled = if emit_frame_with_written(
-                    &shared.egress_budget,
+                    answer_budget,
                     generation,
                     FrameType::Response,
                     response_flags(false, true),
@@ -789,14 +808,8 @@ pub async fn handle_host_shutdown<H: HostHandler>(
     }
     let deadline = generation.writer.admission_deadline();
     let frame_bytes = u32::try_from(body.len() + HEADER_LEN).expect("fixed-size body");
-    let Some(charge) = charge_frame_or_cancel(
-        &shared.egress_budget,
-        generation,
-        frame_bytes,
-        deadline,
-        None,
-    )
-    .await
+    let Some(charge) =
+        charge_frame_or_cancel(answer_budget, generation, frame_bytes, deadline, None).await
     else {
         return;
     };
@@ -826,6 +839,7 @@ pub async fn handle_host_shutdown<H: HostHandler>(
                         shared.draining.store(true, Ordering::SeqCst);
                         shared.registry.freeze_admission();
                         commit.acknowledge();
+                        drop(permit);
                     }
                 })),
                 credit: None,
@@ -834,7 +848,7 @@ pub async fn handle_host_shutdown<H: HostHandler>(
         )
         .await;
     // Earlier stalled frames can delay the committing response until the write deadline.
-    // The admission deadline covers write completion so stalled earlier frames cannot retain `ResponseInFlight` indefinitely.
+    // The task below holds the write to the admission deadline, so stalled earlier frames cannot retain `ResponseInFlight` indefinitely. It ends once a shutdown from another source begins; the drain's stall rule, where an earlier frame holds egress bytes, and the writer's own frame deadline then bound the write, and the shutdown deadline bounds the drain.
     // Write-deadline expiry before commit retires the generation.
     // Retiring the generation drops `CommitOnAck` without committing and reopens the latch.
     let shutdown = shared.shutdown.clone();
@@ -851,15 +865,16 @@ pub async fn handle_host_shutdown<H: HostHandler>(
     });
 }
 
-/// The sender reports through `written_tx` when the rejection frame fully reaches the socket.
-/// The caller can fence a silent close after `written_tx` reports the rejection frame.
-/// The sender drops the completion notification if emission fails.
+/// Emits a rejection that no dispatch stands behind. `permit`, its place under the connection's bound, goes with the
+/// frame: it is given back once the frame is published, or wherever the frame or its making is dropped. Each failure that a caller
+/// can reach on the way has retired the writer or cancelled the generation already.
 pub(crate) async fn emit_authoritative_rejection<H: HostHandler>(
     shared: &Arc<HostShared<H>>,
     generation: &Arc<GenerationCore>,
     id: FrameId,
     code: &'static str,
     message: &'static str,
+    permit: tokio::sync::OwnedSemaphorePermit,
 ) {
     let Ok((body, deadline)) =
         charged_error_body(&shared.terminal_budget, generation, code, message, None).await
@@ -881,7 +896,7 @@ pub(crate) async fn emit_authoritative_rejection<H: HostHandler>(
                 tail: Vec::new(),
                 direct: None,
                 charge,
-                written: None,
+                written: Some(Box::new(move |_| drop(permit))),
                 credit: None,
             },
             deadline,
@@ -1285,6 +1300,67 @@ fn cancelled_terminal() -> Terminal {
     }
 }
 
+/// How long the answer to a `route.open` waits for [`HostHandler::harness_unavailable`].
+const RUNNER_QUESTION_BUDGET: std::time::Duration = std::time::Duration::from_millis(250);
+
+/// The last answer to a question about a missing runner, for each harness that has none by it. It is of the harnesses that
+/// this build knows alone, since the harness of a route is free text.
+#[derive(Default)]
+pub struct RunnerAnswers(std::sync::Mutex<HashMap<Harness, &'static str>>);
+
+impl RunnerAnswers {
+    fn answers(&self) -> std::sync::MutexGuard<'_, HashMap<Harness, &'static str>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn keep(&self, harness: Option<Harness>, answer: Option<&'static str>) {
+        let Some(harness) = harness else { return };
+        match answer {
+            Some(reason) => self.answers().insert(harness, reason),
+            None => self.answers().remove(&harness),
+        };
+    }
+
+    fn last(&self, harness: Option<Harness>) -> Option<&'static str> {
+        self.answers().get(&harness?).copied()
+    }
+}
+
+/// What the handler says of a missing runner. Its question can read a file, so that is asked off the workers and outside of
+/// the bind's deadline, which ends the host. A question that does not end within the budget, or gets no thread, is no answer
+/// that there is a runner: the route opens with the last answer for its harness, and without the word where there was none.
+/// A late question keeps its answer for the next route. The question has a thread of its own, since a runtime that is dropped
+/// waits for every job of its blocking pool: a read that hangs ends with the process and does not hold its exit. The
+/// thread owns the question and not the handler, which the shutdown drops ahead of the instance lock. One question runs at
+/// a time, so such a read costs one thread, and each later route waits for the budget alone.
+async fn missing_runner<H: HostHandler>(
+    shared: &HostShared<H>,
+    identity: &crate::handler::RouteIdentity,
+) -> Option<&'static str> {
+    let ask = crate::panic_boundary::redact_sync(|| shared.handler.harness_unavailable(identity))?;
+    let harness = Harness::parse(&identity.harness);
+    let questions = Arc::clone(&shared.runner_questions);
+    let answers = Arc::clone(&shared.runner_answers);
+    let answer = async move {
+        let question = questions.acquire_owned().await.ok()?;
+        let (say, said) = oneshot::channel();
+        std::thread::Builder::new()
+            .name("runner-question".to_owned())
+            .spawn(move || {
+                let _question = question;
+                let answer = crate::panic_boundary::redact_sync(ask);
+                answers.keep(harness, answer);
+                let _ = say.send(answer);
+            })
+            .ok()?;
+        said.await.ok()
+    };
+    match timeout(RUNNER_QUESTION_BUDGET, answer).await {
+        Ok(Some(answer)) => answer,
+        _ => shared.runner_answers.last(harness),
+    }
+}
+
 pub async fn open_route<H: HostHandler>(
     shared: Arc<HostShared<H>>,
     generation: Arc<GenerationCore>,
@@ -1292,7 +1368,13 @@ pub async fn open_route<H: HostHandler>(
     target: crate::handler::RouteTarget,
     identity: crate::handler::RouteIdentity,
 ) {
-    if shared.draining.load(Ordering::SeqCst) || shared.shutdown.is_cancelled() {
+    let ending = || shared.draining.load(Ordering::SeqCst) || shared.shutdown.is_cancelled();
+    let harness_unavailable = if ending() {
+        None
+    } else {
+        missing_runner(&shared, &identity).await
+    };
+    if ending() {
         emit_error_terminal(
             &shared.terminal_budget,
             &generation,
@@ -1324,14 +1406,14 @@ pub async fn open_route<H: HostHandler>(
     let bind_watchdog = Arc::clone(&shared);
     let bind_task = shared.spawn_lifecycle(async move {
         let callback =
-            crate::panic_boundary::redact_sync(|| handler.bind(handle, target, identity));
+            crate::panic_boundary::redact_sync(|| handler.bind_compared(handle, target, identity));
         match crate::lifecycle_deadline::within(
             bind_deadline,
             crate::panic_boundary::redact(callback),
         )
         .await
         {
-            Ok(outcome) => Some(outcome),
+            Ok(answer) => Some(answer),
             Err(crate::lifecycle_deadline::Expired) => {
                 bind_watchdog.fatal.trip(
                     &bind_watchdog.shutdown,
@@ -1341,8 +1423,8 @@ pub async fn open_route<H: HostHandler>(
             }
         }
     });
-    let outcome = match shared.lifecycle_join("bind", bind_task).await {
-        Ok(Some(outcome)) => outcome,
+    let (outcome, differences) = match shared.lifecycle_join("bind", bind_task).await {
+        Ok(Some(answer)) => answer,
         Ok(None) | Err(crate::runtime::LifecycleFailure { running: None }) => {
             close_unpublished_bind(&shared, handle).await;
             return;
@@ -1361,7 +1443,12 @@ pub async fn open_route<H: HostHandler>(
     match outcome {
         crate::handler::BindOutcome::Accept => match shared.registry.install_bound(handle) {
             BindInstall::Installed => {
-                let body = crate::control::route_open_response_json(handle.channel, handle.epoch);
+                let body = crate::control::route_open_response_json(
+                    handle.channel,
+                    handle.epoch,
+                    differences,
+                    harness_unavailable,
+                );
                 if emit_frame(
                     &shared.egress_budget,
                     &generation,
@@ -1660,26 +1747,36 @@ fn spawn_deferred_route_close<H: HostHandler>(
 pub(crate) const MAX_DEFERRED_WORK: usize = 64;
 
 /// Stderr logging is best-effort: one long-lived writer thread drains a bounded queue, and a
-/// line that finds the queue full behind a stalled stderr is dropped. The caller never blocks.
+/// line that finds the queue full behind a stalled stderr is dropped. A line whose writer thread does
+/// not start is dropped too, and the next line starts one. The caller never waits for stderr. What is written is a
+/// [`crate::dated_line`] of this call, whose text is cut past 64 KiB.
 pub fn stderr_line(line: String) {
-    use std::sync::{OnceLock, mpsc};
-    static QUEUE: OnceLock<Option<mpsc::SyncSender<String>>> = OnceLock::new();
-    let queue = QUEUE.get_or_init(|| {
+    if let Ok(queue) = report_queue() {
+        let _ = queue.try_send(crate::dated_line(&crate::cut_report(line)));
+    }
+}
+
+/// Starts the writer thread of [`stderr_line`] ahead of a caller that reports under a lock, so that its first report
+/// starts it only where this start is refused.
+pub fn start_stderr_writer() {
+    let _ = report_queue();
+}
+
+fn report_queue() -> std::io::Result<std::sync::mpsc::SyncSender<String>> {
+    use std::sync::{Mutex, mpsc};
+    static QUEUE: Mutex<Option<mpsc::SyncSender<String>>> = Mutex::new(None);
+    crate::keep_started(&QUEUE, || {
         let (tx, rx) = mpsc::sync_channel::<String>(64);
         std::thread::Builder::new()
             .name("eidnara-host-stderr".to_owned())
             .spawn(move || {
                 use std::io::Write;
                 for line in rx {
-                    let _ = writeln!(std::io::stderr().lock(), "{line}");
+                    let _ = std::io::stderr().write_all((line + "\n").as_bytes());
                 }
-            })
-            .ok()
-            .map(|_| tx)
-    });
-    if let Some(queue) = queue {
-        let _ = queue.try_send(line);
-    }
+            })?;
+        Ok(tx)
+    })
 }
 
 pub async fn close_generation<H: HostHandler>(

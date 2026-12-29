@@ -8,12 +8,14 @@
 #![allow(unsafe_code)]
 #![deny(clippy::undocumented_unsafe_blocks, unsafe_op_in_unsafe_fn)]
 
-use std::ffi::CString;
+use std::ffi::{CString, OsString};
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// `message` never includes native error text. Pre-exec child failures report the child's `errno` in `child_error`.
 #[derive(Debug)]
@@ -33,8 +35,12 @@ impl SpawnError {
 
 /// `MAX_ENVELOPE_BYTES` matches pipe capacity so the post-fork write cannot block when the child never execs.
 pub const MAX_ENVELOPE_BYTES: usize = 64 * 1024;
-/// Environment variables the served daemon inherits from the launcher: the two that locate the user-tier `eidnara.jsonc`.
-pub const CONFIG_ENV_NAMES: [&str; 2] = ["XDG_CONFIG_HOME", "HOME"];
+/// Environment variables the served daemon inherits from the launcher: the two that locate the
+/// user-tier `eidnara.jsonc`, and `TZ` when it is set and not empty. An empty `TZ` is not handed
+/// on, because the date library reads that as UTC.
+pub const CONFIG_ENV_NAMES: [&str; 3] = ["XDG_CONFIG_HOME", "HOME", "TZ"];
+/// Private launch mode, set only when a stopped start reused a check. Older binaries ignore it.
+pub(super) const CHECKED_START_ENV: &str = "EIDNARA_CHECKED_GENERATION_START";
 
 /// The child places the executable at this descriptor and execs it through the descriptor path.
 const EXE_SLOT: libc::c_int = 3;
@@ -50,11 +56,37 @@ fn cvt(ret: libc::c_int, what: &'static str) -> Result<libc::c_int, SpawnError> 
     }
 }
 
-/// Opens an owner-only regular log file without following links.
+/// A daemon that starts on a log of this size sets it aside as `eidnara.log.1`, in the place of the one before it. A
+/// daemon holds its log open for its life, so what one writes until its end has no bound.
+const MAX_LOG_BYTES: u64 = 16 << 20;
+
+/// Opens an owner-only regular log file without following links, a new one where the old one is full.
 ///
 /// Existing files must have one link, belong to the effective user, and grant no
 /// group or other permissions. The returned descriptor has mode `0o600`.
 fn open_log(log_path: &Path) -> Result<OwnedFd, SpawnError> {
+    let (file, len) = open_log_file(log_path)?;
+    if len < MAX_LOG_BYTES {
+        return Ok(file);
+    }
+    let mut older = log_path.as_os_str().to_owned();
+    older.push(".1");
+    // A full log is better than none, and no reason to refuse a start. The caller holds the lifecycle lock, so no other
+    // start does the same at once.
+    if std::fs::rename(log_path, &older).is_err() {
+        return Ok(file);
+    }
+    if let Ok((fresh, _)) = open_log_file(log_path) {
+        return Ok(fresh);
+    }
+    // A volume that has no room for a new file takes the full log back at its place, so the next start finds it. The log
+    // that `older` named before is gone by then.
+    let _ = std::fs::rename(&older, log_path);
+    Ok(file)
+}
+
+/// The log at `log_path`, made where there is none, and its length.
+fn open_log_file(log_path: &Path) -> Result<(OwnedFd, u64), SpawnError> {
     let file = OpenOptions::new()
         .append(true)
         .create(true)
@@ -78,7 +110,7 @@ fn open_log(log_path: &Path) -> Result<OwnedFd, SpawnError> {
     if unsafe { libc::fchmod(file.as_raw_fd(), 0o600) } < 0 {
         return Err(SpawnError::new("daemon log chmod failed"));
     }
-    Ok(OwnedFd::from(file))
+    Ok((OwnedFd::from(file), meta.len()))
 }
 
 /// Child-side sources must sit above every `dup2` destination the child writes (fds 0 through 2, and fd 3 for the executable) because `dup2` overwrites them.
@@ -251,6 +283,17 @@ impl SpawnedChild {
         self.pid as u32
     }
 
+    /// Whether the child has ended, left unreaped so its PID stays its own until [`Self::terminate`] reaps it.
+    pub fn has_exited(&self) -> bool {
+        use rustix::process::{Pid, WaitId, WaitIdOptions, waitid};
+        let options = WaitIdOptions::EXITED | WaitIdOptions::NOHANG | WaitIdOptions::NOWAIT;
+        Pid::from_raw(self.pid).is_some_and(|pid| {
+            // Some kernels report a stopped child to `EXITED` alone, so the status itself must read ended.
+            waitid(WaitId::Pid(pid), options)
+                .is_ok_and(|status| status.is_some_and(|s| s.exited() || s.killed() || s.dumped()))
+        })
+    }
+
     /// Sends `SIGTERM`, waits up to `grace` for the child to exit, then sends `SIGKILL` and reaps it.
     ///
     /// Returns whether the child was reaped. The child is this process's unreaped fork child, so
@@ -291,6 +334,7 @@ pub fn spawn_detached(
     log_path: &Path,
     envelope: &[u8],
     generation_launcher: Option<OwnedFd>,
+    checked_start: bool,
 ) -> Result<SpawnedChild, SpawnError> {
     if envelope.len() > MAX_ENVELOPE_BYTES {
         return Err(SpawnError::new("startup envelope exceeds size bound"));
@@ -339,10 +383,13 @@ pub fn spawn_detached(
     #[cfg(target_os = "macos")]
     let exe_path = CString::new("/dev/fd/3").expect("static exe path");
     // The daemon's environment is otherwise empty: credentials travel in the envelope and
-    // the data root in the lifecycle record. Only the two variables that name the user
-    // configuration file pass through, because `daemon::config` resolves `eidnara.jsonc` from
-    // them and nothing else.
-    let config_env = config_env(CONFIG_ENV_NAMES.map(|name| (name, std::env::var(name).ok())));
+    // the data root in the lifecycle record. The two variables that name the user configuration
+    // file pass through, and `TZ` when it is set, because the guidance date is the machine's
+    // zone unless the shell's zone is handed on.
+    let mut config_env = config_env(CONFIG_ENV_NAMES.map(|name| (name, std::env::var_os(name))));
+    if checked_start {
+        config_env.push(CString::new(format!("{CHECKED_START_ENV}=1")).expect("static env"));
+    }
     let mut envp: Vec<*const libc::c_char> =
         config_env.iter().map(|entry| entry.as_ptr()).collect();
     envp.push(std::ptr::null());
@@ -488,6 +535,46 @@ pub fn ignore_sigpipe() {
     }
 }
 
+static ANSWERED_FOR: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn note_the_answer(_signal: libc::c_int) {
+    ANSWERED_FOR.store(true, Ordering::Relaxed);
+}
+
+/// From here on `SIGUSR1` tells this process that its caller answers in a moment that there is no daemon: `TELL_AHEAD_MS` in `native-launcher.ts`. Ahead of this call the signal ends the process.
+pub fn hear_of_the_answer() {
+    // SAFETY: the handler stores to an atomic and does nothing else, which is async-signal-safe. `signal` has an interrupted call begin anew.
+    unsafe {
+        libc::signal(
+            libc::SIGUSR1,
+            note_the_answer as *const () as libc::sighandler_t,
+        );
+    }
+}
+
+/// Whether the caller has said that by now. This process ends its daemon then, as soon as it asks.
+pub fn was_answered_for() -> bool {
+    ANSWERED_FOR.load(Ordering::Relaxed)
+}
+
+/// Ends this process in `seconds` by `SIGALRM`, whatever it does then. A daemon that it forks does not inherit the timer.
+pub fn end_after(seconds: u32) {
+    // SAFETY: `alarm` takes a number of seconds and does not access Rust memory.
+    unsafe {
+        libc::alarm(seconds);
+    }
+}
+
+/// Every subcommand ignores `SIGXFSZ` so a write or a truncation that a file-size limit refuses returns `EFBIG` instead of ending the process.
+/// The launcher resets every disposition in the daemon it starts, so the daemon's own start makes this call.
+/// Any other program that the process starts inherits the ignored signal across `exec`.
+pub fn ignore_sigxfsz() {
+    // SAFETY: `SIG_IGN` is valid for `SIGXFSZ` and does not access Rust memory.
+    unsafe {
+        libc::signal(libc::SIGXFSZ, libc::SIG_IGN);
+    }
+}
+
 /// Returns glibc's runtime version string, such as `2.34`, when it is valid UTF-8.
 #[cfg(target_env = "gnu")]
 pub fn glibc_version() -> Option<String> {
@@ -506,15 +593,18 @@ pub fn glibc_version() -> Option<String> {
     None
 }
 
-/// The `NAME=value` entries the served daemon inherits: only the configured names, only when
-/// set to an absolute path, in the order given.
-fn config_env(vars: [(&str, Option<String>); CONFIG_ENV_NAMES.len()]) -> Vec<CString> {
+/// The `NAME=value` entries the served daemon inherits. The path names pass only when the value
+/// is an absolute path. `TZ` passes when it is set and not empty, including a name that is not a path.
+fn config_env(vars: [(&str, Option<OsString>); CONFIG_ENV_NAMES.len()]) -> Vec<CString> {
     vars.into_iter()
         .filter_map(|(name, value)| {
             let value = value?;
-            let absolute = !value.is_empty() && Path::new(&value).is_absolute();
-            absolute
-                .then(|| CString::new(format!("{name}={value}")).ok())
+            if value.is_empty() {
+                return None;
+            }
+            let allowed = name == "TZ" || Path::new(&value).is_absolute();
+            allowed
+                .then(|| CString::new([name.as_bytes(), b"=", value.as_bytes()].concat()).ok())
                 .flatten()
         })
         .collect()
@@ -525,24 +615,87 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_full_log_is_set_aside_by_the_next_start_and_one_below_the_bound_is_not() {
+        use std::io::Write as _;
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = tempfile::tempdir().unwrap();
+        let log = root.path().join("eidnara.log");
+        let older = root.path().join("eidnara.log.1");
+        let write = |words: &str| {
+            let mut file = std::fs::File::from(open_log(&log).unwrap());
+            file.write_all(words.as_bytes()).unwrap();
+        };
+        let grow = |len: u64| {
+            let file = OpenOptions::new().write(true).open(&log).unwrap();
+            file.set_len(len).unwrap();
+        };
+        write("first\n");
+        grow(MAX_LOG_BYTES - 1);
+        write("x");
+        assert!(!older.exists());
+        assert_eq!(std::fs::metadata(&log).unwrap().len(), MAX_LOG_BYTES);
+
+        write("second\n");
+        assert_eq!(std::fs::read(&log).unwrap(), b"second\n");
+        assert_eq!(std::fs::metadata(&older).unwrap().len(), MAX_LOG_BYTES);
+        let mode = std::fs::metadata(&log).unwrap().permissions().mode();
+        assert_eq!(mode & 0o777, 0o600);
+
+        // The next full one takes the place of the one before it, and where it cannot, the lines go on.
+        grow(MAX_LOG_BYTES + 1);
+        write("third\n");
+        assert_eq!(std::fs::metadata(&older).unwrap().len(), MAX_LOG_BYTES + 1);
+        std::fs::remove_file(&older).unwrap();
+        std::fs::create_dir(&older).unwrap();
+        grow(MAX_LOG_BYTES);
+        write("fourth\n");
+        assert_eq!(std::fs::metadata(&log).unwrap().len(), MAX_LOG_BYTES + 7);
+    }
+
+    #[test]
     fn config_env_forwards_only_absolute_values_in_declared_order() {
         let forwarded = config_env([
-            ("XDG_CONFIG_HOME", Some("/etc/xdg".to_owned())),
-            ("HOME", Some("/home/user".to_owned())),
+            ("XDG_CONFIG_HOME", Some("/etc/xdg".into())),
+            ("HOME", Some("/home/user".into())),
+            ("TZ", Some("America/Los_Angeles".into())),
         ]);
         assert_eq!(
             forwarded,
             [
                 CString::new("XDG_CONFIG_HOME=/etc/xdg").unwrap(),
-                CString::new("HOME=/home/user").unwrap()
+                CString::new("HOME=/home/user").unwrap(),
+                CString::new("TZ=America/Los_Angeles").unwrap()
             ]
         );
         let dropped = config_env([
-            ("XDG_CONFIG_HOME", Some("relative/xdg".to_owned())),
-            ("HOME", Some(String::new())),
+            ("XDG_CONFIG_HOME", Some("relative/xdg".into())),
+            ("HOME", Some(OsString::new())),
+            ("TZ", Some(OsString::new())),
         ]);
         assert!(dropped.is_empty());
-        assert!(config_env([("XDG_CONFIG_HOME", None), ("HOME", None)]).is_empty());
+        let bytes = |name: &[u8]| std::ffi::OsStr::from_bytes(name).to_owned();
+        let no_utf8 = config_env([
+            ("XDG_CONFIG_HOME", Some(bytes(b"/etc/\xff"))),
+            ("HOME", Some(bytes(b"/home/\xff"))),
+            ("TZ", Some(bytes(b"zone-\xff"))),
+        ]);
+        assert_eq!(
+            no_utf8,
+            [
+                CString::new(b"XDG_CONFIG_HOME=/etc/\xff").unwrap(),
+                CString::new(b"HOME=/home/\xff").unwrap(),
+                CString::new(b"TZ=zone-\xff").unwrap()
+            ]
+        );
+        let relative = ("XDG_CONFIG_HOME", Some(bytes(b"relative-\xff")));
+        assert!(config_env([relative, ("HOME", None), ("TZ", None)]).is_empty());
+        let zone_only = config_env([
+            ("XDG_CONFIG_HOME", None),
+            ("HOME", Some("relative".into())),
+            ("TZ", Some("America/Los_Angeles".into())),
+        ]);
+        assert_eq!(zone_only, [CString::new("TZ=America/Los_Angeles").unwrap()]);
+        assert!(config_env([("XDG_CONFIG_HOME", None), ("HOME", None), ("TZ", None)]).is_empty());
         // The preparation-lead override reaches only fixture daemons, which inherit their parent's environment.
         assert!(!CONFIG_ENV_NAMES.contains(&daemon::boundary::PREPARE_LEAD_ENV));
     }
@@ -602,6 +755,74 @@ mod tests {
         assert!(
             elapsed >= Duration::from_millis(300) && elapsed < Duration::from_secs(5),
             "the grace window elapses, then SIGKILL reaps the child: {elapsed:?}"
+        );
+    }
+
+    // `SpawnedChild::terminate` reaps each child through `waitpid`, so the `std::process::Child` handles are never waited on themselves.
+    #[expect(clippy::zombie_processes)]
+    #[test]
+    fn has_exited_reads_an_ended_child_and_leaves_it_for_terminate_to_reap() {
+        use std::process::{Command, Stdio};
+        use std::time::{Duration, Instant};
+
+        let running = Command::new("sleep")
+            .arg("30")
+            .stdin(Stdio::null())
+            .spawn()
+            .expect("sleep spawns");
+        let running = SpawnedChild {
+            pid: running.id() as libc::pid_t,
+        };
+        assert!(!running.has_exited(), "a sleeping child has not ended");
+        assert!(running.terminate(Duration::from_secs(5)));
+
+        let ended = Command::new("true")
+            .stdin(Stdio::null())
+            .spawn()
+            .expect("true spawns");
+        let ended = SpawnedChild {
+            pid: ended.id() as libc::pid_t,
+        };
+        let started = Instant::now();
+        while !ended.has_exited() {
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "`true` never ended"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            ended.has_exited(),
+            "a second read finds the child still unreaped"
+        );
+        assert!(
+            ended.terminate(Duration::from_secs(5)),
+            "terminate reaps it"
+        );
+
+        let killed = Command::new("sleep")
+            .arg("30")
+            .stdin(Stdio::null())
+            .spawn()
+            .expect("sleep spawns");
+        let killed = SpawnedChild {
+            pid: killed.id() as libc::pid_t,
+        };
+        // SAFETY: `kill` has no memory effects; `pid` names this test's unreaped child.
+        unsafe {
+            libc::kill(killed.pid, libc::SIGKILL);
+        }
+        let started = Instant::now();
+        while !killed.has_exited() {
+            assert!(
+                started.elapsed() < Duration::from_secs(5),
+                "a killed child reads ended"
+            );
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            killed.terminate(Duration::from_secs(5)),
+            "terminate reaps it"
         );
     }
 }

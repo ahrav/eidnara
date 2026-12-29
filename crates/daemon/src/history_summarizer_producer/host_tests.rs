@@ -1,0 +1,368 @@
+//! What the runs on the shared connection leave behind them, at a host that counts the routes that stand.
+
+use std::sync::atomic::AtomicUsize;
+use std::task::Poll;
+
+use host_runtime::model_execution::ModelExecutionComponent;
+use host_runtime::model_execution::backend::{
+    BackendEvent, BackendFuture, BackendRequest, BackendTerminal, EventSink, FinishReason,
+    LlmExecutionBackend,
+};
+use host_runtime::model_execution::subprocess::group_registry::StateRoot;
+use host_runtime::model_execution::usage::TokenUsage;
+use host_runtime::{
+    BindOutcome, CompositeComponent, HealthReport, HealthStatus, HostConfig, HostError,
+    HostHandler, HostInit, InitError, ManifestSnapshot, RequestCtx, RequestOutcome,
+    ResourceDeclaration,
+};
+
+use super::*;
+
+const READY: Duration = Duration::from_secs(30);
+
+/// The routes that stand, and what each one that was opened states of its harness's addresses.
+struct Routes {
+    active: Arc<AtomicUsize>,
+    stated: Arc<Mutex<Vec<StatedAddresses>>>,
+    model: Option<ModelExecutionComponent>,
+}
+
+impl HostHandler for Routes {
+    fn manifests(&self) -> Vec<ManifestSnapshot> {
+        let mut manifest = self.model.as_ref().map_or_else(
+            || ManifestSnapshot {
+                module_id: DEFAULT_RUNNER_MODULE_ID.to_owned(),
+                module_version: "0.1.0-test".to_owned(),
+                provides: vec![json!({"role": "management_surface"})],
+                control_ops: Vec::new(),
+            },
+            CompositeComponent::manifest,
+        );
+        // No host starts without a tool provider.
+        manifest
+            .provides
+            .push(json!({"role": "tool_provider", "tools": []}));
+        vec![manifest]
+    }
+
+    fn resource_declarations(&self) -> Vec<ResourceDeclaration> {
+        vec![
+            self.model
+                .as_ref()
+                .map_or_else(ResourceDeclaration::default, CompositeComponent::resources),
+        ]
+    }
+
+    async fn initialize(&self, _init: HostInit) -> Result<(), InitError> {
+        Ok(())
+    }
+
+    async fn bind(
+        &self,
+        route: RouteHandle,
+        _target: RouteTarget,
+        identity: RouteIdentity,
+    ) -> BindOutcome {
+        let stated = StatedAddresses(identity.provider_addresses.clone());
+        let bound = if let Some(model) = &self.model {
+            model.bind(route, identity).await
+        } else {
+            BindOutcome::Accept
+        };
+        if matches!(&bound, BindOutcome::Accept) {
+            self.stated.lock().unwrap().push(stated);
+            self.active.fetch_add(1, Ordering::SeqCst);
+        }
+        bound
+    }
+
+    async fn handle(&self, ctx: RequestCtx) -> RequestOutcome {
+        if let Some(model) = &self.model {
+            model.handle(ctx).await
+        } else {
+            RequestOutcome::error("unsupported", "the test host runs no model")
+        }
+    }
+
+    async fn route_gone(&self, route: RouteHandle) {
+        if let Some(model) = &self.model {
+            model.route_gone(route).await;
+        }
+        self.active.fetch_sub(1, Ordering::SeqCst);
+    }
+
+    async fn health(&self) -> HealthReport {
+        HealthReport {
+            status: HealthStatus::Ok,
+            detail: None,
+            metrics: None,
+        }
+    }
+
+    async fn shutdown(&self) {
+        if let Some(model) = &self.model {
+            model.shutdown().await.unwrap();
+        }
+    }
+}
+
+/// Answers within the model component's real supervised run; no provider is contacted.
+struct Answers<F> {
+    report: Option<TokenUsage>,
+    answer: Arc<F>,
+}
+
+impl<F> LlmExecutionBackend for Answers<F>
+where
+    F: Fn(&BackendRequest) -> String + Send + Sync + 'static,
+{
+    fn execute(
+        &self,
+        request: BackendRequest,
+        sink: EventSink,
+        _: CancellationToken,
+    ) -> BackendFuture {
+        let answer = Arc::clone(&self.answer);
+        let report = self.report;
+        Box::pin(async move {
+            assert!(sink.mark_dispatched());
+            if let Some(usage) = report {
+                sink.emit(BackendEvent::ReportedUsage(usage));
+            }
+            let text = answer(&request);
+            sink.emit(BackendEvent::AnsweringModel {
+                model: request.model,
+            });
+            sink.emit(BackendEvent::AssistantText {
+                text,
+                finish_reason: None,
+            });
+            BackendTerminal::Completed {
+                finish_reason: FinishReason::Completed,
+            }
+        })
+    }
+}
+
+pub(crate) struct TestHost {
+    root: tempfile::TempDir,
+    routes: Arc<AtomicUsize>,
+    stated: Arc<Mutex<Vec<StatedAddresses>>>,
+    own: OwnConnection,
+    supervisor: Option<Arc<Supervisor>>,
+    stop: CancellationToken,
+    host: JoinHandle<Result<(), HostError>>,
+}
+
+impl TestHost {
+    async fn start() -> Self {
+        Self::start_host(None).await
+    }
+
+    pub(crate) async fn answering(
+        wire_report: &Value,
+        answer: impl Fn(&BackendRequest) -> String + Send + Sync + 'static,
+    ) -> Self {
+        let backend = Answers {
+            report: TokenUsage::from_wire(wire_report),
+            answer: Arc::new(answer),
+        };
+        Self::start_host(Some(Arc::new(backend))).await
+    }
+
+    pub(crate) fn producer_factory(&self) -> Arc<dyn crate::HistorySummarizerProducerFactory> {
+        let supervisor = Arc::clone(self.supervisor.as_ref().expect("a model host"));
+        Arc::new(crate::RealHistorySummarizerProducerFactory {
+            cancellation: self.stop.child_token(),
+            own: self.own.clone(),
+            usage_supervisor: Arc::new(OnceLock::from(supervisor)),
+        })
+    }
+
+    async fn start_host(backend: Option<Arc<dyn LlmExecutionBackend>>) -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let routes = Arc::new(AtomicUsize::new(0));
+        let stated = Arc::default();
+        let mut config = HostConfig {
+            data_dir: Some(root.path().to_owned()),
+            ..HostConfig::default()
+        };
+        let stop = CancellationToken::new();
+        let model = backend.map(|backend| {
+            let state = StateRoot::resolve(Some(root.path())).unwrap();
+            ModelExecutionComponent::new(backend, state)
+        });
+        if let Some(model) = &model {
+            config.limits.max_resident_bytes += model.resources().retained_resident_bytes;
+        }
+        let supervisor = model.as_ref().map(ModelExecutionComponent::supervisor);
+        let handler = Routes {
+            active: Arc::clone(&routes),
+            stated: Arc::clone(&stated),
+            model,
+        };
+        let host = host_runtime::run(handler, config, stop.clone());
+        let host = tokio::spawn(host);
+        let publication = host_runtime::runtime_dir_path(Some(root.path())).unwrap();
+        let publication = publication.join(host_runtime::CONNECTION_FILE_NAME);
+        let begun = std::time::Instant::now();
+        while Client::connect(&publication).await.is_err() {
+            assert!(!host.is_finished() && begun.elapsed() < READY, "no host");
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        Self {
+            own: OwnConnection::new(publication),
+            root,
+            routes,
+            stated,
+            supervisor,
+            stop,
+            host,
+        }
+    }
+
+    /// A run with `routes` routes on the shared connection.
+    async fn run(&self, routes: usize) -> ManagedConnection {
+        let connection = self.own.take_part().await.unwrap();
+        for _ in 0..routes {
+            let target = RouteTarget {
+                module_id: DEFAULT_RUNNER_MODULE_ID.to_owned(),
+                kind: TargetKind::ManagementSurface,
+            };
+            let identity = RouteIdentity {
+                project_root: self.root.path().to_owned(),
+                harness: "opencode".to_owned(),
+                session: "a session".to_owned(),
+                principal: None,
+                consumer_module_id: None,
+                consumer_launch_nonce: None,
+                consumer_capabilities: Vec::new(),
+                admission_facts: None,
+                credential_fingerprints: BTreeMap::new(),
+                provider_addresses: Default::default(),
+            };
+            connection.open_route(target, identity).await.unwrap();
+        }
+        connection
+    }
+
+    /// Waits until the routes of the runs that ended are gone, and no other one with them.
+    async fn standing(&self, routes: usize) {
+        let begun = std::time::Instant::now();
+        loop {
+            let stand = self.routes.load(Ordering::SeqCst);
+            if stand == routes {
+                return;
+            }
+            assert!(
+                stand > routes && begun.elapsed() < READY,
+                "{stand} routes, not {routes}"
+            );
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
+    pub(crate) async fn end(self) {
+        self.stop.cancel();
+        self.host.await.unwrap().unwrap();
+    }
+}
+
+/// A run can be cancelled once its close has begun, and it can be dropped on a thread that has no runtime. Neither leaves
+/// a route to the runs that go on.
+#[tokio::test(flavor = "current_thread")]
+async fn a_run_that_ends_in_the_middle_of_its_close_or_on_another_thread_leaves_no_route() {
+    let host = TestHost::start().await;
+    let stays = host.run(1).await;
+    let (cancelled, dropped) = (host.run(3).await, host.run(3).await);
+    host.standing(7).await;
+
+    let mut close = cancelled.close();
+    std::future::poll_fn(|context| {
+        assert!(close.as_mut().poll(context).is_pending());
+        Poll::Ready(())
+    })
+    .await;
+    drop(close);
+    drop(cancelled);
+    host.standing(4).await;
+
+    std::thread::spawn(move || drop(dropped)).join().unwrap();
+    host.standing(1).await;
+    stays.close().await.unwrap();
+    host.standing(0).await;
+    host.end().await;
+}
+
+/// The client has 28 places for the frames that clean up. Twice as many runs end at once, and the connection goes on under
+/// the one that stays.
+#[tokio::test(flavor = "current_thread")]
+async fn runs_that_end_at_once_leave_the_connection_to_the_others() {
+    let host = TestHost::start().await;
+    let stays = host.run(1).await;
+    let mut ending = Vec::new();
+    for _ in 0..2 * CLIENT_CLEANUP_QUEUE_FRAMES {
+        ending.push(host.run(1).await);
+    }
+    // Each is closed by a task of its own, and none of these has its turn before the last one is dropped.
+    drop(ending);
+    host.standing(1).await;
+    assert!(stays.client().unwrap().is_live());
+    stays.close().await.unwrap();
+    host.standing(0).await;
+    host.end().await;
+}
+
+/// The daemon's factory states on a run's route what the binding stated, and prints no address of it.
+#[tokio::test(flavor = "current_thread")]
+async fn a_run_of_the_daemons_factory_states_the_addresses_that_it_was_given() {
+    let host = TestHost::start().await;
+    let factory = crate::RealHistorySummarizerProducerFactory {
+        cancellation: CancellationToken::new(),
+        own: host.own.clone(),
+        usage_supervisor: Arc::default(),
+    };
+    let entries = [
+        ("anthropic", "https://gw.corp/a/key"),
+        ("openai", "not_moved"),
+    ];
+    let entries = entries.map(|(provider, entry)| (provider.to_owned(), entry.to_owned()));
+    let stated = StatedAddresses(entries.into());
+    let claims = BTreeMap::new();
+    let run = crate::HistorySummarizerProducerFactory::connect(
+        &factory,
+        host.root.path(),
+        "opencode",
+        &claims,
+        &stated,
+    );
+    let mut run = run.await.unwrap();
+    run.bind_session("a session").await.unwrap();
+    run.status("run").await.expect_err("the host runs no model");
+    assert_eq!(*host.stated.lock().unwrap(), std::slice::from_ref(&stated));
+    assert_eq!(format!("{stated:?}"), "2");
+    drop(run);
+    host.standing(0).await;
+    host.end().await;
+}
+
+/// The connection cannot be had while another run dials it or closes it. A run waits for that no longer than a connect
+/// takes, and fails as one that has sent nothing.
+#[tokio::test(start_paused = true)]
+async fn a_run_that_gets_no_connection_in_time_has_sent_nothing() {
+    let own = OwnConnection::new("/unused");
+    let _held = own.0.standing.lock().await;
+    let begun = tokio::time::Instant::now();
+    let asked = tokio::time::timeout(READY, own.take_part()).await;
+    let refused = asked.expect("it gives up by itself").err();
+    let refused = refused.expect("no connection stands");
+    let waited = begun.elapsed();
+    assert!(
+        (CLIENT_HANDSHAKE_TIMEOUT..CLIENT_HANDSHAKE_TIMEOUT * 2).contains(&waited),
+        "{waited:?}"
+    );
+    assert_eq!(
+        refused.send_outcome(),
+        Some(HistorySummarizerSendOutcome::NotSent)
+    );
+}

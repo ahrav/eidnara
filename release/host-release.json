@@ -20,6 +20,7 @@
     "check_ids": [
       "artifact.bootstrap",
       "artifact.current_generation",
+      "artifact.harness_copy",
       "artifact.input_qualification",
       "artifact.native_payload",
       "compatibility.control",
@@ -80,6 +81,7 @@
       ],
       "local_embeddings": [
         "ready",
+        "idle",
         "starting",
         "degraded",
         "unsupported"
@@ -99,6 +101,14 @@
         {
           "id": "no_data_dir",
           "remediation": "set_data_directory"
+        },
+        {
+          "id": "data_dir_too_long",
+          "remediation": "set_data_directory"
+        },
+        {
+          "id": "data_dir_insecure",
+          "remediation": "secure_data_directory"
         },
         {
           "id": "unsupported_filesystem",
@@ -153,6 +163,10 @@
           "remediation": "inspect_daemon_process"
         },
         {
+          "id": "connections_full",
+          "remediation": "close_a_terminal"
+        },
+        {
           "id": "unsupported_proof_version",
           "remediation": "align_versions"
         },
@@ -193,6 +207,10 @@
           "remediation": "inspect_storage"
         },
         {
+          "id": "kernel_ingestion_fail_closed",
+          "remediation": "run_daemon_restart"
+        },
+        {
           "id": "storage_starting",
           "remediation": "wait_and_retry"
         },
@@ -229,8 +247,13 @@
       "non_failing": [
         "already_running",
         "already_stopped",
+        "harness_copy_unwritable",
+        "harness_credentials_differ",
+        "harness_inputs_differ",
         "healthy",
+        "host_status_unobserved",
         "kernel_capacity_warn",
+        "kernel_commit_refused_for_storage",
         "kernel_lagging",
         "no_required_consumer",
         "started",
@@ -238,12 +261,17 @@
         "local_embeddings_unsupported"
       ],
       "warn_remediations": {
+        "harness_copy_unwritable": "inspect_storage",
+        "harness_inputs_differ": "run_daemon_restart",
+        "host_status_unobserved": "inspect_daemon_process",
         "kernel_capacity_warn": "inspect_storage",
+        "kernel_commit_refused_for_storage": "inspect_storage",
         "kernel_lagging": "inspect_kernel_projector"
       }
     },
     "remediations": [
       "align_versions",
+      "close_a_terminal",
       "free_storage",
       "inspect_daemon_process",
       "inspect_kernel_projector",
@@ -255,6 +283,7 @@
       "restart_with_supported_harness",
       "run_daemon_restart",
       "run_daemon_start",
+      "secure_data_directory",
       "set_data_directory",
       "use_supported_install_layout",
       "use_supported_platform",
@@ -322,7 +351,11 @@
       },
       {
         "id": "credential_snapshot_mismatch",
-        "remediation": "restart_with_supported_harness"
+        "remediation": null
+      },
+      {
+        "id": "provider_address_mismatch",
+        "remediation": null
       }
     ],
     "value_cap_bytes": 16384

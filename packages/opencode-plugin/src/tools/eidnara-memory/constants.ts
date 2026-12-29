@@ -38,19 +38,21 @@ Memories are addressed by object id (mem_<32hex>). revise and merge supersede th
 
 Actions:
 - create: content + category, or antiMemory.
-- get: up to 20 object ids; hidden and missing objects read the same.
+- get: up to 20 object ids; hidden and missing objects read the same, so the store can still keep the text of an id in missingObjectIds.
 - revise: objectId + content/category or antiMemory.
-- archive: objectId.
+- archive: objectId; applied means hidden. No action of this tool removes text from the store.
 - merge: objectIds into one survivor + content/category or antiMemory.
+
+A memory that rests on the user's own statement or approval takes no revise, archive or merge from this tool: the daemon refuses it and writes nothing.
 
 Positive categories (exact names): ${POSITIVE_CATEGORY_LINE}.
 ${ANTI_MEMORY_CATEGORY} requires antiMemory, not content. Do not invent category names.
 
-Memories created here are available through explicit search as labeled model inference. Automatic context injection follows the kernel's admission policy. Agent calls to approve/enforce are rejected.`;
+A memory written here is stored for eidnara_search, as labeled model inference. It has no line of its own in <project-memory>: the user's own statement of a rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on. Tell the user so when they ask you to remember a rule. Agent calls to approve/enforce are rejected.`;
 
 /** Appended to the description when the allowlist admits `dispute`. */
 const EIDNARA_MEMORY_DISPUTE_DESCRIPTION = `
-dispute: objectId + event (mark_disputed or contradict) + evidenceId, or path + gitObjectId, or both. It marks a served memory disputed or contradicted and cites evidence: a live evidence id of this project, which the daemon checks is live, or a relative repository path at a 40- or 64-character lowercase hex git object id, whose form the daemon checks but whose existence it does not. It can only lower the memory's standing; a dispute on an approval also demotes the memories that rest on it. The result names the applied disposition and whether served visibility changed.`;
+dispute: objectId + event (mark_disputed or contradict) + evidenceId, or path + gitObjectId, or both. It marks a served memory disputed or contradicted and cites evidence: a live evidence id of this project, which the daemon checks is live, or a relative repository path at a 40- or 64-character lowercase hex git object id, whose form the daemon checks but whose existence it does not. It can only lower the memory's standing. A memory that rests on the user's own statement or approval, and the record that approves it, takes no dispute from this tool: the daemon refuses it (admission_policy) and writes nothing. A dispute on an approval demotes the memories that rest on it only from the user's command. The result names the applied disposition and whether served visibility changed.`;
 
 /** Appended to the description when the allowlist admits `candidates`. */
 const EIDNARA_MEMORY_CANDIDATES_DESCRIPTION = `
@@ -66,6 +68,12 @@ const EIDNARA_MEMORY_CANDIDATES_REPORT_FORM =
 export function actionList(actions: readonly EidnaraMemoryAction[]): string {
     if (actions.length < 2) return actions.join("");
     return `${actions.slice(0, -1).join(", ")}, or ${actions[actions.length - 1]}`;
+}
+
+/** The schema's `objectId` description, for the actions a caller exposes. */
+export function objectIdDescription(actions: readonly EidnaraMemoryAction[]): string {
+    const more = (["dispute", "candidates"] as const).filter((action) => actions.includes(action));
+    return ["Object id for revise/archive", ...more].join("/");
 }
 
 /** The tool description for the actions a caller exposes. */

@@ -206,7 +206,7 @@ umask direction at the publication level. Both in-crate or in an unnamed binary.
 
 Where stated: `docs/shm-transport.md:42` ("Transfer exactly two mapping
 descriptors"), `docs/host-wire-protocol.md:561` ("transfers exactly two ring
-mapping descriptors"), `:562` ("malformed ancillary data, duplicate or extra
+mapping descriptors"), `:571` ("malformed ancillary data, duplicate or extra
 descriptors ... retires the connection"), `setup_socket.rs:131` and `:177`.
 
 Implementing code: `RING_DESCRIPTOR_COUNT = 2` (`setup_socket.rs:25`);
@@ -247,7 +247,7 @@ that a well-formed envelope decodes.
 ### C9 - activation is one-use and token-gated
 
 Where stated: `docs/host-wire-protocol.md:561` ("validates the fixed release
-identity and one-use activation token"), `:562` ("token mismatch ... retires the
+identity and one-use activation token"), `:571` ("token mismatch ... retires the
 connection before application traffic"),
 `docs/shm-transport.md:43`.
 
@@ -267,7 +267,7 @@ lead L2.
 Existing check: `activation_and_commit_complete_on_setup_socket` (`:600`) and
 `authenticated_setup_transfers_and_commits_descriptors` (`:654`). In-crate.
 `activation_token_with(|_| Err(()))` is driven under `catch_unwind` at
-`connection.rs:942`, which is Part 2a scope.
+`connection.rs:985`, which is Part 2a scope.
 
 ### C10 - credentials are fresh per host incarnation and never survive one
 
@@ -826,7 +826,7 @@ in practice, not by construction.
 **`.unwrap()`: none found** in any production half.
 
 **`catch_unwind`: none found.** Unlike 2b, this sub-part has no panic boundary of
-its own; `connection.rs:942` wraps `activation_token_with` in a test, which is
+its own; `connection.rs:985` wraps `activation_token_with` in a test, which is
 Part 2a scope.
 
 **Discarded results (`let _ =`): 5, and three are on the teardown path.**
@@ -950,8 +950,8 @@ Ranked by the gap between what the code decides and what any check proves.
    activation-invariant-failure-reaches-the-fatal-channel,
    expected-artifact-faults-degrade-only-their-lane, and
    bootstrap-precedes-publication. These are the checks on
-   `docs/host-wire-protocol.md:586-593`, the normative seven-step startup
-   order, and on `:600` ("Publication therefore means transport-ready, not
+   `docs/host-wire-protocol.md:595-602`, the normative seven-step startup
+   order, and on `:609` ("Publication therefore means transport-ready, not
    storage-ready"). None runs in CI.
 
 ## Open questions

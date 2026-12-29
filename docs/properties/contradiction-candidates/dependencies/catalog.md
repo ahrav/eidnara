@@ -24,7 +24,7 @@ issues, no incident history, no git-history lens.
 
 Assumption (inferred): "default build" means the daemon built without the
 `test-support` feature and run with `DaemonConfig::default()`
-(`crates/daemon/src/config.rs:298-334` in the current tree; corrected by symbol
+(`crates/daemon/src/config.rs:315-352` in the current tree; corrected by symbol
 from lines 192 to 221): `memory_enabled: true`,
 `source_capture_enabled: false`, `contradiction_candidates_enabled: false`.
 
@@ -57,7 +57,7 @@ These are recorded in `system-model.md` D1 to D7 and attached to records:
 Labels per METHOD.md rule 4, verified per record:
 
 - `default-production`: reached in a default build with default config. The
-  analyzer runs on every lexical query (`query_route.rs:1055`); `kernel.read`
+  analyzer runs on every lexical query (`query_route.rs:1057`); `kernel.read`
   and the `review.*` family are routed methods any bound route can call; the
   lifecycle loop that runs the sweep starts when the store is installed
   (`lib.rs:4000-4008`); the `eidnara_memory` tool is registered by default in
@@ -107,8 +107,8 @@ note rather than a separate record; see its open question.
 
 Type: safety
 Reachability: default-production - `analyze_segments` runs on every lexical
-query through `crates/daemon/src/query_route.rs:1055` and `:1495` with
-caller-supplied `LexicalBounds` (`:1061-1066`), and on the index side at
+query through `crates/daemon/src/query_route.rs:1057` and `:1497` with
+caller-supplied `LexicalBounds` (`:1063-1068`), and on the index side at
 `crates/retrieval/src/lexical/index.rs:50`.
 Status: active
 Exercised: partial - `crates/retrieval/tests/lexical_analysis.rs:244-297`
@@ -239,10 +239,10 @@ Open questions:
 
 Type: safety
 Reachability: default-production - `domain_decisions_in_serving_order`
-(`canonical_memory.rs:334`) and `read_visible_within` with `RowSelection::DomainDecisions("memory")`
-(`crates/daemon/src/memory_capture.rs:4113-4120`) reach the domain read, both on default paths.
+(`canonical_memory.rs:777`) and `read_visible_within` with `RowSelection::DomainDecisions("memory")`
+(`crates/daemon/src/memory_capture.rs#select_existing_memories`) reach the domain read, both on default paths.
 Status: active
-Exercised: yes - `crates/kernel/tests/kernel_canonical_read.rs:229`, `:476`
+Exercised: yes - `crates/kernel/tests/kernel_canonical_read.rs:228`, `:502`
 compare the domain selection to the filtered full read and show another
 domain's payload volume does not cost the domain read.
 Guarantee: `visible_domain_decisions_as_of_in_scope(surface, as_of, domain,
@@ -258,10 +258,10 @@ Fault/timing angle: none; single snapshot.
 Required faults and enabling state: decisions in two domains at one snapshot;
 a corrupt or oversize payload in the other domain.
 Confidence: high - [evidence](evidence/p5dep-domain-decision-read-matches-domain-and-kind-in-sql.md).
-Read `admission.rs:3845-3856` (`ids_predicate`) and `:3291-3336`.
+Read `admission.rs:4755-4766` (`ids_predicate`) and `:3472-3578` (the domain reads and `visible_selected_as_of`).
 Existing check: `the_domain_selection_equals_the_filtered_full_read`,
 `the_domain_selection_reads_no_row_of_another_domains_payload_pressure`,
-in-module `admission.rs:6635-6651`. Status unaudited.
+in-module `admission.rs:9418-9467`. Status unaudited.
 Impact: the P5 candidate set would include non-memory decisions or fail on
 another domain's corruption.
 Open questions: None.
@@ -270,7 +270,7 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - every `kernel.read` passes
-`project.scope_term()` (`read.rs:301`, `:465`).
+`project.scope_term()` (`read.rs:504`, `:1054`, `:1256`).
 Status: active
 Exercised: partial - `crates/kernel/tests/kernel_scope.rs:235-388` covers
 branch-dimension terms: matching, other value, redacted, no term on the
@@ -290,11 +290,11 @@ the filtered read; equivalently the filtered set is a superset of the
 algebra's match set. `always` because a dropped matching row is a silent
 cross-project omission on every read.
 Fault/timing angle: redaction placeholders decode to `Uncertain`; the filter
-must keep them (`admission.rs:3834-3841`).
+must keep them (`admission.rs:4879-4901`).
 Required faults and enabling state: scopes with no term, with a non-exact
 operator, with a redacted value; a redacted filter value; a NULL scope row.
 Confidence: high - [evidence](evidence/p5dep-scope-prefilter-is-a-superset-of-the-scope-verdict.md).
-Read `admission.rs:3938-3952` (the `WHERE` tail) and `project.rs:207-220`.
+Read `admission.rs:4869-4874` (the `WHERE` tail) and `project.rs:221-234`.
 Existing check: `a_scope_filter_keeps_rows_whose_redacted_term_the_algebra_reports_uncertain`.
 Status unaudited.
 Re-exercised by #1167: the pass applies the SQL prefilter and then
@@ -308,7 +308,7 @@ and rows with no scope (D5); a prefilter that dropped uncertain rows would
 hide same-project decisions from the candidate set.
 Open questions:
 - D5: the daemon `ScopeFilter::matches` returns `false` for a `None` scope
-  (`project.rs:212-214`) while the SQL keeps NULL scopes (`admission.rs:3949`). Is a
+  (`project.rs:226-228`) while the SQL keeps NULL scopes (`admission.rs:4812`). Is a
   decision with no scope ever written in the `memory` domain at HEAD?
   (partial: `ProjectBinding::scope_spec` always attaches a scope for
   route-written rows; other writers not audited)
@@ -316,74 +316,89 @@ Open questions:
 ### p5dep-daemon-bounds-rows-after-the-scope-filter
 
 Type: safety
-Reachability: default-production - `kernel.read` (`read.rs:724-740`) serves a
-request with `object_ids` through `read_visible_page` (`read.rs:448`) and a
-request with none through `newest_page` (`read.rs:289`); `read_visible`
-(`read.rs:383`) and `read_visible_within` (`read.rs:435`) put the capture
+Reachability: default-production - `kernel.read` (`read.rs:1774-1800`) serves a
+request with `object_ids` through `read_visible_page` (`read.rs:1311`), a
+request with `matching` through `matching_page` (`read.rs:1032`), which reads
+the candidates of the Kernel's walk by id through `read_visible_page` under
+the rows and payload bytes its page has left, or, for a page that ranks its rows ahead of
+its reads (`ranked_rows`), under a cap of the ids it names and the whole byte budget, and a request with neither
+through `newest_page` (`read.rs:489`); `read_visible`
+(`read.rs:1172`) and `read_visible_within` (`read.rs:1224`) put the capture
 read of the `memory` domain and the classifier's named-id read
-(`crates/daemon/src/lib.rs:15249`) on `read_visible_page`.
+(`crates/daemon/src/lib.rs#render_pool`) on `read_visible_page`.
 Status: active
 Exercised: yes - on the `newest_page` path,
-`crates/daemon/tests/kernel_routes.rs:1958`, `:7225`, and `:7414` construct
-over-cap row counts, and `:2112` and `:7174` over-budget payloads. On the
-`read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2080`
+`crates/daemon/tests/kernel_routes.rs:2211`, `:8239`, and `:8431` construct
+over-cap row counts, and `:2365` and `:8188` over-budget payloads. On the
+`read_visible_page` path, `crates/daemon/tests/kernel_routes.rs:2333`
 constructs over-cap inputs for `NewestRows` alone,
-`crates/daemon/src/kernel_routes/read.rs:1088` puts one row more than
+`crates/daemon/src/kernel_routes/read.rs:2786` puts one row more than
 `MAX_READ_ROWS` through `read_visible`, and
-`crates/daemon/src/lib.rs:39341` puts over-budget payloads through
+`crates/daemon/src/lib.rs#memory_classifier_run_task_refuses_a_pool_over_the_kernel_read_budget_as_too_large` puts over-budget payloads through
 `read_visible`.
 Guarantee: after the Kernel read, the optional `before` cursor of
-`kernel.read`, and the daemon `ScopeFilter` (`read.rs:329`, `:482-484`),
+`kernel.read`, and the daemon `ScopeFilter` (`read.rs:506`, `:1257`),
 both paths keep at most `MAX_READ_ROWS` (8192) newest rows by
 `(created_commit_seq desc, object_id)`, set `truncated` when any row was dropped, cut
-the row list where cumulative payload bytes pass `MAX_READ_ROW_BYTES`, and
+the row list where the rows' cumulative size passes `MAX_READ_ROW_BYTES` (`read_visible_page` by payload bytes,
+`newest_page` by each row's whole stored text, and `matching_page` between two of its reads by its rows' payloads and other stored texts together; on `kernel.read` each keeps a page's first row whatever it weighs), and
 fail the read as `CorruptCanonicalRow` when a kept decision has no decision
-row; `read_visible_page` reads `decision_payload_sizes_as_of` for the kept
+row. Keeping a page's first row is an exception to the page's byte budget and not to the frame
+(`MAX_WIRE_BODY_BYTES`): a kept first row fails the read as `CorruptCanonicalRow` where its stored text passes the
+frame on `newest_page` and where its payload passes it on `read_visible_page`. For a matching page's row alone,
+`read_visible_page` holds the payload and the row's other stored texts together to the frame, by the measure of the
+Kernel's walk: such a row fails the read where it would be the page's first row and ends the page behind another row,
+whatever the payload budget has left. A matching page asked with `top` that answers a count is an exception to
+"newest" and to `truncated`: it holds, whatever `max_rows` says, at most `top` rows: the best of the rows a scan of the portable gateway counts
+among the decisions its walk kept (`docs/host-wire-protocol.md`, Section 7.13). It reads them through
+`read_visible_page` by ids it chose, and its `truncated` says whether the walk's bound ended it. `read_visible_page` reads `decision_payload_sizes_as_of` for the kept
 decision ids before loading any payload and only then loads
 `decisions_for_objects_as_of` for the retained ids, and `newest_page` takes
-each payload size from its chunk row and loads `decisions_for_objects_as_of`
+each row's text bytes from its chunk row and loads `decisions_for_objects_as_of`
 only for the retained decisions whose stored payload it cannot serve as
-stored.
-Check: `always` - on both paths, `rows.len() <= 8192`; `truncated == (filtered_count >
-8192 || payload_cut)`, where the filtered set holds the rows that pass the
-selection, the cursor, and the scope filter; the retained set is a prefix of
-sort-then-truncate of the filtered set, whole when no payload cut applies; no `decisions_for_objects_as_of` call names an id outside the retained
-set; and `sum(payload_sizes[retained]) <= MAX_READ_ROW_BYTES` or the retained
-set is exactly the prefix the cut allows. `always` because every read must
+stored; under `kernel.read` each of these is the read's `_limited`
+sibling, taken with the request's budget.
+Check: `always` - on both paths, `rows.len() <= 8192`; for a page with no count and for each call of `read_visible_page`, `truncated == (filtered_count > row_cap ||
+byte_cut || walk_cut)`, where the row cap is that of the page or of the call, the walk's cut is a matching page's alone, and the filtered set holds the rows that pass the
+selection, the cursor, and the scope filter, and a matching page's end ahead of a row past the frame, or behind two rows or more whose payloads and other stored texts together pass `MAX_READ_ROW_BYTES`, counts as a byte cut; for the same two, the retained set is a prefix of
+sort-then-truncate of the filtered set, whole when no byte cut applies; no `decisions_for_objects_as_of` call names an id outside the retained
+set of its page or of its call; and the cut's measure (payload sizes, or row text on `newest_page`) of the retained rows is at most
+`MAX_READ_ROW_BYTES`, or the retained set is exactly the prefix the cut allows, with its first row among it on `kernel.read`; and no retained row passes the frame by its measure (stored text on `newest_page`; payload on `read_visible_page`, with the row's other stored texts for a matching page's row). `always` because every read must
 hold these bounds.
 Fault/timing angle: the row bound cannot be a SQL `LIMIT` because the filter
-runs after SQL (`read.rs:302`, `:479`); a bound applied before the filter would
+runs after SQL (`read.rs:505-506`, `:1287-1297`); a bound applied before the filter would
 under-serve. `newest_page` reads the next chunk until a row passes the
-filter beyond the cap, the payload cut applies, or a chunk reports the
-surface exhausted (`read.rs:323-356`).
+filter beyond the cap, the byte cut applies, or a chunk reports the
+surface exhausted (`read.rs:546-597`).
 Required faults and enabling state: more than 8192 same-project visible rows;
-decisions whose payload sizes sum past `MAX_WIRE_BODY_BYTES / 8`; a decision
+decisions whose payload sizes sum past `MAX_WIRE_BODY_BYTES / 8`, and on `newest_page` rows, observations
+among them, whose stored text sums past it; a decision
 row deleted out of band to force `CorruptCanonicalRow`.
 Confidence: high - [evidence](evidence/p5dep-daemon-bounds-rows-after-the-scope-filter.md).
-Read `read.rs:289-381` and `:448-550`.
+Read `read.rs:489-623`, `:919-1003`, `:1032-1170`, `:1237-1302`, and `:1311-1428`.
 Existing check: `a_read_over_the_row_cap_serves_the_newest_rows_and_flags_truncation`,
 `bounded_selection_matches_a_full_sort_and_truncate`,
 `a_read_over_the_byte_budget_serves_the_newest_rows_that_fit`, and, for the
 cursor under the row cap,
 `paging_with_before_serves_every_row_of_a_surface_over_the_row_cap_once`
-(`crates/daemon/tests/kernel_routes.rs:6973`); for `newest_page`,
-`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7106`),
-`a_page_serves_the_decisions_its_chunk_carried_by_size_alone` (`:7174`),
+(`crates/daemon/tests/kernel_routes.rs:7264`); for `newest_page`,
+`a_read_continues_past_the_rows_its_scope_filter_drops` (`:7400`),
+`a_page_serves_the_decisions_its_chunk_carried_by_size_alone` (`:8152`),
 `the_row_cap_serves_a_surface_of_its_size_whole_and_flags_one_row_more`
-(`:7225`), and
+(`:8203`), and
 `a_read_fails_closed_for_a_decision_object_without_a_live_decision_row`
-(`:7273`), and `a_full_page_reads_later_chunks_to_decide_truncation`
-(`:7414`); for `read_visible_page`,
+(`:8251`), and `a_full_page_reads_later_chunks_to_decide_truncation`
+(`:8395`); for `read_visible_page`,
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
-(`crates/daemon/src/kernel_routes/read.rs:1088`). The route tests' over-cap
-and over-budget reads carry no `object_ids`, so `newest_page` serves them.
+(`crates/daemon/src/kernel_routes/read.rs:2786`). The route tests' over-cap
+and over-budget reads carry no `object_ids` and no `matching`, so `newest_page` serves them.
 Status unaudited.
 Re-exercised by #1167: the pass bounds its candidate set with `NewestRows`
 after the scope filter; the test at
 `crates/daemon/src/candidate_pass_tests.rs:665` cuts the two oldest at a
 reduced cap.
 Impact: a P5 pass that copies the `read_visible_page` pattern (plan U1 "patterns to follow",
-cited there as line 185 and now at `read.rs:472`) inherits a bound that is applied after full materialization of
+cited there as line 185 and now at `read.rs:1284-1285`) inherits a bound that is applied after full materialization of
 the Kernel rows; see the next record.
 Open questions: None.
 
@@ -391,10 +406,10 @@ Open questions: None.
 
 Type: reachability
 Reachability: default-production - any in-process `DomainDecisions` read
-through `read_visible` (`read.rs:472-477`), such as the canonical memory
+through `read_visible` (`read.rs:1172-1187`), such as the canonical memory
 read, on a project with many decisions. `kernel.read` does not call this API.
 Status: active
-Exercised: partial - `crates/daemon/src/kernel_routes/read.rs:1088` puts
+Exercised: partial - `crates/daemon/src/kernel_routes/read.rs:2786` puts
 8,193 same-project `memory` decisions through the domain read by way of
 `read_visible` and asserts `truncated`, which holds only when the domain read
 returned more than `MAX_READ_ROWS` rows; the count on the Kernel API's return
@@ -402,12 +417,12 @@ value is not asserted.
 Guarantee: the situation "the Kernel returned more rows than the daemon
 keeps" is reachable at HEAD: `visible_domain_decisions_as_of_in_scope` has
 no `max_rows`, `max_bytes`, or `EvalBudget` parameter and materializes every
-matching row (`admission.rs:3323-3328`); the only bounds are the daemon's,
+matching row (`admission.rs:3490-3505`); the only bounds are the daemon's,
 applied afterwards.
 Check: `sometimes` - a campaign must produce at least one history in which
 `rows.len() > MAX_READ_ROWS` is observed on the Kernel API's return value
-inside the over-cap fixture (`kernel_routes.rs:1958`), calling the Kernel
-API directly rather than probing `read.rs:481`, so that the daemon-side
+inside the over-cap fixture (`kernel_routes.rs:2211`), calling the Kernel
+API directly rather than probing `read.rs:1284-1285`, so that the daemon-side
 bound and the plan's OQ5-1 concern are exercised rather than vacuously
 satisfied. `sometimes` because this is situation coverage of the state
 "Kernel returned more rows than the daemon will keep"; it is not a code
@@ -416,12 +431,12 @@ Fault/timing angle: none; a large project is the enabling state.
 Required faults and enabling state: at least 8193 visible same-project
 `memory` decisions at one snapshot.
 Confidence: high - [evidence](evidence/p5dep-kernel-domain-read-has-no-row-bound.md).
-Read the signature at `admission.rs:3278-3287` and `visible_selected_as_of`.
+Read the signature at `admission.rs:3490-3496` and `visible_selected_as_of`.
 Existing check: none for the Kernel-side count.
 `a_domain_selection_over_the_row_cap_keeps_the_newest_rows`
-(`crates/daemon/src/kernel_routes/read.rs:1088`) constructs the state and
+(`crates/daemon/src/kernel_routes/read.rs:2786`) constructs the state and
 observes it through the daemon's `truncated` flag. The route cap test
-(`kernel_routes.rs:1958`) constructs over-cap rows, but its `kernel.read`
+(`kernel_routes.rs:2211`) constructs over-cap rows, but its `kernel.read`
 reads them through `visible_chunk_as_of_in_scope`, so it would witness this
 state only by calling the domain read directly. Status unaudited.
 Relied on by #1167: the pass calls
@@ -430,8 +445,8 @@ Relied on by #1167: the pass calls
 Impact: the plan's R2 reads the whole scope-filtered domain per pass; the
 work is unbounded in project size at the Kernel layer (plan OQ5-1). A P5
 design that assumes the domain read is bounded is unsound at HEAD; the read
-with row and payload arguments, `visible_chunk_as_of_in_scope`
-(`admission.rs:3249-3276`), has no domain selection.
+with row and row-text arguments, `visible_chunk_as_of_in_scope`
+(`admission.rs:3340-3390`), has no domain selection.
 Open questions:
 - OQ5-1 (plan): add a budgeted or bounded variant, or read ids then page.
   (needs human input)
@@ -516,13 +531,13 @@ returns `Deadline` at the first poll after the deadline (units: polls).
 `always` because every budgeted call must honor its budget.
 Fault/timing angle: a deadline that passes after acquisition but during a
 long statement; a parent cancellation of a `linked()` child budget
-(`checkout.rs:162-168`, `open.rs:1606-1615`).
+(`checkout.rs:162-168`, `open.rs:2518-2527`).
 Required faults and enabling state: a held reader pool
-(`hold_readers_for_test`, `open.rs:614`, `test-support`); a deadline placed
+(`hold_readers_for_test`, `open.rs:905`, `test-support`); a deadline placed
 inside the statement; a parent interrupt raised mid-read.
 Confidence: medium - [evidence](evidence/p5dep-budget-exhaustion-stops-a-budgeted-kernel-read.md).
-Read `slice/read.rs:134`, `:241`, `open.rs:565-593`, `:1654-1664`,
-`:1693-1722`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
+Read `slice/read.rs:134`, `:243`, `open.rs:852-881`, `:2586-2604`,
+`:2633-2660`, `claim_facts.rs:248`, `:313`, `:326`, `:568`, `:572`. The
 statement-interrupt path for claim facts is read in code but not observed by
 a test this pass found.
 Existing check: `an_eligibility_read_against_held_kernel_readers_ends_at_the_budget`,
@@ -545,13 +560,13 @@ Open questions:
 Type: safety
 Reachability: default-production - `decision_page_within_budget` is a public
 Kernel API with one production caller at HEAD: the claim materializer's
-bootstrap page (`crates/daemon/src/claim_sources.rs:802`), run from the
-search lifecycle owner (`crates/daemon/src/search_lifecycle_owner.rs:596`).
-Tests call it at `crates/kernel/tests/kernel_slice.rs:1637-1775`. P5 would be
+bootstrap page (`crates/daemon/src/claim_sources.rs:808`), run from the
+search lifecycle owner (`crates/daemon/src/search_lifecycle_owner.rs:614`).
+Tests call it at `crates/kernel/tests/kernel_slice.rs:1813-1951`. P5 would be
 its second production caller. (Refinement R2 proposed `test-only`; the
 bundle pass found the production caller and kept the label.)
 Status: active
-Exercised: yes - `kernel_slice.rs:1664-1700` sets a 1-byte bound and twin
+Exercised: yes - `kernel_slice.rs:1840-1876` sets a 1-byte bound and twin
 bounds one byte apart.
 Guarantee: a page examines at most `max_rows` decision rows (live or
 invalidated) in `object_id` order after `after`, returns the live ones, and
@@ -584,7 +599,7 @@ Reachability: explicit-config-only - `source_capture_enabled` defaults
 (`source_capture.rs:3`, test `source_capture_tests.rs:312`).
 Status: active
 Exercised: yes - `the_response_is_identical_whatever_capture_and_the_kernel_are_doing`
-(`source_capture_tests.rs:344`) and `capture_latency_measurement` (`:955`).
+(`source_capture_tests.rs:344`) and `capture_latency_measurement` (`:956`).
 Guarantee: the transform response is settled (encoded) before the
 synchronous handoff runs; the handoff (`into_job` with `try_acquire_owned`,
 `admission.spawn`) performs no await, no kernel call, and no waiting lock
@@ -622,7 +637,7 @@ Reachability: explicit-config-only - as above.
 Status: active
 Exercised: yes - `shutdown_drains_an_in_flight_batch_and_a_panicking_job_releases_its_slot`
 (`source_capture_tests.rs:675`), `a_settled_report_counts_the_job_that_released_the_slot`
-(`source_capture.rs:1798`).
+(`source_capture.rs:1799`).
 Guarantee: the daemon holds one publication slot (`Semaphore::new(1)`,
 `source_capture.rs:269`); `into_job` takes it with `try_acquire_owned` or
 refuses as `RefusedQueueFull` without waiting (`:616-619`); the permit lives
@@ -733,7 +748,7 @@ Reachability: default-production - `MemoryStore::open` runs on every daemon
 start; `evaluate` runs on every MemoryReviewer pass and before every job
 (`memory-reviewer-operations.md:44`).
 Status: active
-Exercised: yes - `crates/memory-store/tests/baseline.rs:496-518` opens a
+Exercised: yes - `crates/memory-store/tests/baseline.rs:520-547` opens a
 prior-baseline file and observes refusal with unchanged bytes; #1165
 re-exercises it with the fixture frozen at the baseline before
 `contradiction_candidates` (`crates/memory-store/tests/fixtures/prior_baseline.sql`);
@@ -745,7 +760,7 @@ store refuses to open untouched and the MemoryReviewer activation record's
 `memstore_baseline_digest` term no longer matches, closing the gate as
 `identity_mismatch` until the owner renews the record.
 Check: `always` - `marker(file) != baseline_digest() ⇒ open refused as
-StoreError::Baseline with bytes unchanged`; `open Ok ⇒ marker(file) ==
+StoreError::OtherBaseline with bytes unchanged`; `open Ok ⇒ marker(file) ==
 baseline_digest()`; and `evaluate(record, live) ==
 Err(IdentityMismatch("memory store baseline"))` whenever
 `record.memstore_baseline_digest != live.memstore_baseline_digest` and every
@@ -755,7 +770,7 @@ Required faults and enabling state: a store created under the current
 baseline, then a binary with a changed `baseline.sql`; an activation record
 naming the old digest.
 Confidence: high - [evidence](evidence/p5dep-baseline-digest-change-closes-the-activation-gate.md).
-Read `memory-store/src/lib.rs:336-341`, `storage/src/lib.rs:2631`,
+Read `memory-store/src/lib.rs:372-377`, `storage/src/lib.rs:2812`,
 `activation.rs:174-240`, `worker.rs:175`.
 Existing check: the tests above and
 `docs/properties/shared-primitives/catalog.md:676`
@@ -800,10 +815,10 @@ days (`now` advanced past `retain_until`); a pin on one candidate; a forced
 refusal on one capture of a multi-capture page.
 Confidence: high - [evidence](evidence/p5dep-harness-sweep-retires-owners-before-evidence.md).
 Read `local_file.rs:64-70`, `:245-310`, `:453-501`, `:514-565`;
-`slice/write.rs:569-577`, `:627-666`.
+`slice/write.rs:582-590`, `:640-679`.
 Existing check: the three tests above. Status unaudited. Re-exercised by
 #1166: `harness_capture_evidence_expires_at_its_deadline_and_replay_never_renews_it`
-(`crates/daemon/tests/harness_sources.rs:3369`) passes at the #1166 tip and
+(`crates/daemon/tests/harness_sources.rs:3698`) passes at the #1166 tip and
 observes the descriptor and evidence retired in one commit, descriptor
 first; the candidate sweep keys a descriptor's liveness on that evidence
 row, so it drops the rows of a swept, uncited capture.
@@ -844,9 +859,9 @@ Required faults and enabling state: capture on; an expired descriptor whose
 evidence a live decision's `decision_events` row cites (a confirmed P5
 candidate through P4 `dispute`); then a sweep.
 Confidence: high - [evidence](evidence/p5dep-cited-evidence-survives-the-harness-sweep.md).
-Read `slice/write.rs:42-54` (`EVIDENCE_CITED_SQL`), `:589-608`;
+Read `slice/write.rs:42-54` (`EVIDENCE_CITED_SQL`), `:602-621`;
 `local_file.rs:487-501`, `:587-602`.
-Existing check: guard `write.rs:606-608` (`retire_evidence` returns
+Existing check: guard `write.rs:619-621` (`retire_evidence` returns
 `Conflict` on a cited row), unreachable from the sweep path because
 `retire_capture` returns `retained` first (`local_file.rs:496-498`); route to
 `/low-level-systems:defensive-assertions-and-invariant-guards`. No sweep
@@ -863,7 +878,7 @@ Open questions:
   as the row is younger than `MAX_CANDIDATE_AGE` (30 days); past that age
   the sweep drops it whatever its evidence says.
   `harness_capture_expiry_keeps_held_and_cited_evidence_and_drains_in_pages`
-  (`crates/daemon/tests/harness_sources.rs:3513`) re-exercises the kept
+  (`crates/daemon/tests/harness_sources.rs:3842`) re-exercises the kept
   evidence with an observation citation at the #1166 tip; a decision-event
   citation is still unexercised.
 
@@ -874,7 +889,7 @@ Reachability: default-production - `review.list` and `review.read` are routed
 methods on any bound route.
 Status: active
 Exercised: yes - `memory_reviewer_wire.rs:238-252` (unknown field and
-malformed identity are `invalid_params`), `:643-649` (`v` field on accept),
+malformed identity are `invalid_params`), `:780-789` (`v` field on accept),
 `:25-34` (`disabled` without MODULE authority).
 Guarantee: for `review.list`, `review.read`, `review.accept`, and
 `kernel.read`: the route binding and `project_root` are checked first and a
@@ -883,9 +898,14 @@ envelope keys `method`, `kind`, `session_id`, `project_root` are removed and
 the remaining body is parsed with `deny_unknown_fields`, so any other field
 is `invalid_params`; an uninstalled Memory Store or a root whose authority is
 not MODULE answers `{"kind":"terminal","terminal":"disabled"}`; a store that
-cannot be read answers `store_unavailable`.
+cannot be read answers `store_unavailable`. On a route whose memory is off
+`review.list` and `review.read` answer `disabled` once the `project_root` has
+passed, ahead of the body and of the Kernel's state (#1810;
+`crates/daemon/src/memory_off_tests.rs#a_route_whose_memory_is_off_hands_out_and_stores_nothing`).
 Check: `always` - `project mismatch ⇒ outcome == project_mismatch && body not
-parsed`; `body has a field outside the struct ⇒ invalid_params`; `authority
+parsed`; `memory off, and list or read ⇒ terminal disabled, body not parsed`; for
+every other accepted project, `Kernel ready, and body has a field outside the
+struct ⇒ invalid_params` (`kernel.read` with memory off asks no Kernel); `authority
 == NotModule ⇒ terminal disabled`; `authority read Err ⇒ terminal
 store_unavailable` (no seam at HEAD (F18); untestable until one exists).
 `always` because every request must be judged this way.
@@ -894,9 +914,13 @@ Required faults and enabling state: a route bound to another root; a body
 with an unknown field; a root without MODULE authority; an injected store
 read failure.
 Confidence: high - [evidence](evidence/p5dep-review-reads-parse-strict-bodies-after-the-envelope.md).
-Read `wire.rs:32-51`, `:145-153`, `:217-234`; `kernel_routes/mod.rs:422-481`.
-Existing check: the wire tests above; the literal-set test at
-`wire.rs:448-463+`. Status unaudited.
+Read `crates/daemon/src/memory_reviewer/wire.rs#authority_project`,
+`crates/daemon/src/memory_reviewer/wire.rs#bind_review`,
+`crates/daemon/src/memory_reviewer/wire.rs#handle_review_list` and the request
+structs beside them;
+`crates/daemon/src/kernel_routes/mod.rs#kernel_route_scope` and its `kernel_request`.
+Existing check: the wire tests above; the literal-set test
+`crates/daemon/src/memory_reviewer/wire.rs#every_review_accept_terminal_is_a_documented_literal`. Status unaudited.
 Re-exercised by #1168: `review.candidates` joins the family through
 `kernel_request` with a `deny_unknown_fields` body
 (`crates/daemon/src/contradiction_candidates/read.rs:30`);
@@ -909,11 +933,11 @@ Impact: P5 U4's owner read "in the same family" inherits this contract; a
 P5 route that parsed its body before the project check, or accepted unknown
 fields, would break the family's stated order. `review.use_outcome` (#1157)
 joined the family after `3a3b916b7`: it reads the Kernel alone and has no
-`disabled` terminal (`host-wire-protocol.md:855`); this record does not
+`disabled` terminal (Section 7 of `docs/host-wire-protocol.md`); this record does not
 cover it.
 Open questions:
-- D6: `kind` is stripped as an envelope key (`crates/daemon/src/kernel_routes/mod.rs:468`, `:474-477`) but the doc at
-  `host-wire-protocol.md:829` names three envelope fields. Is a body field
+- D6: `kind` is stripped as an envelope key (`crates/daemon/src/kernel_routes/mod.rs:586`, `:593-595`) but the doc at
+  `host-wire-protocol.md:925` names three envelope fields. Is a body field
   `kind` meant to be accepted silently? (needs human input)
 
 ### p5dep-observational-routes-read-and-take-no-background-part
@@ -923,15 +947,17 @@ Reachability: default-production - any route opened with harness `cli`.
 Status: active
 Exercised: yes - `memory_reviewer_wire.rs:260`
 `an_observational_route_reads_the_same_outcomes_as_an_ordinary_route`;
-`lib.rs:35931` `an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`.
+`crates/daemon/src/lib.rs#an_observational_binding_reads_its_project_and_takes_no_part_in_background_work`.
 Guarantee: a binding whose harness is `OBSERVATIONAL_HARNESS` (`"cli"`)
 authorizes and resolves its project like any route and can call the routed
-read family with the same answers, and is excluded from
+read family with the same answers as a route under the same memory switch, and is
+excluded from
 `RouteBindings::participating` so it enrolls no project in the MemoryReviewer
 worker, scheduler, or search maintenance roster and never displaces a
 participating binding for the same root.
 Check: `always` - `review.list`/`review.read` answers on a `cli` route equal
-the answers on an ordinary route for the same project and receipt; and
+the answers on an ordinary route for the same project, receipt and memory
+switch; and
 `participating()` never contains a binding with `is_observational()`.
 `always` because both halves must hold for every observational route.
 Fault/timing angle: an observer binding newest on a root with an older
@@ -939,7 +965,8 @@ participating binding; the observer closing first.
 Required faults and enabling state: two routes on one root, one `cli`; a
 recorded receipt to read.
 Confidence: high - [evidence](evidence/p5dep-observational-routes-read-and-take-no-background-part.md).
-Read `lib.rs:274-281`, `:382-386`, `:413-417`.
+Read `crates/daemon/src/lib.rs#is_observational`, `crates/daemon/src/lib.rs#OBSERVATIONAL_HARNESS`,
+`crates/daemon/src/lib.rs#participating`.
 Existing check: the two tests above. Status unaudited.
 Re-exercised by #1168: a route bound with `OBSERVATIONAL_HARNESS` reads a
 `review.candidates` page (`crates/daemon/src/candidate_pass_tests.rs:2171`).
@@ -951,30 +978,30 @@ Open questions: None.
 
 Type: safety
 Reachability: default-production - `eidnara_memory` is registered by default
-in opencode (`packages/opencode-plugin/src/plugin/tool-registry.ts:54-59`)
-and pi (`packages/pi-plugin/src/tools/index.ts:69-75`,
-`packages/pi-plugin/src/index.ts:475`).
+in opencode (`packages/opencode-plugin/src/plugin/tool-registry.ts#createToolRegistry`)
+and pi (`packages/pi-plugin/src/tools/index.ts#registerEidnaraTools`,
+`packages/pi-plugin/src/index.ts#startPiEidnaraRuntime`).
 Status: active
 Exercised: partial - opencode allowlist tests
-(`tools.test.ts:1162-1234`) cover the empty, omitted, and partial
-allowlists; the human-authority test (`:1149-1160`) covers the
-approve/enforce/delete refusals; the dispute test (`:1338-1354`) covers the
+(`tools.test.ts:1285-1363`) cover the empty, omitted, and partial
+allowlists; the human-authority test (`:1272-1283`) covers the
+approve/enforce/delete refusals; the dispute test (`:1469-1485`) covers the
 missing tool-call identity, the context-researcher agent, and a narrowed
 allowlist with zero transport calls; the pi tests cover a disallowed action
-(`packages/pi-plugin/src/tools/eidnara-memory.test.ts:303-326`), the default
-schema listing `candidates` and the default allowlist refusing `dispute`
-(`:422-431`), and the registration omission
+(`packages/pi-plugin/src/tools/eidnara-memory.test.ts:304-327`), the default
+schema without `dispute` and `candidates` and the default allowlist refusing
+both (`:423-436`), and the registration omission
 (`packages/pi-plugin/src/tools/index.test.ts:40-70`). The #1168
-`candidates` test (`tools.test.ts:1627`) runs a read without a tool-call
+`candidates` test (`tools.test.ts:1751`) runs a read without a tool-call
 id.
 Guarantee: the action vocabulary is the closed list
 `["create","get","revise","archive","merge","dispute","candidates"]`; `get`
 and `candidates` are the reads and every other action is a mutation that requires a stable tool-call
 identity; in both plugins an omitted `allowedActions` admits the default
-actions, which exclude `dispute`, an explicit empty list admits none, and a
+actions, which exclude `dispute` and `candidates`, an explicit empty list admits none, and a
 disallowed or unknown action answers
 `Error: Action '<a>' is not allowed in this context.` without a daemon call;
-the exposed `action` enum and the dispute fields follow the allowlist; in
+the exposed `action` enum, the paging fields and the dispute fields follow the allowlist; in
 opencode a call from the `context-researcher` agent is refused inside the
 tool; in pi the tool is omitted from the context_researcher's registered
 surface (`memoryToolEnabled: false`).
@@ -989,28 +1016,34 @@ Required faults and enabling state: each action under an empty, partial, and
 omitted allowlist; a call with `agent: "context-researcher"`; a pi
 registration with `memoryToolEnabled: false`.
 Confidence: high - [evidence](evidence/p5dep-memory-tool-actions-are-closed-and-allowlisted.md).
-Read `types.ts:6-33`, `tools.ts:48-58`, `:118-158`, `:172-174`,
-`packages/opencode-plugin/src/plugin/tool-registry.ts:58`,
-`packages/pi-plugin/src/tools/eidnara-memory.ts:119-131`, `:156-233`,
-`packages/pi-plugin/src/tools/index.ts:30-32`, `:69-75`,
+Read `types.ts:6-44`, `tools.ts:50-60`, `:116-157`, `:171-173`,
+`packages/opencode-plugin/src/plugin/tool-registry.ts:59`,
+`packages/pi-plugin/src/tools/eidnara-memory.ts#paramsSchema`,
+`packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`,
+`packages/pi-plugin/src/tools/index.ts#RegisterToolsOptions`,
+`packages/pi-plugin/src/tools/index.ts#registerEidnaraTools`,
 `packages/pi-plugin/src/subagent-entry.ts:63`.
 Existing check: the tests above. Status unaudited.
 Re-exercised by #1168: the closed list gains `candidates`
 (`packages/opencode-plugin/src/tools/eidnara-memory/types.ts:6-14`), a read
-in `EIDNARA_MEMORY_READ_ACTIONS` (`types.ts:25`) that both default lists
-admit; `eidnara_memory candidates`
-(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1627`) runs
+in `EIDNARA_MEMORY_READ_ACTIONS` (`types.ts:36`); `eidnara_memory candidates`
+(`packages/opencode-plugin/src/tools/eidnara-memory/tools.test.ts:1751`) runs
 it without a tool-call id, and `Pi eidnara_memory candidates`
-(`packages/pi-plugin/src/tools/eidnara-memory.test.ts:532`) shows it and its
-paging fields in Pi's default schema.
+(`packages/pi-plugin/src/tools/eidnara-memory.test.ts:537`) shows it and its
+paging fields in Pi's schema with the switch on, and neither in the default one.
+Since 27 December 2026 (#1854) the default list leaves `candidates` out, and
+`packages/opencode-plugin/src/tools/eidnara-memory/types.ts#eidnaraMemoryActions`
+adds it in both plugins where the loaded configuration has
+`contradiction_candidates.enabled` or `memory_reviewer.enabled` true.
 Impact: P5 R6 adds `candidates` as a read; it must enter the closed list and
-`EIDNARA_MEMORY_READ_ACTIONS` (`types.ts:25`), and its default-allowlist
+`EIDNARA_MEMORY_READ_ACTIONS` (`types.ts:36`), and its default-allowlist
 membership is a rollout decision in both plugins.
 Open questions:
 - D7 is resolved since `3a3b916b7`: #1161 gave the pi tool `allowedActions`
-  with the same default as opencode (`eidnara-memory.ts:156-157`).
-- Resolved by #1168: `candidates` is in the default list in both plugins
-  (`types.ts:19-20`).
+  with the same default as opencode (`packages/pi-plugin/src/tools/eidnara-memory.ts#createEidnaraMemoryTool`).
+- Resolved by #1168, and changed by #1854: `candidates` is in the default
+  list of neither plugin (`types.ts:19-20`), and `eidnaraMemoryActions` adds
+  it where the loaded configuration turns it on (`types.ts:23-31`).
 
 ## Relationship map
 

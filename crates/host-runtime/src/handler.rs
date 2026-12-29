@@ -26,6 +26,12 @@ pub struct ManifestSnapshot {
     pub control_ops: Vec<String>,
 }
 
+/// What is left to ask for the reason why a host has no runner, `None` where it has one by then. It may read a small file,
+/// but opens and hashes none of a runner. The host asks on a thread that it leaves behind where the answer takes longer
+/// than a quarter of a second. A late answer serves later routes, and the shutdown does not wait for that thread. So the
+/// question owns what the answer needs and nothing of the handler.
+pub type RunnerQuestion = Box<dyn FnOnce() -> Option<&'static str> + Send>;
+
 /// The host allocates each `(channel, epoch)` route before binding.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RouteHandle {
@@ -104,11 +110,16 @@ pub struct RouteIdentity {
     pub project_root: PathBuf,
     pub harness: String,
     pub session: String,
+    /// The principal on whose behalf the route is opened, where the request names one.
+    pub principal: Option<String>,
     pub consumer_module_id: Option<String>,
     pub consumer_launch_nonce: Option<String>,
     pub consumer_capabilities: Vec<String>,
     pub admission_facts: Option<serde_json::Value>,
     pub credential_fingerprints: BTreeMap<String, String>,
+    /// Where the caller's harness sends the calls of each provider that it states one for:
+    /// [`crate::model_execution::provider_address::NOT_MOVED`], or an address, which can hold a secret.
+    pub provider_addresses: BTreeMap<String, String>,
 }
 
 impl std::fmt::Debug for RouteIdentity {
@@ -118,6 +129,7 @@ impl std::fmt::Debug for RouteIdentity {
             .field("project_root_len", &self.project_root.as_os_str().len())
             .field("harness_len", &self.harness.len())
             .field("session_len", &self.session.len())
+            .field("principal", &self.principal.is_some())
             .field("consumer_module_id", &self.consumer_module_id.is_some())
             .field(
                 "consumer_launch_nonce",
@@ -129,8 +141,48 @@ impl std::fmt::Debug for RouteIdentity {
                 "credential_fingerprints",
                 &self.credential_fingerprints.len(),
             )
+            .field("provider_addresses", &self.provider_addresses.len())
             .finish()
     }
+}
+
+/// How the credential that a route claims for a provider differs from the host's credential.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CredentialDifference {
+    /// The route and the host hold different credentials for the provider, or the host holds none and another route of
+    /// the harness claimed another one first.
+    Differs,
+    /// The route claims a credential for a provider that the host holds none for, the first one that an accepted route
+    /// of its harness claimed for it.
+    AbsentOnHost,
+    /// The host holds a credential for a provider that the route claims none for.
+    AbsentOnRoute,
+}
+
+/// The providers for which a route and the host do not hold the same credential. An empty map means that no provider differs.
+pub type CredentialDifferences = BTreeMap<&'static str, CredentialDifference>;
+
+/// How the entry of `identity.provider_addresses` that a route brings for a provider stands to the one that the host keeps
+/// for the route's harness.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AddressDifference {
+    /// The route brings no entry, whether the host keeps one or not.
+    AbsentOnRoute,
+    /// The route brings another entry than the one that the host keeps.
+    Differs,
+}
+
+/// The providers for which a route's entry is missing or is not the kept one. An empty map does not say that the host
+/// keeps an entry.
+pub type AddressDifferences = BTreeMap<&'static str, AddressDifference>;
+
+/// What the host found when it compared what a route shows with its own.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RouteDifferences {
+    pub credentials: CredentialDifferences,
+    pub addresses: AddressDifferences,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -465,7 +517,7 @@ pub(crate) struct WorkLedgers {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum BlockingWorkFailed {
-    /// The closure panicked; the panic reached stderr through the redacting hook.
+    /// The closure panicked; the redacting hook queued its diagnostic, which the log's writer can drop.
     Panicked,
     /// The runtime stopped before the work ran or before its result was delivered.
     RuntimeStopped,
@@ -750,7 +802,7 @@ impl std::error::Error for InitError {}
 /// The directly linked handler the host dispatches to. One implementation serves every
 /// module in the static composite; the host owns the wire, routes, and lifecycle, and
 /// calls these methods in the order the wire protocol fixes: `install_connection_key`,
-/// `initialize`, `activate`, then `bind`, `handle`, `route_gone`, and `health` until
+/// `initialize`, `activate`, then `bind_compared`, `handle`, `route_gone`, and `health` until
 /// `shutdown`.
 pub trait HostHandler: Send + Sync + 'static {
     /// The immutable module manifests the host publishes through its catalog.
@@ -766,13 +818,37 @@ pub trait HostHandler: Send + Sync + 'static {
 
     /// `install_connection_key` installs the incarnation bearer used for protocol-internal credential-row fingerprints.
     /// The host calls `install_connection_key` before component initialization or route binding.
-    fn install_connection_key(&self, _key: [u8; 32]) {}
+    /// `_daemon_id` is the id under which this incarnation is recorded and published.
+    fn install_connection_key(&self, _key: [u8; 32], _daemon_id: [u8; 16]) {}
 
     fn initialize(&self, init: HostInit) -> impl Future<Output = Result<(), InitError>> + Send;
 
     /// `activate` runs after transport publication and before request acceptance without gating readiness. For expected artifact faults, `activate` degrades the affected lane and returns `Ok(())`; `Err`, panic, and task loss are host-fatal. Because `shutdown` abandons unfinished activation, long-running work must use component-owned trackers drained by `shutdown`.
     fn activate(&self) -> impl Future<Output = Result<(), InitError>> + Send {
         async { Ok(()) }
+    }
+
+    /// [`Self::bind`], with the comparison of the credentials that `identity` claims and the addresses that it states with
+    /// the host's, for the answer to its `route.open`. The host calls this one alone, so one that takes the place of the
+    /// default binds the route itself. `None` means that the host compares nothing for the route's harness, or that the
+    /// route was refused.
+    /// A handler compares behind an accepted bind alone: the first claim for a provider that the host holds no credential
+    /// for is remembered, and so is the first address under the host's own claim or under that one, and a route that was
+    /// refused must set neither. It compares once, since another route can set one between two comparisons.
+    fn bind_compared(
+        &self,
+        route: RouteHandle,
+        target: RouteTarget,
+        identity: RouteIdentity,
+    ) -> impl Future<Output = (BindOutcome, Option<RouteDifferences>)> + Send {
+        async move { (self.bind(route, target, identity).await, None) }
+    }
+
+    /// The question for the `harness_unavailable` subreason with which this host refuses every model call of the route's
+    /// harness, for the answer to its `route.open`. `None` where the host has a runner, and for a harness that it does not
+    /// know. This is asked on a worker for each route, so it reads no file.
+    fn harness_unavailable(&self, _identity: &RouteIdentity) -> Option<RunnerQuestion> {
+        None
     }
 
     fn bind(
@@ -790,7 +866,7 @@ pub trait HostHandler: Send + Sync + 'static {
 
     /// `shutdown` drains handler-owned work and releases handler-owned resources.
     /// The host awaits `shutdown` before releasing the single-instance fence.
-    /// Awaiting `shutdown` prevents a successor from starting while handler-owned work remains.
+    /// Awaiting `shutdown` prevents a successor from starting while handler-owned work remains; a `shutdown` that panics or is cancelled leaves the fence held until the process exits.
     ///
     /// `shutdown` runs at most once per incarnation and may run against a partially initialized handler.
     /// `shutdown` may run after `initialize` is interrupted.

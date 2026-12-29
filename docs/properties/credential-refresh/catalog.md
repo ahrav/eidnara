@@ -1,5 +1,7 @@
 # Credential refresh qualification records
 
+<!-- line anchors: pinned -->
+
 Source: the AWS credential refresh specification
 ([#860](https://github.com/ahrav/eidnara/issues/860)), approved staging
 revision with body SHA-256
@@ -37,8 +39,8 @@ non-empty summarizer chain or another operator selection.
   without a source owner.
 - `explicit-config-only`: N2, N8, and N9. The source owner exists only when
   the host envelope carries an `aws_source` selection
-  (`crates/daemon/src/bin/eidnara_host/serve.rs:92`, built at `:1313`,
-  installed at `:1336`); a daemon without it never evaluates `covers`. Model
+  (`crates/daemon/src/bin/eidnara_host/serve.rs:92`, built at `:1325`,
+  installed at `:1348`); a daemon without it never evaluates `covers`. Model
   folding needs an admitted, non-empty `model_chain`
   (`crates/daemon/src/config.rs:378` `eidnara_folds` in the current tree,
   corrected by symbol from line 224); a default
@@ -78,7 +80,7 @@ Semantics distribution: three `always`, two `sometimes`.
 
 Type: safety
 Reachability: explicit-config-only - the owner exists only under an
-`aws_source` selection (`serve.rs:1313`)
+`aws_source` selection (`serve.rs:1325`)
 Status: active
 Exercised: yes - the owner unit test drives lifetimes one second below, equal
 to, and one second above the deadline plus skew, and the subprocess suite
@@ -143,7 +145,7 @@ Open questions: None.
 Type: liveness
 Reachability: explicit-config-only - folding needs the admitted, non-empty
 `model_chain` (`config.rs:181`) and the rotation half needs the `aws_source`
-selection (`serve.rs:1313`)
+selection (`serve.rs:1325`)
 Status: active
 Exercised: yes - each folding path folds again after a source failure and its
 cooldown, and the 24-hour soak rotates 24 rows and survives an external login
@@ -221,15 +223,15 @@ Exercised: partial - the campaign harness, its gates, the outage judge, and
 the lineage oracle run, and their failing controls fire; no run on the
 required 4 CPU, 16 GiB, local-SSD runner has passed every gate
 Guarantee: under the fixed fixture and load, every case keeps each operation's
-publication unique and its raw history, passes the RSS, latency, read, and
+publication unique, stores no raw history, passes the RSS, latency, read, and
 allocation gates, and returns the backlog to its pre-outage band within 360
 seconds after a 120-second outage.
 Check: `sometimes` - a complete five-repetition campaign on the required
 runner must pass every gate at least once; `audit_lineage` is evaluated with
 `always` once per repetition and once per outage run, against the store as
 observed after the last operation and the segments published since the seed,
-and fails the run on any duplicate, overlap, raw loss outside oldest-first
-eviction, or coverage gap that persists to that observation.
+and fails the run on any duplicate, overlap, added raw transcript, or coverage
+gap that persists to that observation.
 Fault/timing angle: the 120-second source outage, its cooldown, and restored
 demand at the frozen 50% arrival rate.
 Required faults and enabling state: the outage schedule, the retained-history

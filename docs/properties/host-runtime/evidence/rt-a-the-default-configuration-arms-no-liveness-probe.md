@@ -30,9 +30,9 @@ if let Some(policy) = shared.liveness.clone() {
     shared.spawn_tracked(gen.read_tasks.track_future(liveness_loop(
 ```
 
-So with `None`, `liveness_loop` (`connection.rs:799`) is never spawned, and
-nothing arms `policy.ping_interval` (`:804`, `:843`, `:852`) or evaluates
-`policy.pong_deadline` (`:815`, `:827`) or `policy.invalidate_on_missed`
+So with `None`, `liveness_loop` (`connection.rs:831`) is never spawned, and
+nothing arms `policy.ping_interval` (`:836`, `:875`, `:884`) or evaluates
+`policy.pong_deadline` (`:847`, `:827`) or `policy.invalidate_on_missed`
 (`:830`).
 
 The value reaches `HostShared` unconditionally at `runtime.rs:886`
@@ -65,7 +65,7 @@ There is a direct test of this property: `tests/lifecycle.rs:494-513`
 asserts that `client.expect_frame()` times out within 500 ms, with the message
 "a default host must not send Ping".
 
-The specification permits the absence. `docs/host-wire-protocol.md:681`: "A
+The specification permits the absence. `docs/host-wire-protocol.md:691`: "A
 missed Pong invalidates the connection only under host's bounded liveness
 policy." No policy, no invalidation. `:685` describes handler health as a
 separate, host-internal mechanism, which is the health task at
@@ -99,7 +99,7 @@ The window is the whole incarnation. There is no point at which a default host
 begins probing.
 
 `invalidate_on_missed` adds a second layer. Even a configured policy does not
-retire a connection unless the flag is `true` (`connection.rs:830`), and
+retire a connection unless the flag is `true` (`connection.rs:862`), and
 `config.rs:236-238` states the flag "stays `false` until the raw Rust history_summarizer
 client can answer Ping (the source module-host work); enabling it before then would
 kill healthy long-running awaits (protocol §9.3)". So there are two independent
@@ -136,7 +136,7 @@ visible, and would fail loudly if `tests/lifecycle.rs:402` were ever deleted.
   loop reads `shared.timing.health_interval`, which is a `HostTiming` field with
   no `Option` wrapper and a 30 s default. Handler health and consumer liveness
   are entirely separate mechanisms, which matches
-  `docs/host-wire-protocol.md:679-685` treating them in separate paragraphs.
+  `docs/host-wire-protocol.md:689-695` treating them in separate paragraphs.
 - Missing evidence: none.
 - Conclusion: resolved with answer - the health task is `default-production`;
   only the Ping/Pong loop is opt-in.

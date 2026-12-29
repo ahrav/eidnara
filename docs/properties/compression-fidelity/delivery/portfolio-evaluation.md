@@ -73,8 +73,9 @@ results. No smaller request or safe answer substitutes for those observations.
      times, then returns the last render. This is best effort, not a cap or a
      body-budget allowance. The empty wrapper remains for cache behavior.
   3. Final invocation admission uses a separate heuristic with 25% headroom.
-     It declines known-limit, over-limit growth; `limit_unknown` and `shrinks`
-     can accept. It does not guarantee an absolute whole-invocation cap.
+     It declines known-limit, over-limit growth, except a small one
+     (`small_growth`, whose terms the catalog gives); `limit_unknown` and
+     `shrinks` can accept. It does not guarantee an absolute whole-invocation cap.
 
   Measure these surfaces separately with estimator identities. Do not add Rust
   and OpenCode token estimates. The combined measurements remain unexecuted.

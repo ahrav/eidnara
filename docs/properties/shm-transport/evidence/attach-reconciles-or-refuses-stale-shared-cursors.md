@@ -95,7 +95,7 @@ corresponding `detach_active` completion (`:332-357`) — that is, while a frame
 JavaScript hands. The worst case is `K == max_leases`, because then even the lease
 bound alone kills the receive direction. Configuration dependencies:
 `HostConfig.liveness` is `None` by default
-(`crates/host-runtime/src/config.rs:239`, `:251`), so nothing probes the peer and the
+(`crates/host-runtime/src/config.rs:242`, `:254`), so nothing probes the peer and the
 receive side waits on the data doorbell indefinitely (`wait_for_data`,
 `ring.rs:1476-1499`); with a liveness policy configured the
 ring instead fills and a failed publish makes the close unclean, which is the same
@@ -152,7 +152,7 @@ check to emit: `shm_kill_with_leases_held`.
 - Sources examined: `ring.rs:1095-1150`, `:2813-2831`, `:209-219`, `:66-85`,
   `:147-154`, `:1915-1940`, `:1417-1422`, `:1293-1295`, `:1354`, `:2070-2151`, `:2604-2612`;
   `packages/shm-native/src/lib.rs:286-288`, `:634-741`, `:1394-1500`;
-  `crates/host-runtime/src/config.rs:239`, `:251`;
+  `crates/host-runtime/src/config.rs:242`, `:254`;
   `crates/host-runtime/tests/support/shm_process.rs:256-292`, `:644-757` (file since
   deleted by `907746f7b`);
   `crates/host-runtime/tests/shm_failure_modes.rs` test inventory;

@@ -11,6 +11,7 @@
 use std::ffi::OsString;
 use std::io::Read;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use rustix::fs::{Mode, OFlags, openat};
@@ -26,10 +27,12 @@ use zeroize::Zeroizing;
 use super::aws_helper::{self, HelperFailure, HelperReport, HelperRequest, Renewal};
 use super::aws_profile::{self, AdmissionError, CapturedProfileInput, GraphIdentity, RootIdentity};
 use super::aws_source::AwsProfileSource;
+use super::network::{HelperNetwork, NetworkSettings};
 use super::subprocess::group_registry::StateRoot;
 use super::subprocess::{
     self, PrivateDir, StdoutFilter, SubprocessEnd, SubprocessLimits, SubprocessSpec,
 };
+use crate::data_root::follow_links;
 use crate::instance::{
     HARDENED_DIR_FLAGS, S_IFMT, S_IFREG, hex, is_owner_only_dir, is_safe_ancestor, mode_bits,
     normal_components, open_safe_anchor, owner_uid,
@@ -168,7 +171,8 @@ pub struct TransactionInput<'a> {
     /// [`TransactionFailure::LoginRequired`] before the helper runs.
     pub superseded: Option<&'a TokenObservation>,
     /// The host executable to launch in debug builds; release builds launch
-    /// `/proc/self/exe`.
+    /// `/proc/self/exe`. The Linux daemon passes `/proc/self/exe`, its running image, and tests
+    /// pass the built `eidnara-host`.
     pub executable: &'a Path,
     pub state_root: &'a StateRoot,
     /// Remaining budget, capped at [`TRANSACTION_BUDGET`].
@@ -176,6 +180,8 @@ pub struct TransactionInput<'a> {
     pub limits: HelperLimits,
     /// Debug builds forward this loopback test origin to the helper.
     pub test_origin: Option<String>,
+    /// The user's proxy and certificates, which the helper's requests need as a model call does.
+    pub network: Arc<NetworkSettings>,
 }
 
 /// One complete role row.
@@ -198,8 +204,8 @@ pub enum RenewalEvidence {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CaptureFailure {
     Missing,
-    /// A symlink, non-regular file, foreign owner, permissive mode, or replaceable
-    /// ancestor.
+    /// A symlink that is not followed, non-regular file, foreign owner, permissive mode,
+    /// or replaceable ancestor.
     Unsafe,
     TooLarge,
     /// The file changed while it was read.
@@ -240,8 +246,8 @@ pub struct TransactionOutcome {
     /// Renewal may have rotated the token and no valid successor was recovered, so
     /// further renewal needs a changed external login observation.
     pub lost_succession: bool,
-    /// The helper group is gone but its crash-ownership record stayed for the next
-    /// startup sweep.
+    /// The helper group is gone and the removal of its crash-ownership record was not
+    /// confirmed when the run returned.
     pub record_retained: bool,
     pub failure: Option<TransactionFailure>,
 }
@@ -375,7 +381,17 @@ async fn transact(input: TransactionInput<'_>, cancel: &CancellationToken) -> Tr
         return outcome;
     };
     let prepared = prepare_home(&dir, sso.as_ref(), supplied.as_deref().map(Vec::as_slice)).await;
-    let request = helper_request(&graph);
+    let settings = Arc::clone(&input.network);
+    // A read that fails does not start the helper: starting it with no proxy would send the
+    // call where the user's harness does not.
+    let network = match subprocess::off_runtime(move || settings.helper()).await {
+        Ok(network) => network,
+        Err(_) => {
+            outcome.failure = Some(F::Spawn);
+            return outcome;
+        }
+    };
+    let request = helper_request(&graph, network);
     let mut launch = match (prepared, request) {
         // The launch deadline includes time spent preparing the scratch directory.
         (Ok(()), Ok(request)) => match launch_wall(deadline, &limits) {
@@ -508,8 +524,12 @@ pub(super) fn same_content(a: &TokenObservation, b: &TokenObservation) -> bool {
 }
 
 /// The counting pass reserves exact space for the serialized request, keeping the
-/// static secret it can carry in the one allocation that `Zeroizing` wipes on drop.
-fn helper_request(graph: &aws_profile::AdmittedGraph) -> serde_json::Result<Zeroizing<Vec<u8>>> {
+/// static secret and the proxy's password it can carry in the one allocation that `Zeroizing`
+/// wipes on drop.
+fn helper_request(
+    graph: &aws_profile::AdmittedGraph,
+    network: Option<HelperNetwork>,
+) -> serde_json::Result<Zeroizing<Vec<u8>>> {
     struct Counter(usize);
     impl std::io::Write for Counter {
         fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
@@ -520,7 +540,10 @@ fn helper_request(graph: &aws_profile::AdmittedGraph) -> serde_json::Result<Zero
             Ok(())
         }
     }
-    let request = HelperRequest::from_graph(graph);
+    let request = HelperRequest {
+        network,
+        ..HelperRequest::from_graph(graph)
+    };
     let mut counter = Counter(0);
     serde_json::to_writer(&mut counter, &request)?;
     let mut out = Zeroizing::new(Vec::with_capacity(counter.0));
@@ -636,7 +659,7 @@ impl SsoToken {
     /// Observes the owner's token file and returns its bytes when it is safe to read.
     async fn observe(&self) -> (TokenObservation, Option<Zeroizing<Vec<u8>>>) {
         let path = self.path.clone();
-        match subprocess::off_runtime(move || read_secure(&path, MAX_TOKEN_BYTES, true)).await {
+        match subprocess::off_runtime(move || read_owner_file(&path, MAX_TOKEN_BYTES, true)).await {
             Ok(Ok(None)) => (TokenObservation::Absent, None),
             Ok(Ok(Some(captured))) => {
                 let sha256 = Sha256::digest(&*captured.bytes).into();
@@ -784,13 +807,13 @@ impl OwnerSource {
 /// Captures the config file (required, not group- or world-writable) and the
 /// credentials file (absent reads as empty, owner-only), each bounded.
 fn capture_files(source: &OwnerSource) -> Result<[Zeroizing<Vec<u8>>; 2], CaptureFailure> {
-    let config = read_secure(
+    let config = read_owner_file(
         &source.config_file,
         aws_profile::MAX_CONFIG_FILE_BYTES,
         false,
     )?
     .ok_or(CaptureFailure::Missing)?;
-    let credentials = read_secure(
+    let credentials = read_owner_file(
         &source.credentials_file,
         aws_profile::MAX_CONFIG_FILE_BYTES,
         true,
@@ -804,6 +827,23 @@ fn capture_files(source: &OwnerSource) -> Result<[Zeroizing<Vec<u8>>; 2], Captur
 struct Captured {
     bytes: Zeroizing<Vec<u8>>,
     identity: [i64; 7],
+}
+
+/// [`read_secure`] for one of the three files that the owner's selector names, below the
+/// directory that [`follow_links`] finds for it: a home behind a link leads to the files
+/// behind it. The file itself may be no link.
+fn read_owner_file(
+    path: &Path,
+    limit: usize,
+    owner_only: bool,
+) -> Result<Option<Captured>, CaptureFailure> {
+    let (dir, file) = path
+        .parent()
+        .filter(|_| path.is_absolute())
+        .zip(path.file_name())
+        .ok_or(CaptureFailure::Unsafe)?;
+    let path = follow_links(dir.to_path_buf()).join(file);
+    read_secure(&path, limit, owner_only)
 }
 
 /// Reads one owner file through a no-follow descriptor walk from `/`. Every ancestor
@@ -969,6 +1009,7 @@ mod tests {
             budget: TRANSACTION_BUDGET,
             limits: HelperLimits::default(),
             test_origin: None,
+            network: Arc::default(),
         };
         let outcome = slot.run(input, &CancellationToken::new()).await;
         assert_eq!(outcome.failure, Some(TransactionFailure::CleanupUnproven));
@@ -990,6 +1031,44 @@ mod tests {
             credentials_file: dir.join("credentials"),
             sso_cache_root: dir.to_path_buf(),
         }
+    }
+
+    /// The three paths of a profile derive from the home directory, so a home behind a link leads to the files behind
+    /// it. A file that is a link itself stays refused, and so does a home in a directory that others can write.
+    #[test]
+    fn a_profile_is_read_below_a_home_that_is_a_link() {
+        let scratch = tempfile::tempdir().unwrap();
+        let at = std::fs::canonicalize(scratch.path()).unwrap();
+        let mode = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+        };
+        // Below a shared temporary directory only an owner-only tree is read.
+        mode(&at, 0o700);
+        for dir in ["disk", "disk/.aws", "open"] {
+            std::fs::create_dir(at.join(dir)).unwrap();
+            mode(&at.join(dir), 0o700);
+        }
+        std::os::unix::fs::symlink("disk", at.join("home")).unwrap();
+        std::os::unix::fs::symlink("../disk", at.join("open/home")).unwrap();
+        std::os::unix::fs::symlink("config", at.join("disk/.aws/linked")).unwrap();
+        mode(&at.join("open"), 0o777);
+        let own = static_owner(&at.join("disk/.aws"));
+        let below = |home: &str| OwnerSource {
+            config_file: at.join(home).join(".aws/config"),
+            credentials_file: at.join(home).join(".aws/credentials"),
+            sso_cache_root: at.join(home).join(".aws/sso/cache"),
+            ..own.clone()
+        };
+        let identity = admit_owner_source(&own).unwrap();
+        assert_eq!(admit_owner_source(&below("home")), Ok(identity));
+
+        let refused = Err(TransactionFailure::Capture(CaptureFailure::Unsafe));
+        assert_eq!(admit_owner_source(&below("open/home")), refused);
+        let linked = OwnerSource {
+            config_file: at.join("home/.aws/linked"),
+            ..own
+        };
+        assert_eq!(admit_owner_source(&linked), refused);
     }
 
     #[test]
@@ -1016,7 +1095,13 @@ mod tests {
             credentials: b"",
         })
         .expect("static role admits");
-        let request = helper_request(&graph).unwrap();
+        let proxy = Zeroizing::new("http://user:hunter-two@proxy.corp:3128".to_owned());
+        let network = HelperNetwork {
+            proxy: Some(proxy),
+            no_proxy: None,
+            certificates: None,
+        };
+        let request = helper_request(&graph, Some(network.clone())).unwrap();
         assert_eq!(
             request.capacity(),
             request.len(),
@@ -1024,6 +1109,7 @@ mod tests {
         );
         let parsed: HelperRequest = serde_json::from_slice(&request).unwrap();
         assert_eq!(parsed.config, graph.emit_config());
+        assert!(parsed.network == Some(network));
     }
 
     async fn hold_slot() -> std::sync::mpsc::Sender<()> {
@@ -1057,6 +1143,7 @@ mod tests {
             budget: 3 * GRACE + Duration::from_secs(1),
             limits: HelperLimits::default(),
             test_origin: None,
+            network: Arc::default(),
         };
         let cancel = CancellationToken::new();
         let run = slot.run(input, &cancel);

@@ -1,16 +1,16 @@
 use std::collections::{BTreeSet, HashMap};
-use std::sync::LazyLock;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
 use super::cas::{ArtifactDestination, ArtifactEgressFacts};
 use super::envelope::{
     DomainSpec, Envelope, OBJECT_ROW_COLUMNS, ObjectRow, ObjectState, PendingChange, Preview,
-    load_object_states, object_row_from,
+    SnapshotReader, load_object_states, object_row_from,
 };
 use super::object_write;
 use super::redaction::{identity, record, redact};
 use super::scope::Dimension;
-use super::slice::{APPROVAL_REVOKE_KIND, DecisionSpec, DecisionWriteOutcome};
+use super::slice::{APPROVAL_REVOKE_KIND, DecisionAttribution, DecisionSpec, DecisionWriteOutcome};
 use super::{KernelError, KernelStore, Sensitivity, map_sqlite};
 use crate::CachedSql;
 use crate::current_time_ms;
@@ -20,7 +20,7 @@ use sha2::{Digest, Sha256};
 pub const POLICY_REVISION: i64 = 1;
 #[cfg(test)]
 const REVISION_1_SOURCE_DIGEST: &str =
-    "026dd283fc3212b258854a0747a3e7e4aba5aeb3777032f01fffaaaac219b927";
+    "53af1b4f58125805d2b4ff5116ab938907f5618ef9f4f980788ace817d64f0a3";
 
 macro_rules! string_enum {
     ($name:ident { $($variant:ident => $value:literal),+ $(,)? }) => {
@@ -238,16 +238,67 @@ impl ServingPosition<'_> {
     }
 }
 
+/// The candidates of a [`KernelStore::matching_decisions_within_budget`] walk, the commit its bound ended it before,
+/// and the form it took.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MatchingDecisions {
+    /// The tip of the walk's read.
+    pub tip: i64,
+    /// Each decision the test kept or whose payload is too long to be tested, in serving order.
+    pub candidates: Vec<MatchingCandidate>,
+    /// The newest commit that holds a decision the walk would test and did not, where its bound ended it before the
+    /// oldest; the walk tested every decision it would test of each newer commit it reached.
+    pub cut: Option<i64>,
+    /// `true` where the walk read one scope's decisions through the scope index and no row of another scope.
+    pub by_scope: bool,
+}
+
+/// A decision a matching walk's test kept, or whose payload is too long to be tested.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MatchingCandidate {
+    pub created_commit_seq: i64,
+    /// The commit its registry row names, by which the served read orders it; `None` where the decision has no
+    /// registry row. A sound store holds the same commit in both.
+    pub registry_commit_seq: Option<i64>,
+    pub object_id: String,
+    /// The bytes of its stored payload, as a read's cut on payload sizes counts them.
+    pub payload_bytes: u64,
+    /// The bytes of the other stored texts a page holds for its row: its kind, its scope, and its registry row's id,
+    /// kind, domain, source kind and lineage.
+    pub text_bytes: u64,
+    /// The bytes of the ids a read by id holds for it and serves in no row: its decision's, proposition's, anchor's
+    /// and evidence's, and its decision's own copies of the object's and scope's. Its approvals' ids are not counted.
+    pub unserved_bytes: u64,
+}
+
+/// The bounds of a [`KernelStore::matching_decisions_within_budget`] walk.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WalkBounds {
+    /// The most decisions it tests, where its first commit alone holds no more.
+    pub decisions: usize,
+    /// The stored payload bytes past which it goes on to no further commit.
+    pub payload_bytes: u64,
+    /// The bytes of the longest stored payload it reads.
+    pub largest_payload: u64,
+}
+
 /// Consecutive visible rows of one surface in serving order.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct VisibleChunk {
     pub known_as_of: i64,
     pub tip: i64,
-    /// Rows in serving order. The chunk holds each commit it reaches whole, and the commit of the position it
+    /// Rows in serving order. The chunk holds each commit it reaches whole, as the read's form keeps its rows (a
+    /// read by a scope's commits keeps the rows of the matching scopes alone), and the commit of the position it
     /// follows from the row after that position.
     pub rows: Vec<ChunkRow>,
-    /// The snapshot holds no visible row after the last of `rows`.
+    /// `true` marks the end of the rows the read keeps. For a walk with no term, those are the snapshot's visible
+    /// rows; for a walk with a term, the visible rows the scope prefilter keeps: rows whose scope can match the
+    /// term, rows with no scope, and rows whose scope has no term on the dimension. For a read by a scope's
+    /// commits, the matching scopes' rows in the commits that created a row of a matching scope.
     pub exhausted: bool,
+    /// `true` marks a read by a scope's commits: only the commits that created a decision or an observation of a
+    /// matching scope are visited. A continuation of the same read passes it back, so the read keeps one form.
+    pub scope_commits: bool,
 }
 
 /// One row of a [`VisibleChunk`].
@@ -257,6 +308,10 @@ pub struct ChunkRow {
     /// The decision of a decision object as the snapshot holds it; `None` for any other object and for a decision
     /// object whose decision row the snapshot lacks.
     pub decision: Option<ChunkDecision>,
+    /// The bytes of row text the chunk counts against its budget for this row, as stored: the object's id, kind,
+    /// domain, source kind and lineage, its scope, and a decision's kind and payload, whether the chunk holds that
+    /// payload or not.
+    pub text_bytes: u64,
 }
 
 /// The decision of one [`ChunkRow`].
@@ -264,8 +319,8 @@ pub struct ChunkRow {
 pub struct ChunkDecision {
     /// `length(decision_payload)` in bytes.
     pub payload_bytes: u64,
-    /// The decision's kind and stored payload, held while the payload bytes the chunk holds stay within the
-    /// caller's budget. `None` past the budget and for a payload over 64 KiB, which the page statement leaves in
+    /// The decision's kind and stored payload, held while the kind and payload bytes the chunk holds stay within
+    /// the caller's budget. `None` past the budget and for a payload over 64 KiB, which the page statement leaves in
     /// its row, so a caller reads that decision by id when it serves it.
     pub content: Option<DecisionContent>,
 }
@@ -274,8 +329,8 @@ pub struct ChunkDecision {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DecisionContent {
     pub decision_kind: String,
-    /// The stored payload bytes, unchecked: for a decision the kernel wrote, the JSON `serde_json` encodes for
-    /// its [`DecisionPayload`](crate::DecisionPayload).
+    /// The stored payload bytes, unchecked: for a decision the kernel wrote, the JSON `serde_json` encodes for its
+    /// [`DecisionPayload`](crate::DecisionPayload), with its [`DecisionAttribution`](crate::DecisionAttribution) behind it.
     pub stored_payload: Vec<u8>,
 }
 
@@ -1107,6 +1162,14 @@ impl Envelope<'_> {
             .collect())
     }
 
+    /// Whether a stale or disputed mark bars `object_id` from a contest in this envelope.
+    pub fn contest_observation_marked(&self, object_id: &str) -> Result<bool, KernelError> {
+        Ok(
+            !KernelStore::contest_marked_at(self.tx, self.commit_seq, &[object_id.to_owned()])?
+                .is_empty(),
+        )
+    }
+
     /// Returns the prior decision and supporting approval id from the same cache
     /// used by admission evaluation, including writes within this envelope.
     pub fn subject_admission(
@@ -1427,13 +1490,30 @@ impl Envelope<'_> {
         replaced_object_id: &str,
         replacement: DecisionSpec,
     ) -> Result<DecisionWriteOutcome, KernelError> {
-        self.guarded(|envelope| envelope.supersede_decision_inner(replaced_object_id, replacement))
+        self.supersede_attributed_decision(
+            replaced_object_id,
+            replacement,
+            DecisionAttribution::default(),
+        )
+    }
+
+    /// [`Self::supersede_decision`] whose replacement carries `attribution`; a fold keeps the survivor's own.
+    pub fn supersede_attributed_decision(
+        &mut self,
+        replaced_object_id: &str,
+        replacement: DecisionSpec,
+        attribution: DecisionAttribution,
+    ) -> Result<DecisionWriteOutcome, KernelError> {
+        self.guarded(|envelope| {
+            envelope.supersede_decision_inner(replaced_object_id, replacement, attribution)
+        })
     }
 
     fn supersede_decision_inner(
         &mut self,
         replaced_object_id: &str,
         replacement: DecisionSpec,
+        attribution: DecisionAttribution,
     ) -> Result<DecisionWriteOutcome, KernelError> {
         let facts = load_subject_facts(self, replaced_object_id)?;
         self.refuse_barred_lineage(&facts)?;
@@ -1445,7 +1525,7 @@ impl Envelope<'_> {
             let survivor = load_subject_facts(self, &replacement.object_id)?;
             self.refuse_barred_lineage(&survivor)?;
         }
-        self.correct_decision(replaced_object_id, replacement)
+        self.correct_decision_inner(replaced_object_id, replacement, attribution)
     }
 
     /// A lineage barred by its latest admission decision cannot be corrected or folded.
@@ -3196,7 +3276,66 @@ fn decided_row(
 /// vectors as rows arrive.
 const CHUNK_ROWS_RESERVED: usize = 1 << 14;
 
+#[cfg(feature = "test-support")]
+thread_local! {
+    static DOMAIN_READS_BY_COMMITS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
 impl KernelStore {
+    /// Returns and resets the number of domain reads this thread read by a scope's commits.
+    #[cfg(feature = "test-support")]
+    pub fn take_domain_reads_by_commits_for_test() -> usize {
+        DOMAIN_READS_BY_COMMITS.with(|count| count.replace(0))
+    }
+
+    /// Which named objects have a governing stale or disputed mark at `requested`.
+    /// The caller selects and authorizes the objects separately; this reads only their dispositions.
+    pub fn contest_marked_ids_as_of(
+        &self,
+        requested: i64,
+        ids: &[String],
+    ) -> Result<Vec<String>, KernelError> {
+        if ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        self.read_snapshot(requested, |tx, _| {
+            Self::contest_marked_at(tx, requested, ids)
+        })
+        .map(|(_, marked)| marked)
+    }
+
+    fn contest_marked_at(
+        tx: &Transaction<'_>,
+        requested: i64,
+        ids: &[String],
+    ) -> Result<Vec<String>, KernelError> {
+        static SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT o.object_id FROM json_each(:ids) ids
+                 JOIN object_registry o ON o.object_id=ids.value
+                     AND o.created_commit_seq<=:governing_as_of
+                 LEFT JOIN admission_decisions d ON d.admission_decision_id={own}
+                 LEFT JOIN admission_decisions s ON s.admission_decision_id={lineage}
+                 WHERE d.disposition IN (:stale,:disputed) OR s.disposition IN (:stale,:disputed)",
+                own = served_own_decision_sql("own"),
+                lineage = served_lineage_decision_sql("lineage"),
+            )
+        });
+        let ids = serde_json::to_string(ids).map_err(|_| KernelError::InvalidInput)?;
+        tx.prepare_cached(&SQL)
+            .map_err(map_sqlite)?
+            .query_map(
+                rusqlite::named_params! {
+                    ":ids": ids, ":governing_as_of": requested,
+                    ":stale": Disposition::Stale.as_str(), ":disputed": Disposition::Disputed.as_str(),
+                },
+                |row| row.get(0),
+            )
+            .map_err(map_sqlite)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(map_sqlite)
+    }
+
     /// Serving reads must use this filtered view; `known_as_of` remains an audit/replay view.
     ///
     /// An object serves only after it has its own committed decision.
@@ -3232,52 +3371,195 @@ impl KernelStore {
         ids: Option<&[String]>,
         scope: Option<ScopeTermFilter<'_>>,
     ) -> Result<VisibleAsOf, KernelError> {
+        self.visible_named_as_of(surface, requested, ids, scope, None, SnapshotReader::Pooled)
+    }
+
+    /// [`Self::visible_as_of_in_scope`] whose wait for a pooled reader and whose statements end at `budget`'s
+    /// deadline or interrupt with [`KernelError::Deadline`], on a reader whose progress handler asks the budget. A read
+    /// of `ids` under a `scope` takes the scopes it keeps from `lists`, and passes over the store's scope terms only
+    /// where that slot holds no lists of the read's snapshot.
+    pub fn visible_as_of_in_scope_within_budget(
+        &self,
+        surface: Surface,
+        requested: i64,
+        ids: Option<&[String]>,
+        scope: Option<ScopeTermFilter<'_>>,
+        lists: Option<&ScopeListSlot>,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<VisibleAsOf, KernelError> {
+        let reader = SnapshotReader::Limited(budget);
+        self.visible_named_as_of(surface, requested, ids, scope, lists, reader)
+    }
+
+    /// The rows [`Self::visible_as_of_in_scope`] describes, read on the reader `reader` names.
+    fn visible_named_as_of(
+        &self,
+        surface: Surface,
+        requested: i64,
+        ids: Option<&[String]>,
+        scope: Option<ScopeTermFilter<'_>>,
+        lists: Option<&ScopeListSlot>,
+        reader: SnapshotReader<'_>,
+    ) -> Result<VisibleAsOf, KernelError> {
         let ids = ids
             .map(|ids| serde_json::to_string(ids).map_err(|_| KernelError::InvalidInput))
             .transpose()?;
         let selection = ids
             .as_deref()
             .map_or(ServedSelection::All, ServedSelection::Named);
-        self.visible_selected_as_of(surface, requested, selection, scope, None)
+        self.visible_selected_as_of(surface, requested, selection, scope, lists, reader)
     }
 
-    /// The rows [`Self::visible_as_of_in_scope`] serves that follow `after` in serving order, newest first, each
-    /// decision object with its decision. The read walks commits from the newest and stops at the end of the
-    /// commit that brings the chunk to `min_rows` rows or its decision payloads past `payload_budget` bytes, so
-    /// its cost follows the rows it returns and the rows it judges hidden on the way. A `min_rows` of zero reads
-    /// as one, so a chunk that leaves rows unread holds a row to continue from.
+    /// A chunk of the rows that follow `after` in serving order, newest first, each decision object with its
+    /// decision. The read stops at the end of the commit that brings the chunk to `min_rows` rows or its row
+    /// text past `text_budget` bytes, each row counted as [`ChunkRow::text_bytes`]. A `min_rows` of zero reads as
+    /// one, so a chunk that leaves rows unread holds a row to continue from. Read on from each chunk's last row
+    /// until `exhausted`.
+    ///
+    /// With no `scope`, the chunks hold every row [`Self::visible_as_of_in_scope`] serves after `after`, read by
+    /// a walk of the commits from the newest.
+    ///
+    /// With a `scope` term, the chunks hold, in the same order, every row whose own scope can match the term; a
+    /// row with no scope, or whose scope has no term on the dimension, may be left out. A scope whose term on the
+    /// dimension the statement cannot judge (a range, a redacted value, another operator) counts as one that can
+    /// match, so a defect in such a scope or its rows can still fail a chunk. Where the rows that name a matching
+    /// scope are at most `min_rows` and no more than the store's other rows, the read visits only the commits
+    /// that created a decision or an observation of a matching scope, and keeps those scopes' rows alone
+    /// ([`VisibleChunk::scope_commits`]); otherwise it walks every commit.
+    ///
+    /// `scope_commits` carries the form between the chunks of one read. `None` decides by the rule, at any
+    /// position. A continuation of the same read, with `after` set, passes the `scope_commits` of the chunk it
+    /// continues, so every chunk of the read takes its first chunk's form: `Some(true)` reads by the commits and
+    /// `Some(false)` walks. A chunk with no `after` decides by the rule whatever it is passed. Pass a form only
+    /// back to the read, at the same snapshot and term, that returned it.
+    ///
+    /// `own_scope` names the caller's own scope, which the chunk checks in its own read transaction before it
+    /// reads a row: where the snapshot holds that scope, a stored term of it that does not load or decode fails
+    /// the chunk, unless its readable, unredacted exact or set term on the term's dimension excludes the term's
+    /// value for certain. A read passes it with its first chunk, whatever rows it then serves.
+    #[allow(clippy::too_many_arguments)] // A continuation's form travels with its position and bounds.
     pub fn visible_chunk_as_of_in_scope(
         &self,
         surface: Surface,
         requested: i64,
         after: Option<ServingPosition<'_>>,
         min_rows: usize,
-        payload_budget: u64,
+        text_budget: u64,
         scope: Option<ScopeTermFilter<'_>>,
+        scope_commits: Option<bool>,
+        own_scope: Option<&str>,
+    ) -> Result<VisibleChunk, KernelError> {
+        self.visible_chunk_with(
+            SnapshotReader::Pooled,
+            surface,
+            requested,
+            after,
+            min_rows,
+            text_budget,
+            scope,
+            scope_commits,
+            own_scope,
+        )
+    }
+
+    /// [`Self::visible_chunk_as_of_in_scope`] whose wait for a pooled reader and whose statements end at
+    /// `budget`'s deadline or interrupt with [`KernelError::Deadline`]: the chunk is read on a reader whose
+    /// progress handler asks the budget as its statements run, so a stopped chunk ends inside its statement and
+    /// gives its reader back.
+    #[allow(clippy::too_many_arguments)] // The unbounded read's arguments and the budget.
+    pub fn visible_chunk_as_of_in_scope_within_budget(
+        &self,
+        surface: Surface,
+        requested: i64,
+        after: Option<ServingPosition<'_>>,
+        min_rows: usize,
+        text_budget: u64,
+        scope: Option<ScopeTermFilter<'_>>,
+        scope_commits: Option<bool>,
+        own_scope: Option<&str>,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<VisibleChunk, KernelError> {
+        self.visible_chunk_with(
+            SnapshotReader::Limited(budget),
+            surface,
+            requested,
+            after,
+            min_rows,
+            text_budget,
+            scope,
+            scope_commits,
+            own_scope,
+        )
+    }
+
+    /// The chunk [`Self::visible_chunk_as_of_in_scope`] describes, read on the reader `reader` names.
+    #[allow(clippy::too_many_arguments)] // The chunk's arguments and its reader.
+    fn visible_chunk_with(
+        &self,
+        reader: SnapshotReader<'_>,
+        surface: Surface,
+        requested: i64,
+        after: Option<ServingPosition<'_>>,
+        min_rows: usize,
+        text_budget: u64,
+        scope: Option<ScopeTermFilter<'_>>,
+        scope_commits: Option<bool>,
+        own_scope: Option<&str>,
     ) -> Result<VisibleChunk, KernelError> {
         let min_rows = min_rows.max(1);
-        let (tip, (rows, exhausted)) = self.read_snapshot(requested, |tx, _| {
-            served_chunk(
-                tx,
-                surface,
-                requested,
-                after,
-                min_rows,
-                payload_budget,
-                scope,
-            )
-        })?;
+        let scope_commits = scope_commits.filter(|_| after.is_some());
+        let (tip, (scope_commits, (rows, exhausted))) =
+            self.read_snapshot_with(requested, reader, |tx, _| {
+                if let Some(own_scope) = own_scope {
+                    crate::scope::check_scope_at(tx, own_scope, requested, scope)?;
+                }
+                // A read by the scope's commits, and the rule that chooses it, take the scopes that can match
+                // the term as one list; a continuation of a walk needs none.
+                let scopes = match (scope, scope_commits) {
+                    (Some(term), None | Some(true)) => {
+                        matching_scopes(tx, term).map_err(map_sqlite)?
+                    }
+                    _ => None,
+                };
+                let scopes = scopes.as_ref();
+                let scope = match (scope, scope_commits) {
+                    (Some(term), Some(true)) => ChunkScope::Commits(term, scopes),
+                    (Some(term), None) if scope_rows_are_few(tx, term, scopes, min_rows)? => {
+                        ChunkScope::Commits(term, scopes)
+                    }
+                    _ => ChunkScope::Walk(scope),
+                };
+                let chunk =
+                    served_chunk(tx, surface, requested, after, min_rows, text_budget, scope)?;
+                Ok((matches!(scope, ChunkScope::Commits(..)), chunk))
+            })?;
         Ok(VisibleChunk {
             known_as_of: requested,
             tip,
             rows,
             exhausted,
+            scope_commits,
         })
     }
 
     /// [`Self::visible_as_of_in_scope`] restricted to the decision objects of `domain_id`. The domain and kind are
     /// matched in SQL before any row is read, so rows of other domains are neither decoded nor counted against a
-    /// caller's bounds, and a corrupt row outside the domain never fails this read.
+    /// caller's bounds, and a corrupt row outside the domain never fails this read. A stored scope term is no
+    /// such row: with a `scope` term the read evaluates the terms on its dimension of every scope of the store,
+    /// in any domain, so a term that fails that evaluation fails the read where a decision of the domain reaches
+    /// its scope test, and a failure to read the scopes or their terms fails it for any domain.
+    ///
+    /// With a `scope` term the rows are the same whichever way the read reaches them, on a store the kernel
+    /// wrote: its decisions name scopes the store holds, as the schema's foreign key requires, and its registry
+    /// objects of kind `decision` have a row of `decisions` or, as an ingested artifact has, of `evidence_meta`.
+    /// Where the stored decisions the scope prefilter can keep (those of a scope that can match the term, of a
+    /// scope with no term on the dimension, and those with no scope) and the store's evidence rows are together
+    /// at most half the domain's objects, the read visits only the commits that created such a decision of the
+    /// domain or an artifact registered as one, so its cost follows those decisions, the evidence rows and the
+    /// objects of those commits, and not the domain's other objects; otherwise it reads the domain through its
+    /// index. It also reads through the index where the store holds more than 512 such scopes, or where their
+    /// listing fails on a stored term (a set that is no JSON text, or one nested past SQLite's depth limit); the
+    /// index's statement fails on such a term only where a decision of the domain reaches its scope test.
     pub fn visible_domain_decisions_as_of_in_scope(
         &self,
         surface: Surface,
@@ -3291,6 +3573,7 @@ impl KernelStore {
             ServedSelection::DomainDecisions(domain_id),
             scope,
             None,
+            SnapshotReader::Pooled,
         )
     }
 
@@ -3308,7 +3591,8 @@ impl KernelStore {
             requested,
             ServedSelection::DomainDecisions(domain_id),
             scope,
-            Some(budget),
+            None,
+            SnapshotReader::Waited(budget),
         )
     }
 
@@ -3318,9 +3602,39 @@ impl KernelStore {
         requested: i64,
         selection: ServedSelection<'_>,
         scope: Option<ScopeTermFilter<'_>>,
-        budget: Option<&crate::applicability::EvalBudget>,
+        lists: Option<&ScopeListSlot>,
+        reader: SnapshotReader<'_>,
     ) -> Result<VisibleAsOf, KernelError> {
         let read = |tx: &Transaction<'_>, _: i64| {
+            // Under a term, a domain read lists the scopes whose decisions the prefilter can keep, for its rule
+            // and for the statement by their commits; where `kept_scopes` answers none, it reads through the
+            // domain's index, as it did before the read had this choice.
+            let scopes = match (selection, scope) {
+                (ServedSelection::DomainDecisions(_), Some(term)) => kept_scopes(tx, term)?,
+                _ => None,
+            };
+            let lists = match (selection, scope, lists) {
+                (ServedSelection::Named(_), Some(term), Some(lists)) => {
+                    lists.at(tx, self.incarnation(), term)?
+                }
+                _ => None,
+            };
+            let (selection, scope) = match (selection, &scopes) {
+                (ServedSelection::Named(ids), _) if let Some(lists) = &lists => {
+                    (ServedSelection::ScopedNamed(ids, &lists.kept), None)
+                }
+                (ServedSelection::DomainDecisions(domain_id), Some(scopes))
+                    if domain_scope_rows_are_few(tx, scopes, domain_id)? =>
+                {
+                    #[cfg(feature = "test-support")]
+                    DOMAIN_READS_BY_COMMITS.with(|count| count.set(count.get() + 1));
+                    (
+                        ServedSelection::ScopedDomainDecisions(domain_id, scopes),
+                        None,
+                    )
+                }
+                _ => (selection, scope),
+            };
             let mut rows: Vec<VisibleRow> = served_rows(tx, surface, requested, selection, scope)?
                 .into_iter()
                 .filter_map(visible_row)
@@ -3328,15 +3642,177 @@ impl KernelStore {
             rows.sort_unstable_by(|left, right| left.object.object_id.cmp(&right.object.object_id));
             Ok(rows)
         };
-        let (tip, rows) = match budget {
-            Some(budget) => self.read_snapshot_within_budget(requested, budget, read)?,
-            None => self.read_snapshot(requested, read)?,
-        };
+        let (tip, rows) = self.read_snapshot_with(requested, reader, read)?;
         Ok(VisibleAsOf {
             known_as_of: requested,
             tip,
             rows,
         })
+    }
+
+    /// The decisions created at or before `requested`, whose rows the snapshot still holds, that follow `after` in
+    /// serving order under a scope that names `project`, and of those the ones whose stored payload `keeps` admits: the
+    /// candidates of a read by ids. `keeps` is asked in no promised order.
+    ///
+    /// The walk reads the table `decisions` alone, and of a candidate the lengths of its registry texts and the commit
+    /// its registry row names, where it has one, so a decision costs its step and the caller's test of its payload, and
+    /// no join of the served read. It does not compare that commit with the decision's own.
+    /// It tests no visibility and no snapshot bound beyond the creating
+    /// and the invalidating commit: a candidate is a row to read by id, and that read decides what a surface
+    /// serves, at the snapshot.
+    /// It tests the decisions of each commit it reaches whole, and ends before the first commit that would bring
+    /// the decisions it tested past `bounds.decisions`, or that follows once their stored payloads pass
+    /// `bounds.payload_bytes`; it names that commit as [`MatchingDecisions::cut`]. A first commit that alone holds
+    /// more is tested whole, so each call goes on past `after`. A payload longer than `bounds.largest_payload` is
+    /// not copied or tested: its decision is a candidate whatever it holds, so the read by id judges it, and it counts
+    /// toward both bounds.
+    ///
+    /// A decision is tested only under a scope that names `project` as a route's scope filter judges it: of the
+    /// scopes the scope terms' statement keeps for the project's term `scope`, the walk loads each one's terms in
+    /// its own transaction and judges them once, where it meets the scope's first decision in a commit it reaches.
+    /// So no payload of another project's scope is read, and a kept scope whose terms do not load fails the walk
+    /// that meets one of its decisions, whatever that decision's text holds. Where exactly one scope
+    /// can match the term, or one alone of those that can names `project`, the walk reads that scope's decisions through the scope index, newest row first, and
+    /// reads no row of another scope, so its cost follows the scope's own decisions. That form rests on the rows
+    /// of the table standing in the order of their commits, which the one writer keeps by appending. The walk
+    /// checks that the commits of the rows it reads do not grow as their rowids fall, and that the scope's newest
+    /// row, where its rowid passes the walk's first row, is newer than the walk's newest commit; on a row out of
+    /// order there it walks the commit index instead. A decision out of that order which neither check meets can be
+    /// left out, with no cut. Otherwise the walk reads the commit index and passes over
+    /// each decision of another scope, and each scope id that is not UTF-8, before its payload is read.
+    ///
+    /// `own_scope` names the caller's own scope, which the walk checks first, in its own read transaction, as
+    /// [`Self::visible_chunk_as_of_in_scope`] checks it.
+    ///
+    /// The walk takes the scopes that can match the term from `lists`, and lists them itself where that slot
+    /// answers no lists.
+    ///
+    /// `keeps` is handed each payload with its decision's object id, since a walk that gives way, below, hands them in
+    /// another order than its candidates stand in. It runs while the walk holds a pooled reader and its transaction: it
+    /// does bounded work in memory and calls back into no
+    /// store. `budget` stops the walk's statements between steps and cannot interrupt `keeps`. The walk asks it before each decision
+    /// it tests: once it sees the budget's end it hands `keeps` no further payload; a payload already past that look can still reach `keeps`.
+    ///
+    /// The walk tests a commit's decisions once it has listed the commit whole and its bounds keep it, and tests each
+    /// decision once. The bounds are the call's: where a walk of one scope's rows gives way to the commit index, what
+    /// the first walk tested counts for both. The second still tests its first commit whole, so the decisions of
+    /// that commit which stand out of the order of the commits can take the call past either bound; the kernel's one
+    /// writer produces no store with such a decision. A walk of one scope's rows reads a payload of at most 4 KiB with its
+    /// row and holds one commit's payloads at a time, at most 32 MiB of them; every other payload is read by its row
+    /// when it is tested.
+    #[allow(clippy::too_many_arguments)] // The walk's position, bound and scopes travel with its test and budget.
+    pub fn matching_decisions_within_budget(
+        &self,
+        requested: i64,
+        after: Option<ServingPosition<'_>>,
+        scope: ScopeTermFilter<'_>,
+        project: &crate::ProjectScope,
+        own_scope: Option<&str>,
+        lists: &ScopeListSlot,
+        bounds: WalkBounds,
+        keeps: &mut dyn FnMut(&str, &[u8]) -> bool,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<MatchingDecisions, KernelError> {
+        const PAYLOAD_SQL: &str = "SELECT decision_payload FROM decisions WHERE rowid=:rowid";
+        const TEXT_SQL: &str =
+            "SELECT octet_length(dec.decision_kind)+COALESCE(octet_length(dec.scope_id),0)
+                +COALESCE(octet_length(obj.object_id)+octet_length(obj.object_kind)
+                    +octet_length(obj.domain_id)+octet_length(obj.source_kind)
+                    +octet_length(obj.source_id),0),
+                octet_length(dec.decision_id)+COALESCE(octet_length(dec.proposition_id),0)
+                +COALESCE(octet_length(dec.anchor_id),0)+COALESCE(octet_length(dec.evidence_id),0)
+                +octet_length(dec.object_id)+COALESCE(octet_length(dec.scope_id),0),
+                obj.created_commit_seq
+             FROM decisions dec LEFT JOIN object_registry obj ON obj.object_id=dec.object_id
+             WHERE dec.rowid=:rowid";
+        let read = |tx: &Transaction<'_>, tip| {
+            if let Some(own_scope) = own_scope {
+                crate::scope::check_scope_at(tx, own_scope, requested, Some(scope))?;
+            }
+            // A list that does not decode as text ids is judged scope by scope.
+            let decoded = |scopes: &MatchingScopes| serde_json::from_slice(&scopes.0).ok();
+            let matching_scope_ids: Option<BTreeSet<String>> =
+                match lists.at(tx, self.incarnation(), scope)? {
+                    Some(lists) => decoded(&lists.matching),
+                    None => (matching_scopes(tx, scope).map_err(map_sqlite)?)
+                        .and_then(|scopes| decoded(&scopes)),
+                };
+            let mut judge = ScopeJudge {
+                tx,
+                project,
+                term: scope,
+                matching: matching_scope_ids.as_ref(),
+                verdicts: HashMap::new(),
+            };
+            let new_walk = || MatchingWalk::new(after, requested, bounds);
+            let mut tests = CommitTests {
+                test: &mut *keeps,
+                by_row: tx.prepare_cached(PAYLOAD_SQL).map_err(map_sqlite)?,
+                largest_payload: bounds.largest_payload,
+                budget,
+                judged: HashMap::new(),
+                tested: 0,
+                tested_bytes: 0,
+            };
+            // Of several scopes that can match, those the judge does not admit have no decision tested, so they do not
+            // keep the walk off the one that it does. A scope whose terms do not load counts as admitted: the walk
+            // that meets a decision of it fails.
+            let listed = matching_scope_ids.as_ref();
+            let alone = listed.is_some_and(|ids| ids.len() == 1);
+            let admitted = |id: &&String| alone || judge.admits(id).unwrap_or(true);
+            let read: Vec<_> = listed
+                .into_iter()
+                .flatten()
+                .filter(admitted)
+                .take(2)
+                .collect();
+            let by_scope = match read[..] {
+                [only] => walk_one_scope(tx, new_walk(), only, &mut judge, &mut tests)?,
+                _ => None,
+            };
+            let (walk, by_scope) = match by_scope {
+                Some(walk) => (walk, true),
+                None => {
+                    let mut walk = new_walk();
+                    // With no scope that can match, no decision is tested.
+                    if !matching_scope_ids.as_ref().is_some_and(BTreeSet::is_empty) {
+                        walk_commits(tx, &mut walk, &mut judge, &mut tests)?;
+                    }
+                    (walk, false)
+                }
+            };
+            let MatchingWalk { listed, cut, .. } = walk;
+            // Both forms close the commits newest first, each in the order of its ids: serving order.
+            debug_assert!(listed.is_sorted_by(|newer, older| newer.created >= older.created));
+            let mut candidates = Vec::new();
+            for row in listed {
+                if row.kept {
+                    let (text_bytes, unserved_bytes, registry_commit_seq): (i64, i64, _) = tx
+                        .query_row_cached(
+                            TEXT_SQL,
+                            rusqlite::named_params! {":rowid": row.rowid},
+                            |stored| Ok((stored.get(0)?, stored.get(1)?, stored.get(2)?)),
+                        )
+                        .map_err(map_sqlite)?;
+                    candidates.push(MatchingCandidate {
+                        created_commit_seq: row.created,
+                        registry_commit_seq,
+                        object_id: row.object_id,
+                        payload_bytes: row.payload_bytes,
+                        text_bytes: text_bytes.max(0) as u64,
+                        unserved_bytes: unserved_bytes.max(0) as u64,
+                    });
+                }
+            }
+            Ok(MatchingDecisions {
+                tip,
+                candidates,
+                cut,
+                by_scope,
+            })
+        };
+        self.read_snapshot_with(requested, SnapshotReader::Limited(budget), read)
+            .map(|(_, found)| found)
     }
 
     /// Everything a dispatch decision for `candidates` needs, read in one
@@ -3409,6 +3885,383 @@ impl KernelStore {
             value,
         ))
     }
+}
+
+/// A decision a matching walk lists to test.
+struct ListedDecision {
+    created: i64,
+    object_id: String,
+    rowid: i64,
+    payload_bytes: u64,
+    /// Where [`MatchingWalk::payloads`] holds the stored payload, until the commit is closed; `None` where the walk
+    /// did not keep it with the row.
+    payload: Option<std::ops::Range<usize>>,
+    /// Whether the decision is a candidate, once its commit is closed.
+    kept: bool,
+}
+
+/// The test of a matching walk's decisions, with the statement that reads a payload by its row.
+struct CommitTests<'a, 't> {
+    test: &'a mut dyn FnMut(&str, &[u8]) -> bool,
+    by_row: rusqlite::CachedStatement<'t>,
+    largest_payload: u64,
+    budget: &'a crate::applicability::EvalBudget,
+    /// What a walk of one scope's rows that gave way found of the decisions it tested, by row, so that the walk
+    /// by commits behind it tests none of them again.
+    judged: HashMap<i64, bool>,
+    /// The decisions tested and their payload bytes, over both walks where one gave way: what the bounds are held to.
+    tested: usize,
+    tested_bytes: u64,
+}
+
+impl CommitTests<'_, '_> {
+    /// Whether the decision `row` is a candidate: one whose payload is longer than the walk reads, or one the test
+    /// keeps. `read` is its payload where the listing read it with the row; any other is read here by its row.
+    fn keeps(&mut self, row: &ListedDecision, read: Option<&[u8]>) -> Result<bool, KernelError> {
+        // The progress handler asks the budget once in a thousand steps of a statement, and a payload's lookup
+        // takes few, so the walk asks it here, before each decision it tests.
+        if self.budget.is_exhausted() {
+            return Err(KernelError::Deadline);
+        }
+        if let Some(kept) = self.judged.get(&row.rowid) {
+            return Ok(*kept);
+        }
+        self.tested += 1;
+        self.tested_bytes += row.payload_bytes;
+        if row.payload_bytes > self.largest_payload {
+            return Ok(true);
+        }
+        if let Some(payload) = read {
+            return Ok((self.test)(&row.object_id, payload));
+        }
+        let test = &mut *self.test;
+        self.by_row
+            .query_row(rusqlite::named_params! {":rowid": row.rowid}, |stored| {
+                let payload = bytes_column(stored, 0)?.unwrap_or_default();
+                Ok(test(&row.object_id, payload))
+            })
+            .map_err(map_sqlite)
+    }
+}
+
+/// The decisions a matching walk lists to test, in commits whole, and the commit it ends before.
+struct MatchingWalk<'a> {
+    after: Option<ServingPosition<'a>>,
+    /// The snapshot: a decision row it no longer holds is no candidate.
+    requested: i64,
+    /// The newest commit the walk reads.
+    from: i64,
+    bounds: WalkBounds,
+    listed: Vec<ListedDecision>,
+    /// The payloads read with their rows of the commit the walk is in, one behind the other; emptied at its close.
+    payloads: Vec<u8>,
+    /// The decisions listed of the commit the walk is in.
+    commit: Vec<ListedDecision>,
+    current: Option<i64>,
+    cut: Option<i64>,
+}
+
+impl<'a> MatchingWalk<'a> {
+    fn new(after: Option<ServingPosition<'a>>, requested: i64, bounds: WalkBounds) -> Self {
+        Self {
+            after,
+            requested,
+            from: after.map_or(requested, |after| after.created_commit_seq.min(requested)),
+            bounds,
+            listed: Vec::new(),
+            payloads: Vec::new(),
+            commit: Vec::new(),
+            current: None,
+            cut: None,
+        }
+    }
+
+    /// Whether the walk goes on to a decision of commit `created`. A decision of another commit than the one the
+    /// walk is in ends that one, as [`Self::close`] does.
+    fn enters(
+        &mut self,
+        created: i64,
+        tests: &mut CommitTests<'_, '_>,
+    ) -> Result<bool, KernelError> {
+        if self.current != Some(created) {
+            if !self.close(tests)? {
+                return Ok(false);
+            }
+            // A closed commit leaves none of its payloads with the walk.
+            debug_assert!(self.payloads.is_empty());
+            self.current = Some(created);
+        }
+        Ok(true)
+    }
+
+    /// Ends the commit the walk is in, and answers whether the walk goes on. Its decisions are listed, unless those
+    /// not tested yet would bring the decisions tested past the bound, or the payloads tested have passed theirs, where
+    /// the walk ends before that commit; the first commit a walk lists and one with none left to test end no walk. The
+    /// decisions of a listed commit are tested here, by their ids; those of the commit the walk ends before are not.
+    fn close(&mut self, tests: &mut CommitTests<'_, '_>) -> Result<bool, KernelError> {
+        let left = |row: &&ListedDecision| !tests.judged.contains_key(&row.rowid);
+        let untested = self.commit.iter().filter(left).count();
+        if untested > 0
+            && !self.listed.is_empty()
+            && (tests.tested + untested > self.bounds.decisions
+                || tests.tested_bytes > self.bounds.payload_bytes)
+        {
+            self.cut = self.current;
+            return Ok(false);
+        }
+        self.commit
+            .sort_unstable_by(|left, right| left.object_id.cmp(&right.object_id));
+        for row in &mut self.commit {
+            let read = row.payload.take().map(|payload| &self.payloads[payload]);
+            row.kept = tests.keeps(row, read)?;
+        }
+        // The walk held no more of the commit's payloads than its bound.
+        debug_assert!(self.payloads.len() as u64 <= WALK_COPIED_BYTES);
+        self.payloads.clear();
+        self.listed.append(&mut self.commit);
+        Ok(true)
+    }
+
+    /// Whether a decision stands at or before the walk's position, which the walk passes over before it judges the
+    /// decision's scope, so a scope met only there loads nothing. It compares the stored id's bytes, as a text id
+    /// orders, so an id it passes over is never decoded.
+    fn passed(&self, created: i64, object_id: Option<&[u8]>) -> bool {
+        self.after.is_some_and(|after| {
+            created == after.created_commit_seq
+                && object_id.is_some_and(|object_id| object_id <= after.object_id.as_bytes())
+        })
+    }
+
+    /// Lists the decision of a row of either form's statement, of the commit the walk is in. `payload` is the
+    /// stored payload where the statement read it with the row: the walk keeps it while the commit's payloads stay
+    /// within [`WALK_COPIED_BYTES`].
+    fn list(&mut self, row: &rusqlite::Row<'_>, payload: Option<&[u8]>) -> rusqlite::Result<()> {
+        if let Some(object_id) = text_column(row, 1)? {
+            let start = self.payloads.len();
+            let payload = payload
+                .filter(|payload| (start + payload.len()) as u64 <= WALK_COPIED_BYTES)
+                .map(|payload| {
+                    self.payloads.extend_from_slice(payload);
+                    start..self.payloads.len()
+                });
+            self.commit.push(ListedDecision {
+                created: row.get(0)?,
+                object_id: object_id.to_owned(),
+                rowid: row.get(2)?,
+                payload_bytes: row.get::<_, i64>(3)?.max(0) as u64,
+                payload,
+                kept: false,
+            });
+        }
+        Ok(())
+    }
+}
+
+/// The longest stored payload a walk of one scope's rows reads with the row, in its listing, which spares the
+/// statement that finds the row again. A working value: it was measured with payloads of about 1,000 bytes alone.
+const WALK_INLINE_PAYLOAD_BYTES: u64 = 4 * 1024;
+
+/// The most bytes of payloads read with their rows that a walk holds of one commit, which can hold any number of
+/// decisions: what 8,192 of the longest take.
+const WALK_COPIED_BYTES: u64 = 8_192 * WALK_INLINE_PAYLOAD_BYTES;
+
+/// Which scopes a matching walk tests the decisions of: those the scope terms' statement keeps for the term and
+/// whose terms, loaded in the walk's transaction, name the project, each scope judged once.
+struct ScopeJudge<'a, 't> {
+    tx: &'a Transaction<'t>,
+    project: &'a crate::ProjectScope,
+    term: ScopeTermFilter<'a>,
+    /// The scopes the statement keeps, or `None` where they are found scope by scope.
+    matching: Option<&'a BTreeSet<String>>,
+    verdicts: HashMap<String, bool>,
+}
+
+impl ScopeJudge<'_, '_> {
+    fn admits(&mut self, scope_id: &str) -> Result<bool, KernelError> {
+        static KEPT_SQL: LazyLock<String> = LazyLock::new(|| {
+            format!(
+                "SELECT EXISTS(SELECT 1 FROM ({}) WHERE scope_id=:scope_id)",
+                matching_scopes_sql()
+            )
+        });
+        if let Some(verdict) = self.verdicts.get(scope_id) {
+            return Ok(*verdict);
+        }
+        let kept = match self.matching {
+            Some(ids) => ids.contains(scope_id),
+            None => self
+                .tx
+                .query_row_cached(
+                    &KEPT_SQL,
+                    rusqlite::named_params! {
+                        ":scope_dimension": self.term.dimension.as_str(),
+                        ":scope_value": self.term.value,
+                        ":scope_id": scope_id,
+                    },
+                    |row| row.get(0),
+                )
+                .map_err(map_sqlite)?,
+        };
+        let verdict = kept
+            && self
+                .project
+                .names_project(crate::scope::load_scope_terms(self.tx, scope_id)?.as_deref());
+        self.verdicts.insert(scope_id.to_owned(), verdict);
+        Ok(verdict)
+    }
+}
+
+/// Walks the decisions of `scope_id` through the scope index, newest row first, behind the last row of the newest
+/// commit the walk reads, where `judge` admits the scope when the walk meets its first decision. Answers `None`,
+/// for the walk to be made by the commit index, where a row stands out of the order of the commits: a row whose
+/// commit is newer than that of a row of a higher rowid or than the walk's newest commit, or the scope's newest
+/// row standing at a rowid past that commit's last row while created at or before it.
+fn walk_one_scope<'a>(
+    tx: &Transaction<'_>,
+    mut walk: MatchingWalk<'a>,
+    scope_id: &str,
+    judge: &mut ScopeJudge<'_, '_>,
+    tests: &mut CommitTests<'_, '_>,
+) -> Result<Option<MatchingWalk<'a>>, KernelError> {
+    const NEWEST_COMMIT_SQL: &str = "SELECT created_commit_seq
+         FROM decisions INDEXED BY idx_decisions_known_as_of
+         WHERE created_commit_seq<=:from ORDER BY created_commit_seq DESC LIMIT 1";
+    const LAST_ROW_SQL: &str = "SELECT MAX(rowid)
+         FROM decisions INDEXED BY idx_decisions_known_as_of WHERE created_commit_seq=:commit";
+    const NEWEST_ROW_SQL: &str = "SELECT rowid,created_commit_seq
+         FROM decisions INDEXED BY idx_decisions_scope_fk
+         WHERE scope_id=:scope ORDER BY rowid DESC LIMIT 1";
+    const ROWS_SQL: &str = "SELECT created_commit_seq,object_id,rowid,length(decision_payload),
+                CASE WHEN length(decision_payload)<=:inline THEN decision_payload END
+         FROM decisions INDEXED BY idx_decisions_scope_fk
+         WHERE scope_id=:scope AND rowid<=:last_row
+           AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
+         ORDER BY rowid DESC";
+    let newest: Option<i64> = tx
+        .query_row_cached(
+            NEWEST_COMMIT_SQL,
+            rusqlite::named_params! {":from": walk.from},
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(map_sqlite)?;
+    let Some(newest) = newest else {
+        return Ok(Some(walk));
+    };
+    let mut last_row: i64 = tx
+        .query_row_cached(
+            LAST_ROW_SQL,
+            rusqlite::named_params! {":commit": newest},
+            |row| row.get(0),
+        )
+        .map_err(map_sqlite)?;
+    let newest_row: Option<(i64, i64)> = tx
+        .query_row_cached(
+            NEWEST_ROW_SQL,
+            rusqlite::named_params! {":scope": scope_id},
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .optional()
+        .map_err(map_sqlite)?;
+    if newest_row.is_some_and(|(rowid, created)| rowid > last_row && created <= walk.from) {
+        return Ok(None);
+    }
+    // A payload past the longest one the walk reads is never read, here as by its row.
+    let inline = walk.bounds.largest_payload.min(WALK_INLINE_PAYLOAD_BYTES) as i64;
+    let mut statement = tx.prepare_cached(ROWS_SQL).map_err(map_sqlite)?;
+    // No payload is read before the scope is judged: the statement first runs with a bound no payload meets, up to
+    // the row at which the walk judges the scope, and runs again from that row on where the scope is admitted.
+    let mut admitted = false;
+    'run: loop {
+        let mut rows = statement
+            .query(rusqlite::named_params! {
+                ":scope": scope_id,
+                ":last_row": last_row,
+                ":requested": walk.requested,
+                ":inline": if admitted { inline } else { -1 },
+            })
+            .map_err(map_sqlite)?;
+        while let Some(row) = rows.next().map_err(map_sqlite)? {
+            let created: i64 = row.get(0).map_err(map_sqlite)?;
+            if created > walk.from || walk.current.is_some_and(|current| created > current) {
+                // The walk by commits that follows tests no decision again.
+                let judged = walk.listed.iter().map(|row| (row.rowid, row.kept));
+                tests.judged.extend(judged);
+                return Ok(None);
+            }
+            if walk.passed(
+                created,
+                row.get_ref(1)
+                    .map_err(map_sqlite)?
+                    .as_bytes_or_null()
+                    .ok()
+                    .flatten(),
+            ) {
+                continue;
+            }
+            if !admitted {
+                // What the statement returned holds no payload of a scope not judged yet.
+                debug_assert_eq!(row.get_ref(4), Ok(rusqlite::types::ValueRef::Null));
+                if !judge.admits(scope_id)? {
+                    return Ok(Some(walk));
+                }
+                admitted = true;
+                last_row = row.get(2).map_err(map_sqlite)?;
+                continue 'run;
+            }
+            if !walk.enters(created, tests)? {
+                return Ok(Some(walk));
+            }
+            let payload = bytes_column(row, 4).map_err(map_sqlite)?;
+            walk.list(row, payload).map_err(map_sqlite)?;
+        }
+        walk.close(tests)?;
+        return Ok(Some(walk));
+    }
+}
+
+/// Walks every decision through the commit index, newest commit first, and lists those of a scope `judge` admits.
+fn walk_commits(
+    tx: &Transaction<'_>,
+    walk: &mut MatchingWalk<'_>,
+    judge: &mut ScopeJudge<'_, '_>,
+    tests: &mut CommitTests<'_, '_>,
+) -> Result<(), KernelError> {
+    const ROWS_SQL: &str =
+        "SELECT created_commit_seq,object_id,rowid,length(decision_payload),scope_id
+         FROM decisions INDEXED BY idx_decisions_known_as_of
+         WHERE created_commit_seq<=:from
+           AND (invalidated_commit_seq IS NULL OR invalidated_commit_seq>:requested)
+         ORDER BY created_commit_seq DESC";
+    let mut statement = tx.prepare_cached(ROWS_SQL).map_err(map_sqlite)?;
+    let mut rows = statement
+        .query(rusqlite::named_params! {":from": walk.from, ":requested": walk.requested})
+        .map_err(map_sqlite)?;
+    while let Some(row) = rows.next().map_err(map_sqlite)? {
+        let created: i64 = row.get(0).map_err(map_sqlite)?;
+        if !walk.enters(created, tests)? {
+            return Ok(());
+        }
+        // A scope id that is null or not UTF-8 names no scope the walk can judge, so its decision is passed over.
+        let Ok(Some(scope_id)) = row.get_ref(4).map_err(map_sqlite)?.as_str_or_null() else {
+            continue;
+        };
+        if walk.passed(
+            created,
+            row.get_ref(1)
+                .map_err(map_sqlite)?
+                .as_bytes_or_null()
+                .ok()
+                .flatten(),
+        ) {
+            continue;
+        }
+        if judge.admits(scope_id)? {
+            walk.list(row, None).map_err(map_sqlite)?;
+        }
+    }
+    walk.close(tests)?;
+    Ok(())
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -3619,24 +4472,40 @@ fn visible_row(
     }
 }
 
-/// The visible rows of `surface` that follow `after` in serving order, and whether the snapshot holds none after
-/// them. Commits are read whole from the newest one at or before `after`: the page statement orders objects by
-/// commit, so the rows of each commit are sorted by `object_id` here. Reading stops at the first commit boundary
-/// with `min_rows` rows gathered or with their decision payloads past `payload_budget` bytes.
+/// Which commits a chunk read visits, and the scope term its rows are restricted to.
+#[derive(Debug, Clone, Copy)]
+enum ChunkScope<'a> {
+    /// Every commit, newest first. With a term, rows whose scope cannot match it are left out.
+    Walk(Option<ScopeTermFilter<'a>>),
+    /// The commits that created a decision or an observation of a scope that can match the term: one of the
+    /// listed scopes, a JSON array of their ids, or with no list one the statement finds by the term.
+    Commits(ScopeTermFilter<'a>, Option<&'a MatchingScopes>),
+}
+
+/// The visible rows of `surface` that follow `after` in serving order in the commits `scope` visits, as its form
+/// keeps them, and whether those commits hold no more such rows after them. Commits are read whole from the
+/// newest one at or before `after`: the page
+/// statement orders objects by commit, so the rows of each commit are sorted by `object_id` here. Reading stops
+/// at the first commit boundary with `min_rows` rows gathered or with their row text, each row counted as
+/// [`ChunkRow::text_bytes`], past `text_budget` bytes.
 fn served_chunk(
     tx: &Transaction<'_>,
     surface: Surface,
     requested: i64,
     after: Option<ServingPosition<'_>>,
     min_rows: usize,
-    payload_budget: u64,
-    scope: Option<ScopeTermFilter<'_>>,
+    text_budget: u64,
+    scope: ChunkScope<'_>,
 ) -> Result<(Vec<ChunkRow>, bool), KernelError> {
     let newest = after.map_or(requested, |after| after.created_commit_seq);
+    let (selection, term) = match scope {
+        ChunkScope::Walk(term) => (ServedSelection::Page(newest), term),
+        ChunkScope::Commits(term, list) => (ServedSelection::ScopedPage(newest, list), Some(term)),
+    };
     // Drafts are finished in batches so that one approval lookup covers every commit of a batch. Returns the
-    // payload bytes of the rows the batch adds.
+    // row text bytes of the rows the batch adds.
     let finish = |drafts: &mut Vec<Draft>,
-                  decisions: &mut Vec<Option<ChunkDecision>>,
+                  decisions: &mut Vec<(u64, Option<ChunkDecision>)>,
                   visible: &mut Vec<ChunkRow>| {
         let approvals = draft_approvals(tx, requested, drafts)?;
         let finished = visible.len();
@@ -3644,14 +4513,26 @@ fn served_chunk(
             drafts
                 .drain(..)
                 .zip(decisions.drain(..))
-                .filter_map(|(draft, decision)| {
+                .filter_map(|(draft, (text_bytes, decision))| {
                     let row = draft.finish(&approvals)?;
                     let visibility = row.visibility(surface);
                     let row = visible_row((row.object, visibility, row.scope_id))?;
-                    Some(ChunkRow { row, decision })
+                    Some(ChunkRow {
+                        row,
+                        decision,
+                        text_bytes,
+                    })
                 })
                 .filter(|entry| after.is_none_or(|after| after.precedes(&entry.row.object))),
         );
+        // The statement returns the objects of one commit by descending id, so with each commit's rows reversed the
+        // batch is in serving order already and the sort only confirms it; rows returned in another order (a
+        // commit's retired rows stand apart from its live ones) are still sorted.
+        for commit in visible[finished..].chunk_by_mut(|left, right| {
+            left.row.object.created_commit_seq == right.row.object.created_commit_seq
+        }) {
+            commit.reverse();
+        }
         visible[finished..].sort_unstable_by(|left, right| {
             right
                 .row
@@ -3663,75 +4544,75 @@ fn served_chunk(
         Ok::<u64, KernelError>(
             visible[finished..]
                 .iter()
-                .filter_map(|entry| entry.decision.as_ref())
-                .fold(0, |bytes, decision| {
-                    bytes.saturating_add(decision.payload_bytes)
-                }),
+                .fold(0, |bytes, entry| bytes.saturating_add(entry.text_bytes)),
         )
     };
-    served_query(
-        tx,
-        requested,
-        ServedSelection::Page(newest),
-        scope,
-        |rows| {
-            let reserved = min_rows.min(CHUNK_ROWS_RESERVED);
-            let mut visible: Vec<ChunkRow> = Vec::with_capacity(reserved);
-            let mut visible_bytes: u64 = 0;
-            let mut drafts: Vec<Draft> = Vec::with_capacity(reserved);
-            // One entry per draft: the decision of an object the surface can serve.
-            let mut decisions: Vec<Option<ChunkDecision>> = Vec::with_capacity(reserved);
-            let mut draft_bytes: u64 = 0;
-            let mut held_bytes: u64 = 0;
-            let mut commit = None;
-            while let Some(row) = rows.next().map_err(map_sqlite)? {
-                let created: i64 = row.get(CREATED_COMMIT_SEQ_COLUMN).map_err(map_sqlite)?;
-                if commit != Some(created) {
-                    if visible.len() + drafts.len() >= min_rows
-                        || visible_bytes.saturating_add(draft_bytes) > payload_budget
-                    {
-                        let added = finish(&mut drafts, &mut decisions, &mut visible)?;
-                        visible_bytes = visible_bytes.saturating_add(added);
-                        draft_bytes = 0;
-                        if visible.len() >= min_rows || visible_bytes > payload_budget {
-                            return Ok((visible, false));
-                        }
-                    }
-                    commit = Some(created);
-                }
-                fold_history_row(&mut drafts, row, Some(surface))?;
-                if decisions.len() < drafts.len() {
-                    decisions.push(None);
-                }
-                // The decision is read from the first row that leaves the object servable after `after`; every
-                // row of an object carries the same decision columns.
-                if let (Some(draft), Some(decision @ None)) = (drafts.last(), decisions.last_mut())
-                    && let Some(object) = &draft.latest.object
-                    && after.is_none_or(|after| after.precedes(object))
+    served_query(tx, requested, selection, term, |rows| {
+        let reserved = min_rows.min(CHUNK_ROWS_RESERVED);
+        let mut visible: Vec<ChunkRow> = Vec::with_capacity(reserved);
+        let mut visible_bytes: u64 = 0;
+        let mut drafts: Vec<Draft> = Vec::with_capacity(reserved);
+        // One entry per draft: the row text bytes the chunk counts for it, and the decision of an object the
+        // surface can serve.
+        let mut decisions: Vec<(u64, Option<ChunkDecision>)> = Vec::with_capacity(reserved);
+        let mut draft_bytes: u64 = 0;
+        let mut held_bytes: u64 = 0;
+        let mut commit = None;
+        while let Some(row) = rows.next().map_err(map_sqlite)? {
+            let created: i64 = row.get(CREATED_COMMIT_SEQ_COLUMN).map_err(map_sqlite)?;
+            if commit != Some(created) {
+                if visible.len() + drafts.len() >= min_rows
+                    || visible_bytes.saturating_add(draft_bytes) > text_budget
                 {
-                    *decision = chunk_decision(row, requested, &mut held_bytes, payload_budget)
-                        .map_err(map_sqlite)?;
-                    if let Some(decision) = decision {
-                        draft_bytes = draft_bytes.saturating_add(decision.payload_bytes);
+                    let added = finish(&mut drafts, &mut decisions, &mut visible)?;
+                    visible_bytes = visible_bytes.saturating_add(added);
+                    draft_bytes = 0;
+                    if visible.len() >= min_rows || visible_bytes > text_budget {
+                        return Ok((visible, false));
                     }
                 }
+                commit = Some(created);
             }
-            finish(&mut drafts, &mut decisions, &mut visible)?;
-            Ok((visible, true))
-        },
-    )
+            fold_history_row(&mut drafts, row, Some(surface))?;
+            if let Some(draft) = drafts.last()
+                && decisions.len() < drafts.len()
+            {
+                // Every row of an object carries the same registry texts, so its first row counts them.
+                let registry_bytes = registry_text_bytes(row, &draft.latest).map_err(map_sqlite)?;
+                draft_bytes = draft_bytes.saturating_add(registry_bytes);
+                decisions.push((registry_bytes, None));
+            }
+            // The decision is read from the first row that leaves the object servable after `after`; every
+            // row of an object carries the same decision columns.
+            if let (Some(draft), Some((text_bytes, decision @ None))) =
+                (drafts.last(), decisions.last_mut())
+                && let Some(object) = &draft.latest.object
+                && after.is_none_or(|after| after.precedes(object))
+                && let Some((read, decision_bytes)) =
+                    chunk_decision(row, requested, &mut held_bytes, text_budget)
+                        .map_err(map_sqlite)?
+            {
+                *text_bytes = text_bytes.saturating_add(decision_bytes);
+                draft_bytes = draft_bytes.saturating_add(decision_bytes);
+                *decision = Some(read);
+            }
+        }
+        finish(&mut drafts, &mut decisions, &mut visible)?;
+        Ok((visible, true))
+    })
 }
 
 /// The decision the page statement joined to a decision object, when the snapshot holds one. `held_bytes` counts
-/// the payload bytes of the decisions held so far; a decision's payload is held while that count stays within
-/// `payload_budget`, which bounds the payloads a chunk holds to the budget. The payload stays as stored, so a
-/// caller that serves the stored text of a row reads each payload once.
+/// the kind and payload bytes of the decisions held so far; a decision's kind and payload are held while that count
+/// stays within `payload_budget`, which bounds what a chunk holds of its decisions to the budget. The payload stays
+/// as stored, so a caller that serves the stored text of a row reads each payload once. Beside the decision, the row
+/// text bytes the chunk counts for it: its payload's and its kind's, as stored.
 fn chunk_decision(
     row: &rusqlite::Row<'_>,
     requested: i64,
     held_bytes: &mut u64,
     payload_budget: u64,
-) -> rusqlite::Result<Option<ChunkDecision>> {
+) -> rusqlite::Result<Option<(ChunkDecision, u64)>> {
     if text_column(row, OBJECT_KIND_COLUMN)? != Some("decision") {
         return Ok(None);
     }
@@ -3744,20 +4625,57 @@ fn chunk_decision(
         return Ok(None);
     }
     let payload_bytes = row.get::<_, i64>(first + 2)?.max(0) as u64;
+    let decision_bytes = payload_bytes.saturating_add(column_bytes(row, first + 4)?);
     let mut content = None;
-    if held_bytes.saturating_add(payload_bytes) <= payload_budget
+    if held_bytes.saturating_add(decision_bytes) <= payload_budget
         && let Some(payload) = bytes_column(row, first + 3)?
     {
-        *held_bytes = held_bytes.saturating_add(payload_bytes);
+        *held_bytes = held_bytes.saturating_add(decision_bytes);
         content = Some(DecisionContent {
             decision_kind: row.get(first + 4)?,
             stored_payload: payload.to_vec(),
         });
     }
-    Ok(Some(ChunkDecision {
-        payload_bytes,
-        content,
-    }))
+    Ok(Some((
+        ChunkDecision {
+            payload_bytes,
+            content,
+        },
+        decision_bytes,
+    )))
+}
+
+/// The registry texts of an object in the page statement's row: its id, kind, domain, source kind and lineage
+/// ([`object_row_from`]'s columns), and its scope. The statement selects no successor.
+const REGISTRY_TEXT_COLUMNS: [usize; 6] = [0, OBJECT_KIND_COLUMN, 2, 3, 4, SCOPE_ID_COLUMN];
+
+/// The stored bytes of a text column, zero for SQL NULL.
+fn column_bytes(row: &rusqlite::Row<'_>, index: usize) -> rusqlite::Result<u64> {
+    Ok(bytes_column(row, index)?.map_or(0, |text| text.len() as u64))
+}
+
+/// The stored bytes of the registry texts the page statement's row carries for its object: from the texts `latest`
+/// decoded from the row, or from the row's columns where it decoded none (a row whose own decision the surface
+/// hides; a later row of the object can still make it served, so every object counts its texts).
+fn registry_text_bytes(row: &rusqlite::Row<'_>, latest: &LatestRow) -> rusqlite::Result<u64> {
+    let Some(object) = &latest.object else {
+        return REGISTRY_TEXT_COLUMNS
+            .iter()
+            .try_fold(0u64, |bytes, &column| {
+                Ok(bytes.saturating_add(column_bytes(row, column)?))
+            });
+    };
+    Ok([
+        Some(&object.object_id),
+        Some(&object.object_kind),
+        Some(&object.domain_id),
+        Some(&object.source_kind),
+        Some(&object.source_id),
+        latest.scope_id.as_ref(),
+    ]
+    .into_iter()
+    .flatten()
+    .fold(0u64, |bytes, text| bytes.saturating_add(text.len() as u64)))
 }
 
 /// The objects a served-class read returns, with the value its statement binds. Each variant is its own
@@ -3769,10 +4687,29 @@ pub(crate) enum ServedSelection<'a> {
     /// One page read: the objects created at or before `:created_at_or_before` in the page statement's order,
     /// each with the decision columns a page serves.
     Page(i64),
+    /// [`Self::Page`] over the commits that created a decision or an observation of one of the scopes the second
+    /// field lists, a JSON array of scope ids bound as `:matching_scopes`, holding the objects of those scopes
+    /// alone. The statement seeks those commits in the registry's commit index, so its cost follows the rows of
+    /// those commits and not the decisions and observations of other scopes in other commits. A read lists the
+    /// scopes that can match its term with [`matching_scopes`]; a scope whose term the prefilter keeps unjudged,
+    /// such as a range, is among them. With no list the statement finds those scopes by the bound scope term.
+    ScopedPage(i64, Option<&'a MatchingScopes>),
     /// The objects a JSON string array of identifiers names, bound as `:ids`.
     Named(&'a str),
+    /// [`Self::Named`] under a scope term, with the scopes the prefilter keeps for it as the list [`kept_scopes`]
+    /// answers. On a store the kernel wrote the statement serves the rows [`Self::Named`] serves under that term,
+    /// and it passes over no scope term.
+    ScopedNamed(&'a str, &'a MatchingScopes),
     /// The decision objects of one domain, bound as `:domain_id`.
     DomainDecisions(&'a str),
+    /// [`Self::DomainDecisions`] over the commits [`scoped_domain_commits_sql`] lists: those that created a
+    /// decision of the domain that names one of the scopes the second field lists or no scope, or an artifact
+    /// registered as a decision of the domain. The list holds the scopes that can match the read's term and
+    /// those with no term on its dimension, so on a store the kernel wrote the statement serves the rows
+    /// [`Self::DomainDecisions`] serves under that term. It seeks those commits in the registry's commit index,
+    /// so its cost follows the rows the commit list visits and the objects of the listed commits, and not the
+    /// other objects of the domain.
+    ScopedDomainDecisions(&'a str, &'a MatchingScopes),
 }
 
 /// The class of the observation `trigger_column` names, as a scalar the enclosing query evaluates only when the
@@ -3799,10 +4736,14 @@ fn trigger_evidence_sensitivity_sql(trigger_column: &str) -> String {
 pub(crate) const SUPPORT_EVENT_KIND: &str = "memory_reviewer_support";
 
 /// Support events are bounded by `:governing_as_of`; evidence ranks use live `evidence_meta.sensitivity_class` values.
+/// The `NOT EXISTS` test names no row of the statement, so it is evaluated at most once an execution: a snapshot
+/// that holds no decision event of any kind skips the per-decision lookup.
 fn strictest_support_evidence_sql(decision_column: &str) -> String {
     let rank = sensitivity_rank_sql("se.sensitivity_class");
     format!(
-        "CASE WHEN {decision_column} IS NULL THEN NULL
+        "CASE WHEN {decision_column} IS NULL
+                OR NOT EXISTS(SELECT 1 FROM decision_events ae
+                              WHERE ae.commit_seq<=:governing_as_of) THEN NULL
               ELSE (SELECT se.evidence_id FROM decision_events de
                     JOIN evidence_meta se ON se.evidence_id=de.evidence_id
                     WHERE de.decision_id={decision_column}
@@ -3831,19 +4772,69 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
     let s_trigger = trigger_sensitivity_sql("s.trigger_object_id");
     let s_trigger_evidence = trigger_evidence_sensitivity_sql("s.trigger_object_id");
     let support_evidence = strictest_support_evidence_sql("dec.decision_id");
-    // A redacted exact or set value decodes to `MatchOutcome::Uncertain` in the scope algebra, so the filter keeps that row for the caller exactly as it keeps a row whose operator is not `exact` or `set`.
-    // A scope with no term on the requested dimension matches every value of it in `scope_matches`, so the filter keeps that row too.
-    let exact_redacted = crate::redaction::sql_contains_redaction_placeholder("t.exact_value");
-    let set_redacted = crate::redaction::sql_contains_redaction_placeholder("value");
-    // A redacted context value decodes to `Uncertain` against every exact or
-    // set term in the scope algebra, so the prefilter keeps every scope
-    // constrained on the dimension for the caller to judge.
-    let filter_redacted = crate::redaction::sql_contains_redaction_placeholder(":scope_value");
+    let matching_scopes = matching_scopes_sql();
+    // The commits that created a decision or an observation of a matching scope hold every row of those scopes,
+    // the rows the scoped form serves. The list names its indexes and its join order, so the planner lists the
+    // commits through the scope indexes whatever statistics a store holds.
+    let scoped_commits = format!(
+        "o.created_commit_seq IN (
+                    SELECT n.created_commit_seq FROM decisions nd INDEXED BY idx_decisions_scope_fk
+                    CROSS JOIN object_registry n ON n.object_id=nd.object_id
+                    WHERE nd.scope_id IN ({BOUND_SCOPES_SQL})
+                      AND n.created_commit_seq<=:created_at_or_before
+                    UNION ALL
+                    SELECT n.created_commit_seq FROM observations nb INDEXED BY idx_observations_scope_fk
+                    CROSS JOIN object_registry n ON n.object_id=nb.object_id
+                    WHERE nb.scope_id IN ({BOUND_SCOPES_SQL})
+                      AND n.created_commit_seq<=:created_at_or_before) AND"
+    );
+    // A domain read serves the registry's objects of kind `decision`, and the scope prefilter keeps one whose
+    // decision names a listed scope (one that can match, or one with no term on the dimension) or no scope, and
+    // one with no row of `decisions`. The listed commits hold each of those, so the scoped form serves the same
+    // rows as the read through the domain's index. The commit list is the outer loop of a join whose order is
+    // fixed, and the registry is read through its commit index by name, so the statement seeks the listed
+    // commits whatever statistics a store holds: it can scan neither the registry nor the domain in their place.
+    let scoped_domain = format!(
+        "({}) listed
+             CROSS JOIN object_registry o INDEXED BY idx_objects_known_as_of
+               ON o.created_commit_seq=listed.created_commit_seq",
+        scoped_domain_commits_sql()
+    );
+    let registry_source = match selection {
+        ServedSelection::ScopedDomainDecisions(..) => scoped_domain.as_str(),
+        ServedSelection::All
+        | ServedSelection::Named(_)
+        | ServedSelection::ScopedNamed(..)
+        | ServedSelection::DomainDecisions(_)
+        | ServedSelection::Page(_)
+        | ServedSelection::ScopedPage(..) => "object_registry o",
+    };
+    // In the scoped forms SQLite's unary `+` keeps the snapshot bounds out of the index terms, so the planner
+    // seeks the commit index by the listed commits under statistics that would favor a range of it or a union
+    // of seeks on the invalidation column.
+    let registry = match selection {
+        ServedSelection::ScopedPage(..) | ServedSelection::ScopedDomainDecisions(..) => "+o.",
+        ServedSelection::All
+        | ServedSelection::Named(_)
+        | ServedSelection::ScopedNamed(..)
+        | ServedSelection::DomainDecisions(_)
+        | ServedSelection::Page(_) => "o.",
+    };
+    let page_columns = format!(
+        ",dec.created_commit_seq AS dec_created_commit_seq,
+                    dec.invalidated_commit_seq AS dec_invalidated_commit_seq,
+                    length(dec.decision_payload) AS dec_payload_bytes,
+                    CASE WHEN length(dec.decision_payload)<={PAGE_PAYLOAD_INLINE_BYTES}
+                         THEN dec.decision_payload END AS dec_decision_payload,
+                    dec.decision_kind AS dec_decision_kind"
+    );
     // The page statement orders by the registry's commit index read backwards, so the planner walks
     // `idx_objects_known_as_of` and a reader that stops early leaves the older commits unread. The order names
     // every index column, so the rows of one object are adjacent whatever plan serves the order.
+    let page_order =
+        "ORDER BY o.created_commit_seq DESC,o.invalidated_commit_seq DESC,o.object_id DESC";
     let (ids_predicate, decision_columns, order) = match selection {
-        ServedSelection::Named(_) => (
+        ServedSelection::Named(_) | ServedSelection::ScopedNamed(..) => (
             "o.object_id IN (SELECT value FROM json_each(:ids)) AND",
             String::new(),
             "",
@@ -3856,28 +4847,53 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
         ),
         ServedSelection::Page(_) => (
             "o.created_commit_seq<=:created_at_or_before AND",
-            format!(
-                ",dec.created_commit_seq AS dec_created_commit_seq,
-                    dec.invalidated_commit_seq AS dec_invalidated_commit_seq,
-                    length(dec.decision_payload) AS dec_payload_bytes,
-                    CASE WHEN length(dec.decision_payload)<={PAGE_PAYLOAD_INLINE_BYTES}
-                         THEN dec.decision_payload END AS dec_decision_payload,
-                    dec.decision_kind AS dec_decision_kind"
-            ),
-            "ORDER BY o.created_commit_seq DESC,o.invalidated_commit_seq DESC,o.object_id DESC",
+            page_columns,
+            page_order,
+        ),
+        ServedSelection::ScopedPage(..) => (scoped_commits.as_str(), page_columns, page_order),
+        ServedSelection::ScopedDomainDecisions(..) => (
+            "o.domain_id=:domain_id AND o.object_kind='decision' AND",
+            String::new(),
+            "",
         ),
     };
     let (object_joins, scope_expr, cited_expr) = match selection {
-        ServedSelection::DomainDecisions(_) => (
+        ServedSelection::DomainDecisions(_) | ServedSelection::ScopedDomainDecisions(..) => (
             "LEFT JOIN evidence_meta ev ON ev.object_id=o.object_id",
             "dec.scope_id",
             "dec.evidence_id",
         ),
-        ServedSelection::Named(_) | ServedSelection::All | ServedSelection::Page(_) => (
+        ServedSelection::Named(_)
+        | ServedSelection::ScopedNamed(..)
+        | ServedSelection::All
+        | ServedSelection::Page(_)
+        | ServedSelection::ScopedPage(..) => (
             "LEFT JOIN observations obs ON obs.object_id=o.object_id
              LEFT JOIN evidence_meta ev ON ev.object_id=o.object_id",
             "COALESCE(dec.scope_id,obs.scope_id)",
             "COALESCE(dec.evidence_id,obs.evidence_id)",
+        ),
+    };
+    // For `All`, `Named`, `DomainDecisions`, and `Page`, unscoped rows and scopes that omit `:scope_dimension`
+    // match every value of that dimension. The scoped page keeps the rows of the bound scopes alone; the list of the
+    // scoped domain read and of the scoped read by ids holds the scopes that omit the dimension too, so they keep
+    // what `DomainDecisions` and `Named` keep.
+    let scope_predicate = match selection {
+        ServedSelection::ScopedPage(..) => format!("{scope_expr} IN ({BOUND_SCOPES_SQL})"),
+        ServedSelection::ScopedNamed(..) | ServedSelection::ScopedDomainDecisions(..) => {
+            format!("({scope_expr} IS NULL OR {scope_expr} IN ({BOUND_SCOPES_SQL}))")
+        }
+        ServedSelection::All
+        | ServedSelection::Named(_)
+        | ServedSelection::DomainDecisions(_)
+        | ServedSelection::Page(_) => format!(
+            "(:scope_dimension IS NULL
+                    OR {scope_expr} IN (
+                        {matching_scopes})
+                    OR {scope_expr} IS NULL
+                    OR {scope_expr} NOT IN (
+                        SELECT t.scope_id FROM scope_term t
+                        WHERE t.dimension=:scope_dimension))"
         ),
     };
     format!(
@@ -3920,7 +4936,7 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
                     {s_trigger_evidence} AS s_trigger_evidence_sensitivity_class,
                     d.admission_decision_id AS d_admission_decision_id,
                     o.rowid AS o_rowid{decision_columns}
-             FROM object_registry o
+             FROM {registry_source}
              LEFT JOIN decisions dec ON dec.object_id=o.object_id
              {object_joins}
              LEFT JOIN evidence_meta sup ON sup.evidence_id={support_evidence}
@@ -3932,26 +4948,294 @@ fn served_classes_sql(selection: ServedSelection<'_>) -> String {
              CROSS JOIN admission_decisions d
                ON {own_history}
              WHERE {ids_predicate}
-               o.created_commit_seq<=:governing_as_of
-               AND (o.invalidated_commit_seq IS NULL
-                    OR :governing_as_of<o.invalidated_commit_seq)
-               AND (:scope_dimension IS NULL
-                    OR {scope_expr} IN (
-                        SELECT t.scope_id FROM scope_term t
+               {registry}created_commit_seq<=:governing_as_of
+               AND ({registry}invalidated_commit_seq IS NULL
+                    OR :governing_as_of<{registry}invalidated_commit_seq)
+               AND {scope_predicate}
+             {order}"
+    )
+}
+
+/// The scopes whose term on `:scope_dimension` can match `:scope_value`.
+fn matching_scopes_sql() -> String {
+    // A redacted exact or set value decodes to `MatchOutcome::Uncertain` in the scope algebra, so the filter keeps that scope for the caller exactly as it keeps a scope whose operator is not `exact` or `set`.
+    let exact_redacted = crate::redaction::sql_contains_redaction_placeholder("t.exact_value");
+    let set_redacted = crate::redaction::sql_contains_redaction_placeholder("value");
+    // A redacted context value decodes to `Uncertain` against every exact or
+    // set term in the scope algebra, so the prefilter keeps every scope
+    // constrained on the dimension for the caller to judge.
+    let filter_redacted = crate::redaction::sql_contains_redaction_placeholder(":scope_value");
+    // A stored set is JSON text in a BLOB column, and SQLite reads a BLOB argument of a JSON function as its
+    // binary JSON, which it renders with no depth limit. The cast makes it parse the set as JSON text: a set
+    // that is no JSON text, or one nested past SQLite's depth limit for it, answers a plain SQL error.
+    format!(
+        "SELECT t.scope_id FROM scope_term t
                         WHERE t.dimension=:scope_dimension
                           AND (t.operator NOT IN ('exact','set')
                                OR {filter_redacted}
                                OR t.exact_value=:scope_value
                                OR {exact_redacted}
-                               OR EXISTS(SELECT 1 FROM json_each(t.set_values)
+                               OR EXISTS(SELECT 1 FROM json_each(CAST(t.set_values AS TEXT))
                                          WHERE value=:scope_value
-                                            OR {set_redacted})))
-                    OR {scope_expr} IS NULL
-                    OR {scope_expr} NOT IN (
-                        SELECT t.scope_id FROM scope_term t
-                        WHERE t.dimension=:scope_dimension))
-             {order}"
+                                            OR {set_redacted}))"
     )
+}
+
+/// The scopes a read lists with [`matching_scopes`] or [`kept_scopes`]: a JSON array of their ids in the bytes
+/// SQLite wrote. The ids are not decoded here, so a stored id that is no UTF-8 reaches the statements as it is
+/// stored. A read decodes the id of a scope where its statement returns a row of that scope that some outcome
+/// of the approval check could make visible on the read's surface, whether or not the row is served in the end.
+/// The list is one SQLite value; [`matching_scopes`] and [`kept_scopes`] say what a read does where none holds them.
+#[derive(Debug)]
+pub(crate) struct MatchingScopes(Vec<u8>);
+
+impl rusqlite::ToSql for MatchingScopes {
+    fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
+        Ok(rusqlite::types::ToSqlOutput::Borrowed(
+            rusqlite::types::ValueRef::Text(&self.0),
+        ))
+    }
+}
+
+/// The scopes that can match `scope`, as one list. A read by a scope's commits lists them once and binds the
+/// list as `:matching_scopes` to each statement that counts their rows or reads by their commits, so those
+/// statements scan no scope term. `None` leaves them the scan of the scope terms that a walk keeps: where more
+/// than [`MOST_KEPT_SCOPES`] scopes can match, which the listing finds at one more, where it stops, and where
+/// the list passes SQLite's length limit for a value.
+fn matching_scopes(
+    tx: &Transaction<'_>,
+    scope: ScopeTermFilter<'_>,
+) -> rusqlite::Result<Option<MatchingScopes>> {
+    static MATCHING_SQL: LazyLock<String> = LazyLock::new(|| {
+        format!(
+            "SELECT json_group_array(scope_id),COUNT(*) FROM ({} LIMIT {})",
+            matching_scopes_sql(),
+            MOST_KEPT_SCOPES + 1
+        )
+    });
+    match listed_scopes(tx, &MATCHING_SQL, scope) {
+        Ok((scopes, listed)) => Ok((listed <= MOST_KEPT_SCOPES).then_some(scopes)),
+        Err(rusqlite::Error::SqliteFailure(failure, _))
+            if failure.extended_code == rusqlite::ffi::SQLITE_TOOBIG =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(error),
+    }
+}
+
+/// The most scopes one list holds: that of a domain read, and each list of a [`ScopeListSlot`]. A store that holds
+/// more scopes whose decisions the scope prefilter can keep is read through the domain's index, and by the form
+/// that takes no list where a slot would hold it. A read pays for each listed scope in every statement that binds the
+/// list, which expands it and seeks by each id, and no count of the rule holds that cost: the bound does.
+const MOST_KEPT_SCOPES: i64 = 512;
+
+/// The scopes whose rows the scope prefilter can keep under `scope`, for a domain read and for the lists of a
+/// [`ScopeListSlot`]: the scopes that can match the term and the scopes with no term on its dimension, read from
+/// the scopes the store holds, where the schema's foreign key gives every decision or observation that names a scope
+/// a row. `None` gives a slot no lists, and sends a domain read through the
+/// domain's index, whose statement keeps its own scans of the scope terms: where the store holds more than
+/// [`MOST_KEPT_SCOPES`] such scopes, which the listing finds at one more than that, where it stops, so the
+/// list it builds holds no more; and where the listing fails with a plain SQL error (a stored set it cannot
+/// evaluate) or with a value past SQLite's length limit. Any other failure fails the read.
+fn kept_scopes(
+    tx: &Transaction<'_>,
+    scope: ScopeTermFilter<'_>,
+) -> Result<Option<MatchingScopes>, KernelError> {
+    static KEPT_SQL: LazyLock<String> = LazyLock::new(|| {
+        format!(
+            "SELECT json_group_array(scope_id),COUNT(*) FROM (
+                {}
+                UNION ALL
+                SELECT s.scope_id FROM scopes s
+                WHERE s.scope_id NOT IN (SELECT t.scope_id FROM scope_term t
+                                         WHERE t.dimension=:scope_dimension)
+                LIMIT {})",
+            matching_scopes_sql(),
+            MOST_KEPT_SCOPES + 1
+        )
+    });
+    match listed_scopes(tx, &KEPT_SQL, scope) {
+        Ok((scopes, listed)) => Ok((listed <= MOST_KEPT_SCOPES).then_some(scopes)),
+        Err(rusqlite::Error::SqliteFailure(failure, _))
+            if failure.extended_code == rusqlite::ffi::SQLITE_ERROR
+                || failure.extended_code == rusqlite::ffi::SQLITE_TOOBIG =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(map_sqlite(error)),
+    }
+}
+
+/// The list and the count that `sql` answers for `scope`.
+fn listed_scopes(
+    tx: &Transaction<'_>,
+    sql: &str,
+    scope: ScopeTermFilter<'_>,
+) -> rusqlite::Result<(MatchingScopes, i64)> {
+    tx.query_row_cached(
+        sql,
+        rusqlite::named_params! {
+            ":scope_dimension": scope.dimension.as_str(),
+            ":scope_value": scope.value,
+        },
+        |row| {
+            let scopes = bytes_column(row, 0)?.unwrap_or_default().to_vec();
+            Ok((MatchingScopes(scopes), row.get(1)?))
+        },
+    )
+}
+
+/// The scope ids of the list bound as `:matching_scopes`.
+const BOUND_SCOPES_SQL: &str = "SELECT value FROM json_each(:matching_scopes)";
+
+/// The commits a domain read by a scope's commits seeks, one arm for each kind of row the scope prefilter keeps
+/// among the bound domain's objects of kind `decision`: the decisions of the bound scopes, the decisions of no
+/// scope, and the objects with no row of `decisions`. The kernel writes such an object only as an artifact, with
+/// a row of `evidence_meta`, so the third arm visits the store's evidence rows and looks each up in the domain's
+/// index. Each arm keeps the commits of the bound domain alone, so the statement seeks no commit of another
+/// domain's rows; the arms name their indexes and their join order, and their union lists each commit once.
+fn scoped_domain_commits_sql() -> String {
+    format!(
+        "SELECT n.created_commit_seq FROM decisions nd INDEXED BY idx_decisions_scope_fk
+                    CROSS JOIN object_registry n ON n.object_id=nd.object_id
+                    WHERE nd.scope_id IN ({BOUND_SCOPES_SQL})
+                      AND +n.domain_id=:domain_id
+                      AND n.created_commit_seq<=:governing_as_of
+                    UNION
+                    SELECT n.created_commit_seq FROM decisions nu INDEXED BY idx_decisions_scope_fk
+                    CROSS JOIN object_registry n ON n.object_id=nu.object_id
+                    WHERE nu.scope_id IS NULL
+                      AND +n.domain_id=:domain_id
+                      AND n.created_commit_seq<=:governing_as_of
+                    UNION
+                    SELECT n.created_commit_seq FROM evidence_meta ne
+                    CROSS JOIN object_registry n INDEXED BY idx_objects_domain_fk
+                      ON n.domain_id=:domain_id AND n.object_id=ne.object_id
+                    WHERE n.object_kind='decision'
+                      AND n.created_commit_seq<=:governing_as_of"
+    )
+}
+
+/// The stored rows of `table` under one of the bound scopes, counted up to `limit`, as a scalar of a statement.
+/// The limit stands in the statement's text, as in `slice::read`'s `limited`: SQLite reads a bound `LIMIT` while
+/// it prepares a statement and expires the prepared statement when the parameter is bound again, so a bound
+/// limit would prepare the cached statement anew at each read.
+fn scope_rows_sql(table: &str, limit: i64) -> String {
+    format!(
+        "(SELECT COUNT(*) FROM (SELECT 1 FROM {table}
+                               WHERE scope_id IN ({BOUND_SCOPES_SQL}) LIMIT {limit}))"
+    )
+}
+
+/// The registry's highest row id, which stands for the rows of the store.
+const STORE_ROWS_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM object_registry";
+
+/// Whether a chunk of `min_rows` rows is read by the commits of the scopes `scopes` lists and not by a walk of
+/// every commit. A
+/// walk stops where the chunk is full, and the read by commits lists every stored row that names a matching
+/// scope once a chunk. So the commits are read when at most `min_rows` stored rows name a matching scope and the
+/// store holds at least as many other rows. The rule counts stored rows, not rows a chunk can serve: the
+/// decisions stored under a matching scope and the observations stored under one, retired, hidden and newer than
+/// the snapshot alike, in two tables apart. A scope that stores more than `min_rows` rows is therefore walked
+/// also where few of them can be served, and that walk passes every other row of the store. Each count stops at
+/// `min_rows + 1` rows, so their sum passes `min_rows` exactly where the rows of the two tables together do. The
+/// rows of the store are counted by the registry's highest row id, which stands for every object the store has
+/// registered (decisions, observations, scopes, domains and the rest), at the snapshot or after it.
+fn scope_rows_are_few(
+    tx: &Transaction<'_>,
+    term: ScopeTermFilter<'_>,
+    scopes: Option<&MatchingScopes>,
+    min_rows: usize,
+) -> Result<bool, KernelError> {
+    let min_rows = i64::try_from(min_rows).unwrap_or(i64::MAX);
+    let limit = min_rows.saturating_add(1);
+    // With no list the counts find the scopes by the term, in the list's place.
+    let dimension = term.dimension.as_str();
+    let by_term =
+        rusqlite::named_params! { ":scope_dimension": dimension, ":scope_value": term.value };
+    let listed = rusqlite::named_params! { ":matching_scopes": scopes };
+    let scopes_sql = scopes.map_or_else(matching_scopes_sql, |_| BOUND_SCOPES_SQL.into());
+    let named: i64 = tx
+        .query_row_cached(
+            &format!(
+                "SELECT {} + {}",
+                scope_rows_sql("decisions", limit),
+                scope_rows_sql("observations", limit)
+            )
+            .replace(BOUND_SCOPES_SQL, &scopes_sql),
+            if scopes.is_some() { listed } else { by_term },
+            |row| row.get(0),
+        )
+        .map_err(map_sqlite)?;
+    if named > min_rows {
+        return Ok(false);
+    }
+    let stored: i64 = tx
+        .query_row_cached(STORE_ROWS_SQL, [], |row| row.get(0))
+        .map_err(map_sqlite)?;
+    Ok(named <= stored.saturating_sub(named))
+}
+
+/// The objects of the bound domain counted up to twice `most`, and the rows the commit list of a domain read
+/// visits, each kind counted up to one past `most`: the stored decisions of the bound scopes, those of no scope,
+/// and the store's evidence rows.
+fn domain_and_scope_rows_sql(most: i64) -> String {
+    let limit = most.saturating_add(1);
+    format!(
+        "SELECT (SELECT COUNT(*) FROM (SELECT 1 FROM object_registry
+                                       WHERE domain_id=:domain_id LIMIT {})),
+                {}
+              + (SELECT COUNT(*) FROM (SELECT 1 FROM decisions
+                                       WHERE scope_id IS NULL LIMIT {limit}))
+              + (SELECT COUNT(*) FROM (SELECT 1 FROM evidence_meta LIMIT {limit}))",
+        most.saturating_mul(2),
+        scope_rows_sql("decisions", limit)
+    )
+}
+
+/// Whether the decisions of `domain_id` are read by the commits [`scoped_domain_commits_sql`] lists and not
+/// through the domain's index. The read through the index visits every object of the domain. The read by commits
+/// visits every stored decision of the scopes `scopes` lists and of no scope, in any domain and retired or not,
+/// every evidence row of the store, and the objects of the commits it lists. So the commits are read when
+/// those decisions and evidence rows are together at most half the domain's objects. The two reads serve the
+/// same rows; the rule chooses between their costs, and it counts neither the objects of the listed commits,
+/// which a commit shared with other writers widens, nor the scopes: the read has listed them once, and each
+/// statement that binds the list, a count here or the read by commits, expands it again, at most
+/// [`MOST_KEPT_SCOPES`] ids each time.
+///
+/// Neither count is known ahead, and either can be far the larger: a small domain of a large scope, a small
+/// scope in a large domain. So the two are counted together under a bound that grows fourfold, the visited
+/// rows to one past the bound for each kind and the domain's objects to twice it, until one count ends below
+/// its limit. The counts of a read therefore visit a few times the smaller of the two numbers it compares,
+/// beside the list's expansion in each round, and the statements they prepare are one for each bound reached.
+fn domain_scope_rows_are_few(
+    tx: &Transaction<'_>,
+    scopes: &MatchingScopes,
+    domain_id: &str,
+) -> Result<bool, KernelError> {
+    let mut most: i64 = 64;
+    loop {
+        let (domain_rows, named): (i64, i64) = tx
+            .query_row_cached(
+                &domain_and_scope_rows_sql(most),
+                rusqlite::named_params! {
+                    ":domain_id": domain_id,
+                    ":matching_scopes": scopes,
+                },
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .map_err(map_sqlite)?;
+        if named <= most {
+            // Every row the commit list visits is counted, and the domain as far as twice as many objects.
+            return Ok(named.saturating_mul(2) <= domain_rows);
+        }
+        if domain_rows < most.saturating_mul(2) {
+            // Every object of the domain is counted, and the commit list visits more than half as many rows.
+            return Ok(false);
+        }
+        most = most.saturating_mul(4);
+    }
 }
 
 /// The returned SQL checks approval authority at `:governing_as_of` for the identifiers bound to `:ids` as a JSON
@@ -4008,23 +5292,40 @@ fn served_query<T>(
     // Each shape's text is identical on every call, so building it once lets `prepare_cached` hash a stable string instead of a per-call `format!`.
     static NAMED_SQL: LazyLock<String> =
         LazyLock::new(|| served_classes_sql(ServedSelection::Named("")));
+    static SCOPED_NAMED_SQL: LazyLock<String> =
+        LazyLock::new(|| served_classes_sql(ServedSelection::ScopedNamed("", &NO_SCOPES)));
     static ALL_SQL: LazyLock<String> = LazyLock::new(|| served_classes_sql(ServedSelection::All));
     static PAGE_SQL: LazyLock<String> =
         LazyLock::new(|| served_classes_sql(ServedSelection::Page(0)));
+    static NO_SCOPES: MatchingScopes = MatchingScopes(Vec::new());
+    static SCOPED_PAGE_SQL: LazyLock<String> =
+        LazyLock::new(|| served_classes_sql(ServedSelection::ScopedPage(0, Some(&NO_SCOPES))));
+    // The scoped page with the scopes the bound term can match in the list's place, as a walk finds them.
+    static TERM_PAGE_SQL: LazyLock<String> =
+        LazyLock::new(|| SCOPED_PAGE_SQL.replace(BOUND_SCOPES_SQL, &matching_scopes_sql()));
     static DOMAIN_SQL: LazyLock<String> =
         LazyLock::new(|| served_classes_sql(ServedSelection::DomainDecisions("")));
+    static SCOPED_DOMAIN_SQL: LazyLock<String> = LazyLock::new(|| {
+        served_classes_sql(ServedSelection::ScopedDomainDecisions("", &NO_SCOPES))
+    });
     let sql = match selection {
         ServedSelection::Named(_) => NAMED_SQL.as_str(),
+        ServedSelection::ScopedNamed(..) => SCOPED_NAMED_SQL.as_str(),
         ServedSelection::All => ALL_SQL.as_str(),
         ServedSelection::Page(_) => PAGE_SQL.as_str(),
+        ServedSelection::ScopedPage(_, Some(_)) => SCOPED_PAGE_SQL.as_str(),
+        ServedSelection::ScopedPage(_, None) => TERM_PAGE_SQL.as_str(),
         ServedSelection::DomainDecisions(_) => DOMAIN_SQL.as_str(),
+        ServedSelection::ScopedDomainDecisions(..) => SCOPED_DOMAIN_SQL.as_str(),
     };
     let mut statement = tx.prepare_cached(sql).map_err(map_sqlite)?;
     let decision_aliases: &[&str] = match selection {
-        ServedSelection::Page(_) => &PAGE_DECISION_ALIASES,
-        ServedSelection::Named(_) | ServedSelection::All | ServedSelection::DomainDecisions(_) => {
-            &[]
-        }
+        ServedSelection::Page(_) | ServedSelection::ScopedPage(..) => &PAGE_DECISION_ALIASES,
+        ServedSelection::Named(_)
+        | ServedSelection::ScopedNamed(..)
+        | ServedSelection::All
+        | ServedSelection::DomainDecisions(_)
+        | ServedSelection::ScopedDomainDecisions(..) => &[],
     };
     assert_served_columns(&statement, decision_aliases);
     let scope_dimension = scope.map(|scope| scope.dimension.as_str());
@@ -4037,22 +5338,38 @@ fn served_query<T>(
             (":scope_dimension", &scope_dimension),
             (":scope_value", &scope_value),
         ],
+        ServedSelection::ScopedNamed(ids, scopes) => &[
+            (":governing_as_of", &requested),
+            (":ids", ids),
+            (":matching_scopes", *scopes),
+        ],
         ServedSelection::DomainDecisions(domain_id) => &[
             (":governing_as_of", &requested),
             (":domain_id", domain_id),
             (":scope_dimension", &scope_dimension),
             (":scope_value", &scope_value),
         ],
+        ServedSelection::ScopedDomainDecisions(domain_id, scopes) => &[
+            (":governing_as_of", &requested),
+            (":domain_id", domain_id),
+            (":matching_scopes", *scopes),
+        ],
         ServedSelection::All => &[
             (":governing_as_of", &requested),
             (":scope_dimension", &scope_dimension),
             (":scope_value", &scope_value),
         ],
-        ServedSelection::Page(created_at_or_before) => &[
+        ServedSelection::Page(created_at_or_before)
+        | ServedSelection::ScopedPage(created_at_or_before, None) => &[
             (":governing_as_of", &requested),
             (":created_at_or_before", created_at_or_before),
             (":scope_dimension", &scope_dimension),
             (":scope_value", &scope_value),
+        ],
+        ServedSelection::ScopedPage(created_at_or_before, Some(scopes)) => &[
+            (":governing_as_of", &requested),
+            (":created_at_or_before", created_at_or_before),
+            (":matching_scopes", *scopes),
         ],
     };
     let mut rows = statement.query(params).map_err(map_sqlite)?;
@@ -4397,6 +5714,131 @@ fn approval_validity<'a>(
         .map_err(map_sqlite)
 }
 // policy-digest:serving-end
+
+/// The most bytes of one list a [`ScopeListSlot`] keeps. A list of [`MOST_KEPT_SCOPES`] scopes whose ids a kernel
+/// route wrote takes about 38 KiB for projects and 76,801 bytes for principals, whose ids are of 147 bytes. The ids of the matching scopes are among the kept ones, so this bounds both lists.
+const MOST_KEPT_LIST_BYTES: usize = 80 * 1024;
+
+/// The scopes a request under one scope term reads by, listed in one snapshot of one store, with what they are
+/// listed for: a scope's row and its terms are written once, in the commit that creates it, and never changed, so
+/// the lists hold for each snapshot of the same history with the same newest scope.
+#[derive(Debug)]
+struct ScopeLists {
+    incarnation: crate::CommitReadIncarnation,
+    /// The commit that created the store's newest scope.
+    newest_scope: i64,
+    dimension: Dimension,
+    value: String,
+    /// What [`matching_scopes`] answers.
+    matching: MatchingScopes,
+    /// What [`kept_scopes`] answers.
+    kept: MatchingScopes,
+}
+
+/// Where the requests of one route keep the lists of scopes they read by, so that, where the lists fit, they pass
+/// over the store's scope terms once and again only behind a new scope. It starts empty, holds scope ids in memory
+/// alone, at most 512 of them (`MOST_KEPT_SCOPES`) and 80 KiB (`MOST_KEPT_LIST_BYTES`) in each of its two lists,
+/// and is gone with its owner.
+#[derive(Debug, Default)]
+pub struct ScopeListSlot(Mutex<Option<Arc<ScopeLists>>>);
+
+impl ScopeListSlot {
+    /// Bytes one slot may retain: its two lists, and beside them what they are listed for, with a term value of the
+    /// 64 bytes of a project's digest, the one a route's requests name.
+    pub const RETAINED_BYTES_BOUND: u64 = 2 * MOST_KEPT_LIST_BYTES as u64 + 512;
+
+    /// The lists for `term` in the snapshot `tx` reads, of the history `incarnation`: the ones held where they are
+    /// of that history, newest scope and term, else listed anew, and held unless the slot holds a newer scope's.
+    /// `None` where [`kept_scopes`] answers none or a list past [`MOST_KEPT_LIST_BYTES`]. Such a listing, and one
+    /// that fails or that the reader's budget stops, leaves the slot with a newer scope's lists or empty, since no
+    /// later snapshot is of an older newest scope.
+    fn at(
+        &self,
+        tx: &Transaction<'_>,
+        incarnation: crate::CommitReadIncarnation,
+        term: ScopeTermFilter<'_>,
+    ) -> Result<Option<Arc<ScopeLists>>, KernelError> {
+        const NEWEST_SCOPE_SQL: &str = "SELECT COALESCE(MAX(created_commit_seq),0) FROM scopes";
+        let slot = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let newest_scope = tx
+            .query_row_cached(NEWEST_SCOPE_SQL, [], |row| row.get(0))
+            .map_err(map_sqlite)?;
+        // A request whose snapshot is older than the one the slot's lists are of leaves those in place.
+        let newer =
+            |held: &ScopeLists| held.incarnation == incarnation && held.newest_scope > newest_scope;
+        let mut held = slot();
+        if let Some(lists) = held.as_ref().filter(|held| {
+            (held.incarnation, held.newest_scope) == (incarnation, newest_scope)
+                && (held.dimension, held.value.as_str()) == (term.dimension, term.value)
+        }) {
+            return Ok(Some(Arc::clone(lists)));
+        }
+        held.take_if(|held| !newer(held));
+        drop(held);
+        let kept = kept_scopes(tx, term)?.filter(|kept| kept.0.len() <= MOST_KEPT_LIST_BYTES);
+        let Some(kept) = kept else {
+            return Ok(None);
+        };
+        let Some(matching) = matching_scopes(tx, term).map_err(map_sqlite)? else {
+            return Ok(None);
+        };
+        let lists = Arc::new(ScopeLists {
+            incarnation,
+            newest_scope,
+            dimension: term.dimension,
+            value: term.value.to_owned(),
+            matching,
+            kept,
+        });
+        let mut held = slot();
+        if !held.as_ref().is_some_and(|held| newer(held)) {
+            *held = Some(Arc::clone(&lists));
+        }
+        Ok(Some(lists))
+    }
+}
+
+/// The scopes that can match a scope term, in the snapshot of the preview that answered them; see
+/// [`crate::Preview::scopes_that_can_match`].
+pub struct ScopesThatCanMatch<'a> {
+    tx: &'a Transaction<'a>,
+    lists: Arc<ScopeLists>,
+}
+
+/// [`crate::envelope::UNDER_SCOPE_SQL`] for the scopes of the list bound as `?1`: at most one seek for each.
+const UNDER_LISTED_SCOPES_SQL: [&str; 2] = [
+    "SELECT 1 FROM json_each(?1) s CROSS JOIN decisions d INDEXED BY idx_decisions_scope_fk
+      WHERE d.scope_id=s.value AND d.rowid=?2 LIMIT 1",
+    "SELECT 1 FROM json_each(?1) s CROSS JOIN observations b INDEXED BY idx_observations_scope_fk
+      WHERE b.scope_id=s.value AND b.rowid=?2 LIMIT 1",
+];
+
+impl Preview<'_> {
+    /// The scopes whose term can match `scope`, from `lists` or by a pass over the terms of the scopes the store
+    /// holds: candidates, since the list keeps a redacted term and one whose operator it does not evaluate, and
+    /// reads no term on another dimension. A scope with no term on the dimension is left out. `None` where the
+    /// slot keeps no lists for this snapshot: more than 512 scopes can match or hold no term on the dimension, a
+    /// stored set does not evaluate, or their list passes 80 KiB.
+    pub fn scopes_that_can_match(
+        &self,
+        scope: ScopeTermFilter<'_>,
+        lists: &ScopeListSlot,
+    ) -> Result<Option<ScopesThatCanMatch<'_>>, KernelError> {
+        let lists = lists.at(self.tx, self.incarnation(), scope)?;
+        Ok(lists.map(|lists| ScopesThatCanMatch { tx: self.tx, lists }))
+    }
+}
+
+impl ScopesThatCanMatch<'_> {
+    /// [`Envelope::scope_holds_object`] for these scopes, with at most one seek in each table for each of them:
+    /// where the engine numbered the rows, an id that a scope outside the list holds and an id nobody wrote run the
+    /// same seeks, but for finding the held id's own index entry. `true` says a candidate holds the id, and the
+    /// scope of its row is the caller's to test.
+    pub fn hold_object(&self, object_id: &str) -> Result<bool, KernelError> {
+        let listed = &self.lists.matching;
+        crate::envelope::sought_under(self.tx, &UNDER_LISTED_SCOPES_SQL, listed, object_id)
+    }
+}
 
 /// Fail-stop guard for the positional reads in `decided_row`: every offset
 /// constant must name the alias it was written against. Runs in release
@@ -4759,6 +6201,24 @@ const _: () = {
     assert!((Sensitivity::Normal as u8) < (Sensitivity::Sensitive as u8));
     assert!((Sensitivity::Sensitive as u8) < (Sensitivity::Secret as u8));
 };
+
+// `FromStr` for each `string_enum` through its `TryFrom<&str>`, placed here so cited lines above keep their numbers.
+macro_rules! string_enum_from_str {
+    ($($name:ident),+ $(,)?) => {$(
+        impl std::str::FromStr for $name {
+            type Err = KernelError;
+
+            fn from_str(value: &str) -> Result<Self, Self::Err> {
+                Self::try_from(value)
+            }
+        }
+    )+};
+}
+
+string_enum_from_str! {
+    Maturity, SourceClass, TaintClass, Disposition, EventKind,
+    VisibilityRow, Surface, SurfaceVisibility, Outcome,
+}
 
 #[cfg(test)]
 mod tests {
@@ -6247,6 +7707,21 @@ mod tests {
             "fn trigger_evidence_sensitivity_sql(",
             "fn strictest_support_evidence_sql(",
             "fn served_classes_selected(",
+            "fn matching_scopes_sql(",
+            "fn matching_scopes(",
+            "const MOST_KEPT_SCOPES:",
+            "fn kept_scopes(",
+            "fn listed_scopes(",
+            "fn scoped_domain_commits_sql(",
+            "const BOUND_SCOPES_SQL:",
+            "fn scope_rows_are_few(",
+            "fn scope_rows_sql(",
+            "const STORE_ROWS_SQL:",
+            "fn domain_scope_rows_are_few(",
+            "fn domain_and_scope_rows_sql(",
+            "struct MatchingScopes(",
+            "enum ChunkScope<",
+            "fn served_classes_sql(",
             "fn served_query<",
             "fn fold_history_row(",
             "fn draft_approvals(",
@@ -6398,6 +7873,1445 @@ mod tests {
         assert!(
             registry.starts_with("SEARCH o USING") && registry.contains("idx_objects_domain_fk"),
             "expected a domain seek on object_registry, planner chose: {registry}"
+        );
+    }
+
+    /// A page read by the commits of a scope lists them through the two scope indexes, seeks each in the
+    /// registry's commit index and reads them in that index's order with no sort of its own, so it stops once
+    /// the page is gathered as the unscoped page statement does. The read of one domain's decisions by a scope's
+    /// commits lists them through the decisions' scope index and the evidence rows and seeks the same commit
+    /// index; no step of it scans the registry or seeks the domain's index for the rows it serves. Neither
+    /// statement names the scope terms, so neither can scan them under any alias: the scopes come from the bound
+    /// list. The rules' counts scan no stored table either: they reach the rows through the scope indexes, the
+    /// domain's index, the evidence rows' index or the registry's last row.
+    /// The statements that list the scopes are the scans of the scope terms and are not checked here.
+    /// The plans hold on a fresh store, on one whose statistics describe many rows of few scopes, under which
+    /// the planner would otherwise list the commits by a scan of the commit index, and on one whose statistics
+    /// describe ten commits of 40,100 objects, under which a statement that left the choice to the planner
+    /// would scan the registry.
+    #[test]
+    fn a_page_by_scope_commits_seeks_the_commit_index_and_keeps_its_order() {
+        let directory = tempfile::tempdir().unwrap();
+        KernelStore::open(directory.path()).unwrap();
+        let path = directory.path().join("kernel.sqlite");
+        let plan_of = |sql: &str, params: &[(&str, &dyn rusqlite::ToSql)]| -> Vec<(i64, String)> {
+            assert!(!sql.contains("scope_term"), "{sql}");
+            rusqlite::Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .unwrap()
+                .prepare(&format!("EXPLAIN QUERY PLAN {sql}"))
+                .unwrap()
+                .query_map(params, |row| {
+                    Ok((row.get::<_, i64>(1)?, row.get::<_, String>(3)?))
+                })
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap()
+        };
+        let plan = || {
+            plan_of(
+                &served_classes_sql(ServedSelection::ScopedPage(
+                    0,
+                    Some(&MatchingScopes(Vec::new())),
+                )),
+                rusqlite::named_params! {
+                    ":governing_as_of": 1_i64,
+                    ":created_at_or_before": 1_i64,
+                    ":matching_scopes": "[]",
+                },
+            )
+        };
+        // The rules' statements scan no table: the rows of the store are reached through the scope indexes,
+        // the domain's index or the registry's last row, the evidence rows through an index of theirs as far as
+        // the count's limit, and the scopes come from the bound list.
+        let check_rule = || {
+            let rule = [
+                plan_of(
+                    &format!("SELECT {}", scope_rows_sql("observations", 1)),
+                    rusqlite::named_params! { ":matching_scopes": "[]" },
+                ),
+                plan_of(STORE_ROWS_SQL, &[]),
+                plan_of(
+                    &domain_and_scope_rows_sql(1),
+                    rusqlite::named_params! {
+                        ":domain_id": "memory",
+                        ":matching_scopes": "[]",
+                    },
+                ),
+            ]
+            .concat();
+            assert!(
+                !rule.iter().any(|(_, step)| {
+                    [
+                        "SCAN object_registry",
+                        "SCAN decisions",
+                        "SCAN observations",
+                    ]
+                    .iter()
+                    .any(|scan| step.starts_with(scan))
+                }),
+                "{rule:?}"
+            );
+            for step in [
+                "SEARCH decisions USING COVERING INDEX idx_decisions_scope_fk (scope_id=?)",
+                "SEARCH observations USING COVERING INDEX idx_observations_scope_fk (scope_id=?)",
+                "SEARCH object_registry USING COVERING INDEX idx_objects_domain_fk (domain_id=?)",
+            ] {
+                assert!(rule.iter().any(|(_, found)| found == step), "{rule:?}");
+            }
+        };
+        let check = |plan: Vec<(i64, String)>, commit_lists: &[&str]| {
+            let outer: Vec<&str> = plan
+                .iter()
+                .filter(|(parent, _)| *parent == 0)
+                .map(|(_, step)| step.as_str())
+                .collect();
+            // One step reads the registry for the rows the statement serves, and it seeks the listed commits.
+            let registry: Vec<&str> = plan
+                .iter()
+                .map(|(_, step)| step.as_str())
+                .filter(|step| step.split(' ').nth(1) == Some("o"))
+                .collect();
+            assert_eq!(
+                registry,
+                ["SEARCH o USING INDEX idx_objects_known_as_of (created_commit_seq=?)"],
+                "{plan:?}"
+            );
+            assert!(
+                !outer.iter().any(|step| step.contains("ORDER BY")),
+                "the statement's order must come from the index: {plan:?}"
+            );
+            for step in commit_lists {
+                assert!(plan.iter().any(|(_, found)| found == step), "{plan:?}");
+            }
+            outer
+                .iter()
+                .position(|step| step.starts_with("SEARCH o "))
+                .unwrap()
+        };
+        // The read of one domain's decisions by a scope's commits seeks the same index by the commits of the
+        // scope's decisions, where the read of the domain seeks the domain's index.
+        let domain_plan = || {
+            plan_of(
+                &served_classes_sql(ServedSelection::ScopedDomainDecisions(
+                    "",
+                    &MatchingScopes(Vec::new()),
+                )),
+                rusqlite::named_params! {
+                    ":governing_as_of": 1_i64,
+                    ":domain_id": "memory",
+                    ":matching_scopes": "[]",
+                },
+            )
+        };
+        let decisions = "SEARCH nd USING INDEX idx_decisions_scope_fk (scope_id=?)";
+        let observations = "SEARCH nb USING INDEX idx_observations_scope_fk (scope_id=?)";
+        let check_all = || {
+            // The page statement reads the registry first, so its rows come in the commit index's order.
+            assert_eq!(check(plan(), &[decisions, observations]), 0);
+            check(
+                domain_plan(),
+                &[
+                    decisions,
+                    "SEARCH nu USING INDEX idx_decisions_scope_fk (scope_id=?)",
+                    "SEARCH n USING INDEX idx_objects_domain_fk (domain_id=? AND object_id=?)",
+                ],
+            );
+            check_rule();
+        };
+        check_all();
+        // Statistics of 401,000 objects in commits of 256, 400,000 decisions in 17 scopes.
+        let connection = rusqlite::Connection::open(&path).unwrap();
+        connection
+            .execute_batch(
+                "ANALYZE;
+                 DELETE FROM sqlite_stat1;
+                 INSERT INTO sqlite_stat1(tbl,idx,stat) VALUES
+                   ('object_registry','idx_objects_known_as_of','401000 256 256 1'),
+                   ('object_registry','sqlite_autoindex_object_registry_1','401000 1'),
+                   ('decisions','idx_decisions_scope_fk','400000 23600'),
+                   ('decisions','idx_decisions_known_as_of','400000 256 256 1'),
+                   ('decisions','sqlite_autoindex_decisions_1','400000 1'),
+                   ('decisions','sqlite_autoindex_decisions_2','400000 1'),
+                   ('observations','idx_observations_scope_fk','1000 60'),
+                   ('observations','sqlite_autoindex_observations_1','1000 1'),
+                   ('observations','sqlite_autoindex_observations_2','1000 1'),
+                   ('scope_term','sqlite_autoindex_scope_term_1','17 1 1');",
+            )
+            .unwrap();
+        check_all();
+        // The same objects in ten commits.
+        connection
+            .execute_batch(
+                "UPDATE sqlite_stat1 SET stat='401000 40100 40100 1'
+                 WHERE idx='idx_objects_known_as_of'",
+            )
+            .unwrap();
+        drop(connection);
+        check_all();
+    }
+
+    /// Runs `sql` on a connection of the test's own to the store under `directory`, with foreign keys off, so a
+    /// fixture row needs none of the rows it names.
+    fn fixture_rows(directory: &std::path::Path, sql: &str) -> rusqlite::Connection {
+        let connection = rusqlite::Connection::open(directory.join("kernel.sqlite")).unwrap();
+        connection
+            .pragma_update(None, "foreign_keys", "OFF")
+            .unwrap();
+        connection.execute_batch(sql).unwrap();
+        connection
+    }
+
+    /// A registry object `o<commit>` of `kind` in `domain`, created at `commit`.
+    fn object_sql(commit: i64, domain: &str, kind: &str) -> String {
+        format!(
+            "INSERT INTO object_registry(object_id,object_kind,domain_id,source_kind,source_id,
+                 source_revision,created_commit_seq,sensitivity_class)
+             VALUES('o{commit}','{kind}','{domain}','fixture','o{commit}',1,{commit},'normal');"
+        )
+    }
+
+    /// The evidence row of the object `o<commit>`, as an ingested artifact has one.
+    fn evidence_sql(commit: i64) -> String {
+        format!(
+            "INSERT INTO evidence_meta(evidence_id,object_id,artifact_reference,artifact_digest,
+                 byte_length,media_type,retention_class,provider_egress_class,redaction_metadata,
+                 created_commit_seq,sensitivity_class)
+             VALUES('e{commit}','o{commit}','r','d',1,'text/plain','canonical','local_only',x'7b7d',
+                    {commit},'normal');"
+        )
+    }
+
+    /// The commit list of a domain read by a scope's commits holds the commits of the bound domain that created
+    /// a decision of a bound scope (11), a decision of no scope (12) or an artifact registered as a decision
+    /// (13), and no other: not the same three kinds of row of another domain (14 to 16), which an arm without
+    /// its domain test would list, nor a decision of an unlisted scope (17), an artifact of another kind (18)
+    /// or a row newer than the snapshot (19).
+    #[test]
+    fn the_domain_commit_list_holds_the_commits_of_the_rows_the_domain_read_keeps() {
+        let directory = tempfile::tempdir().unwrap();
+        KernelStore::open(directory.path()).unwrap();
+        let decision = |commit: i64, domain: &str, scope: &str| {
+            format!(
+                "{} INSERT INTO decisions(decision_id,object_id,scope_id,decision_kind,
+                        decision_payload,created_commit_seq,sensitivity_class)
+                    VALUES('d{commit}','o{commit}',{scope},'memory',x'7b7d',{commit},'normal');",
+                object_sql(commit, domain, "decision")
+            )
+        };
+        let artifact = |commit: i64, domain: &str, kind: &str| {
+            object_sql(commit, domain, kind) + &evidence_sql(commit)
+        };
+        let rows = [
+            decision(11, "memory", "'scope-one'"),
+            decision(12, "memory", "NULL"),
+            artifact(13, "memory", "decision"),
+            decision(14, "other", "'scope-one'"),
+            decision(15, "other", "NULL"),
+            artifact(16, "other", "decision"),
+            decision(17, "memory", "'scope-two'"),
+            artifact(18, "memory", "evidence"),
+            decision(19, "memory", "NULL"),
+        ];
+        let listed: Vec<i64> = fixture_rows(directory.path(), &rows.concat())
+            .prepare(&format!(
+                "SELECT created_commit_seq FROM ({}) ORDER BY 1",
+                scoped_domain_commits_sql()
+            ))
+            .unwrap()
+            .query_map(
+                rusqlite::named_params! {
+                    ":matching_scopes": r#"["scope-one"]"#,
+                    ":domain_id": "memory",
+                    ":governing_as_of": 18_i64,
+                },
+                |row| row.get(0),
+            )
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(listed, [11, 12, 13]);
+    }
+
+    /// A slot keeps the lists of as many scopes as its count allows where each id is a principal's, the longest a
+    /// kernel route writes.
+    #[test]
+    fn a_slot_keeps_the_most_scopes_it_may_of_principals_ids() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        fixture_rows(
+            directory.path(),
+            "WITH RECURSIVE numbered(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbered WHERE n<512)
+             INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+             SELECT printf('project:%064d:principal:%064d',0,n),0,'project','exact','one' FROM numbered",
+        );
+        let kept = store.read_snapshot(0, |tx, _| {
+            ScopeListSlot::default().at(tx, store.incarnation(), PROJECT_ONE)
+        });
+        assert!(kept.unwrap().1.is_some());
+    }
+
+    /// The scopes a read lists are bounded and a listing's failures are told apart. A domain read lists 512
+    /// scopes the prefilter can keep, and one more sends it through the domain's index, as a stored set the
+    /// listing cannot evaluate does; an interrupted listing fails the read, where a listing that fell back on
+    /// every failure would answer it through the index. A page read lists 512 scopes that can match and none
+    /// past them, and a set it cannot evaluate fails its listing. Where the list passes SQLite's length limit
+    /// for a value, lowered here on the store's readers, the listing answers none as well and the page's chunk
+    /// is read, by the commits, where a read with the list alone failed. Each listing stops at the scope past
+    /// the bound: with 4,096 scopes it takes the VM steps it takes with 513, where one with no limit lists all.
+    #[test]
+    fn a_read_lists_a_bounded_number_of_scopes_and_fails_on_a_listing_it_cannot_recover() {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        let connection = fixture_rows(
+            directory.path(),
+            "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+             VALUES('match',0,'project','exact','one'),('set',0,'project','exact','two')",
+        );
+        let term = ScopeTermFilter {
+            dimension: Dimension::Project,
+            value: "one",
+        };
+        let steps = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+        // The number of scopes the page's listing lists, or the domain's, and the listing's steps in `steps`.
+        let listed = |page: bool, interrupted: bool| {
+            let counter = std::sync::Arc::clone(&steps);
+            steps.store(0, Ordering::Relaxed);
+            let step = move || {
+                counter.fetch_add(1, Ordering::Relaxed);
+                interrupted
+            };
+            store
+                .read_snapshot(store.tip().unwrap(), |tx, _| {
+                    tx.progress_handler(1, Some(step)).map_err(map_sqlite)?;
+                    let listed = match page {
+                        true => matching_scopes(tx, term).map_err(map_sqlite),
+                        false => kept_scopes(tx, term),
+                    };
+                    tx.progress_handler(0, None::<fn() -> bool>)
+                        .map_err(map_sqlite)?;
+                    let ids = |scopes: MatchingScopes| {
+                        serde_json::from_slice::<Vec<String>>(&scopes.0).map(|ids| ids.len())
+                    };
+                    Ok(listed?.map(ids).transpose().unwrap())
+                })
+                .map(|(_, listed)| listed)
+        };
+        assert_eq!(listed(false, false), Ok(Some(1)));
+        assert!(listed(false, true).is_err());
+        let run = |sql: &str| connection.execute_batch(sql).unwrap();
+        run(
+            "UPDATE scope_term SET operator='set',set_values=CAST('not json' AS BLOB)
+             WHERE scope_id='set'",
+        );
+        assert_eq!(listed(false, false), Ok(None));
+        assert!(listed(true, false).is_err());
+        run("UPDATE scope_term SET set_values=NULL WHERE scope_id='set'");
+        let bare =
+            "INSERT INTO scopes(scope_id,object_id,domain_id,created_commit_seq,sensitivity_class)
+                    SELECT 'bare-'||n,'bare-object-'||n,'memory',1,'normal'";
+        let matching = "INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+                        SELECT 'match-'||n,0,'project','exact','one'";
+        for (page, insert) in [(false, bare), (true, matching)] {
+            let rows = |first: i64, last: i64| {
+                run(&format!(
+                    "WITH RECURSIVE numbered(n) AS (SELECT {first} UNION ALL
+                                                   SELECT n+1 FROM numbered WHERE n<{last})
+                     {insert} FROM numbered"
+                ));
+            };
+            rows(2, MOST_KEPT_SCOPES);
+            assert_eq!(listed(page, false), Ok(Some(512)));
+            rows(MOST_KEPT_SCOPES + 1, MOST_KEPT_SCOPES + 1);
+            assert_eq!(listed(page, false), Ok(None));
+            let past_the_bound = steps.load(Ordering::Relaxed);
+            rows(MOST_KEPT_SCOPES + 2, 8 * MOST_KEPT_SCOPES);
+            assert_eq!(listed(page, false), Ok(None));
+            assert!(steps.load(Ordering::Relaxed) <= past_the_bound + 8);
+        }
+        for reader in &store.readers {
+            let reader = reader.lock().unwrap();
+            let limit = rusqlite::limits::Limit::SQLITE_LIMIT_LENGTH;
+            reader.set_limit(limit, 4096).unwrap();
+        }
+        assert_eq!(listed(true, false), Ok(None));
+        let chunk = store.visible_chunk_as_of_in_scope(
+            Surface::ExplicitSearch,
+            0,
+            None,
+            1,
+            0,
+            Some(term),
+            None,
+            None,
+        );
+        assert_eq!(chunk.map(|chunk| chunk.scope_commits), Ok(true));
+    }
+
+    /// The domain rule reads by commits where the stored decisions the scope prefilter can keep are at most half
+    /// the domain's objects, with both bounds inclusive and no other bound: a project of 8,193 decisions, one more
+    /// than a page holds, is read by its commits in a domain of exactly twice as many objects, and through the
+    /// index once a decision with no scope, or one more of the project, passes half. The rule counts stored
+    /// decisions, so a retirement moves nothing, and every evidence row of the store beside them. The domain's objects are counted here by a statement of the test's.
+    #[test]
+    fn the_domain_rule_compares_the_stored_decisions_the_prefilter_keeps_with_half_the_domain() {
+        const OWN: usize = 8193;
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        let intent = |key: &str| crate::CommitIntent {
+            producer: "domain-rule-test".to_string(),
+            operation_key: key.to_string(),
+            request_digest: "b".repeat(64),
+            actor: "test".to_string(),
+            cause: "proof".to_string(),
+        };
+        let insert = |envelope: &mut crate::Envelope<'_>, object: String, project: Option<&str>| {
+            envelope.insert_decision(crate::DecisionSpec {
+                decision_id: format!("decision-{object}"),
+                object_id: object.clone(),
+                domain_id: "memory".to_string(),
+                proposition_id: None,
+                scope_id: project.map(|project| format!("scope-{project}")),
+                anchor_id: None,
+                evidence_id: None,
+                decision_kind: "memory".to_string(),
+                payload: crate::DecisionPayload {
+                    summary: object.clone(),
+                    rationale: object.clone(),
+                },
+                source_kind: "fixture".to_string(),
+                source_id: format!("src/{object}"),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+            })?;
+            Ok::<(), KernelError>(())
+        };
+        store
+            .commit(intent("scopes"), |envelope| {
+                envelope.insert_domain(crate::DomainSpec {
+                    domain_id: "memory".to_string(),
+                    object_id: "memory-object".to_string(),
+                    name: "memory".to_string(),
+                    source_kind: "fixture".to_string(),
+                    source_id: "memory".to_string(),
+                    source_revision: 1,
+                    sensitivity: Sensitivity::Normal,
+                })?;
+                for project in ["one", "two"] {
+                    envelope.insert_scope(crate::ScopeSpec {
+                        scope_id: format!("scope-{project}"),
+                        object_id: format!("scope-object-{project}"),
+                        domain_id: "memory".to_string(),
+                        source_kind: "fixture".to_string(),
+                        source_id: format!("scope-{project}"),
+                        source_revision: 1,
+                        sensitivity: Sensitivity::Normal,
+                        terms: vec![crate::ScopeTermSpec {
+                            dimension: "project".to_string(),
+                            operator: "exact".to_string(),
+                            exact_value: Some(project.to_string()),
+                            ..crate::ScopeTermSpec::default()
+                        }],
+                    })?;
+                }
+                Ok(String::new())
+            })
+            .unwrap();
+        let domain_objects = || -> usize {
+            let connection = rusqlite::Connection::open_with_flags(
+                directory.path().join("kernel.sqlite"),
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )
+            .unwrap();
+            let count: i64 = connection
+                .query_row(
+                    "SELECT COUNT(*) FROM object_registry WHERE domain_id='memory'",
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            usize::try_from(count).unwrap()
+        };
+        // The other project fills the domain to exactly twice the first project's decisions.
+        let others = 2 * OWN - domain_objects() - OWN;
+        let rows: Vec<(String, &str)> = (0..OWN)
+            .map(|index| (format!("one-{index}"), "one"))
+            .chain((0..others).map(|index| (format!("two-{index}"), "two")))
+            .collect();
+        for (commit, rows) in rows.chunks(1024).enumerate() {
+            store
+                .commit(intent(&format!("rows-{commit}")), |envelope| {
+                    for (object, project) in rows {
+                        insert(envelope, object.clone(), Some(project))?;
+                    }
+                    Ok(String::new())
+                })
+                .unwrap();
+        }
+        assert_eq!(domain_objects(), 2 * OWN);
+        let by_commits = |value: &str| -> bool {
+            let term = ScopeTermFilter {
+                dimension: Dimension::Project,
+                value,
+            };
+            store
+                .read_snapshot(store.tip().unwrap(), |tx, _| {
+                    let scopes = kept_scopes(tx, term)?.expect("the store holds few scopes");
+                    domain_scope_rows_are_few(tx, &scopes, "memory")
+                })
+                .unwrap()
+                .1
+        };
+        assert!(by_commits("one"));
+        assert!(by_commits("two"));
+        // A decision with no scope is one the prefilter keeps for every term: 8,194 of 16,387 pass half.
+        store
+            .commit(intent("unscoped"), |envelope| {
+                insert(envelope, "unscoped".to_string(), None)?;
+                Ok(String::new())
+            })
+            .unwrap();
+        assert!(!by_commits("one"));
+        assert!(by_commits("two"));
+        // One more object of the domain that no term keeps makes them half again: 8,194 of 16,388.
+        let fixture = |sql: &str| drop(fixture_rows(directory.path(), sql));
+        fixture(&object_sql(1, "memory", "scope"));
+        assert!(by_commits("one"));
+        // An evidence row is one the commit list visits, in any domain: 8,195 rows pass half of 16,388.
+        fixture(&evidence_sql(1));
+        assert!(!by_commits("one"));
+        fixture("DELETE FROM evidence_meta");
+        assert!(by_commits("one"));
+        // The count is of stored decisions: one more of the project passes half, and stays so once retired.
+        store
+            .commit(intent("one-more"), |envelope| {
+                insert(envelope, "one-more".to_string(), Some("one"))?;
+                Ok(String::new())
+            })
+            .unwrap();
+        assert!(!by_commits("one"));
+        store
+            .commit(intent("retire"), |envelope| {
+                envelope.retire_decision("one-more")?;
+                Ok(String::new())
+            })
+            .unwrap();
+        assert!(!by_commits("one"));
+    }
+
+    /// The commit intent of the scoped chunk tests under `key`.
+    fn scoped_chunk_intent(key: &str) -> crate::CommitIntent {
+        crate::CommitIntent {
+            producer: "scoped-chunk-test".to_string(),
+            operation_key: key.to_string(),
+            request_digest: "b".repeat(64),
+            actor: "test".to_string(),
+            cause: "proof".to_string(),
+        }
+    }
+
+    /// The scope `scope-<project>` of the memory domain, with the one project term `project`.
+    fn project_scope(project: &str) -> crate::ScopeSpec {
+        crate::ScopeSpec {
+            scope_id: format!("scope-{project}"),
+            object_id: format!("scope-object-{project}"),
+            domain_id: "memory".to_string(),
+            source_kind: "fixture".to_string(),
+            source_id: format!("scope-{project}"),
+            source_revision: 1,
+            sensitivity: Sensitivity::Normal,
+            terms: vec![crate::ScopeTermSpec {
+                dimension: "project".to_string(),
+                operator: "exact".to_string(),
+                exact_value: Some(project.to_string()),
+                ..crate::ScopeTermSpec::default()
+            }],
+        }
+    }
+
+    fn insert_memory_domain(envelope: &mut crate::Envelope<'_>) -> Result<(), KernelError> {
+        envelope.insert_domain(crate::DomainSpec {
+            domain_id: "memory".to_string(),
+            object_id: "memory-object".to_string(),
+            name: "memory".to_string(),
+            source_kind: "fixture".to_string(),
+            source_id: "memory".to_string(),
+            source_revision: 1,
+            sensitivity: Sensitivity::Normal,
+        })
+    }
+
+    /// The memory domain and the scopes of the projects `one` and `two`.
+    fn insert_project_scopes(envelope: &mut crate::Envelope<'_>) -> Result<(), KernelError> {
+        insert_memory_domain(envelope)?;
+        envelope.insert_scope(project_scope("one"))?;
+        envelope.insert_scope(project_scope("two"))?;
+        Ok(())
+    }
+
+    /// An admitted decision `object` of the scope of `project`.
+    fn insert_scoped_decision(
+        envelope: &mut crate::Envelope<'_>,
+        object: &str,
+        project: &str,
+    ) -> Result<(), KernelError> {
+        insert_decision_under(envelope, object, Some(&format!("scope-{project}")))
+    }
+
+    /// An admitted decision `object` of the scope `scope_id`.
+    fn insert_decision_under(
+        envelope: &mut crate::Envelope<'_>,
+        object: &str,
+        scope_id: Option<&str>,
+    ) -> Result<(), KernelError> {
+        envelope.insert_decision(crate::DecisionSpec {
+            decision_id: format!("decision-{object}"),
+            object_id: object.to_string(),
+            domain_id: "memory".to_string(),
+            proposition_id: None,
+            scope_id: scope_id.map(str::to_owned),
+            anchor_id: None,
+            evidence_id: None,
+            decision_kind: "memory".to_string(),
+            payload: crate::DecisionPayload {
+                summary: object.to_string(),
+                rationale: object.to_string(),
+            },
+            source_kind: "fixture".to_string(),
+            source_id: format!("src/{object}"),
+            source_revision: 1,
+            sensitivity: Sensitivity::Normal,
+        })?;
+        admit(envelope, object)
+    }
+
+    fn admit(envelope: &mut crate::Envelope<'_>, object: &str) -> Result<(), KernelError> {
+        envelope.record_admission(AdmissionRequest {
+            candidate_id: None,
+            subject_object_id: Some(object.to_string()),
+            source_class: Some(SourceClass::ExplicitUser),
+            taint_class: Some(TaintClass::UserExplicit),
+            event: AdmissionEvent {
+                kind: EventKind::Other,
+                trigger_object_id: None,
+                approval_object_id: None,
+                evidence_id: None,
+                reason: "fixture".to_string(),
+            },
+        })?;
+        Ok(())
+    }
+
+    /// The observation `observed-<name>` of the scope of `project`.
+    fn insert_scoped_observation(
+        envelope: &mut crate::Envelope<'_>,
+        name: &str,
+        project: &str,
+    ) -> Result<(), KernelError> {
+        envelope.insert_observation(crate::ObservationSpec {
+            observation_id: format!("observation-{name}"),
+            object_id: format!("observed-{name}"),
+            domain_id: "memory".to_string(),
+            proposition_id: None,
+            scope_id: Some(format!("scope-{project}")),
+            anchor_id: None,
+            evidence_id: None,
+            observation_kind: "implementation".to_string(),
+            payload: crate::ObservationPayload {
+                summary: "observed".to_string(),
+                classification: "implemented".to_string(),
+                detail: None,
+            },
+            observed_at: 1,
+            dependencies: Vec::new(),
+            source_kind: "fixture".to_string(),
+            source_id: format!("src/observed-{name}"),
+            source_revision: 1,
+            sensitivity: Sensitivity::Normal,
+        })?;
+        Ok(())
+    }
+
+    /// VM steps and rows of one chunk read under the project term `one`, by its commits or by the walk, over a
+    /// store whose oldest commit holds one decision of that project and whose newer commits hold `others`
+    /// decisions of another project, four a commit, and one observation of it each. For the read by commits it also counts the rule's choice
+    /// for the first chunk of a page, and requires that the rule picks the commits; the rule's choice for the other
+    /// project's chunk of four is required to follow that project's decisions and observations, as counted here.
+    fn scoped_chunk_steps(others: usize, by_commits: bool) -> ChunkSteps {
+        // The first chunk of a `kernel.read` page asks for 8,193 rows.
+        const MAX_CHUNK_ROWS: usize = 8193;
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        store
+            .commit(scoped_chunk_intent("own"), |envelope| {
+                insert_project_scopes(envelope)?;
+                insert_scoped_decision(envelope, "own", "one")?;
+                Ok(String::new())
+            })
+            .unwrap();
+        let mut newest = store.tip().unwrap();
+        for (commit, objects) in (0..others).collect::<Vec<_>>().chunks(4).enumerate() {
+            newest = store
+                .commit(
+                    scoped_chunk_intent(&format!("others-{commit}")),
+                    |envelope| {
+                        for index in objects {
+                            insert_scoped_decision(envelope, &format!("other-{index}"), "two")?;
+                        }
+                        insert_scoped_observation(envelope, &format!("other-{commit}"), "two")?;
+                        Ok(String::new())
+                    },
+                )
+                .unwrap()
+                .commit_seq;
+        }
+        let term = ScopeTermFilter {
+            dimension: Dimension::Project,
+            value: "one",
+        };
+        let other = ScopeTermFilter {
+            dimension: Dimension::Project,
+            value: "two",
+        };
+        // The rule as a chunk runs it: the scopes that can match the term, listed once, and the count over them.
+        let few = |tx: &Transaction<'_>, term: ScopeTermFilter<'_>, min_rows: usize| {
+            let scopes = matching_scopes(tx, term).map_err(map_sqlite)?;
+            scope_rows_are_few(tx, term, scopes.as_ref(), min_rows)
+        };
+        let rule = |tx: &Transaction<'_>| {
+            if by_commits {
+                few(tx, term, MAX_CHUNK_ROWS)
+            } else {
+                Ok(false)
+            }
+        };
+        let read = |tx: &Transaction<'_>| {
+            let scopes = matching_scopes(tx, term).map_err(map_sqlite)?;
+            served_chunk(
+                tx,
+                Surface::ExplicitSearch,
+                newest,
+                None,
+                usize::MAX,
+                u64::MAX,
+                if by_commits {
+                    ChunkScope::Commits(term, scopes.as_ref())
+                } else {
+                    ChunkScope::Walk(Some(term))
+                },
+            )
+        };
+        let (_, measured) = store
+            .read_snapshot(newest, |tx, _| {
+                // The first pass warms the query path before VM-step counting begins.
+                few(tx, other, 4)?;
+                rule(tx)?;
+                read(tx)?;
+                let steps = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+                let counter = std::sync::Arc::clone(&steps);
+                tx.progress_handler(
+                    1,
+                    Some(move || {
+                        counter.fetch_add(1, Ordering::Relaxed);
+                        false
+                    }),
+                )
+                .map_err(map_sqlite)?;
+                let few_others = few(tx, other, 4);
+                let capped_steps = steps.swap(0, Ordering::Relaxed);
+                let chosen = rule(tx);
+                let rule_steps = steps.swap(0, Ordering::Relaxed);
+                let chunk = read(tx);
+                tx.progress_handler(0, None::<fn() -> bool>)
+                    .map_err(map_sqlite)?;
+                // The rule reads a chunk of four by the other project's commits where its decisions and its
+                // observations together are at most four and the registry holds at least as many other rows.
+                let counted = |sql: &str| -> usize {
+                    let count: i64 = tx.query_row(sql, [], |row| row.get(0)).unwrap();
+                    usize::try_from(count).unwrap()
+                };
+                let other_rows = counted(
+                    "SELECT (SELECT COUNT(*) FROM decisions WHERE scope_id='scope-two')
+                          + (SELECT COUNT(*) FROM observations WHERE scope_id='scope-two')",
+                );
+                assert_eq!(other_rows, others + others.div_ceil(4));
+                let registry_rows = counted("SELECT COUNT(*) FROM object_registry");
+                assert_eq!(chosen?, by_commits, "the rule's choice");
+                assert_eq!(
+                    few_others?,
+                    other_rows <= 4 && other_rows <= registry_rows - other_rows,
+                    "the rule's choice for the other project"
+                );
+                let (rows, _) = chunk?;
+                Ok(ChunkSteps {
+                    capped: capped_steps,
+                    rule: rule_steps,
+                    statement: steps.load(Ordering::Relaxed),
+                    rows: rows.len(),
+                })
+            })
+            .unwrap();
+        measured
+    }
+
+    /// VM steps of the rule's count for the other project's term with a chunk of four rows, of the rule's choice
+    /// for the read, and of the page statement for one chunk, and the rows it returned.
+    #[derive(Debug)]
+    struct ChunkSteps {
+        capped: usize,
+        rule: usize,
+        statement: usize,
+        rows: usize,
+    }
+
+    /// A chunk read by a scope's commits reads those commits alone: by a count of the statement's steps, and of
+    /// the rule's that chooses it, the rows another project keeps in other commits add no work to it, while the
+    /// walk under the same term passes each of them. The rule's count for that other project stops one row past
+    /// the chunk, so its work does not grow with that project's rows either. The bounds allow eight VM steps more
+    /// than alone; a cost of each other row or commit takes hundreds more.
+    #[test]
+    fn a_chunk_by_scope_commits_does_not_read_the_commits_of_other_scopes() {
+        let alone = scoped_chunk_steps(0, true);
+        // Four decisions and their commit's observation are one row past a chunk of four.
+        assert_eq!(scoped_chunk_steps(4, true).rows, 1);
+        let beside_few = scoped_chunk_steps(20, true);
+        let beside = scoped_chunk_steps(400, true);
+        assert_eq!((alone.rows, beside_few.rows, beside.rows), (1, 1, 1));
+        for (others, read) in [(20, &beside_few), (400, &beside)] {
+            assert!(
+                read.rule <= alone.rule + 8 && read.statement <= alone.statement + 8,
+                "one row cost {alone:?} alone and {read:?} beside {others} rows of another project"
+            );
+        }
+        assert!(
+            beside.capped <= beside_few.capped + 8,
+            "a count stopped at five rows cost {beside_few:?} over 20 rows and {beside:?} over 400"
+        );
+        let walked_alone = scoped_chunk_steps(0, false);
+        let walked = scoped_chunk_steps(400, false);
+        assert_eq!(walked.rows, 1);
+        assert!(
+            walked.statement - walked_alone.statement >= 20 * beside.statement,
+            "400 rows of another project added {} VM steps to the walk; the read by commits took {}",
+            walked.statement - walked_alone.statement,
+            beside.statement
+        );
+    }
+
+    /// A decision and an observation of each of the scopes `scope-one` and `scope-two`: `own` and `observed-own`,
+    /// and `foreign` and `observed-foreign`. Each foreign row has the row id of the own row of the other table.
+    fn store_of_two_scopes() -> (tempfile::TempDir, KernelStore) {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        store
+            .commit(scoped_chunk_intent("rows"), |envelope| {
+                insert_project_scopes(envelope)?;
+                insert_scoped_decision(envelope, "own", "one")?;
+                insert_scoped_decision(envelope, "foreign", "two")?;
+                insert_scoped_observation(envelope, "foreign", "two")?;
+                insert_scoped_observation(envelope, "own", "one")?;
+                Ok(String::new())
+            })
+            .unwrap();
+        (directory, store)
+    }
+
+    /// By a count of the engine's steps, a read by ids costs the same at no other workspace and at three, where a
+    /// statement that passes over the terms of the store's scopes takes more for each. The row read stands at no
+    /// end of an index, whichever rows the other workspaces hold.
+    #[test]
+    fn a_read_by_ids_costs_the_same_beside_other_workspaces() {
+        let steps = [0, 3].map(|others| {
+            let directory = tempfile::tempdir().unwrap();
+            let store = KernelStore::open(directory.path()).unwrap();
+            store
+                .commit(scoped_chunk_intent("rows"), |envelope| {
+                    insert_memory_domain(envelope)?;
+                    envelope.insert_scope(project_scope("one"))?;
+                    for own in ["own-a", "own-b", "own-c"] {
+                        insert_scoped_decision(envelope, own, "one")?;
+                    }
+                    for other in 0..others {
+                        let project = format!("other-{other}");
+                        envelope.insert_scope(project_scope(&project))?;
+                        insert_scoped_decision(envelope, &format!("of-{project}"), &project)?;
+                    }
+                    Ok(String::new())
+                })
+                .unwrap();
+            let lists = ScopeListSlot::default();
+            let own = ["own-b"];
+            // The first read by each form lists the scopes and prepares the readers' statements.
+            let forms = [None, Some(&lists)];
+            for lists in forms {
+                by_ids(&store, &own, lists).unwrap();
+            }
+            let taken = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            for reader in &store.readers {
+                let taken = Arc::clone(&taken);
+                let count = move || {
+                    taken.fetch_add(1, Ordering::Relaxed);
+                    false
+                };
+                let reader = reader.lock().unwrap();
+                reader.progress_handler(1, Some(count)).unwrap();
+            }
+            forms.map(|lists| {
+                taken.store(0, Ordering::Relaxed);
+                assert_eq!(by_ids(&store, &own, lists).unwrap(), own);
+                taken.load(Ordering::Relaxed)
+            })
+        });
+        assert!(steps[0][0] < steps[1][0], "{steps:?}");
+        assert_eq!(steps[0][1], steps[1][1], "{steps:?}");
+    }
+
+    /// The ids of the rows a read by `ids` serves for the project `one` at the store's tip, from `lists` where a
+    /// slot is given.
+    fn by_ids(
+        store: &KernelStore,
+        ids: &[&str],
+        lists: Option<&ScopeListSlot>,
+    ) -> Result<Vec<String>, KernelError> {
+        let ids: Vec<String> = ids.iter().map(|id| (*id).to_string()).collect();
+        let surface = Surface::ExplicitSearch;
+        let term = Some(PROJECT_ONE);
+        let reader = SnapshotReader::Pooled;
+        store
+            .visible_named_as_of(surface, store.tip()?, Some(&ids), term, lists, reader)
+            .map(|visible| {
+                let rows = visible.rows.into_iter();
+                rows.map(|row| row.object.object_id).collect()
+            })
+    }
+
+    /// Whether a scope that can match the project `of` holds `id`, by the lists of `slot`.
+    fn listed_scope_holds(store: &KernelStore, slot: &ScopeListSlot, of: &str, id: &str) -> bool {
+        let term = ScopeTermFilter {
+            value: of,
+            ..PROJECT_ONE
+        };
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let seek = |preview: &mut Preview<'_>| {
+            let scopes = preview.scopes_that_can_match(term, slot)?;
+            scopes.expect("the slot holds lists").hold_object(id)
+        };
+        store.preview(deadline, seek).unwrap().1
+    }
+
+    fn held(slot: &ScopeListSlot) -> Option<Arc<ScopeLists>> {
+        slot.0.lock().unwrap().clone()
+    }
+
+    /// A slot's lists serve the requests of one history, newest scope and term. A commit under a known scope leaves
+    /// them, where a slot keyed by the store's tip lists anew. A commit that writes a further scope of the project
+    /// has them listed anew, so its row is served and found, where a slot that keeps its lists leaves it out. A
+    /// request of an older snapshot leaves the newer lists in the slot. The lists of another store or another term,
+    /// whose newest scope is of the same commit, are not used.
+    #[test]
+    fn a_slot_lists_again_behind_a_new_scope_another_store_or_another_term_alone() {
+        let (directory, store) = store_of_two_scopes();
+        let slot = ScopeListSlot::default();
+        let further = |envelope: &mut crate::Envelope<'_>, scope_id: &str, object: &str| {
+            let mut scope = project_scope("one");
+            (scope.scope_id, scope.object_id) = (scope_id.into(), format!("object-of-{scope_id}"));
+            envelope.insert_scope(scope)?;
+            insert_decision_under(envelope, object, Some(scope_id))
+        };
+        let write = |key: &str, scope_id: Option<&str>| {
+            let write = store.commit(scoped_chunk_intent(key), |envelope| {
+                match scope_id {
+                    Some(scope_id) => further(envelope, scope_id, key)?,
+                    None => insert_scoped_decision(envelope, key, "one")?,
+                }
+                Ok(String::new())
+            });
+            write.unwrap();
+        };
+        let found = |id: &str| {
+            let own = by_ids(&store, &[id, "foreign"], Some(&slot));
+            assert_eq!(own.unwrap(), [id]);
+            assert!(listed_scope_holds(&store, &slot, "one", id), "{id}");
+            assert!(!listed_scope_holds(&store, &slot, "one", "foreign"));
+            held(&slot).unwrap()
+        };
+        let first = found("own");
+        write("own-later", None);
+        assert!(Arc::ptr_eq(&first, &found("own-later")));
+        write("further", Some("scope-further"));
+        let second = found("further");
+        assert!(!Arc::ptr_eq(&first, &second));
+        // The tip's lists are made while an older snapshot is read, which then lists for itself.
+        let mut reader =
+            rusqlite::Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        let older = reader.transaction().unwrap();
+        let own = |tx: &Transaction<'_>| {
+            let lists = slot.at(tx, store.incarnation(), PROJECT_ONE).unwrap();
+            serde_json::from_slice::<BTreeSet<String>>(&lists.unwrap().matching.0).unwrap()
+        };
+        let known = BTreeSet::from(["scope-one", "scope-further"].map(str::to_owned));
+        assert_eq!(own(&older), known);
+        write("newest", Some("scope-newest"));
+        let newest = found("newest");
+        assert_eq!(own(&older), known);
+        assert!(Arc::ptr_eq(&newest, &held(&slot).unwrap()));
+        // Another store, of fewer commits, takes the slot, and a third of as many, whose scope has another id.
+        let [here, there] = ["here", "there"].map(|scope_id| {
+            let directory = tempfile::tempdir().unwrap();
+            let store = KernelStore::open(directory.path()).unwrap();
+            let write = store.commit(scoped_chunk_intent("rows"), |envelope| {
+                insert_memory_domain(envelope)?;
+                further(envelope, scope_id, "own")?;
+                Ok(String::new())
+            });
+            write.unwrap();
+            (directory, store)
+        });
+        assert_eq!(by_ids(&here.1, &["own"], Some(&slot)).unwrap(), ["own"]);
+        assert!(!Arc::ptr_eq(&newest, &held(&slot).unwrap()));
+        assert_eq!(by_ids(&there.1, &["own"], Some(&slot)).unwrap(), ["own"]);
+        assert!(!listed_scope_holds(&there.1, &slot, "two", "own"));
+    }
+
+    /// A read by ids that takes its scopes from a slot serves the rows it serves without: under the project's term
+    /// `one` the decision and the observation of the project's scope, and the decision of a set that names it, of no
+    /// scope, of a scope with no term and of one with a term on another dimension alone, and neither a row of another
+    /// project, nor one of a set that leaves the project out, nor an id nobody wrote. So it does where the slot
+    /// keeps no lists, with 513 scopes the term keeps; and where a stored set does not evaluate it fails as the read
+    /// without a slot does.
+    #[test]
+    fn a_read_by_ids_from_a_slot_serves_the_rows_of_the_read_without_one() {
+        let (directory, store) = store_of_two_scopes();
+        let term = |dimension: &str, values: &[&str]| crate::ScopeTermSpec {
+            dimension: dimension.to_string(),
+            operator: "set".to_string(),
+            set_values: Some(values.iter().map(|value| (*value).into()).collect()),
+            ..crate::ScopeTermSpec::default()
+        };
+        let write = store.commit(scoped_chunk_intent("more"), |envelope| {
+            for (name, terms) in [
+                ("bare", vec![]),
+                ("branch", vec![term("branch", &["one"])]),
+                ("set", vec![term("project", &["two", "one"])]),
+                ("set-of-two", vec![term("project", &["two"])]),
+            ] {
+                let mut scope = project_scope(name);
+                scope.terms = terms;
+                envelope.insert_scope(scope)?;
+                insert_scoped_decision(envelope, name, name)?;
+            }
+            insert_decision_under(envelope, "no-scope", None)?;
+            admit(envelope, "observed-own")?;
+            admit(envelope, "observed-foreign")?;
+            Ok(String::new())
+        });
+        write.unwrap();
+        let asked =
+            "own foreign observed-own observed-foreign bare branch set set-of-two no-scope nobody";
+        let asked: Vec<&str> = asked.split(' ').collect();
+        let slot = ScopeListSlot::default();
+        let read = || {
+            let [without, with] = [None, Some(&slot)].map(|lists| by_ids(&store, &asked, lists));
+            assert_eq!(with, without);
+            with
+        };
+        let kept = ["bare", "branch", "no-scope", "observed-own", "own", "set"];
+        assert_eq!(read().unwrap(), kept);
+        assert!(held(&slot).is_some());
+        // Four of the scopes are kept, and 509 more bring them past the bound.
+        let connection = fixture_rows(
+            directory.path(),
+            "WITH RECURSIVE numbered(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbered WHERE n<509)
+             INSERT INTO scopes(scope_id,object_id,domain_id,created_commit_seq,sensitivity_class)
+             SELECT 'many-'||n,'many-object-'||n,'memory',3,'normal' FROM numbered",
+        );
+        assert_eq!(read().unwrap(), kept);
+        assert!(held(&slot).is_none());
+        let run = |sql: &str| connection.execute_batch(sql).unwrap();
+        run("DELETE FROM scopes WHERE scope_id LIKE 'many-%'");
+        run("UPDATE scope_term SET set_values=CAST('not json' AS BLOB)
+             WHERE scope_id='scope-set-of-two'");
+        assert_eq!(read(), Err(KernelError::Io));
+        assert!(held(&slot).is_none());
+    }
+
+    /// A slot holds a list of 81,920 bytes and none past them, and nothing of a listing that was stopped, which
+    /// fails its request. The list is `["scope-one","<id>"]`, 16 bytes beside the further scope's id.
+    #[test]
+    fn a_slot_holds_no_list_past_its_bytes_and_none_that_was_stopped() {
+        let (directory, store) = store_of_two_scopes();
+        // The lists `slot` answers, where the reader stops behind `most` steps, and the steps taken.
+        let list = |slot: &ScopeListSlot, most: usize| {
+            let steps = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let taken = Arc::clone(&steps);
+            let listed = store.read_snapshot(1, |tx, _| {
+                let stop = move || taken.fetch_add(1, Ordering::Relaxed) >= most;
+                tx.progress_handler(1, Some(stop)).map_err(map_sqlite)?;
+                let lists = slot.at(tx, store.incarnation(), PROJECT_ONE);
+                tx.progress_handler(0, None::<fn() -> bool>)
+                    .map_err(map_sqlite)?;
+                Ok(lists?.is_some())
+            });
+            let listed = listed.map(|(_, listed)| listed);
+            assert_eq!(held(slot).is_some(), listed == Ok(true));
+            (listed, steps.load(Ordering::Relaxed))
+        };
+        let id = "x".repeat(81_905);
+        let connection = fixture_rows(
+            directory.path(),
+            &format!(
+                "INSERT INTO scopes(scope_id,object_id,domain_id,created_commit_seq,sensitivity_class)
+                 VALUES('{id}','long','memory',1,'normal')"
+            ),
+        );
+        assert_eq!(list(&ScopeListSlot::default(), usize::MAX).0, Ok(false));
+        let shorten = "UPDATE scopes SET scope_id=substr(scope_id,2) WHERE object_id='long'";
+        connection.execute_batch(shorten).unwrap();
+        let (listed, steps) = list(&ScopeListSlot::default(), usize::MAX);
+        assert_eq!(listed, Ok(true));
+        for most in [steps / 4, 3 * steps / 4] {
+            let stopped = list(&ScopeListSlot::default(), most).0;
+            assert_eq!(stopped, Err(KernelError::Deadline));
+        }
+    }
+
+    /// A row another writer numbered -1 makes no unwritten id read as held under its scope.
+    #[test]
+    fn a_row_numbered_minus_one_holds_no_unwritten_id() {
+        let (directory, store) = store_of_two_scopes();
+        let writer = rusqlite::Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+        let numbered = "UPDATE decisions SET rowid=-1 WHERE scope_id='scope-one';
+                        UPDATE observations SET rowid=-1 WHERE scope_id='scope-one'";
+        writer.execute_batch(numbered).unwrap();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let lists = ScopeListSlot::default();
+        let seek = |id: &str, listed: bool| {
+            let read = |p: &mut crate::Preview<'_>| match listed {
+                false => p.scope_holds_object("scope-one", id).map(Some),
+                true => p
+                    .scopes_that_can_match(PROJECT_ONE, &lists)?
+                    .map(|scopes| scopes.hold_object(id))
+                    .transpose(),
+            };
+            store.preview(deadline, read).unwrap().1
+        };
+        for listed in [false, true] {
+            let held = ["nobody", "own", "observed-own"].map(|id| seek(id, listed));
+            assert_eq!(held, [Some(false), Some(true), Some(true)]);
+        }
+    }
+
+    /// Each statement of the seeks by which a scope or a list of scopes holds an object reads an index alone:
+    /// the steps are the engine's words for a search that opens no table. A lookup that learns the scope from
+    /// the row, as `WHERE object_id=?1 AND scope_id=?2` does, fails here: its step names no covering index.
+    #[test]
+    fn the_seeks_of_a_held_object_open_no_table() {
+        use crate::envelope::{ROW_ID_SQL, UNDER_SCOPE_SQL};
+        let (_directory, store) = store_of_two_scopes();
+        let plan = |sql: &str, params: &[&dyn rusqlite::ToSql]| {
+            store
+                .read_snapshot(store.tip().unwrap(), |tx, _| {
+                    let mut statement = tx.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+                    let steps = statement.query_map(params, |row| row.get::<_, String>(3));
+                    Ok(steps.unwrap().map(Result::unwrap).collect::<Vec<_>>())
+                })
+                .unwrap()
+                .1
+        };
+        for (index, (table, alias)) in [("decisions", "d"), ("observations", "b")]
+            .into_iter()
+            .enumerate()
+        {
+            let under = |name: &str| {
+                format!(
+                    "SEARCH {name} USING COVERING INDEX idx_{table}_scope_fk (scope_id=? AND rowid=?)"
+                )
+            };
+            assert_eq!(
+                plan(ROW_ID_SQL[index], &[&"own"]),
+                [format!(
+                    "SEARCH {table} USING COVERING INDEX sqlite_autoindex_{table}_2 (object_id=?)"
+                )]
+            );
+            assert_eq!(
+                plan(UNDER_SCOPE_SQL[index], &[&"scope-one", &1_i64]),
+                [under(table)]
+            );
+            let listed = plan(
+                UNDER_LISTED_SCOPES_SQL[index],
+                &[&r#"["scope-one"]"#, &1_i64],
+            );
+            assert_eq!(listed.len(), 2, "{listed:?}");
+            assert!(listed[0].starts_with("SCAN s VIRTUAL TABLE"), "{listed:?}");
+            assert_eq!(listed[1], under(alias));
+        }
+    }
+
+    const PROJECT_ONE: ScopeTermFilter<'static> = ScopeTermFilter {
+        dimension: Dimension::Project,
+        value: "one",
+    };
+
+    /// A key another scope holds and a key nobody wrote run the same seeks, under the project's own scope and
+    /// under the listed scopes: by a count of the engine's steps they differ by at most the one step onto the held
+    /// key's own index entry. A lookup that reads the row of a held key, or that leaves the second seek out for an
+    /// id that names no row, differs by more.
+    #[test]
+    fn a_key_another_scope_holds_runs_the_seeks_of_a_key_nobody_wrote() {
+        let (_directory, store) = store_of_two_scopes();
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        let lists = ScopeListSlot::default();
+        let read = |preview: &mut crate::Preview<'_>| {
+            let scopes = preview.scopes_that_can_match(PROJECT_ONE, &lists)?.unwrap();
+            for listed in [false, true] {
+                let seek = |object: &str| match listed {
+                    false => preview.scope_holds_object("scope-one", object).unwrap(),
+                    true => scopes.hold_object(object).unwrap(),
+                };
+                // The first run of each seek prepares its statements.
+                let counted = |object: &str| {
+                    seek(object);
+                    preview.sqlite_steps_for_test(|_| Ok(seek(object))).unwrap()
+                };
+                assert!(counted("own").1 && counted("observed-own").1);
+                let (unwritten, held) = counted("nobody");
+                assert!(!held);
+                for foreign in ["foreign", "observed-foreign"] {
+                    let (steps, held) = counted(foreign);
+                    assert!(!held, "{foreign}");
+                    assert!(
+                        steps.abs_diff(unwritten) <= 1,
+                        "{foreign} took {steps} steps beside {unwritten}, listed {listed}"
+                    );
+                }
+            }
+            Ok(())
+        };
+        store.preview(deadline, read).unwrap();
+    }
+
+    /// VM steps of the page statement for one chunk read by the commits of the project `one`, continued from the
+    /// first row of that project's oldest commit, and the ids of the rows it returned. The oldest commit holds the
+    /// decisions `own-a` and `own-b`, and each of the `newer` commits behind it one decision and one observation of
+    /// the same project.
+    fn continued_chunk_steps(newer: usize) -> (usize, Vec<String>) {
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        let oldest = store
+            .commit(scoped_chunk_intent("own"), |envelope| {
+                insert_project_scopes(envelope)?;
+                insert_scoped_decision(envelope, "own-a", "one")?;
+                insert_scoped_decision(envelope, "own-b", "one")?;
+                Ok(String::new())
+            })
+            .unwrap()
+            .commit_seq;
+        let mut newest = oldest;
+        for commit in 0..newer {
+            let name = format!("newer-{commit}");
+            newest = store
+                .commit(scoped_chunk_intent(&name), |envelope| {
+                    insert_scoped_decision(envelope, &name, "one")?;
+                    insert_scoped_observation(envelope, &name, "one")?;
+                    Ok(String::new())
+                })
+                .unwrap()
+                .commit_seq;
+        }
+        let after = ServingPosition {
+            created_commit_seq: oldest,
+            object_id: "own-a",
+        };
+        let term = ScopeTermFilter {
+            dimension: Dimension::Project,
+            value: "one",
+        };
+        let read = |tx: &Transaction<'_>, scopes: Option<&MatchingScopes>| {
+            served_chunk(
+                tx,
+                Surface::ExplicitSearch,
+                newest,
+                Some(after),
+                usize::MAX,
+                u64::MAX,
+                ChunkScope::Commits(term, scopes),
+            )
+        };
+        let (_, measured) = store
+            .read_snapshot(newest, |tx, _| {
+                // The scopes that can match the term, listed once as a chunk lists them, ahead of the count.
+                let scopes = matching_scopes(tx, term).map_err(map_sqlite)?;
+                // The first read warms the query path before VM-step counting begins.
+                read(tx, scopes.as_ref())?;
+                let steps = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+                let counter = std::sync::Arc::clone(&steps);
+                tx.progress_handler(
+                    1,
+                    Some(move || {
+                        counter.fetch_add(1, Ordering::Relaxed);
+                        false
+                    }),
+                )
+                .map_err(map_sqlite)?;
+                let chunk = read(tx, scopes.as_ref());
+                tx.progress_handler(0, None::<fn() -> bool>)
+                    .map_err(map_sqlite)?;
+                let (rows, _) = chunk?;
+                let ids = rows.into_iter().map(|entry| entry.row.object.object_id);
+                Ok((steps.load(Ordering::Relaxed), ids.collect()))
+            })
+            .unwrap();
+        measured
+    }
+
+    /// A chunk read by a scope's commits that continues from a position lists no commit of the scope newer than
+    /// that position's commit: by a count of the statement's steps, each newer commit of the same scope, with a
+    /// decision and an observation of it, adds at most 32 VM steps to the continuation from the scope's oldest commit,
+    /// for the list's seeks of the scope's rows. An arm of the commit list that listed the newer commits too would
+    /// read their rows again at each chunk, some 300 VM steps a commit.
+    ///
+    /// The 32-step limit bounds the average increase in statement cost per added commit over each interval: 0 to 2
+    /// and 2 to 40 newer commits.
+    #[test]
+    fn a_continued_chunk_by_scope_commits_lists_no_commit_newer_than_its_position() {
+        let (behind_none, no_rows) = continued_chunk_steps(0);
+        let (behind_two, rows) = continued_chunk_steps(2);
+        let (behind_forty, more_rows) = continued_chunk_steps(40);
+        let own_b = vec!["own-b".to_string()];
+        assert_eq!(
+            (no_rows, rows, more_rows),
+            (own_b.clone(), own_b.clone(), own_b)
+        );
+        assert!(
+            behind_two <= behind_none + 2 * 32
+                && behind_two < behind_forty
+                && behind_forty <= behind_two + 38 * 32,
+            "the continuation cost {behind_none} VM steps behind no newer commit, {behind_two} behind 2 and \
+             {behind_forty} behind 40"
+        );
+    }
+
+    /// A chunk that checks its own scope and serves that scope's row begins one transaction on the store's
+    /// connections, the read it serves from: a check that read in a transaction of its own, on another pooled reader
+    /// or the same one, would begin a second.
+    #[test]
+    fn a_chunk_checks_its_own_scope_in_its_one_read_transaction() {
+        use rusqlite::hooks::{AuthAction, AuthContext, Authorization, TransactionOperation};
+
+        let directory = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(directory.path()).unwrap();
+        store
+            .commit(
+                crate::CommitIntent {
+                    producer: "own-scope-reader-test".to_string(),
+                    operation_key: "own".to_string(),
+                    request_digest: "c".repeat(64),
+                    actor: "test".to_string(),
+                    cause: "proof".to_string(),
+                },
+                |envelope| {
+                    envelope.insert_domain(crate::DomainSpec {
+                        domain_id: "memory".to_string(),
+                        object_id: "memory-object".to_string(),
+                        name: "memory".to_string(),
+                        source_kind: "fixture".to_string(),
+                        source_id: "memory".to_string(),
+                        source_revision: 1,
+                        sensitivity: Sensitivity::Normal,
+                    })?;
+                    envelope.insert_scope(crate::ScopeSpec {
+                        scope_id: "scope-one".to_string(),
+                        object_id: "scope-object-one".to_string(),
+                        domain_id: "memory".to_string(),
+                        source_kind: "fixture".to_string(),
+                        source_id: "scope-one".to_string(),
+                        source_revision: 1,
+                        sensitivity: Sensitivity::Normal,
+                        terms: vec![crate::ScopeTermSpec {
+                            dimension: "project".to_string(),
+                            operator: "exact".to_string(),
+                            exact_value: Some("one".to_string()),
+                            ..crate::ScopeTermSpec::default()
+                        }],
+                    })?;
+                    envelope.insert_decision(crate::DecisionSpec {
+                        decision_id: "decision-own".to_string(),
+                        object_id: "own".to_string(),
+                        domain_id: "memory".to_string(),
+                        proposition_id: None,
+                        scope_id: Some("scope-one".to_string()),
+                        anchor_id: None,
+                        evidence_id: None,
+                        decision_kind: "memory".to_string(),
+                        payload: crate::DecisionPayload {
+                            summary: "own".to_string(),
+                            rationale: "own".to_string(),
+                        },
+                        source_kind: "fixture".to_string(),
+                        source_id: "src/own".to_string(),
+                        source_revision: 1,
+                        sensitivity: Sensitivity::Normal,
+                    })?;
+                    envelope.record_admission(AdmissionRequest {
+                        candidate_id: None,
+                        subject_object_id: Some("own".to_string()),
+                        source_class: Some(SourceClass::ExplicitUser),
+                        taint_class: Some(TaintClass::UserExplicit),
+                        event: AdmissionEvent {
+                            kind: EventKind::Other,
+                            trigger_object_id: None,
+                            approval_object_id: None,
+                            evidence_id: None,
+                            reason: "fixture".to_string(),
+                        },
+                    })?;
+                    Ok(String::new())
+                },
+            )
+            .unwrap();
+        let tip = store.tip().unwrap();
+        // Every connection of the store counts the transactions it begins.
+        let begun = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count_begins = |connection: &rusqlite::Connection| {
+            let begun = std::sync::Arc::clone(&begun);
+            connection
+                .authorizer(Some(move |context: AuthContext<'_>| {
+                    if let AuthAction::Transaction {
+                        operation: TransactionOperation::Begin,
+                    } = context.action
+                    {
+                        begun.fetch_add(1, Ordering::SeqCst);
+                    }
+                    Authorization::Allow
+                }))
+                .unwrap();
+        };
+        count_begins(&store.lock_writer().unwrap());
+        for reader in &store.readers {
+            count_begins(&reader.lock().unwrap());
+        }
+        let chunk = store
+            .visible_chunk_as_of_in_scope(
+                Surface::ExplicitSearch,
+                tip,
+                None,
+                100,
+                u64::MAX,
+                Some(ScopeTermFilter {
+                    dimension: Dimension::Project,
+                    value: "one",
+                }),
+                None,
+                Some("scope-one"),
+            )
+            .unwrap();
+        assert_eq!(begun.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            chunk
+                .rows
+                .iter()
+                .map(|entry| entry.row.object.object_id.as_str())
+                .collect::<Vec<_>>(),
+            ["own"]
         );
     }
 
@@ -7019,7 +9933,7 @@ mod tests {
                 after,
                 min_rows,
                 u64::MAX,
-                None,
+                ChunkScope::Walk(None),
             )
         };
         let (_, measured) = store

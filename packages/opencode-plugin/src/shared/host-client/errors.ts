@@ -17,11 +17,16 @@ export const DAEMON_GENERATION_CHANGED_CODE = "daemon_generation_changed";
  * rejected.
  */
 export function isHostCallError(error: unknown): error is HostCallError {
-    if (error instanceof HostCallError) return true;
-    if (!(error instanceof Error) || error.name !== "HostCallError") return false;
-    const { kind, code } = error as { kind?: unknown; code?: unknown };
-    if (typeof kind !== "string" || !CALL_ERROR_KINDS.includes(kind)) return false;
-    return code === undefined || typeof code === "string";
+    try {
+        if (error instanceof HostCallError) return true;
+        if (!(error instanceof Error) || error.name !== "HostCallError") return false;
+        const { kind, code } = error as { kind?: unknown; code?: unknown };
+        if (typeof kind !== "string" || !CALL_ERROR_KINDS.includes(kind)) return false;
+        return code === undefined || typeof code === "string";
+    } catch {
+        // Its own prototype or members cannot be read, as those of ours can.
+        return false;
+    }
 }
 
 /**

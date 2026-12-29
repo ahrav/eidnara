@@ -18,6 +18,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 serde_norway = { workspace = true }
 sha2 = { workspace = true }
+storage = { workspace = true, features = ["sqlite"] }
 # Checkout snapshots and fixture repositories both use gix object APIs; no git CLI, even in tests.
 gix = { workspace = true }
 semver = { workspace = true }
@@ -29,14 +30,19 @@ thiserror = { workspace = true }
 test-support = []
 
 [dev-dependencies]
+power-cut = { workspace = true }
 # Self dev-dependency so integration tests see the `test-support` helpers.
 kernel = { path = ".", features = ["test-support"] }
-# The kernel restates `storage::APPLICATION_ID` and `storage::USER_VERSION`
-# rather than importing them; a test pins the two pairs equal.
-storage = { workspace = true }
+# The kernel's own code takes one function from the storage crate,
+# `storage::immutable_uri` (the dependency above). It restates
+# `storage::APPLICATION_ID` and `storage::USER_VERSION` rather than importing
+# them; a test pins the two pairs equal. The refused-commit tests fail the
+# log's sync through the storage crate's test-only file layer.
+storage = { workspace = true, features = ["test-support"] }
 secret-scanner = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
+rusqlite = { workspace = true, features = ["limits"] } # A test lowers the length limit of the store's readers.
 # The evaluator's eligibility-spec pin and reducer are checked against the
 # kernel's judge here, so the kernel breaks first when its rules change.
 eval-core = { workspace = true }

@@ -14,6 +14,7 @@ import {
     openSync,
     readdirSync,
     readFileSync,
+    realpathSync,
     renameSync,
     rmSync,
     symlinkSync,
@@ -36,7 +37,7 @@ import {
 } from "./bootstrap";
 
 function tempDir(prefix: string): string {
-    return mkdtempSync(path.join(os.tmpdir(), prefix));
+    return mkdtempSync(path.join(realpathSync(os.tmpdir()), prefix));
 }
 
 function sha256(bytes: Buffer | string): string {
@@ -454,7 +455,12 @@ describe("bootstrap staging (U3 scenarios 3 and 6)", () => {
         const originalStat = fs.lstatSync;
         let replacements = 0;
         const stat = spyOn(fs, "lstatSync").mockImplementation((file, options) => {
-            if (file === finalPath && (replacements === 0 || kind === "continuous")) {
+            if (
+                typeof file === "string" &&
+                file.startsWith("/proc/self/fd/") &&
+                path.basename(file) === digest &&
+                (replacements === 0 || kind === "continuous")
+            ) {
                 replacements++;
                 const winner = path.join(store, `concurrent-winner-${replacements}`);
                 if (kind === "symlink") {
@@ -493,6 +499,57 @@ describe("bootstrap staging (U3 scenarios 3 and 6)", () => {
             expect(replacements).toBe(kind === "continuous" ? 3 : 1);
         } finally {
             stat.mockRestore();
+            rmSync(dir, { recursive: true, force: true });
+        }
+    });
+
+    test.each([
+        false,
+        true,
+    ])("writes and cleans up through the admitted directory even after its name moves (digest mismatch: %s)", (mismatch) => {
+        const dir = tempDir("eidnara-stage-move-");
+        const source = path.join(dir, "launcher");
+        const named = path.join(dir, "store");
+        const held = path.join(dir, "held");
+        const bytes = Buffer.from("launcher bytes\n");
+        const digest = sha256(mismatch ? "other bytes\n" : bytes);
+        writeFileSync(source, bytes, { mode: 0o755 });
+        const readDir = fs.readdirSync;
+        const write = fs.writeSync;
+        let swapped = false;
+        const observed: Array<{ held: number; named: number }> = [];
+        const scan = spyOn(fs, "readdirSync").mockImplementation((...args) => {
+            if (!swapped) {
+                swapped = true;
+                renameSync(named, held);
+                mkdirSync(named, { mode: 0o700 });
+            }
+            return readDir(...args);
+        });
+        const copying = spyOn(fs, "writeSync").mockImplementation((...args) => {
+            observed.push({ held: readDir(held).length, named: readDir(named).length });
+            return write(...args);
+        });
+        try {
+            expect(() =>
+                stageBootstrap({
+                    sourcePath: source,
+                    destDir: named,
+                    expectedSha256: digest,
+                    availableBytesOverride: 1n << 40n,
+                }),
+            ).toThrow(
+                mismatch ? "launcher source digest mismatch" : "destination identity drifted",
+            );
+            expect(swapped).toBe(true);
+            expect(observed.length).toBeGreaterThan(0);
+            expect(observed.every((item) => item.held === 1 && item.named === 0)).toBe(true);
+            expect(readDir(named)).toEqual([]);
+            expect(readDir(held)).toEqual(mismatch ? [] : [digest]);
+            if (!mismatch) expect(readFileSync(path.join(held, digest))).toEqual(bytes);
+        } finally {
+            copying.mockRestore();
+            scan.mockRestore();
             rmSync(dir, { recursive: true, force: true });
         }
     });
@@ -794,11 +851,7 @@ describe("bootstrap staging (U3 scenarios 3 and 6)", () => {
         }
     });
 
-    test("an unmapped filesystem error still becomes a closed lifecycle reason", () => {
-        // A dangling-symlink destination makes mkdirSync throw EEXIST.
-        // An unhandled EEXIST escapes as a bare Error with no reason.
-        // Callers branch on a closed union, so EEXIST must map to a union member.
-        // mishandles it.
+    test("a dangling destination link is invalid, not absent", () => {
         const dir = tempDir("eidnara-stage-unmapped-");
         try {
             const source = path.join(dir, "launcher");
@@ -830,7 +883,7 @@ describe("bootstrap staging (U3 scenarios 3 and 6)", () => {
             const bytes = Buffer.from("retained-launcher\n");
             const digest = sha256(bytes);
             const store = path.join(dir, "store");
-            mkdirSync(store, { recursive: true });
+            mkdirSync(store, { mode: 0o700 });
             const real = path.join(dir, "elsewhere");
             writeFileSync(real, bytes, { mode: 0o500 });
             // The digest-addressed name is a symlink: present, untrustworthy.

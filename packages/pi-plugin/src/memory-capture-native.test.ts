@@ -181,11 +181,11 @@ it("resolves a canonical lease model to the host provider and returns the lease 
     expect(streamed).toEqual(["openai-codex/m"]);
 });
 
-it("reports provider auth and transport failures as provider_unavailable, not model_failed", async () => {
+function geminiCapture(registeredUnder: string) {
     const model: Model<Api> = {
-        id: "m",
-        name: "custom",
-        provider: "custom-native",
+        id: "gemini-2.5-flash",
+        name: "gemini",
+        provider: registeredUnder,
         api: source,
         baseUrl: "http://127.0.0.1",
         reasoning: false,
@@ -194,110 +194,572 @@ it("reports provider auth and transport failures as provider_unavailable, not mo
         contextWindow: 32000,
         maxTokens: 16000,
     };
-    const failed = (errorMessage: string): AssistantMessage => ({
+    const result: AssistantMessage = {
         role: "assistant",
-        content: [],
+        content: [{ type: "text", text: "ok" }],
         api: source,
         provider: model.provider,
         model: model.id,
-        stopReason: "error",
-        errorMessage,
+        stopReason: "stop",
         timestamp: 0,
         usage: {
-            input: 0,
-            output: 0,
+            input: 1,
+            output: 1,
             cacheRead: 0,
             cacheWrite: 0,
-            totalTokens: 0,
+            totalTokens: 2,
             cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
         },
-    });
-    let errorMessage = "";
-    const stream: Parameters<typeof registerApiProvider>[0]["streamSimple"] = () => {
+    };
+    const streamed: string[] = [];
+    const stream: Parameters<typeof registerApiProvider>[0]["streamSimple"] = (streamModel) => {
+        streamed.push(`${streamModel.provider}/${streamModel.id}`);
         const events = createAssistantMessageEventStream();
-        events.push({ type: "error", reason: "error", error: failed(errorMessage) });
+        events.push({ type: "text_delta", contentIndex: 0, delta: "ok", partial: result });
+        events.push({ type: "done", reason: "stop", message: result });
         return events;
     };
     registerApiProvider({ api: source, stream, streamSimple: stream }, source);
+    const looked: string[] = [];
     const executor = piMemoryCaptureExecutor({
         modelRegistry: {
-            find: () => model,
+            find: (provider: string, id: string) => {
+                looked.push(`${provider}/${id}`);
+                return provider === registeredUnder && id === model.id ? model : undefined;
+            },
             getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
         },
     } as never);
-    const codeFor = async (message: string): Promise<string> => {
-        errorMessage = message;
-        try {
-            await executor(
-                {
-                    model: "custom-native/m",
-                    system: "system",
-                    prompt: "source",
-                    maxOutputTokens: 8192,
-                    maxOutputBytes: 131072,
-                    maxDurationMs: 90000,
-                },
-                new AbortController().signal,
-            );
-        } catch (error) {
-            return (error as { code: string }).code;
-        }
-        return "resolved";
-    };
-    expect(await codeFor("401 Unauthorized: invalid API key")).toBe("provider_unavailable");
-    expect(await codeFor("429 Too Many Requests")).toBe("provider_unavailable");
-    expect(await codeFor("fetch failed: ECONNREFUSED")).toBe("provider_unavailable");
-    // Pi's request-setup diagnostics for this capture's provider and API, a wrapped cause included.
-    for (const setup of [
+    const capture = (lease: string) =>
+        executor(
+            {
+                model: lease,
+                system: "system",
+                prompt: "source",
+                maxOutputTokens: 8192,
+                maxOutputBytes: 131072,
+                maxDurationMs: 90000,
+            },
+            new AbortController().signal,
+        );
+    return { capture, looked, streamed };
+}
+
+it("resolves a google lease model under the google provider", async () => {
+    const { capture, looked, streamed } = geminiCapture("google");
+    expect(await capture("google/gemini-2.5-flash")).toEqual({
+        model: "google/gemini-2.5-flash",
+        text: "ok",
+    });
+    expect(looked).toEqual(["google/gemini-2.5-flash"]);
+    expect(streamed).toEqual(["google/gemini-2.5-flash"]);
+});
+
+it("resolves a google-antigravity lease in a registry that holds google-antigravity alone", async () => {
+    const { capture, looked, streamed } = geminiCapture("google-antigravity");
+    expect(await capture("google-antigravity/gemini-2.5-flash")).toEqual({
+        model: "google-antigravity/gemini-2.5-flash",
+        text: "ok",
+    });
+    await expect(capture("google/gemini-2.5-flash")).rejects.toMatchObject({
+        code: "provider_unavailable",
+        obstacle: "Pi has no model google/gemini-2.5-flash",
+    });
+    expect(looked).toEqual(["google-antigravity/gemini-2.5-flash", "google/gemini-2.5-flash"]);
+    expect(streamed).toEqual(["google-antigravity/gemini-2.5-flash"]);
+});
+
+/**
+ * The word for a stream that ends with an `error` event of `end`, or for a request that throws its text. The adapter
+ * reports the answer's status where one is given.
+ */
+function failedAs(
+    end: { errorMessage?: unknown; rawStopReason?: unknown },
+    { status, thrown }: { status?: number; thrown?: boolean } = {},
+): Promise<string> {
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: () => captureModel,
+            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
+            streamSimple: (
+                _model: unknown,
+                _context: unknown,
+                options: { onResponse(response: object): void },
+            ) => {
+                if (thrown) throw new Error(String(end.errorMessage));
+                if (status) options.onResponse({ status, headers: {} });
+                const events = createAssistantMessageEventStream();
+                const error = { ...captureResult(""), stopReason: "error", ...end } as never;
+                events.push({ type: "error", reason: "error", error });
+                return events;
+            },
+        },
+    } as never);
+    const work = { ...CAPTURE_WORK, model: "custom-native/m" };
+    return executor(work, new AbortController().signal).then(
+        () => "resolved",
+        (error) => (error as { code: string }).code,
+    );
+}
+
+it("takes a failed stream for the model's failure by its stop reason, whatever its text says of auth or the network", async () => {
+    for (const errorMessage of [
+        "401 Unauthorized: invalid API key",
+        "fetch failed: ECONNREFUSED",
         "Provider is not configured: custom-native",
-        "Unknown provider: custom-native",
-        "No API key for provider: custom-native",
-        'No API key provided for provider "custom-native"',
-        'No API key found for "custom-native"',
-        "No API key found for custom-native.",
-        `Provider custom-native has no API implementation for "${source}"`,
-        "Virtual model custom-native/m must be routed before streaming",
-        "API key auth check failed for provider custom-native: denied",
-        "API key auth failed for provider custom-native: vault locked",
-        "Credential store read failed for custom-native",
-        "Credential store modify failed for custom-native: busy",
-        "OAuth refresh failed for custom-native: invalid_grant",
-        "OAuth auth derivation failed for custom-native",
-        `No API provider registered for api: ${source}`,
-        'Failed to resolve model "custom-native/m" header "x-team" from environment variable: TEAM',
-        'Failed to resolve provider "custom-native" header "x-team" from shell command: team-token',
-        'Failed to resolve model "custom-native/m" header "x-team" from shell command: first\nsecond',
-        'Failed to resolve API key for provider "custom-native"',
-    ]) {
-        expect(await codeFor(setup)).toBe("provider_unavailable");
-    }
-    // A provider's own rejection that quotes these words, names another target, or carries the
-    // diagnostic after other text is a model failure.
-    for (const rejection of [
-        "invalid_request_error: this model is not configured for json output",
-        "invalid_request_error: unsupported parameter",
         "Unknown provider: other-provider",
-        "Provider is not configured: other-provider",
-        "Unknown provider: custom-native-2",
-        "Unknown provider: custom-native: unsupported parameter",
-        "No API key found for custom-native.\nUnsupported parameter",
-        `No API provider registered for api: ${source}: unsupported parameter`,
-        "No API provider registered for api: other-api",
-        "upstream: Provider is not configured: custom-native",
-        "upstream: Unknown provider: custom-native",
-        "upstream says no API key for provider: custom-native",
-        // Pi 1.9 raises this one only from its Google Interactions adapter.
-        "No credentials for provider: custom-native",
-        "Virtual model custom-native/other must be routed before streaming",
-        'Provider custom-native has no API implementation for "other-api"',
-        "Credential store read failed for other-provider",
-        "Credential store read failed for custom-native-2",
-        "Credential store read failed for custom-nativeX",
-        "upstream: Credential store read failed for custom-native",
-        'Failed to resolve model "custom-native/other" header "x-team"',
-        'Failed to resolve model "custom-native/m" header "x-team"; see the docs',
+        "invalid_request_error: unsupported parameter",
+        "The model refused to complete the request",
     ]) {
-        expect(await codeFor(rejection)).toBe("model_failed");
+        for (const thrown of [false, true])
+            expect([errorMessage, await failedAs({ errorMessage }, { thrown })]).toEqual([
+                errorMessage,
+                "provider_unavailable",
+            ]);
+    }
+    const errorMessage = "401 Unauthorized: network connection timed out";
+    for (const [code, reasons] of [
+        [
+            "model_failed",
+            [
+                "refusal",
+                "guardrail_intervened",
+                "content_filter.refusal",
+                "incomplete.content_filter",
+                "SAFETY",
+                "tool_use",
+                // A word of the lists inside a reason, behind its dot or at its start is no such reason.
+                "output_validation_failed",
+                "failed_moderation",
+                "content_filter.ERROR_TOXIC",
+                "content_filter.stop",
+                "stopped",
+            ],
+        ],
+        // The answer was whole or cut, and its stream broke behind that.
+        [
+            "provider_unavailable",
+            [
+                "end",
+                "end_turn",
+                "pause_turn",
+                "stop",
+                "stop.end_turn",
+                "STOP",
+                "stop_sequence",
+                "completed",
+                "in_progress",
+                "queued",
+                "cancelled",
+                "length",
+                "model_length",
+                "max_tokens",
+                "model_context_window_exceeded",
+                "CONTINUATION",
+                "incomplete",
+                "incomplete.max_output_tokens",
+            ],
+        ],
+        // The reason names a failure of the network or of the server.
+        [
+            "provider_unavailable",
+            [
+                "network_error",
+                "server_error",
+                "upstream_error",
+                "overloaded_error",
+                "timeout_error",
+                "rate_limit_error",
+                "upstream_timeout",
+                "error",
+                "error.server",
+                "failed",
+                "insufficient_system_resource",
+                // The names of the kind that an OpenAI-compatible server passes through, and a word in capitals.
+                "connection_error",
+                "internal_error",
+                "internal_server_error",
+                "api_error",
+                "provider_error",
+                "engine_error",
+                "FAILED",
+            ],
+        ],
+    ] as const)
+        for (const rawStopReason of reasons)
+            expect([rawStopReason, await failedAs({ errorMessage, rawStopReason })]).toEqual([
+                rawStopReason,
+                code,
+            ]);
+    // An adapter keeps what its peer sent. A value that is no text, or a blank one, is no reason.
+    for (const rawStopReason of [3, "", " "])
+        expect(await failedAs({ errorMessage, rawStopReason })).toBe("provider_unavailable");
+});
+
+const OVERFLOW = "prompt is too long: 213462 tokens > 200000 maximum";
+const THROTTLE = "Too many tokens, please wait before trying again.";
+const LONG = "x".repeat(5_000);
+
+// The adapter reports no status here, as an extension's can. A text of the window or of the request's size is the
+// model's. One that only counts tokens tells a throttle or a used-up quota as well, and is the provider's.
+it.each([
+    [
+        "a window beside a throttle's word",
+        `${OVERFLOW}. Requests can be throttled.`,
+        "model_failed",
+    ],
+    ["a window beside a page's name", `${OVERFLOW}. See the page on rate limits.`, "model_failed"],
+    ["a window behind a server's code", `server_error: ${OVERFLOW}`, "model_failed"],
+    ["a window ahead of a long rest", `${OVERFLOW} ${LONG}`, "model_failed"],
+    [
+        "Copilot's window",
+        "rate limits apply: prompt token count of 70000 exceeds the limit of 64000",
+        "model_failed",
+    ],
+    ["z.ai's window", "Prompt exceeds max length. See the page on rate limits.", "model_failed"],
+    ["z.ai's other text", "Prompt too long. See the page on rate limits.", "model_failed"],
+    [
+        "Anthropic's window with its answer",
+        "input length and `max_tokens` exceed context limit: 188240 + 21333 > 200000",
+        "model_failed",
+    ],
+    [
+        "Cohere's window",
+        "too many tokens: size limit exceeded by 168512 tokens. Try using shorter or fewer inputs.",
+        "model_failed",
+    ],
+    ["a prompt's numeric limit", "Prompt exceeds the limit of 64000 tokens", "model_failed"],
+    [
+        "DashScope's window",
+        "Range of input length should be [1, 98304]. See the page on rate limits.",
+        "model_failed",
+    ],
+    [
+        "Poolside's window",
+        "Input length 265330 exceeds the maximum allowed input length of 262144 tokens. See the page on rate limits.",
+        "model_failed",
+    ],
+    [
+        "OpenCode Go's size",
+        "decoded body exceeds 50331648 bytes. See the page on rate limits.",
+        "model_failed",
+    ],
+    [
+        "Anthropic's size",
+        '{"error":{"type":"request_too_large","message":"See the page on rate limits."}}',
+        "model_failed",
+    ],
+    [
+        "LiteLLM's window",
+        "Context Window exceeded for given call. See the page on rate limits.",
+        "model_failed",
+    ],
+    [
+        "Together's window",
+        "The input (12000 tokens) is longer than the model's context length (8192 tokens). See the page on rate limits.",
+        "model_failed",
+    ],
+    [
+        "DS4's window",
+        "Prompt has 230000 tokens, but the configured context size is 200000 tokens. See the page on rate limits.",
+        "model_failed",
+    ],
+    [
+        "LiteLLM's other text",
+        "Requested token count exceeds the model's maximum context length of 131072 tokens. See the page on rate limits.",
+        "model_failed",
+    ],
+    [
+        "Cohere's older text",
+        "too many tokens: total number of tokens in the prompt cannot exceed 4081 - received 4292.",
+        "model_failed",
+    ],
+    // The status stands ahead of the text.
+    ["a 413 beside a page's name", "413: See the page on rate limits.", "model_failed"],
+    ["a 413 behind an adapter's name", "Mistral API error (413): Too many tokens", "model_failed"],
+    ["a 400 at the head", "400: Too many tokens", "model_failed"],
+    ["a 429 beside a window", `429: ${OVERFLOW}`, "provider_unavailable"],
+    ["a 429 inside a window's text", `${OVERFLOW} (429)`, "model_failed"],
+    [
+        "a count of tokens ahead of a window",
+        "429,512 tokens exceed the maximum context length of 200,000",
+        "model_failed",
+    ],
+    ["a 413's words", "request entity too large", "model_failed"],
+    ["a count of tokens", "Too many tokens", "provider_unavailable"],
+    ["a used-up count", "Token limit exceeded", "provider_unavailable"],
+    ["a numeric limit", "Usage exceeds the limit of 6000", "provider_unavailable"],
+    ["a 429 at the head", "429 Too many tokens", "provider_unavailable"],
+    [
+        "a code at the head",
+        "Error Code usage_not_included: Too many tokens",
+        "provider_unavailable",
+    ],
+    [
+        "a code in brackets",
+        "403 Forbidden: Token limit exceeded (insufficient_quota)",
+        "provider_unavailable",
+    ],
+    [
+        "a server's code in a body",
+        '503: {"error":{"code":"server_error","message":"Too many tokens in flight"}}',
+        "provider_unavailable",
+    ],
+    [
+        "a quota with a number",
+        "insufficient_quota: Monthly account usage exceeds the limit of 1000 credits.",
+        "provider_unavailable",
+    ],
+    [
+        "a count of 413 in a server's text",
+        "server_error: Internal error after 413 ms: context deadline exceeded",
+        "provider_unavailable",
+    ],
+    [
+        "a body that pi-ai cut",
+        `503: {"message":"Too many tokens","detail":"${"x".repeat(3_950)}... [truncated 90 chars]`,
+        "provider_unavailable",
+    ],
+    ["a throttle", THROTTLE, "provider_unavailable"],
+    ["a throttle behind a long text", `${LONG} ${THROTTLE}`, "provider_unavailable"],
+    ["a count ahead of a long text", `Too many tokens ${LONG} rate limit`, "provider_unavailable"],
+    // The code of an invalid prompt tells nothing without a failed response.
+    [
+        "an invalid prompt's code",
+        "invalid_prompt: The model did not answer.",
+        "provider_unavailable",
+    ],
+] as const)("judges a failed stream with no stop reason by its text: %s", async (_name, errorMessage, code) => {
+    expect(await failedAs({ errorMessage })).toBe(code);
+});
+
+it("judges a failed stream by its stop reason, then by its answer's status, then by its text", async () => {
+    const counted = "Too many tokens";
+    for (const [end, status, code] of [
+        // A size and a throttle that the text does not tell.
+        [{ errorMessage: "See the page on rate limits." }, 413, "model_failed"],
+        [{ errorMessage: LONG }, 413, "model_failed"],
+        // Groq's refusal of one request that is larger than a quota.
+        [
+            {
+                errorMessage:
+                    "Request too large for model `m` on tokens per minute (TPM): Limit 7000, Requested 7362, please reduce your message size and try again.",
+            },
+            413,
+            "model_failed",
+        ],
+        [{ errorMessage: OVERFLOW }, 429, "provider_unavailable"],
+        // A count of tokens is the request's fault with a 400 alone.
+        [{ errorMessage: counted }, 400, "model_failed"],
+        [{ errorMessage: "Token limit exceeded" }, 400, "model_failed"],
+        [{ errorMessage: "Input exceeds the limit of 6000" }, 400, "model_failed"],
+        [{ errorMessage: counted }, 200, "provider_unavailable"],
+        // The stream was a 200, and it relays an answer with a status of its own.
+        [{ errorMessage: `400: ${counted}` }, 200, "model_failed"],
+        [{ errorMessage: `429: ${OVERFLOW}` }, 200, "provider_unavailable"],
+        [{ errorMessage: counted }, 403, "provider_unavailable"],
+        [{ errorMessage: counted }, 503, "provider_unavailable"],
+        // A server can refuse a prompt over the window with a 500.
+        [{ errorMessage: OVERFLOW }, 500, "model_failed"],
+        // The status can be an earlier attempt's, and an answer that was refused is none.
+        [{ errorMessage: "", rawStopReason: "refusal" }, 429, "model_failed"],
+        [{ errorMessage: counted, rawStopReason: "rate_limit_error" }, 200, "provider_unavailable"],
+        [{ errorMessage: OVERFLOW, rawStopReason: "rate_limit_error" }, 200, "model_failed"],
+        [{ errorMessage: OVERFLOW, rawStopReason: " " }, 200, "model_failed"],
+        // A peer's text that is no text tells nothing.
+        [{ errorMessage: ["Prompt too long"] }, 200, "provider_unavailable"],
+        [{ errorMessage: { message: OVERFLOW } }, 200, "provider_unavailable"],
+        [{ errorMessage: [OVERFLOW], rawStopReason: "refusal" }, 200, "model_failed"],
+    ] as const)
+        expect([end, status, await failedAs(end, { status })]).toEqual([end, status, code]);
+});
+
+it("judges a stream by its last event, and one without a last event by its message", async () => {
+    let finish: (events: ReturnType<typeof createAssistantMessageEventStream>) => void = () => {};
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: () => captureModel,
+            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
+            streamSimple: () => {
+                const events = createAssistantMessageEventStream();
+                finish(events);
+                return events;
+            },
+        },
+    } as never);
+    const codeOf = async (end: typeof finish) => {
+        finish = end;
+        const work = { ...CAPTURE_WORK, model: "custom-native/m" };
+        return executor(work, new AbortController().signal).then(
+            () => "resolved",
+            (error) => (error as { code: string }).code,
+        );
+    };
+    const whole = captureResult("ok");
+    expect(await codeOf((s) => s.push({ type: "done", reason: "stop", message: whole }))).toBe(
+        "resolved",
+    );
+    expect(
+        await codeOf((s) =>
+            s.push({
+                type: "done",
+                reason: "toolUse",
+                message: { ...whole, stopReason: "toolUse" },
+            }),
+        ),
+    ).toBe("model_failed");
+    // A peer's record that gives no reason reports no end of the model's.
+    for (const reason of [undefined, "", " ", 3, {}]) {
+        const bare = { type: "done", reason, message: whole } as never;
+        expect(await codeOf((s) => s.push(bare))).toBe("provider_unavailable");
+    }
+    const elsewhere = { ...whole, provider: "other" };
+    expect(await codeOf((s) => s.push({ type: "done", reason: "stop", message: elsewhere }))).toBe(
+        "model_failed",
+    );
+    // An extension's stream can end with a message and no last event.
+    for (const stopReason of ["error", "length"] as const) {
+        expect(await codeOf((s) => s.end({ ...whole, stopReason }))).toBe("provider_unavailable");
+        // Another provider's or model's answer is the model's failure, however it ended.
+        for (const other of [{ provider: "other" }, { model: "other" }])
+            expect(await codeOf((s) => s.end({ ...whole, ...other, stopReason }))).toBe(
+                "model_failed",
+            );
+    }
+    expect(await codeOf((s) => s.end(whole))).toBe("resolved");
+});
+
+it("ends a stream that still sends text at the time limit, and its request with it", async () => {
+    let request: AbortSignal | undefined;
+    // The executor's timer is the first one behind the stream's start.
+    const timers = spyOn(globalThis, "setTimeout");
+    let earlier = 0;
+    let events = createAssistantMessageEventStream();
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: () => captureModel,
+            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
+            streamSimple: (
+                _model: unknown,
+                _context: unknown,
+                options: { signal: AbortSignal },
+            ) => {
+                request = options.signal;
+                events = createAssistantMessageEventStream();
+                const message = captureResult("");
+                // Text every 5 ms for a second, and then a whole answer.
+                let left = 200;
+                const sending = setInterval(() => {
+                    events.push({
+                        type: "text_delta",
+                        contentIndex: 0,
+                        delta: "x",
+                        partial: message,
+                    });
+                    if (--left > 0) return;
+                    clearInterval(sending);
+                    events.push({ type: "done", reason: "stop", message });
+                }, 5);
+                earlier = timers.mock.calls.length;
+                return events;
+            },
+        },
+    } as never);
+    const work = { ...CAPTURE_WORK, model: "custom-native/m", maxDurationMs: 53 };
+    try {
+        await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
+            code: "provider_unavailable",
+        });
+        expect(timers.mock.calls[earlier]?.[1]).toBe(53);
+    } finally {
+        timers.mockRestore();
+    }
+    expect(request?.aborted).toBe(true);
+    // The text that still comes is not kept: a reader meets the stream's end.
+    expect((await events[Symbol.asyncIterator]().next()).done).toBe(true);
+});
+
+// Pi's context throws from each of its members once its session is replaced or reloaded.
+it("reports a lookup of the model that throws as provider_unavailable, and as cancelled behind the caller's abort", async () => {
+    const caller = new AbortController();
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: () => {
+                throw new Error("This extension context is stale");
+            },
+        },
+    } as never);
+    const work = { ...CAPTURE_WORK, model: "custom-native/m" };
+    await expect(executor(work, caller.signal)).rejects.toMatchObject({
+        code: "provider_unavailable",
+    });
+    caller.abort();
+    await expect(executor(work, caller.signal)).rejects.toMatchObject({ code: "cancelled" });
+});
+
+it("ends an answer at the byte limit, and its request with it, and reports the caller's abort ahead of any end", async () => {
+    let request: AbortSignal | undefined;
+    let send: (events: ReturnType<typeof createAssistantMessageEventStream>) => void = () => {};
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: () => captureModel,
+            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
+            streamSimple: (
+                _model: unknown,
+                _context: unknown,
+                options: { signal: AbortSignal },
+            ) => {
+                request = options.signal;
+                const events = createAssistantMessageEventStream();
+                send(events);
+                return events;
+            },
+        },
+    } as never);
+    const work = {
+        ...CAPTURE_WORK,
+        model: "custom-native/m",
+        maxOutputBytes: 4,
+        maxDurationMs: 1_000,
+    };
+    const text = (delta: string) => ({
+        type: "text_delta" as const,
+        contentIndex: 0,
+        delta,
+        partial: captureResult(""),
+    });
+    // The stream stays open and goes on behind the abort: the executor ends it. Its text has five bytes in three
+    // characters.
+    let open = createAssistantMessageEventStream();
+    send = (events) => {
+        open = events;
+        for (const delta of ["éa", "é"]) events.push(text(delta));
+    };
+    await expect(executor(work, new AbortController().signal)).rejects.toMatchObject({
+        code: "output_limit",
+    });
+    expect(request?.aborted).toBe(true);
+    open.push(text("f"));
+    expect((await open[Symbol.asyncIterator]().next()).done).toBe(true);
+
+    // An answer of the limit's own size is whole.
+    send = (events) => {
+        events.push(text("éé"));
+        events.push({ type: "done", reason: "stop", message: captureResult("éé") });
+    };
+    expect(await executor(work, new AbortController().signal)).toEqual({
+        model: "custom-native/m",
+        text: "éé",
+    });
+
+    for (const reason of ["length", "toolUse"] as const) {
+        const caller = new AbortController();
+        send = (events) => {
+            caller.abort();
+            const message = { ...captureResult(""), stopReason: reason };
+            events.push({ type: "done", reason, message });
+        };
+        await expect(executor(work, caller.signal)).rejects.toMatchObject({ code: "cancelled" });
     }
 });
 
@@ -651,8 +1113,55 @@ it("reports a provider with no credential as provider_unavailable and sends noth
         { ...CAPTURE_WORK, model: "no-credential/m" },
         new AbortController().signal,
     );
-    await expect(call).rejects.toMatchObject({ code: "provider_unavailable" });
+    await expect(call).rejects.toMatchObject({
+        code: "provider_unavailable",
+        obstacle: "Pi reports no credential for no-credential/m",
+    });
     expect(streams).toBe(0);
+});
+
+it("names a missing credential by Pi's own words for it alone, under the name that the user wrote", async () => {
+    const model: Model<Api> = { ...captureModel, provider: "openai-codex" };
+    let auth: unknown;
+    let errorMessage = "";
+    const streamSimple = () => {
+        const events = createAssistantMessageEventStream();
+        const error = { ...captureResult(""), stopReason: "error" as const, errorMessage };
+        events.push({ type: "error", reason: "error", error });
+        return events;
+    };
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: (provider: string) => (provider === "openai-codex" ? model : undefined),
+            getApiKeyAndHeaders: async () => auth,
+            streamSimple,
+        },
+    } as never);
+    const obstacleFor = async (): Promise<string | undefined> => {
+        try {
+            await executor({ ...CAPTURE_WORK, model: "openai/m" }, new AbortController().signal);
+        } catch (error) {
+            return (error as { obstacle?: string }).obstacle;
+        }
+        return "resolved";
+    };
+    const key = "key";
+    auth = { ok: true, apiKey: key, headers: {} };
+    for (const [words, obstacle] of [
+        ["Provider is not configured: openai-codex", "Pi reports no credential for openai/m"],
+        ["No API key for provider: openai-codex", "Pi reports no credential for openai/m"],
+        ["Provider is not configured: openai", undefined],
+        ["Unknown provider: openai-codex", undefined],
+        ["OAuth refresh failed for openai-codex: invalid_grant", undefined],
+        ["401 Unauthorized: invalid API key", undefined],
+    ] as const) {
+        errorMessage = words;
+        expect(await obstacleFor(), words).toBe(obstacle);
+    }
+    auth = { ok: false, error: 'No API key found for "openai-codex"' };
+    expect(await obstacleFor()).toBe("Pi reports no credential for openai/m");
+    auth = { ok: false, error: "vault locked" };
+    expect(await obstacleFor()).toBeUndefined();
 });
 
 it("refuses a virtual model before its router or the physical provider runs", async () => {
@@ -1025,86 +1534,235 @@ it("refuses a lease whose model neither the session nor the registry holds befor
     await expect(
         executor({ ...CAPTURE_WORK, model: "openai/missing" }, new AbortController().signal),
     ).rejects.toMatchObject({ code: "provider_unavailable" });
-    expect([asked, auths]).toEqual([["openai-codex/missing"], 0]);
+    expect([asked, auths]).toEqual([["openai-codex/missing", "openai/missing"], 0]);
 });
 
-it("matches setup diagnostics against the host provider a canonical lease resolves to", async () => {
-    // The lease names `openai/m`; Pi registers the model under `openai-codex`.
-    const model: Model<Api> = { ...captureModel, provider: "openai-codex" };
-    let failure: { thrown: boolean; message: string } = { thrown: false, message: "" };
-    const stream: Parameters<typeof registerApiProvider>[0]["streamSimple"] = () => {
-        if (failure.thrown) throw new Error(failure.message);
-        const events = createAssistantMessageEventStream();
-        const error = {
-            ...captureResult(""),
-            provider: model.provider,
-            stopReason: "error" as const,
-        };
-        events.push({
-            type: "error",
-            reason: "error",
-            error: { ...error, errorMessage: failure.message },
-        });
-        return events;
-    };
-    registerApiProvider({ api: source, stream, streamSimple: stream }, source);
+/**
+ * OpenAI as Pi has it, under `openai-codex` and `openai`, each with an account of its own. `configured` names the
+ * providers with a credential. `listed` names those that list the model, `virtual` those whose entry is a virtual model,
+ * and `named` changes the entry of one. Pi cannot tell the credential of an `untold` provider and cannot refresh that of
+ * a `denied` one. `failure` is what a request on a credential ends with.
+ */
+function twoOpenAis(
+    configured: string[],
+    {
+        listed = ["openai-codex", "openai"],
+        virtual = [],
+        named = {},
+        untold = [],
+        denied = [],
+        failure,
+    }: {
+        listed?: string[];
+        virtual?: string[];
+        named?: Record<string, Partial<Model<Api>>>;
+        untold?: string[];
+        denied?: string[];
+        failure?: string;
+    } = {},
+) {
+    const authorized: string[] = [];
+    const streamed: string[] = [];
     const executor = piMemoryCaptureExecutor({
         modelRegistry: {
             find: (provider: string, id: string) =>
-                provider === "openai-codex" && id === "m" ? model : undefined,
-            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "key", headers: {} }),
+                listed.includes(provider)
+                    ? {
+                          ...captureModel,
+                          provider,
+                          id,
+                          ...(virtual.includes(provider) ? { api: "pi-virtual" } : {}),
+                          ...named[provider],
+                      }
+                    : undefined,
+            getProviderAuth: async (provider: string) => {
+                if (untold.includes(provider)) throw new Error("the store cannot be read");
+                return configured.includes(provider) ? { auth: {} } : undefined;
+            },
+            // Pi answers `ok` for a provider without a credential as well, and its request then fails.
+            getApiKeyAndHeaders: async (model: Model<Api>) => {
+                authorized.push(model.provider);
+                return denied.includes(model.provider)
+                    ? { ok: false, error: `OAuth refresh failed for ${model.provider}` }
+                    : { ok: true, headers: {} };
+            },
+            streamSimple: (model: Model<Api>) => {
+                streamed.push(`${model.provider}/${model.id}`);
+                const events = createAssistantMessageEventStream();
+                const { provider, id } = model;
+                const message = { ...captureResult("ok"), provider, model: id };
+                const errorMessage = configured.includes(model.provider)
+                    ? failure
+                    : `Provider is not configured: ${model.provider}`;
+                if (errorMessage === undefined) {
+                    const delta = "ok";
+                    events.push({ type: "text_delta", contentIndex: 0, delta, partial: message });
+                    events.push({ type: "done", reason: "stop", message });
+                } else {
+                    const error = { ...message, stopReason: "error" as const, errorMessage };
+                    events.push({ type: "error", reason: "error", error });
+                }
+                return events;
+            },
         },
     } as never);
-    const codeFor = async (thrown: boolean, message: string) => {
-        failure = { thrown, message };
-        try {
-            await executor({ ...CAPTURE_WORK, model: "openai/m" }, new AbortController().signal);
-        } catch (error) {
-            return (error as { code: string }).code;
-        }
-        return "resolved";
-    };
-    for (const thrown of [false, true]) {
-        expect(await codeFor(thrown, "Unknown provider: openai-codex")).toBe(
-            "provider_unavailable",
-        );
-        expect(await codeFor(thrown, "Unknown provider: openai")).toBe("model_failed");
+    const capture = (lease = "openai/m") =>
+        executor({ ...CAPTURE_WORK, model: lease }, new AbortController().signal);
+    return { capture, authorized, streamed };
+}
+
+const BOTH = ["openai-codex", "openai"];
+const UNAVAILABLE = { code: "provider_unavailable" };
+
+it("runs an openai lease on Pi's `openai` where `openai-codex` has no credential", async () => {
+    const { capture, streamed } = twoOpenAis(["openai"]);
+    expect(await capture()).toEqual({ model: "openai/m", text: "ok" });
+    expect(streamed).toEqual(["openai/m"]);
+});
+
+it("runs an openai lease on `openai-codex` where that has a credential, also beside one of `openai`", async () => {
+    for (const configured of [["openai-codex"], BOTH]) {
+        const { capture, streamed } = twoOpenAis(configured);
+        expect(await capture()).toEqual({ model: "openai/m", text: "ok" });
+        expect(streamed).toEqual(["openai-codex/m"]);
     }
 });
 
-it("reports Pi 1.9's Google Interactions keyless diagnostic only for that API", async () => {
-    const interactions: Model<Api> = { ...captureModel, api: "google-interactions" };
-    const reached: string[] = [];
-    const stream = (model: Model<Api>) => {
-        reached.push(model.api);
-        const events = createAssistantMessageEventStream();
-        const error = { ...captureResult(""), api: model.api, stopReason: "error" as const };
-        events.push({
-            type: "error",
-            reason: "error",
-            error: { ...error, errorMessage: "No credentials for provider: custom-native" },
-        });
-        return events;
-    };
-    const codeFor = async (model: Model<Api>) => {
-        const executor = piMemoryCaptureExecutor({
-            modelRegistry: {
-                find: () => model,
-                getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "key", headers: {} }),
-                streamSimple: stream,
+it("does not turn to `openai` when a request on the ChatGPT login is refused", async () => {
+    for (const failure of ["401 Unauthorized", "429 Too Many Requests"]) {
+        const { capture, streamed } = twoOpenAis(BOTH, { failure });
+        await expect(capture()).rejects.toMatchObject(UNAVAILABLE);
+        expect(streamed).toEqual(["openai-codex/m"]);
+    }
+});
+
+it("does not turn to `openai` when the ChatGPT login fails ahead of the request", async () => {
+    const refreshed = twoOpenAis(BOTH, { denied: ["openai-codex"] });
+    await expect(refreshed.capture()).rejects.toMatchObject(UNAVAILABLE);
+    expect([refreshed.authorized, refreshed.streamed]).toEqual([["openai-codex"], []]);
+
+    const unread = twoOpenAis(BOTH, { untold: ["openai-codex"] });
+    await expect(unread.capture()).rejects.toMatchObject(UNAVAILABLE);
+    expect([unread.authorized, unread.streamed]).toEqual([[], []]);
+});
+
+it("runs an openai lease on the provider that lists the model, and fails as before with no credential", async () => {
+    const other = twoOpenAis(BOTH, { listed: ["openai"] });
+    expect(await other.capture()).toEqual({ model: "openai/m", text: "ok" });
+    expect(other.streamed).toEqual(["openai/m"]);
+
+    const none = twoOpenAis([]);
+    await expect(none.capture()).rejects.toMatchObject(UNAVAILABLE);
+    expect(none.streamed).toEqual(["openai-codex/m"]);
+});
+
+it("refuses the lease that goes to a virtual model of `openai-codex`, and passes over an unused one", async () => {
+    const chosen = twoOpenAis(BOTH, { virtual: ["openai-codex"] });
+    await expect(chosen.capture()).rejects.toMatchObject(UNAVAILABLE);
+    expect([chosen.authorized, chosen.streamed]).toEqual([[], []]);
+
+    for (const [configured, virtual, runs] of [
+        [["openai"], ["openai-codex"], "openai/m"],
+        [BOTH, ["openai"], "openai-codex/m"],
+    ] as const) {
+        const { capture, streamed } = twoOpenAis([...configured], { virtual: [...virtual] });
+        expect(await capture()).toEqual({ model: "openai/m", text: "ok" });
+        expect(streamed).toEqual([runs]);
+    }
+});
+
+it("takes no registry entry that names another provider or model than the one looked up", async () => {
+    const all = ["openai-codex", "openai", "anthropic", "custom-native"];
+    for (const entry of [{ provider: "custom-native" }, { id: "other" }]) {
+        const alone = twoOpenAis(all, { listed: ["anthropic"], named: { anthropic: entry } });
+        await expect(alone.capture("anthropic/m")).rejects.toMatchObject(UNAVAILABLE);
+        expect([alone.authorized, alone.streamed]).toEqual([[], []]);
+
+        const beside = twoOpenAis(all, { named: { "openai-codex": entry } });
+        expect(await beside.capture()).toEqual({ model: "openai/m", text: "ok" });
+        expect(beside.streamed).toEqual(["openai/m"]);
+    }
+});
+
+it("ends a capture as cancelled while Pi still looks for the credential", async () => {
+    let asked = 0;
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: (provider: string, id: string) => ({ ...captureModel, provider, id }),
+            getProviderAuth: () => {
+                asked += 1;
+                return new Promise(() => {});
             },
-        } as never);
-        try {
-            await executor(
-                { ...CAPTURE_WORK, model: "custom-native/m" },
-                new AbortController().signal,
-            );
-        } catch (error) {
-            return (error as { code: string }).code;
-        }
-        return "resolved";
-    };
-    expect(await codeFor(interactions)).toBe("provider_unavailable");
-    expect(await codeFor(captureModel)).toBe("model_failed");
-    expect(reached).toEqual(["google-interactions", captureModel.api]);
+        },
+    } as never);
+    const caller = new AbortController();
+    const running = executor({ ...CAPTURE_WORK, model: "openai/m" }, caller.signal);
+    caller.abort();
+    await expect(running).rejects.toMatchObject({ code: "cancelled" });
+    expect(asked).toBe(1);
+});
+
+it("asks for no credential once the capture has ended behind the choice of the model", async () => {
+    let authorized = 0;
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: () => captureModel,
+            getApiKeyAndHeaders: async () => {
+                authorized += 1;
+                return { ok: true, apiKey: "key", headers: {} };
+            },
+        },
+    } as never);
+    const caller = new AbortController();
+    // One provider lists the model, so the choice waits for nothing and the call returns behind it.
+    const running = executor({ ...CAPTURE_WORK, model: "custom-native/m" }, caller.signal);
+    caller.abort();
+    await expect(running).rejects.toMatchObject({ code: "cancelled" });
+    expect(authorized).toBe(0);
+});
+
+it("asks Pi for the credential as it is, after a login and a logout in another Pi", async () => {
+    const credentials = new InMemoryCredentialStore();
+    const runtime = await ModelRuntime.create({
+        credentials,
+        modelsPath: null,
+        refreshOnCreate: false,
+    });
+    const registry = new ModelRegistry(runtime);
+    const codex = runtime
+        .getModels()
+        .find(({ provider, id }) => provider === "openai-codex" && registry.find("openai", id));
+    if (!codex) throw new Error("Pi lists no model under both of its OpenAI providers");
+    const streamed: string[] = [];
+    const streams = spyOn(registry, "streamSimple").mockImplementation(({ provider, id }) => {
+        streamed.push(provider);
+        const events = createAssistantMessageEventStream();
+        const message = { ...captureResult("ok"), provider, model: id };
+        events.push({ type: "done", reason: "stop", message });
+        return events;
+    });
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: registry,
+    } as unknown as ExtensionContext);
+    const capture = () =>
+        executor({ ...CAPTURE_WORK, model: `openai/${codex.id}` }, new AbortController().signal);
+    try {
+        await credentials.modify("openai", async () => ({ type: "api_key", key: "key" }));
+        await runtime.getAvailable();
+        await capture();
+        // The other Pi writes the store that both read. What this one saw at its last look stays as it was.
+        await credentials.modify("openai-codex", async () => ({
+            type: "oauth",
+            access: "access",
+            refresh: "refresh",
+            expires: Date.now() + 86_400_000,
+        }));
+        expect(registry.hasConfiguredAuth(codex)).toBe(false);
+        await capture();
+        await credentials.delete("openai-codex");
+        await capture();
+        expect(streamed).toEqual(["openai", "openai-codex", "openai"]);
+    } finally {
+        streams.mockRestore();
+    }
 });

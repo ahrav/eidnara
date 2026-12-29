@@ -1,6 +1,10 @@
 use rusqlite::{OptionalExtension, Transaction, TransactionBehavior};
 
-use super::{DecisionPayload, ObservationPayload};
+use std::borrow::Cow;
+
+use serde::Deserialize;
+
+use super::{DecisionAttribution, DecisionPayload, ObservationPayload};
 use crate::{CachedSql, KernelError, KernelStore, Sensitivity};
 
 /// Decision visible at a requested commit sequence.
@@ -17,6 +21,7 @@ pub struct DecisionRow {
     pub evidence_id: Option<String>,
     pub decision_kind: String,
     pub payload: DecisionPayload,
+    pub attribution: DecisionAttribution,
     pub created_commit_seq: i64,
     pub sensitivity: Sensitivity,
 }
@@ -46,6 +51,15 @@ pub struct PagedDecision {
     pub decision: DecisionRow,
     /// The latest commit at or before the page's sequence that created this decision or folded a predecessor into it. A fold keeps the survivor's row and creation commit, so a reader replaying commits after a checkpoint below this value has not yet applied the fold that invalidated the predecessor.
     pub lineage_commit_seq: i64,
+}
+
+/// What [`KernelStore::scan_decision_payloads`] found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PayloadScan {
+    /// The object ids of the accepted decisions, in no stated order.
+    pub object_ids: Vec<String>,
+    /// Whether the scan read its last row. When it is `false`, `object_ids` holds what the scan had accepted by then.
+    pub complete: bool,
 }
 
 /// Observation visible at a requested commit sequence.
@@ -92,9 +106,9 @@ impl KernelStore {
         let mut reader = self.lock_reader()?;
         let tx = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         let snapshot = load_slice(&tx, requested)?;
-        tx.commit().map_err(|_| KernelError::Io)?;
+        tx.commit().map_err(crate::map_sqlite_to_io)?;
         Ok(snapshot)
     }
 
@@ -109,10 +123,10 @@ impl KernelStore {
         let mut reader = self.lock_reader()?;
         let tx = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         snapshot_tip(&tx, requested)?;
         let row = load_observation_for_object(&tx, requested, object_id)?;
-        tx.commit().map_err(|_| KernelError::Io)?;
+        tx.commit().map_err(crate::map_sqlite_to_io)?;
         Ok(row)
     }
 
@@ -233,6 +247,7 @@ impl KernelStore {
         decisions_for_objects_on(&mut reader, object_ids, requested)
     }
 
+    /// [`Self::decisions_for_objects_as_of`] whose wait for a pooled reader ends at `budget`'s deadline or interrupt with [`KernelError::Deadline`]: the budget bounds that wait alone, and the statements run on the plain connection to their end, waiting out a busy lock in its busy timeout; a read that must end inside a statement uses [`Self::decisions_for_objects_as_of_limited`].
     pub fn decisions_for_objects_as_of_within_budget(
         &self,
         object_ids: &[String],
@@ -241,6 +256,32 @@ impl KernelStore {
     ) -> Result<Vec<DecisionRow>, KernelError> {
         let mut reader = self.lock_reader_within(&budget.acquire_limit())?;
         decisions_for_objects_on(&mut reader, object_ids, requested)
+    }
+
+    /// [`Self::decisions_for_objects_as_of`] on the limited reader: the wait for a pooled reader and each
+    /// statement end at `budget`'s deadline or interrupt, and the snapshot's first statement is tried again at a
+    /// busy SQLite lock under the budget for as long as the reader's own busy timeout.
+    ///
+    /// # Errors
+    ///
+    /// [`KernelError::Deadline`] for a budget that runs out while the read waits for a reader, inside a statement
+    /// or by the check behind the read; [`KernelError::Busy`] for a busy lock at the snapshot's first statement that
+    /// outlasts the reader's busy timeout; the SQLite classification (`Busy`, `Conflict`, `Io`) for a failed BEGIN
+    /// or COMMIT; and otherwise as [`Self::decisions_for_objects_as_of`].
+    pub fn decisions_for_objects_as_of_limited(
+        &self,
+        object_ids: &[String],
+        requested: i64,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<Vec<DecisionRow>, KernelError> {
+        let reader = crate::envelope::SnapshotReader::Limited(budget);
+        self.read_snapshot_with(requested, reader, |tx, _| {
+            if object_ids.is_empty() {
+                return Ok(Vec::new());
+            }
+            load_decisions_for_objects(tx, requested, object_ids)
+        })
+        .map(|(_, rows)| rows)
     }
 
     /// The object ids `observation_id` depends on through `dependency_kind`,
@@ -256,7 +297,7 @@ impl KernelStore {
         let mut reader = self.lock_reader()?;
         let tx = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         let targets = {
             let mut statement = tx
                 .prepare_cached(
@@ -264,16 +305,16 @@ impl KernelStore {
                       WHERE observation_id=?1 AND dependency_kind=?2
                       ORDER BY rowid",
                 )
-                .map_err(|_| KernelError::Io)?;
+                .map_err(crate::map_sqlite_to_io)?;
             statement
                 .query_map([observation_id, dependency_kind], |row| {
                     row.get::<_, String>(0)
                 })
-                .map_err(|_| KernelError::Io)?
+                .map_err(crate::map_sqlite_to_io)?
                 .collect::<rusqlite::Result<Vec<_>>>()
-                .map_err(|_| KernelError::Io)?
+                .map_err(crate::map_sqlite_to_io)?
         };
-        tx.commit().map_err(|_| KernelError::Io)?;
+        tx.commit().map_err(crate::map_sqlite_to_io)?;
         Ok(targets)
     }
 
@@ -326,7 +367,7 @@ impl KernelStore {
 
     /// Returns decision-payload sizes in bytes at snapshot `requested`, keyed by `object_id`: the query reads `length(decision_payload)` only, so a caller can bound how many full payloads it materializes before asking for any of them.
     ///
-    /// Uses the same id binding, snapshot, and error semantics as [`Self::decisions_for_objects_as_of`]; no payload is parsed, so [`KernelError::CorruptCanonicalRow`] is never returned.
+    /// Uses the same id binding, snapshot, and error semantics as [`Self::decisions_for_objects_as_of`], except that no payload is parsed, so [`KernelError::CorruptCanonicalRow`] is never returned, and that a statement or commit failure also answers its SQLite classification.
     pub fn decision_payload_sizes_as_of(
         &self,
         object_ids: &[String],
@@ -336,7 +377,7 @@ impl KernelStore {
         decision_payload_sizes_on(&mut reader, object_ids, requested)
     }
 
-    /// [`Self::decision_payload_sizes_as_of`] whose wait for a pooled reader ends at `budget`'s deadline or interrupt with [`KernelError::Deadline`].
+    /// [`Self::decision_payload_sizes_as_of`] whose wait for a pooled reader ends at `budget`'s deadline or interrupt with [`KernelError::Deadline`]: the budget bounds that wait alone, and the statements run on the plain connection to their end, waiting out a busy lock in its busy timeout; a read that must end inside a statement uses [`Self::decision_payload_sizes_as_of_limited`].
     pub fn decision_payload_sizes_as_of_within_budget(
         &self,
         object_ids: &[String],
@@ -345,6 +386,100 @@ impl KernelStore {
     ) -> Result<Vec<(String, u64)>, KernelError> {
         let mut reader = self.lock_reader_within(&budget.acquire_limit())?;
         decision_payload_sizes_on(&mut reader, object_ids, requested)
+    }
+
+    /// [`Self::decision_payload_sizes_as_of`] on the limited reader, as [`Self::decisions_for_objects_as_of_limited`]
+    /// reads the decisions.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::decisions_for_objects_as_of_limited`] but for its rows: no payload is parsed, so [`KernelError::CorruptCanonicalRow`] is
+    /// never returned, and a failure of the statement over the decisions' lengths answers its SQLite classification while the budget holds at the check behind the read.
+    pub fn decision_payload_sizes_as_of_limited(
+        &self,
+        object_ids: &[String],
+        requested: i64,
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<Vec<(String, u64)>, KernelError> {
+        let reader = crate::envelope::SnapshotReader::Limited(budget);
+        self.read_snapshot_with(requested, reader, |tx, _| {
+            if object_ids.is_empty() {
+                return Ok(Vec::new());
+            }
+            load_decision_payload_sizes(tx, requested, object_ids)
+        })
+        .map(|(_, sizes)| sizes)
+    }
+
+    /// The decisions of `domain_id` under the scope `scope_id` that a commit after `after` and up to `through` created,
+    /// live or not, whose stored payload bytes `accepts` takes.
+    ///
+    /// One statement hands each payload to `accepts` where SQLite holds it, so the scan keeps the accepted ids alone,
+    /// whatever the size of the domain. Rows of other domains and scopes are passed over with their payloads unread.
+    ///
+    /// The wait for a pooled reader and the scan end at `budget`'s deadline or interrupt with
+    /// [`KernelError::Deadline`]. The scan also has `time` of its own on the limited reader, counted from the moment
+    /// the reader is held. Where that passes while the budget lasts, the scan ends inside its statement and is no
+    /// error: [`PayloadScan::complete`] is `false`. So a scan too long for its time is told from a caller that had
+    /// too little left.
+    pub fn scan_decision_payloads(
+        &self,
+        domain_id: &str,
+        scope_id: &str,
+        (after, through): (i64, i64),
+        budget: &crate::applicability::EvalBudget,
+        time: std::time::Duration,
+        mut accepts: impl FnMut(&[u8]) -> bool,
+    ) -> Result<PayloadScan, KernelError> {
+        // A scan from the first commit reads the scope's decisions; one from a later commit reads the commits since,
+        // so its cost follows them and not the scope.
+        const SCOPE_SQL: &str = "SELECT d.object_id,d.decision_payload
+             FROM decisions d INDEXED BY idx_decisions_scope_fk
+             CROSS JOIN object_registry o ON o.object_id=d.object_id
+             WHERE d.scope_id=?1 AND o.domain_id=?2 AND d.created_commit_seq>?3 AND d.created_commit_seq<=?4";
+        const SINCE_SQL: &str = "SELECT d.object_id,d.decision_payload
+             FROM decisions d INDEXED BY idx_decisions_known_as_of
+             CROSS JOIN object_registry o ON o.object_id=d.object_id
+             WHERE d.created_commit_seq>?3 AND d.created_commit_seq<=?4 AND d.scope_id=?1 AND o.domain_id=?2";
+        let reader = self.lock_reader_within(&budget.acquire_limit())?;
+        // Linked, so the scan's own end leaves the caller's budget as it is.
+        let limit = budget
+            .linked()
+            .bounded_by(std::time::Instant::now() + time)
+            .acquire_limit();
+        let mut object_ids = Vec::new();
+        let scan = || -> Result<(), KernelError> {
+            let mut reader = self.limited_connection(reader, &limit)?;
+            let tx = reader.transaction(TransactionBehavior::Deferred)?;
+            tx.retry_busy(|| snapshot_tip(&tx, 0))?;
+            let mut statement = tx
+                .prepare_cached(if after > 0 { SINCE_SQL } else { SCOPE_SQL })
+                .map_err(crate::map_sqlite)?;
+            let mut rows = statement
+                .query(rusqlite::params![scope_id, domain_id, after, through])
+                .map_err(crate::map_sqlite)?;
+            while let Some(row) = rows.next().map_err(crate::map_sqlite)? {
+                let payload = row
+                    .get_ref(1)
+                    .map_err(crate::map_sqlite)?
+                    .as_blob()
+                    .map_err(|_| KernelError::CorruptCanonicalRow)?;
+                if accepts(payload) {
+                    object_ids.push(row.get(0).map_err(crate::map_sqlite)?);
+                }
+            }
+            Ok(())
+        };
+        let complete = match scan() {
+            _ if budget.is_exhausted() => return Err(KernelError::Deadline),
+            Ok(()) => true,
+            Err(KernelError::Deadline) => false,
+            Err(error) => return Err(error),
+        };
+        Ok(PayloadScan {
+            object_ids,
+            complete,
+        })
     }
 }
 
@@ -356,13 +491,13 @@ fn decision_payload_sizes_on(
     {
         let tx = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite)?;
         snapshot_tip(&tx, requested)?;
         if object_ids.is_empty() {
             return Ok(Vec::new());
         }
         let sizes = load_decision_payload_sizes(&tx, requested, object_ids)?;
-        tx.commit().map_err(|_| KernelError::Io)?;
+        tx.commit().map_err(crate::map_sqlite)?;
         Ok(sizes)
     }
 }
@@ -388,13 +523,13 @@ fn decisions_for_objects_on(
 ) -> Result<Vec<DecisionRow>, KernelError> {
     let tx = reader
         .transaction_with_behavior(TransactionBehavior::Deferred)
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite_to_io)?;
     snapshot_tip(&tx, requested)?;
     if object_ids.is_empty() {
         return Ok(Vec::new());
     }
     let rows = load_decisions_for_objects(&tx, requested, object_ids)?;
-    tx.commit().map_err(|_| KernelError::Io)?;
+    tx.commit().map_err(crate::map_sqlite_to_io)?;
     Ok(rows)
 }
 
@@ -496,10 +631,10 @@ pub(super) fn load_decisions(
                AND (invalidated_commit_seq IS NULL OR ?1<invalidated_commit_seq)
              ORDER BY decision_id",
         )
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite_to_io)?;
     let rows = statement
         .query_map([requested], decision_row_from)
-        .map_err(|_| KernelError::Io)?
+        .map_err(crate::map_sqlite_to_io)?
         .collect::<rusqlite::Result<_>>()
         .map_err(classify_row_error)?;
     Ok(rows)
@@ -523,10 +658,10 @@ fn load_decisions_for_objects(
                AND (invalidated_commit_seq IS NULL OR ?1<invalidated_commit_seq)
                AND object_id IN (SELECT value FROM json_each(?2))",
         )
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite_to_io)?;
     let rows = statement
         .query_map(rusqlite::params![requested, ids], decision_row_from)
-        .map_err(|_| KernelError::Io)?
+        .map_err(crate::map_sqlite_to_io)?
         .collect::<rusqlite::Result<_>>()
         .map_err(classify_row_error)?;
     Ok(rows)
@@ -610,7 +745,7 @@ fn load_decision_payload_sizes(
                AND (invalidated_commit_seq IS NULL OR ?1<invalidated_commit_seq)
                AND object_id IN (SELECT value FROM json_each(?2))",
         )
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite)?;
     let sizes = statement
         .query_map(rusqlite::params![requested, ids], |row| {
             Ok((
@@ -618,16 +753,74 @@ fn load_decision_payload_sizes(
                 row.get::<_, i64>(1)?.max(0) as u64,
             ))
         })
-        .map_err(|_| KernelError::Io)?
+        .map_err(crate::map_sqlite)?
         .collect::<rusqlite::Result<_>>()
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite)?;
     Ok(sizes)
+}
+
+/// A stored decision payload as this store's reads decode one: its two texts, borrowed from the payload's bytes where they
+/// hold no escape, and the two names. A name that is no string, `null` among them, or that stands twice is an error, as
+/// a missing text is: read as absent, a `null` for `applies_to` would say the whole workspace.
+pub struct StoredDecision<'a> {
+    pub summary: Cow<'a, str>,
+    pub rationale: Cow<'a, str>,
+    pub author: Option<String>,
+    pub applies_to: Option<String>,
+}
+
+/// A name that is present, which is a string.
+fn present<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Option<String>, D::Error> {
+    String::deserialize(deserializer).map(Some)
+}
+
+impl<'a> StoredDecision<'a> {
+    /// Decodes `payload`, whose members are read by their names alone: a payload stored as a list of the two texts names
+    /// nobody, and a list of any other length is none.
+    pub fn decode(payload: &'a [u8]) -> serde_json::Result<Self> {
+        #[derive(Deserialize)]
+        struct Listed<'a>(#[serde(borrow)] Cow<'a, str>, #[serde(borrow)] Cow<'a, str>);
+        #[derive(Deserialize)]
+        struct Named<'a> {
+            #[serde(borrow)]
+            summary: Cow<'a, str>,
+            #[serde(borrow)]
+            rationale: Cow<'a, str>,
+            #[serde(default, deserialize_with = "present")]
+            author: Option<String>,
+            #[serde(default, deserialize_with = "present")]
+            applies_to: Option<String>,
+        }
+        if payload.trim_ascii_start().starts_with(b"{") {
+            let named: Named<'a> = serde_json::from_slice(payload)?;
+            return Ok(Self {
+                summary: named.summary,
+                rationale: named.rationale,
+                author: named.author,
+                applies_to: named.applies_to,
+            });
+        }
+        let Listed(summary, rationale) = serde_json::from_slice(payload)?;
+        Ok(Self {
+            summary,
+            rationale,
+            author: None,
+            applies_to: None,
+        })
+    }
 }
 
 /// Column order matches the shared decision-loader SELECT list.
 fn decision_row_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<DecisionRow> {
-    let payload = row.get::<_, Vec<u8>>(7)?;
+    let stored = row.get::<_, Vec<u8>>(7)?;
     let sensitivity = row.get::<_, String>(9)?;
+    let decoded = StoredDecision::decode(&stored).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(
+            stored.len(),
+            rusqlite::types::Type::Blob,
+            Box::new(error),
+        )
+    })?;
     Ok(DecisionRow {
         decision_id: row.get(0)?,
         object_id: row.get(1)?,
@@ -636,13 +829,14 @@ fn decision_row_from(row: &rusqlite::Row<'_>) -> rusqlite::Result<DecisionRow> {
         anchor_id: row.get(4)?,
         evidence_id: row.get(5)?,
         decision_kind: row.get(6)?,
-        payload: serde_json::from_slice(&payload).map_err(|error| {
-            rusqlite::Error::FromSqlConversionFailure(
-                payload.len(),
-                rusqlite::types::Type::Blob,
-                Box::new(error),
-            )
-        })?,
+        payload: DecisionPayload {
+            summary: decoded.summary.into_owned(),
+            rationale: decoded.rationale.into_owned(),
+        },
+        attribution: DecisionAttribution {
+            author: decoded.author,
+            applies_to: decoded.applies_to,
+        },
         created_commit_seq: row.get(8)?,
         sensitivity: Sensitivity::from_stored(&sensitivity),
     })
@@ -660,10 +854,10 @@ pub(super) fn load_observations(
                AND (invalidated_commit_seq IS NULL OR ?1<invalidated_commit_seq)
              ORDER BY observation_id"
         ))
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite_to_io)?;
     let rows = statement
         .query_map([requested], observation_from_row)
-        .map_err(|_| KernelError::Io)?
+        .map_err(crate::map_sqlite_to_io)?
         .collect::<rusqlite::Result<_>>()
         .map_err(classify_row_error)?;
     Ok(rows)

@@ -53,7 +53,9 @@ describe("Pi eidnara_reduce tool", () => {
             );
 
         const first = await execute("call-1");
-        expect((first.content[0] as { text: string }).text).toBe("Queued: drop 3-5.");
+        expect((first.content[0] as { text: string }).text).toBe(
+            "Queued: drop 3-5. User text is not eligible for a drop.",
+        );
         expect(calls[0]).toEqual({
             sessionId: "ses-1",
             projectRoot: "/repo/project",
@@ -99,7 +101,7 @@ describe("Pi eidnara_reduce tool", () => {
             { drop: "3", reduced: true, summary: JSON.stringify({ drop: "8" }) },
         );
         expect(isError).toBe(false);
-        expect(text).toBe("Queued: drop §3§.");
+        expect(text).toBe("Queued: drop §3§. User text is not eligible for a drop.");
         expect(calls).toHaveLength(1);
         expect(calls[0]).toMatchObject({ drop: "3" });
     });
@@ -110,6 +112,20 @@ describe("Pi eidnara_reduce tool", () => {
         expect(isError).toBe(false);
         expect(text).toBe(
             "All requested tags were already queued or processed. No new action is needed.",
+        );
+    });
+
+    it("names what was queued, what waited already and what is missing, from the daemon's own lists", async () => {
+        const mixed = { ok: true, queued: 1, accepted: [1, 2], already_queued: [1], unknown: [99] };
+        const some = await callTool(recordingReduce(mixed), { drop: "1,2,99" });
+        expect(some.isError).toBe(false);
+        expect(some.text).toBe(
+            "Queued: drop §2§; tags 1 already queued; tags 99 not found. User text is not eligible for a drop.",
+        );
+
+        const none = { ok: true, queued: 0, accepted: [1], already_queued: [1], unknown: [99] };
+        expect((await callTool(recordingReduce(none), { drop: "1,99" })).text).toBe(
+            "All known requested tags were already queued or processed. No new action is needed. Tags 99 not found.",
         );
     });
 

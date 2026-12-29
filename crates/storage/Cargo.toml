@@ -11,7 +11,7 @@ description = "Backend mechanics (baseline open, single-writer lease, epoch fenc
 [features]
 default = ["sqlite"]
 sqlite = ["dep:rusqlite", "dep:sha2"]
-# Statement-cache observation for sibling crates' tests; never in production builds.
+# Statement-cache observation and a log-sync fault layer for sibling crates' tests; never in production builds.
 test-support = []
 
 [dependencies]
@@ -22,7 +22,9 @@ sha2 = { workspace = true, optional = true }
 rusqlite = { workspace = true, optional = true }
 
 [dev-dependencies]
+power-cut = { workspace = true }
 serde_json = { workspace = true }
+tempfile = { workspace = true }
 
 [target.'cfg(unix)'.dependencies]
 libc = { workspace = true }

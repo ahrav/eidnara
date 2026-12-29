@@ -5,6 +5,7 @@ import {
     type TUI,
     truncateToWidth,
     visibleWidth,
+    wrapTextWithAnsi,
 } from "@earendil-works/pi-tui";
 import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import {
@@ -16,25 +17,36 @@ import {
     calibrateBuckets,
     resolveModelCalibration,
 } from "@eidnara/opencode/hooks/context/tokenizer-calibration";
+import { parseRefusedModels } from "@eidnara/opencode/hooks/context/transform-session-client";
 import type { RustSessionStatus } from "@eidnara/opencode/plugin/rpc-handlers";
+import { summarizerRunning } from "@eidnara/opencode/shared/compaction-timing";
 import {
     formatThresholdClampNote,
     formatThresholdPercent,
 } from "@eidnara/opencode/shared/format-threshold";
 import {
-    isServedMemoryDecisionRow,
     type KernelClientResolver,
     type KernelMemorySnapshot,
     readSearchMemorySnapshot,
-    type StateKey,
     stateKey,
 } from "@eidnara/opencode/shared/kernel-client";
-import type { TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
+import { captureStatusText, memoryStatusText } from "@eidnara/opencode/shared/memory-capture";
+import { blockMemoryCount, countMemories } from "@eidnara/opencode/shared/memory-list";
+import { ownProjectLines, shownRootEnd } from "@eidnara/opencode/shared/memory-project";
+import { modelUsageLines } from "@eidnara/opencode/shared/model-usage";
+import type { UnservedAddresses } from "@eidnara/opencode/shared/moved-address";
+import { formatMemoryStatus, type TailHygieneStatus } from "@eidnara/opencode/shared/rpc-types";
 import {
     type AwsCredentialsView,
     awsCredentialsHealth,
     formatAwsCredentialsHealth,
 } from "@eidnara/opencode/shared/source-health";
+import {
+    type RefusedModels,
+    refusedModelNotices,
+    type SummarizerNotice,
+    summarizerNotice,
+} from "@eidnara/opencode/shared/summarizer-failure";
 import {
     formatTailHygiene,
     resolveTailHygieneStatus,
@@ -74,26 +86,45 @@ export interface StatusDialogDeps {
         default?: number;
         [modelKey: string]: number | undefined;
     };
+    /** Says that the plugin's own load reads memory as off, so it stands whatever the daemon answers. */
+    memoryOff?: string;
+    /** `memoryOff` for the text answer, which the session's entries and the log keep, so it holds no directory. */
+    storedMemoryOff?: string;
+    /** What stands while the daemon says that capture is off, where the project's file alone turned it off. */
+    projectCaptureOff?: string;
+    /** `projectCaptureOff` for the text answer, as `storedMemoryOff`. */
+    storedProjectCaptureOff?: string;
+    /** The settings of the project of now, whose root can change under an open dialog. Each refresh asks for them. */
+    projectSettings?: () => Partial<StatusDialogDeps>;
+    memoryNotice?: string;
+    /** Why the session's requests are refused for as long as it stands so. */
+    standingNotice?: string | undefined;
+    /** Names a project settings file in the session's directory that Pi does not read. */
+    unreadFileNotice?: string | undefined;
+    /** Whether a new session begins with memories, by the user's settings. */
+    beginsWithMemories: boolean;
+    /** Whether this process hands in what is said in the session. */
+    offersCapture?: boolean;
+    /** See `DaemonSessionDeps`. */
+    unservedAddresses?: (() => UnservedAddresses | undefined) | undefined;
+    isNamedDaemon?: boolean | undefined;
 }
 
-interface StatusDialogDetail {
+interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
     sessionId: string;
     usagePercentage: number;
     inputTokens: number;
     systemPromptTokens: number | null;
     history_segmentCount: number;
-    /** Rows the kernel serves this project on the `explicit_search` surface. */
-    memoryCount: number;
-    /** True when the read behind `memoryCount` was truncated by the daemon's per-read bounds, making the count a lower bound. */
-    memoryTruncated?: boolean;
-    /** The kernel's state for that read, such as `available` or `unavailable:daemon_absent`. */
-    memoryState: StateKey;
-    memoryBlockCount: number;
-    sessionNoteCount: number;
-    readyConditionalNoteCount: number;
+    /** The root that the read behind `memoryCount` goes by, and what is said of it; absent for a session without a project. */
+    memoryProject?: { root: string; notes: string[] };
     pendingOpsCount: number;
-    history_summarizerRunning: boolean;
+    /** Absent where the last read failed. The counts are then those of the read before it. */
+    history_summarizerRunning?: boolean;
+    /** Why the summarizer's last run gave the session nothing. */
+    summarizerNotice?: SummarizerNotice;
     awsCredentials: AwsCredentialsView;
+    refusedModels?: RefusedModels;
     lastTransformError: string | null;
     isSubagent: boolean;
     contextLimit: number;
@@ -109,10 +140,6 @@ interface StatusDialogDetail {
     historyBlockTokens: number;
     compressionBudget: number | null;
     compressionUsage: string | null;
-    activeTags: number;
-    droppedTags: number;
-    totalTags: number;
-    activeBytes: number;
     history_segmentTokens: number;
     factTokens: number;
     memoryTokens: number;
@@ -122,23 +149,35 @@ interface StatusDialogDetail {
     toolCallTokens: number;
     toolDefinitionTokens: number | null;
     tailHygiene?: TailHygieneStatus;
+    memoryNotice?: string;
+    unreadFileNotice?: string | undefined;
+    captureStatus?: string;
+    memoryOff?: string;
+    /** What the model calls of Eidnara's daemon took, as the text status says it, heading first; empty where the daemon counts none. */
+    modelUsage: string[];
     newWorkTokens: number;
     totalInputTokens: number;
 }
 
+const DIALOG_WIDTH = 78;
+
+/**
+ * Shows the dialog until its user closes it, and answers `true` then. It answers `false` with nothing shown where the
+ * terminal has fewer rows than the dialog: Pi leaves out the lines that find no room, and nothing scrolls to them.
+ */
 export async function showStatusDialog(
     pi: ExtensionAPI,
     ctx: ExtensionCommandContext,
     deps: StatusDialogDeps,
     daemon: DaemonStatusSource | null = null,
-): Promise<void> {
+): Promise<boolean> {
     const sessionId = resolveSessionId(ctx);
     if (!sessionId) throw new Error("No active Pi session is available.");
     const memory = await readStatusMemory(deps, sessionId, ctx.cwd, ctx.signal);
 
-    await ctx.ui.custom<undefined>(
-        (tui, theme, _keybindings, done) =>
-            new StatusDialogComponent({
+    return await ctx.ui.custom<boolean>(
+        (tui, theme, _keybindings, done) => {
+            const dialog = new StatusDialogComponent({
                 pi,
                 ctx,
                 deps,
@@ -148,10 +187,18 @@ export async function showStatusDialog(
                 theme,
                 tui,
                 done,
-            }),
+            });
+            const { columns, rows } = tui.terminal;
+            if (dialog.render(Math.min(DIALOG_WIDTH, columns)).length > rows) {
+                dialog.dispose();
+                // Pi shows no dialog that is done ahead of its return.
+                done(false);
+            }
+            return dialog;
+        },
         {
             overlay: true,
-            overlayOptions: { anchor: "center", width: 78 },
+            overlayOptions: { anchor: "center", width: DIALOG_WIDTH },
         },
     );
 }
@@ -159,7 +206,7 @@ export async function showStatusDialog(
 /** Initial daemon status and the reader that refreshes it. */
 export interface DaemonStatusSource {
     initial: RustSessionStatus;
-    /** Rejects when the daemon cannot answer; the dialog then keeps the previous snapshot. */
+    /** Rejects when the daemon cannot answer; the dialog then keeps the previous counts. */
     read: () => Promise<RustSessionStatus>;
 }
 
@@ -173,7 +220,7 @@ interface StatusDialogProps {
     memory: KernelMemorySnapshot;
     theme: Theme;
     tui: TUI;
-    done: (value: undefined) => void;
+    done: (isShown: boolean) => void;
 }
 
 /**
@@ -190,7 +237,25 @@ export async function readStatusMemory(
         sessionId,
         projectRoot: resolveProjectRootDirectory(directory),
     });
-    return readSearchMemorySnapshot(client, signal);
+    return { ...(await readSearchMemorySnapshot(client, signal)), projectRoot: client.projectRoot };
+}
+
+/** What the statuses count of one read of the memories. */
+function memoryCounts(
+    memory: KernelMemorySnapshot,
+    { beginsWithMemories }: Pick<StatusDialogDeps, "beginsWithMemories">,
+    now = Date.now(),
+) {
+    return {
+        ...countMemories(memory, now, beginsWithMemories),
+        ...(memory.truncated === true ? { memoryTruncated: true } : {}),
+        memoryState: stateKey(memory.state),
+    };
+}
+
+/** The count of the dialog for an answer in text. */
+export function memoryCountText(...read: Parameters<typeof memoryCounts>): string {
+    return formatMemoryStatus(memoryCounts(...read));
 }
 
 /**
@@ -225,7 +290,9 @@ class StatusDialogComponent implements Component {
         if (this.closed || this.refreshing) return;
         this.refreshing = true;
         try {
-            const [memory, daemonStatus] = await Promise.all([
+            // Ahead of the two reads, which resolve the root as they begin: all three tell of one project.
+            const deps = { ...this.props.deps, ...this.props.deps.projectSettings?.() };
+            const [memory, answer] = await Promise.all([
                 readStatusMemory(
                     this.props.deps,
                     this.props.sessionId,
@@ -235,15 +302,20 @@ class StatusDialogComponent implements Component {
                 this.readDaemonStatus(),
             ]);
             if (this.closed) return;
-            this.daemonStatus = daemonStatus;
+            this.daemonStatus = answer ?? this.daemonStatus;
             this.detail = buildPiStatusDetail(
                 this.props.pi,
                 this.props.ctx,
-                this.props.deps,
+                deps,
                 this.props.sessionId,
                 memory,
-                daemonStatus,
+                this.daemonStatus,
             );
+            // Whether a summary runs, and whether capture is on, is known from an answer of now alone.
+            if (!answer) {
+                this.detail.history_summarizerRunning = undefined;
+                this.detail.captureStatus = undefined;
+            }
             this.props.tui.requestRender();
         } catch {
             // On refresh failure, retain the previous detail.
@@ -252,12 +324,12 @@ class StatusDialogComponent implements Component {
         }
     }
 
+    /** The daemon's answer, or null where it gives none. */
     private async readDaemonStatus(): Promise<RustSessionStatus | null> {
-        if (!this.props.daemon) return null;
         try {
-            return await this.props.daemon.read();
+            return (await this.props.daemon?.read()) ?? null;
         } catch {
-            return this.daemonStatus;
+            return null;
         }
     }
 
@@ -278,7 +350,7 @@ class StatusDialogComponent implements Component {
             clearInterval(this.refreshTimer);
             this.refreshTimer = null;
         }
-        this.props.done(undefined);
+        this.props.done(true);
     }
 
     invalidate(): void {
@@ -300,6 +372,11 @@ class StatusDialogComponent implements Component {
             this.refreshTimer = null;
         }
     }
+}
+
+function memoryRootRow(root: string, innerWidth: number): string {
+    const label = "Memory of ";
+    return `${label}${shownRootEnd(root, Math.max(1, innerWidth - label.length), visibleWidth)}`;
 }
 
 function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): string[] {
@@ -347,24 +424,53 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
         lines.push(`${left}   ${right}`);
     }
     if (tokenCountsAvailable) {
-        lines.push("* Conversation includes model Reasoning; hygiene excludes it.");
+        lines.push("* With reasoning and memory, not counted apart; hygiene excludes reasoning");
     }
     lines.push("");
 
     lines.push(
-        `Counts: ${s.history_segmentCount} history_segments · ${s.memoryCount}${s.memoryTruncated ? "+" : ""} memories (${s.memoryBlockCount} injected, ${s.memoryState}) · ${
-            s.sessionNoteCount + s.readyConditionalNoteCount
-        } notes`,
+        ...wrapTextWithAnsi(
+            `Counts: ${s.history_segmentCount} history_segments · memories ${formatMemoryStatus(s)}`,
+            innerWidth,
+        ),
     );
+    if (s.memoryProject) {
+        lines.push(memoryRootRow(s.memoryProject.root, innerWidth));
+        for (const note of s.memoryProject.notes) lines.push(...wrapTextWithAnsi(note, innerWidth));
+    }
     lines.push(
         `HistorySummarizer: ${
-            s.history_summarizerRunning
-                ? theme.fg("warning", "running")
-                : theme.fg("accent", "idle")
+            s.history_summarizerRunning === undefined
+                ? theme.fg("muted", "unknown")
+                : s.history_summarizerRunning
+                  ? theme.fg("warning", "running")
+                  : s.summarizerNotice?.unasked
+                    ? theme.fg("warning", "no summaries")
+                    : s.summarizerNotice?.short || s.refusedModels?.summarizerStopped
+                      ? theme.fg("warning", "last try failed")
+                      : theme.fg("accent", "idle")
         }`,
     );
+    if (s.summarizerNotice) {
+        for (const line of wrapTextWithAnsi(s.summarizerNotice.first, innerWidth)) {
+            lines.push(theme.fg("warning", line));
+        }
+    }
     lines.push(`Pending drops: ${s.pendingOpsCount}`);
     lines.push(`AWS credentials: ${formatAwsCredentialsHealth(s.awsCredentials)}`);
+    for (const { text } of s.refusedModels ? refusedModelNotices(s.refusedModels) : []) {
+        for (const line of wrapTextWithAnsi(text, innerWidth)) {
+            lines.push(theme.fg("warning", line));
+        }
+    }
+    if (s.memoryOff) lines.push(...wrapTextWithAnsi(s.memoryOff, innerWidth));
+    if (s.captureStatus) lines.push(...wrapTextWithAnsi(s.captureStatus, innerWidth));
+    if (s.memoryNotice) {
+        for (const line of wrapTextWithAnsi(s.memoryNotice, innerWidth))
+            lines.push(theme.fg("warning", line));
+    }
+    for (const line of s.unreadFileNotice ? wrapTextWithAnsi(s.unreadFileNotice, innerWidth) : [])
+        lines.push(theme.fg("warning", line));
     lines.push("");
 
     lines.push(theme.fg("muted", "Context"));
@@ -380,14 +486,22 @@ function renderInner(s: StatusDialogDetail, theme: Theme, innerWidth: number): s
         )}`,
     );
     lines.push(
-        `Protected tags ${s.protectedTagCount} · Subagent ${s.isSubagent ? "yes" : "no"} · History block ~${fmt(s.historyBlockTokens)} tok${
-            s.compressionBudget
-                ? ` · Budget ~${fmt(s.compressionBudget)} tok (${s.compressionUsage} used)`
-                : ""
-        }`,
+        `Protected tags ${s.protectedTagCount} · Subagent ${s.isSubagent ? "yes" : "no"} · History block ~${fmt(s.historyBlockTokens)} tok`,
     );
+    if (s.compressionBudget) {
+        lines.push(
+            `History compression budget ~${fmt(s.compressionBudget)} tok (${s.compressionUsage} used)`,
+        );
+    }
 
     if (s.lastTransformError) lines.push(theme.fg("error", `⚠ ${s.lastTransformError}`));
+
+    const [heading, ...usage] = s.modelUsage;
+    if (heading !== undefined) {
+        lines.push("", theme.fg("muted", heading.replace(/^#+ /, "")));
+        for (const line of usage)
+            lines.push(...wrapTextWithAnsi(line.replace(/^( *)- /, "$1"), innerWidth));
+    }
 
     lines.push("");
     lines.push(theme.fg("muted", "Press Escape to close"));
@@ -453,8 +567,15 @@ export function buildPiStatusDetail(
     const history_segmentCount = positiveNumber(daemonStatus?.history_segment_count) ?? 0;
     const history_segmentTokens = positiveNumber(daemonStatus?.history_segment_tokens) ?? 0;
     const pendingOpsCount = positiveNumber(daemonStatus?.pending_drop_count) ?? 0;
-    // `wrapup_active` is the daemon's only in-flight signal, so `history_summarizerRunning` reads it.
-    const history_summarizerRunning = daemonStatus?.wrapup_active === true;
+    const history_summarizerRunning = summarizerRunning(daemonStatus);
+    const refusedModels = parseRefusedModels(daemonStatus?.refused_models);
+    const notice = summarizerNotice(
+        daemonStatus?.history_summarizer,
+        "Pi",
+        refusedModels,
+        deps.unservedAddresses?.(),
+        deps.isNamedDaemon,
+    );
     const tailHygiene = resolveTailHygieneStatus(daemonStatus?.tail_hygiene);
 
     const storedSystemPromptTokens = piSystemPromptStateFor(sessionId)?.systemPromptTokens;
@@ -512,12 +633,19 @@ export function buildPiStatusDetail(
     const historyBudgetPercentage = deps.historyBudgetPercentage ?? 0.15;
     const compressionBudget =
         contextLimit > 0
-            ? Math.floor(
-                  contextLimit *
-                      (Math.min(threshold.percentage, 80) / 100) *
-                      historyBudgetPercentage,
-              )
+            ? Math.floor(contextLimit * (threshold.percentage / 100) * historyBudgetPercentage)
             : null;
+    const memoryText =
+        [
+            deps.standingNotice,
+            memoryStatusText(daemonStatus, deps.memoryNotice, deps.projectCaptureOff),
+        ]
+            .filter((text) => text !== undefined)
+            .join(" ") || undefined;
+    const captureText = captureStatusText(daemonStatus, deps.offersCapture === true);
+    const root = memory.projectRoot ?? resolveProjectRootDirectory(ctx.cwd);
+    const now = Date.now();
+    const blockMemories = blockMemoryCount(memory.rows);
 
     return {
         sessionId,
@@ -525,16 +653,15 @@ export function buildPiStatusDetail(
         inputTokens,
         systemPromptTokens: systemPromptTokens === null ? null : calibrated.systemTokens,
         history_segmentCount,
-        // Expired anti-memories stay out of the count, matching the surface filter list and search apply.
-        memoryCount: memory.rows.filter((row) => isServedMemoryDecisionRow(row, Date.now())).length,
-        ...(memory.truncated === true ? { memoryTruncated: true } : {}),
-        memoryState: stateKey(memory.state),
-        memoryBlockCount: 0,
-        sessionNoteCount: 0,
-        readyConditionalNoteCount: 0,
+        ...memoryCounts(memory, deps, now),
+        ...(deps.projectIdentity
+            ? { memoryProject: { root, notes: ownProjectLines(root, blockMemories) } }
+            : {}),
         pendingOpsCount,
         history_summarizerRunning,
+        ...(notice === undefined ? {} : { summarizerNotice: notice }),
         awsCredentials: awsCredentialsHealth(daemonStatus?.aws_credentials),
+        ...(refusedModels ? { refusedModels } : {}),
         lastTransformError: null,
         isSubagent: false,
         contextLimit,
@@ -550,10 +677,6 @@ export function buildPiStatusDetail(
             compressionBudget && compressionBudget > 0
                 ? `${((historyBlockTokens / compressionBudget) * 100).toFixed(0)}%`
                 : null,
-        activeTags: 0,
-        droppedTags: 0,
-        totalTags: 0,
-        activeBytes: 0,
         history_segmentTokens: calibrated.history_segmentTokens,
         factTokens: calibrated.factTokens,
         memoryTokens: calibrated.memoryTokens,
@@ -564,6 +687,11 @@ export function buildPiStatusDetail(
         toolDefinitionTokens:
             toolDefinitionTokens === null ? null : calibrated.toolDefinitionTokens,
         ...(tailHygiene === undefined ? {} : { tailHygiene }),
+        ...(memoryText === undefined ? {} : { memoryNotice: memoryText }),
+        unreadFileNotice: deps.unreadFileNotice,
+        ...(captureText === undefined ? {} : { captureStatus: captureText }),
+        memoryOff: deps.memoryOff,
+        modelUsage: modelUsageLines(daemonStatus, true),
         newWorkTokens: 0,
         totalInputTokens: 0,
     };
@@ -610,7 +738,6 @@ function breakdownSegments(s: StatusDialogDetail): Array<{
             label: "Memories",
             tokens: s.memoryTokens,
             color: COLORS.memories,
-            detail: `(${s.memoryBlockCount})`,
         });
     if (s.profileTokens > 0)
         segs.push({
@@ -620,7 +747,7 @@ function breakdownSegments(s: StatusDialogDetail): Array<{
         });
     if (s.conversationTokens > 0)
         segs.push({
-            label: "Conversation*",
+            label: "Conversation and tool calls*",
             tokens: s.conversationTokens,
             color: COLORS.conversation,
         });

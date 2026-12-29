@@ -26,6 +26,11 @@ path = "examples/source_corpus_report.rs"
 required-features = ["test-support"]
 
 [[example]]
+name = "test_seeder"
+path = "examples/test_seeder.rs"
+required-features = ["test-support"]
+
+[[example]]
 name = "eval_runner"
 path = "examples/eval_runner/main.rs"
 required-features = ["eval-runner"]
@@ -36,7 +41,7 @@ name = "eidnara-host"
 path = "src/bin/eidnara-host.rs"
 
 [dependencies]
-rustix = { workspace = true, features = ["fs", "process"] }
+rustix = { workspace = true, features = ["fs", "process", "thread"] }
 memmap2 = { workspace = true }
 cache-stability = { workspace = true }
 context-core = { workspace = true }
@@ -55,6 +60,11 @@ tokenizer = { workspace = true }
 # Reads explicitly selected commit objects for the git source class with the same isolated gix APIs the kernel uses; no git CLI.
 gix = { workspace = true }
 host-runtime = { workspace = true }
+# The `gateway` subcommand of `eidnara-host` serves the portable contract through the gateway library, and a matching
+# page of `kernel.read` tests what that library answers as the rationale of a capture's record.
+portable-gateway = { workspace = true }
+# A matching page of `kernel.read` counts a query's terms in a decision's text as the portable contract does.
+portable-contract = { workspace = true }
 async-trait = "0.1"
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -112,6 +122,8 @@ eval-runner = ["test-support"]
 test-support = ["host-runtime/test-support", "kernel/test-support", "memory-store/test-support"]
 
 [dev-dependencies]
+power-cut = { workspace = true }
+rustix = { workspace = true, features = ["event", "stdio"] }
 storage = { workspace = true, features = ["test-support"] }
 proptest = { workspace = true }
 chrono-tz = "0.10"
@@ -122,6 +134,10 @@ kernel = { workspace = true, features = ["test-support"] }
 host-runtime = { workspace = true, features = ["test-support"] }
 daemon = { path = ".", features = ["test-support"] }
 eval-core = { workspace = true }
+# The portable gateway's tests run against this crate's fixture daemon.
+portable-gateway = { workspace = true, features = ["test-support"] }
+# The conformance case files run through the gateway library over this crate's fixture daemon.
+portable-conformance = { path = "../portable-conformance" }
 # The evaluator's shell reaches the retrieval fault seams only from tests.
 retrieval = { workspace = true, features = ["test-support"] }
 tempfile = { workspace = true }

@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, jest, test } from "bun:test";
 import {
     ConnectionGeneration,
     type ConnectionGenerationOptions,
@@ -72,10 +72,14 @@ class FakeChannel implements SetupFrameChannel {
     closeCalls = 0;
     closed = false;
     sendControlError: unknown = null;
+    /** Runs as a control frame is published, ahead of its return. */
+    controlHook: (() => void) | null = null;
     closeError: unknown = null;
     produceErrorAfterPublish: unknown = null;
     /** While set, `produce` queues the body like a full ring and `publishDeferred` runs its fill later. */
     deferFill = false;
+    /** While set, a frame waits for room, and leaves the queue when its request ends. */
+    full = false;
     readonly deferred: DirectFrameBody[] = [];
     startHook: ((deadline: Deadline) => Promise<void>) | null = null;
     private readonly copies = new CopyCounter();
@@ -106,6 +110,7 @@ class FakeChannel implements SetupFrameChannel {
                 "memory_cap",
             );
         }
+        if (this.full) return { cancel: () => true };
         if (this.deferFill) {
             this.deferred.push(body);
             return { cancel: () => false };
@@ -132,10 +137,16 @@ class FakeChannel implements SetupFrameChannel {
         throw new Error("send is not used by these tests");
     }
 
-    sendControl(header: EnvelopeHeader): void {
+    takesControl(): boolean {
+        return !this.closed;
+    }
+
+    sendControl(header: EnvelopeHeader, hooks?: FrameSendHooks): void {
         if (this.closed) return;
         if (this.sendControlError !== null) throw this.sendControlError;
         this.controls.push(header);
+        this.controlHook?.();
+        hooks?.onComplete?.();
     }
 
     async flush(): Promise<void> {}
@@ -154,6 +165,10 @@ class FakeChannel implements SetupFrameChannel {
         return this.closed;
     }
 
+    hasRoom(): boolean {
+        return !this.full;
+    }
+
     stats(): FrameChannelStats {
         return {
             readerHeldBytes: 0,
@@ -165,6 +180,7 @@ class FakeChannel implements SetupFrameChannel {
             activeReceiveLeases: this.leases.size,
             quarantinedBytes: 0,
             ownedAdapterCopies: this.copies.copies,
+            publishedFrames: this.produced.length + this.controls.length,
         };
     }
 
@@ -224,6 +240,7 @@ type HarnessOptions = Pick<
     | "firstCorrelation"
     | "maxRetainedBinaryBytes"
     | "maxRetainedBinaryResponses"
+    | "cleanupTicketMs"
 > &
     Partial<Pick<ConnectionGenerationOptions, "credentials">>;
 
@@ -759,6 +776,91 @@ describe("connection generation abort", () => {
         } finally {
             generation.retire("owner_close");
         }
+    });
+
+    test("an abort whose Cancel closes the channel at once settles its cleanup with the retirement", async () => {
+        const { generation, channel, retirements } = await harness();
+        channel.controlHook = () => {
+            channel.closed = true;
+            channel.handlers.onClosed("protocol_violation", new Error("the ring is gone"));
+        };
+        const routed = routedRequest(generation);
+        const { cleanup } = routed.abort();
+        await expect(routed.result).rejects.toMatchObject({ kind: "outcome_unknown" });
+        expect(retirements).toEqual([{ reason: "protocol_violation" }]);
+        const settled = await Promise.race([
+            cleanup.then(() => "settled"),
+            Bun.sleep(500).then(() => "still waiting"),
+        ]);
+        expect(settled).toBe("settled");
+    });
+});
+
+describe("connection generation behind a full ring", () => {
+    test("requests that end unwritten retire the generation when the ring takes nothing in the cleanup time", async () => {
+        for (const ends of ["at their deadline", "by an abort"]) {
+            const { generation, channel, retirements } = await harness({ cleanupTicketMs: 50 });
+            channel.full = true;
+            // Each ends within the time that the first one began, and none of them begins it anew.
+            const began = Date.now();
+            while (!generation.isRetired() && Date.now() - began < 2_000) {
+                const expires = ends === "at their deadline";
+                const request = generation.request({
+                    channel: CHANNEL,
+                    epoch: EPOCH,
+                    body: Buffer.from("{}"),
+                    deadline: Deadline.start(expires ? 5 : 2_000),
+                });
+                if (!expires) request.abort();
+                await expect(request.result).rejects.toMatchObject({ kind: "not_sent" });
+                await Bun.sleep(5);
+            }
+            expect(retirements).toEqual([{ reason: "cleanup_deadline" }]);
+            expect(channel.produced).toEqual([]);
+        }
+    });
+
+    /** A generation whose full ring a request met and left, unwritten. Its timers move by hand from there on. */
+    async function watched(): Promise<Harness> {
+        const built = await harness({ cleanupTicketMs: 100 });
+        jest.useFakeTimers();
+        built.channel.full = true;
+        routedRequest(built.generation).abort();
+        return built;
+    }
+
+    afterEach(() => {
+        jest.useRealTimers();
+    });
+
+    test("room at the end of the cleanup time ends the watch and keeps the generation", async () => {
+        const { generation, channel, retirements } = await watched();
+        channel.full = false;
+        jest.advanceTimersByTime(100);
+        channel.full = true;
+        jest.advanceTimersByTime(1_000);
+        expect(retirements).toEqual([]);
+        generation.retire("owner_close");
+    });
+
+    test("a frame that a full ring took from the reserve gives the host one more cleanup time, and no more", async () => {
+        const { generation, retirements } = await watched();
+        generation.enqueueRouteGoodbye(CHANNEL, EPOCH);
+        jest.advanceTimersByTime(199);
+        expect(retirements).toEqual([]);
+        jest.advanceTimersByTime(1);
+        expect(retirements).toEqual([{ reason: "cleanup_deadline" }]);
+    });
+
+    test("a request that ends unwritten behind a frame that the ring took begins the cleanup time anew", async () => {
+        const { generation, retirements } = await watched();
+        jest.advanceTimersByTime(60);
+        generation.enqueueRouteGoodbye(CHANNEL, EPOCH);
+        routedRequest(generation).abort();
+        jest.advanceTimersByTime(99);
+        expect(retirements).toEqual([]);
+        jest.advanceTimersByTime(1);
+        expect(retirements).toEqual([{ reason: "cleanup_deadline" }]);
     });
 });
 

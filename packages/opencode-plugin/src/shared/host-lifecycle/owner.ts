@@ -1,9 +1,20 @@
 import { createHash } from "node:crypto";
-import { closeSync, constants as fsConstants, fstatSync, openSync, readSync } from "node:fs";
+import {
+    closeSync,
+    constants as fsConstants,
+    fstatSync,
+    lstatSync,
+    openSync,
+    readSync,
+    type Stats,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
+import { hasParentPathComponent } from "../path-spelling";
 import {
     BootstrapError,
+    checkStagingAccess,
+    openBootstrapDirectory,
     type RetainedBootstrap,
     resolvePayloadPackageDir,
     revalidateRetainedBootstrap,
@@ -55,6 +66,8 @@ export interface PreparedManagedLaunchTarget {
      */
     payloadManifestDigest: string | undefined;
     payloadDir?: string;
+    /** Set where this call has just copied the launcher, whose sync is then the caller's to ask for. */
+    isNewCopy?: true;
 }
 
 export interface PrepareManagedLaunchTargetOptions {
@@ -67,12 +80,12 @@ export interface PrepareManagedLaunchTargetOptions {
     explicitExternalRoot?: string;
 }
 
-export type ResolveManagedPayloadDirOptions = Omit<
+type ResolveVerifiedPayloadOptions = Omit<
     PrepareManagedLaunchTargetOptions,
     "dataRoot" | "allowStaging"
 >;
 
-/** A package whose manifest and files verified; the digests the daemon and the retained bootstrap are keyed by. */
+/** A package whose manifest verified and whose files have the listed type, size, and mode; the digests the daemon and the retained bootstrap are keyed by. */
 interface VerifiedPayload {
     payloadDir: string;
     launcherPath: string;
@@ -97,7 +110,16 @@ function compareManifestPaths(a: string, b: string): number {
     return Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
 }
 
-function verifyManifestFile(packageDir: string, raw: unknown, previous: string | null): string {
+/**
+ * Checks one manifest entry and its file's type, size, and mode, and reads none of the file's bytes.
+ *
+ * The bytes are hashed where they are used: the launcher when it is staged and when a process takes
+ * the staged one to run it (`bootstrap.ts`), the addon when `@eidnara/shm-native` loads it, and every
+ * file when `eidnara-host` copies it into a generation (`GenerationStore::stage`). A process that
+ * joins a running daemon uses the addon alone, and the model has 600 MB, which this thread would
+ * hash while the harness stands still.
+ */
+function checkManifestFile(packageDir: string, raw: unknown, previous: string | null): string {
     const entry = exactRecord(raw, FILE_KEYS, "payload manifest file");
     const path = entry.path;
     if (
@@ -116,49 +138,16 @@ function verifyManifestFile(packageDir: string, raw: unknown, previous: string |
     ) {
         fail("payload manifest file entry is invalid");
     }
-    let fd: number;
+    let stat: Stats;
     try {
-        fd = openSync(
-            join(packageDir, path),
-            fsConstants.O_RDONLY | fsConstants.O_NOFOLLOW | fsConstants.O_NONBLOCK,
-        );
+        stat = lstatSync(join(packageDir, path));
     } catch {
-        fail("payload file is not openable without following links");
+        fail("payload file is absent or not reachable");
     }
-    try {
-        const before = fstatSync(fd);
-        // The installer's umask clears archive permission bits (644 lands as 600 under umask 077). The on-disk file may omit declared bits but cannot add any.
-        const declaredMode = Number.parseInt(entry.mode, 8);
-        if (
-            !before.isFile() ||
-            before.size !== entry.size ||
-            (before.mode & 0o777 & ~declaredMode) !== 0
-        ) {
-            fail("payload file metadata does not match its manifest");
-        }
-        const hash = createHash("sha256");
-        const buffer = Buffer.allocUnsafe(128 * 1024);
-        let position = 0;
-        for (;;) {
-            const count = readSync(fd, buffer, 0, buffer.length, position);
-            if (count === 0) break;
-            position += count;
-            if (position > before.size) fail("payload file grew during verification");
-            hash.update(buffer.subarray(0, count));
-        }
-        const after = fstatSync(fd);
-        if (
-            before.dev !== after.dev ||
-            before.ino !== after.ino ||
-            before.size !== after.size ||
-            before.mtimeMs !== after.mtimeMs ||
-            position !== before.size ||
-            hash.digest("hex") !== entry.sha256
-        ) {
-            fail("payload file bytes do not match its manifest");
-        }
-    } finally {
-        closeSync(fd);
+    // npm leaves the permission bits to the installer's umask: 644 lands as 600 under 077 and as 664 under 002. A file may lack declared bits and may have the group's write bit, and no other bit beyond them. Whoever uses the bytes hashes them, as said above.
+    const admittedMode = Number.parseInt(entry.mode, 8) | 0o020;
+    if (!stat.isFile() || stat.size !== entry.size || (stat.mode & 0o777 & ~admittedMode) !== 0) {
+        fail("payload file metadata does not match its manifest");
     }
     return path;
 }
@@ -279,6 +268,10 @@ function exactRecord(
 }
 
 function bootstrapDir(dataRoot: string): string {
+    // Reject a parent segment before joining the parts, which would erase it.
+    if (hasParentPathComponent(dataRoot)) {
+        throw new BootstrapError("data_dir_insecure", "the data root contains a parent segment");
+    }
     return join(managedSubtreePath(dataRoot), "host-bootstrap", hostRelease.release.version);
 }
 
@@ -299,9 +292,24 @@ function retainedTarget(
 /**
  * The manifest digest is over the file's bytes with one trailing newline
  * stripped, the same bytes `eidnara-host` digests before it trusts a payload,
- * so the value this returns is the one the daemon's `--payload-manifest-digest`
- * argument must carry.
- *
+ * so this is the value the daemon's `--payload-manifest-digest` argument must
+ * carry.
+ */
+function manifestDigest(bytes: Buffer): string {
+    return sha256(bytes.subarray(0, bytes.length - (bytes.at(-1) === 0x0a ? 1 : 0)));
+}
+
+/** The digest of the manifest that lies in `packageDir` now, of whatever release, or `undefined` where it cannot be read. */
+export function currentManifestDigest(packageDir: string): string | undefined {
+    try {
+        const file = join(packageDir, "payload-manifest.json");
+        return manifestDigest(readNoFollowBytes(file, "payload manifest"));
+    } catch {
+        return undefined;
+    }
+}
+
+/**
  * `release_contract_sha256` and `production_inputs_lock_sha256` get a shape
  * check only: the daemon holds the release files' bytes via `include_str!`,
  * this module holds the parsed contract, so equality is not computable here.
@@ -355,7 +363,7 @@ function verifyPackage(packageDir: string, target: PayloadTarget): VerifiedPaylo
     if (!Array.isArray(manifest.files)) fail("payload manifest files must be an array");
     let previous: string | null = null;
     for (const raw of manifest.files) {
-        previous = verifyManifestFile(packageDir, raw, previous);
+        previous = checkManifestFile(packageDir, raw, previous);
     }
     const launcher = manifest.files.find(
         (raw) =>
@@ -369,13 +377,10 @@ function verifyPackage(packageDir: string, target: PayloadTarget): VerifiedPaylo
     if (manifest.mode !== "production" && manifest.mode !== "development") {
         fail("payload manifest mode is neither production nor development");
     }
-    const trailingNewline = manifestBytes.at(-1) === 0x0a ? 1 : 0;
     return {
         payloadDir: packageDir,
         launcherPath: join(packageDir, LAUNCHER_REL_PATH),
-        payloadManifestDigest: sha256(
-            manifestBytes.subarray(0, manifestBytes.length - trailingNewline),
-        ),
+        payloadManifestDigest: manifestDigest(manifestBytes),
         launcherDigest: launcher.sha256,
     };
 }
@@ -389,7 +394,7 @@ function payloadPackageFor(target: PayloadTarget): string {
 }
 
 /** `runNativeLifecycle` rejects a relative `--payload-dir`; the daemon it spawns runs with `cwd: "/"`. */
-function resolveVerifiedPayload(options: ResolveManagedPayloadDirOptions): VerifiedPayload {
+export function resolveVerifiedPayload(options: ResolveVerifiedPayloadOptions): VerifiedPayload {
     const resolution = resolvePayloadPackageDir({
         packageName: payloadPackageFor(options.target),
         ...(options.declaringParentRoot === undefined
@@ -406,35 +411,47 @@ function resolveVerifiedPayload(options: ResolveManagedPayloadDirOptions): Verif
 /**
  * Resolves the launch target for the installed payload: the retained bootstrap
  * staged from its launcher when one exists, or a fresh staging when the caller
- * allows it. The package is read to learn the digests either way; only staging
+ * allows it. The manifest is read to learn the digests either way; only staging
  * writes.
  */
 export function prepareManagedLaunchTarget(
     options: PrepareManagedLaunchTargetOptions,
 ): PreparedManagedLaunchTarget | null {
-    const payload = resolveVerifiedPayload(options);
-    const retainedPath = join(bootstrapDir(options.dataRoot), payload.launcherDigest);
+    const destDir = bootstrapDir(options.dataRoot);
+    const existing = openBootstrapDirectory(destDir, "lookup", options.dataRoot);
+    let payload: VerifiedPayload;
     try {
-        return retainedTarget(
-            revalidateRetainedBootstrap(retainedPath, payload.launcherDigest),
-            payload.payloadManifestDigest,
-            payload.payloadDir,
-        );
-    } catch (error) {
-        if (!(error instanceof BootstrapError)) throw error;
-        if (!options.allowStaging) return null;
+        payload = resolveVerifiedPayload(options);
+        if (existing !== null) {
+            try {
+                return retainedTarget(
+                    revalidateRetainedBootstrap(
+                        join(destDir, payload.launcherDigest),
+                        payload.launcherDigest,
+                        existing,
+                    ),
+                    payload.payloadManifestDigest,
+                    payload.payloadDir,
+                );
+            } catch (error) {
+                if (!(error instanceof BootstrapError)) throw error;
+            }
+        }
+    } finally {
+        if (existing !== null) closeSync(existing);
     }
-    return retainedTarget(
-        stageBootstrap({
-            sourcePath: payload.launcherPath,
-            destDir: bootstrapDir(options.dataRoot),
-            expectedSha256: payload.launcherDigest,
-        }),
-        payload.payloadManifestDigest,
-        payload.payloadDir,
-    );
-}
-
-export function resolveManagedPayloadDir(options: ResolveManagedPayloadDirOptions): string {
-    return resolveVerifiedPayload(options).payloadDir;
+    if (!options.allowStaging) {
+        checkStagingAccess(destDir, options.dataRoot);
+        return null;
+    }
+    const staged = stageBootstrap({
+        sourcePath: payload.launcherPath,
+        destDir,
+        dataRoot: options.dataRoot,
+        expectedSha256: payload.launcherDigest,
+    });
+    return {
+        ...retainedTarget(staged, payload.payloadManifestDigest, payload.payloadDir),
+        isNewCopy: true,
+    };
 }

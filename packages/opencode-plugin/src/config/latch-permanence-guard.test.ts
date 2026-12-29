@@ -21,16 +21,15 @@ const KNOWN_SLOTS: Record<string, KnownSlot> = {
         classification: "VERDICT",
         reason: "DEFECT: a transient PRAGMA/read failure is cached as incompatible until the writable DB is closed.",
     },
-    "packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.ts:eidnaraReduceRegisteredGlobally":
-        {
-            classification: "VERDICT",
-            reason: "Correct by scope: tool registration is resolved once at plugin boot and cannot change while that instance runs.",
-        },
     "packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.ts:availabilityBySession":
         {
             classification: "VERDICT",
             reason: "Correct by contract: the first persisted user message freezes that session's tool surface.",
         },
+    "packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.ts:reduceBySubagent": {
+        classification: "VERDICT",
+        reason: "Correct by contract: the first read of a subagent's rules that succeeds freezes its tool surface, and a failed read stores nothing.",
+    },
     "packages/opencode-plugin/src/hooks/context/eidnara-reduce-availability.ts:permissionDeniedBySession":
         {
             classification: "DIAGNOSTIC",
@@ -44,14 +43,6 @@ const KNOWN_SLOTS: Record<string, KnownSlot> = {
         classification: "VERDICT",
         reason: "Correct by scope: its deciding startup-warning paths run once per plugin boot, so a later Desktop state-file write is not observed by design.",
     },
-    "packages/opencode-plugin/src/shared/models-dev-cache.ts:authRewarmDone": {
-        classification: "VERDICT",
-        reason: "Bounded: ordinary failures reset the latch; provider timeouts allow one retry before preserving the last-known-good cache until restart.",
-    },
-    "packages/opencode-plugin/src/shared/models-dev-cache.ts:authRewarmTimeouts": {
-        classification: "VERDICT",
-        reason: "Bounded timeout verdict: two aborted post-auth provider reads stop later event hooks from repeatedly paying the read deadline.",
-    },
     "packages/opencode-plugin/src/features/context/fail-closed-block.ts:lastHookInitFailure": {
         classification: "DIAGNOSTIC",
         reason: "Most-recent boot diagnostic: recordHookInitFailure overwrites it and clearHookInitFailure resets it.",
@@ -59,14 +50,6 @@ const KNOWN_SLOTS: Record<string, KnownSlot> = {
     "packages/opencode-plugin/src/shared/exit-abort-registry.ts:listenerRegistered": {
         classification: "PUBLICATION",
         reason: "One-time process exit-listener installation, not a capability or failure verdict.",
-    },
-    "packages/opencode-plugin/src/shared/models-dev-cache.ts:apiCache": {
-        classification: "PUBLICATION",
-        reason: "Publishes last-known-good model metadata, not a failure verdict; refresh writes a later successful value.",
-    },
-    "packages/opencode-plugin/src/shared/models-dev-cache.ts:persistSeedLoaded": {
-        classification: "VERDICT",
-        reason: "Bounded: the persisted file is only a cold-start seed. A failed first read skips the seed for this process; the SDK warm path fills apiCache and rewrites the file, after which the latch is unreachable because apiCache is non-null.",
     },
 };
 
@@ -116,7 +99,11 @@ describe("latch permanence classification guard", () => {
             }
         }
 
-        expect(inlineTestBlocks).toEqual([]);
+        // A preload replaces a module through `bun:test`, and the runner takes none that is a test file.
+        expect(inlineTestBlocks.sort()).toEqual([
+            "packages/pi-plugin/src/config/__tests__/opencode-through-pi.ts",
+            "packages/pi-plugin/src/config/__tests__/pi-through-opencode.ts",
+        ]);
         const unclassified = [...discovered].filter((slot) => !(slot in KNOWN_SLOTS)).sort();
         expect(
             unclassified,

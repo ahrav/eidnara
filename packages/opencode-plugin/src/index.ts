@@ -6,27 +6,39 @@ import {
     buildHiddenAgentRegistrations,
 } from "./agents/hidden-agent-registrations";
 import { denyTaskRoutingToCallerAgents } from "./agents/permissions";
-import { type LoadResultDetailed, loadPluginConfigDetailed } from "./config";
-import { isCompactionEnabled } from "./config/agent-disable";
-import { shownPlainText, UnknownConfigKeyError } from "./config/schema/eidnara";
+import { type LoadResultDetailed, loadSessionConfigDetailed } from "./config";
+import { compactionOffCause, isCompactionEnabled } from "./config/agent-disable";
+import { resolveEidnaraUserConfigPath } from "./config/config-paths";
+import { compactionOffText, unresolvedConfigurationWarning } from "./config/fold-authority";
+import { logConfiguration } from "./config/log-configuration";
+import { RefusedConfigError, shownFilePath, shownPlainText } from "./config/schema/eidnara";
 import { getEidnaraBuiltinCommands } from "./features/builtin-commands/commands";
 import { CONTEXT_RESEARCHER_SYSTEM_PROMPT } from "./features/context/context-researcher/agent";
+import { stopHandledCommand } from "./hooks/context/command-handler";
+import { disconnectKernelTransports } from "./hooks/context/kernel-transport";
 import {
     createLiveSessionState,
     MAX_LIVE_USAGE_SESSIONS,
 } from "./hooks/context/live-session-state";
 import {
     disposeNativeCaptureProjects,
-    isNativeCaptureProject,
+    nativeCaptureHooks,
 } from "./hooks/context/memory-capture-native";
 import {
     configureManagedDemandStart,
+    configurePrincipal,
     createHostModuleClient,
     createLazyManagedDemandStart,
     type HostModuleClient,
     type ManagedDemandStart,
+    runnerLeftOut,
+    withheldRunner,
 } from "./hooks/context/module-transport";
-import { showTuiToast, type TuiToast } from "./hooks/context/send-session-notification";
+import {
+    showHostToast,
+    showTuiToast,
+    type TuiToast,
+} from "./hooks/context/send-session-notification";
 import {
     cleanupConflictWarnings,
     reconcileFoldAuthorityWarning,
@@ -37,51 +49,155 @@ import { createSessionHooksAsync } from "./plugin/hooks/create-session-hooks";
 import { createMessagesTransformHandler } from "./plugin/messages-transform";
 import { registerRpcHandlers } from "./plugin/rpc-handlers";
 import { createToolRegistry } from "./plugin/tool-registry";
+import { namedForDaemon, namesInUserFile, userFileMark } from "./shared/asked-models";
 import { openCodeConfigRefusalNotice } from "./shared/config-refusal-notice";
-import {
-    type ConflictResult,
-    detectConflicts,
-    type ResolvedCompaction,
-    resolveCompactionForBoot,
-} from "./shared/conflict-detector";
+import { type ConflictResult, detectConflicts } from "./shared/conflict-detector";
+import { createRouteNotices, foldsNothing, unservedByAnswer } from "./shared/credential-notice";
 import { getEidnaraStorageDir } from "./shared/data-path";
 import { pluginFoldAuthority, publishOnChange } from "./shared/fold-authority-status";
+import { closeProcessHostClients } from "./shared/host-client/owner";
+import { isPersistentStartRefusal } from "./shared/host-lifecycle/contract";
 import {
     createStartRefusalAnnouncer,
+    SESSION_OUTDATED,
     START_NOTICE_REMEDY,
+    STOP_THE_DAEMON,
+    startNoticeRemedy,
+    UNCONFIRMED_DAEMON_NOTICE,
 } from "./shared/host-lifecycle/start-notice";
 import { setKeepSubagents } from "./shared/keep-subagents";
-import { log } from "./shared/logger";
-import { refreshModelLimitsFromApi } from "./shared/models-dev-cache";
+import { flushLogger, log, sessionLog } from "./shared/logger";
+import { endModelLimits, refreshModelLimitsFromApi } from "./shared/models-dev-cache";
+import { TYPE_COMPACT } from "./shared/moved-address";
+import { networkNoticeTitle } from "./shared/network-report";
+import { MAX_NOTICE_WORDS, wordsIn } from "./shared/notice-limit";
+import { endTurns, holdScreen, inTurn, type Turn } from "./shared/notice-turn";
 import { createPromptSurfaceRuntime } from "./shared/prompt-surface-runtime";
-import { liveNotification } from "./shared/rpc-notifications";
+import { openCodeAddressSource, watchAddresses } from "./shared/provider-address";
+import { isTuiConnected, liveNotification } from "./shared/rpc-notifications";
 import { EidnaraRpcServer } from "./shared/rpc-server";
+import { summarizerOffNotice, tellSummarizerOff } from "./shared/summarizer-off-notice";
 
-const startRefusals = createStartRefusalAnnouncer(() => process.env);
-/** A successful managed start makes any held refusal stale. */
-let managedStartsOk = 0;
+const startRefusals = createStartRefusalAnnouncer(() => process.env, "opencode");
+/**
+ * Whether the last word on the daemon was that this process gets none, so that nothing folds here whatever a route was
+ * answered before. The next answer to a route takes it back. A start that ran out of its time does not say so.
+ */
+let isWithoutDaemon = false;
+/** A notice that no terminal was there to take. Any instance hands it to the first one that says hello. */
+let heldRefusal: { toast: TuiToast; saysNoDaemon: boolean; isOfGoodStart: boolean } | undefined;
+/** Whether a terminal has taken the newest notice that this process gets no daemon. A daemon that serves takes it back. */
+let isRefusalShown = false;
+/** Behind a good start or the answer to a route, what was said of a start before it is over. */
+function endRefusal(): void {
+    isRefusalShown = false;
+    if (!heldRefusal?.isOfGoodStart) heldRefusal = undefined;
+}
 const lazyDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/opencode",
-    onRefusal: (reason, remediation) => startRefusals.refused(reason, remediation),
+    onRefusal: (reason, ...refusal) => {
+        if (isPersistentStartRefusal(reason)) isWithoutDaemon = true;
+        startRefusals.refused(reason, ...refusal);
+    },
+    onStorageUnavailable: () => {
+        isWithoutDaemon = true;
+        startRefusals.storageUnavailable();
+    },
+    onForeignDaemon: () => {
+        isWithoutDaemon = true;
+        startRefusals.foreignDaemon();
+    },
+    onAbsentConnectionFile: (file) => {
+        isWithoutDaemon = true;
+        startRefusals.connectionFileAbsent(file);
+    },
+    onNetworkNotice: (notice) => startRefusals.network(notice),
 });
 const managedDemandStart: ManagedDemandStart = async (request) => {
     const result = await lazyDemandStart(request);
-    if (result.ok) managedStartsOk += 1;
+    if (result.ok && result.storage !== "unavailable") endRefusal();
     return result;
 };
+Object.assign(managedDemandStart, lazyDemandStart);
+
+/**
+ * How many instances OpenCode runs in this process, one a directory. They share the daemon
+ * connection and the private capture projects, which the last one to end closes. An instance counts
+ * from the return of its hooks until its capture has closed. Where OpenCode disposes none, both
+ * last as long as the process.
+ */
+let liveInstances = 0;
+
+/** The notices about a route that this process has shown, whichever of its instances did. */
+const shownRouteNotices = new Set<string>();
 
 const MAX_SHOWN_START_NOTICE_CHARS = 512;
+/** OpenCode shows a toast for five seconds by default, too short for a text of several sentences that comes once. */
+const LONG_NOTICE_DURATION_MS = 20_000;
 
-/** The remedy leads the message, so a clipped notice still shows it. */
-function startRefusalToast(notice: string): TuiToast {
-    const detail = notice.endsWith(START_NOTICE_REMEDY)
-        ? notice.slice(0, -START_NOTICE_REMEDY.length).trimEnd()
-        : notice;
+/** Whether the sessions of `config` go without folds that Eidnara was to make, where no daemon is there to make them. */
+const isUnfolded = (config: Parameters<typeof foldsNothing>[0]): boolean =>
+    foldsNothing(config, { harnessUnavailable: "no_daemon" });
+
+/** The remedy leads the message, so a clipped notice still shows it. Behind it comes what to do where nothing folds. */
+function startRefusalToast(notice: string, unfolded: boolean): TuiToast {
+    const byHarness = startNoticeRemedy("opencode");
+    const remedy = notice.endsWith(SESSION_OUTDATED)
+        ? SESSION_OUTDATED
+        : notice.endsWith(UNCONFIRMED_DAEMON_NOTICE)
+          ? STOP_THE_DAEMON
+          : byHarness;
+    // The last one is the remedy of the notice. A path ahead of it can hold the same words.
+    const at = notice.lastIndexOf(` ${remedy}`);
+    const detail = at < 0 ? notice : notice.slice(0, at) + notice.slice(at + 1 + remedy.length);
+    const shown = shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS);
+    // `eidnara doctor` checks no daemon that `host.connection_file` names.
+    const leads = !notice.includes("host.connection_file");
+    const message = (lead: string): string =>
+        [leads && lead, unfolded && TYPE_COMPACT, shown].filter(Boolean).join("\n");
+    // The doctor's sentence is two words shorter without its harness, and leads where the one with it finds no room.
+    const isTooLong = remedy === byHarness && wordsIn(message(remedy)) > MAX_NOTICE_WORDS;
     return {
-        title: "⚠️ Eidnara is off",
-        message: `${START_NOTICE_REMEDY}\n${shownPlainText(detail, MAX_SHOWN_START_NOTICE_CHARS)}`,
+        title: `⚠️ ${networkNoticeTitle(notice) ?? "Eidnara is off"}`,
+        message: message(isTooLong ? START_NOTICE_REMEDY : remedy),
         variant: "warning",
+        duration: LONG_NOTICE_DURATION_MS,
+    };
+}
+
+/** The home-directory notice shows at most once per process, as Pi's does. */
+let homeNoticeShown = false;
+
+/**
+ * An instance whose project root is the home directory gets no Eidnara hook unless the user config
+ * allows it. The remedy leads the message, so a reader reaches it first; `ending`, a sentence with a
+ * space behind it, follows the remedy.
+ */
+function homeDirectoryToast(ending = ""): TuiToast {
+    const configPath = resolveEidnaraUserConfigPath();
+    const file =
+        configPath === undefined
+            ? "$XDG_CONFIG_HOME/eidnara/eidnara.jsonc"
+            : shownFilePath(configPath);
+    return {
+        title: "⚠️ Eidnara is off in this directory",
+        message:
+            `To use Eidnara here, set "allow_home_project": true in ${file} and restart OpenCode. ${ending}` +
+            "This is your home directory, or its Git repository starts there, and the home directory " +
+            "is a project only when your user config allows it. Without a project Eidnara keeps no " +
+            "memory here and manages no context, and its tools refuse to run.",
+        variant: "warning",
+        duration: LONG_NOTICE_DURATION_MS,
+    };
+}
+
+function routeToast(message: string): TuiToast {
+    return {
+        title: "⚠️ Eidnara's daemon does less for this session",
+        message,
+        variant: "warning",
+        duration: LONG_NOTICE_DURATION_MS,
     };
 }
 
@@ -91,7 +207,8 @@ function desktopServerUrl(ctx: Parameters<Plugin>[0]): string | undefined {
 }
 
 const server: Plugin = async (ctx) => {
-    if (isNativeCaptureProject(ctx.directory)) return {};
+    const captureHooks = nativeCaptureHooks(ctx.directory);
+    if (captureHooks) return captureHooks;
     // ModelExecution child processes must not initialize Eidnara.
     // Do not use the buffered logger: it arms a flush timer and appends to the Eidnara log file.
     if (process.env.EIDNARA_MODEL_EXECUTION_CHILD === "1") {
@@ -100,23 +217,40 @@ const server: Plugin = async (ctx) => {
         );
         return {};
     }
+    const userFile = userFileMark();
     let loadedPluginConfig: LoadResultDetailed;
     try {
-        loadedPluginConfig = loadPluginConfigDetailed(ctx.directory);
+        loadedPluginConfig = loadSessionConfigDetailed(ctx.directory);
     } catch (error) {
-        if (!(error instanceof UnknownConfigKeyError)) throw error;
+        if (!(error instanceof RefusedConfigError)) throw error;
         log.error(`[eidnara] ${openCodeConfigRefusalNotice(error)}`);
         return {};
     }
     // The daemon start wiring follows the config load, so a refused instance leaves the listener as it was.
     configureManagedDemandStart(managedDemandStart);
-    let heldRefusal: { toast: TuiToast; managedStartsOk: number } | undefined;
-    startRefusals.listen((notice) => {
-        log.error(`[eidnara] ${notice}`);
-        const toast = startRefusalToast(notice);
-        heldRefusal = showTuiToast(toast) ? undefined : { toast, managedStartsOk };
+    /** For a notice that is kept beside the queue, whose `show` takes what still holds of it. */
+    const atItsTurn: Turn = { isAhead: true, holds: () => true };
+    const showLong = (toast: TuiToast): boolean =>
+        showTuiToast(toast) && holdScreen(toast.duration);
+    startRefusals.listen((notice, logged, saysNoDaemon) => {
+        log.error(`[eidnara] ${logged}`);
+        const unfolded = saysNoDaemon && isUnfolded(loadedPluginConfig.config);
+        const toast = startRefusalToast(notice, unfolded);
+        // A start that tells of the network settings is a successful one, so its notice does not go stale by it.
+        const isOfGoodStart = networkNoticeTitle(notice) !== undefined;
+        // It does not wait: a later one says more, and nothing works meanwhile.
+        const isShown = showLong(toast);
+        if (saysNoDaemon) isRefusalShown = isShown;
+        // A start that only ran out of its time says less than the refusal that waits.
+        else if (!isShown && !isOfGoodStart && heldRefusal?.saysNoDaemon) return;
+        heldRefusal = isShown ? undefined : { toast, saysNoDaemon, isOfGoodStart };
     });
     const pluginConfig = loadedPluginConfig.config;
+    // A user file that cannot be read or parsed says nothing of the name, which instances that run may have read.
+    const read = loadedPluginConfig.sources.userConfig;
+    if (read !== "project-file-io-error" && read !== "project-file-parse-error")
+        configurePrincipal(pluginConfig.principal);
+    logConfiguration(loadedPluginConfig, pluginConfig.configWarnings?.length ?? 0);
     const foldAuthority = pluginFoldAuthority(
         ctx.directory,
         loadedPluginConfig,
@@ -134,7 +268,7 @@ const server: Plugin = async (ctx) => {
                 warning,
                 desktopServerUrl(ctx),
             ).catch((error) => {
-                log(`[eidnara] fold authority warning for ${sessionId} failed:`, error);
+                sessionLog(sessionId, "fold authority warning failed:", error);
                 return false;
             });
         }, MAX_LIVE_USAGE_SESSIONS),
@@ -150,58 +284,106 @@ const server: Plugin = async (ctx) => {
         }
     }
 
-    // Pass `resolvedCompaction` explicitly because `detectConflicts` does not re-derive it from config files.
-    // When Eidnara compaction is off, native `compaction.auto=true` is not a conflict.
-    // When Eidnara compaction is off, native `compaction.auto=true` leaves the plugin enabled.
-    //
-    // `ctx.client.config.get()` returns the configuration shown by `opencode debug config`.
-    // Native compaction state is read from `ctx.client.config.get()`, not re-derived from config files.
-    // File-based re-derivation defaults `compaction.auto` to `true` when no configuration file resolves.
-    // File-based detection can disable the plugin when `auto=false` is defined in an unresolved configuration layer.
-    // If the resolved-config fetch fails or times out, conflict detection uses the file-based check.
+    // Detection goes by the configuration files. OpenCode answers no request while a plugin starts, so a
+    // question for its resolved configuration would wait here in vain.
     let conflictResult: ConflictResult | null = null;
-    let resolvedCompaction: ResolvedCompaction | null = null;
+    const { admission } = loadedPluginConfig;
     if (pluginConfig.enabled) {
-        resolvedCompaction = await resolveCompactionForBoot(ctx.client);
-        if (resolvedCompaction === null) {
-            log(
-                "[eidnara] resolved-config fetch failed; using file-based compaction detection (the running server's resolved config may differ — `opencode debug config` is authoritative)",
-            );
-        }
         conflictResult = detectConflicts(ctx.directory, {
             compactionEnabled: isCompactionEnabled(pluginConfig),
-            resolvedCompaction: resolvedCompaction ?? undefined,
+            offCause: compactionOffCause(pluginConfig),
+            authorityUnknown: admission.status === "unresolved",
         });
+        // A refused file is no conflict. Desktop shows no warning of a configuration, so one that leaves a new session
+        // without any compaction is told there in the place of a conflict.
+        if (
+            admission.status === "unresolved" &&
+            conflictResult.disposition === "none" &&
+            !conflictResult.nativeCompaction.auto
+        ) {
+            const reasons = [unresolvedConfigurationWarning(admission.reason)];
+            conflictResult = { ...conflictResult, disposition: "warn", reasons };
+        }
         const findings = [...conflictResult.reasons, ...conflictResult.unresolved].join("; ");
         if (conflictResult.disposition === "disable") {
             pluginConfig.enabled = false;
             log(`[eidnara] disabled due to conflicts: ${findings}`);
         } else if (conflictResult.disposition === "warn") {
             log(`[eidnara] configuration warning, plugin enabled: ${findings}`);
-        } else {
+        } else if (admission.status === "admitted") {
             log("[eidnara] no conflicts detected, plugin enabled");
         }
     }
 
-    const liveSessionState = createLiveSessionState();
+    const liveSessionState = createLiveSessionState(ctx.directory);
+    liveSessionState.isNamedDaemon = pluginConfig.host?.connection_file !== undefined;
+    const routeNotices = createRouteNotices(withheldRunner, runnerLeftOut, shownRouteNotices);
+    /** Tells what the routes were answered with, by one toast behind another. */
+    const tellRoutes = (show: (toast: TuiToast) => boolean): void => {
+        const deliver = () => routeNotices.deliver((text) => show(routeToast(text)));
+        void inTurn(ctx.client, atItsTurn, deliver).then((isShown) => {
+            if (isShown) tellRoutes(show);
+        });
+    };
+    let isUnfoldedByRoute = false;
+    // Where the last terminal has gone it took the notice along, so the next word is the toast's.
+    liveSessionState.isRefusalShown = () => (isRefusalShown &&= isTuiConnected());
+    liveSessionState.foldsNothing = () =>
+        isWithoutDaemon ? isUnfolded(pluginConfig) : isUnfoldedByRoute;
+    const named = namedForDaemon(pluginConfig, userFile);
+    const addresses = openCodeAddressSource(
+        () =>
+            refreshModelLimitsFromApi(liveSessionState.modelLimits, ctx.client, {
+                retries: 3,
+                retryDelayMs: 1000,
+            }),
+        process.env,
+        named,
+    );
+    Object.assign(addresses, { names: namesInUserFile });
+    liveSessionState.modelLimits.onProviders = addresses.found;
     // Both transform modes route `eidnara_note`, `eidnara_reduce`, and the session commands through the daemon client; the instance owns the one client every consumer shares so disposal can tear down the connection it dialed.
     const moduleClient: HostModuleClient = createHostModuleClient(
         pluginConfig.host?.connection_file,
+        (answer, daemonId, moved) => {
+            liveSessionState.unservedAddresses = unservedByAnswer(
+                pluginConfig,
+                answer,
+                moved,
+                named,
+            );
+            isWithoutDaemon = false;
+            endRefusal();
+            // Without the addresses the route claims no credential that the daemon has.
+            isUnfoldedByRoute = moved === undefined || foldsNothing(pluginConfig, answer);
+            // The hook is made with this client, whose first answer cannot come ahead of it.
+            void eidnara?.checkpointWaitingSessions();
+            const notice = routeNotices.answered(pluginConfig, answer, daemonId, moved);
+            if (notice !== undefined) log.warn(`[eidnara] ${notice}`);
+            tellRoutes(showLong);
+        },
+        addresses,
     );
+    // The memory tools, commands and sidebar reads share the kernel transports with other instances, so a signal ends them with this one.
+    const lifetime = new AbortController();
 
     const hooks = await createSessionHooksAsync({
         ctx,
         pluginConfig,
+        admission,
         liveSessionState,
         rustModeModuleClient: moduleClient,
+        lifetime: lifetime.signal,
         promptSurfaceRuntime,
         foldAuthority,
+        pluginUrl: import.meta.url,
     });
     const eidnara = hooks.eidnara;
 
     const tools = createToolRegistry({
         pluginConfig,
         rustToolBackends: hooks.rustToolBackends ?? {},
+        lifetime: lifetime.signal,
         resolveSessionDirectory: hooks.resolveSessionDirectory,
         promptSurfaceRuntime,
         registrationPromptSurface: loadedPluginConfig.registrationPromptSurface,
@@ -220,27 +402,29 @@ const server: Plugin = async (ctx) => {
         registerRpcHandlers(rpcServer, {
             directory: ctx.directory,
             config: pluginConfig,
+            admission,
             client: ctx.client,
             liveSessionState,
             rustModeModuleClient: moduleClient,
-            nativeCompaction: resolvedCompaction ?? undefined,
+            lifetime: lifetime.signal,
             foldAuthority,
         });
         rpcServer.start().catch((err) => {
             log(`[eidnara] RPC server failed to start: ${err}`);
         });
+        rpcServer.onSocketClosed = liveSessionState.isRefusalShown;
         rpcServer.setHelloHandoff((send) => {
-            const held = heldRefusal;
-            if (held === undefined) return;
-            if (
-                held.managedStartsOk !== managedStartsOk ||
-                send(liveNotification("toast", { ...held.toast }))
-            ) {
+            const show = (toast: TuiToast) =>
+                send(liveNotification("toast", { ...toast })) && holdScreen(toast.duration);
+            // It comes at once here too, and what a route was answered with leaves it its time.
+            if (heldRefusal !== undefined && show(heldRefusal.toast)) {
+                isRefusalShown ||= heldRefusal.saysNoDaemon;
                 heldRefusal = undefined;
             }
+            tellRoutes(show);
         });
 
-        // Startup warms the model-context-limit cache from OpenCode's SDK once.
+        // Startup warms this instance's model context limits from OpenCode's SDK once.
         // The resolver refreshes model context limits from the OpenCode API.
         // Until refresh completes, resolution uses the persisted last-known-good limit, then 128k.
         //
@@ -248,7 +432,9 @@ const server: Plugin = async (ctx) => {
         // The refresh runs fire-and-forget so it never blocks plugin initialization.
         //
         // Do NOT refresh periodically. A later refresh can lower a limit during an active session.
-        void refreshModelLimitsFromApi(ctx.client, { retries: 3, retryDelayMs: 1000 });
+        const unwatch = watchAddresses(ctx.directory, addresses);
+        lifetime.signal.addEventListener("abort", unwatch, { once: true });
+        addresses.ask();
     }
 
     if (conflictResult && conflictResult.disposition !== "none") {
@@ -260,8 +446,9 @@ const server: Plugin = async (ctx) => {
             conflictResult,
             serverUrlStr,
         );
-    } else if (pluginConfig.enabled) {
-        // The handler removes leftover conflict warnings only when no conflict exists and pluginConfig.enabled.
+    } else if (pluginConfig.enabled && admission.status === "admitted") {
+        // The handler removes leftover conflict warnings only when no conflict exists and pluginConfig.enabled, and then
+        // says that Eidnara is enabled.
         // SAFETY: same narrowed SDK-client shape as `sendConflictWarning`.
         void cleanupConflictWarnings(
             ctx.client as unknown as Record<string, unknown>,
@@ -272,11 +459,102 @@ const server: Plugin = async (ctx) => {
 
     // Only the setup wizard and `doctor` add the TUI sidebar entry; startup must not restore an entry the user removed.
 
+    // An instance with no project runs no RPC server, so this notice goes through OpenCode. It waits
+    // for the first message, when the TUI is listening.
+    const notifyHomeDirectory = (): void => {
+        if (homeNoticeShown || eidnara || !pluginConfig.enabled) return;
+        if (loadedPluginConfig.isHomeDeclined) return;
+        homeNoticeShown = true;
+        const toast = homeDirectoryToast("To end this notice, set it to false. ");
+        log.warn(`[eidnara] ${toast.message}`);
+        void showHostToast(ctx.client, toast).then((isShown) => {
+            homeNoticeShown = isShown;
+        });
+    };
+
+    // As that one, and only a TUI counts as told: a run without one leaves the notice for the next start.
+    const offNotice =
+        pluginConfig.enabled && eidnara ? summarizerOffNotice(pluginConfig) : undefined;
+    if (offNotice !== undefined) log.warn(`[eidnara] ${offNotice.whole}`);
+    const showSummarizerOff = (message: string): boolean =>
+        showLong({
+            title: "Eidnara: the summarizer is off",
+            message,
+            variant: "warning",
+            duration: LONG_NOTICE_DURATION_MS,
+        });
+    const notifySummarizerOff = (): void => {
+        if (offNotice === undefined) return;
+        // The file counts as it was when this process started, so the notice stays true until the next start.
+        const show = () => tellSummarizerOff(offNotice.shown, showSummarizerOff);
+        void inTurn(ctx.client, { isAhead: true, holds: () => true }, show);
+    };
+
     // Disposal matches `ownInstanceDirectory`, not a shared project identity.
     const ownInstanceDirectory = ctx.directory;
+    let disposal: Promise<void> | undefined;
+    /**
+     * Retires this instance, once. OpenCode 1.19.6 calls the plugin's `dispose` hook for that and
+     * sends the disposal event past the plugin; the event, where a version sends it, asks for the same.
+     */
+    const dispose = (): Promise<void> => {
+        disposal ??= (async () => {
+            endTurns(ctx.client);
+            endModelLimits(liveSessionState.modelLimits);
+            try {
+                rpcServer?.stop();
+            } catch {
+                // best-effort
+            }
+            log("[eidnara] instance disposed: RPC server stopped; stopping capture");
+            // The private projects serve every directory, and OpenCode keeps the sign-in that one was started with. An
+            // instance can end since its user has signed in anew, so they end with each, ahead of every wait: from here on
+            // no reading takes one of them, whichever directory it is of.
+            const endProjects = () =>
+                disposeNativeCaptureProjects(ctx.client).catch((error) => {
+                    log(`[eidnara] native capture project cleanup failed: ${error}`);
+                });
+            const projectsEnded = endProjects();
+            // A capture drain still running would redial that transport on its next daemon call
+            // and prepare fresh private projects nobody disposes, and a user checkpoint still
+            // resolving its directory would do the same, so capture stops first. The disposal
+            // settles only when this chain does, so the replacement instance never sees this
+            // one's projects retired under it.
+            await (eidnara?.closeMemoryCapture() ?? Promise.resolve()).catch((error) => {
+                log(`[eidnara] native capture drain stop failed: ${error}`);
+            });
+            // Behind the capture, or its drain would take the connection again. The connection stays open
+            // for the instances of other directories, and closes with its last holder. The waits end before
+            // the transport does, so a pass that is paused places no call on a client that has ended.
+            lifetime.abort();
+            moduleClient.end();
+            liveInstances -= 1;
+            let closed: Promise<unknown> | undefined;
+            if (liveInstances === 0) {
+                log("[eidnara] last instance disposed: closing the daemon connections");
+                heldRefusal = undefined;
+                // The memory tools have a transport of their own, which no instance ends. Left open, its socket,
+                // channel poller, route handles, and ring mappings would stay for the process lifetime. A call of
+                // theirs that waits for a start check would dial behind the sweep, so their calls end ahead of it.
+                disconnectKernelTransports();
+                closed = closeProcessHostClients();
+                // Nobody is left to end what another directory prepared meanwhile.
+                await endProjects();
+            }
+            await projectsEnded;
+            // The next instance can need the place that this process has at the daemon, so it begins behind the close,
+            // which has bounds of its own and does not fail.
+            await closed;
+            // OpenCode can end the process as soon as this settles, ahead of the log's own timer.
+            flushLogger();
+        })();
+        return disposal;
+    };
 
+    liveInstances += 1;
     return {
         tool: tools,
+        dispose,
         event: createEventHandler({
             eidnara: {
                 event: async (input) => {
@@ -285,33 +563,7 @@ const server: Plugin = async (ctx) => {
             },
             onInstanceDisposed: (disposedDirectory: string) => {
                 if (path.resolve(disposedDirectory) !== path.resolve(ownInstanceDirectory)) return;
-                heldRefusal = undefined;
-                try {
-                    rpcServer?.stop();
-                } catch {
-                    // best-effort
-                }
-                log(
-                    "[eidnara] instance disposed — stopped RPC server; stopping capture and disconnecting the daemon transport",
-                );
-                // Every reload builds a new client, so the old one is torn down here; otherwise its socket, channel poller, route handles, and ring mappings stay cached for the process lifetime.
-                // A capture drain still running would redial that transport on its next daemon call
-                // and prepare fresh private projects nobody disposes, and a user checkpoint still
-                // resolving its directory would do the same, so capture stops first. The disposal
-                // event settles only when this chain does, so the replacement instance never sees
-                // this one's projects retired under it.
-                return (eidnara?.closeMemoryCapture() ?? Promise.resolve())
-                    .catch((error) => {
-                        log(`[eidnara] native capture drain stop failed: ${error}`);
-                    })
-                    .then(() => {
-                        moduleClient.disconnect();
-                        // The private projects are process-global; a reloaded instance prepares fresh ones on demand.
-                        return disposeNativeCaptureProjects(ctx.client);
-                    })
-                    .catch((error) => {
-                        log(`[eidnara] native capture project cleanup failed: ${error}`);
-                    });
+                return dispose();
             },
         }),
         // SAFETY: the wrapper matches the hook's runtime call shape; only its declared input type is narrower than the SDK's.
@@ -323,13 +575,37 @@ const server: Plugin = async (ctx) => {
             await eidnara?.["experimental.chat.system.transform"]?.(input, output);
         },
         "command.execute.before": async (input, output) => {
+            // An unregistered command is an ordinary prompt, so the words would reach the model.
+            // The command stays registered and is answered here only while Eidnara is on and the
+            // directory has no project. A plugin the user or a conflict switched off leaves a
+            // command of the same name alone.
+            if (
+                pluginConfig.enabled === true &&
+                eidnara == null &&
+                Object.hasOwn(getEidnaraBuiltinCommands(), input.command)
+            ) {
+                const off = homeDirectoryToast();
+                const unsent =
+                    input.command === "eidnara-aug" && input.arguments.trim() !== ""
+                        ? " The prompt typed behind it was not sent."
+                        : "";
+                const message = `/${input.command} did not run.${unsent} ${off.message}`;
+                log.warn(`[eidnara] ${message}`);
+                showHostToast(ctx.client, { ...off, message });
+                stopHandledCommand(input.command, `${off.title}\n\n${message}`);
+            }
             await eidnara?.["command.execute.before"]?.(input, output);
         },
         "chat.message": async (input, output) => {
+            notifyHomeDirectory();
+            notifySummarizerOff();
             await eidnara?.["chat.message"]?.(input, output);
         },
         "tool.execute.after": async (input, _output) => {
             await eidnara?.["tool.execute.after"]?.(input);
+        },
+        "experimental.session.compacting": async (input) => {
+            await eidnara?.["experimental.session.compacting"]?.(input);
         },
         "experimental.text.complete": async (input, output) => {
             await eidnara?.["experimental.text.complete"]?.(input, output);
@@ -339,13 +615,26 @@ const server: Plugin = async (ctx) => {
                 if (pluginConfig.enabled !== true) {
                     return;
                 }
-                const commandConfig = {
+                addresses.configuredBy(config);
+                const builtins = getEidnaraBuiltinCommands(
+                    compactionOffText(foldAuthority.startup),
+                );
+                const commandConfig: NonNullable<typeof config.command> = {
                     ...(config.command ?? {}),
-                    ...getEidnaraBuiltinCommands(isCompactionEnabled(pluginConfig)),
+                    ...builtins,
                     ...(pluginConfig.command ?? {}),
                 };
+                // The user may give one of our commands another description, model or agent. Its
+                // template stays ours: OpenCode runs the shell lines of a template and of the
+                // arguments it appends to one, before the hook that answers the command sees them.
+                for (const [name, { template }] of Object.entries(builtins)) {
+                    commandConfig[name] = { ...commandConfig[name], template };
+                }
 
                 config.command = commandConfig;
+                // A refused home has no hook. Registering the commands above is the whole of
+                // what this directory gets: no agent is replaced and no Task permission is rewritten.
+                if (eidnara == null) return;
                 // Hidden-agent overrides remove `thinking_level` because OpenCode does not accept it as an agent config field.
                 const context_researcherAgentOverrides = pluginConfig.context_researcher
                     ? (() => {

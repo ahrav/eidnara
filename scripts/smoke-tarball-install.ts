@@ -1,4 +1,5 @@
 import {
+    chmodSync,
     existsSync,
     mkdirSync,
     mkdtempSync,
@@ -10,9 +11,17 @@ import {
 } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import {
+    SEARCH_ADMISSION_RECORDS,
+    cargoBuildExampleArgs,
+    invalidOverrideMessage,
+    prebuiltOverride,
+    workspaceExampleBinary,
+} from "../packages/e2e-tests/src/rust-runner/daemon-examples";
+import { othersCanRename } from "../packages/opencode-plugin/src/shared/safe-ancestor";
 import { canonicalJson } from "./build-host-payload";
 import { isRecord, lockedInputs } from "./host-inputs";
 
@@ -27,6 +36,7 @@ const PACKAGE_DIRS: Record<string, string> = {
     [PAYLOAD_PACKAGE]: "packages/host-linux-x64-gnu",
 };
 const ORT_LIBRARY = "payload/ort/libonnxruntime.so";
+const BUNDLE_MANIFEST = "payload/model/gte-modernbert-base-f32/manifest.json";
 const LOCKED_INPUTS = lockedInputs(rootDir);
 const PAYLOAD_FILES = [
     "payload-manifest.json",
@@ -41,10 +51,16 @@ const LOCKED_THIRD_PARTY = new Map(
         input.sha256,
     ]),
 );
-/** The locked hard budget for embedding certification after publication; the lane reports `starting` until it settles. */
+/** The locked hard budget for embedding certification, which begins when the daemon first needs the model. */
 const CERTIFICATION_BUDGET_MS = certificationBudgetMs();
+/**
+ * What status may lag behind the records at most: the daemon looks for them every 5 seconds, and
+ * `host.status` answers from a health poll that is 30 seconds apart while nothing starts.
+ */
+const LANE_OBSERVATION_LAG_MS = 35_000;
+const LANE_BUDGET_MS = CERTIFICATION_BUDGET_MS + LANE_OBSERVATION_LAG_MS;
 /** Polling outlasts the budget so a miss reports its elapsed time instead of a bare timeout. */
-const LANE_SETTLE_TIMEOUT_MS = 2 * CERTIFICATION_BUDGET_MS;
+const LANE_SETTLE_TIMEOUT_MS = 2 * LANE_BUDGET_MS;
 /** Packages an operator installs directly. */
 const PARENT_PACKAGES = ["@eidnara/opencode", "@eidnara/pi", "@eidnara/cli"];
 /** The `@eidnara/*` edges each packed manifest must declare, all pinned to VERSION. */
@@ -78,6 +94,15 @@ const PAYLOAD_TARBALL = [
 ]
     .map((path) => `package/${path}`)
     .sort();
+const { pi } = JSON.parse(
+    readFileSync(join(rootDir, "release/production-inputs.lock.json"), "utf8"),
+).harnesses as {
+    pi: { closure: { manifest_path: string }; also_qualified?: { closure: { manifest_path: string } }[] };
+};
+/** The files of each pinned Pi, which setup and doctor of the CLI compare a Pi with. */
+const PI_MANIFESTS = [pi, ...(pi.also_qualified ?? [])].map(
+    ({ closure }) => `package/dist/${basename(closure.manifest_path)}`,
+);
 const TEST_FILE = /\.test\./;
 type Pattern = string | RegExp;
 interface TarballRule {
@@ -100,6 +125,7 @@ const TARBALL_RULES: Record<string, TarballRule> = {
             /^package\/src\/tui\/./,
             /^package\/src\/tui-compiled\/./,
             "package/src/features/context/defaults.ts",
+            "package/src/features/context/project-identity.ts",
             /^package\/src\/shared\/./,
             /^package\/src\/config\/./,
             /^package\/src\/agents\/./,
@@ -109,6 +135,7 @@ const TARBALL_RULES: Record<string, TarballRule> = {
             "package/src/tui/entry.mjs",
             /^package\/src\/tui-compiled\/./,
             "package/src/features/context/defaults.ts",
+            "package/src/features/context/project-identity.ts",
             /^package\/src\/shared\/./,
             /^package\/src\/config\/./,
             /^package\/src\/agents\/./,
@@ -133,8 +160,14 @@ const TARBALL_RULES: Record<string, TarballRule> = {
         omits: [TEST_FILE],
     },
     "@eidnara/cli": {
-        allows: [NPM_ALWAYS, "package/package.json", "package/dist/index.js"],
-        ships: ["package/dist/index.js"],
+        allows: [
+            NPM_ALWAYS,
+            "package/package.json",
+            "package/dist/index.js",
+            "package/dist/dispatch.js",
+            ...PI_MANIFESTS,
+        ],
+        ships: ["package/dist/index.js", "package/dist/dispatch.js", ...PI_MANIFESTS],
         omits: [TEST_FILE],
     },
     "@eidnara/shm-native": {
@@ -190,6 +223,7 @@ const IMPORT_PROBE = [
 ].join("\n");
 const START_TIMEOUT_MS = 180_000;
 const DEFAULT_TIMEOUT_MS = 60_000;
+const CARGO_TIMEOUT_MS = 1_200_000;
 
 class SmokeFailure extends Error {}
 
@@ -217,6 +251,8 @@ function assert(
 interface RunOptions {
     cwd?: string;
     env?: Record<string, string>;
+    /** The command and all that it starts run under this umask in place of the one of this process. */
+    umask?: string;
     inherit?: boolean;
     timeoutMs?: number;
 }
@@ -229,8 +265,9 @@ interface RunResult {
 }
 
 function run(cmd: string[], options: RunOptions = {}): RunResult {
+    const { umask } = options;
     const result = Bun.spawnSync({
-        cmd,
+        cmd: umask === undefined ? cmd : ["sh", "-c", 'umask "$0" && exec "$@"', umask, ...cmd],
         cwd: options.cwd ?? rootDir,
         env: options.env ?? scratchEnv(),
         stdin: "ignore",
@@ -253,13 +290,12 @@ function run(cmd: string[], options: RunOptions = {}): RunResult {
 let tmpRoot = "";
 
 /** Install and run steps see only PATH plus a scratch HOME so user bunfig, npmrc, and XDG state cannot leak in. */
-function scratchEnv(): {
+function scratchEnv(home = join(tmpRoot, "home")): {
     PATH: string;
     HOME: string;
     XDG_DATA_HOME: string;
     XDG_CONFIG_HOME: string;
 } {
-    const home = join(tmpRoot, "home");
     return {
         PATH: process.env.PATH ?? "",
         HOME: home,
@@ -442,9 +478,13 @@ function daemon(
     project: string,
     action: string,
     timeoutMs = DEFAULT_TIMEOUT_MS,
+    env = scratchEnv(),
+    umask?: string,
 ) {
     const result = run([cli, "daemon", action, "--json"], {
         cwd: project,
+        env,
+        umask,
         timeoutMs,
     });
     return { result, parsed: parseJson(result.stdout) };
@@ -480,6 +520,145 @@ function assertDaemon(
     );
 }
 
+/**
+ * The `package.json` and the install command that README's Install section shows, with `T` replaced by `packsDir`. A
+ * section that shows two of either is refused, since nothing says which one a user takes.
+ */
+export function readmeInstall(
+    readme: string,
+    packsDir: string,
+): { manifest: string; command: string } {
+    const section = /^## Install\n([\s\S]*?)^## /m.exec(readme)?.[1] ?? "";
+    const only = (what: string, pattern: RegExp): string => {
+        const found = [...section.matchAll(pattern)].map((match) => match[1] ?? "");
+        const [first] = found;
+        if (first === undefined || found.length > 1)
+            throw new Error(`README's Install shows ${found.length} of: ${what}`);
+        return first;
+    };
+    const manifest = only("a package.json", /^```json\n([\s\S]*?)^```$/gm);
+    const command = only("an install command", /^(.*\bnpm install\b.*)\nexport PATH=/gm);
+    return { manifest: manifest.replaceAll("file:T/", `file:${packsDir}/`), command };
+}
+
+/** A daemon whose stop nobody confirmed can still use its files, so the scratch root stays then. */
+let keepRoot = process.argv.includes("--keep");
+
+/** Whether `daemon stop` says that the daemon is gone. An exit of 0 alone does not. */
+function saysStopped({ result, parsed }: ReturnType<typeof daemon>): boolean {
+    return result.code === 0 && parsed.ok === true && parsed.state === "stopped";
+}
+
+/** Stops what a failed step may have left running. */
+function stopLeftover(cli: string, project: string, env = scratchEnv(), umask?: string): void {
+    const asked = keepRoot;
+    // Until the answer is read, and where asking for it throws, the root stays.
+    keepRoot = true;
+    const stop = daemon(cli, project, "stop", DEFAULT_TIMEOUT_MS, env, umask);
+    if (saysStopped(stop)) {
+        keepRoot = asked;
+        return;
+    }
+    const answer = describe(stop.result);
+    console.error(`no confirmed stop of a daemon started from ${project}: ${answer}`);
+}
+
+/** Each store checks the directories above it by itself, so a running daemon alone does not show that they opened. */
+function assertStoresOpen(
+    cli: string,
+    project: string,
+    env: ReturnType<typeof scratchEnv>,
+    umask: string,
+): void {
+    const started = Date.now();
+    for (;;) {
+        const { parsed } = daemon(cli, project, "status", DEFAULT_TIMEOUT_MS, env, umask);
+        const readiness = record(parsed.readiness);
+        const states = ["storage", "kernel"].map((store) => record(readiness?.[store])?.state);
+        const pending = states.some((state) => state === undefined || state === "starting");
+        if (!pending || Date.now() - started > START_TIMEOUT_MS) {
+            assert(
+                states.every((state) => state === "ready"),
+                `the memory store and the Kernel store open after an install under umask ${umask}`,
+                JSON.stringify(parsed),
+            );
+            return;
+        }
+        Bun.sleepSync(250);
+    }
+}
+
+/**
+ * Whether an account can show the case of a home that its group may write: Eidnara takes one from a user whose group is a
+ * private one, with the user's own number. On GitHub nobody reads that a case was left out, so there an account that
+ * cannot show it fails the run.
+ */
+export function showsGroupWritableHome(
+    { uid, gid, group }: { uid: number | undefined; gid: number | undefined; group: number },
+    onGitHub: boolean,
+): boolean {
+    if (!othersCanRename({ mode: 0o775, gid: group }, { uid, gid }, false)) return true;
+    const left = `a home that the group may write (uid ${uid}, gid ${gid}, its group ${group})`;
+    if (onGitHub) assert(false, "this account can show the case under umask 002", left);
+    console.log(`  --  not shown: ${left}`);
+    return false;
+}
+
+/**
+ * Installs as README says and starts the daemon from there, with every command and the home under `umask`. npm leaves
+ * the permission bits to the umask, and so do the programs that make `~/.local/share`: under 002 the group may write both.
+ */
+function checkReadmeInstall(packsDir: string, umask: "022" | "002"): void {
+    const project = join(tmpRoot, "readme-project");
+    const env = scratchEnv(join(tmpRoot, "readme-home"));
+    // The home and all below it get their modes from the umask, as they do from the programs of a user who has it.
+    const made = run(["mkdir", "-p", project, env.XDG_DATA_HOME], { cwd: tmpRoot, env, umask });
+    const home = [env.HOME, dirname(env.XDG_DATA_HOME), env.XDG_DATA_HOME];
+    const modes = made.code === 0 ? home.map((dir) => statSync(dir).mode & 0o777) : [];
+    const wanted = 0o777 & ~Number.parseInt(umask, 8);
+    assert(
+        made.code === 0 && modes.every((mode) => mode === wanted),
+        `a home made under umask ${umask} has the mode ${wanted.toString(8)} down to its data directory`,
+        `${modes.map((mode) => mode.toString(8)).join(", ")} ${describe(made)}`,
+    );
+    if (umask === "002") {
+        const { gid: group } = statSync(env.XDG_DATA_HOME);
+        const ids = { uid: process.geteuid?.(), gid: process.getegid?.(), group };
+        if (!showsGroupWritableHome(ids, process.env.GITHUB_ACTIONS === "true"))
+            for (const dir of home) chmodSync(dir, 0o755);
+    }
+    const { manifest, command } = readmeInstall(
+        readFileSync(join(rootDir, "README.md"), "utf8"),
+        packsDir,
+    );
+    writeFileSync(join(project, "package.json"), manifest);
+    const install = run(["sh", "-c", command], {
+        cwd: project,
+        env,
+        umask,
+        timeoutMs: 600_000,
+    });
+    assert(install.code === 0, `README's install under umask ${umask}`, describe(install));
+    const cli = join(project, "node_modules", ".bin", "eidnara");
+    let stopped = false;
+    try {
+        const start = daemon(cli, project, "start", START_TIMEOUT_MS, env, umask);
+        assertDaemon(`start from README's install under umask ${umask}`, start, 0, {
+            ok: true,
+            state: "running",
+        });
+        assertStoresOpen(cli, project, env, umask);
+        const stop = daemon(cli, project, "stop", DEFAULT_TIMEOUT_MS, env, umask);
+        stopped = saysStopped(stop);
+        assertDaemon("stop from README's install", stop, 0, { ok: true, state: "stopped" });
+    } finally {
+        // A start that timed out can have left a daemon behind.
+        if (!stopped) stopLeftover(cli, project, env, umask);
+    }
+    // Both hold a copy of the payload, and the install that follows needs the room.
+    for (const dir of [project, env.HOME]) rmSync(dir, { recursive: true, force: true });
+}
+
 function certificationBudgetMs(): number {
     const lock = JSON.parse(
         readFileSync(join(rootDir, "release/production-inputs.lock.json"), "utf8"),
@@ -498,7 +677,7 @@ interface LaneObservation {
     state: unknown;
     reason: unknown;
     check: Record<string, unknown> | undefined;
-    /** Milliseconds from the first status read, which follows publication, to the settled one. */
+    /** Milliseconds from the first status read to this one. */
     elapsedMs: number;
 }
 
@@ -506,14 +685,14 @@ function record(value: unknown): Record<string, unknown> | undefined {
     return isRecord(value) ? value : undefined;
 }
 
-/** Polls `daemon status` until the embedding lane leaves `starting`, then reads `daemon doctor` once. */
-function settledLane(cli: string, project: string): LaneObservation {
+/** Polls `daemon status` while the embedding lane reads one of `transient`, then reads `daemon doctor` once. */
+function observedLane(cli: string, project: string, transient: readonly unknown[]): LaneObservation {
     const started = Date.now();
     for (;;) {
         const status = daemon(cli, project, "status");
         const lane = record(record(status.parsed.readiness)?.local_embeddings);
         const elapsedMs = Date.now() - started;
-        if (lane?.state !== "starting" || elapsedMs > LANE_SETTLE_TIMEOUT_MS) {
+        if (!transient.includes(lane?.state) || elapsedMs > LANE_SETTLE_TIMEOUT_MS) {
             const doctor = daemon(cli, project, "doctor").parsed;
             const checks = Array.isArray(doctor.checks) ? doctor.checks : [];
             const check = checks
@@ -525,11 +704,49 @@ function settledLane(cli: string, project: string): LaneObservation {
     }
 }
 
-function assertSettledWithinBudget(lane: LaneObservation): void {
+/** The lane behind installed search admission records, which make the daemon load its model. */
+function settledLane(cli: string, project: string): LaneObservation {
+    const lane = observedLane(cli, project, ["idle", "starting"]);
     assert(
-        lane.elapsedMs <= CERTIFICATION_BUDGET_MS,
-        `the embedding lane settles within the locked ${CERTIFICATION_BUDGET_MS} ms certification budget`,
+        lane.elapsedMs <= LANE_BUDGET_MS,
+        `the embedding lane settles within the locked ${CERTIFICATION_BUDGET_MS} ms certification budget and ${LANE_OBSERVATION_LAG_MS} ms of status lag`,
         `${lane.elapsedMs} ms`,
+    );
+    return lane;
+}
+
+/** The generator of test-only search admission records; no release file holds such records. */
+function admissionRecordGenerator(): string {
+    const example = SEARCH_ADMISSION_RECORDS;
+    const override = prebuiltOverride(process.env, example);
+    if (override.kind === "invalid")
+        throw new SmokeFailure(invalidOverrideMessage(example, override.path));
+    if (override.kind === "file") return override.path;
+    const build = run(["cargo", ...cargoBuildExampleArgs(example)], {
+        env: developerEnv(),
+        timeoutMs: CARGO_TIMEOUT_MS,
+    });
+    assert(build.code === 0, `cargo builds ${example.example}`, describe(build));
+    const binary = workspaceExampleBinary(rootDir, example);
+    assert(existsSync(binary), `${relative(rootDir, binary)} exists`);
+    return binary;
+}
+
+/** Admits the search index in the scratch data home, as an operator would, with the installed launcher. */
+function installSearchAdmission(generator: string, installedPayload: string): void {
+    const out = join(tmpRoot, "admission");
+    const written = run([generator, join(installedPayload, BUNDLE_MANIFEST), out]);
+    assert(written.code === 0, "the search admission records are written", describe(written));
+    const installed = run([
+        join(installedPayload, "payload/bin/eidnara-host"),
+        "install-search-admission",
+        join(out, "runtime-manifest.json"),
+        join(out, "campaign-evidence.json"),
+    ]);
+    assert(
+        installed.code === 0 && installed.stdout.trim() === "installed",
+        "the installed launcher admits the search records",
+        describe(installed),
     );
 }
 
@@ -551,7 +768,6 @@ function breakInstalledRuntime(installedPayload: string): void {
 }
 
 function main(): void {
-    const keep = process.argv.includes("--keep");
     const payloadDir = join(rootDir, PACKAGE_DIRS[PAYLOAD_PACKAGE] ?? "");
     for (const rel of PAYLOAD_FILES) {
         if (!existsSync(join(payloadDir, rel))) {
@@ -584,6 +800,7 @@ function main(): void {
             timeoutMs: 600_000,
         });
         assert(build.code === 0, "bun run build", describe(build));
+        const generator = admissionRecordGenerator();
 
         const tarballs: Record<string, string> = {};
         for (const [name, dir] of Object.entries(PACKAGE_DIRS)) {
@@ -681,6 +898,11 @@ function main(): void {
             `\n${tokenHits.join("\n")}`,
         );
 
+        console.log(
+            `      uid ${process.getuid?.()}, gid ${process.getgid?.()}, umask ${process.umask().toString(8)}`,
+        );
+        for (const umask of ["022", "002"] as const) checkReadmeInstall(packsDir, umask);
+
         const fileDeps = Object.fromEntries(
             Object.entries(tarballs).map(([name, path]) => [
                 name,
@@ -751,8 +973,8 @@ function main(): void {
             statSync(join(installedPayload, "payload/bin/eidnara-host")).mode &
             0o777;
         assert(
-            launcherMode === 0o755,
-            "installed launcher mode is 0755",
+            (launcherMode & ~0o020) === 0o755,
+            "installed launcher mode is 0755, or 0775 under a umask that lets the group write",
             launcherMode.toString(8),
         );
 
@@ -794,9 +1016,17 @@ function main(): void {
             existsSync(connection),
             `${relative(tmpRoot, connection)} exists`,
         );
-        // Certification runs after publication, so status reports the lane `starting`, and fails, until it settles.
+        const idle = observedLane(cli, project, []);
+        assert(
+            idle.state === "idle" &&
+                idle.reason === "healthy" &&
+                idle.check?.status === "pass",
+            "a stock installation leaves the embedding model unloaded, and daemon doctor passes it",
+            JSON.stringify({ status: idle.status.parsed.readiness, check: idle.check }),
+        );
+        // The records make the daemon need the model, so its load proves that the shipped runtime works on this machine.
+        installSearchAdmission(generator, installedPayload);
         const ready = settledLane(cli, project);
-        assertSettledWithinBudget(ready);
         assertDaemon("status", ready.status, 0, {
             ok: true,
             state: "running",
@@ -808,6 +1038,33 @@ function main(): void {
                 ready.check?.status === "pass",
             "the installed payload's embedding lane reports ready in daemon status and passes daemon doctor",
             JSON.stringify({ status: ready.status.parsed.readiness, check: ready.check }),
+        );
+        // A read that a busy machine held past its second leaves the block out until the daemon's next health report.
+        const queueDeadline = performance.now() + 2 * LANE_OBSERVATION_LAG_MS;
+        let queued = ready.status;
+        while (queued.parsed.memory_capture === undefined && performance.now() < queueDeadline) {
+            Bun.sleepSync(250);
+            queued = daemon(cli, project, "status");
+        }
+        assertDaemon("status", queued, 0, { ok: true, state: "running", command: "status" });
+        const { sampled_at_ms, ...counts } = record(queued.parsed.memory_capture) ?? {};
+        const empty = {
+            waiting: 0,
+            leased: 0,
+            retrying: 0,
+            paused: 0,
+            prepared: 0,
+            oldest_pending_age_ms: 0,
+            next_pause_end_in_ms: 0,
+            stored: 0,
+            given_up: 0,
+            ended: 0,
+            refused: 0,
+        };
+        assert(
+            Number(sampled_at_ms) > 0 && Bun.deepEquals(counts, empty),
+            "daemon status holds the twelve counts of the daemon's capture queue",
+            describe(queued.result),
         );
         // The shipped review commands reach the running daemon through the
         // installed transport.
@@ -852,7 +1109,7 @@ function main(): void {
             );
         }
         const stop = daemon(cli, project, "stop");
-        stopped = stop.result.code === 0;
+        stopped = saysStopped(stop);
         assertDaemon("stop", stop, 0, {
             ok: true,
             state: "stopped",
@@ -872,7 +1129,6 @@ function main(): void {
             state: "running",
         });
         const degraded = settledLane(cli, project);
-        assertSettledWithinBudget(degraded);
         assert(
             degraded.state === "degraded" &&
                 degraded.reason === "local_embeddings_degraded" &&
@@ -881,11 +1137,10 @@ function main(): void {
             "a validated payload whose embedding component fails reports degraded in daemon status and daemon doctor",
             JSON.stringify({ status: degraded.status.parsed.readiness, check: degraded.check }),
         );
-        stopped = daemon(cli, project, "stop").result.code === 0;
+        stopped = saysStopped(daemon(cli, project, "stop"));
     } finally {
-        if (startAttempted && !stopped)
-            run([cli, "daemon", "stop", "--json"], { cwd: project });
-        if (keep) console.log(`kept ${tmpRoot}`);
+        if (startAttempted && !stopped) stopLeftover(cli, project);
+        if (keepRoot) console.log(`kept ${tmpRoot}`);
         else rmSync(tmpRoot, { recursive: true, force: true });
     }
 }

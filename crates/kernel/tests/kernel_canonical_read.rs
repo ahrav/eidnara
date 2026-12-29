@@ -2,7 +2,6 @@
 //! Memory-domain reads over a store whose other domains and approved dependents outnumber its memory decisions.
 
 use std::collections::HashMap;
-use std::time::Instant;
 
 use kernel::{
     AdmissionDomainSpec, AdmissionEvent, AdmissionRequest, ArtifactIngestRequest, ChunkRow,
@@ -363,47 +362,74 @@ fn the_domain_selection_folds_the_evidence_class_of_a_decision_kind_artifact() {
     }
 }
 
-/// Production-shape timing for the memory read over a store where other domains and approved dependents
-/// outnumber memory decisions. Run in release with `--ignored --nocapture`.
+/// Under a scope term both domain reads serve an artifact registered as a decision, a registry object of kind
+/// `decision` with no row of `decisions`, as the full read does, where the rule reads by commits: the memory
+/// domain holds twelve decisions of another project's scope, which the term cannot keep, and the commit list
+/// visits two rows of the store, the approval (a decision with no scope) and the artifact's evidence row. A
+/// commit list drawn from `decisions` alone does not hold the artifact's commit, and the read drops the row.
 #[test]
-#[ignore = "builds a large kernel; run in release with --ignored"]
-fn canonical_read_at_production_shape() {
+fn the_domain_read_by_a_scopes_commits_serves_a_decision_kind_artifact() {
+    use kernel::{Dimension, ScopeSpec, ScopeTermFilter, ScopeTermSpec};
+
     let directory = tempfile::tempdir().unwrap();
-    let store = store_with(directory.path(), 1_000, 8_000, 1_000);
+    let store = store_with(directory.path(), 0, 0, 0);
+    ingest_decision_kind_artifact(&store, Sensitivity::Normal);
+    store
+        .commit(intent("other-project"), |envelope| {
+            envelope.insert_scope(ScopeSpec {
+                scope_id: "other".to_string(),
+                object_id: "other-scope".to_string(),
+                domain_id: MEMORY.to_string(),
+                source_kind: "fixture".to_string(),
+                source_id: "other-scope".to_string(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+                terms: vec![ScopeTermSpec {
+                    dimension: "project".to_string(),
+                    operator: "exact".to_string(),
+                    exact_value: Some("other".to_string()),
+                    ..ScopeTermSpec::default()
+                }],
+            })?;
+            for n in 0..12 {
+                let object = format!("other-{n}");
+                envelope.insert_decision(DecisionSpec {
+                    scope_id: Some("other".to_string()),
+                    ..decision(&object, MEMORY, "constraint")
+                })?;
+                envelope.record_admission(explicit(&object))?;
+            }
+            envelope.record_admission(explicit("decision-kind-artifact"))?;
+            Ok(String::new())
+        })
+        .unwrap();
     let tip = store.tip().unwrap();
-    let median = |mut samples: Vec<u128>| {
-        samples.sort_unstable();
-        samples[samples.len() / 2]
-    };
-    let time = |run: &dyn Fn() -> usize| {
-        run();
-        median(
-            (0..15)
-                .map(|_| {
-                    let started = Instant::now();
-                    assert!(run() > 0);
-                    started.elapsed().as_micros()
-                })
-                .collect(),
+    let term = Some(ScopeTermFilter {
+        dimension: Dimension::Project,
+        value: "eidnara",
+    });
+    let mut full = store
+        .visible_as_of_in_scope(Surface::ExplicitSearch, tip, None, term)
+        .unwrap();
+    full.rows
+        .retain(|row| row.object.object_kind == "decision" && row.object.domain_id == MEMORY);
+    assert_eq!(full.rows.len(), 1);
+    assert_eq!(full.rows[0].object.object_id, "decision-kind-artifact");
+    let plain = store
+        .visible_domain_decisions_as_of_in_scope(Surface::ExplicitSearch, tip, MEMORY, term)
+        .unwrap();
+    let budget = kernel::applicability::EvalBudget::unbounded();
+    let budgeted = store
+        .visible_domain_decisions_as_of_in_scope_within_budget(
+            Surface::ExplicitSearch,
+            tip,
+            MEMORY,
+            term,
+            &budget,
         )
-    };
-    let full = time(&|| {
-        store
-            .visible_as_of_in_scope(Surface::ExplicitSearch, tip, None, None)
-            .unwrap()
-            .rows
-            .iter()
-            .filter(|row| row.object.object_kind == "decision" && row.object.domain_id == MEMORY)
-            .count()
-    });
-    let selected = time(&|| {
-        store
-            .visible_domain_decisions_as_of_in_scope(Surface::ExplicitSearch, tip, MEMORY, None)
-            .unwrap()
-            .rows
-            .len()
-    });
-    eprintln!("median us: full read then filter {full}, domain selection {selected}");
+        .unwrap();
+    assert_eq!(plain.rows, full.rows);
+    assert_eq!(budgeted.rows, full.rows);
 }
 
 /// Commits `count` admitted decisions of `domain_id` with summaries of `summary_bytes` bytes, after every row already
@@ -529,10 +555,31 @@ fn position(row: &VisibleRow) -> ServingPosition<'_> {
     }
 }
 
-fn payload_bytes(rows: &[ChunkRow]) -> u64 {
+/// The bytes of row text a chunk counts for `rows`, from the rows' own fields: each object's id, kind, domain, source
+/// kind and lineage, its scope, and each decision's kind and payload. Every decision of `rows` holds its
+/// content, as the rows of an unbounded read do.
+fn text_bytes(rows: &[ChunkRow]) -> u64 {
     rows.iter()
-        .filter_map(|entry| entry.decision.as_ref())
-        .map(|decision| decision.payload_bytes)
+        .map(|entry| {
+            let object = &entry.row.object;
+            let registry = [
+                Some(&object.object_id),
+                Some(&object.object_kind),
+                Some(&object.domain_id),
+                Some(&object.source_kind),
+                Some(&object.source_id),
+                entry.row.scope_id.as_ref(),
+            ]
+            .into_iter()
+            .flatten()
+            .map(|text| text.len() as u64)
+            .sum::<u64>();
+            registry
+                + entry.decision.as_ref().map_or(0, |decision| {
+                    let content = decision.content.as_ref().expect("a held decision");
+                    decision.payload_bytes + content.decision_kind.len() as u64
+                })
+        })
         .sum()
 }
 
@@ -572,6 +619,8 @@ fn chunks_serve_the_full_read_in_serving_order_and_stop_at_a_commit_boundary() {
                         min_rows,
                         u64::MAX,
                         None,
+                        None,
+                        None,
                     )
                     .unwrap();
                 assert_eq!(
@@ -588,6 +637,13 @@ fn chunks_serve_the_full_read_in_serving_order_and_stop_at_a_commit_boundary() {
                     .count();
                 let len = rows.len();
                 served.extend(rows);
+                // A chunk that repeats rows would grow the read past the snapshot's rows instead of ending it.
+                assert!(
+                    served.len() <= expected.len(),
+                    "{surface:?} min_rows {min_rows}: {} rows of {}",
+                    served.len(),
+                    expected.len()
+                );
                 if chunk.exhausted {
                     break;
                 }
@@ -635,6 +691,8 @@ fn a_chunk_after_a_position_serves_exactly_the_rows_that_follow_it() {
                     Some(position),
                     usize::MAX,
                     u64::MAX,
+                    None,
+                    None,
                     None,
                 )
                 .unwrap();
@@ -706,6 +764,8 @@ fn a_chunk_carries_each_decision_object_with_its_decision() {
             None,
             usize::MAX,
             u64::MAX,
+            None,
+            None,
             None,
         )
         .unwrap();
@@ -803,6 +863,8 @@ fn a_chunk_carries_a_decision_only_while_its_row_is_live_at_the_snapshot() {
                 usize::MAX,
                 u64::MAX,
                 None,
+                None,
+                None,
             )
             .unwrap();
         let row = chunk
@@ -836,8 +898,8 @@ fn a_chunk_carries_a_decision_only_while_its_row_is_live_at_the_snapshot() {
     );
 }
 
-/// A payload budget ends the chunk at the first commit boundary where the rows' payload bytes pass it. The
-/// payloads the chunk holds stay within the budget, and every decision keeps its payload size.
+/// A budget ends the chunk at the first commit boundary where the rows' text passes it. The payloads the chunk
+/// holds stay within the budget, and every decision keeps its payload size.
 #[test]
 fn a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_it_holds() {
     let directory = tempfile::tempdir().unwrap();
@@ -852,11 +914,13 @@ fn a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_
                 usize::MAX,
                 budget,
                 None,
+                None,
+                None,
             )
             .unwrap()
     };
     let all = read(None, u64::MAX);
-    let total = payload_bytes(&all.rows);
+    let total = text_bytes(&all.rows);
     let commit_of = |entry: &ChunkRow| entry.row.object.created_commit_seq;
     for budget in [0, 1, total / 7, total / 2] {
         let chunk = read(None, budget);
@@ -867,7 +931,10 @@ fn a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_
             "budget {budget}"
         );
         let last_commit = commit_of(chunk.rows.last().unwrap());
-        assert!(payload_bytes(&chunk.rows) > budget, "budget {budget}");
+        assert!(
+            text_bytes(&all.rows[..chunk.rows.len()]) > budget,
+            "budget {budget}"
+        );
         let before_last_commit: Vec<ChunkRow> = chunk
             .rows
             .iter()
@@ -875,7 +942,7 @@ fn a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_
             .cloned()
             .collect();
         assert!(
-            payload_bytes(&before_last_commit) <= budget,
+            text_bytes(&all.rows[..before_last_commit.len()]) <= budget,
             "budget {budget}: the chunk read past the commit that passed the budget"
         );
         assert!(
@@ -927,12 +994,34 @@ fn a_payload_budget_ends_the_chunk_at_a_commit_boundary_and_bounds_the_payloads_
     assert_eq!(read(None, total).rows, all.rows);
 }
 
-/// A chunk after a position inside a commit spends its payload budget on the rows it returns: with a budget of
-/// exactly their payload bytes it holds every one of their payloads, as the unbounded read does.
+/// A chunk after a position inside a commit spends its budget on the rows it returns: with a budget of exactly
+/// their text bytes it holds every one of their payloads, as the unbounded read does.
 #[test]
 fn a_chunk_after_a_position_spends_its_payload_budget_on_the_rows_it_returns() {
     let directory = tempfile::tempdir().unwrap();
-    let store = store_with(directory.path(), 40, 300, 4);
+    let store = KernelStore::open(directory.path()).unwrap();
+    // An older commit holds `a`; a newer one holds `b-1` and `b-2`, which the statement reads in that commit ahead of
+    // `a`. The payload of `b-1` fits the budget below beside the payload of `b-2`, but passes the row text of `b-2`
+    // and `a` beside their payloads, so a chunk that spent its budget on the position's own payload would leave the
+    // payload of `a` unheld.
+    for (key, objects) in [("older", &["a"][..]), ("newer", &["b-1", "b-2"][..])] {
+        store
+            .commit(intent(key), |envelope| {
+                if key == "older" {
+                    envelope.insert_domain(domain(MEMORY))?;
+                }
+                for object in objects {
+                    let mut spec = decision(object, MEMORY, "preference");
+                    if *object == "b-1" {
+                        spec.payload.summary = "s".repeat(60);
+                    }
+                    envelope.insert_decision(spec)?;
+                    envelope.record_admission(explicit(object))?;
+                }
+                Ok(String::new())
+            })
+            .unwrap();
+    }
     let tip = store.tip().unwrap();
     let read = |after: Option<ServingPosition<'_>>, budget: u64| {
         store
@@ -943,27 +1032,30 @@ fn a_chunk_after_a_position_spends_its_payload_budget_on_the_rows_it_returns() {
                 usize::MAX,
                 budget,
                 None,
+                None,
+                None,
             )
             .unwrap()
     };
     let all = read(None, u64::MAX).rows;
-    let inside_a_commit = all
-        .windows(2)
-        .position(|pair| {
-            pair[0].row.object.created_commit_seq == pair[1].row.object.created_commit_seq
-                && pair[0].decision.is_some()
-        })
-        .expect("a commit holds a decision ahead of another row");
-    let rest = &all[inside_a_commit + 1..];
-    let budget = payload_bytes(rest);
-    assert!(budget > 0);
-    let chunk = read(Some(position(&all[inside_a_commit].row)), budget);
+    let ids: Vec<&str> = all
+        .iter()
+        .map(|entry| entry.row.object.object_id.as_str())
+        .collect();
+    assert_eq!(ids, ["b-1", "b-2", "a"]);
+    let rest = &all[1..];
+    let budget = text_bytes(rest);
+    let payload = |entry: &ChunkRow| entry.decision.as_ref().unwrap().payload_bytes;
+    let slack = budget - payload(&all[1]) - payload(&all[2]);
+    assert!(payload(&all[0]) > slack && payload(&all[0]) + payload(&all[1]) <= budget);
+    let chunk = read(Some(position(&all[0].row)), budget);
     assert!(chunk.exhausted);
     assert_eq!(chunk.rows, rest);
 }
 
 /// The page statement returns a payload with its row up to 64 KiB. A chunk carries a larger decision by its
-/// size alone under any budget, and holds the decisions at or under the limit against the budget.
+/// size alone under any budget, and holds the decisions at or under the limit against the budget, which counts a
+/// held decision's kind with its payload.
 #[test]
 fn a_chunk_holds_a_payload_up_to_the_inline_size() {
     const INLINE_BYTES: u64 = 64 * 1024;
@@ -990,7 +1082,7 @@ fn a_chunk_holds_a_payload_up_to_the_inline_size() {
         })
         .unwrap();
     let tip = store.tip().unwrap();
-    for budget in [u64::MAX, INLINE_BYTES] {
+    for budget in [u64::MAX, INLINE_BYTES + "preference".len() as u64] {
         let chunk = store
             .visible_chunk_as_of_in_scope(
                 Surface::ExplicitSearch,
@@ -998,6 +1090,8 @@ fn a_chunk_holds_a_payload_up_to_the_inline_size() {
                 None,
                 usize::MAX,
                 budget,
+                None,
+                None,
                 None,
             )
             .unwrap();
@@ -1063,4 +1157,236 @@ fn a_batch_of_commits_reports_the_time_each_was_recorded() {
             .unwrap(),
         times
     );
+}
+
+#[cfg(unix)]
+#[path = "support/wal_recovery_lock.rs"]
+mod wal_recovery_lock;
+#[cfg(unix)]
+use wal_recovery_lock::WalRecoveryLock;
+
+/// R4: a live read on the limited reader is not refused at a transient SQLite lock. The limited reader's busy
+/// timeout is zero, so its snapshot's first statement, the one that takes the read lock, is tried again under the
+/// read's budget: behind a WAL recovery lock a chunk read, a read by ids, the lookup's snapshot, the budgeted
+/// outbox lag, the snapshot's tip, a scope's terms, and the decisions' payload sizes and the decisions each answer
+/// what they answer alone once the lock goes; each,
+/// with its budget raised while the lock stands, answers `Deadline`; and a lock that outlasts the reader's own busy
+/// timeout of five seconds answers `Busy`, as a plain read's busy wait does. A limited read that ran its first
+/// statement once answered `Busy` at the lock's first instant, and a tip read on the plain reader answers its
+/// raised budget when the busy timeout ends.
+#[cfg(unix)]
+#[test]
+fn a_limited_reads_first_statement_waits_out_a_wal_recovery_lock_under_its_budget() {
+    use kernel::applicability::EvalBudget;
+    use std::time::{Duration, Instant};
+
+    const ROWS: usize = 300;
+    const HELD: Duration = Duration::from_millis(300);
+    // The busy timeout the store opens each pooled reader with.
+    const READER_BUSY_TIMEOUT: Duration = Duration::from_secs(5);
+
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path();
+    let store = store_with(root, ROWS, 0, 0);
+    store
+        .commit(intent("projector"), |envelope| {
+            envelope.register_outbox_consumer("projector", 1)?;
+            envelope.insert_scope(kernel::ScopeSpec {
+                scope_id: "scope".to_string(),
+                object_id: "scope-object".to_string(),
+                domain_id: MEMORY.to_string(),
+                source_kind: "fixture".to_string(),
+                source_id: "scope".to_string(),
+                source_revision: 1,
+                sensitivity: Sensitivity::Normal,
+                terms: vec![kernel::ScopeTermSpec {
+                    dimension: "project".to_string(),
+                    operator: "exact".to_string(),
+                    exact_value: Some("eidnara".to_string()),
+                    ..Default::default()
+                }],
+            })?;
+            Ok(String::new())
+        })
+        .unwrap();
+    let tip = store.tip().unwrap();
+    let named: Vec<String> = (0..ROWS).map(|n| format!("memory-{n}")).collect();
+    let surface = Surface::ExplicitSearch;
+    let states = |preview: &mut kernel::Preview<'_>| {
+        named
+            .iter()
+            .map(|id| Ok(format!("{:?}", preview.object_state(id)?)))
+            .collect::<Result<Vec<String>, KernelError>>()
+    };
+    let object_ids = |rows: Vec<VisibleRow>| -> Vec<String> {
+        rows.into_iter().map(|row| row.object.object_id).collect()
+    };
+    let chunk = |budget: &EvalBudget| {
+        store
+            .visible_chunk_as_of_in_scope_within_budget(
+                surface,
+                tip,
+                None,
+                ROWS,
+                u64::MAX,
+                None,
+                None,
+                None,
+                budget,
+            )
+            .map(|chunk| object_ids(visible_rows(&chunk.rows)))
+    };
+    let by_ids = |budget: &EvalBudget| {
+        store
+            .visible_as_of_in_scope_within_budget(surface, tip, Some(&named), None, None, budget)
+            .map(|visible| object_ids(visible.rows))
+    };
+    let lookup = |budget: &EvalBudget| {
+        store
+            .preview_within_budget(budget, states)
+            .map(|(_, states)| states)
+    };
+    let lag = |budget: &EvalBudget| {
+        store
+            .outbox_lag_excluding_within_budget(1, &[], budget)
+            .map(|lag| vec![format!("{lag:?}")])
+    };
+    let newest = |budget: &EvalBudget| {
+        store
+            .snapshot_tip_within_budget(budget)
+            .map(|tip| vec![tip.to_string()])
+    };
+    let scope_terms = |budget: &EvalBudget| {
+        store
+            .scope_terms_within_budget("scope", budget)
+            .map(|terms| vec![format!("{terms:?}")])
+    };
+    let sizes = |budget: &EvalBudget| {
+        store
+            .decision_payload_sizes_as_of_limited(&named, tip, budget)
+            .map(|sizes| vec![format!("{sizes:?}")])
+    };
+    let decisions = |budget: &EvalBudget| {
+        store
+            .decisions_for_objects_as_of_limited(&named, tip, budget)
+            .map(|rows| vec![format!("{rows:?}")])
+    };
+    let plain_chunk = store
+        .visible_chunk_as_of_in_scope(surface, tip, None, ROWS, u64::MAX, None, None, None)
+        .unwrap();
+    let plain_by_ids = store
+        .visible_as_of_in_scope(surface, tip, Some(&named), None)
+        .unwrap();
+    let plain_lookup = store
+        .preview(Instant::now() + Duration::from_secs(60), states)
+        .unwrap()
+        .1;
+    let plain_lag = store.outbox_lag_excluding(1, &[]).unwrap();
+    assert_eq!(plain_lag.consumer_count, 1);
+    let plain_scope_terms = Some(store.scope_terms("scope").unwrap());
+    let plain_sizes = store.decision_payload_sizes_as_of(&named, tip).unwrap();
+    let plain_decisions = store.decisions_for_objects_as_of(&named, tip).unwrap();
+    assert_eq!((plain_sizes.len(), plain_decisions.len()), (ROWS, ROWS));
+    type Read<'a> = &'a dyn Fn(&EvalBudget) -> Result<Vec<String>, KernelError>;
+    let reads: [(&str, Read<'_>, Vec<String>); 8] = [
+        ("chunk", &chunk, object_ids(visible_rows(&plain_chunk.rows))),
+        ("by ids", &by_ids, object_ids(plain_by_ids.rows)),
+        ("lookup", &lookup, plain_lookup),
+        ("lag", &lag, vec![format!("{plain_lag:?}")]),
+        ("tip", &newest, vec![tip.to_string()]),
+        (
+            "scope terms",
+            &scope_terms,
+            vec![format!("{plain_scope_terms:?}")],
+        ),
+        ("sizes", &sizes, vec![format!("{plain_sizes:?}")]),
+        (
+            "decisions",
+            &decisions,
+            vec![format!("{plain_decisions:?}")],
+        ),
+    ];
+    for (name, _, alone) in &reads[..3] {
+        assert_eq!(alone.len(), ROWS, "{name}");
+    }
+
+    for (name, read, alone) in &reads {
+        let lock = WalRecoveryLock::hold(root);
+        // The lock is a busy lock to SQLite: a connection with no busy wait is refused its first read.
+        let outside = Connection::open(root.join("kernel.sqlite")).unwrap();
+        outside.busy_timeout(Duration::ZERO).unwrap();
+        let refused = outside
+            .query_row("SELECT COUNT(*) FROM commit_log", [], |row| {
+                row.get::<_, i64>(0)
+            })
+            .unwrap_err();
+        assert_eq!(
+            refused.sqlite_error_code(),
+            Some(rusqlite::ffi::ErrorCode::DatabaseBusy),
+            "{name}: {refused}"
+        );
+        drop(outside);
+        let started = Instant::now();
+        let answer = std::thread::scope(|scope| {
+            scope.spawn(move || {
+                std::thread::sleep(HELD);
+                lock.release();
+            });
+            read(&EvalBudget::unbounded())
+        });
+        let waited = started.elapsed();
+        assert_eq!(answer.as_ref(), Ok(alone), "{name}");
+        assert!(waited >= HELD, "{name}: answered after {waited:?}");
+    }
+
+    // A budget raised while the lock stands ends each read's wait with the deadline's word, well inside the busy
+    // timeout.
+    let lock = WalRecoveryLock::hold(root);
+    for (name, read, _) in &reads {
+        let budget = EvalBudget::unbounded();
+        let raised = budget.clone();
+        let started = Instant::now();
+        let stopped = std::thread::scope(|scope| {
+            scope.spawn(move || {
+                std::thread::sleep(HELD);
+                raised.cancel();
+            });
+            read(&budget)
+        });
+        let waited = started.elapsed();
+        assert_eq!(stopped, Err(KernelError::Deadline), "{name}");
+        assert!(
+            store.readers_are_free_for_test(),
+            "{name}: a stopped read gives its reader back"
+        );
+        assert!(
+            waited >= HELD && waited < READER_BUSY_TIMEOUT / 2,
+            "{name}: stopped after {waited:?}"
+        );
+    }
+
+    // The lock still stands: a live read waits the reader's own busy timeout and no longer. Its budget's deadline
+    // lies behind that timeout, so a read that tried on past it would answer `Deadline`.
+    let started = Instant::now();
+    let live = EvalBudget::new(Some(started + READER_BUSY_TIMEOUT * 2), Default::default());
+    let refused = by_ids(&live);
+    let waited = started.elapsed();
+    assert_eq!(refused, Err(KernelError::Busy));
+    assert!(
+        waited >= READER_BUSY_TIMEOUT && waited < READER_BUSY_TIMEOUT * 2,
+        "refused after {waited:?}"
+    );
+
+    // Both pooled readers serve again, and the index was recovered.
+    lock.release();
+    assert!(store.readers_are_free_for_test(), "both readers are free");
+    for (name, read, alone) in &reads {
+        for reader in 0..2 {
+            assert_eq!(
+                read(&EvalBudget::unbounded()).as_ref(),
+                Ok(alone),
+                "{name}, reader {reader}"
+            );
+        }
+    }
 }

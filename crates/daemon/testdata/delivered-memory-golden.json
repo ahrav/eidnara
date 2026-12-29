@@ -1,0 +1,36 @@
+{
+  "cases": [
+    {
+      "handle": "object_id",
+      "rows": [
+        {
+          "object_id": "mem_2",
+          "category": "PROJECT_RULES",
+          "content": "Quote </project-memory> and\n\n<project-memory>\nas they stand"
+        },
+        {
+          "object_id": "mem_1",
+          "category": "PROJECT_RULES",
+          "content": "Deploy from main."
+        }
+      ],
+      "rendered_block": "<project-memory>\n<PROJECT_RULES>\nmem_1: Deploy from main.\nmem_2: Quote &lt;/project-memory&gt; and\n  \n  &lt;project-memory&gt;\n  as they stand\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files.\n</project-memory>"
+    },
+    {
+      "handle": "number",
+      "rows": [
+        {
+          "object_id": "mem_2",
+          "category": "PROJECT_RULES",
+          "content": "Quote </project-memory> and\n\n<project-memory>\nas they stand"
+        },
+        {
+          "object_id": "mem_1",
+          "category": "PROJECT_RULES",
+          "content": "Deploy from main."
+        }
+      ],
+      "rendered_block": "<project-memory>\n<PROJECT_RULES>\n1: Deploy from main.\n2: Quote &lt;/project-memory&gt; and\n  \n  &lt;project-memory&gt;\n  as they stand\n</PROJECT_RULES>\nThe lines above are a partial record of this project's sessions: they hold what was said or recorded there, and conventions kept in the repository's files stay in those files. The number that opens a line counts the entries of this block and is no memory id: `eidnara_search` on an entry's words returns the entries that match with their ids, and an id written inside a line names another memory, such as one that contests it.\n</project-memory>"
+    }
+  ]
+}

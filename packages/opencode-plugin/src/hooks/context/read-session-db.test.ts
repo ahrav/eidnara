@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, spyOn } from "bun:test";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
+import * as logger from "../../shared/logger";
 import { Database, type SqliteReader } from "../../shared/sqlite";
 import { closeQuietly } from "../../shared/sqlite-helpers";
 import {
@@ -13,9 +14,11 @@ import {
     isMidTurnFromOpenCodeDb as candidateIsMidTurn,
     closeReadOnlySessionDb,
     findLastAssistantModelFromOpenCodeDb,
+    findLastAssistantUsageFromOpenCodeDb,
     getMessageTimesFromOpenCodeDb,
     isMidTurn,
     refreshOpenCodeDbPresence,
+    sessionHasCompactionSummaryInOpenCodeDb,
 } from "./read-session-db";
 
 const tempDirs: string[] = [];
@@ -805,10 +808,11 @@ describe("isMidTurnFromOpenCodeDb", () => {
     });
 });
 
-function useTempDataHome(prefix: string): void {
+function useTempDataHome(prefix: string): string {
     const dir = mkdtempSync(join(tmpdir(), prefix));
     tempDirs.push(dir);
     process.env.XDG_DATA_HOME = dir;
+    return dir;
 }
 
 interface MessageRow {
@@ -818,11 +822,14 @@ interface MessageRow {
     providerID?: string;
     modelID?: string;
     agent?: string;
+    summary?: boolean;
     timeCreated: number;
 }
 
-function createOpenCodeDb(rows: MessageRow[]): void {
-    const dbPath = join(process.env.XDG_DATA_HOME!, "opencode", "opencode.db");
+function createOpenCodeDb(
+    rows: MessageRow[],
+    dbPath = join(process.env.XDG_DATA_HOME!, "opencode", "opencode.db"),
+): void {
     mkdirSync(dirname(dbPath), { recursive: true });
     const db = new Database(dbPath);
     try {
@@ -858,6 +865,7 @@ function createOpenCodeDb(rows: MessageRow[]): void {
                 if (row.providerID !== undefined) data.providerID = row.providerID;
                 if (row.modelID !== undefined) data.modelID = row.modelID;
                 if (row.agent !== undefined) data.agent = row.agent;
+                if (row.summary !== undefined) data.summary = row.summary;
                 insert.run(
                     row.id,
                     row.sessionId,
@@ -884,6 +892,19 @@ describe("findLastAssistantModelFromOpenCodeDb", () => {
             },
         ]);
         expect(findLastAssistantModelFromOpenCodeDb("ses_A")).toBeNull();
+    });
+
+    it("leaves out a compaction's summary, which can stand behind the newest answer when it failed", () => {
+        useTempDataHome("read-session-db-summary-model-");
+        const row = { sessionId: "ses_A", role: "assistant", providerID: "anthropic" } as const;
+        createOpenCodeDb([
+            { ...row, id: "msg_1", modelID: "the-answers", timeCreated: 1000 },
+            { ...row, id: "msg_2", modelID: "the-compactors", timeCreated: 2000, summary: true },
+        ]);
+        expect(findLastAssistantModelFromOpenCodeDb("ses_A")).toMatchObject({
+            messageID: "msg_1",
+            modelID: "the-answers",
+        });
     });
 
     it("returns the most recent assistant's providerID/modelID", () => {
@@ -1081,6 +1102,37 @@ describe("isMidTurn", () => {
     });
 });
 
+describe("a read of one session that fails", () => {
+    it("is logged with that session, so that a public report on another one leaves it out", () => {
+        const dir = mkdtempSync(join(tmpdir(), "eidnara-session-db-"));
+        tempDirs.push(dir);
+        process.env.OPENCODE_DB = join(dir, "opencode.db");
+        // The file opens and holds none of the tables.
+        new Database(process.env.OPENCODE_DB).close();
+        const ofSession = spyOn(logger, "sessionLog").mockImplementation(() => {});
+        const ofNobody = spyOn(logger, "log").mockImplementation(() => {});
+        try {
+            for (const read of [
+                () => isMidTurn(null, "ses_one"),
+                () => getMessageTimesFromOpenCodeDb("ses_one", ["m1"]),
+                () => findLastAssistantModelFromOpenCodeDb("ses_one"),
+                () => sessionHasCompactionSummaryInOpenCodeDb("ses_one"),
+                () => findLastAssistantUsageFromOpenCodeDb("ses_one"),
+            ]) {
+                ofSession.mockClear();
+                read();
+                expect(ofSession.mock.calls).toEqual([
+                    ["ses_one", expect.any(String), expect.any(Error)],
+                ]);
+            }
+            expect(ofNobody).not.toHaveBeenCalled();
+        } finally {
+            ofSession.mockRestore();
+            ofNobody.mockRestore();
+        }
+    });
+});
+
 describe("OPENCODE_DB override", () => {
     it("reads the database OpenCode was pointed at instead of the XDG default", () => {
         useTempDataHome("read-session-db-xdg-");
@@ -1126,6 +1178,32 @@ describe("OPENCODE_DB override", () => {
             messageID: "msg_override",
             providerID: "override-provider",
             modelID: "override-model",
+        });
+    });
+
+    it("resolves a relative OPENCODE_DB under the OpenCode data directory", () => {
+        const dataHome = useTempDataHome("read-session-db-relative-");
+        const override = `${basename(dataHome)}.db`;
+        expect(existsSync(override)).toBe(false);
+        createOpenCodeDb(
+            [
+                {
+                    id: "msg_relative",
+                    sessionId: "ses_A",
+                    role: "assistant",
+                    providerID: "fixture-provider",
+                    modelID: "fixture-model",
+                    timeCreated: 100,
+                },
+            ],
+            join(dataHome, "opencode", override),
+        );
+        process.env.OPENCODE_DB = override;
+        expect(refreshOpenCodeDbPresence()).toBe(true);
+        expect(findLastAssistantModelFromOpenCodeDb("ses_A")).toEqual({
+            messageID: "msg_relative",
+            providerID: "fixture-provider",
+            modelID: "fixture-model",
         });
     });
 

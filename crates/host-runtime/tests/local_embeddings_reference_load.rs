@@ -2,11 +2,11 @@
 //!
 //! The test needs the certified production bundle at `EIDNARA_LOCAL_EMBEDDINGS_PRODUCTION_BUNDLE` and the locked
 //! ONNX Runtime library at `EIDNARA_LOCAL_EMBEDDINGS_TEST_ORT_LIBRARY`, so it is `#[ignore]`d and a run without them
-//! fails. Activation certifies both against the digests `release/production-inputs.lock.json` pins, so a path to any
+//! fails. The load certifies both against the digests `release/production-inputs.lock.json` pins, so a path to any
 //! other artifact fails before it is measured. Run it in release on the D21 host:
 //! `cargo test --release --locked -p host-runtime --test local_embeddings_reference_load -- --ignored --nocapture`.
 //! `EIDNARA_LOCAL_EMBEDDINGS_SAMPLES` names a file for the raw microsecond samples, kept outside the repository.
-//! The page cache is warm for every timed phase: activation reads the whole model and certification runs it.
+//! The page cache is warm for every timed phase: the load reads the whole model and certification runs it.
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -404,9 +404,10 @@ async fn production_lane_meets_the_reference_query_and_backfill_budgets() {
         limits: lane_limits,
     }));
     component.initialize().await.expect("initialize");
-    SecondaryComponent::activate(&component)
-        .await
-        .expect("activate");
+    component.require();
+    while matches!(component.status(), LocalEmbeddingsStatus::Starting) {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     let lane = match component.status() {
         LocalEmbeddingsStatus::Ready(lane) => lane,
         other => panic!("production bundle did not certify: {other:?}"),
@@ -415,7 +416,7 @@ async fn production_lane_meets_the_reference_query_and_backfill_budgets() {
     let mut stream = Stream(SEED);
     let origin = Instant::now();
 
-    // The first query after activation is reported on its own: certification already ran the model, so no timed
+    // The first query after the load is reported on its own: certification already ran the model, so no timed
     // phase starts colder than this one.
     let first_text = text_of(&component, limits, MAX_QUERY_TOKENS, &mut stream);
     let admitted = component.preflight_embedding(limits, &first_text).unwrap();

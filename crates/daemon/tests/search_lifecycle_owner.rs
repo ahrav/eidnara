@@ -26,9 +26,12 @@ use daemon::search_replacement::selection::SearchReader;
 use daemon::search_replacement::selection::disable::DisableEvent;
 use daemon::search_replacement::selection::recovery::RecoveryProgress;
 use daemon::search_writer::QuarantineKind;
+use host_runtime::SecondaryComponent;
 use host_runtime::lifecycle::LifecycleTransactionLock;
 use host_runtime::local_embeddings::LaneInfo;
-use host_runtime::local_embeddings::{LocalEmbeddingsComponent, LocalEmbeddingsLimits};
+use host_runtime::local_embeddings::{
+    LocalEmbeddingsComponent, LocalEmbeddingsConfig, LocalEmbeddingsLimits, LocalEmbeddingsStatus,
+};
 use kernel::applicability::EvalBudget;
 use kernel::source_identity::OccurrenceClass;
 use kernel::{
@@ -44,13 +47,16 @@ use retrieval::exact::{
 use retrieval::lexical::{LexicalBounds, RetrievalBounds, analyze_segments, compile, scan};
 use retrieval::{PersistBounds, ProjectionIdentity};
 use serde_json::Value;
+use support::data_files::holding;
 use support::embedding_fixtures::{
     Corpus, GENERATION, TestEngine, budget, component, identity, kernel_incarnation_id,
 };
+use support::in_process_host::{lifecycle_state, start_host, watchdog};
 use support::kernel_daemon::KernelDaemon;
 use support::projection_gate::{
     LAG_LIMIT, LIMIT, campaign_json, manifest_json, manifest_json_with, write_records,
 };
+use tokio_util::sync::CancellationToken;
 
 /// The consumer the rebuilt family registers; the corpus fixture already registers `search`.
 const CONSUMER: &str = "search-lifecycle";
@@ -720,7 +726,7 @@ async fn shutdown_releases_the_owners_kernel_lease_to_a_successor() {
     }
     let descriptor = daemon::dev_descriptor_at(first.data_home().to_str().unwrap());
     let second = daemon::Handler::new();
-    second.disable_kernel_sampler_for_test();
+    second.disable_background_samplers_for_test();
     PrimaryComponent::initialize(
         &second,
         HostInit {
@@ -1290,6 +1296,82 @@ fn a_slice_refused_on_the_lane_names_the_lane_in_status_and_pin_refusals() {
     assert_eq!(owner.admission_state(), Err("no_manifest"));
 }
 
+/// The bundle directory does not exist, so a load that began would leave the lane disabled and no longer idle. The runtime's one blocking thread is held, so a load that has begun stays at its start until the test lets it run.
+#[test]
+fn a_slice_asks_for_the_model_only_behind_both_admission_records() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .max_blocking_threads(1)
+        .build()
+        .unwrap();
+    let _entered = runtime.enter();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    runtime.spawn_blocking(move || held.recv());
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let corpus = Corpus::open(home);
+    corpus.seed();
+    let lane = LocalEmbeddingsComponent::new(Some(LocalEmbeddingsConfig {
+        bundle_dir: home.join("no-bundle"),
+        bundle_manifest_sha256: None,
+        ort_library: home.join("no-runtime"),
+        ort_library_sha256: "ab".repeat(32),
+        limits: LocalEmbeddingsLimits::default(),
+    }));
+    runtime
+        .block_on(SecondaryComponent::initialize(&lane))
+        .unwrap();
+    let owner = SearchLifecycleOwner::for_home(home, Arc::clone(&corpus.kernel), lane.clone());
+    let stays_idle = |records: &str| {
+        let outcome = owner.run_slice(&slice_budget());
+        assert!(
+            matches!(
+                outcome,
+                SliceOutcome::Closed(SpecRefusal::Inputs(InputRefusal::Missing(_)))
+            ),
+            "{records}: {outcome:?}"
+        );
+        assert!(
+            matches!(lane.status(), LocalEmbeddingsStatus::Idle),
+            "{records}: {:?}",
+            lane.status()
+        );
+    };
+    stays_idle("no record");
+    records(home);
+    std::fs::remove_file(home.join(ADMISSION_DIR).join(EVIDENCE_RECORD)).unwrap();
+    stays_idle("the manifest alone");
+
+    records(home);
+    // An operator's request reads the same records, is refused as before, and is no need.
+    assert!(
+        owner
+            .request(&rebuild(home), now(), &slice_budget())
+            .is_err()
+    );
+    assert!(matches!(lane.status(), LocalEmbeddingsStatus::Idle));
+
+    let outcome = owner.run_slice(&slice_budget());
+    assert!(
+        matches!(
+            outcome,
+            SliceOutcome::Closed(SpecRefusal::LaneNotReady("starting"))
+        ),
+        "{outcome:?}"
+    );
+    assert!(matches!(lane.status(), LocalEmbeddingsStatus::Starting));
+    drop(release);
+    runtime.block_on(lane.load_for_test());
+    let outcome = owner.run_slice(&slice_budget());
+    assert!(
+        matches!(
+            outcome,
+            SliceOutcome::Closed(SpecRefusal::LaneNotReady("disabled"))
+        ),
+        "{outcome:?}"
+    );
+}
+
 #[test]
 fn a_kernel_tip_unread_after_preparation_is_named_in_status() {
     let root = tempfile::tempdir().unwrap();
@@ -1320,6 +1402,40 @@ fn a_kernel_tip_unread_after_preparation_is_named_in_status() {
     assert_eq!(owner.admission_state(), Err("kernel_unreadable"));
 }
 
+/// A slice holds the manager, and a prose request that meets it cannot tell whether a family is selected. It keeps its lane, since the pin behind it waits for the slice.
+#[test]
+fn a_held_manager_may_hold_a_family_and_a_free_one_without_a_family_does_not() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let corpus = Corpus::open(home);
+    corpus.seed();
+    records(home);
+    let owner = owner(home, &corpus.kernel);
+    let (reached_tx, reached) = std::sync::mpsc::channel();
+    let (release, release_rx) = std::sync::mpsc::channel::<()>();
+    let release_rx = std::sync::Mutex::new(release_rx);
+    owner.tap_slice_events_for_test(move |event| {
+        if matches!(event, SliceEvent::Prepared { .. }) {
+            let _ = reached_tx.send(());
+            let _ = release_rx
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_secs(10));
+        }
+    });
+    let (held, outcome) = std::thread::scope(|scope| {
+        let slice = scope.spawn(|| owner.run_slice(&slice_budget()));
+        let paused = reached.recv_timeout(Duration::from_secs(10));
+        let held = owner.may_hold_family();
+        drop(release);
+        paused.expect("the slice prepares");
+        (held, slice.join().unwrap())
+    });
+    assert!(matches!(outcome, SliceOutcome::Unregistered), "{outcome:?}");
+    assert!(held, "a slice had the manager");
+    assert!(!owner.may_hold_family(), "no family is selected");
+}
+
 #[test]
 fn status_reports_no_family_until_a_family_is_selected() {
     let root = tempfile::tempdir().unwrap();
@@ -1329,6 +1445,7 @@ fn status_reports_no_family_until_a_family_is_selected() {
     corpus.publish("kept", "kept text");
     records(home);
     let owner = owner(home, &corpus.kernel);
+    assert!(!owner.may_hold_family(), "no slice has run");
     assert!(matches!(
         owner.run_slice(&slice_budget()),
         SliceOutcome::Unregistered
@@ -1339,6 +1456,7 @@ fn status_reports_no_family_until_a_family_is_selected() {
         .expect("no family is selected");
     assert_eq!(owner.pin_refusal(&refused), "no_family");
     assert_eq!(owner.admission_state(), Err("no_family"));
+    assert!(!owner.may_hold_family());
 }
 
 #[test]
@@ -1362,6 +1480,7 @@ fn a_selected_family_that_refuses_its_pin_is_named_apart_from_no_family() {
         state => panic!("not Current: {state:?}"),
     };
     owner.pin(&slice_budget()).unwrap();
+    assert!(owner.may_hold_family());
 
     std::fs::remove_file(
         home.join("search-families")
@@ -2326,45 +2445,21 @@ fn memory_project() -> ProjectScope {
     ProjectScope::new(&"e".repeat(64)).unwrap()
 }
 
-/// Polls the running daemon's owner until its selected family pins, covers the canonical object `object`, and certifies its inventory.
-async fn daemon_certified(
-    daemon: &KernelDaemon,
-    object: &str,
-) -> (SearchReader, CompletenessCertificate) {
-    let started = Instant::now();
-    loop {
-        if let Some(owner) = daemon.handler().search_lifecycle() {
-            let kernel = daemon.store();
-            let object = object.to_owned();
-            let certified = tokio::task::spawn_blocking(move || {
-                let reader = owner.pin(&slice_budget()).ok()?;
-                let certificate = reader
-                    .completeness_certificate(&kernel, &slice_budget())
-                    .ok()?;
-                let covered = resolve_object(
-                    &reader,
-                    &kernel,
-                    &object,
-                    &certificate,
-                    &reader.inventory_epoch(&kernel),
-                )
-                .ok()?
-                .proof
-                .is_some();
-                covered.then_some((reader, certificate))
-            })
-            .await
-            .unwrap();
-            if let Some(certified) = certified {
-                return certified;
-            }
-        }
-        assert!(
-            started.elapsed() < Duration::from_secs(120),
-            "the daemon never certified an inventory covering {object}"
-        );
-        tokio::time::sleep(Duration::from_millis(50)).await;
-    }
+/// Waits for a slice of the running daemon's owner at whose start its selected family pins, certifies its inventory, and proves the canonical object `object` under that certificate, and holds the slice there: no claim source commits and no catch-up moves the family behind the proof until the daemon ends.
+async fn daemon_certified(daemon: &KernelDaemon, object: &str) -> (SearchReader, ExactProof) {
+    let (kernel, object) = (daemon.store(), object.to_owned());
+    let certified = move |owner: &SearchLifecycleOwner| {
+        let reader = owner.pin(&slice_budget()).ok()?;
+        let certificate = reader
+            .completeness_certificate(&kernel, &slice_budget())
+            .ok()?;
+        let epoch = reader.inventory_epoch(&kernel);
+        let proof = resolve_object(&reader, &kernel, &object, &certificate, &epoch)
+            .ok()?
+            .proof?;
+        Some((reader, proof))
+    };
+    daemon.hold_slice(certified).await
 }
 
 /// The source objects whose occurrences a direct FTS5 probe for `term` hits on `reader`, within `bounds`.
@@ -2481,6 +2576,58 @@ async fn a_current_family_answers_direct_fts_probes_with_the_authored_rows() {
     restarted.shutdown().await.unwrap();
 }
 
+/// A pass prunes every outbox row ahead of the family's registration, and a search of the family that registers behind it finds what was committed before the prune.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_search_consumer_registered_behind_a_prune_catches_up() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    let corpus = Corpus::open(home);
+    corpus.seed();
+    let alpha = corpus.publish("alpha-row", "alpha harbor text");
+    corpus
+        .kernel
+        .acknowledge_outbox("search", corpus.tip(), now())
+        .unwrap();
+    let store_dir = tempfile::tempdir().unwrap();
+    let store = memory_store::MemoryStore::open_for_test(
+        store_dir.path(),
+        "eidnara-search-behind-a-prune-test",
+    );
+    let retained = || corpus.kernel.facts(now()).unwrap().retained_outbox_rows;
+    assert!(retained() > 0);
+    let pass = daemon::memory_reviewer::lifecycle::sweep_and_sample(
+        &store,
+        Some(&corpus.kernel),
+        now(),
+        None,
+        &|| false,
+    );
+    assert!(pass.unwrap().healthy);
+    assert_eq!(retained(), 0, "the one consumer had read every row");
+
+    records(home);
+    let owner = owner(home, &corpus.kernel);
+    let _ = owner.run_slice(&slice_budget());
+    owner
+        .request(&rebuild(home), now(), &slice_budget())
+        .unwrap();
+    let slices = drive(&owner, 20, || current_attempt(home).is_some()).await;
+    assert!(slices < 20, "the rebuild reached Current");
+    let reader = owner.pin(&slice_budget()).unwrap();
+    let eight = NonZeroUsize::new(8).unwrap();
+    let bounds = RetrievalBounds {
+        max_probes: eight,
+        scan_rows: eight,
+        max_accepted: eight,
+        batch_rows: eight,
+        qualifying_matches: eight,
+        rank_budget: eight,
+    };
+    assert_eq!(lexical_objects(&reader, "alpha", bounds), [alpha]);
+    drop(reader);
+    owner.shutdown().await.unwrap();
+}
+
 /// AC8: through the running daemon, an exact query for a memory proves its one target under the family's completeness certificate. A daemon restart invalidates that proof and certificate: the pre-restart proof fails final use under the restarted epoch, the pre-restart certificate is refused, and only the restarted family's fresh certificate proves the target again. A commit after that invalidates the fresh proof.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn a_daemon_restart_invalidates_exact_proofs_until_the_inventory_is_certified_again() {
@@ -2508,13 +2655,10 @@ async fn a_daemon_restart_invalidates_exact_proofs_until_the_inventory_is_certif
         ..support::kernel_daemon::StartOptions::default()
     })
     .await;
-    let (reader, certificate) = daemon_certified(&daemon, "registered-1").await;
+    let (reader, proof) = daemon_certified(&daemon, "registered-1").await;
+    let certificate = proof.certificate().clone();
     let kernel = daemon.store();
     let epoch = reader.inventory_epoch(&kernel);
-    let proof = resolve_object(&reader, &kernel, "registered-1", &certificate, &epoch)
-        .unwrap()
-        .proof
-        .unwrap();
     assert_eq!(proof.target_id(), "registered-1");
     assert_eq!(use_proof(&reader, &kernel, &proof, &epoch), Ok(()));
     drop((reader, kernel));
@@ -2527,6 +2671,7 @@ async fn a_daemon_restart_invalidates_exact_proofs_until_the_inventory_is_certif
     })
     .await;
     let (reader, fresh) = daemon_certified(&restarted, "registered-1").await;
+    let fresh = fresh.certificate().clone();
     let kernel = restarted.store();
     let current = reader.inventory_epoch(&kernel);
     assert_ne!(current, epoch, "the restart moves the inventory epoch");
@@ -4999,8 +5144,8 @@ async fn a_disable_wakes_an_idle_slice_loop() {
     let started = Instant::now();
     loop {
         let (progress, _) = owner.progress(&slice_budget());
-        if progress.checkpoint.is_none() {
-            assert_eq!(progress.blocked, None, "{progress:?}");
+        // A slice can note a held control lock in the same moment the checkpoint clears.
+        if progress.checkpoint.is_none() && progress.blocked.is_none() {
             break;
         }
         assert!(
@@ -5031,8 +5176,12 @@ async fn a_disabled_record_reports_no_checkpoint() {
     let started = Instant::now();
     loop {
         let (progress, tip) = owner.progress(&slice_budget());
-        if matches!(control(home), ControlState::Current(_)) && progress.checkpoint == tip {
-            assert_eq!(progress.blocked, None, "{progress:?}");
+        // `control` takes the record lock. A slice that wants it then sets `blocked`, so the
+        // tip and an unblocked progress have to be the same read.
+        if matches!(control(home), ControlState::Current(_))
+            && progress.checkpoint == tip
+            && progress.blocked.is_none()
+        {
             break;
         }
         assert!(
@@ -5048,8 +5197,8 @@ async fn a_disabled_record_reports_no_checkpoint() {
     let started = Instant::now();
     loop {
         let (progress, _) = owner.progress(&slice_budget());
-        if progress.checkpoint.is_none() {
-            assert_eq!(progress.blocked, None, "{progress:?}");
+        // Same as the wait above: the clear and an unblocked progress are one read.
+        if progress.checkpoint.is_none() && progress.blocked.is_none() {
             break;
         }
         assert!(
@@ -5349,6 +5498,82 @@ async fn the_component_reports_an_owner_that_did_not_drain() {
         .await
         .unwrap();
     assert!(daemon.handler().search_lifecycle().is_none());
+}
+
+/// A host whose maintenance slice outlasts the drain grace its records approve reads `stopping` until the slice has
+/// ended. The owner's shutdown gives up on such a slice, so a host that waits for its tasks alone ends, and reads
+/// `stopped`, while the slice still holds the kernel store.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_host_reads_stopped_only_once_a_slice_held_past_its_drain_grace_has_ended() {
+    use host_runtime::{Client, LifecycleState, RouteTarget, TargetKind, runtime_dir_path};
+    let data = tempfile::tempdir().unwrap();
+    let home = data.path().canonicalize().unwrap();
+    let kernel_root = home.join("eidnara").join("context");
+    drop(KernelStore::open(kernel_root.join("kernel")).unwrap());
+    let identity = identity(&kernel_incarnation_id(&kernel_root));
+    let approve = |limits: &[(&str, u64)]| {
+        let manifest = manifest_json_with(&identity, &ProjectionHook::ALL, limits);
+        write_records(&home, &manifest, &campaign_json(&identity));
+    };
+    approve(&[]);
+    support::flock::open_lifecycle(&home)
+        .record(
+            &support::projection_gate::open_gate(),
+            &rebuild(&kernel_root),
+            now(),
+        )
+        .unwrap();
+    let handler = daemon::Handler::new().with_local_embeddings(lane());
+    let core = handler.core_for_test();
+    let stop = CancellationToken::new();
+    let mut host = start_host(&home, handler, stop.clone()).await;
+    // Maintenance runs for the one project that a route binds.
+    let connection = runtime_dir_path(Some(&home))
+        .unwrap()
+        .join(host_runtime::CONNECTION_FILE_NAME);
+    let client = Client::connect(connection).await.unwrap();
+    let project = home.join("project");
+    std::fs::create_dir(&project).unwrap();
+    let target = RouteTarget {
+        module_id: "context".to_owned(),
+        kind: TargetKind::ToolProvider,
+    };
+    let route = daemon::kernel_route_fixtures::route_identity(&project, "test", "held-slice");
+    let _route = client.open_route(target, route).await.unwrap();
+    let maintenance = watchdog(async {
+        loop {
+            let owner = core.search_lifecycle();
+            if let Some(handle) = owner.and_then(|owner| owner.maintenance()) {
+                break handle;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    })
+    .await;
+    let (reached_tx, reached) = std::sync::mpsc::channel();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let held = std::sync::Mutex::new(held);
+    maintenance.before_pass_for_test(move || {
+        let _ = reached_tx.send(());
+        let _ = held.lock().unwrap().recv_timeout(Duration::from_secs(20));
+    });
+    tokio::task::spawn_blocking(move || reached.recv_timeout(Duration::from_secs(20)))
+        .await
+        .unwrap()
+        .expect("a slice reaches its pause");
+
+    approve(&[("physical_drain_ms", 500)]);
+    stop.cancel();
+    let early = tokio::time::timeout(Duration::from_secs(3), &mut host).await;
+    let beside = lifecycle_state(&home);
+    release.send(()).expect("the slice is still held");
+    assert_eq!(
+        (early.is_ok(), beside),
+        (false, LifecycleState::Stopping),
+        "whether the host ended, and its state, while the slice still ran"
+    );
+    watchdog(host).await.unwrap().expect("the host stops");
+    assert_eq!(lifecycle_state(&home), LifecycleState::Stopped);
 }
 
 /// A grace of nothing still releases an uncontended manager: shutdown takes a free manager at once and only waits, within the grace, for a held one.
@@ -7028,8 +7253,13 @@ async fn an_operator_abandonment_releases_a_consumer_the_disable_left_pending() 
             1,
             &slice_budget(),
         )
-        .unwrap();
-    assert_eq!(first.as_deref(), Some(consumer.as_str()));
+        .unwrap()
+        .expect("an eligible record");
+    assert_eq!(first.consumer_id, consumer);
+    assert!(
+        first.settled.is_none(),
+        "the disable's cleanup is still to run"
+    );
     assert!(
         daemon
             .store()
@@ -7259,24 +7489,8 @@ async fn leave_the_disable_pending(
         .disable(&slice_budget(), &mut move |event| {
             if event == DisableEvent::BeforeDeregister && !committed {
                 committed = true;
-                store
-                    .commit(
-                        kernel::CommitIntent {
-                            producer: "test".to_string(),
-                            operation_key: "outrun-the-disable".to_string(),
-                            request_digest: "d".repeat(64),
-                            actor: "test".to_string(),
-                            cause: "seed".to_string(),
-                        },
-                        |envelope| {
-                            envelope.insert_decision(seed_decision(
-                                "operator-late",
-                                "project:operator",
-                            ))?;
-                            Ok(String::new())
-                        },
-                    )
-                    .unwrap();
+                let intent = daemon::kernel_route_fixtures::intent("outrun-the-disable");
+                store.commit(intent, |_| Ok(String::new())).unwrap();
             }
         })
         .await;
@@ -7316,27 +7530,60 @@ async fn an_operator_disable_completes_under_a_cleanup_bound_shorter_than_its_re
     assert_eq!(disabled["record"]["deregistered"], true, "{disabled}");
     daemon.shutdown().await;
 }
+
+/// An abandonment behind the cleanup envelope's end releases the consumer with its source hold and marks the record in the same call, without the disable's cleanup: it answers so also where the admission records, which that cleanup reads, cannot be read. The consumer is the one the record names, which a rebuild has given another name than a first registration's, and the commit is keyed by it. The answer holds the consumer's id and the record alone, and the stored record is the one that stood, marked. An authorized recovery is then recorded, and a retry finds nothing to abandon.
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
-async fn an_abandonment_after_the_cleanup_envelope_ends_releases_nothing() {
-    let (daemon, route, _home) = operator_daemon_with(&[("B_recovery_ms", 6_000)]).await;
+async fn an_abandonment_after_the_cleanup_envelope_ends_releases_the_consumer_and_marks_the_record()
+{
+    let (daemon, route, home) = operator_daemon_with(&[("B_recovery_ms", 6_000)]).await;
+    let rebuild = serde_json::json!({});
+    let rebuilt = operator_call(&daemon, route, "search.lifecycle.rebuild", rebuild).await;
+    assert_eq!(rebuilt["kind"], "recorded", "{rebuilt}");
+    current_under(&daemon, route, "search-projection-1").await;
+    reaches_the_tip(&daemon, "search-projection-1").await;
     let consumer = leave_the_disable_pending(&daemon, route).await;
-    tokio::time::sleep(Duration::from_millis(6_500)).await;
-    let late = operator_call(
-        &daemon,
-        route,
-        "search.lifecycle.abandon",
-        serde_json::json!({ "operator_id": "operator-1", "reason": "after the envelope" }),
-    )
-    .await;
-    assert_eq!(late["terminal"], "refused", "{late}");
-    assert!(
-        daemon
-            .store()
-            .outbox_consumer_checkpoint(&consumer)
-            .unwrap()
-            .is_some(),
-        "a refused abandonment releases nothing"
+    assert_eq!(consumer, "search-projection-1");
+    envelope_ends(&home).await;
+    assert!(live_source_holds(&home, &consumer) > 0);
+    let ControlState::Disabled(mut marked) = control(&home) else {
+        panic!("a Disabled record");
+    };
+    marked.deregistered = true;
+    let abandon =
+        serde_json::json!({ "operator_id": "operator-1", "reason": "after the envelope" });
+    let (records, aside) = (home.join(ADMISSION_DIR), home.join("records-aside"));
+    std::fs::rename(&records, &aside).unwrap();
+    let late = operator_call(&daemon, route, "search.lifecycle.abandon", abandon.clone()).await;
+    std::fs::rename(&aside, &records).unwrap();
+    let answer = serde_json::json!({
+        "kind": "abandoned",
+        "consumer_id": consumer,
+        "record": {
+            "state": "disabled",
+            "consumer_id": consumer,
+            "through": marked.through,
+            "deregistered": true,
+        },
+    });
+    assert_eq!(late, answer);
+    assert_eq!(control(&home), ControlState::Disabled(marked));
+    assert_eq!(
+        daemon.store().outbox_consumer_checkpoint(&consumer),
+        Ok(None)
     );
+    assert_eq!(live_source_holds(&home, &consumer), 0);
+    let keyed = "SELECT COUNT(*) FROM commit_log WHERE operation_key=?1";
+    let keyed: i64 = kernel_rows(&home)
+        .query_row(keyed, [format!("abandon-{consumer}")], |row| row.get(0))
+        .unwrap();
+    assert_eq!(keyed, 1);
+    let retried = operator_call(&daemon, route, "search.lifecycle.abandon", abandon).await;
+    assert_eq!(retried["terminal"], "nothing_to_abandon", "{retried}");
+    // A slice of the daemon's that ran while the records were aside dropped the selection a recovery needs.
+    let (owner, started) = (daemon.handler().search_lifecycle().unwrap(), Instant::now());
+    while !matches!(owner.run_slice(&slice_budget()), SliceOutcome::Disabled) {
+        assert!(started.elapsed() < Duration::from_secs(10));
+    }
     let recovered = operator_call(
         &daemon,
         route,
@@ -7346,6 +7593,341 @@ async fn an_abandonment_after_the_cleanup_envelope_ends_releases_nothing() {
     .await;
     assert_eq!(recovered["kind"], "recorded", "{recovered}");
     daemon.shutdown().await;
+}
+
+/// A call that starts inside the envelope and whose release waits for the kernel's writer into the envelope's last second marks the record, since that second is not enough for the cleanup.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn an_abandonment_whose_release_waits_into_the_last_second_marks_the_record() {
+    let (daemon, route, home) = operator_daemon_with(&[("B_recovery_ms", 6_000)]).await;
+    leave_the_disable_pending(&daemon, route).await;
+    let owner = daemon.handler().search_lifecycle().unwrap();
+    let last_second = envelope_end(&home) - 500;
+    let (held, wait) = std::sync::mpsc::channel();
+    let holder = std::thread::spawn({
+        let store = daemon.store();
+        move || {
+            let _writer = store.hold_classification_change_for_test();
+            held.send(()).unwrap();
+            std::thread::sleep(until(last_second));
+        }
+    });
+    wait.recv().unwrap();
+    assert!(last_second - now() > 1_500, "the call starts inside");
+    let abandoned = owner
+        .abandon_disabled_consumer("operator-1", "a slow release", now(), &slice_budget())
+        .unwrap()
+        .expect("an eligible record");
+    assert!(now() >= last_second);
+    let ControlState::Disabled(marked) = control(&home) else {
+        panic!("a Disabled record");
+    };
+    assert!(marked.deregistered);
+    assert_eq!(abandoned.settled, Some(marked));
+    holder.join().unwrap();
+    daemon.shutdown().await;
+}
+
+/// A first call releases the consumer inside the envelope and the disable's cleanup does not run. A retry with over a second of the envelope left leaves that cleanup to run again. The retry behind the envelope's end marks the record and abandons nothing a second time; the next one finds nothing to abandon.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_late_retry_of_a_released_consumer_marks_the_record_and_abandons_once() {
+    let (daemon, route, home) = operator_daemon_with(&[("B_recovery_ms", 6_000)]).await;
+    let owner = daemon.handler().search_lifecycle().unwrap();
+    let consumer = leave_the_disable_pending(&daemon, route).await;
+    let first = owner
+        .abandon_disabled_consumer("operator-1", "the first call", 1, &slice_budget())
+        .unwrap()
+        .expect("an eligible record");
+    assert!(first.settled.is_none(), "it ran inside the envelope");
+    let recorded = abandonments(&home, &consumer);
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(
+        operator_status(&daemon, route).await["record"]["deregistered"],
+        false
+    );
+    // Another reason than the stored commit's: a retry that reached the commit would be refused as a conflict.
+    let abandon = serde_json::json!({ "operator_id": "operator-1", "reason": "another call" });
+    // Inside the envelope a retry runs the disable's cleanup, and one that cannot read the admission records is refused.
+    let (records, aside) = (home.join(ADMISSION_DIR), home.join("records-aside"));
+    std::fs::rename(&records, &aside).unwrap();
+    let early = operator_call(&daemon, route, "search.lifecycle.abandon", abandon.clone()).await;
+    std::fs::rename(&aside, &records).unwrap();
+    assert_eq!(early["terminal"], "refused", "{early}");
+    // Until one second ahead of the envelope's end a retry leaves the cleanup to run, as the first call did.
+    let end = envelope_end(&home);
+    tokio::time::sleep(until(end - 1_800)).await;
+    let inside = owner
+        .abandon_disabled_consumer("operator-1", "another call", now(), &slice_budget())
+        .unwrap()
+        .expect("an eligible record");
+    let left = end - now();
+    assert!(left > 1_100, "it ended inside, with {left} ms left");
+    assert!(inside.settled.is_none(), "over a second was left");
+    envelope_ends(&home).await;
+    let retried = operator_call(&daemon, route, "search.lifecycle.abandon", abandon.clone()).await;
+    assert_eq!(retried["kind"], "abandoned", "{retried}");
+    assert_eq!(retried["consumer_id"], consumer.as_str());
+    assert_eq!(retried["record"]["deregistered"], true, "{retried}");
+    assert_eq!(abandonments(&home, &consumer), recorded);
+    let again = operator_call(&daemon, route, "search.lifecycle.abandon", abandon).await;
+    assert_eq!(again["terminal"], "nothing_to_abandon", "{again}");
+    daemon.shutdown().await;
+}
+
+/// Nothing is released for a record of another kernel, for one with no cleanup envelope, or while another holder has the record's directory locked. A consumer registered again behind the abandonment that a retry replays is refused inside the envelope and behind its end, and behind the envelope's end a record of another kernel stays unmarked also where this kernel holds no such consumer.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn an_abandonment_settles_no_record_whose_consumer_it_cannot_tell_released() {
+    let (daemon, route, home) = operator_daemon_with(&[("B_recovery_ms", 6_000)]).await;
+    let owner = daemon.handler().search_lifecycle().unwrap();
+    let store = daemon.store();
+    let consumer = leave_the_disable_pending(&daemon, route).await;
+    let stood = control(&home);
+    let ControlState::Disabled(disabled) = &stood else {
+        panic!("a Disabled record");
+    };
+    let abandon = serde_json::json!({ "operator_id": "operator-1", "reason": "released once" });
+    let record = home.join("search-lifecycle/intent.json");
+    let written = std::fs::read_to_string(&record).unwrap();
+    // The refusal's reason for a record of these bytes, which stand unchanged behind it.
+    let refusal = async |bytes: &str| {
+        std::fs::write(&record, bytes).unwrap();
+        let answer =
+            operator_call(&daemon, route, "search.lifecycle.abandon", abandon.clone()).await;
+        assert_eq!(answer["terminal"], "refused", "{answer}");
+        assert_eq!(std::fs::read_to_string(&record).unwrap(), bytes);
+        std::fs::write(&record, &written).unwrap();
+        answer["reason"].as_str().unwrap().to_owned()
+    };
+    let kernel = &disabled.handoff.as_ref().unwrap().kernel_incarnation_id;
+    let foreign = written.replace(kernel, &"0".repeat(32));
+    let another_kernel = BuildError::from(retrieval::ProjectionError::IdentityMismatch).to_string();
+    assert_eq!(refusal(&foreign).await, another_kernel);
+    let mut bare: Value = serde_json::from_str(&written).unwrap();
+    bare["episodes"] = Value::Null;
+    let reason = refusal(&bare.to_string()).await;
+    assert!(reason.contains("missing cleanup envelope"), "{reason}");
+    let directory = std::fs::File::open(home.join("search-lifecycle")).unwrap();
+    rustix::fs::flock(&directory, rustix::fs::FlockOperation::LockExclusive).unwrap();
+    refusal(&written).await;
+    drop(directory);
+    assert_eq!(abandonments(&home, &consumer), []);
+
+    let first = owner
+        .abandon_disabled_consumer("operator-1", "released once", 1, &slice_budget())
+        .unwrap()
+        .expect("an eligible record");
+    assert!(first.settled.is_none(), "it ran inside the envelope");
+    let register = daemon::kernel_route_fixtures::intent("register-again");
+    let registered = store.commit(register, |envelope| {
+        envelope.register_outbox_consumer(&consumer, now())?;
+        Ok(String::new())
+    });
+    registered.unwrap();
+    let reason = refusal(&written).await;
+    assert!(reason.contains("registered again"), "{reason}");
+    assert!(envelope_end(&home) - now() > 1_500, "it ran inside");
+    envelope_ends(&home).await;
+    let reason = refusal(&written).await;
+    assert!(reason.contains("registered again"), "{reason}");
+
+    let release = daemon::kernel_route_fixtures::intent("release-again");
+    let released = store.commit(release, |envelope| {
+        let abandonment = kernel::ConsumerAbandonment {
+            operator_id: "test".to_owned(),
+            reason: "test".to_owned(),
+            abandoned_at: 1,
+            barrier_id: None,
+        };
+        envelope.abandon_outbox_consumer(&consumer, abandonment)?;
+        Ok(String::new())
+    });
+    released.unwrap();
+    assert_eq!(refusal(&foreign).await, another_kernel);
+    daemon.shutdown().await;
+}
+
+/// The kernel is restored between an abandonment's snapshot and its commit. The call neither releases the restored kernel's consumer nor takes that kernel's word that the consumer is gone; the next call reads the restored history and settles the record.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn an_abandonment_is_refused_where_the_kernel_is_restored_behind_its_snapshot() {
+    use std::os::unix::fs::PermissionsExt;
+    let (daemon, route, home) = operator_daemon().await;
+    let owner = daemon.handler().search_lifecycle().unwrap();
+    let store = daemon.store();
+    let consumer = leave_the_disable_pending(&daemon, route).await;
+    let backups = tempfile::tempdir().unwrap();
+    std::fs::set_permissions(backups.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
+    let restore: Arc<std::sync::Mutex<Option<std::path::PathBuf>>> = Arc::default();
+    owner.tap_slice_events_for_test({
+        let (store, restore) = (Arc::clone(&store), Arc::clone(&restore));
+        move |event| {
+            if matches!(event, SliceEvent::AbandonmentAuthorized)
+                && let Some(backup) = restore.lock().unwrap().take()
+            {
+                store.restore(&backup).unwrap();
+            }
+        }
+    });
+    let stood = control(&home);
+    let abandon = || {
+        let body = serde_json::json!({ "operator_id": "operator-1", "reason": "restored" });
+        operator_call(&daemon, route, "search.lifecycle.abandon", body)
+    };
+    for released in [false, true] {
+        let backup = store.backup(kernel::BackupRequest {
+            destination_directory: backups.path().to_path_buf(),
+            deadline: Instant::now() + Duration::from_secs(10),
+            capture_pin_expires_at: None,
+        });
+        *restore.lock().unwrap() = Some(backup.unwrap().destination_path);
+        let refused = abandon().await;
+        assert_eq!(refused["terminal"], "refused", "{refused}");
+        assert_eq!(control(&home), stood);
+        let checkpoint = store.outbox_consumer_checkpoint(&consumer).unwrap();
+        assert_eq!(checkpoint.is_none(), released);
+        if !released {
+            owner
+                .abandon_disabled_consumer("operator-1", "restored", 1, &slice_budget())
+                .unwrap()
+                .expect("an eligible record");
+        }
+    }
+    let settled = abandon().await;
+    assert_eq!(settled["record"]["deregistered"], true, "{settled}");
+    daemon.shutdown().await;
+}
+
+/// The disable's consumer stands behind the tip and the family's files are gone. A memory written since is published by the production materializer, so its descriptor stands above that consumer's checkpoint, and an erase of it stays `pending` behind the claim consumer's run. The abandonment behind the envelope's end lets the same request reach `done` with the artifact gone, and a recovery is recorded afterwards.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn an_erase_held_by_a_disabled_consumer_is_done_behind_a_late_abandonment() {
+    let (daemon, route, home) = operator_daemon_with(&[("B_recovery_ms", 6_000)]).await;
+    let store = daemon.store();
+    let consumer = leave_the_disable_pending(&daemon, route).await;
+    let checkpoint = store.outbox_consumer_checkpoint(&consumer).unwrap();
+    for files in ["search-families", "eidnara/lifecycle/generations"] {
+        std::fs::remove_dir_all(home.join(files)).unwrap();
+    }
+    // The daemon's runner is paused, so another owner over the same store runs its slices.
+    let runner = owner(&home, &store);
+    let publish = || {
+        let (claims, started) = (daemon::claim_sources::CLAIM_CONSUMER, Instant::now());
+        while store.outbox_consumer_checkpoint(claims).unwrap() != Some(store.tip().unwrap()) {
+            let slice = runner.run_claim_slice(&slice_budget(), now());
+            assert!(started.elapsed() < Duration::from_secs(60), "{slice:?}");
+        }
+    };
+    let text = "wren ".repeat(12);
+    let written = serde_json::json!({ "op": "insert_decision", "spec": {
+        "decision_id": "erased-decision",
+        "object_id": "erased",
+        "domain_id": "memory",
+        "decision_kind": "DECISION",
+        "payload": { "summary": text, "rationale": "" },
+        "source_id": "eidnara_memory",
+        "source_revision": 1,
+    }});
+    let answer = daemon.commit("write", vec![written]).await;
+    assert_eq!(answer["state"]["kind"], "available", "{answer}");
+    publish();
+    let digest = daemon::kernel_route_fixtures::sha256_hex(text.as_bytes());
+    let objects = "eidnara/context/kernel/artifacts/objects";
+
+    let erase = || {
+        let erase = serde_json::json!({ "op": "erase_decision", "object_id": "erased", "operator_id": "operator-1" });
+        daemon.commit("erase", vec![erase])
+    };
+    erase().await;
+    publish();
+    let pending =
+        serde_json::json!({ "state": "pending", "cause": "claim_artifacts", "joined": [] });
+    assert_eq!(erase().await["erase"], pending);
+    envelope_ends(&home).await;
+    assert_eq!(erase().await["erase"], pending);
+    let artifact = format!("{objects}/{}/{}", &digest[..2], &digest[2..]);
+    assert_eq!(holding(&home, &[&text]), [[artifact.as_str()]]);
+
+    let abandoned = operator_call(
+        &daemon,
+        route,
+        "search.lifecycle.abandon",
+        serde_json::json!({ "operator_id": "operator-1", "reason": "an erase waits" }),
+    )
+    .await;
+    assert_eq!(abandoned["kind"], "abandoned", "{abandoned}");
+    assert_eq!(abandoned["record"]["deregistered"], true, "{abandoned}");
+    let answer = erase().await;
+    assert_eq!(
+        answer["erase"],
+        serde_json::json!({ "state": "done", "joined": [] })
+    );
+    assert_eq!(answer["receipt"]["replayed"], true);
+    assert_eq!(holding(&home, &[&text]), [Vec::<String>::new()]);
+    assert!(!home.join(&artifact).try_exists().unwrap());
+    let audit = (
+        "operator-1".to_owned(),
+        "an erase waits".to_owned(),
+        checkpoint.unwrap(),
+    );
+    assert_eq!(abandonments(&home, &consumer), [audit]);
+    let recovered = operator_call(
+        &daemon,
+        route,
+        "search.lifecycle.recover",
+        serde_json::json!({ "authorization_ref": "operator:after-the-erase" }),
+    )
+    .await;
+    assert_eq!(recovered["kind"], "recorded", "{recovered}");
+    daemon.shutdown().await;
+}
+
+/// When the cleanup envelope of the Disabled record under `home` ends.
+fn envelope_end(home: &Path) -> i64 {
+    let ControlState::Disabled(disabled) = control(home) else {
+        panic!("a Disabled record");
+    };
+    disabled.episodes.expect("a cleanup envelope").deadline
+}
+
+fn until(ends: i64) -> Duration {
+    Duration::from_millis(u64::try_from(ends - now()).unwrap_or(0) + 1)
+}
+
+async fn envelope_ends(home: &Path) {
+    tokio::time::sleep(until(envelope_end(home))).await;
+}
+
+fn kernel_rows(home: &Path) -> rusqlite::Connection {
+    rusqlite::Connection::open_with_flags(
+        home.join("eidnara/context/kernel/kernel.sqlite"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap()
+}
+
+/// The operator, the reason, and the checkpoint of each abandonment of `consumer` that the audit holds.
+fn abandonments(home: &Path, consumer: &str) -> Vec<(String, String, i64)> {
+    kernel_rows(home)
+        .prepare(
+            "SELECT operator_id,reason,last_checkpoint_commit_seq FROM consumer_abandonments
+             WHERE consumer_id=?1",
+        )
+        .unwrap()
+        .query_map([consumer], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap()
+}
+
+/// How many source holds of `consumer` stand unreleased.
+fn live_source_holds(home: &Path, consumer: &str) -> i64 {
+    kernel_rows(home)
+        .query_row(
+            "SELECT COUNT(*) FROM capture_pins
+             WHERE pin_kind='source_hold' AND owner_id GLOB ?1 || char(31) || '*' AND released_at IS NULL",
+            [consumer],
+            |row| row.get(0),
+        )
+        .unwrap()
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

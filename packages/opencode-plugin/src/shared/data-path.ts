@@ -39,6 +39,18 @@ export function getDataDir(): string {
     return dir;
 }
 
+// `opencode run --dir` can change cwd after OpenCode has chosen its database.
+const openCodeStartDirectory = process.cwd();
+
+/** OpenCode accepts a relative data home; Eidnara's own store still uses getDataDir. */
+export function getOpenCodeDbPath(): string {
+    const override = process.env.OPENCODE_DB;
+    if (override && (override === ":memory:" || path.isAbsolute(override))) return override;
+    const dataHome = process.env.XDG_DATA_HOME || path.join(os.homedir(), ".local", "share");
+    // Use the opened path as the SQLite cache key, even when the data home was relative.
+    return path.resolve(openCodeStartDirectory, dataHome, "opencode", override || "opencode.db");
+}
+
 export function getEidnaraTempRoot(): string {
     const owner = process.getuid?.() ?? os.userInfo().username;
     return path.join(os.tmpdir(), `eidnara-${owner}`);
@@ -57,6 +69,11 @@ export function getEidnaraLogPath(harness: HarnessId = getHarness()): string {
     const envPath = process.env.EIDNARA_LOG_PATH;
     if (envPath?.trim()) return envPath;
     return path.join(getEidnaraTempDir(harness), "eidnara.log");
+}
+
+/** Where the lines go that a log held when it reached its bound. */
+export function getOlderLogPath(logPath: string): string {
+    return `${logPath}.1`;
 }
 
 /**
@@ -157,7 +174,7 @@ export function getProjectEidnaraHistorySummarizerDir(directory: string): string
  *
  * Tests must not resolve the user's shared database path.
  * Without an absolute `XDG_DATA_HOME`, `EIDNARA_TEST_DATA_DIR` overrides the storage root.
- * Without an absolute `XDG_DATA_HOME` or `EIDNARA_TEST_DATA_DIR`, `NODE_ENV=test` uses a memoized throwaway directory.
+ * Without an absolute `XDG_DATA_HOME` or `EIDNARA_TEST_DATA_DIR`, a process of `bun test` uses a memoized throwaway directory.
  * An absolute `XDG_DATA_HOME` takes precedence over both test overrides.
  */
 export function getEidnaraStorageDir(): string {
@@ -167,7 +184,7 @@ export function getEidnaraStorageDir(): string {
         if (testDataDir?.trim()) {
             return storageSubtreePath(testDataDir);
         }
-        if (process.env.NODE_ENV === "test") {
+        if (needsTestBackstop()) {
             return getTestBackstopStorageDir();
         }
     }
@@ -182,11 +199,21 @@ export function storageSubtreePath(dataRoot: string): string {
     return path.join(dataRoot, MANAGED_SUBTREE, STORAGE_SUBDIRECTORY);
 }
 
+/**
+ * Whether `bun test` runs this process with `env`. `NODE_ENV` alone says too little: a user's shell can hold `test`, and
+ * the build of a release puts its own word in the place of `process.env.NODE_ENV`. The main module of `bun test` is the
+ * test file, and that of a harness is not.
+ */
+export function needsTestBackstop(env: Record<string, string | undefined> = process.env): boolean {
+    if (env.NODE_ENV !== "test" || typeof Bun === "undefined") return false;
+    return /\.test\.tsx?$/.test(Bun.main);
+}
+
 let testBackstopDataRoot: string | null = null;
 let testBackstopWarned = false;
 
 /**
- * The resolver uses this throwaway data root when `XDG_DATA_HOME` is unset, `NODE_ENV=test`, and `EIDNARA_TEST_DATA_DIR` is unset.
+ * The resolver uses this throwaway data root when `XDG_DATA_HOME` and `EIDNARA_TEST_DATA_DIR` are unset and `needsTestBackstop` holds.
  * Memoization keeps repeated calls on one database path.
  * A fresh temporary directory per call would bypass `openDatabase()`'s path cache.
  *

@@ -199,10 +199,13 @@ describe.if(platform() === "linux")(
             const directory = seedDesktopSession();
             __ignoredNotificationTest.setMidTurnDetector(() => false);
             const deletedUrls: string[] = [];
+            const proxies: unknown[] = [];
             const fetchSpy = spyOn(globalThis, "fetch").mockImplementation((async (
                 input: string | URL | Request,
+                init?: { proxy?: unknown },
             ) => {
                 deletedUrls.push(String(input));
+                proxies.push(init?.proxy);
                 return new Response("{}", { status: 200 });
             }) as unknown as typeof fetch);
             const warning = {
@@ -236,6 +239,7 @@ describe.if(platform() === "linux")(
                 expect(deletedUrls).toEqual([
                     `http://127.0.0.1:1/session/${SESSION_ID}/message/msg_disabled`,
                 ]);
+                expect(proxies).toEqual([false]);
                 expect(prompt).toHaveBeenCalledTimes(1);
             } finally {
                 fetchSpy.mockRestore();

@@ -189,6 +189,11 @@ pub struct ScanReport {
     /// Evaluation stops in rule order while `findings` is sorted by position, so a
     /// rule that never ran could have matched ahead of everything retained.
     pub limits_hit: Option<LimitExhausted>,
+    /// The candidates skipped over [`MAX_MATCH_BYTES`], in no order: each to its end or, where that
+    /// was not read, to the end of its line. A private key ends at the last line that the grammar of
+    /// one accepts, and a field's match where its value ends. A report whose limit is
+    /// [`LimitExhausted::Match`] is complete outside them.
+    pub skipped: Vec<TextSpan>,
 }
 
 impl ScanReport {
@@ -275,7 +280,7 @@ pub enum ScanError {
 
 pub(crate) const REVISION: ScannerRevision = ScannerRevision {
     crate_version: env!("CARGO_PKG_VERSION"),
-    semantic_digest_version: 11,
+    semantic_digest_version: 15,
     upstream_commit: "3d2869011138cd7812a12f893dc93635a961b0d7",
 };
 

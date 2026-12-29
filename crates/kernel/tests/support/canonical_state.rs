@@ -839,8 +839,8 @@ fn layout_rows(root: &Path) -> Vec<Vec<Cell>> {
 /// The persisted leases: how many are well-formed, plus one row per entry that is not.
 ///
 /// A lease file name is an FNV hash of the key identity and its body is an epoch, so neither
-/// travels across roots. `FileLeaseStore::acquire` opens the entry as a regular file and reads
-/// its epoch before the database opens, so an entry it would reject is state distinct from a
+/// travels across roots. The kernel's open takes the entry as a regular file and reads its
+/// epoch before the database opens, so an entry that holds no epoch is state distinct from a
 /// healthy lease, and a count alone would let a directory or an unparseable body pass as one.
 fn lease_rows(root: &Path) -> Vec<Vec<Cell>> {
     let Ok(entries) = fs::read_dir(root.join("leases")) else {

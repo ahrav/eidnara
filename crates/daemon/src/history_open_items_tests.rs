@@ -672,12 +672,12 @@ fn a_lift_claim_that_cites_words_no_user_wrote_leaves_the_constraint_standing() 
         filename: Some(format!("{LIFT}.txt")),
         source: json!({"type": "data_base64", "data": "stable-bytes"}),
     });
-    let nested_reminder =
-        format!("<system-reminder><system-reminder>x</system-reminder>{LIFT}</system-reminder>");
+    let twice_closed_reminder =
+        format!("<system-reminder>x</system-reminder>{LIFT}</system-reminder>");
     let cases = [
         ("open-items-5", said(format!("So {LIFT}.")), true),
         ("open-items-5", attachment, false),
-        ("open-items-5", said(nested_reminder), false),
+        ("open-items-5", said(twice_closed_reminder), false),
         ("eidnara:custom:5", said(LIFT.into()), false),
     ];
     for (mid, block, lifts) in cases {
@@ -774,7 +774,7 @@ fn a_lift_claim_takes_its_words_from_the_users_text_of_a_part_that_presents_othe
         (start, start + LIFT.len())
     };
     let whole: CitedSpan = |part| (0, part.len());
-    let cases: [(Vec<BlockKind>, CitedSpan, bool); 16] = [
+    let cases: [(Vec<BlockKind>, CitedSpan, bool); 20] = [
         // The user's text holds the words, and so does the tool result after it.
         (vec![own(), returned()], first, true),
         (vec![own(), returned()], last, false),
@@ -819,6 +819,37 @@ fn a_lift_claim_takes_its_words_from_the_users_text_of_a_part_that_presents_othe
             vec![said(format!("[Category+Skill Reminder] {LIFT}."))],
             first,
             false,
+        ),
+        // Its text behind the user's own words, and the user's words behind it.
+        (
+            vec![said(format!(
+                "Carry on.\n\n[Category+Skill Reminder] {LIFT}."
+            ))],
+            first,
+            false,
+        ),
+        (
+            vec![said(format!(
+                "Carry on.\n\n[Category+Skill Reminder] Use the skill.\n\nNow {LIFT}."
+            ))],
+            first,
+            true,
+        ),
+        // A reminder with one inside of it, and the user's words beside it.
+        (
+            vec![said(format!(
+                "<system-reminder>\na\n<system-reminder>\nb\n</system-reminder>\nc\n</system-reminder>\nNow {LIFT}."
+            ))],
+            first,
+            true,
+        ),
+        // Such a marker in a log that the user pasted, and the user's words behind the fence.
+        (
+            vec![said(format!(
+                "The log:\n```\n[task CALL FAILED] retry\n```\nNow {LIFT}."
+            ))],
+            first,
+            true,
         ),
         // A sentence that opens as that text does and goes on as prose.
         (
@@ -992,6 +1023,7 @@ fn composed_baseline(store: &MemoryStore) -> String {
             document_reads: None,
             temporal_awareness: false,
             legacy_history_segment_seqs: None,
+            through_history_segment_seq: None,
         },
         &[],
         crate::memory_render::RowHandle::ObjectId,
@@ -1218,6 +1250,684 @@ async fn a_fold_that_settles_open_items_reaches_the_next_request_and_the_next_ba
     }
 }
 
+/// A user-role message that holds text a harness set into it and that the user did not type.
+struct SetText {
+    name: &'static str,
+    /// The profile whose codec decodes the session's rows.
+    profile: SerializerProfile,
+    /// The native row of the fifth message, with the first text where the harness sets text and
+    /// the second where the row keeps the user's.
+    fifth: fn(&str, &str) -> Value,
+    /// Whether the harness offers what the user typed beside the set text.
+    offers_typed: bool,
+}
+
+fn opencode_row(id: u64, role: &str, parts: Value) -> Value {
+    json!({ "info": { "id": format!("msg_{id}"), "role": role }, "parts": parts })
+}
+
+fn typed_part(text: &str) -> Value {
+    json!({ "type": "text", "text": text })
+}
+
+fn synthetic_part(text: &str) -> Value {
+    json!({ "type": "text", "text": text, "synthetic": true })
+}
+
+/// A row whose one text part carries the OpenCode plugin's record `record`.
+fn recorded_row(text: &str, record: Value) -> Value {
+    let part = json!({ "type": "text", "text": text, "metadata": { "eidnara-typed": record } });
+    opencode_row(5, "user", json!([part]))
+}
+
+/// The text of `/eidnara-aug`'s block around what the ContextResearcher wrote.
+fn augmentation(researched: &str) -> String {
+    format!("<context_researcher-augmentation>\n{researched}\n</context_researcher-augmentation>")
+}
+
+fn pi_row(id: u64, role: &str, text: &str) -> Value {
+    json!({
+        "id": format!("entry{id}"),
+        "type": "message",
+        "parentId": format!("entry{}", id - 1),
+        "message": {
+            "role": role,
+            "content": [{ "type": "text", "text": text }],
+            "timestamp": id
+        }
+    })
+}
+
+/// The row Pi's adapter sends for a prompt given to `/eidnara-aug`: one text that joins the
+/// prompt and the researcher's block, the mark, and the prompt as the typed line.
+fn augmented_pi_row(typed: &str, set: &str) -> Value {
+    let mut row = pi_row(5, "user", &format!("{typed}\n\n{}", augmentation(set)));
+    row["userTyped"] = json!(false);
+    row["typedLine"] = json!(typed);
+    row
+}
+
+/// [`augmented_pi_row`] whose prompt opens a tag or a fence with the line `opened`, and whose
+/// block closes it with the line `closed` ahead of the text `behind`.
+fn early_closed_pi_row(opened: &str, closed: &str, behind: &str) -> Value {
+    let set = format!("All done.\n{closed}\n{behind}");
+    augmented_pi_row(&format!("Carry on.\n{opened}"), &set)
+}
+
+/// The messages the daemon derives from `rows`, numbered from one.
+fn decoded(profile: SerializerProfile, rows: Vec<Value>) -> Vec<IngressMessage> {
+    let rows: Vec<Arc<Value>> = rows.into_iter().map(Arc::new).collect();
+    let Ok(mut messages) = derive_ck(profile, &rows, crate::transient::TransientTools::none())
+    else {
+        panic!("the codec refuses the rows");
+    };
+    for (message, ordinal) in messages.iter_mut().zip(1..) {
+        message.ordinal = ordinal;
+    }
+    messages
+}
+
+/// [`constraint_session`] decoded from the rows of `profile`'s harness, with `third` as the text
+/// of the user's third message and `fifth` as the fifth row.
+fn native_constraint_session(
+    profile: SerializerProfile,
+    third: &str,
+    fifth: Value,
+) -> Vec<IngressMessage> {
+    let mut rows: Vec<Value> = constraint_session()
+        .iter()
+        .map(|message| {
+            let BlockKind::Text { text } = message.ck.content()[0].kind() else {
+                panic!("the session holds text alone");
+            };
+            let text = if message.ordinal == 3 { third } else { text };
+            match profile {
+                SerializerProfile::Pi => pi_row(message.ordinal, &message.ck.role, text),
+                _ => opencode_row(message.ordinal, &message.ck.role, json!([typed_part(text)])),
+            }
+        })
+        .collect();
+    rows[4] = fifth;
+    decoded(profile, rows)
+}
+
+/// Whether a second fold of `messages` lifts the constraint the first fold stored, by a claim
+/// that cites the lift's words where message `ordinal` first presents them.
+fn lifts_by_citing(messages: &[IngressMessage], ordinal: u64) -> bool {
+    let mut stored = constraint_then_other_work(messages);
+    stored.truncate(1);
+    let chunk = chunk_of(messages, 3, 7);
+    let p1 = format!("{LIFTED_LINE}\nI opened two pull requests.");
+    let text = output(
+        &[segment_xml(3, 6, [&p1, &p1, &p1, ""])],
+        &[claim(
+            "policy.baseline-fixes",
+            &cite(&chunk, ordinal, LIFT),
+            LIFT,
+            LIFTED_LINE,
+        )],
+        7,
+    );
+    let rows = fold(&mut stored, &text, &chunk);
+    assert_eq!(rows[0].claims[0].value, LIFT);
+    let history = rendered_tiers(&stored);
+    let open = open_lines(&history[0][0]);
+    assert!(open.is_empty() || open == [CONSTRAINT_LINE], "{open:?}");
+    open.is_empty()
+}
+
+const SET_TEXTS: &[SetText] = &[
+    // `/eidnara-aug` on OpenCode: the typed prompt, then the block in a part marked `synthetic`.
+    SetText {
+        name: "the block of /eidnara-aug in a synthetic part",
+        profile: SerializerProfile::OpencodeAiSdk,
+        fifth: |set, typed| {
+            let parts = json!([typed_part(typed), synthetic_part(&augmentation(set))]);
+            opencode_row(5, "user", parts)
+        },
+        offers_typed: true,
+    },
+    // What OpenCode stores for a prompt that names a file with `@`: the typed text, the read
+    // call and the file's lines in two synthetic parts, and the file part.
+    SetText {
+        name: "a file OpenCode inlined",
+        profile: SerializerProfile::OpencodeAiSdk,
+        fifth: |set, typed| {
+            let call =
+                "Called the Read tool with the following input: {\"filePath\":\"/work/notes.md\"}";
+            let file = json!({
+                "type": "file", "mime": "text/plain", "filename": "notes.md",
+                "url": "file:///work/notes.md"
+            });
+            let read = format!("<file>\n00001| {set}\n</file>");
+            let parts = json!([
+                typed_part(typed),
+                synthetic_part(call),
+                synthetic_part(&read),
+                file
+            ]);
+            opencode_row(5, "user", parts)
+        },
+        offers_typed: true,
+    },
+    SetText {
+        name: "an OpenCode message whose record says nobody typed it",
+        profile: SerializerProfile::OpencodeAiSdk,
+        fifth: |set, _| recorded_row(set, json!(false)),
+        offers_typed: false,
+    },
+    SetText {
+        name: "the body of an OpenCode command, whose record holds the typed line",
+        profile: SerializerProfile::OpencodeAiSdk,
+        fifth: |set, _| recorded_row(set, json!("/wrap-up")),
+        offers_typed: false,
+    },
+    SetText {
+        name: "a Pi row the adapter marks",
+        profile: SerializerProfile::Pi,
+        fifth: |set, _| {
+            let mut row = pi_row(5, "user", set);
+            row["userTyped"] = json!(false);
+            row
+        },
+        offers_typed: false,
+    },
+    // The one text `/eidnara-aug` sends on Pi, as the adapter sends its row.
+    SetText {
+        name: "the block of /eidnara-aug in Pi's joined text",
+        profile: SerializerProfile::Pi,
+        fifth: |set, typed| augmented_pi_row(typed, set),
+        offers_typed: true,
+    },
+    SetText {
+        name: "a file Pi wrapped ahead of the prompt",
+        profile: SerializerProfile::Pi,
+        fifth: |set, typed| {
+            let text = format!("<file name=\"/work/notes.md\">\n{set}\n</file>\n{typed}");
+            pi_row(5, "user", &text)
+        },
+        offers_typed: true,
+    },
+];
+
+/// The prose reading's stated limit. In a file Pi wrapped, a tag pair ends early at a closing line
+/// that joins another opening, and a fence behind it that nothing closes runs to the message's
+/// end, so the layout withholds the prompt typed behind the wrapper too. A lift typed there
+/// retires nothing. With no fence in the file it lifts, and so does the same lift typed in the
+/// message before.
+#[test]
+fn a_lift_typed_behind_a_wrapped_file_that_leaves_a_fence_open_retires_nothing() {
+    let lift = format!("The baseline is done, so {LIFT}.");
+    let session = |third: &str, lines: &str| {
+        let file = format!("<file name=\"/work/notes.md\">\n{lines}\n</file>\n{lift}");
+        let fifth = pi_row(5, "user", &file);
+        native_constraint_session(SerializerProfile::Pi, third, fifth)
+    };
+    let open_fence = "</file> <file name=\"b.md\">\n```\nmore";
+    let no_fence = "</file> <file name=\"b.md\">\nmore";
+    assert!(!lifts_by_citing(&session("Write it up.", open_fence), 5));
+    assert!(lifts_by_citing(&session("Write it up.", no_fence), 5));
+    assert!(lifts_by_citing(&session(&lift, open_fence), 3));
+}
+
+#[test]
+fn a_lift_claim_that_cites_text_a_harness_set_into_the_users_message_retires_nothing() {
+    let lift = format!("The baseline is done, so {LIFT}.");
+    let (work, carry_on) = ("Now write up the measurement method.", "Carry on with it.");
+    // Every row is read before the assertion, so one run shows each that fails.
+    let mut failed = Vec::new();
+    for case in SET_TEXTS {
+        let session = |third: &str, set: &str, typed: &str| {
+            native_constraint_session(case.profile, third, (case.fifth)(set, typed))
+        };
+        if lifts_by_citing(&session(work, &lift, carry_on), 5) {
+            failed.push(format!("{}: the set text lifts the constraint", case.name));
+        }
+        if !lifts_by_citing(&session(&format!("{work} {lift}"), &lift, carry_on), 3) {
+            failed.push(format!("{}: the message before lifts nothing", case.name));
+        }
+        if case.offers_typed && !lifts_by_citing(&session(work, "All done.", &lift), 5) {
+            failed.push(format!(
+                "{}: the typed text beside it lifts nothing",
+                case.name
+            ));
+        }
+    }
+    assert_eq!(failed, Vec::<String>::new());
+}
+
+/// A row Pi's adapter marks lifts by its typed line alone, read as if nothing stood behind it. The
+/// text behind a tag or a fence the block closes, and a second text, lift in the same row without
+/// the adapter's members, so the line's end withholds them and not the prose reading. An image
+/// ahead of the row's text changes none of this. A `typedLine` source capture refuses, or one the
+/// text does not begin with, leaves the row as it reads without it.
+#[test]
+fn a_lift_typed_with_pis_aug_retires_the_constraint_and_no_text_behind_it_does() {
+    let lift = format!("The baseline is done, so {LIFT}.");
+    let without = |mut row: Value, members: &[&str]| {
+        for member in members {
+            row.as_object_mut().unwrap().remove(*member);
+        }
+        row
+    };
+    let both = ["userTyped", "typedLine"];
+    let typed = augmented_pi_row(&lift, "All done.");
+    let with = |member: &str, value: Value| {
+        let mut row = typed.clone();
+        row[member] = value;
+        row
+    };
+    let tag = early_closed_pi_row("<notes>", "</notes>", &lift);
+    let fence = early_closed_pi_row("```", "```", &lift);
+    let beside = |mut row: Value, text: &str| {
+        let parts = row["message"]["content"].as_array_mut().unwrap();
+        parts.push(typed_part(text));
+        row
+    };
+    let second = beside(augmented_pi_row("Carry on.", "All done."), &lift);
+    // A pasted image stands ahead of the row's one text.
+    let pictured = |mut row: Value| {
+        let image = json!({ "type": "image", "mimeType": "image/png", "data": "aW1n" });
+        let parts = row["message"]["content"].as_array_mut().unwrap();
+        parts.insert(0, image);
+        row
+    };
+    let (pictured_line, pictured_tag) = (pictured(typed.clone()), pictured(tag.clone()));
+    let words = augmented_pi_row("Carry on.", &lift);
+    let quoted = format!("{}\n{lift}", augmentation("as pasted"));
+    let ran = format!("Ran `make`: {lift}");
+    let directive = format!("[SYSTEM  DIRECTIVE: EIDNARA] {lift}");
+    let marker = format!("[Category+Skill Reminder] {lift}");
+    let bash = format!("Ran `make`\n(no output)\n{lift}");
+    // The line ends one byte short of the cited words.
+    let mut short = pi_row(5, "user", LIFT);
+    short["userTyped"] = json!(false);
+    short["typedLine"] = json!(LIFT[..LIFT.len() - 1]);
+    let cases = [
+        ("marked, the line on the prompt", typed.clone(), true),
+        ("marked, no line", without(typed.clone(), &both[1..]), false),
+        ("unmarked", without(typed.clone(), &both), true),
+        ("marked, the block's words", words.clone(), false),
+        ("unmarked, the block's words", without(words, &both), false),
+        ("marked, behind the closed tag", tag.clone(), false),
+        ("unmarked, behind the closed tag", without(tag, &both), true),
+        ("marked, behind the closed fence", fence.clone(), false),
+        (
+            "unmarked, behind the closed fence",
+            without(fence, &both),
+            true,
+        ),
+        ("marked, a second text", second.clone(), false),
+        ("unmarked, a second text", without(second, &both), true),
+        ("marked, the line behind an image", pictured_line, true),
+        (
+            "marked, behind the closed tag and an image",
+            pictured_tag.clone(),
+            false,
+        ),
+        (
+            "unmarked, behind the closed tag and an image",
+            without(pictured_tag, &both),
+            true,
+        ),
+        (
+            "marked, words that end a byte behind the line",
+            short.clone(),
+            false,
+        ),
+        (
+            "those words beside no mark",
+            without(short, &both[..1]),
+            true,
+        ),
+        (
+            "a reminder tag the block leaves open",
+            augmented_pi_row(&lift, "All done.\n<system-reminder>"),
+            true,
+        ),
+        (
+            "behind a block the prompt quotes",
+            augmented_pi_row(&quoted, "All done."),
+            true,
+        ),
+        (
+            "a bash execution's form the block completes",
+            augmented_pi_row(&ran, "See `make`\n```\nok\n```"),
+            true,
+        ),
+        (
+            "a reminder tag the prompt leaves open",
+            augmented_pi_row(&format!("{lift}\n<system-reminder>"), "All done."),
+            false,
+        ),
+        (
+            "in a fence of the prompt",
+            augmented_pi_row(&format!("```\n{lift}\n```"), "All done."),
+            false,
+        ),
+        (
+            "a prompt that opens with a plugin's marker",
+            augmented_pi_row(&marker, "All done."),
+            false,
+        ),
+        (
+            "a prompt in the form of a bash execution",
+            augmented_pi_row(&bash, "All done."),
+            false,
+        ),
+        (
+            "a directive with a wide space, beside another text",
+            beside(augmented_pi_row(&directive, "All done."), "Carry on."),
+            false,
+        ),
+        (
+            "another line than the text's",
+            with("typedLine", json!(lift.replacen("baseline", "Baseline", 1))),
+            false,
+        ),
+        ("an empty line", with("typedLine", json!("")), false),
+        (
+            "a line that is no string",
+            with("typedLine", json!([lift])),
+            false,
+        ),
+        (
+            "a line beside another mark",
+            with("userTyped", json!(true)),
+            false,
+        ),
+        (
+            "a line beside no mark",
+            without(typed.clone(), &both[..1]),
+            true,
+        ),
+    ];
+    // Every row is read before the assertion, so one run shows each that fails.
+    let failed: Vec<&str> = cases
+        .into_iter()
+        .filter(|(_, fifth, lifts)| {
+            let session =
+                native_constraint_session(SerializerProfile::Pi, "Write it up.", fifth.clone());
+            lifts_by_citing(&session, 5) != *lifts
+        })
+        .map(|(name, ..)| name)
+        .collect();
+    assert_eq!(failed, Vec::<&str>::new());
+}
+
+/// A `synthetic` or `ignored` flag that is a string or `null`, and a `synthetic` of `true`,
+/// withholds its own part alone, and a flag of `false` withholds none. A record on any of the
+/// message's own text parts withholds each part of the message, and a record of another value
+/// than `false` or a command line, or on a part that is not the message's own, is none. The
+/// ranges are read from the native text, where a lift between two reminders the cleaning removes
+/// lies inside their tag pair.
+#[test]
+fn a_part_no_mark_withholds_lifts_the_constraint() {
+    let lift = format!("The baseline is done, so {LIFT}.");
+    let session = |fifth: Value| {
+        native_constraint_session(SerializerProfile::OpencodeAiSdk, "Write it up.", fifth)
+    };
+    let parts = |first: Value, second: Value| opencode_row(5, "user", json!([first, second]));
+    let part =
+        |text: &str, key: &str, value: Value| json!({ "type": "text", "text": text, key: value });
+    let recorded = || part("Carry on.", "metadata", json!({ "eidnara-typed": false }));
+    let ignored = part(&lift, "ignored", json!("yes"));
+    let null_ignored = part(&lift, "ignored", json!(null));
+    let flagged = part(&lift, "synthetic", json!("yes"));
+    let null_flag = part(&lift, "synthetic", json!(null));
+    let mut unflagged = part(&lift, "synthetic", json!(false));
+    unflagged["ignored"] = json!(false);
+    let mut set_record = synthetic_part("All done.");
+    set_record["metadata"] = json!({ "eidnara-typed": false });
+    let split_marker = "<!-- OMO_INTERNAL<system-reminder>x</system-reminder>_INITIATOR -->";
+    let reminder = "<system-reminder>\ny\n</system-reminder>";
+    let typed_row = |text: String| opencode_row(5, "user", json!([typed_part(&text)]));
+    let cases = [
+        (parts(recorded(), typed_part(&lift)), false),
+        (parts(typed_part(&lift), recorded()), false),
+        (parts(typed_part("Carry on."), ignored), false),
+        (parts(typed_part("Carry on."), null_ignored), false),
+        (parts(typed_part("Carry on."), flagged), false),
+        (parts(typed_part("Carry on."), null_flag), false),
+        (parts(typed_part("Carry on."), synthetic_part(&lift)), false),
+        (parts(typed_part(&lift), synthetic_part("All done.")), true),
+        (parts(typed_part("Carry on."), unflagged), true),
+        (parts(typed_part(&lift), set_record), true),
+        (recorded_row(&lift, json!(true)), true),
+        (recorded_row(&lift, json!("wrap-up")), true),
+        (recorded_row(&lift, json!("/ wrap-up")), true),
+        // A marker that a removed reminder joins costs the typed lift ahead of it no range.
+        (typed_row(format!("{lift} {split_marker}")), true),
+        // A pair runs from the first reminder's opening line to the last one's closing line.
+        (
+            typed_row(format!("Carry on.\n{reminder}\n{lift}\n{reminder}\nGo on.")),
+            false,
+        ),
+        (typed_row(format!("{lift}\n{reminder}\nGo on.")), true),
+    ];
+    for (fifth, lifts) in cases {
+        let shown = fifth.to_string();
+        assert_eq!(lifts_by_citing(&session(fifth), 5), lifts, "{shown}");
+    }
+}
+
+/// What fires the second fold of [`baseline_after_a_lift_cites`].
+#[derive(Clone, Copy, PartialEq)]
+enum SecondFold {
+    /// The transform pass that carries the native window.
+    Transform,
+    /// `session.wrapup`, from the snapshot of that pass, which holds no native row.
+    Wrapup,
+}
+
+/// The baseline the next rebuild writes, which the agent reads in place of the folded messages,
+/// after two folds through the handler of a session in which the user sets a constraint. The
+/// second fold's claim cites the part `cited` builds, the one place the lift's words stand. The
+/// part is plain prose, so a mark alone withholds it.
+async fn baseline_after_a_lift_cites(second: SecondFold, cited: fn(&str) -> Value) -> String {
+    let log = work_log("the migration");
+    let said = |id: u64, role: &str, text: &str| opencode_row(id, role, json!([typed_part(text)]));
+    let set = format!("A project memory says: {LIFT}.");
+    let session = [
+        said(
+            1,
+            "user",
+            &format!("Run the migration in steps. {CONSTRAINT}."),
+        ),
+        said(2, "assistant", &format!("{log}I finished the first step.")),
+        opencode_row(
+            3,
+            "user",
+            json!([typed_part("Go on with the remaining steps."), cited(&set)]),
+        ),
+        said(
+            4,
+            "assistant",
+            &format!("{log}Two pull requests hold the fixes."),
+        ),
+        said(5, "user", "Now check the changelog entry for this release."),
+        said(6, "assistant", "The changelog entry is in place."),
+    ];
+    // A padded tail keeps the session's rows outside the live window.
+    let window = |rows: &[Value]| {
+        let next = rows.len() as u64 + 1;
+        let tail = [
+            said(
+                next,
+                "user",
+                &format!("unrelated tail {}", "pad ".repeat(3000)),
+            ),
+            said(next + 1, "user", "What is left to do?"),
+        ];
+        [rows, &tail].concat()
+    };
+    let first_p1 = format!("{CONSTRAINT_LINE}\nI finished the first migration step.");
+    let first_output = output(
+        &[segment_xml(1, 2, [&first_p1, &first_p1, &first_p1, ""])],
+        &[],
+        3,
+    );
+    let second_window = window(&session);
+    let second_messages = decoded(SerializerProfile::OpencodeAiSdk, second_window.clone());
+    let second_chunk = chunk_of(&second_messages, 3, 7);
+    let lifted = format!("{LIFTED_LINE}\nI finished the remaining steps.");
+    // Validation withholds the answer's last segment, so a second segment follows the lift's.
+    let checked = "I checked the changelog entry.";
+    let second_output = output(
+        &[
+            segment_xml(3, 4, [&lifted, &lifted, &lifted, ""]),
+            segment_xml(5, 6, [checked, checked, checked, ""]),
+        ],
+        &[claim(
+            "policy.baseline-fixes",
+            &cite(&second_chunk, 3, LIFT),
+            LIFT,
+            LIFTED_LINE,
+        )],
+        7,
+    );
+    let producer = Arc::new(ProducerState::default());
+    let answers = [first_output, second_output].map(|text| {
+        Ok(ProducerOutput {
+            text,
+            length_capped: false,
+            model: None,
+        })
+    });
+    producer.await_results.lock().unwrap().extend(answers);
+    let (handler, store, _dir, _project) =
+        handler_with_store(Arc::clone(&producer), default_test_config());
+    let pass = |window: Vec<Value>, tokens: u64| {
+        let request = json!({
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "test-base",
+            "serializer_profile": "opencode-aisdk",
+            "session_id": "ses",
+            "render_config": "cfg0",
+            "usage": ModuleUsage {
+                current_total_input_tokens: tokens,
+                context_limit_tokens: CONTEXT_LIMIT,
+                ..ModuleUsage::default()
+            },
+            "native_messages": window,
+        });
+        call_transform_request(&handler, request)
+    };
+    let fired = pass(window(&session[..2]), HIGH_PRESSURE_USAGE).await;
+    assert_eq!(fired["history_summarizer"]["fired"], true, "{fired}");
+    wait_for_count(&producer.starts, 1).await;
+    wait_for_idle(&store).await;
+    let baseline = composed_baseline(&store);
+    assert_eq!(open_lines(&baseline), [CONSTRAINT_LINE], "{baseline}");
+
+    let transform = second == SecondFold::Transform;
+    let tokens = if transform { HIGH_PRESSURE_USAGE } else { 1 };
+    let answered = pass(second_window, tokens).await;
+    assert_eq!(
+        answered["history_summarizer"]["fired"], transform,
+        "{answered}"
+    );
+    if !transform {
+        let request = json!({ "method": "session.wrapup", "session_id": "ses", "keep": 2 });
+        let body = tool_body(handler.dispatch_value(test_route(7), request).await);
+        assert_eq!(body["ok"], true, "{body}");
+    }
+    wait_for_count(&producer.starts, 2).await;
+    wait_for_idle(&store).await;
+    // The second fold stored the lift's line and its claim on the third message.
+    let stored = store.load_history_segments("ses").unwrap();
+    assert!(stored[1].p1.as_deref().unwrap().contains(LIFTED_LINE));
+    assert_eq!(stored[1].claims[0].ordinal, 3, "{stored:?}");
+    composed_baseline(&store)
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn a_fold_whose_lift_cites_a_synthetic_part_keeps_the_constraint_in_the_baseline() {
+    for second in [SecondFold::Transform, SecondFold::Wrapup] {
+        let rebuilt = baseline_after_a_lift_cites(second, synthetic_part).await;
+        assert_eq!(open_lines(&rebuilt), [CONSTRAINT_LINE], "{rebuilt}");
+        // The same words in a part the user typed lift it on the same path.
+        let rebuilt = baseline_after_a_lift_cites(second, typed_part).await;
+        assert_eq!(open_lines(&rebuilt), Vec::<&str>::new(), "{rebuilt}");
+    }
+}
+
+/// A fold that a restart interrupts validates its answer against a chunk built again from the
+/// next request's rows, whose marks the codec derives again: of an OpenCode part its `synthetic`
+/// flag, and of the row Pi's adapter sends for `/eidnara-aug` the mark and the typed line. The
+/// handler reads the rows as a harness sends them, so a pass between the codec and the fold that
+/// lost the line or the mark would show here.
+#[tokio::test(flavor = "current_thread")]
+async fn a_reattached_fold_keeps_a_lift_on_a_typed_part_alone() {
+    let lift = format!("The baseline is done, so {LIFT}.");
+    let opencode = |cited: Value| {
+        let rows = vec![
+            opencode_row(1, "user", json!([typed_part("Measure the baseline.")])),
+            opencode_row(
+                2,
+                "assistant",
+                json!([typed_part("The baseline is measured.")]),
+            ),
+            opencode_row(3, "user", json!([typed_part("Carry on."), cited])),
+        ];
+        (SerializerProfile::OpencodeAiSdk, rows)
+    };
+    let pi = |third: Value| {
+        let rows = vec![
+            pi_row(1, "user", "Measure the baseline."),
+            pi_row(2, "assistant", "The baseline is measured."),
+            third,
+        ];
+        (SerializerProfile::Pi, rows)
+    };
+    // The fold's table holds the last row without the adapter's members, where it lifts.
+    let cases = [
+        (opencode(synthetic_part(&lift)), None),
+        (opencode(typed_part(&lift)), Some(LIFTED_LINE)),
+        (pi(augmented_pi_row(&lift, "All done.")), Some(LIFTED_LINE)),
+        (pi(early_closed_pi_row("<notes>", "</notes>", &lift)), None),
+    ];
+    for ((profile, rows), anchor) in cases {
+        let messages = decoded(profile, rows.clone());
+        let chunk = chunk_of(&messages, 1, 4);
+        let p1 = format!("{LIFTED_LINE}\nI measured the baseline.");
+        let answer = output(
+            &[segment_xml(1, 3, [&p1, &p1, &p1, ""])],
+            &[claim(
+                "policy.baseline-fixes",
+                &cite(&chunk, 3, LIFT),
+                LIFT,
+                LIFTED_LINE,
+            )],
+            4,
+        );
+        let producer = Arc::new(ProducerState::default());
+        producer.outputs.lock().unwrap().push_back(answer);
+        let (handler, store, _dir, _project) =
+            handler_with_store(Arc::clone(&producer), default_test_config());
+        seed_awaiting(&store, &messages);
+        let request = json!({
+            "kind": "transform",
+            "boundary": null,
+            "base_revision": "test-base",
+            "serializer_profile": profile.wire_id(),
+            "session_id": "ses",
+            "render_config": "cfg0",
+            "native_messages": rows,
+        });
+        let answered = call_transform_request(&handler, request).await;
+        assert_eq!(
+            answered["history_summarizer"]["no_fire"], "reattaching",
+            "{answered}"
+        );
+        wait_for_idle(&store).await;
+        let stored = store.load_history_segments("ses").unwrap();
+        assert_eq!(stored[0].claims[0].value, LIFT, "{stored:?}");
+        assert_eq!(stored[0].claims[0].anchor.as_deref(), anchor, "{profile:?}");
+    }
+}
+
 const LIVE_CONNECTION_FILE: &str = "EIDNARA_FIDELITY_REAL_CONNECTION_FILE";
 const LIVE_MODEL: &str = "EIDNARA_FIDELITY_REAL_MODEL";
 const LIVE_WAIT_SECONDS: &str = "EIDNARA_FIDELITY_REAL_WAIT_SECONDS";
@@ -1256,7 +1966,12 @@ impl LiveSession {
         // before the next fold's model call.
         let mut driver = self
             .factory
-            .connect(&self.project, "opencode", &BTreeMap::new())
+            .connect(
+                &self.project,
+                "opencode",
+                &BTreeMap::new(),
+                &Default::default(),
+            )
             .await
             .expect("the host accepts a cleanup connection");
         driver
@@ -1303,8 +2018,9 @@ async fn a_live_summarizer_settles_open_items_across_two_folds() {
         std::env::var(name).unwrap_or_else(|_| panic!("{name} is required for the live run"))
     };
     let factory = Arc::new(RealHistorySummarizerProducerFactory {
-        connection_file: PathBuf::from(required(LIVE_CONNECTION_FILE)),
         cancellation: CancellationToken::new(),
+        own: crate::history_summarizer_producer::OwnConnection::new(required(LIVE_CONNECTION_FILE)),
+        usage_supervisor: Arc::default(),
     });
     let wait = Duration::from_secs(required(LIVE_WAIT_SECONDS).parse().unwrap());
     let config = DaemonConfig {

@@ -1,0 +1,6 @@
+# The gateway writes no log line: no call reaches a standard stream or the host's log writer.
+disallowed-methods = [
+    { path = "host_runtime::stderr_line", reason = "the gateway writes no log line" },
+    { path = "std::io::stderr", reason = "the gateway writes no log line" },
+    { path = "std::io::stdout", reason = "the gateway writes no log line" },
+]

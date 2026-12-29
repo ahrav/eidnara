@@ -1,5 +1,7 @@
 # Existing checks: window protocol (M1)
 
+<!-- line anchors: pinned -->
+
 Status is per METHOD: `unaudited` means the check exists and ran green in the
 named recorded PR run but has had no independent adequacy review. Adequacy
 belongs to `/testing:invariant-test-review`; production guard adequacy belongs
@@ -282,3 +284,58 @@ Rows located at `07ea883b5`. They ran green in the recorded runs of #1069
 | "submits and publishes the whole array past half the cap under native authority" | `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1417` | WP-P01 (authority qualifier), WP-E06 | #1070 | unaudited |
 | "sends the half-cap suffix and keeps its head pinned while Eidnara folds" | `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1444` | WP-P01 (folding clause) | #1070 | unaudited |
 | "publishes the retained output and the new tail when a later native pass declines" | `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts:1496` | WP-P11 (native fail-open) | #1070 | unaudited |
+
+## Dated note (2026-12-25, D78)
+
+Rows located by name at the head of the change of D78. They take the place of the
+rows of the 2026-10-21 note that name a cold suffix, a pinned head, or half the
+cap. No recorded run yet.
+
+| Check | Location | Records | Recorded run | Status |
+| --- | --- | --- | --- | --- |
+| "sends the host from its first message to the cap and leaves the rest behind it, fold by fold" | `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts` | WP-P01 | none | unaudited |
+| "ends the window behind the answers of its tool calls" | `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts` | WP-P01 (tool pairing) | none | unaudited |
+| "sends the host whole where it cannot be measured, or where Eidnara does not fold" | `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts` | WP-P01 (authority) | none | unaudited |
+| "sends the host to its end where the daemon cannot tell from the window what is gone" | `packages/opencode-plugin/src/hooks/context/transform-session-client.test.ts` | WP-P01, WP-P02 | none | unaudited |
+| "publishes the whole array where the daemon serves its window under native authority, and submits it whole next" | `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts` | WP-P01 (native-authority response) | none | unaudited |
+| "ends its window at the cap again once the daemon no longer reports native authority" | `packages/opencode-plugin/src/hooks/context/rust-mode-window.test.ts` | WP-P01 (authority) | none | unaudited |
+| "submits the whole array past the cap%s while the project withdraws fold authority" | `packages/pi-plugin/src/transform/pi-delivery.test.ts` | WP-P01 (authority) | none | unaudited |
+| "ends its window behind every answer to a call of the window, also past a row between them" | `packages/pi-plugin/src/transform/pi-transform.test.ts` | WP-P01 (tool pairing) | none | unaudited |
+| `a_window_that_a_suffix_follows_takes_no_fold_for_undone` | `crates/daemon/src/transform/window_admission.rs` | WP-P02 | none | unaudited |
+| `a_fold_published_during_the_pass_of_a_window_that_a_suffix_follows_asks_for_the_whole` | `crates/daemon/src/transform/window_admission.rs` | WP-P02 | none | unaudited |
+| `a_fold_published_during_the_pass_behind_an_undo_of_its_end_is_removed` | `crates/daemon/src/transform/window_admission.rs` | WP-P02 | none | unaudited |
+| `a_window_that_a_suffix_follows_is_not_taken_for_the_whole_array` | `crates/daemon/src/transform/window_admission.rs` | WP-P02 | none | unaudited |
+
+## Dated note (2026-12-26, a stale pair)
+
+Row located by name at the head of the change that answers a stale pair as
+`Unknown`. It takes the two pairs that `impossible_declarations_are_invalid_params`
+held and that another consumer of the session can make stale. No recorded run yet.
+
+| Check | Location | Records | Recorded run | Status |
+| --- | --- | --- | --- | --- |
+| `a_pair_that_another_consumer_made_stale_is_unknown` | `crates/daemon/src/window_coverage/tests.rs` | WP-P01, WP-P02 | none | unaudited |
+
+## Dated note (2026-12-25, D78, edits of the array)
+
+Rows located by name at the head of the change that asks each window whether its
+history segments still stand. No recorded run yet.
+`a_revert_under_pressure_folds_at_once_and_keeps_the_identity_history` takes the
+place of `a_revert_under_pressure_defers_then_folds_and_keeps_the_identity_history`.
+
+| Check | Location | Records | Recorded run | Status |
+| --- | --- | --- | --- | --- |
+| `nothing_is_stored` | `crates/daemon/src/transform/fold_cells.rs` | WP-P02, WP-P03, WP-E02 | none | unaudited |
+| `no_stored_fold_is_in_use` | `crates/daemon/src/transform/fold_cells.rs` | WP-P02, WP-P03, WP-E02 | none | unaudited |
+| `the_newest_fold_is_in_use` | `crates/daemon/src/transform/fold_cells.rs` | WP-P02, WP-P03, WP-E02 | none | unaudited |
+| `a_third_fold_is_in_use` | `crates/daemon/src/transform/fold_cells.rs` | WP-P02, WP-P03, WP-E02 | none | unaudited |
+| `a_later_fold_is_stored` | `crates/daemon/src/transform/fold_cells.rs` | WP-P02, WP-P03, WP-E02 | none | unaudited |
+| `a_later_fold_leaves_a_message_out` | `crates/daemon/src/transform/fold_cells.rs` | WP-P02, WP-P03, WP-E02 | none | unaudited |
+| `the_fold_in_use_is_removed_and_its_pass_is_lost` | `crates/daemon/src/transform/fold_cells.rs` | WP-P02, WP-P03, WP-E02 | none | unaudited |
+| `a_removal_whose_pass_is_interrupted_loses_no_message` | `crates/daemon/src/transform/fold_cells.rs` | WP-E02, WP-E12 | none | unaudited |
+| `a_run_is_under_way` | `crates/daemon/src/transform/fold_cells.rs` | WP-P06, WP-E04 | none | unaudited |
+| `a_run_is_refused_where_a_message_of_it_turned_synthetic` | `crates/daemon/src/transform/fold_cells.rs` | WP-P06, WP-E04 | none | unaudited |
+| `a_revert_under_pressure_folds_at_once_and_keeps_the_identity_history` | `crates/daemon/src/transform/window_admission.rs` | WP-E02 | none | unaudited |
+| `a_window_with_a_reserved_id_resets_nothing` | `crates/daemon/src/transform/window_admission.rs` | WP-E03 (contrast) | none | unaudited |
+| `a_switched_session_keeps_a_disproved_fold_until_the_switch_ends` | `crates/daemon/src/transform/window_admission.rs` | WP-E01, WP-E03 | none | unaudited |
+| `a_revert_over_ranges_out_of_order_removes_no_fold` | `crates/daemon/src/transform/window_admission.rs` | WP-E02 | none | unaudited |

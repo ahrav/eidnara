@@ -1,0 +1,12 @@
+[package]
+name = "power-cut"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+description = "Test harness: the states a power cut may leave of a store's files, rebuilt from one traced run."
+
+# `scripts/forbid-test-support-dependencies.ts` keeps this crate out of every normal and build dependency table of the
+# workspace.

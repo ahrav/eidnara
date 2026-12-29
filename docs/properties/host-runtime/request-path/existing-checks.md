@@ -65,10 +65,10 @@ length-arithmetic helper.
 
 | Cluster | Tests | Sites |
 | --- | --- | --- |
-| Channel-0 parse bounds, strictness, and classification | **17** | `control.rs:824`, `:830`, `:838`, `:845`, `:851`, `:863`, `:876`, `:883`, `:914`, `:943`, `:970`, `:984`, `:996`, `:1016`, `:1026`, `:1033`, plus one in the same span |
+| Channel-0 parse bounds, strictness, and classification | **17** | `control.rs:829`, `:835`, `:843`, `:850`, `:856`, `:868`, `:881`, `:888`, `:919`, `:948`, `:975`, `:989`, `:1001`, `:1021`, `:1031`, `:1038`, plus one in the same span |
 | Route slot lifecycle, epoch advance, close and bind races | **12** | `routing.rs:511`, `:530`, `:546`, `:570`, `:598`, `:619`, `:642`, `:671`, `:689`, `:728`, `:774`, `:801` |
-| Catalog and response-shape fidelity | **4** | `control.rs:1051`, `:1091`, `:1109`, `:1118` |
-| Route-open parse and identity bounds | **2** | `control.rs:765`, `:780` |
+| Catalog and response-shape fidelity | **4** | `control.rs:1056`, `:1096`, `:1114`, `:1123` |
+| Route-open parse and identity bounds | **2** | `control.rs:770`, `:785` |
 | Error-body length model | **2** | `dispatch.rs:1502`, `:1524` |
 | **Total in-crate** | **37** | |
 
@@ -218,7 +218,7 @@ state. Counts were derived from each file's production half only.
 | --- | --- | --- |
 | Registry and membership locks | 16 | `routing.rs:114`, `:163`, `:174`, `:192`, `:210`, `:237`, `:262`, `:277`, `:300`, `:331`, `:345`, `:361`, `:378`, `:399`, `:421`, `:437` - `"registry lock"` / `"membership lock"` |
 | Pending, connections, and composite maps | 9 | `dispatch.rs:916`, `:1098`, `:1335`, `:1376`, `:1412`, `:1490`; `composite.rs:141`, `:268`, `:301` |
-| Infallible serialization | 6 | `dispatch.rs:235`, `:237`, `:241`, `:717`, `:1464`; `control.rs:261`, `:531`, `:604` |
+| Infallible serialization | 6 | `dispatch.rs:235`, `:237`, `:241`, `:717`, `:1464`; `control.rs:261`, `:531`, `:609` |
 | Real stated contracts | 1 | `dispatch.rs:1126` `"validated route.open target is indexed"` |
 
 `dispatch.rs:1126` is the only one that states a cross-module invariant:
@@ -474,7 +474,7 @@ Stated so a later pass knows what was and was not looked at.
   handler that legitimately produces an empty body is indistinguishable at
   `dispatch.rs:1031` from one that reserved output and failed, and
   `handler.rs:220-235` does not state the intent. (needs human input)
-- Should `docs/host-wire-protocol.md:673` be corrected to describe
+- Should `docs/host-wire-protocol.md:683` be corrected to describe
   `OutputBuffer` and `reserve_output`, or is the `Vec<u8>` phrasing a deliberate
   abstraction over the handler API? The document nowhere mentions the reservation
   mechanism, and `handler.rs:209-211` treats the reservation as a budget

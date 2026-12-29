@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { type NativeChannel, type NativeReceiveLease, ProducerCursor } from "@eidnara/shm-native";
+import { WIRE_DIGEST } from "../../host-lifecycle/compatibility";
 import type { ConnectionGenerationOptions } from "../connection";
 import { decodeHeader, type EnvelopeHeader, encodeHeader, FrameType } from "../protocol";
 import { ShmFrameChannel } from "../shm-frame-channel";
@@ -77,8 +78,22 @@ class FakeLink {
     }
 }
 
+const OWN_BUILD_STATUS = {
+    op: "host.status",
+    health: "ok",
+    wire_digest: WIRE_DIGEST,
+    metrics: { components: {} },
+    shared_memory: {},
+};
+
+function isStatusRequest({ header, body }: PeerFrame): boolean {
+    if (header.ty !== FrameType.Request || header.channel !== 0) return false;
+    return JSON.parse(Buffer.from(body).toString("utf8")).op === "host.status";
+}
+
 export class FakeDaemon {
     readonly links: FakeLink[] = [];
+    ofOwnBuild = false;
 
     readonly channelFactory: NonNullable<ConnectionGenerationOptions["channelFactory"]> = ({
         budget,
@@ -97,7 +112,12 @@ export class FakeDaemon {
     }
 
     drain(): PeerFrame | null {
-        return this.links.at(-1)?.fromClient.shift() ?? null;
+        for (;;) {
+            const frame = this.links.at(-1)?.fromClient.shift();
+            if (!frame) return null;
+            if (!this.ofOwnBuild || !isStatusRequest(frame)) return frame;
+            this.respond(frame.header, OWN_BUILD_STATUS);
+        }
     }
 
     async next(timeoutMs = 3_000): Promise<PeerFrame> {

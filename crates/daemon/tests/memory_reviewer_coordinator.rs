@@ -19,6 +19,7 @@ use daemon::memory_reviewer::project_text::{InspectionBinding, ProjectText, Prot
 use daemon::memory_reviewer::settlement::{
     ReadRefusal, Settled, TaskClaim, read_selected_proposal,
 };
+use host_runtime::LifecycleState;
 use host_runtime::model_execution::supervisor::Supervisor;
 use kernel::{
     CommitIntent, Dimension, DomainSpec, KernelStore, ProviderEgress, ReviewBinding, ReviewOwner,
@@ -36,6 +37,7 @@ use memory_store::{LeaseAcquireOutcome, MemoryStore};
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
+use support::in_process_host::{lifecycle_state, start_host, watchdog};
 use support::memory_reviewer_corpus::{
     Action, CASES, Case, Origin, Relation, Source, cited_range, score,
 };
@@ -124,7 +126,7 @@ fn publish_commit_unit(
     let selection = read_selection(
         gate,
         &RepositoryBinding {
-            repository_id: format!("repo-{}", root.file_name().unwrap().to_str().unwrap()),
+            repository_id: support::git_repo::fresh_repository_id(),
             path: root.to_path_buf(),
         },
         std::slice::from_ref(&oid),
@@ -487,13 +489,13 @@ impl Fixture {
             profile: ModelProfile {
                 model: MODEL.to_string(),
                 max_tokens: self.max_tokens,
-                temperature: None,
             },
             credential_id: CREDENTIAL_ID.to_string(),
             permits: Arc::clone(&self.permits),
             now_ms: Arc::new(move || clock.load(Ordering::SeqCst)),
             inspection_limit: self.inspection_limit,
             stage_one: None,
+            admits: Some(Arc::new(|_| true)),
         }
     }
 
@@ -510,7 +512,14 @@ impl Fixture {
         approval: Option<DisclosureApproval>,
         cancel: &CancellationToken,
     ) -> Result<Settled, InvestigationError> {
-        let coordinator = self.coordinator(peer, approval);
+        self.run_by(self.coordinator(peer, approval), cancel).await
+    }
+
+    async fn run_by(
+        &self,
+        coordinator: Coordinator,
+        cancel: &CancellationToken,
+    ) -> Result<Settled, InvestigationError> {
         let job = self.job();
         let binding = self.binding();
         let mut project_text = self.project_root.as_ref().map(|root| {
@@ -1077,6 +1086,39 @@ async fn provider_failure_spends_a_round_and_the_cutoff_ends_the_run_without_a_r
     );
 }
 
+/// A request that the open routes refuse is withdrawn also where the cutoff passes while they are read: nothing was sent, so no budget was spent on it, and the receipt stays in progress.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_request_refused_across_the_cutoff_is_withdrawn_and_not_exhausted() {
+    let fixture = Fixture::open(CASES[0].sources);
+    let registration = fixture.registration();
+    for step in 1..4 {
+        let at = fixture.now + step * 30_000;
+        let claim = &fixture.claim.claim_id;
+        (fixture.ledger)
+            .renew_memory_reviewer_task(PROJECT, claim, "worker-a", 0, registration, at)
+            .unwrap();
+    }
+    let left = std::time::Duration::from_secs(3);
+    let start = fixture.receipt.execution_cutoff_ms - left.as_millis() as i64;
+    fixture.clock.store(start, Ordering::SeqCst);
+    let mut peer = Peer::start().await;
+    let _server = peer.serve_script(vec![text_response("unused")]);
+    let coordinator = Coordinator {
+        admits: Some(Arc::new(move |_| {
+            std::thread::sleep(left + std::time::Duration::from_millis(100));
+            false
+        })),
+        ..fixture.coordinator(&peer, Some(fixture.approval()))
+    };
+    let ended = fixture.run_by(coordinator, &CancellationToken::new()).await;
+    assert!(
+        matches!(ended, Err(InvestigationError::Withdrawn)),
+        "{ended:?}"
+    );
+    assert_eq!(fixture.receipt().terminal, None);
+    assert!(fixture.attempts().is_empty());
+}
+
 /// A refused credential or another reported model ends the run after its one charged attempt, with the rejection the worker latches; no second request is made.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_rejected_credential_or_model_ends_the_run_after_one_charged_attempt() {
@@ -1269,7 +1311,8 @@ async fn an_unknown_attempt_outcome_completes_unknown_and_cancellation_joins_the
     let cancel = CancellationToken::new();
     let run = fixture.run(&peer, Some(fixture.approval()), &cancel);
     let cancelling = async {
-        while peer.connections.load(Ordering::SeqCst) < 1 {
+        // The attempt is recorded behind the handshake, so the connection alone does not show that it began.
+        while fixture.attempts().is_empty() {
             tokio::time::sleep(std::time::Duration::from_millis(5)).await;
         }
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
@@ -2971,7 +3014,7 @@ async fn a_lease_at_the_slack_boundary_is_used_and_one_past_it_is_renewed() {
     }
 }
 
-/// Cancellation ends the run with `InvestigationError::Cancelled` while the renewal started beside its read batch is still stalled before its lease-expiry read.
+/// Cancellation ends the run with `InvestigationError::Cancelled` while the renewal started beside its read batch is still stalled before its lease-expiry read. A host of this process that stops then reads `stopping` until the renewal has ended: its shutdown joins the process's store jobs, and one that waits for its handler's own tasks alone reads `stopped` while the renewal still holds the ledger.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_run_cancelled_during_a_read_batch_returns_without_waiting_on_its_side_renewal() {
     use std::sync::mpsc;
@@ -2982,6 +3025,10 @@ async fn a_run_cancelled_during_a_read_batch_returns_without_waiting_on_its_side
     let cancel = CancellationToken::new();
     let (release, released) = mpsc::channel::<()>();
     let (report, stalled) = mpsc::channel::<bool>();
+    let root = tempfile::tempdir().unwrap();
+    let root = root.path().canonicalize().unwrap();
+    let stop = CancellationToken::new();
+    let mut host = start_host(&root, daemon::Handler::new(), stop.clone()).await;
     let mut peer = Peer::start().await;
     let server = {
         let ledger = Arc::clone(&fixture.ledger);
@@ -3005,6 +3052,9 @@ async fn a_run_cancelled_during_a_read_batch_returns_without_waiting_on_its_side
         )
     };
     let settled = fixture.run(&peer, Some(fixture.approval()), &cancel).await;
+    stop.cancel();
+    let early = tokio::time::timeout(Duration::from_secs(2), &mut host).await;
+    let beside = lifecycle_state(&root);
     let _ = release.send(());
     assert!(
         matches!(settled, Err(InvestigationError::Cancelled)),
@@ -3015,6 +3065,13 @@ async fn a_run_cancelled_during_a_read_batch_returns_without_waiting_on_its_side
         "the run must return while its side renewal is still stalled"
     );
     server.await.unwrap();
+    assert_eq!(
+        (early.is_ok(), beside),
+        (false, LifecycleState::Stopping),
+        "the host ended, and its state, while the side renewal still ran"
+    );
+    watchdog(host).await.unwrap().expect("the host stops");
+    assert_eq!(lifecycle_state(&root), LifecycleState::Stopped);
 }
 
 /// A model profile the request encoder refuses is a configuration fault: the run reports it unavailable and leaves the receipt open, instead of durably abstaining the job as budget exhaustion.

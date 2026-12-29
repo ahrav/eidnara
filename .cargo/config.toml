@@ -7,3 +7,6 @@
 # `daemon::search_projection::MMAP_BYTES`, the projection connection's 16 GiB memory-mapping limit.
 [env]
 LIBSQLITE3_FLAGS = "-DSQLITE_DEFAULT_MEMSTATUS=0 -DSQLITE_MAX_MMAP_SIZE=0x400000000"
+# mimalloc's C source holds the date and time of its compilation, which gcc and clang take from here where it is set.
+# Without it two builds of one commit differ. cargo keeps an object that it compiled before, whatever this says now.
+SOURCE_DATE_EPOCH = "0"

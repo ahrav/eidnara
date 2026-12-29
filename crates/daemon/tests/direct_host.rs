@@ -12,9 +12,10 @@ use host_runtime::TargetKind;
 use memory_store::{MemoryStore, StoredHistorySegment};
 use serde_json::{Value, json};
 use support::applied::applied_messages;
+use support::direct_host::cargo_build::without_the_tests_package;
 use support::direct_host::{
-    BUDGET, FixtureProcess, REDACTION_SENTINEL, mode, request_json, send_body, wait_for_store,
-    workspace_root,
+    BUDGET, FixtureProcess, REDACTION_SENTINEL, fixture_binary, mode, request_json, send_body,
+    wait_for_store, workspace_root,
 };
 
 fn base64(bytes: &[u8]) -> String {
@@ -54,6 +55,8 @@ async fn readiness_permissions_catalog_and_real_unary_transform() {
     assert_eq!(mode(fixture.root()), 0o700);
     assert_eq!(mode(&fixture.control_path()), 0o600);
     assert_eq!(mode(&fixture.connection_file()), 0o600);
+    let sqlite_temporary = fixture.root().join("eidnara").join("sqlite-tmp");
+    assert_eq!(mode(&sqlite_temporary), 0o700);
 
     host_runtime::read_connection_file(fixture.connection_file())
         .expect("strict connection publication");
@@ -127,6 +130,26 @@ async fn readiness_permissions_catalog_and_real_unary_transform() {
     fixture.shutdown();
 }
 
+#[tokio::test]
+async fn the_fixture_opens_its_store_below_a_permitted_root_link() {
+    let root = tempfile::tempdir_in(fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
+    let real = root.path().join("real");
+    let state = real.join("state");
+    fs::create_dir_all(state.join("project")).unwrap();
+    let name = root.path().join("linked");
+    std::os::unix::fs::symlink(&real, &name).unwrap();
+
+    let fixture = FixtureProcess::start_at(name.join("state"));
+    let client = fixture.client().await;
+    let session = "resolved-fixture-root";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    wait_for_store(&client, route, session).await;
+    client.close().await.expect("managed client closes");
+    fixture.shutdown();
+}
+
 /// The plugin sends a transform body unpaged up to the daemon's 32 MiB transform limit. One
 /// 3 MB body, above the 1 MiB facade frame limit and with no `transform_page_id`, is one
 /// request frame through the real admission and commits.
@@ -175,7 +198,7 @@ async fn one_unpaged_three_mb_transform_body_commits() {
 
 #[tokio::test]
 async fn direct_primary_replays_transform_state_across_fixture_restart() {
-    let root = tempfile::tempdir().expect("persistent fixture root");
+    let root = tempfile::tempdir_in(fs::canonicalize(std::env::temp_dir()).unwrap()).unwrap();
     fs::create_dir_all(root.path().join("project")).expect("project root");
     // The fixture opens its store through the production launcher's descriptor.
     let seed_history_segment = |summary: &str| {
@@ -441,7 +464,17 @@ async fn control_shutdown_cleans_state_and_redacts_all_fixture_surfaces() {
 async fn a_drained_capture_queue_runs_the_judging_on_the_hosts_model_execution() {
     use daemon::kernel_route_fixtures::{commit_request, read_request};
 
-    let fixture = FixtureProcess::start();
+    let root = tempfile::tempdir().expect("fixture state root");
+    // The smallest block that a configuration can name, which the memories below do not fit.
+    let config_home = support::direct_host::write_summarizer_user_tier(root.path());
+    fs::write(
+        config_home.join("eidnara/eidnara.jsonc"),
+        r#"{ "history_summarizer": { "model": "test/model" }, "memory": { "injection_budget_tokens": 500 } }"#,
+    )
+    .expect("user tier");
+    let fixture = support::direct_host::Launch::at(root.path().to_path_buf())
+        .config_home(&config_home)
+        .start();
     let client = fixture.client().await;
     let session = "block-order-judging";
     let route = fixture
@@ -481,20 +514,23 @@ async fn a_drained_capture_queue_runs_the_judging_on_the_hosts_model_execution()
     assert_eq!(committed["state"]["kind"], "available", "{committed}");
     assert!(committed["receipt"]["commit_seq"].is_i64(), "{committed}");
     let memory = format!("mem_{}", "0a".repeat(16));
-    let seeded = fixture.control_raw(
-        format!(
-            "{}\n",
-            json!({"id": 1, "command": {
-                "name": "memory-seed",
-                "anchor": "anchor-object",
-                "object_id": memory,
-                "category": "PROJECT_RULES",
-                "text": "Tag a release from the main branch only.",
-            }})
-        )
-        .as_bytes(),
-    );
-    assert_eq!(seeded["ok"], true, "{seeded}");
+    let more = (1..16).map(|n| format!("mem_{n:032x}"));
+    for (n, memory) in std::iter::once(memory.clone()).chain(more).enumerate() {
+        let seeded = fixture.control_raw(
+            format!(
+                "{}\n",
+                json!({"id": 100 + n, "command": {
+                    "name": "memory-seed",
+                    "anchor": "anchor-object",
+                    "object_id": memory,
+                    "category": "PROJECT_RULES",
+                    "text": format!("Tag release {n} from the main branch only, and name in its notes each service that has to be started again."),
+                }})
+            )
+            .as_bytes(),
+        );
+        assert_eq!(seeded["ok"], true, "{seeded}");
+    }
 
     assert!(!live(2, "block-order-judging-live"));
     assert_eq!(fixture.control(3, "block-next-call")["ok"], true);
@@ -583,6 +619,33 @@ async fn sigterm_releases_blocked_backend_and_cleans_runtime_state() {
     let output = fixture.wait_for_exit();
     assert!(!output.stdout.contains(REDACTION_SENTINEL));
     assert!(!output.stderr.contains(REDACTION_SENTINEL));
+}
+
+/// `cargo_build.rs` says what a build that saw them would cost. A name is taken out only where the test has it, so
+/// each name that is asked for here was there.
+#[test]
+fn a_cargo_that_a_test_starts_sees_nothing_of_the_tests_package() {
+    let command = without_the_tests_package(Command::new("cargo"));
+    let taken: Vec<&str> = (command.get_envs())
+        .map(|(name, value)| {
+            assert_eq!(value, None, "{name:?} is taken out and not set");
+            name.to_str().expect("a UTF-8 name")
+        })
+        .collect();
+    // The build script of `ring` reads these.
+    for name in [
+        "CARGO_MANIFEST_DIR",
+        "CARGO_PKG_NAME",
+        "CARGO_PKG_VERSION_MAJOR",
+        "CARGO_PKG_VERSION_MINOR",
+        "CARGO_PKG_VERSION_PATCH",
+        "CARGO_PKG_VERSION_PRE",
+    ] {
+        assert!(taken.contains(&name), "{name} is left: {taken:?}");
+    }
+    for name in ["PATH", "HOME", "CARGO_TARGET_DIR", "RUSTUP_TOOLCHAIN"] {
+        assert!(!taken.contains(&name), "{name} is taken out");
+    }
 }
 
 #[test]
@@ -749,4 +812,72 @@ async fn refused_bodies_emit_one_terminal_and_leave_no_dispatch_state() {
         .expect("primary route closes");
     client.close().await.expect("managed client closes");
     fixture.shutdown();
+}
+
+/// A kernel store whose file is no database, which no later attempt opens, settles at `store_unsupported`, also where
+/// standard error refuses the line that says so. A refused line does not leave the store at `store_starting`, the word
+/// of one that is still opening.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_kernel_store_that_cannot_open_reads_unavailable_while_standard_error_refuses_the_line() {
+    let root = tempfile::tempdir().expect("fixture state root");
+    let kernel = root.path().join("eidnara/context/kernel");
+    fs::create_dir_all(&kernel).expect("the store's directory");
+    fs::write(kernel.join("kernel.sqlite"), [0x5a; 8192]).expect("a file of another kind");
+    let full = fs::OpenOptions::new().write(true).open("/dev/full");
+    let fixture = support::direct_host::Launch::at(root.path().to_path_buf())
+        .stderr(full.expect("/dev/full opens").into())
+        .start();
+    let client = fixture.client().await;
+    let session = "refused-line";
+    let route = fixture
+        .open_route(&client, "context", TargetKind::ToolProvider, session)
+        .await;
+    let project = root.path().join("project");
+    let request =
+        daemon::kernel_route_fixtures::read_request(&project, session, "explicit_search", None);
+    let deadline = Instant::now() + BUDGET;
+    let state = loop {
+        let state = request_json(&client, route, request.clone()).await["state"].clone();
+        if state["reason"] != "store_starting" || Instant::now() >= deadline {
+            break state;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    };
+    assert_eq!(
+        state,
+        json!({"kind": "unavailable", "reason": "store_unsupported"})
+    );
+    client.close().await.expect("managed client closes");
+    fixture.shutdown();
+}
+
+/// The fixture daemon ends at a temporary directory of SQLite's that it cannot secure. Its cassette destination is
+/// taken, which the fixture refuses further on, so a fixture that passed over the directory would end with those words.
+#[test]
+fn the_fixture_daemon_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure() {
+    use std::os::unix::fs::PermissionsExt;
+    let root = tempfile::tempdir().expect("state root");
+    let directory = root.path().join("eidnara").join("sqlite-tmp");
+    fs::create_dir_all(&directory).expect("a standing directory");
+    fs::set_permissions(&directory, fs::Permissions::from_mode(0o777))
+        .expect("a directory others can write");
+    let occupied = root.path().join("occupied.cassette.json");
+    fs::write(&occupied, b"trusted").expect("a cassette at the destination");
+    let output = Command::new(fixture_binary())
+        .arg("--state-root")
+        .arg(root.path())
+        .arg("--cassette-record")
+        .arg(&occupied)
+        .args(["--cassette-namespace", "eval-run:refused-start:1"])
+        .output()
+        .expect("the fixture runs");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(!output.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("SQLite temporary directory could not be secured")
+            && !stderr.contains("cassette destination exists"),
+        "{stderr}"
+    );
+    assert_eq!(mode(&directory), 0o777);
 }

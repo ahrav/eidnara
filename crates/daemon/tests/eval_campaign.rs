@@ -537,8 +537,8 @@ fn a_publish_target_the_shell_cannot_write_is_refused_before_anything_runs() {
 
 /// An S0 campaign driven through the daemon's lifecycle takes longer than the
 /// rest of the daemon's suite, so under the parent's nextest regression policy
-/// it runs only where `EIDNARA_EVAL_S0_BUDGET_MS` grants it a budget: its own
-/// CI job, or a developer who asks for it.
+/// it runs only where `EIDNARA_EVAL_S0_BUDGET_MS` grants it a budget: a step of
+/// the CI job `eval-campaign`, or a developer who asks for it.
 #[test]
 #[ignore = "S0 runs under an explicit budget: set EIDNARA_EVAL_S0_BUDGET_MS and run with --ignored"]
 fn an_s0_campaign_on_the_default_surface_publishes_one_gated_report() {

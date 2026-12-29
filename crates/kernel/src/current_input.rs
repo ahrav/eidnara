@@ -6,7 +6,7 @@
 //! A successor kernel instance can advance the durable writer fence while this process still holds its instance-local mutex. The daemon excludes that topology with its process-lifetime instance fence; standalone cross-store consumers must provide equivalent lifetime ownership.
 //! Acquisition is bounded by a deadline, and the guard performs no work of its own: what the consumer does under it is the consumer's bound.
 
-use std::sync::MutexGuard;
+use crate::pooled::PooledConnection;
 use std::time::Instant;
 
 use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
@@ -70,7 +70,7 @@ pub struct CurrentInputDescriptor {
 #[derive(Debug)]
 pub struct StaleCurrentInput<'a> {
     reason: StaleInput,
-    _writer: MutexGuard<'a, Connection>,
+    _writer: PooledConnection<'a>,
     tip: i64,
     database_incarnation_id: String,
 }
@@ -95,7 +95,7 @@ impl StaleCurrentInput<'_> {
 /// The only lock order is kernel writer first, then the consumer's own store; code that holds its own store's writer must never wait for this guard.
 #[derive(Debug)]
 pub struct CurrentInputGuard<'a> {
-    _writer: MutexGuard<'a, Connection>,
+    _writer: PooledConnection<'a>,
     tip: i64,
     database_incarnation_id: String,
     descriptor: CurrentInputDescriptor,

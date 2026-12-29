@@ -51,9 +51,7 @@ describe("detectConflicts", () => {
         mkdirSync(homeDir, { recursive: true });
 
         // The test isolates config-path resolution from inherited environment variables.
-        // `OPENCODE_CONFIG_DIR` overrides `XDG_CONFIG_HOME`.
-        // Clearing `XDG_CONFIG_HOME` prevents inherited config paths from affecting the test.
-        // test-leaked state.
+        // `XDG_CONFIG_HOME` gives the person's own directory, and `OPENCODE_CONFIG_DIR` would add a second one.
         originalEnv = {
             OPENCODE_CONFIG_DIR: process.env.OPENCODE_CONFIG_DIR,
             XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
@@ -64,9 +62,11 @@ describe("detectConflicts", () => {
             OPENCODE_CONFIG_CONTENT: process.env.OPENCODE_CONFIG_CONTENT,
             HOME: process.env.HOME,
         };
-        process.env.OPENCODE_CONFIG_DIR = userConfigDir;
+        delete process.env.OPENCODE_CONFIG_DIR;
         process.env.HOME = homeDir;
-        delete process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(root, "user-config");
+        // On Windows the variable does not lead to it, and no test may read or write the developer's own files.
+        expect(getOpenCodeConfigPaths({ binary: "opencode" }).configDir).toBe(userConfigDir);
         // Setting `OPENCODE_DISABLE_AUTOCOMPACT=1` isolates plugin detection from compaction detection.
         process.env.OPENCODE_DISABLE_AUTOCOMPACT = "1";
         // An inherited `OPENCODE_DISABLE_PRUNE` would hide every prune conflict under test.
@@ -118,6 +118,16 @@ describe("detectConflicts", () => {
                 ["file:///dev/eidnara", { dev: true }],
                 "other",
             ]);
+        });
+
+        // Rejects the bound of Eidnara's own tiers in the parser that OpenCode's files share with them.
+        it("reads a layer of OpenCode's nested past the bound of Eidnara's own tiers", () => {
+            const nested = `${"[".repeat(127)}${"]".repeat(127)}`;
+            writeFileSync(
+                join(projectDir, "opencode.json"),
+                `{"plugin":["oh-my-opencode"],"provider":${nested}}`,
+            );
+            expect(projectPluginEntries(projectDir)).toEqual(["oh-my-opencode"]);
         });
 
         it("exposes no project plugin entries when OPENCODE_DISABLE_PROJECT_CONFIG is set", () => {
@@ -489,11 +499,14 @@ describe("detectConflicts", () => {
             if (prev !== undefined) process.env.OPENCODE_DISABLE_AUTOCOMPACT = prev;
         }
 
-        function detectWithMode(compactionEnabled: boolean) {
+        function detectWithMode(
+            compactionEnabled: boolean,
+            more?: Parameters<typeof detectConflicts>[1],
+        ) {
             const prev = process.env.OPENCODE_DISABLE_AUTOCOMPACT;
             delete process.env.OPENCODE_DISABLE_AUTOCOMPACT;
             try {
-                return detectConflicts(projectDir, { compactionEnabled });
+                return detectConflicts(projectDir, { compactionEnabled, ...more });
             } finally {
                 if (prev !== undefined) process.env.OPENCODE_DISABLE_AUTOCOMPACT = prev;
             }
@@ -553,6 +566,31 @@ describe("detectConflicts", () => {
             expect(result.conflicts.noFoldAuthority).toBe(disposition === "warn");
             expect(result.reasons.includes(NO_FOLD_AUTHORITY_REASON)).toBe(disposition === "warn");
             expect(result.nativeCompaction).toEqual({ auto, prune });
+        });
+
+        it.each([
+            [true, true],
+            [true, false],
+            [false, true],
+            [false, false],
+        ])("a refused configuration leaves auto=%s, prune=%s alone, and another plugin stays a conflict", (auto, prune) => {
+            for (const plugin of [[], ["@tarquinen/opencode-dcp"]]) {
+                writeFileSync(
+                    join(projectDir, "opencode.json"),
+                    JSON.stringify({ plugin, compaction: { auto, prune } }),
+                );
+                for (const resolvedCompaction of [undefined, { auto, prune }]) {
+                    const result = detectWithMode(false, {
+                        authorityUnknown: true,
+                        resolvedCompaction,
+                    });
+                    expect(result.disposition).toBe(plugin.length > 0 ? "disable" : "none");
+                    expect(result.reasons).toHaveLength(plugin.length);
+                    expect(result.compactionPatch).toEqual({});
+                    expect(result.unresolved).toEqual([]);
+                    expect(result.nativeCompaction).toEqual({ auto, prune });
+                }
+            }
         });
 
         it.each([
@@ -680,7 +718,7 @@ describe("detectConflicts", () => {
         });
     });
 
-    // The plugin boot consumes the host's resolved config instead of re-deriving compaction from files.
+    // The terminal hands over the host's resolved config, which the files need not tell.
     describe("resolved-config arm (issue #309)", () => {
         function withoutAutoCompactEnv<T>(fn: () => T): T {
             const prev = process.env.OPENCODE_DISABLE_AUTOCOMPACT;
@@ -1246,9 +1284,13 @@ describe("pluginEntriesOutside", () => {
         const savedConfig = process.env.OPENCODE_CONFIG;
         const savedContent = process.env.OPENCODE_CONFIG_CONTENT;
         const savedXdg = process.env.XDG_CONFIG_HOME;
+        const savedNamed = process.env.OPENCODE_CONFIG_DIR;
         try {
+            // The preload's directory is shared with every other test file of the run.
+            delete process.env.OPENCODE_CONFIG_DIR;
             process.env.XDG_CONFIG_HOME = join(root, "xdg");
             const user = getOpenCodeConfigPaths({ binary: "opencode" });
+            expect(user.configDir).toBe(join(root, "xdg", "opencode"));
             mkdirSync(user.configDir, { recursive: true });
             writeFileSync(user.configJson, `{ "plugin": ["from-sibling"] }`);
             writeFileSync(user.configJsonc, `{ "plugin": ["from-target"] }`);
@@ -1276,6 +1318,8 @@ describe("pluginEntriesOutside", () => {
             else process.env.OPENCODE_CONFIG_CONTENT = savedContent;
             if (savedXdg === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = savedXdg;
+            if (savedNamed === undefined) delete process.env.OPENCODE_CONFIG_DIR;
+            else process.env.OPENCODE_CONFIG_DIR = savedNamed;
             rmSync(root, { recursive: true, force: true });
         }
     });

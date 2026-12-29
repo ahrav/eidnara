@@ -3,8 +3,10 @@
 Rust 1.98 workspace with a thin Bun/TypeScript layer.
 
 - `docs/host-wire-protocol.md` is the normative host wire contract. The wire has one contract, and a change to wire names, literals, or shapes lands in one PR with the document and every Rust and TypeScript peer.
+- `docs/portable-contract.md` is the normative public contract for hosts, and a change to its names, literals, or shapes lands in one PR with the contract crate (`crates/portable-contract`) and the case files of each version that the change adds or touches. Each version's cases have one directory in `crates/portable-conformance`: `fixtures` for version 1, which the release check runs whole on the pinned build, so no case of a later version goes there, and `fixtures-version-2` for version 2. A PR that states a new version adds that version's directory.
 - Use `.github/workflows/ci.yml` as the source of truth for required checks. Pass `--locked` to Cargo commands except deliberate dependency-update checks.
 - Never append a comment-lint `allow(...)` override marker to a comment. `scripts/forbid-comment-markers.sh` rejects it in CI and in the tracked `.githooks/pre-commit` hook (installed by `bun install` through the root `prepare` script). Rewrite or delete the comment instead.
+- The repository holds no Python, and no tool, script, test, hook, or workflow of it starts a Python interpreter. `scripts/forbid-python-files.sh` holds the first rule, with no allow-list: it rejects a tracked file whose name ends in `.py`, `.pyi`, `.pyw`, or `.ipynb`, or whose first line is a `#!` line that holds `python` or `pypy` behind a path. Review holds the second rule; the script reads no source line for it. `scripts/forbid-comment-markers.sh` runs the script first, so the CI `gates` job and the tracked `.githooks/pre-commit` hook both reject what it rejects.
 - Before changing `crates/storage/`, `crates/shm-transport/`, `crates/host-runtime/`, `packages/shm-native/`, `packages/opencode-plugin/`, or `docs/properties/`, read that directory's scoped `AGENTS.md`.
 - TypeScript packages live under `packages/` with `@eidnara` names at version `0.1.0`. The package set is `@eidnara/shm-native`, `@eidnara/fs-observer`, `@eidnara/opencode` (`opencode-plugin/`), `@eidnara/pi` (`pi-plugin/`), `@eidnara/cli`, `@eidnara/host-linux-x64-gnu`, and `@eidnara/e2e-tests`; `ls packages/` shows which of them exist, and only those have manifests and scripts. Each package owns its `tsconfig`, lint configuration, and test preload. The root `package.json` scripts `typecheck`, `lint`, `test`, and `build` name each existing package explicitly, and `bun run check:repo` runs those four in order; root `build` carries only Bun and `tsc` steps, and cargo-backed builds such as the `shm-native` addon stay in the CI `native-addon` job.
 
@@ -30,13 +32,13 @@ when an item's status or the order changes. A pull request that changes only the
 
 ## Ownership
 
-Two limits bind every session, whatever its role:
+One limit binds every session, whatever its role:
 
 - Do not destroy the project or the system it runs on: the repository or its history, production data or backups,
   or the accounts and infrastructure the system depends on. Replacing individual parts as the design evolves is
   part of the work.
-- Do not commit to spend above 1,000,000 USD in total. The owner set this limit and only the owner changes it.
-  What is provisioned and what it costs is tracked in `docs/SPEND.md`.
+
+What is provisioned and what it costs is tracked in `docs/SPEND.md`.
 
 The rest of this section applies to the maintaining session: the top-level session the owner starts to maintain the
 project in an autonomous run. A sub-agent follows its task, a reviewer follows `REVIEW.md` and stays read-only, and

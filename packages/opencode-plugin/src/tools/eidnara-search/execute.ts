@@ -6,6 +6,7 @@
  */
 
 import { resolveProjectRootDirectory } from "../../features/context/project-identity";
+import { earlierVersionText, newestVersions } from "../../shared/earlier-version";
 import { getErrorMessage } from "../../shared/error-message";
 import { Deadline } from "../../shared/host-client";
 import {
@@ -13,28 +14,42 @@ import {
     leavesCanonicalRows,
     type MemoryState,
     type ReadRow,
+    readStaleMarks,
     renderToolStateText,
 } from "../../shared/kernel-client";
+import { searchProjectLead } from "../../shared/memory-project";
+import { estimateTokens } from "../../shared/token-estimator";
 import {
     boundDynamicField,
     describeQueryBoundsViolation,
     type ExplicitQueryPreparation,
+    MAX_RENDERED_RESULT_TOKENS,
     normalizeSearchResultLimit,
 } from "./bounds";
+import { SEARCH_SOURCES } from "./constants";
 import {
     type KernelMemorySearchResult,
-    parseObjectIdQuery,
+    prepareSnapshotWords,
     readObjectRowsChunked,
     resolveContests,
+    type SnapshotWords,
     scanSnapshotForLexicalSearch,
     searchKernelMemoryRows,
 } from "./kernel-memory-search";
 import { normalizeEidnaraSearchArgs, prepareQueryFromNormalizedArgs } from "./query-input";
 import { type ExplicitDeliveryReason, type PackedSearchResults, packSearchResults } from "./render";
 import { ROUTE_SEARCH_DEADLINE_MS, searchThroughRoute } from "./route-search";
+import {
+    type FoundSummaries,
+    findSummaries,
+    leastTokens,
+    MAX_SUMMARIES,
+    renderSummaries,
+    UNSEARCHED,
+} from "./session-summaries";
 import type { EidnaraSearchArgs, EidnaraSearchSource, EidnaraSearchToolDeps } from "./types";
 
-const VALID_SOURCES: ReadonlySet<EidnaraSearchSource> = new Set(["memory"]);
+const VALID_SOURCES: ReadonlySet<EidnaraSearchSource> = new Set(SEARCH_SOURCES);
 
 /** Refusing keeps `MAX_QUERY_TOKENS` and `MAX_RENDERED_RESULT_TOKENS` enforced when the counter cannot run. */
 function tokenCountingUnavailable(error: unknown): EidnaraSearchExecution {
@@ -62,6 +77,9 @@ function normalizeSources(sources?: string[]): EidnaraSearchSource[] | undefined
     }
     return result;
 }
+
+/** The blank line between the results of the memory and the summaries, at most, where no blank stands ahead of it. */
+const SEPARATOR_TOKENS = 2;
 
 /** Unknown source names echoed back in the validation error; the rest are counted. */
 const MAX_ECHOED_UNKNOWN_SOURCES = 3;
@@ -93,6 +111,8 @@ function invalidSourcesError(sources: unknown): string | null {
 export interface EidnaraSearchCallContext {
     sessionID: string;
     directory: string;
+    /** Set by Pi, whose block, capture and list go by the root of the checkout as the search does, so no second root is named. */
+    hasOneRoot?: boolean;
     /** The host tool call's abort signal, forwarded into the kernel read. */
     abort?: AbortSignal;
 }
@@ -112,6 +132,15 @@ export type EidnaraSearchExecution =
           omittedCount: number;
           reason: ExplicitDeliveryReason;
       };
+
+/** What an answer without a memory in it says of the memories. */
+const NO_MEMORIES = {
+    status: "complete",
+    prePack: [],
+    delivered: [],
+    omittedCount: 0,
+    reason: "empty-results",
+} as const satisfies Partial<EidnaraSearchExecution>;
 
 /** One memory read for the search: the rows it returned, or the state that refused it. */
 type MemoryRead =
@@ -158,14 +187,40 @@ export async function executeEidnaraSearch(
         return { status: "invalid", text: "Error: Could not resolve project identity for search." };
     }
     const projectRoot = resolveProjectRootDirectory(directory);
+    // A non-refused response can exceed `MAX_RENDERED_RESULT_TOKENS` when `lead` adds tokens.
+    const lead = toolContext.hasOneRoot ? "" : searchProjectLead(directory, projectRoot);
 
-    const completeFrom = (
+    const requestedSources = normalizeSources(args.sources);
+    const asks = (source: EidnaraSearchSource) =>
+        requestedSources === undefined || requestedSources.includes(source);
+    const limit = normalizeSearchResultLimit(args.limit);
+    // A caller that names no limit gets the memories of the default one and the summaries beside them.
+    const namesLimit = Number.isFinite(args.limit);
+    const places = namesLimit ? limit : MAX_SUMMARIES;
+    // The id of a memory is in no summary. All that an answer can hold are asked for, so that a short one can stand in for
+    // a long one that finds no room.
+    const summaries: Promise<FoundSummaries> =
+        deps.summaries && asks("session") && preflight.ids === null
+            ? findSummaries(deps.summaries, {
+                  sessionId: toolContext.sessionID,
+                  projectRoot,
+                  query,
+                  limit: MAX_SUMMARIES,
+                  ...(toolContext.abort ? { signal: toolContext.abort } : {}),
+              })
+            : Promise.resolve([]);
+    const completeFrom = async (
         results: KernelMemorySearchResult[],
         memoryNote?: string,
-    ): EidnaraSearchExecution => {
+    ): Promise<EidnaraSearchExecution> => {
+        const found = await summaries;
         let packed: PackedSearchResults;
         try {
-            packed = packSearchResults(query, results, memoryNote);
+            const kept = leastTokens(found);
+            const budget = MAX_RENDERED_RESULT_TOKENS - (kept === 0 ? 0 : kept + SEPARATOR_TOKENS);
+            packed = packSearchResults(query, results, projectRoot, memoryNote, budget);
+            const text = lead + packed.text;
+            if (lead !== "") packed = { ...packed, text, tokenCount: estimateTokens(text) };
         } catch (error) {
             return tokenCountingUnavailable(error);
         }
@@ -179,21 +234,60 @@ export async function executeEidnaraSearch(
             reason: packed.reason,
         };
     };
-
-    // An explicit `sources: []` names no source, so the search completes empty without a daemon round trip.
-    const requestedSources = normalizeSources(args.sources);
-    if (requestedSources !== undefined && !requestedSources.includes("memory")) {
-        return completeFrom([]);
+    /**
+     * `execution` with what the summaries have behind it. Where they have nothing, it stays as it is. A memory that is off
+     * or gave no answer says so ahead of the hits, and the search is no failure then. Where both failed, it is, and says
+     * both.
+     */
+    const withSummaries = async (
+        execution: EidnaraSearchExecution,
+    ): Promise<EidnaraSearchExecution> => {
+        const found = await summaries;
+        const hasFailed = "hasFailed" in found;
+        const isRefused = execution.status !== "complete";
+        if ((!hasFailed && found.length === 0) || (isRefused && toolContext.abort?.aborted)) {
+            return execution;
+        }
+        try {
+            // Blanks at its end would grow into more tokens with the blank line.
+            const ahead = execution.text.trimEnd();
+            const budgeted = estimateTokens(isRefused ? ahead : ahead.slice(lead.length));
+            const room = MAX_RENDERED_RESULT_TOKENS - budgeted - SEPARATOR_TOKENS;
+            const memories = isRefused || !namesLimit ? 0 : execution.delivered.length;
+            const text = `${ahead}\n\n${renderSummaries(found, room, places - memories)}`;
+            const tokenCount = estimateTokens(text);
+            if (!isRefused) return { ...execution, text, tokenCount };
+            return hasFailed ? { ...execution, text } : { ...NO_MEMORIES, text, tokenCount };
+        } catch (error) {
+            return tokenCountingUnavailable(error);
+        }
+    };
+    if (!asks("memory")) {
+        const found = await summaries;
+        if ("hasFailed" in found)
+            return { status: "invalid", text: `Error: ${found.advice ?? UNSEARCHED}` };
+        try {
+            const text = !asks("session")
+                ? "No results found: no source was named, so nothing was searched."
+                : found.length === 0
+                  ? `No results found for "${boundDynamicField(query)}" in the summaries of this session.`
+                  : renderSummaries(found, MAX_RENDERED_RESULT_TOKENS, places);
+            return { ...NO_MEMORIES, text, tokenCount: estimateTokens(text) };
+        } catch (error) {
+            return tokenCountingUnavailable(error);
+        }
     }
 
     const client = deps.kernelClient({
         sessionId: toolContext.sessionID,
         projectRoot,
     });
-    const limit = normalizeSearchResultLimit(args.limit);
     const pass: SearchPass = {
         client,
         query,
+        ids: preflight.ids,
+        snapshotQuery: preflight.ids === null ? prepareSnapshotWords(query) : query,
+        snapshotOnly: preflight.snapshotOnly,
         limit,
         toolContext,
         completeFrom,
@@ -201,69 +295,72 @@ export async function executeEidnaraSearch(
     };
     // A search only reads. A daemon connection that another request's failure replaced during a pass leaves that pass with requests answered by two connections, or by none, and the pass is refused. The search then runs once more, on the live connection.
     const connection = client.connectionIdentity();
-    const first = await searchPass(pass);
-    if (first.status === "invalid" && client.connectionIdentity() !== connection) {
-        return await searchPass(pass);
+    let answer = await searchPass(pass);
+    if (answer.status === "invalid" && client.connectionIdentity() !== connection) {
+        answer = await searchPass(pass);
     }
-    return first;
+    return withSummaries(await withNewestVersions(pass, answer));
 }
 
-/** What one pass of a search reads with. Both passes of a search rank inside `routeDeadline`; a pass that falls back to the snapshot scan starts that scan's own budget, as a search of one pass does. */
+/** What one pass of a search reads with. Every pass of a search ranks inside `routeDeadline`; a pass that falls back to the snapshot scan starts that scan's own budget, as a search of one pass does. */
 interface SearchPass {
     client: KernelClient;
     query: string;
+    ids: readonly string[] | null;
+    snapshotQuery: string | SnapshotWords;
+    snapshotOnly: boolean;
     limit: number;
     toolContext: EidnaraSearchCallContext;
     completeFrom: (
         results: KernelMemorySearchResult[],
         memoryNote?: string,
-    ) => EidnaraSearchExecution;
+    ) => Promise<EidnaraSearchExecution>;
     routeDeadline: Deadline;
 }
 
-/** One pass of a search: the fused route, then the legacy snapshot scan when the route reports itself disabled or unavailable. */
+/** Short queries and ids try the fused route first; longer prose goes directly to the bounded snapshot scan. */
 async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
-    const { client, query, limit, toolContext, completeFrom } = pass;
+    const { client, query, ids, snapshotQuery, limit, toolContext, completeFrom } = pass;
     // The route's answer, the rows, and the contest read after them are one pass: the daemon connection they are read under is the same one.
     const connection = client.connectionIdentity();
     const diverged: EidnaraSearchExecution = {
         status: "invalid",
         text: `Error: ${renderToolStateText({ kind: "unavailable", reason: "snapshot_diverged" })}`,
     };
-    const routed = await searchThroughRoute({
-        client,
-        query,
-        limit,
-        deadline: pass.routeDeadline,
-        ...(toolContext.abort ? { signal: toolContext.abort } : {}),
-    });
-    if (routed.kind === "refused") return { status: "invalid", text: routed.text };
-    if (routed.kind === "ranked") {
+    const routed = pass.snapshotOnly
+        ? undefined
+        : await searchThroughRoute({
+              client,
+              query,
+              limit,
+              deadline: pass.routeDeadline,
+              ...(toolContext.abort ? { signal: toolContext.abort } : {}),
+          });
+    if (routed?.kind === "refused") return { status: "invalid", text: routed.text };
+    if (routed?.kind === "ranked") {
         return completeFrom(
             routed.results,
             routed.notes.length > 0 ? routed.notes.join("\n") : undefined,
         );
     }
 
-    // The connection that reported the route disabled or unavailable is the one the scan reads. After a turnover the pass is refused, and the search asks the live connection's route.
+    // The scan cannot cross a connection turnover, including one during an earlier route call.
     if (client.connectionIdentity() !== connection) return diverged;
-    // The legacy snapshot scan answers only when the route reports itself disabled or unavailable, and its result names that fallback. The snapshot read is gated on
-    // freshness, which the daemon judges by the consumers a search serves from: a lagging one answers `stale`. The scan ranks the canonical rows of the tip,
-    // which each commit writes itself, so the read is repeated ungated and the result carries the lag as a note (`canonicalTipNote`).
-    // An id query filters the read so a named object beyond the daemon's row cap still resolves; the chunked read splits a list over the client's filter bound into filtered requests and splits on byte-budget truncation, so every named id resolves or is reported unresolved by name.
-    const idQuery = parseObjectIdQuery(query);
+    // The snapshot read is gated on freshness. A consumer that serves search can report `stale`, but
+    // the canonical tip already has that commit, so the scan may read it ungated and note the lag.
+    // An id query filters the read so even objects beyond the daemon's row cap can resolve.
     // A deployment with none of those consumers registered (no admitted search projection)
     // answers `no_required_consumer`: it has no derived state that can lag behind the canonical
     // rows this read returns, so the same read is repeated ungated and the result says that
     // freshness was not judged, instead of the search failing for the deployment's lifetime.
     const readMemory = async (gated: boolean): Promise<MemoryRead> => {
         const signal = toolContext.abort ? { signal: toolContext.abort } : {};
-        if (idQuery) {
+        if (ids !== null) {
             const read = await readObjectRowsChunked({
                 client,
                 surface: "explicit_search",
                 gated,
-                objectIds: idQuery,
+                objectIds: ids,
                 ...signal,
             });
             return read.ok
@@ -280,7 +377,7 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
             client,
             surface: "explicit_search",
             gated,
-            query,
+            query: snapshotQuery,
             limit,
             ...signal,
         });
@@ -304,9 +401,19 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
         return { status: "invalid", text: `Error: ${renderToolStateText(memory.state)}` };
     }
     const { rows: memoryRows, truncated: memoryTruncated, unresolvedObjectIds } = memory;
-    const notes: string[] = [
-        `Memory: the fused search route is unavailable (${routed.reason}); results come from the legacy snapshot scan.`,
-    ];
+    const notes: string[] = [];
+    if (routed?.kind === "fallback") {
+        notes.push(
+            routed.reason === "disabled"
+                ? "Memory: the daemon's ranking is off for this session (disabled): either no ranking route is installed, or the daemon reads memory as off here; results come from the legacy snapshot scan, which reads no memory where memory is off."
+                : `Memory: the fused search route is unavailable (${routed.reason}); results come from the legacy snapshot scan.`,
+        );
+    }
+    if (typeof snapshotQuery !== "string" && snapshotQuery.total > snapshotQuery.terms.length) {
+        notes.push(
+            `Memory: searched ${snapshotQuery.terms.length} of ${snapshotQuery.total} words; ask again with fewer words for the rest.`,
+        );
+    }
     if (freshnessNote) notes.push(freshnessNote);
     if (unresolvedObjectIds.length > 0) {
         notes.push(
@@ -317,13 +424,16 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
     if (memoryTruncated) {
         notes.push("Memory: the memory read was truncated; older memories were not searched.");
     }
+    // The scan keeps no more labeled rows than the ids that one request takes. A row that was unlabeled when it was read is not asked about, so a mark that lands on it meanwhile counts from the next search on.
+    const scanned = ids === null ? memoryRows : [];
+    const stale = await readStaleMarks(client, scanned, toolContext.abort);
+    if (stale === undefined) {
+        notes.push(
+            "Memory: the daemon did not say which memories are marked stale, so one that is can stand ahead of the others.",
+        );
+    }
     const hits =
-        searchKernelMemoryRows({
-            rows: memoryRows,
-            query,
-            limit,
-            excludeObjectIds: new Set(),
-        }) ?? [];
+        searchKernelMemoryRows({ rows: memoryRows, query: snapshotQuery, ids, limit, stale }) ?? [];
     const contestNote = await resolveContests({
         client,
         results: hits,
@@ -333,7 +443,7 @@ async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
     });
     if (client.connectionIdentity() !== connection) return diverged;
     if (contestNote) notes.push(contestNote);
-    return completeFrom(hits, notes.join("\n"));
+    return completeFrom(hits, notes.length > 0 ? notes.join("\n") : undefined);
 }
 
 /** The note for a gated read's state that leaves the canonical rows complete, so the scan may read them ungated: a consumer a search serves from lags, or none of them is registered. `undefined` for every other state, which the search reports as an error. */
@@ -343,4 +453,61 @@ function canonicalTipNote(state: MemoryState): string | undefined {
         return "Memory: a search consumer is behind recent changes. These results are read from the canonical tip and include them.";
     }
     return `Memory: ${renderToolStateText(state)} Results are read from the canonical tip.`;
+}
+
+/**
+ * For a query of ids that names earlier versions, further passes read the newest versions in their place. A pass's `note`
+ * can reveal an omitted newest version, so the pass includes `note` only when it serves every requested replacement.
+ */
+async function withNewestVersions(
+    pass: SearchPass,
+    answer: EidnaraSearchExecution,
+): Promise<EidnaraSearchExecution> {
+    const { client, ids, limit } = pass;
+    if (ids === null || answer.status !== "complete") return answer;
+    const found = idsOf(answer.prePack);
+    const unfound = ids.filter((id) => !found.has(id));
+    const deadlineMs = pass.routeDeadline.remainingMs();
+    const signal = pass.toolContext.abort;
+    const connection = client.connectionIdentity();
+    let asked = [...(await newestVersions(client, unfound, { signal, deadlineMs }))];
+    let best = answer;
+    while (asked.length > 0 && client.connectionIdentity() === connection) {
+        const heads = new Map(asked);
+        const newestIds = [...new Set(ids.map((id) => heads.get(id) ?? id))];
+        const query = newestIds.map((id) => `id:${JSON.stringify(id)}`).join(" ");
+        // `kept` stays empty where the pass is refused.
+        let kept: typeof asked = [];
+        let isNewestShown = false;
+        const newest = await searchPass({
+            ...pass,
+            query,
+            ids: newestIds,
+            snapshotQuery: query,
+            // The pass reads every id, and `places` applies the caller's limit to the served ones.
+            limit: Math.max(limit, newestIds.length),
+            completeFrom: (results, note) => {
+                const served = idsOf(results);
+                kept = asked.filter(([, head]) => served.has(head));
+                const places = new Set(newestIds.filter((id) => served.has(id)).slice(0, limit));
+                const notes = kept
+                    .filter(([, head]) => places.has(head))
+                    .map(([id, head]) => earlierVersionText(id, head));
+                isNewestShown = notes.length > 0;
+                if (note && kept.length === asked.length) notes.push(note);
+                const shown = results.filter(({ objectId }) => places.has(objectId));
+                return pass.completeFrom(shown, notes.join("\n"));
+            },
+        });
+        if (newest.status === "complete") best = isNewestShown ? newest : answer;
+        if (kept.length === asked.length) break;
+        asked = kept;
+    }
+    if (unfound.length > 0 && signal?.aborted)
+        return { status: "invalid", text: `Error: ${renderToolStateText({ kind: "cancelled" })}` };
+    return best;
+}
+
+function idsOf(results: readonly KernelMemorySearchResult[]): ReadonlySet<string> {
+    return new Set(results.map((result) => result.objectId));
 }

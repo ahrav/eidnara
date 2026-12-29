@@ -7,7 +7,13 @@
 import { lstatSync } from "node:fs";
 import * as path from "node:path";
 import hostRelease from "../../../../../release/host-release.json";
+import { parseShownEndpoint, type ShownEndpoint } from "../bedrock";
+import { type CaptureQueue, parseCaptureQueue } from "../capture-queue";
+import { type NetworkReport, parseNetworkReport } from "../network-report";
+import { type OpenFilesShortage, parseOpenFiles } from "../open-files";
+import { isHeldStrictly } from "../safe-ancestor";
 import { type AwsCredentialsHealth, parseAwsCredentialsBlock } from "../source-health";
+import { type FailedRuns, parseFailedRuns } from "../summarizer-failure";
 import type {
     CheckId,
     CheckStatus,
@@ -17,7 +23,7 @@ import type {
     NonFailingReason,
     Remediation,
 } from "./contract-vocabulary";
-import { coordinationDirPath, runtimeDirPath } from "./paths";
+import { coordinationDirPath, isSafeAncestor, runtimeDirPath } from "./paths";
 
 export type {
     CheckId,
@@ -68,7 +74,7 @@ export function reasonPrecedence(reason: DaemonReason): number | null {
     return FAILING_REASONS.get(reason)?.precedence ?? null;
 }
 
-// `shutdown_timeout` carries the state the stop phase last observed; the binary reports `running` when the shutdown request's commit is uncertain.
+// `shutdown_timeout` carries the state the stop phase last observed; the binary reports `running` when the shutdown request's commit is uncertain, and when the daemon gave the handshake no answer so no shutdown request was sent (at `stop`, or at `restart` before its stop).
 const FIXED_REASON_STATES: Partial<Record<DaemonReason, readonly [DaemonState, ...DaemonState[]]>> =
     {
         healthy: ["running"],
@@ -78,6 +84,8 @@ const FIXED_REASON_STATES: Partial<Record<DaemonReason, readonly [DaemonState, .
         already_stopped: ["stopped"],
         not_running: ["stopped"],
         no_data_dir: ["unavailable"],
+        data_dir_too_long: ["unavailable"],
+        data_dir_insecure: ["unavailable"],
         starting: ["starting"],
         stopping: ["stopping"],
         wedged: ["wedged"],
@@ -106,6 +114,19 @@ export function remediationForReason(reason: DaemonReason): Remediation | null {
     return (entry.remediation as Remediation | null) ?? null;
 }
 
+/**
+ * A start that ran out of its budget and a compatibility probe that missed the policy budget after a successful start are both retried by the next demand.
+ */
+export const RETRIED_TIMEOUT_REASONS: ReadonlySet<string> = new Set([
+    "startup_timeout",
+    "native_probe_unavailable",
+]);
+
+export function isPersistentStartRefusal(reason: string): boolean {
+    if (RETRIED_TIMEOUT_REASONS.has(reason)) return false;
+    return !(isDaemonReason(reason) && remediationForReason(reason) === "wait_and_retry");
+}
+
 /** `harness_unavailable` permits only `null` or `restart_with_supported_harness` remediation. */
 function remediationFitsReason(reason: DaemonReason, remediation: string | null): boolean {
     if (reason === "harness_unavailable") {
@@ -115,10 +136,12 @@ function remediationFitsReason(reason: DaemonReason, remediation: string | null)
 }
 
 /**
- * `no_data_dir` denotes an unresolved data root. The binary's `envelope_failure_result` pairs the other two with the probed state, which is `unavailable` when the probe finds no data root.
+ * `no_data_dir`, `data_dir_too_long` and `data_dir_insecure` denote a data root that does not resolve or is refused. The binary's `envelope_failure_result` pairs the other two with the probed state, which is `unavailable` when the probe finds no usable data root.
  */
 const UNAVAILABLE_REASONS: ReadonlySet<string> = new Set([
     "no_data_dir",
+    "data_dir_too_long",
+    "data_dir_insecure",
     "harness_unavailable",
     "internal_error",
 ]);
@@ -169,6 +192,8 @@ export interface DaemonVersions {
     /** The binary emits `"current"` only on a successful `start` or `restart`. */
     proof: "current" | null;
     daemon: string | null;
+    /** The running daemon's wire word, `null` where it names none; absent in an answer that this package makes itself. */
+    wire?: string | null;
     context: string | null;
     local_embeddings: string | null;
     model_execution: string | null;
@@ -186,6 +211,16 @@ export interface DaemonResultV1 {
     readiness: DaemonReadiness | null;
     /** An advisory cached observation; it never authorizes dispatch. */
     aws_credentials?: AwsCredentialsHealth;
+    /** Where the daemon's Bedrock calls through Pi go, without what could hold a key. Absent where the daemon did not tell. */
+    bedrock_endpoint?: ShownEndpoint;
+    /** The models that gave the summarizer nothing, as `host.status` names them; absent where the daemon knows of none. */
+    summarizer_failures?: FailedRuns;
+    /** The names of the user's network settings that the daemon has. */
+    network?: NetworkReport;
+    /** Where the daemon may open fewer files than it needs, as `host.status` says it. */
+    open_files?: OpenFilesShortage;
+    /** The memory capture queue as `host.status` counts it; absent where the daemon did not tell. */
+    memory_capture?: CaptureQueue;
     checks: DaemonCheck[];
     versions: DaemonVersions;
 }
@@ -249,6 +284,14 @@ function serverProofMessageBytes(daemonVer: string): number {
     );
 }
 
+function nullableWireDigest(value: unknown): string | null {
+    if (value === null) return null;
+    if (typeof value !== "string" || !/^[0-9a-f]{64}$/.test(value)) {
+        fail("versions.wire is not a SHA-256 digest");
+    }
+    return value;
+}
+
 function nullableDaemonVersion(value: unknown): string | null {
     if (value === null || value === undefined) return null;
     if (
@@ -277,7 +320,7 @@ function parseReadinessRecord(value: unknown, component: string): ReadinessRecor
     // `ready` accepts only non-failing reasons.
     // `unsupported` may pair with `local_embeddings_unsupported` without failing.
     // `starting` accepts only failing reasons.
-    // `non-ready` does not imply a failing reason because `unsupported` can be non-failing.
+    // `non-ready` does not imply a failing reason: `idle` is healthy, and `unsupported` can be non-failing.
     const allowed = {
         transport: {
             ready: ["healthy"],
@@ -291,14 +334,21 @@ function parseReadinessRecord(value: unknown, component: string): ReadinessRecor
         },
         local_embeddings: {
             ready: ["healthy"],
+            idle: ["healthy"],
             starting: ["local_embeddings_starting", "starting"],
             degraded: ["local_embeddings_degraded"],
             unsupported: ["local_embeddings_unsupported"],
         },
         kernel: {
-            ready: ["healthy", "kernel_lagging", "kernel_capacity_warn", "no_required_consumer"],
+            ready: [
+                "healthy",
+                "kernel_commit_refused_for_storage",
+                "kernel_lagging",
+                "kernel_capacity_warn",
+                "no_required_consumer",
+            ],
             starting: ["kernel_starting", "starting"],
-            unavailable: ["kernel_unavailable"],
+            unavailable: ["kernel_unavailable", "kernel_ingestion_fail_closed"],
         },
     } as const;
     const componentAllowed = allowed[component as keyof typeof allowed] as
@@ -344,12 +394,40 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
     if ("readiness" in record) resultKeys.push("readiness");
     if ("shared_memory" in record) resultKeys.push("shared_memory");
     if ("aws_credentials" in record) resultKeys.push("aws_credentials");
+    if ("summarizer_failures" in record) resultKeys.push("summarizer_failures");
+    if ("open_files" in record) resultKeys.push("open_files");
+    if ("memory_capture" in record) resultKeys.push("memory_capture");
+    if ("bedrock_endpoint" in record) resultKeys.push("bedrock_endpoint");
+    if ("network" in record) resultKeys.push("network");
     requireExactKeys(record, resultKeys, "result");
+    const told = record.bedrock_endpoint;
+    const bedrockEndpoint =
+        told === undefined || told === null
+            ? told
+            : (parseShownEndpoint(told) ?? fail("bedrock_endpoint is outside its closed form"));
+    const network =
+        record.network === undefined
+            ? undefined
+            : (parseNetworkReport(record.network) ?? fail("network is outside its closed shape"));
     const awsCredentials =
         record.aws_credentials === undefined
             ? undefined
             : (parseAwsCredentialsBlock(record.aws_credentials) ??
               fail("aws_credentials is outside its closed shape"));
+    const summarizerFailures =
+        record.summarizer_failures === undefined
+            ? undefined
+            : (parseFailedRuns(record.summarizer_failures) ??
+              fail("summarizer_failures is outside its closed shape"));
+    const openFiles =
+        record.open_files === undefined
+            ? undefined
+            : (parseOpenFiles(record.open_files) ?? fail("open_files is outside its closed shape"));
+    const memoryCapture =
+        record.memory_capture === undefined
+            ? undefined
+            : (parseCaptureQueue(record.memory_capture) ??
+              fail("memory_capture lacks one of its twelve counts"));
     if (record.schema !== DAEMON_RESULT_SCHEMA) fail("schema is not eidnara.daemon/v1");
     if (record.shared_memory !== undefined && record.shared_memory !== null) {
         fail("shared_memory diagnostics are not supported by this release");
@@ -513,8 +591,9 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
         fail("successful result contains a failed check");
     }
     const rawVersions = requireObject(record.versions, "versions");
+    const { wire, ...otherVersions } = rawVersions;
     requireExactKeys(
-        rawVersions,
+        otherVersions,
         ["release", "proof", "daemon", "context", "local_embeddings", "model_execution"],
         "versions",
     );
@@ -531,6 +610,7 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
         release: nullableString(rawVersions.release, "versions.release"),
         proof,
         daemon: nullableDaemonVersion(rawVersions.daemon),
+        ...(wire === undefined ? {} : { wire: nullableWireDigest(wire) }),
         context: nullableString(rawVersions.context, "versions.context"),
         local_embeddings: nullableString(rawVersions.local_embeddings, "versions.local_embeddings"),
         model_execution: nullableString(rawVersions.model_execution, "versions.model_execution"),
@@ -545,6 +625,11 @@ export function parseDaemonResult(stdoutText: string): DaemonResultV1 {
         effects,
         readiness,
         ...(awsCredentials === undefined ? {} : { aws_credentials: awsCredentials }),
+        ...(bedrockEndpoint === undefined ? {} : { bedrock_endpoint: bedrockEndpoint }),
+        ...(summarizerFailures === undefined ? {} : { summarizer_failures: summarizerFailures }),
+        ...(network === undefined ? {} : { network }),
+        ...(openFiles === undefined ? {} : { open_files: openFiles }),
+        ...(memoryCapture === undefined ? {} : { memory_capture: memoryCapture }),
         checks,
         versions,
     };
@@ -583,16 +668,6 @@ type ProbeOutcome =
     | "access_error"
     | "unsafe_ancestor";
 
-const S_ISVTX = 0o1000;
-const GROUP_OR_OTHER_WRITABLE = 0o022;
-
-/** A safe ancestor is owned by the caller or root and is not group- or other-writable unless sticky. */
-function isSafeAncestor(stat: { uid: number; mode: number }): boolean {
-    const ours = process.geteuid?.();
-    if (ours !== undefined && stat.uid !== ours && stat.uid !== 0) return false;
-    return (stat.mode & GROUP_OR_OTHER_WRITABLE) === 0 || (stat.mode & S_ISVTX) !== 0;
-}
-
 function probeEntry(entryPath: string): ProbeOutcome {
     const absolute = path.resolve(entryPath);
     const { root } = path.parse(absolute);
@@ -604,7 +679,8 @@ function probeEntry(entryPath: string): ProbeOutcome {
             const stat = lstatSync(current);
             if (stat.isSymbolicLink()) return "symlink";
             if (!stat.isDirectory()) return "special";
-            if (index < components.length - 1 && !isSafeAncestor(stat)) return "unsafe_ancestor";
+            if (index < components.length - 1 && !isSafeAncestor(stat, isHeldStrictly(current)))
+                return "unsafe_ancestor";
         } catch (error) {
             const code = (error as NodeJS.ErrnoException).code;
             if (code === "ENOENT") return "absent";

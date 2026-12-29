@@ -7,13 +7,15 @@
 
 use super::json::{media_kind, opaque_arc, set_string, set_value, string_field, synth_tool_id};
 use std::borrow::{Borrow, Cow};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::convert::Infallible;
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 
 use crate::injection::SYNTHETIC_TIMESTAMP;
+use crate::transform::RESERVED_ID_PREFIX;
+use crate::transient::{TransientTools, UNNAMED_TOOL};
 use crate::wire::{
     BlockKind, HarnessMeta, IngressMessage, MediaBlock, MessageOrigin, OpaqueBlock, OutputKind,
     ProviderExtras, ResultBlock, ResultBlockKind, ToolOutput, WireBlock, WireMessage,
@@ -43,21 +45,30 @@ pub(crate) fn decode_opencode(messages: &[MessageV2Json]) -> DecodedHarnessMessa
 /// left unset.
 #[cfg(test)]
 pub(crate) fn decode_opencode_shared(messages: &[Arc<Value>]) -> DecodedHarnessMessages {
-    decode_window_rows(messages, Decode::MessagesAndSidecar)
+    decode_window_rows(messages, Decode::MessagesAndSidecar, TransientTools::none())
 }
 
 /// The sidecar native attach encodes against: each message's envelope, block metas, and decoded
 /// blocks, with no CK messages built.
-pub(crate) fn decode_opencode_sidecar(messages: &[Arc<Value>]) -> DecodeSidecar {
-    decode_window_rows(messages, Decode::Sidecar).sidecar
+pub(crate) fn decode_opencode_sidecar(
+    messages: &[Arc<Value>],
+    tools: &TransientTools,
+) -> DecodeSidecar {
+    decode_window_rows(messages, Decode::Sidecar, tools).sidecar
 }
 
-fn decode_window_rows(messages: &[Arc<Value>], decode: Decode) -> DecodedHarnessMessages {
+fn decode_window_rows(
+    messages: &[Arc<Value>],
+    decode: Decode,
+    tools: &TransientTools,
+) -> DecodedHarnessMessages {
     let rows = messages
         .iter()
         .enumerate()
         .map(|(index, message)| (window_position(index), message));
-    let Ok(decoded) = decode_rows(rows, decode, |time| Ok::<_, Infallible>(time.as_i64()));
+    let Ok(decoded) = decode_rows(rows, decode, tools, |time| {
+        Ok::<_, Infallible>(time.as_i64())
+    });
     decoded
 }
 
@@ -72,21 +83,25 @@ enum Decode {
 
 /// Derives the CK window the OpenCode plugin encodes from the native window `messages`.
 ///
-/// A compaction summary row, one whose `info` holds `summary: true` and `finish: "stop"`,
-/// leaves the window, and every kept message keeps its unfiltered window position, which names
-/// its synthetic tool calls as the plugin's encoder names them. The derived messages carry no
-/// ordinal and no block identity, as the plugin sends them, and no sidecar is built. A creation
-/// time the request decode would refuse is refused with the same error, which the caller
-/// answers as `bad_request` like the request decode.
+/// A compaction summary row, one whose `info` holds `summary: true` and `finish: "stop"`, stays
+/// in the window when it is the first or second message: OpenCode's `filterCompacted` puts the
+/// newest compaction's message and summary first. From the third on it is an older compaction's
+/// inside the tail OpenCode kept, and it leaves the window. Every kept message
+/// keeps its unfiltered window position, which names its synthetic tool calls as the plugin's
+/// encoder names them. The derived messages carry no ordinal and no block identity, as the
+/// plugin's parity encoder writes them, and no sidecar is built. A creation time the request decode would refuse
+/// is refused with the same error, which the caller answers as `bad_request` like the request
+/// decode.
 pub(crate) fn derive_opencode_window(
     messages: &[Arc<Value>],
+    tools: &TransientTools,
 ) -> Result<Vec<IngressMessage>, serde_json::Error> {
     let rows = messages
         .iter()
         .enumerate()
-        .filter(|(_, message)| !is_compaction_summary(message))
+        .filter(|(index, message)| *index < 2 || !is_compaction_summary(message))
         .map(|(index, message)| (window_position(index), message));
-    let decoded = decode_rows(rows, Decode::Window, |time| {
+    let decoded = decode_rows(rows, Decode::Window, tools, |time| {
         <i64 as serde::Deserialize>::deserialize(time).map(Some)
     })?;
     Ok(decoded.messages)
@@ -103,6 +118,113 @@ fn is_compaction_summary(message: &Value) -> bool {
         .is_some_and(|info| {
             info.get("summary") == Some(&Value::Bool(true))
                 && info.get("finish").and_then(Value::as_str) == Some("stop")
+        })
+}
+
+/// Whether `message` can stay out of the daemon's own messages whatever Eidnara folds: a compaction
+/// summary, which leaves the window from its third message on, or a message whose parts are all
+/// synthetic.
+fn is_left_out(message: &Value) -> bool {
+    is_compaction_summary(message)
+        || message
+            .get("parts")
+            .and_then(Value::as_array)
+            .is_some_and(|parts| is_synthetic_message(parts))
+}
+
+/// The id of a line that OpenCode wrote for the model in the user's place, such as the one that says
+/// the user ran a command: a user message whose parts are all synthetic text. A message with no
+/// `info.id` is none, whatever id stands beside its parts, since Eidnara's own synthetic messages
+/// reach OpenCode without one.
+fn host_line_id(message: &Value) -> Option<&str> {
+    let info = message.get("info")?;
+    let id = own_id(info).filter(|id| !id.starts_with(RESERVED_ID_PREFIX))?;
+    let parts = message.get("parts").and_then(Value::as_array)?;
+    let is_text = |part: &Value| part.get("type").and_then(Value::as_str) == Some("text");
+    let is_user = info.get("role").and_then(Value::as_str) == Some("user");
+    (is_user && is_synthetic_message(parts) && parts.iter().all(is_text)).then_some(id)
+}
+
+fn own_id(value: &Value) -> Option<&str> {
+    value.get("id").and_then(Value::as_str)
+}
+
+/// The id the decoder gives `message`, which the encoder writes into the `info` of a message it
+/// renders: its `info.id`, else its own `id`, else a hash of the whole message but for the results of transient `tools`.
+fn message_key<'m>(message: &'m Value, tools: &TransientTools) -> Cow<'m, str> {
+    own_id(message_info(message))
+        .or_else(|| own_id(message))
+        .map_or_else(
+            || {
+                let kept = tools.without_results(message);
+                let hash = stable_hash_prefix(kept.as_ref().unwrap_or(message), 24);
+                Cow::Owned(format!("opencode-hash-{hash}"))
+            },
+            Cow::Borrowed,
+        )
+}
+
+/// Puts the lines ([`host_line_id`]) of the native window `window` back into `output`, the answer
+/// encoded from it, each as the window holds it.
+///
+/// A line speaks of the one message behind it, so it stands before that message and only while the
+/// answer holds it. Messages that are always left out ([`is_left_out`]) are passed over in finding
+/// it. The lines at the window's end go behind the last of its messages that the answer holds, and
+/// behind the daemon's todo row if that follows it, where they stand once a message follows them. A
+/// line that the answer holds already stays where it is.
+pub(crate) fn restore_host_lines(
+    window: &[Arc<Value>],
+    output: &mut Vec<Arc<Value>>,
+    tools: &TransientTools,
+) {
+    if !window.iter().any(|message| host_line_id(message).is_some()) {
+        return;
+    }
+    let mut lines: Vec<(usize, Arc<Value>)> = Vec::new();
+    {
+        let served: HashMap<Cow<'_, str>, usize> = output
+            .iter()
+            .enumerate()
+            .map(|(index, message)| (message_key(message, tools), index))
+            .collect();
+        let place = |message: &Value| served.get(&*message_key(message, tools)).copied();
+        let mut before = window
+            .iter()
+            .rev()
+            .find_map(|message| place(message))
+            .map(|last| {
+                let todo = output.get(last + 1).is_some_and(|row| is_todo_row(row));
+                last + 1 + usize::from(todo)
+            });
+        let mut restored = HashSet::new();
+        for message in window.iter().rev() {
+            let held = place(message);
+            if held.is_some() || !is_left_out(message) {
+                before = held;
+            } else if let Some(id) = host_line_id(message)
+                && let Some(index) = before
+                && restored.insert(id)
+            {
+                lines.push((index, Arc::clone(message)));
+            }
+        }
+    }
+    // The places descend, so an insert moves no place still to come, and of two lines at one place
+    // the earlier goes in last and stands first.
+    for (index, line) in lines {
+        output.insert(index, line);
+    }
+}
+
+/// Whether `message` is the daemon's todo pair, as [`render_synthetic_todo_pair`] encodes it.
+fn is_todo_row(message: &Value) -> bool {
+    message
+        .get("parts")
+        .and_then(Value::as_array)
+        .is_some_and(|parts| {
+            parts
+                .iter()
+                .any(|part| part.get("syntheticTodoMarker") == Some(&Value::Bool(true)))
         })
 }
 
@@ -135,10 +257,11 @@ fn created_at<E>(
 
 /// Decodes `(window position, message)` rows. With a sidecar, every message is remembered in it
 /// with its block metas and decoded blocks, and a message's ordinal is its position; the CK
-/// window alone carries no ordinal, as the plugin sends it.
+/// window alone carries no ordinal, as the plugin's parity encoder writes it.
 fn decode_rows<'a, E>(
     rows: impl Iterator<Item = (u64, &'a Arc<Value>)>,
     decode: Decode,
+    tools: &TransientTools,
     mut read_time: impl FnMut(&Value) -> Result<Option<i64>, E>,
 ) -> Result<DecodedHarnessMessages, E> {
     let mut sidecar = DecodeSidecar::new(HARNESS);
@@ -154,15 +277,16 @@ fn decode_rows<'a, E>(
 
     for (ordinal, raw_message) in rows {
         let info = message_info(raw_message);
-        let stable_key = string_field(info, "id")
-            .or_else(|| string_field(raw_message, "id"))
-            .unwrap_or_else(|| format!("opencode-hash-{}", stable_hash_prefix(raw_message, 24)));
+        let stable_key = message_key(raw_message, tools).into_owned();
         // Each call decodes the whole array with no prior sidecar, so the stable key is the mid.
         let mid = stable_key.clone();
 
-        let role = string_field(info, "role")
+        let summary = info.get("summary") == Some(&Value::Bool(true));
+        let named = string_field(info, "role")
             .or_else(|| string_field(raw_message, "role"))
             .unwrap_or_else(|| "user".to_string());
+        // A host's own summary is no word of the user's, whatever role its row names.
+        let role = if summary { "assistant".into() } else { named };
         let parts = raw_message
             .get("parts")
             .and_then(Value::as_array)
@@ -170,6 +294,7 @@ fn decode_rows<'a, E>(
             .unwrap_or_default();
 
         let mut blocks = Blocks::new(retain_sidecar, parts.len());
+        let not_typed = crate::harness_sources::opencode_not_typed(&role, parts);
 
         for (part_index, part) in parts.iter().enumerate() {
             let part_type = part
@@ -182,7 +307,8 @@ fn decode_rows<'a, E>(
                         .then(|| string_field(part, "text"))
                         .flatten()
                         .unwrap_or_default();
-                    let block = block_with_extras(BlockKind::Text { text }, part);
+                    let mut block = block_with_extras(BlockKind::Text { text }, part);
+                    block.not_typed = not_typed || !crate::harness_sources::own_text(part);
                     blocks.push(block, part_index, part, "text");
                 }
                 "reasoning" | "thinking" => {
@@ -263,7 +389,7 @@ fn decode_rows<'a, E>(
                     harness_id: Some(mid.clone()),
                     ordinal: recorded_ordinal,
                     synthetic: is_synthetic_message(parts),
-                    summary: info.get("summary") == Some(&Value::Bool(true)),
+                    summary,
                     errored: info.get("error").is_some_and(|error| !error.is_null()),
                     finish: string_field(info, "finish"),
                     created_at_ms: created_at(info, &mut read_time)?,
@@ -472,6 +598,26 @@ fn assert_unique_tool_use_ids<'a>(messages: impl IntoIterator<Item = &'a Message
     }
 }
 
+/// What a tool had put out when the user stopped its call, an empty text too. OpenCode keeps it in the metadata of the failed
+/// call and sends a provider this text in the place of the error.
+fn interrupted_output(part: &Value) -> Option<&str> {
+    let state = part.get("state")?;
+    crate::tool_outcome::opencode_interrupted(state)
+        .then(|| state.get("metadata")?.get("output")?.as_str())
+        .flatten()
+}
+
+/// The text that OpenCode sends a provider for a failed call that the user stopped, and `None` for another call: the
+/// [`interrupted_output`], else the error. It sends no other output and no attachment that the part still holds.
+fn stopped_call_text(part: &Value) -> Option<&str> {
+    let state = part.get("state")?;
+    crate::tool_outcome::opencode_interrupted(state).then(|| {
+        interrupted_output(part)
+            .or_else(|| state.get("error")?.as_str())
+            .unwrap_or("")
+    })
+}
+
 fn decode_tool_part<'a>(
     ordinal: u64,
     part_index: usize,
@@ -512,14 +658,21 @@ fn decode_tool_part<'a>(
 
     let status = tool_status(part);
     if matches!(status.as_deref(), Some("completed" | "error")) {
-        let output_text = part
-            .get("state")
-            .and_then(|state| state.get("output").or_else(|| state.get("error")))
-            .or_else(|| part.get("output").or_else(|| part.get("error")))
-            .and_then(Value::as_str)
-            .unwrap_or("")
-            .to_string();
-        let output = tool_output_from_part(part, status.as_deref() == Some("error"), output_text);
+        let is_error = status.as_deref() == Some("error");
+        let output = if let Some(text) = is_error.then(|| stopped_call_text(part)).flatten() {
+            ToolOutput::bare(OutputKind::ErrorText {
+                text: text.to_string(),
+            })
+        } else {
+            let output_text = part
+                .get("state")
+                .and_then(|state| state.get("output").or_else(|| state.get("error")))
+                .or_else(|| part.get("output").or_else(|| part.get("error")))
+                .and_then(Value::as_str)
+                .unwrap_or("")
+                .to_string();
+            tool_output_from_part(part, is_error, output_text)
+        };
         let result_block = WireBlock::bare(BlockKind::ToolResult {
             id: id.to_string(),
             tool_name,
@@ -890,7 +1043,8 @@ fn part_for_update(part: &Value, block: &WireBlock) -> Value {
         BlockKind::ToolCall { .. } => (&["type", "callID", "tool"], &["input"]),
         BlockKind::ToolResult { .. } => (
             &["type", "callID", "tool"],
-            &["status", "output", "error", "attachments"],
+            // The error stays: of a stopped call it is the reason, and [`apply_tool_output_to_part`] writes or removes any other.
+            &["status", "output", "attachments"],
         ),
         BlockKind::Media(_) | BlockKind::Opaque(_) => return Value::Null,
     };
@@ -1333,13 +1487,22 @@ fn render_tool_attachment(block: &ResultBlock, media: &MediaBlock) -> Value {
     retained
 }
 
+/// Writes `output` into the one field of `part` that OpenCode reads it from. The error of a call that was stopped with an
+/// output stays as the reason of the stop.
 fn apply_tool_output_to_part(part: &mut Value, output: &ToolOutput) {
     let (status, text) = output_status_text(output);
     set_nested_value(part, "state", "status", Value::String(status.to_string()));
     let output_key = if status == "error" { "error" } else { "output" };
     let stale_key = if status == "error" { "output" } else { "error" };
     remove_nested_value(part, "state", stale_key);
-    set_nested_value(part, "state", output_key, Value::String(text));
+    if status == "error"
+        && interrupted_output(part).is_some()
+        && let Some(state) = part.get_mut("state")
+    {
+        set_nested_value(state, "metadata", "output", Value::String(text));
+    } else {
+        set_nested_value(part, "state", output_key, Value::String(text));
+    }
 
     let attachments = output_attachments(output);
     if attachments.is_empty() {
@@ -1375,11 +1538,11 @@ fn find_signature(value: &Value) -> Option<String> {
     }
 }
 
-fn tool_name(part: &Value) -> String {
+pub(crate) fn tool_name(part: &Value) -> String {
     string_field(part, "tool")
         .or_else(|| string_field(part, "toolName"))
         .or_else(|| string_field(part, "name"))
-        .unwrap_or_else(|| "tool".to_string())
+        .unwrap_or_else(|| UNNAMED_TOOL.to_string())
 }
 
 fn tool_status(part: &Value) -> Option<String> {
@@ -1461,7 +1624,7 @@ pub(crate) mod tests {
         .into_iter()
         .map(Arc::new)
         .collect();
-        let sidecar = decode_opencode_sidecar(&edges);
+        let sidecar = decode_opencode_sidecar(&edges, TransientTools::none());
         assert_eq!(sidecar.order.len(), 3);
         assert_eq!(sidecar.order[0], "dup");
         assert_eq!(sidecar.message_by_mid("dup").unwrap().role, "assistant");
@@ -1483,7 +1646,10 @@ pub(crate) mod tests {
                     }
                 }
             }
-            assert_eq!(decode_opencode_sidecar(window), full);
+            assert_eq!(
+                decode_opencode_sidecar(window, TransientTools::none()),
+                full
+            );
         }
         assert!(windows.len() > 2);
     }
@@ -1521,7 +1687,7 @@ pub(crate) mod tests {
         let mut compared_blocks = 0;
         for window in &windows {
             let full = decode_opencode_shared(window);
-            let attach = decode_opencode_sidecar(window);
+            let attach = decode_opencode_sidecar(window, TransientTools::none());
             let served: Vec<WireMessage> = full
                 .messages
                 .iter()
@@ -1620,7 +1786,7 @@ pub(crate) mod tests {
 
     /// The corpus windows whose every message is an object carrying `info.id` and whose call
     /// ids are unique.
-    const IDENTIFIED_WINDOWS: [&str; 7] = [
+    const IDENTIFIED_WINDOWS: [&str; 8] = [
         "thinking",
         "cache_control",
         "summary_finish_and_error",
@@ -1628,6 +1794,7 @@ pub(crate) mod tests {
         "opaque_media_and_excluded_parts",
         "one_compaction",
         "multiple_compactions",
+        "stopped_calls",
     ];
 
     /// The plugin encoder is the oracle: for every corpus window the daemon derives the CK the
@@ -1639,7 +1806,8 @@ pub(crate) mod tests {
         assert!(cases.len() >= 10);
         for case in cases {
             let name = case["name"].as_str().unwrap();
-            let derived = derive_opencode_window(&native_window(case)).unwrap();
+            let derived =
+                derive_opencode_window(&native_window(case), TransientTools::none()).unwrap();
             let plugin: Vec<IngressMessage> =
                 serde_json::from_value(case["expected"].clone()).unwrap();
             assert_eq!(derived, plugin, "{name}");
@@ -1651,9 +1819,9 @@ pub(crate) mod tests {
         }
     }
 
-    /// Compaction summary rows leave the window, the last compaction part is the boundary the
-    /// sidecar decode extracts, and summary and finish rows that are not compaction summaries
-    /// stay with their flags.
+    /// A compaction summary row stays in the window at the first or second position and leaves it
+    /// at a later one, the last compaction part is the boundary the sidecar decode extracts, and
+    /// summary and finish rows that are not compaction summaries stay with their flags.
     #[test]
     fn the_compaction_pin_holds_for_one_and_several_compactions() {
         let fixture: Value = serde_json::from_str(PARITY_FIXTURE).unwrap();
@@ -1667,7 +1835,8 @@ pub(crate) mod tests {
                     .unwrap(),
             )
         };
-        let case = |name: &str| derive_opencode_window(&window(name)).unwrap();
+        let case =
+            |name: &str| derive_opencode_window(&window(name), TransientTools::none()).unwrap();
         let mids = |messages: &[IngressMessage]| {
             messages
                 .iter()
@@ -1687,7 +1856,30 @@ pub(crate) mod tests {
         assert!(one[2].ck.content().is_empty());
 
         let several = case("multiple_compactions");
-        assert_eq!(mids(&several), ["msg_m1", "msg_m3", "msg_m4", "msg_m6"]);
+        assert_eq!(
+            mids(&several),
+            ["msg_m1", "msg_m2", "msg_m3", "msg_m4", "msg_m6"]
+        );
+        let headed =
+            derive_opencode_window(&window("multiple_compactions")[1..], TransientTools::none())
+                .unwrap();
+        assert_eq!(mids(&headed), ["msg_m2", "msg_m3", "msg_m4", "msg_m6"]);
+        let roles = [json!(null), json!(7), json!("user"), json!("assistant")];
+        let finishes = [json!("stop"), json!("length"), json!(null)];
+        for (role, finish) in roles
+            .iter()
+            .flat_map(|role| finishes.iter().map(move |f| (role, f)))
+        {
+            let summary = json!({ "id": "s", "role": role, "summary": true, "finish": finish });
+            let rows = [
+                json!({ "info": summary, "parts": [{ "type": "text", "text": "words" }] }),
+                json!({ "info": { "id": "u" }, "parts": [{ "type": "text", "text": "words" }] }),
+            ];
+            let rows = rows.map(Arc::new);
+            let derived = derive_opencode_window(&rows, TransientTools::none()).unwrap();
+            let roles: Vec<_> = derived.iter().map(|m| m.ck.role.as_str()).collect();
+            assert_eq!(roles, ["assistant", "user"], "{role} {finish}");
+        }
         let boundary = decode_opencode_shared(&window("multiple_compactions"))
             .boundary
             .unwrap();
@@ -1714,6 +1906,142 @@ pub(crate) mod tests {
         // Only `summary: true` with `finish: "stop"` marks a compaction summary.
         for mid in ["msg_s7", "msg_s8", "msg_s9", "msg_s10"] {
             assert_eq!(meta(mid).finish.as_deref(), Some("stop"), "{mid}");
+        }
+    }
+
+    fn text(id: &str, role: &str) -> Arc<Value> {
+        let part = json!({"type": "text", "text": id});
+        Arc::new(json!({"info": {"id": id, "role": role}, "parts": [part]}))
+    }
+
+    fn line(id: &str) -> Arc<Value> {
+        let mut line = Arc::unwrap_or_clone(text(id, "user"));
+        line["parts"][0]["synthetic"] = json!(true);
+        Arc::new(line)
+    }
+
+    /// The texts of `output` once the lines of `window` are back in it.
+    fn restored(window: &[Arc<Value>], output: &[&Arc<Value>]) -> Vec<String> {
+        let mut output: Vec<_> = output.iter().map(|&message| Arc::clone(message)).collect();
+        restore_host_lines(window, &mut output, TransientTools::none());
+        output
+            .iter()
+            .map(|message| message["parts"][0]["text"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    /// A line stands directly before the message that follows it, and leaves with that message.
+    /// Eidnara's own first messages, which have no id, stay in front.
+    #[test]
+    fn a_line_goes_back_before_the_message_that_follows_it() {
+        let own = Arc::new(json!({"info": {"role": "user"},
+            "parts": [{"type": "text", "text": "m0", "synthetic": true}]}));
+        let (u1, a1, u2) = (
+            text("u1", "user"),
+            text("a1", "assistant"),
+            text("u2", "user"),
+        );
+        let (l1, l2, end) = (line("l1"), line("l2"), line("end"));
+        let window = [&u1, &l1, &l2, &a1, &u2, &end].map(Arc::clone);
+        assert_eq!(
+            restored(&window, &[&own, &u1, &a1, &u2]),
+            ["m0", "u1", "l1", "l2", "a1", "u2", "end"]
+        );
+        assert_eq!(
+            restored(&window, &[&own, &u2]),
+            ["m0", "u2", "end"],
+            "a fold or a drop takes the line with the message it speaks of"
+        );
+        assert_eq!(restored(&window, &[&own]), ["m0"]);
+        let whole = [&own, &u1, &l1, &l2, &a1, &u2, &end];
+        assert_eq!(
+            restored(&window, &whole),
+            ["m0", "u1", "l1", "l2", "a1", "u2", "end"],
+            "a line that the answer holds comes once"
+        );
+        assert_eq!(restored(&window[..1], &[&own, &u1]), ["m0", "u1"]);
+        let repeated = [&l1, &l1, &a1].map(Arc::clone);
+        assert_eq!(restored(&repeated, &[&own, &a1]), ["m0", "l1", "a1"]);
+    }
+
+    /// A line at the window's end stands behind the daemon's todo row, where it stands on the next pass,
+    /// so the answer only grows at its end.
+    #[test]
+    fn a_line_at_the_end_keeps_its_place_once_a_message_follows_it() {
+        let part = json!({"type": "tool", "text": "todo", "syntheticTodoMarker": true});
+        let todo = Arc::new(json!({"info": {"role": "assistant"}, "parts": [part]}));
+        let (u1, a1, u2) = (
+            text("u1", "user"),
+            text("a1", "assistant"),
+            text("u2", "user"),
+        );
+        let window = [&u1, &a1, &line("l1"), &line("l2"), &u2].map(Arc::clone);
+        assert_eq!(
+            restored(&window[..4], &[&u1, &a1, &todo]),
+            ["u1", "a1", "todo", "l1", "l2"]
+        );
+        assert_eq!(
+            restored(&window, &[&u1, &a1, &todo, &u2]),
+            ["u1", "a1", "todo", "l1", "l2", "u2"]
+        );
+    }
+
+    /// A message without an `info.id` is found by the id that the decoder gives it.
+    #[test]
+    fn a_line_finds_a_message_by_the_id_the_decoder_gives_it() {
+        let parts = json!([{"type": "text", "text": "next"}]);
+        for next in [
+            json!({"id": "top", "info": {"role": "user"}, "parts": parts}),
+            json!({"info": {"role": "user"}, "parts": parts}),
+        ] {
+            let window = [line("l1"), Arc::new(next)];
+            let messages = derive_opencode_window(&window, TransientTools::none()).unwrap();
+            let served: Vec<&WireMessage> =
+                messages[1..].iter().map(|message| &message.ck).collect();
+            let sidecar = decode_opencode_sidecar(&window, TransientTools::none());
+            let encoded = encode_opencode_shared(&served, &sidecar, Some("ses"), &[]);
+            let encoded: Vec<&Arc<Value>> = encoded.iter().collect();
+            assert_eq!(restored(&window, &encoded), ["l1", "next"]);
+        }
+    }
+
+    #[test]
+    fn a_message_that_is_no_line_of_the_host_stays_out() {
+        let changed = |change: &dyn Fn(&mut Value)| {
+            let mut row = Arc::unwrap_or_clone(line("l"));
+            change(&mut row);
+            Arc::new(row)
+        };
+        let tool = json!({"type": "tool", "callID": "c", "tool": "bash", "synthetic": true});
+        for (case, row) in [
+            (
+                "a tool call beside the text",
+                changed(&|row| row["parts"].as_array_mut().unwrap().push(tool.clone())),
+            ),
+            (
+                "a message of Eidnara's own",
+                changed(&|row| {
+                    row["info"].as_object_mut().unwrap().remove("id");
+                }),
+            ),
+            (
+                "an id and a role beside the parts, and no info",
+                changed(&|row| {
+                    let info = row.as_object_mut().unwrap().remove("info").unwrap();
+                    row["id"] = info["id"].clone();
+                    row["role"] = info["role"].clone();
+                }),
+            ),
+            ("a reserved id", line("eidnara_m0")),
+            (
+                "an assistant's synthetic text",
+                changed(&|row| row["info"]["role"] = json!("assistant")),
+            ),
+        ] {
+            let next = text("u", "user");
+            assert_eq!(restored(&[row, next.clone()], &[&next]), ["u"], "{case}");
+            let both = restored(&[line("l"), next.clone()], &[&next]);
+            assert_eq!(both, ["l", "u"], "a line ahead of the same message");
         }
     }
 
@@ -2086,7 +2414,7 @@ pub(crate) mod tests {
             assert_eq!(
                 owned(encode_opencode_shared(
                     &served,
-                    &decode_opencode_sidecar(&window),
+                    &decode_opencode_sidecar(&window, TransientTools::none()),
                     None,
                     &[]
                 )),
@@ -2339,6 +2667,81 @@ pub(crate) mod tests {
             serde_json::to_string(&served[0]).unwrap(),
             serde_json::to_string(&raw[0]).unwrap()
         );
+    }
+
+    /// OpenCode sends the text of a stopped call from its metadata where a text stands there, and else from its error, and
+    /// nothing else of it. So a release or a number goes there and to no second place, and the reason of the stop stays.
+    #[test]
+    fn a_release_and_a_number_reach_the_one_text_that_is_sent_of_a_stopped_call() {
+        const REASON: &str = "Tool execution aborted";
+        // The output in the metadata, the text that is sent, and the field that holds it.
+        for (partial, sent, field) in [
+            (json!("a long log"), "a long log", "/metadata/output"),
+            (json!(""), "", "/metadata/output"),
+            (json!(7), REASON, "/error"),
+            (Value::Null, REASON, "/error"),
+        ] {
+            let raw = json!({
+                "info": { "id": "stopped", "role": "assistant" },
+                "parts": [{
+                    "type": "tool", "callID": "call-stopped", "tool": "bash",
+                    "state": {
+                        "status": "error", "input": { "command": "make" }, "error": REASON,
+                        "metadata": { "interrupted": true, "output": partial, "title": "make" },
+                        "output": "left over",
+                        "attachments": [{ "type": "file", "mime": "image/png", "url": "data:image/png;base64,AA==" }],
+                        "time": { "start": 1, "end": 2 }
+                    }
+                }]
+            });
+            let decoded = decode_opencode(std::slice::from_ref(&raw));
+            let message = &decoded.messages[0].ck;
+            let result = &message.content()[1];
+            let BlockKind::ToolResult { output, .. } = result.kind() else {
+                panic!("expected a tool result");
+            };
+            let read = OutputKind::ErrorText { text: sent.into() };
+            assert_eq!(output.kind, read, "{partial}");
+            let unchanged = encode_opencode(std::slice::from_ref(message), &decoded.sidecar, None);
+            assert_eq!(unchanged, std::slice::from_ref(&raw), "{partial}");
+
+            for edited in ["[dropped]", "\u{a7}7\u{a7} a long log"] {
+                let mut message = message.clone();
+                // Of a failed call this leaves an error text, as the overlay does that puts a number ahead of the output.
+                message.content_mut()[1] = crate::wire::reduced_block(result, edited, None);
+                let encoded = encode_opencode(&[message], &decoded.sidecar, None);
+
+                let mut expected = raw.clone();
+                let state = expected.pointer_mut("/parts/0/state").unwrap();
+                *state.pointer_mut(field).unwrap() = json!(edited);
+                let fields = state.as_object_mut().unwrap();
+                fields.remove("output");
+                fields.remove("attachments");
+                assert_eq!(encoded, [expected], "{partial}");
+            }
+        }
+    }
+
+    /// A call that ended has its output where every other one has it, whatever its metadata says of a stop.
+    #[test]
+    fn a_release_leaves_the_partial_output_of_a_call_that_ended() {
+        let mut native = json!({
+            "info": { "id": "ended", "role": "assistant" },
+            "parts": [{
+                "type": "tool", "callID": "call-ended", "tool": "bash",
+                "state": {
+                    "status": "completed", "input": { "command": "make" }, "output": "whole",
+                    "metadata": { "interrupted": true, "output": "partial" }
+                }
+            }]
+        });
+        let decoded = decode_opencode(std::slice::from_ref(&native));
+        let mut message = decoded.messages[0].ck.clone();
+        let result = message.content()[1].clone();
+        message.content_mut()[1] = crate::wire::reduced_block(&result, "[dropped]", None);
+        let encoded = encode_opencode(&[message], &decoded.sidecar, None);
+        native["parts"][0]["state"]["output"] = json!("[dropped]");
+        assert_eq!(encoded, [native]);
     }
 
     /// The unchanged-envelope shortcut returns the retained envelope only where the full render

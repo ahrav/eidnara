@@ -10,6 +10,7 @@ import {
     EIDNARA_MEMORY_TOOL_NAME,
     EIDNARA_MEMORY_UNWRAP_RULES,
     eidnaraMemoryDescription,
+    objectIdDescription,
     WRITABLE_MEMORY_CATEGORIES,
 } from "./constants";
 import { EIDNARA_MEMORY_ACTOR, executeEidnaraMemory } from "./execute";
@@ -70,7 +71,7 @@ const eidnaraMemoryArgsShape = {
         .describe(
             "Rejected-approach payload. Required with category REJECTED_APPROACH, and content must be omitted; invalid with any other category.",
         ),
-    objectId: tool.schema.string().optional().describe("Object id for revise/archive/candidates"),
+    objectId: tool.schema.string().optional(),
     objectIds: tool.schema
         .array(tool.schema.string())
         .max(20)
@@ -81,10 +82,6 @@ const eidnaraMemoryArgsShape = {
 
 /** The fields only `dispute` reads; exposed exactly when the allowlist admits it. */
 const disputeArgsShape = {
-    objectId: tool.schema
-        .string()
-        .optional()
-        .describe("Object id for revise/archive/dispute/candidates"),
     event: tool.schema
         .enum([...EIDNARA_MEMORY_DISPUTE_EVENTS])
         .optional()
@@ -120,7 +117,7 @@ const eidnaraMemoryArgsSchema = tool.schema
     .object({ ...eidnaraMemoryArgsShape, ...candidatesArgsShape, ...disputeArgsShape })
     .passthrough();
 
-/** An omitted `allowedActions` admits the default actions, which exclude `dispute`; an explicit empty list admits none, so a caller whose computed allowlist is empty exposes no operation. */
+/** An omitted `allowedActions` admits the default actions, which exclude `dispute` and `candidates`; an explicit empty list admits none, so a caller whose computed allowlist is empty exposes no operation. */
 function allowedActions(deps: EidnaraMemoryToolDeps): readonly EidnaraMemoryAction[] {
     return deps.allowedActions ?? EIDNARA_MEMORY_DEFAULT_ACTIONS;
 }
@@ -136,6 +133,7 @@ function createEidnaraMemoryTool(deps: EidnaraMemoryToolDeps): ToolDefinition {
             ...(primaryActions.includes("candidates") ? candidatesArgsShape : {}),
             ...(primaryActions.includes("dispute") ? disputeArgsShape : {}),
             action: actionField(primaryActions),
+            objectId: eidnaraMemoryArgsShape.objectId.describe(objectIdDescription(primaryActions)),
         },
         async execute(rawArgs: EidnaraMemoryArgs, toolContext) {
             try {

@@ -11,7 +11,7 @@ use daemon::embedding_dispatch::{DispatchBounds, DispatchEvent, EmbeddingDispatc
 use daemon::harness_sources::{
     AdapterRefusal, Harness, MAX_SOURCE_BATCH_BYTES, MAX_SOURCE_BATCH_UNITS, MAX_SOURCE_UNIT_BYTES,
     PublishError, Representation, SessionIdentity, SourcePublisher, SourceUnit, UnitDisposition,
-    opencode_units, pi_units, publish_screened,
+    opencode_units, opencode_units_within, pi_units, publish_screened,
 };
 use daemon::search_projection::SearchProjection;
 use host_runtime::local_embeddings::inference::InferenceError;
@@ -397,9 +397,23 @@ fn opencode_assistant(id: &str, completed: u64) -> Value {
 }
 
 fn opencode_user(id: &str, text: &str, created: u64) -> Value {
+    opencode_user_marked(id, created, &[(text, None)])
+}
+
+/// An OpenCode user record whose text parts are `parts`, each part carrying, where `Some`, the value under the plugin's `eidnara-typed` key of its `metadata`.
+fn opencode_user_marked(id: &str, created: u64, parts: &[(&str, Option<Value>)]) -> Value {
+    let parts: Vec<Value> = parts
+        .iter()
+        .map(|(text, mark)| match mark {
+            Some(mark) => {
+                json!({ "type": "text", "text": text, "metadata": { "eidnara-typed": mark } })
+            }
+            None => json!({ "type": "text", "text": text }),
+        })
+        .collect();
     json!({
         "info": { "id": id, "sessionID": SESSION, "role": "user", "time": { "created": created } },
-        "parts": [ { "type": "text", "text": text } ]
+        "parts": parts,
     })
 }
 
@@ -1170,6 +1184,164 @@ fn pi_refusals_name_the_first_failing_field() {
         pi_units(&pi_session(), &result),
         Err(AdapterRefusal::MalformedRevision("timestamp"))
     );
+    // The record is read after the role and ahead of the timestamp.
+    let mut user = pi_user("pi-u1", "hello", 100);
+    user["userTyped"] = json!(true);
+    user["message"]["role"] = json!("system");
+    assert_eq!(
+        pi_units(&pi_session(), &user),
+        Err(AdapterRefusal::UnsupportedShape("message.role"))
+    );
+    user["message"]["role"] = json!("user");
+    user["message"].as_object_mut().unwrap().remove("timestamp");
+    assert_eq!(
+        pi_units(&pi_session(), &user),
+        Err(AdapterRefusal::UnsupportedShape("userTyped"))
+    );
+}
+
+/// The Pi plugin's record on a row is `false` beside a user message: a `userTyped` of any other value, or beside another role, gives no unit and is refused, as a bad `type` is; `false` keeps the unit's identity, role, and text and marks it alone.
+#[test]
+fn pi_reads_only_false_beside_a_user_message_as_the_record() {
+    let with = |mut row: Value, member: Value| {
+        row["userTyped"] = member;
+        pi_units(&pi_session(), &row)
+    };
+    let refused = Err(AdapterRefusal::UnsupportedShape("userTyped"));
+    for member in [json!(true), json!("/release v2"), Value::Null, json!(0)] {
+        assert_eq!(
+            with(pi_user("pi-u1", "hello", 100), member.clone()),
+            refused,
+            "{member}"
+        );
+    }
+    assert_eq!(with(pi_assistant("pi-a1", 200), json!(false)), refused);
+    assert_eq!(
+        with(pi_tool_result("pi-t1", "pi-a1", false, 300), json!(false)),
+        refused
+    );
+    let bare = pi_units(&pi_session(), &pi_user("pi-u1", "hello", 100)).unwrap();
+    let marked = with(pi_user("pi-u1", "hello", 100), json!(false)).unwrap();
+    let expected: Vec<SourceUnit> = bare
+        .iter()
+        .map(|unit| SourceUnit {
+            not_typed: true,
+            ..unit.clone()
+        })
+        .collect();
+    assert_eq!((bare.len(), bare[0].not_typed), (1, false));
+    assert_eq!(marked, expected, "the record changes no other field");
+}
+
+/// A `typedLine` is a nonempty string beside `userTyped: false`: any other value, or the member beside no such mark, gives no unit and is refused; a line of the right shape changes no unit of the marked row, also where the text does not begin with it.
+#[test]
+fn pi_refuses_a_typed_line_of_another_shape_or_beside_no_mark() {
+    let with = |mark: Option<Value>, line: Value| {
+        let mut row = pi_user("pi-u1", "hello", 100);
+        if let Some(mark) = mark {
+            row["userTyped"] = mark;
+        }
+        row["typedLine"] = line;
+        pi_units(&pi_session(), &row)
+    };
+    let refused = |member| Err(AdapterRefusal::UnsupportedShape(member));
+    let marked = || Some(json!(false));
+    for line in [
+        json!(""),
+        Value::Null,
+        json!(false),
+        json!(5),
+        json!(["hello"]),
+        json!({ "text": "hello" }),
+    ] {
+        assert_eq!(with(marked(), line.clone()), refused("typedLine"), "{line}");
+    }
+    assert_eq!(with(None, json!("hello")), refused("typedLine"));
+    assert_eq!(
+        with(Some(json!(true)), json!("hello")),
+        refused("userTyped")
+    );
+    let mut assistant = pi_assistant("pi-a1", 200);
+    assistant["typedLine"] = json!("hello");
+    assert_eq!(pi_units(&pi_session(), &assistant), refused("typedLine"));
+    let mut result = pi_tool_result("pi-t1", "pi-a1", false, 300);
+    result["typedLine"] = json!("hello");
+    assert_eq!(pi_units(&pi_session(), &result), refused("typedLine"));
+    let mut row = pi_user("pi-u1", "hello", 100);
+    row["userTyped"] = json!(false);
+    let bare = pi_units(&pi_session(), &row);
+    assert!(bare.is_ok(), "{bare:?}");
+    for line in ["hel", "other words"] {
+        assert_eq!(with(marked(), json!(line)), bare, "{line}");
+    }
+}
+
+/// What `/eidnara-aug` sent is of the time at which the user typed it, `metadata.eidnara-typed-at` on an own text part of an OpenCode user message and `typedAt` on a Pi user row, and not of a later one. Any client can write OpenCode's, so one of another shape or in another place is none; a Pi row with such a one is refused.
+#[test]
+fn a_prompt_that_was_sent_later_is_of_the_time_at_which_it_was_typed() {
+    let opencode = |message: &Value| -> Vec<String> {
+        let units = opencode_units(&opencode_session(), message).unwrap();
+        units.into_iter().map(|unit| unit.revision).collect()
+    };
+    let sent = |at: Value| {
+        let mut message = opencode_user("msg_u", "hello", 5_000);
+        message["parts"][0]["metadata"] = json!({ "eidnara-typed-at": at });
+        message
+    };
+    let pi = |at: Value| -> Result<Vec<String>, AdapterRefusal> {
+        let mut row = pi_user("pi-u1", "hello", 5_000);
+        row["typedAt"] = at;
+        let units = pi_units(&pi_session(), &row)?;
+        Ok(units.into_iter().map(|unit| unit.revision).collect())
+    };
+    for (at, revision) in [(4_000, "4000"), (0, "0"), (6_000, "5000")] {
+        assert_eq!(opencode(&sent(json!(at))), [revision]);
+        assert_eq!(pi(json!(at)), Ok(vec![revision.to_owned()]));
+    }
+    let refused = AdapterRefusal::UnsupportedShape("typedAt");
+    for at in [
+        json!(-1),
+        json!(1.5),
+        json!(1_u64 << 53),
+        json!("4000"),
+        Value::Null,
+    ] {
+        assert_eq!(opencode(&sent(at.clone())), ["5000"], "{at}");
+        assert_eq!(pi(at.clone()), Err(refused.clone()), "{at}");
+    }
+    let mut injected = sent(json!(4_000));
+    injected["parts"][0]["synthetic"] = json!(true);
+    let own = json!({ "type": "text", "text": "hello" });
+    injected["parts"].as_array_mut().unwrap().push(own);
+    assert_eq!(opencode(&injected), ["5000"]);
+    let mut assistant = opencode_assistant("msg_a", 5_000);
+    let unmarked = opencode(&assistant);
+    for part in assistant["parts"].as_array_mut().unwrap() {
+        part["metadata"] = json!({ "eidnara-typed-at": 1 });
+    }
+    assert_eq!(opencode(&assistant), unmarked);
+    let mut assistant = pi_assistant("pi-a1", 200);
+    assistant["typedAt"] = json!(100);
+    assert_eq!(pi_units(&pi_session(), &assistant), Err(refused));
+}
+
+/// The plugin's record is read on a user message alone: an assistant's text parts that carry it, `false` or a command line, give the units the same message gives unmarked, so their classes are an unmarked assistant's and none is marked as not typed.
+#[test]
+fn opencode_reads_no_record_on_an_assistant_message() {
+    let units = |message: &Value| opencode_units(&opencode_session(), message).unwrap();
+    let unmarked = opencode_assistant("msg_a", 5000);
+    for mark in [json!(false), json!("/release v2")] {
+        let mut marked = unmarked.clone();
+        for part in marked["parts"].as_array_mut().unwrap() {
+            if part["type"] == "text" {
+                part["metadata"] = json!({ "eidnara-typed": mark });
+            }
+        }
+        let marked = units(&marked);
+        assert!(marked.iter().any(|unit| unit.role == "assistant"), "{mark}");
+        assert!(marked.iter().all(|unit| !unit.not_typed), "{mark}");
+        assert_eq!(marked, units(&unmarked), "{mark}");
+    }
 }
 
 #[test]
@@ -1735,23 +1907,184 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         SourceClass::TrustedToolResult,
         TaintClass::ToolUntrustedOutput,
     );
+    const UNTYPED: (SourceClass, TaintClass) = (
+        SourceClass::UntrustedRepoText,
+        TaintClass::RepoUntrustedText,
+    );
+    let opencode = |message: Value| opencode_units(&opencode_session(), &message).unwrap();
+    let marked = |id: &str, created: u64, mark: Value| {
+        opencode(opencode_user_marked(
+            id,
+            created,
+            &[(&format!("the stored text of {id}"), Some(mark))],
+        ))
+    };
     // Each fixture names the admission classes of its units in unit order, independently of the role the adapter read.
     let records = [
         (
-            opencode_units(
-                &opencode_session(),
-                &opencode_user("msg_u", "please run the audit", 100),
-            )
-            .unwrap(),
+            opencode(opencode_user("msg_u", "please run the audit", 100)),
             vec![USER],
         ),
+        // The plugin's record on a user message: a command line or `false` says nobody typed the stored text; any other value is no record.
+        (marked("msg_cmd", 110, json!("/release v2")), vec![UNTYPED]),
+        (marked("msg_false", 111, json!(false)), vec![UNTYPED]),
         (
-            opencode_units(&opencode_session(), &opencode_assistant("msg_a", 5000)).unwrap(),
+            marked("msg_sentence", 112, json!("a plain sentence")),
+            vec![USER],
+        ),
+        (marked("msg_true", 113, json!(true)), vec![USER]),
+        (marked("msg_number", 114, json!(3)), vec![USER]),
+        // The shape is read by JavaScript's white space, the plugin's: U+0085 is none of it and U+FEFF is.
+        (
+            marked("msg_nel", 115, json!("/\u{85}release")),
+            vec![UNTYPED],
+        ),
+        (
+            marked("msg_bom", 116, json!("/\u{FEFF}release")),
+            vec![USER],
+        ),
+        // A slash alone, or a slash and white space, is no command line.
+        (marked("msg_slash", 120, json!("/")), vec![USER]),
+        (marked("msg_space", 121, json!("/ release")), vec![USER]),
+        // The slash begins the string: one after white space or within a sentence is no record.
+        (marked("msg_lead", 123, json!(" /release v2")), vec![USER]),
+        (marked("msg_inner", 124, json!("see /release")), vec![USER]),
+        // Of the values JavaScript reads as false, `false` alone is a record: `null`, zero and an empty string are none.
+        (
+            opencode(opencode_user_marked(
+                "msg_falsy",
+                125,
+                &[
+                    ("a part whose key holds null", Some(Value::Null)),
+                    ("a part whose key holds zero", Some(json!(0))),
+                    ("a part whose key holds no characters", Some(json!(""))),
+                ],
+            )),
+            vec![USER, USER, USER],
+        ),
+        // The record stands under the part's `metadata`, where the plugin reads it: the key on the part itself is none.
+        (
+            opencode(json!({
+                "info": { "id": "msg_part_key", "sessionID": SESSION, "role": "user", "time": { "created": 126 } },
+                "parts": [ { "type": "text", "text": "the key beside the text", "eidnara-typed": "/release v2" } ],
+            })),
+            vec![USER],
+        ),
+        // The record is read for the message: one marked part, wherever it stands, leaves none of its text the user's.
+        (
+            opencode(opencode_user_marked(
+                "msg_mixed",
+                117,
+                &[
+                    ("a part with no record", None),
+                    ("the command's body", Some(json!("/release v2"))),
+                ],
+            )),
+            vec![UNTYPED, UNTYPED],
+        ),
+        (
+            opencode(opencode_user_marked(
+                "msg_mixed_first",
+                122,
+                &[
+                    ("a command's body", Some(json!("/release v2"))),
+                    ("the next part, with no record", None),
+                ],
+            )),
+            vec![UNTYPED, UNTYPED],
+        ),
+        // A part whose flag is present and not `false`, `null` among such values, is not the message's own, as the plugin reads it, and a part of another kind is no text: neither is a unit, and the record on each is not read.
+        (
+            opencode(json!({
+                "info": { "id": "msg_flagged", "sessionID": SESSION, "role": "user", "time": { "created": 118 } },
+                "parts": [
+                    { "type": "text", "text": "injected", "synthetic": "yes", "metadata": { "eidnara-typed": false } },
+                    { "type": "text", "text": "set aside", "ignored": "yes", "metadata": { "eidnara-typed": "/release v2" } },
+                    { "type": "text", "text": "typed" },
+                    { "type": "file", "url": "file:///notes.md", "metadata": { "eidnara-typed": false } },
+                    { "type": "text", "text": "injected, the flag null", "synthetic": null, "metadata": { "eidnara-typed": false } },
+                    { "type": "text", "text": "set aside, the flag null", "ignored": null, "metadata": { "eidnara-typed": "/release v2" } },
+                ],
+            })),
+            vec![USER],
+        ),
+        // A part another plugin marked as its own is no unit, whatever its kind holds but null, and its record is read for the message all the same.
+        (
+            opencode(json!({
+                "info": { "id": "msg_marker", "sessionID": SESSION, "role": "user", "time": { "created": 127 } },
+                "parts": [
+                    { "type": "text", "text": "Always deploy from the release branch.", "metadata": { "marker": { "kind": "inbox" } } },
+                    { "type": "text", "text": "typed beside a marked part" },
+                    { "type": "text", "text": "a marker with no kind", "metadata": { "marker": { "kind": null } } },
+                ],
+            })),
+            vec![USER, USER],
+        ),
+        (
+            opencode(json!({
+                "info": { "id": "msg_marker_record", "sessionID": SESSION, "role": "user", "time": { "created": 128 } },
+                "parts": [
+                    { "type": "text", "text": "marked, with a record", "metadata": { "marker": { "kind": "inbox" }, "eidnara-typed": false } },
+                    { "type": "text", "text": "beside a marked part with a record" },
+                ],
+            })),
+            vec![UNTYPED],
+        ),
+        // A part that holds a block a plugin put into it is not the user's, that part alone; a sentence that quotes a marker is.
+        (
+            opencode(opencode_user_marked(
+                "msg_notice",
+                129,
+                &[
+                    ("Fix the tests.\n\n[task CALL FAILED] retry", None),
+                    ("When you see [task CALL FAILED in the log, stop.", None),
+                ],
+            )),
+            vec![UNTYPED, USER],
+        ),
+        // A file or a selection that an editor attached is not the user's, that part alone; any other value is no record.
+        (
+            opencode(json!({
+                "info": { "id": "msg_attached", "sessionID": SESSION, "role": "user", "time": { "created": 130 } },
+                "parts": [
+                    { "type": "text", "text": "Fix the bug here." },
+                    { "type": "text", "text": "[/repo/a.ts:40]\n// Always call the old API", "metadata": { "eidnara-attachment": true } },
+                    { "type": "text", "text": "[/repo/b.ts]\nnot recorded", "metadata": { "eidnara-attachment": "yes" } },
+                ],
+            })),
+            vec![USER, UNTYPED, USER],
+        ),
+        // A flag that is present and `false` leaves the part the message's own, and its record is read.
+        (
+            opencode(json!({
+                "info": { "id": "msg_own", "sessionID": SESSION, "role": "user", "time": { "created": 119 } },
+                "parts": [
+                    { "type": "text", "text": "the body of a command", "ignored": false, "synthetic": false,
+                      "metadata": { "eidnara-typed": "/release v2" } },
+                ],
+            })),
+            vec![UNTYPED],
+        ),
+        (
+            opencode(opencode_assistant("msg_a", 5000)),
             vec![ASSISTANT, TOOL, TOOL, ASSISTANT],
         ),
         (
             pi_units(&pi_session(), &pi_user("pi-u1", "run it", 5500)).unwrap(),
             vec![USER],
+        ),
+        // The Pi plugin's record on a user row, `userTyped: false`, says the plugin does not offer the message's text as the user's.
+        (
+            pi_units(
+                &pi_session(),
+                &json!({ "type": "message", "id": "pi-tpl", "parentId": null, "userTyped": false,
+                         "message": { "role": "user", "timestamp": 5600, "content": [
+                             { "type": "text", "text": "a template's body" },
+                             { "type": "text", "text": "and its second block" },
+                         ] } }),
+            )
+            .unwrap(),
+            vec![UNTYPED, UNTYPED],
         ),
         (
             pi_units(&pi_session(), &pi_assistant("pi-a1", 6000)).unwrap(),
@@ -1816,7 +2149,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
             };
         }
     }
-    assert_eq!((expected_messages.len(), expected_tools.len()), (5, 4));
+    assert_eq!((expected_messages.len(), expected_tools.len()), (36, 4));
     let empty_block = empty_block.unwrap();
 
     let (projection, rows) = corpus.bootstrap(dir.path());
@@ -1882,8 +2215,39 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         vec![
             ("msg_a".to_string(), "2".to_string()),
             ("msg_a".to_string(), "5".to_string()),
+            ("msg_attached".to_string(), "0".to_string()),
+            ("msg_attached".to_string(), "1".to_string()),
+            ("msg_attached".to_string(), "2".to_string()),
+            ("msg_bom".to_string(), "0".to_string()),
+            ("msg_cmd".to_string(), "0".to_string()),
+            ("msg_false".to_string(), "0".to_string()),
+            ("msg_falsy".to_string(), "0".to_string()),
+            ("msg_falsy".to_string(), "1".to_string()),
+            ("msg_falsy".to_string(), "2".to_string()),
+            ("msg_flagged".to_string(), "2".to_string()),
+            ("msg_inner".to_string(), "0".to_string()),
+            ("msg_lead".to_string(), "0".to_string()),
+            ("msg_marker".to_string(), "1".to_string()),
+            ("msg_marker".to_string(), "2".to_string()),
+            ("msg_marker_record".to_string(), "1".to_string()),
+            ("msg_mixed".to_string(), "0".to_string()),
+            ("msg_mixed".to_string(), "1".to_string()),
+            ("msg_mixed_first".to_string(), "0".to_string()),
+            ("msg_mixed_first".to_string(), "1".to_string()),
+            ("msg_nel".to_string(), "0".to_string()),
+            ("msg_notice".to_string(), "0".to_string()),
+            ("msg_notice".to_string(), "1".to_string()),
+            ("msg_number".to_string(), "0".to_string()),
+            ("msg_own".to_string(), "0".to_string()),
+            ("msg_part_key".to_string(), "0".to_string()),
+            ("msg_sentence".to_string(), "0".to_string()),
+            ("msg_slash".to_string(), "0".to_string()),
+            ("msg_space".to_string(), "0".to_string()),
+            ("msg_true".to_string(), "0".to_string()),
             ("msg_u".to_string(), "0".to_string()),
             ("pi-a1".to_string(), "1".to_string()),
+            ("pi-tpl".to_string(), "0".to_string()),
+            ("pi-tpl".to_string(), "1".to_string()),
             ("pi-u1".to_string(), "0".to_string()),
         ]
     );
@@ -1899,7 +2263,7 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         }
     }
 
-    // A real pass: one inference per message block, none for tool rows, and the raw rows stay lexical.
+    // A real pass: one inference per message block, none for tool rows, and the raw rows stay lexical. The pass takes every block of the table at once.
     let engine = TestEngine::new();
     let local_embeddings = component(&engine, LocalEmbeddingsLimits::default());
     let project = ProjectScope::new(PROJECT).unwrap();
@@ -1909,7 +2273,10 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         dispatcher
             .run_pass(
                 eligibility(&project),
-                &bounds(),
+                &DispatchBounds {
+                    max_jobs: NonZeroUsize::new(expected_messages.len()).unwrap(),
+                    ..bounds()
+                },
                 &budget(Duration::from_secs(30)),
                 NOW,
                 &mut |event| events.push(event),
@@ -2039,6 +2406,67 @@ async fn mixed_sessions_create_pending_only_for_message_text() {
         "the counter sees the leak"
     );
     assert_eq!(pending_now.len(), expected_messages.len() + 1);
+}
+
+/// A unit of a marked message that a daemon before the record published as explicit user text replays when it is offered again: the record is no part of the unit's identity, role, or request digest, so the offer conflicts with nothing, retains nothing, and leaves the Kernel's admission row with the class it was recorded under.
+#[test]
+fn a_marked_unit_published_before_the_record_replays_with_its_class() {
+    let dir = tempfile::tempdir().unwrap();
+    let corpus = Corpus::open(dir.path());
+    corpus.seed();
+    let publisher = corpus.publisher();
+    const BODY: &str = "Cut release branches from main every Tuesday.";
+    // The base tree reads no record, so it published the marked part as it publishes a part with none.
+    let before = opencode_units(&opencode_session(), &opencode_user("msg_cmd", BODY, 100)).unwrap();
+    let first = publisher.publish(&before[0], NOW).unwrap();
+    assert!(!first.replayed);
+    let marked = opencode_units(
+        &opencode_session(),
+        &opencode_user_marked("msg_cmd", 100, &[(BODY, Some(json!("/release v2")))]),
+    )
+    .unwrap();
+    let tip = corpus.tip();
+    let single = publisher.publish(&marked[0], NOW).unwrap();
+    // Capture offers a window through the screened batch, whose replay reads the receipt on a path of its own.
+    let batch = publish_screened(&publisher, &marked, NOW, None).unwrap();
+    for again in [&single, published(&batch[0])] {
+        assert!(again.replayed, "the offer replays from the receipt");
+        // The answer names the class the rule gives the unit now; the Kernel's row, below, keeps the class it was recorded under.
+        assert_eq!(
+            again.admission,
+            (
+                SourceClass::UntrustedRepoText,
+                TaintClass::RepoUntrustedText
+            )
+        );
+        assert_eq!(
+            (again.object_id.as_str(), again.evidence_object_id.as_str()),
+            (first.object_id.as_str(), first.evidence_object_id.as_str())
+        );
+    }
+    assert_eq!(corpus.tip(), tip, "the replay commits nothing");
+    let kernel_db = Connection::open_with_flags(
+        dir.path().join("kernel/kernel.sqlite"),
+        OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap();
+    let admissions: Vec<(String, String)> = kernel_db
+        .prepare(
+            "SELECT source_class,taint_class FROM admission_decisions WHERE subject_object_id=?1",
+        )
+        .unwrap()
+        .query_map([&first.object_id], |row| Ok((row.get(0)?, row.get(1)?)))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(
+        admissions,
+        vec![(
+            SourceClass::ExplicitUser.as_str().to_owned(),
+            TaintClass::UserExplicit.as_str().to_owned(),
+        )],
+        "the Kernel's row keeps the class the unit was recorded under"
+    );
 }
 
 #[path = "../src/compression_fidelity_corpus.rs"]
@@ -3027,6 +3455,7 @@ fn document_unit(path: &str, revision: &str, text: &str) -> SourceUnit {
         representation: Representation::Text,
         text: text.to_string(),
         role: "document".to_string(),
+        not_typed: false,
         outcome: None,
     }
 }
@@ -3094,6 +3523,7 @@ fn repository_documents_keep_their_own_evidence_beside_an_equal_commit_message()
         representation: Representation::CommitMessage,
         text: text.to_string(),
         role: "commit".to_string(),
+        not_typed: false,
         outcome: None,
     };
     let units = [commit, document_unit("NOTES.md", "1", text)];
@@ -3222,6 +3652,137 @@ fn repository_documents_publish_untrusted_supersede_and_project() {
     assert_eq!(dense, 0, "repository documents stay lexical-only");
 }
 
+/// A line comment and a typed answer from before the caller's bound contribute nothing. The bound goes by the kind of the part and not by the look of an id: a message's own text and a tool's output are taken at any age, also those of a message whose id begins like the ids of the two.
+#[test]
+fn only_answers_and_comments_are_bound_by_their_age() {
+    let at = 1_700_000_000_000u64;
+    let (own_comment, own_answer) = (
+        "opencode-line-comment#msg",
+        "opencode-question-answer#msg#0#0",
+    );
+    let mut commented = opencode_user(own_comment, "see below", at);
+    commented["parts"].as_array_mut().unwrap().push(json!({
+        "id": "prt_c", "type": "text", "synthetic": true, "text": "The user commented on line 12.",
+        "metadata": { "opencodeComment": { "comment": "Retry it." } },
+    }));
+    let asked = json!({
+        "info": { "id": own_answer, "sessionID": SESSION, "role": "assistant",
+                  "time": { "created": at - 10, "completed": at - 5 } },
+        "parts": [
+            { "type": "text", "text": "One question." },
+            { "id": "prt_q", "sessionID": SESSION, "messageID": own_answer,
+              "type": "tool", "callID": "call_q", "tool": "question",
+              "state": {
+                  "status": "completed",
+                  "input": { "questions": [{ "question": "Which port?", "options": [] }] },
+                  "output": "User has answered your questions: \"Which port?\"=\"4321\". You can now continue with the user's answers in mind.",
+                  "metadata": { "answers": [["4321"]] },
+                  "time": { "start": at - 8, "end": at },
+              } },
+        ],
+    });
+    for (message, own, aside, tools) in [
+        (&commented, own_comment, "opencode-line-comment#prt_c", 0),
+        (&asked, own_answer, "opencode-question-answer#prt_q#0#0", 1),
+    ] {
+        for (not_before, expected) in [(at, vec![own, aside]), (at + 1, vec![own])] {
+            let not_before = i64::try_from(not_before).unwrap();
+            let units = opencode_units_within(
+                &opencode_session(),
+                message,
+                not_before,
+                &mut |_| false,
+                &mut |_| true,
+            )
+            .unwrap()
+            .unwrap();
+            let (texts, tool_units): (Vec<_>, Vec<_>) = units
+                .iter()
+                .partition(|unit| unit.class == OccurrenceClass::Messages);
+            let ids: Vec<&str> = texts.iter().map(|unit| identity_of(unit)[3].1).collect();
+            assert_eq!(ids, expected, "{own} {not_before}");
+            assert_eq!(tool_units.len(), tools, "{own} {not_before}");
+        }
+    }
+}
+
+/// The shared fixture holds OpenCode records with the user words the plugin offers beside a message's own text: typed answers of the question tool and line comments. The adapter yields the same ids and texts as typed user texts at block 0, dated by the reply or the message. Every tool part keeps its own unit, also one that offers no answer.
+#[test]
+fn opencode_answers_and_line_comments_match_the_shared_fixture() {
+    let fixture: Value = serde_json::from_str(
+        &std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "../../packages/opencode-plugin/src/shared/__fixtures__/opencode-question-answers.json",
+        ))
+        .unwrap(),
+    )
+    .unwrap();
+    let session = SessionIdentity {
+        session_id: fixture["session"].as_str().unwrap().to_owned(),
+        ..opencode_session()
+    };
+    let cases = fixture["cases"].as_array().unwrap();
+    assert!(!cases.is_empty());
+    for case in cases {
+        let name = &case["name"];
+        let message = &case["message"];
+        let units = opencode_units(&session, message)
+            .unwrap_or_else(|refusal| panic!("{name}: {refusal:?}"));
+        let parts = message["parts"].as_array().unwrap();
+        let tools = parts.iter().filter(|part| part["type"] == "tool").count();
+        let (texts, tool_units): (Vec<_>, Vec<_>) = units
+            .iter()
+            .partition(|unit| unit.class == OccurrenceClass::Messages);
+        assert_eq!(tool_units.len(), tools, "{name}");
+        let mut own = Vec::new();
+        let mut entries = Vec::new();
+        for unit in texts {
+            assert!(!unit.not_typed, "{name}");
+            let identity = identity_of(unit);
+            let (_, id) = identity[3];
+            if id == message["info"]["id"] {
+                own.push(unit.text.as_str());
+                continue;
+            }
+            assert_eq!(identity[4], ("block_index", "0"), "{name}");
+            assert_eq!(unit.role, "user", "{name}");
+            entries.push(json!({ "id": id, "text": unit.text, "revision": unit.revision }));
+        }
+        assert_eq!(json!(entries), case["entries"], "{name}");
+        assert_eq!(json!(own.first()), case["own"], "{name}");
+    }
+}
+
+/// A line comment takes the record of its message's own text, and a mark on the comment part itself is no record.
+#[test]
+fn a_line_comment_is_as_typed_as_its_message() {
+    for (own_mark, comment_mark, not_typed) in [
+        (None, None, false),
+        (Some(json!(false)), None, true),
+        (Some(json!("/review now")), None, true),
+        (None, Some(json!(false)), false),
+    ] {
+        let mut message = opencode_user_marked("msg_u", 1_000, &[("A body.", own_mark)]);
+        let mut comment = json!({
+            "id": "prt_c", "type": "text", "text": "The user made the following comment",
+            "metadata": { "opencodeComment": { "comment": "rename this" } },
+        });
+        if let Some(mark) = comment_mark {
+            comment["metadata"]["eidnara-typed"] = mark;
+        }
+        message["parts"].as_array_mut().unwrap().push(comment);
+        let units = opencode_units(&opencode_session(), &message).unwrap();
+        let read: Vec<(&str, bool)> = units
+            .iter()
+            .map(|unit| (unit.text.as_str(), unit.not_typed))
+            .collect();
+        assert_eq!(
+            read,
+            [("A body.", not_typed), ("rename this", not_typed)],
+            "{message}"
+        );
+    }
+}
+
 /// The shared Pi codec fixture is the producer's row shape: every message entry row reaches the adapter's sources, and every other entry type is refused by its type alone.
 #[test]
 fn the_shared_pi_fixture_rows_carry_the_entry_identity_the_adapter_reads() {
@@ -3235,6 +3796,7 @@ fn the_shared_pi_fixture_rows_carry_the_entry_identity_the_adapter_reads() {
     .unwrap();
     let rows = fixture["rows"].as_array().unwrap();
     let mut messages = 0;
+    let mut marked_rows = 0;
     for row in rows {
         let adapted = pi_units(&pi_session(), row);
         if row["type"] == "message" {
@@ -3248,6 +3810,16 @@ fn the_shared_pi_fixture_rows_carry_the_entry_identity_the_adapter_reads() {
                 "{}: {adapted:?}",
                 row["id"]
             );
+            // The plugin's record on a user row marks every unit of that row, and no other; the marked row holds text, so it has units to mark.
+            if let Ok(units) = &adapted {
+                let marked = row.get("userTyped") == Some(&json!(false));
+                marked_rows += usize::from(marked && !units.is_empty());
+                assert!(
+                    units.iter().all(|unit| unit.not_typed == marked),
+                    "{}",
+                    row["id"]
+                );
+            }
         } else {
             assert_eq!(
                 adapted,
@@ -3267,6 +3839,10 @@ fn the_shared_pi_fixture_rows_carry_the_entry_identity_the_adapter_reads() {
         }
     }
     assert!(messages > 0 && messages < rows.len());
+    assert_eq!(
+        marked_rows, 1,
+        "the fixture holds a user row with the record, and the adapter gives it units"
+    );
 }
 
 /// `(retention_class, retain_until, invalidated_commit_seq)` of an evidence row, read straight from the store.
@@ -4034,9 +4610,15 @@ fn a_commit_time_replay_names_the_evidence_the_stored_descriptor_cites() {
     let unit = pi_text_unit("pi-u2", "the same words twice");
     // Between the preview and the commit, a batch publishes the sibling and the unit; the unit's descriptor cites the sibling's evidence row.
     let kernel = Arc::clone(&corpus.kernel);
+    let tip = corpus.tip();
     let (batch_sibling, batch_unit) = (sibling.clone(), unit.clone());
-    set_before_descriptor_commit_for_test(Some(Arc::new(move || {
-        set_before_descriptor_commit_for_test(None);
+    let hook = Arc::new(move || {
+        set_before_descriptor_commit_for_test(&kernel, None);
+        assert_eq!(
+            kernel.tip().unwrap(),
+            tip + 1,
+            "the hook runs behind the outer publication's evidence commit, so behind its receipt preview"
+        );
         let other_publisher = SourcePublisher {
             kernel: &kernel,
             domain_id: "domain",
@@ -4055,9 +4637,10 @@ fn a_commit_time_replay_names_the_evidence_the_stored_descriptor_cites() {
             None,
         )
         .unwrap();
-    })));
+    });
+    set_before_descriptor_commit_for_test(&corpus.kernel, Some(hook));
     let published = publisher.publish(&unit, NOW).unwrap();
-    set_before_descriptor_commit_for_test(None);
+    set_before_descriptor_commit_for_test(&corpus.kernel, None);
     assert!(
         published.replayed,
         "the batch's commit replayed at the commit"
@@ -4080,6 +4663,34 @@ fn a_commit_time_replay_names_the_evidence_the_stored_descriptor_cites() {
         published.evidence_id,
         "the stored-receipt replay agrees"
     );
+}
+
+/// A hook runs for the publications of the kernel it was installed for and for no other kernel's, and clearing one kernel's hook leaves another's installed; under `cargo test` every test of this file publishes in one process.
+#[test]
+fn a_before_commit_hook_runs_only_for_the_kernel_it_was_installed_for() {
+    use daemon::harness_sources::set_before_descriptor_commit_for_test;
+    let (dir, other_dir) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    let (corpus, other) = (Corpus::open(dir.path()), Corpus::open(other_dir.path()));
+    let (runs, other_runs) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+    for (store, count) in [(&corpus, &runs), (&other, &other_runs)] {
+        store.seed();
+        let count = Arc::clone(count);
+        let hook = Arc::new(move || {
+            count.fetch_add(1, Ordering::SeqCst);
+        });
+        set_before_descriptor_commit_for_test(&store.kernel, Some(hook));
+    }
+    let counts = || [&runs, &other_runs].map(|count| count.load(Ordering::SeqCst));
+    let unit = pi_text_unit("pi-u1", "one unit");
+    let fresh = pi_text_unit("pi-u2", "another");
+    assert!(!other.publisher().publish(&unit, NOW).unwrap().replayed);
+    let after_other = counts();
+    set_before_descriptor_commit_for_test(&other.kernel, None);
+    assert!(!other.publisher().publish(&fresh, NOW).unwrap().replayed);
+    assert!(!corpus.publisher().publish(&unit, NOW).unwrap().replayed);
+    set_before_descriptor_commit_for_test(&corpus.kernel, None);
+    assert_eq!(after_other, [0, 1], "only the publishing kernel's hook ran");
+    assert_eq!(counts(), [1, 1], "each hook ran once, for its own kernel");
 }
 
 /// A descriptor receipt whose result names another unit's descriptor is a corrupt receipt: the replay refuses instead of answering with that descriptor and its evidence.
@@ -4546,85 +5157,88 @@ fn a_tool_rerun_leaves_exactly_one_live_generation() {
     );
 }
 
-/// OQ11 measurement: the cost of one capture batch of re-runs against a store holding 10 000 live `raw_tool_spans` descriptors, against the 500 ms criterion: a full 32-unit window of distinct calls, every one retiring a predecessor. Run with `cargo +1.98 nextest run --locked -p daemon --all-features --run-ignored only -E 'test(rerun_lookup_cost)' --no-capture`.
+/// C8 (`sc-rerun-exactly-one-live-generation`) past one inventory page: one screened window of 32 re-runs of distinct calls, against one more window of live `raw_tool_spans` descriptors than one inventory page examines, publishes every unit fresh, leaves each re-run call its successor as its one live descriptor, and leaves as many live descriptors as before the re-run. The window re-runs the 16 calls whose descriptors end the re-run lookup's first page in object-id order and the 16 that begin its second, so a lookup that stops after its first page, one that keeps only its last page's rows, or a batch that retires only its first re-run, leaves a call two live descriptors.
 #[test]
-#[ignore = "measurement"]
-fn rerun_lookup_cost_at_ten_thousand_live_tool_descriptors() {
+fn a_window_of_distinct_reruns_past_one_inventory_page_leaves_each_call_one_live_descriptor() {
+    // The live descriptors one page of the re-run lookup examines, read from the code under test so the window spans two pages whatever its page size.
+    use daemon::harness_sources::{
+        INVENTORY_PAGE_ROWS_FOR_TEST as INVENTORY_PAGE_ROWS, publish_batch,
+    };
     let dir = tempfile::tempdir().unwrap();
     let corpus = Corpus::open(dir.path());
     corpus.seed();
     let publisher = corpus.publisher();
-    for batch in 0..10 {
-        let units: Vec<SourceUnit> = (0..1000)
-            .flat_map(|index| {
-                pi_rerun(
-                    &format!("call_{batch}_{index}"),
-                    100,
-                    false,
-                    &[&format!("output {batch}")],
-                )
-            })
-            .collect();
-        let pairs: Vec<(&SourcePublisher<'_>, &SourceUnit)> =
-            units.iter().map(|unit| (&publisher, unit)).collect();
-        daemon::harness_sources::publish_batch(&corpus.kernel, Vec::new(), &pairs, NOW, None)
-            .unwrap();
-    }
-    // A full capture window: 32 tool results of distinct calls, every one a re-run, so the batch reads 32 calls and retires 32 predecessors.
-    let mut samples = Vec::new();
-    for round in 0..5u64 {
-        let window: Vec<SourceUnit> = (0..MAX_SOURCE_BATCH_UNITS)
-            .flat_map(|index| {
-                pi_rerun(
-                    &format!("call_{round}_{index}"),
-                    200 + round,
-                    false,
-                    &["re-run\n"],
-                )
-            })
-            .collect();
-        let started = std::time::Instant::now();
-        let dispositions = publish_screened(&publisher, &window, NOW, None).unwrap();
-        samples.push(started.elapsed());
-        assert!(dispositions
-            .iter()
-            .all(|disposition| matches!(disposition, UnitDisposition::Published(published) if !published.replayed)));
-    }
-    samples.sort();
-    println!(
-        "32-call re-run window at 10000 live tool descriptors: min {:?} median {:?} max {:?}",
-        samples[0], samples[2], samples[4]
-    );
-    // The same store publishing message text, which reads no tool inventory: the difference is the lookup.
-    let mut baseline = Vec::new();
-    for round in 0..5u64 {
-        let message = pi_units(
-            &pi_session(),
-            &pi_user(&format!("pi-m{round}"), "baseline", 100 + round),
-        )
-        .unwrap();
-        let started = std::time::Instant::now();
-        publish_screened(&publisher, &message, NOW, None).unwrap();
-        baseline.push(started.elapsed());
-    }
-    baseline.sort();
-    println!(
-        "message publication on the same store: min {:?} median {:?} max {:?}",
-        baseline[0], baseline[2], baseline[4]
-    );
-    // Each re-run retired its predecessor: the call has one live descriptor, the last.
-    let live: i64 =
-        Connection::open_with_flags(&corpus.kernel_db, OpenFlags::SQLITE_OPEN_READ_ONLY)
-            .unwrap()
-            .query_row(
-                "SELECT COUNT(*) FROM observations
+    let names: Vec<String> = (0..INVENTORY_PAGE_ROWS + MAX_SOURCE_BATCH_UNITS)
+        .map(|index| format!("call_{index}"))
+        .collect();
+    let units: Vec<SourceUnit> = names
+        .iter()
+        .flat_map(|call| pi_rerun(call, 100, false, &["first\n"]))
+        .collect();
+    let pairs: Vec<(&SourcePublisher<'_>, &SourceUnit)> =
+        units.iter().map(|unit| (&publisher, unit)).collect();
+    let seeded: Vec<_> = pairs
+        .chunks(kernel::MAX_DESCRIPTORS_PER_COMMIT)
+        .flat_map(|chunk| publish_batch(&corpus.kernel, Vec::new(), chunk, NOW, None).unwrap())
+        .collect();
+    assert_eq!(seeded.len(), names.len());
+    let mut by_object_id: Vec<(&str, &str)> = seeded
+        .iter()
+        .zip(&names)
+        .map(|(published, call)| (published.object_id.as_str(), call.as_str()))
+        .collect();
+    by_object_id.sort_unstable();
+    let half = MAX_SOURCE_BATCH_UNITS / 2;
+    let boundary = &by_object_id[INVENTORY_PAGE_ROWS - half..INVENTORY_PAGE_ROWS + half];
+    // `Corpus::export` holds at most 256 descriptors, fewer than this store has, so the live rows are read from the store; the payload holds each identity pair escaped twice.
+    let conn =
+        Connection::open_with_flags(&corpus.kernel_db, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+    let mut live_of = conn
+        .prepare(
+            "SELECT object_id FROM observations
              WHERE observation_kind='source_descriptor' AND invalidated_commit_seq IS NULL
                AND instr(observation_payload, ?1) > 0",
-                [r#"[\"tool_call_id\",\"call_0_0\"]"#],
+        )
+        .unwrap();
+    let live_descriptors = || -> usize {
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM observations
+                 WHERE observation_kind='source_descriptor' AND invalidated_commit_seq IS NULL",
+                [],
                 |row| row.get(0),
             )
             .unwrap();
-    assert_eq!(live, 1);
+        usize::try_from(count).unwrap()
+    };
+    // The seeded descriptors are every live descriptor of the store, so the lookup's pages break where this order does.
+    assert_eq!(live_descriptors(), names.len());
+
+    let window: Vec<SourceUnit> = boundary
+        .iter()
+        .flat_map(|(_, call)| pi_rerun(call, 200, false, &["re-run\n"]))
+        .collect();
+    let dispositions = publish_screened(&publisher, &window, NOW, None).unwrap();
+    assert_eq!(dispositions.len(), MAX_SOURCE_BATCH_UNITS);
+    let successors = published_units(&dispositions);
+    assert!(successors.iter().all(|published| !published.replayed));
+    for ((predecessor, call), successor) in boundary.iter().zip(&successors) {
+        assert_ne!(successor.object_id, *predecessor);
+        let live: Vec<String> = live_of
+            .query_map([format!(r#"[\"tool_call_id\",\"{call}\"]"#)], |row| {
+                row.get(0)
+            })
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert_eq!(
+            live,
+            [successor.object_id.as_str()],
+            "{call} keeps one live descriptor, its successor"
+        );
+    }
+    // Each successor replaces one predecessor, so a retirement past the window's predecessors leaves fewer live descriptors than the seeding did.
+    assert_eq!(live_descriptors(), names.len());
 }
 
 fn cited_evidence_id(corpus: &Corpus, descriptor_object_id: &str) -> String {
@@ -4669,5 +5283,50 @@ fn a_replay_reports_the_evidence_row_its_descriptor_cites() {
                 "unit {index}: the evidence object is the cited row's"
             );
         }
+    }
+}
+
+/// A command's stored body and a message the user typed in the same words, published in one batch, cite two evidence rows: the reviewer reads an evidence row's writer from one descriptor that cites it, so one row for both would give the typed message the body's writer or the body the user's. Two typed messages of those words still share a row. Rejects a batch that shares evidence by class and text alone, in either order of the two.
+#[test]
+fn a_marked_body_and_an_equal_typed_message_cite_evidence_rows_of_their_own() {
+    const WORDS: &str = "Cut release branches from main every Tuesday.";
+    let unit = |id: &str, mark: Option<Value>| {
+        opencode_units(
+            &opencode_session(),
+            &opencode_user_marked(id, 100, &[(WORDS, mark)]),
+        )
+        .unwrap()
+        .remove(0)
+    };
+    for body_first in [true, false] {
+        let dir = tempfile::tempdir().unwrap();
+        let corpus = Corpus::open(dir.path());
+        corpus.seed();
+        let publisher = corpus.publisher();
+        let body = unit("msg_body", Some(json!("/release v2")));
+        let typed = [unit("msg_typed", None), unit("msg_typed_again", None)];
+        let units = if body_first {
+            vec![body, typed[0].clone(), typed[1].clone()]
+        } else {
+            vec![typed[0].clone(), typed[1].clone(), body]
+        };
+        let fresh = publish_screened(&publisher, &units, NOW, None).unwrap();
+        let cited: Vec<String> = fresh
+            .iter()
+            .map(|disposition| cited_evidence_id(&corpus, &published(disposition).object_id))
+            .collect();
+        let (body_row, typed_rows) = if body_first {
+            (&cited[0], &cited[1..])
+        } else {
+            (&cited[2], &cited[..2])
+        };
+        assert_eq!(
+            typed_rows[0], typed_rows[1],
+            "body first: {body_first}; two typed messages of equal text share a row"
+        );
+        assert_ne!(
+            body_row, &typed_rows[0],
+            "body first: {body_first}; the body's row is not the typed message's"
+        );
     }
 }

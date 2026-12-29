@@ -1,40 +1,69 @@
 import "@eidnara/opencode/config/prune-config-leaf";
-import { existsSync } from "node:fs";
+import { realpathSync } from "node:fs";
 import {
     eidnaraProjectConfigBasePath,
     eidnaraUserConfigBasePath,
-    MAX_CONFIG_TIER_BYTES,
+    homeFault,
+    resolveEidnaraProjectConfigPath,
 } from "@eidnara/opencode/config/config-paths";
 import {
     type ConfigAdmission,
+    checkNesting,
+    findTierFile,
+    isMissingTier,
+    readTierFile,
     rejectedAuthorityKeys,
+    screenProjectTier,
     screenUserTier,
     withdrawUnresolvedFoldAuthority,
 } from "@eidnara/opencode/config/fold-authority";
 import type { LoadOutcome } from "@eidnara/opencode/config/load-outcome";
 import {
     constrainProjectMemorySwitches,
+    constrainProjectTextCompression,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
+    type LoadedOffSources,
+    loadBeside,
+    loadedOffSources,
     type MemoryOptOutTier,
+    memoryOptOutTier,
+    optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
 } from "@eidnara/opencode/config/project-security";
-import { pruneConfigLeaves } from "@eidnara/opencode/config/prune-config-leaf";
+import {
+    dropFailedEntries,
+    ENTRY_DROPPED,
+    pruneConfigLeaves,
+} from "@eidnara/opencode/config/prune-config-leaf";
 import {
     assertKnownConfigKeys,
     type ConfigKeySource,
     dropRemovedConfigKeys,
     type EidnaraConfig,
     EidnaraConfigSchema,
+    keepPrincipal,
+    lostPrincipalToken,
     parseEidnaraConfig,
+    refuseUnusablePrincipal,
+    shownFilePath,
+    writesPrincipal,
 } from "@eidnara/opencode/config/schema/eidnara";
-import { redactConfigIssuePath } from "@eidnara/opencode/config/schema/issue-path";
-import { substituteConfigVariables } from "@eidnara/opencode/config/variable";
+import {
+    describeRejectedKeyPath,
+    redactConfigIssuePath,
+    redactConfigValue,
+} from "@eidnara/opencode/config/schema/issue-path";
+import { takeUnreadTransientTools } from "@eidnara/opencode/config/transient-tools";
+import {
+    type SubstituteFailure,
+    substituteConfigVariables,
+} from "@eidnara/opencode/config/variable";
+import { resolveProjectRootDirectory } from "@eidnara/opencode/features/context/project-identity";
 import { isPrototypePollutionKey, parseConfigJsonc } from "@eidnara/opencode/shared/jsonc-parser";
 import { setOutputReserveConfig } from "@eidnara/opencode/shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "@eidnara/opencode/shared/prompt-surface";
-import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import { setWindowOverlayPath } from "@eidnara/opencode/shared/window-geometry";
 
 export type { LoadOutcome } from "@eidnara/opencode/config/load-outcome";
@@ -44,20 +73,26 @@ export interface LoadPiConfigOptions {
 }
 
 export interface LoadPiConfigResult {
-    config: EidnaraConfig;
+    config: EidnaraConfig & LoadedOffSources;
     /** registrationPromptSurface contains USER-tier defaults and overrides before project routing merges. */
     registrationPromptSurface: PromptSurfaceConfig;
+    /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
+    isHomeDeclined: boolean;
     warnings: string[];
     loadedFromPaths: string[];
+    admission: ConfigAdmission;
 }
 
 export interface LoadPiConfigResultDetailed extends LoadPiConfigResult {
     loadOutcome: LoadOutcome;
-    admission: ConfigAdmission;
     sources: {
         userConfig: LoadOutcome;
         projectConfig: LoadOutcome;
     };
+    /**
+     * `substitutionFailures` records only `{env:}` and `{file:}` failures. A sensitive-path advisory
+     * alone sets `loadOutcome` to `substitution-failure` and leaves this list empty.
+     */
     substitutionFailures: Array<{
         keyPath: string;
         source: "user" | "project";
@@ -70,35 +105,24 @@ interface LoadedConfigFile extends ConfigKeySource {
     scope: "user" | "project";
     config: Record<string, unknown>;
     warnings: string[];
+    substitutionFailures: SubstituteFailure[];
     loadOutcome: LoadOutcome;
     authorityRejections: string[];
-}
-
-function getProjectConfigPaths(cwd: string): string[] {
-    const basePath = eidnaraProjectConfigBasePath(cwd);
-    return [`${basePath}.jsonc`, `${basePath}.json`];
-}
-
-/** Empty when the environment provides no absolute home: there is no user tier to read. */
-function getUserConfigPaths(): string[] {
-    const basePath = eidnaraUserConfigBasePath();
-    if (basePath === undefined) return [];
-    return [`${basePath}.jsonc`, `${basePath}.json`];
-}
-
-function resolveFirstExisting(paths: string[]): string | undefined {
-    return paths.find((path) => existsSync(path));
+    /** The warning on the user's file where its list of transient tools cannot be read. */
+    unreadTransientTools?: string;
+    /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
+    unreadPath?: string;
 }
 
 function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFile | null {
+    let read: ReturnType<typeof readTierFile> | undefined;
     try {
         // A FIFO without a writer would block a plain read; the regular-file reader rejects it and
         // a directory, so either becomes this file's load warning instead of a hang.
-        const rawText = readRegularFileSync(path, MAX_CONFIG_TIER_BYTES);
-        const screen =
-            scope === "user"
-                ? screenUserTier(rawText)
-                : { text: rawText, rejections: [], warnings: [] };
+        read = readTierFile(path, scope);
+        const { rawText, rejections: refusals } = read;
+        checkNesting(rawText, 1);
+        const screen = scope === "user" ? screenUserTier(rawText) : screenProjectTier(rawText);
         const substituted = substituteConfigVariables({
             text: screen.text,
             configPath: path,
@@ -106,6 +130,8 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             // Project configs cannot expand `{env:}` or `{file:}` tokens because they may expose secrets.
             isProjectConfig: scope === "project",
         });
+        // A token outside a string can bring containers with it.
+        checkNesting(substituted.text);
         const rejectedKeyPaths: (string | number)[][] = [];
         const parsed = parseConfigJsonc<unknown>(substituted.text, {
             onRejectedKey: (keyPath) => rejectedKeyPaths.push([...keyPath]),
@@ -115,9 +141,10 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             throw new Error(`config root must be a JSON object, got ${redactConfigValue(parsed)}`);
         }
         const config = parsed;
+        if (scope === "user" && lostPrincipalToken(substituted.failures)) config.principal = null;
         const unsafeKeyWarnings = rejectedKeyPaths.map(
             (keyPath) =>
-                `Ignored unsafe config key "${keyPath.join(".")}" (security: prototype-pollution keys are not allowed).`,
+                `Ignored unsafe config key ${describeRejectedKeyPath(keyPath)} (security: prototype-pollution keys are not allowed).`,
         );
         return {
             path,
@@ -128,10 +155,19 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             warnings: [...substituted.warnings, ...unsafeKeyWarnings, ...screen.warnings].map(
                 (warning) => `${path}: ${warning}`,
             ),
+            substitutionFailures: substituted.failures,
             authorityRejections: [
+                ...refusals,
                 ...screen.rejections,
                 ...rejectedAuthorityKeys(rejectedKeyPaths),
             ].map((rejection) => `${path}: ${rejection}`),
+            unreadTransientTools: takeUnreadTransientTools(
+                scope,
+                path,
+                refusals.length === 0 ? rawText : undefined,
+                config,
+            ),
+            // A sensitive-path advisory in `substituted.warnings` alone sets `loadOutcome` to `substitution-failure`.
             loadOutcome:
                 rejectedKeyPaths.length > 0
                     ? "schema-recovery"
@@ -140,38 +176,36 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
                       : "ok",
         };
     } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
+        // A file that went between the look and the open is a missing one, as for the daemon.
+        const beside = read ? null : loadBeside(path, (json) => loadConfigFile(json, scope));
+        if (read === undefined && isMissingTier(error, path)) return beside;
+        const failure = error instanceof Error ? error.message : String(error);
+        const message = [...(read?.rejections ?? []), failure].join("; ");
         const warning = `${path}: failed to load config: ${message}; using defaults for this file.`;
         return {
             path,
             writtenText: "",
             tokensSubstituted: scope === "user",
             scope,
-            config: {},
+            config:
+                scope === "user" && writesPrincipal(read?.rawText ?? "") ? { principal: null } : {},
+            ...optOutsBeside(beside),
+            unreadPath: path,
             warnings: [warning],
+            substitutionFailures: [],
             authorityRejections: [warning],
+            unreadTransientTools: takeUnreadTransientTools(
+                scope,
+                path,
+                read?.rejections.length === 0 ? read.rawText : undefined,
+                {},
+            ),
             loadOutcome:
                 typeof (error as { code?: unknown }).code === "string"
                     ? "project-file-io-error"
                     : "project-file-parse-error",
         };
     }
-}
-
-function redactConfigValue(value: unknown): string {
-    if (value === undefined) return "<missing>";
-    if (value === null) return "null";
-    if (typeof value === "string") {
-        return `string, ${value.length} char${value.length === 1 ? "" : "s"}`;
-    }
-    if (typeof value === "number") return `number ${value}`;
-    if (typeof value === "boolean") return `boolean ${value}`;
-    if (Array.isArray(value)) return `array, ${value.length} item${value.length === 1 ? "" : "s"}`;
-    if (typeof value === "object") {
-        const keys = Object.keys(value as Record<string, unknown>);
-        return `object with keys [${keys.join(", ")}]`;
-    }
-    return typeof value;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -272,6 +306,8 @@ function overlaySuppliesIssue(
     return depth > 0 && hasOwnPath(overlay, path.slice(0, depth));
 }
 
+const OWNED_BY_USER = " in the user config";
+
 function parsePiConfig(
     rawConfig: Record<string, unknown>,
     { recoveredTopLevelKeys = [], tier = "user", merged, source }: ParsePiConfigOptions = {},
@@ -281,6 +317,7 @@ function parsePiConfig(
 } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     const parsed = assertKnownConfigKeys(rawConfig, source);
+    if (source) refuseUnusablePrincipal(parsed, source.path);
     if (parsed.success) {
         return { config: parsed.data, warnings: preMigrationWarnings };
     }
@@ -306,7 +343,6 @@ function parsePiConfig(
 
     for (const key of errorPaths) {
         recoveredTopLevelKeys.push(key);
-        const isAgentConfig = key === "context_researcher";
         const issuePaths = issuePathsByKey.get(key) ?? [];
         const projectIssue =
             merged !== undefined &&
@@ -327,7 +363,11 @@ function parsePiConfig(
             continue;
         }
 
-        if (isAgentConfig) {
+        // A `disable` of a wrong form may be meant as a no, so the agent goes. Any other wrong field takes its default below.
+        if (
+            key === "context_researcher" &&
+            issuePaths.some((path) => path.length < 2 || path[1] === "disable")
+        ) {
             delete patched[key];
             warnings.push(
                 `"${key}": invalid agent configuration, ignoring. Check your eidnara.jsonc.`,
@@ -380,7 +420,7 @@ function parsePiConfig(
             }
             if (prunedBlock !== undefined) {
                 patched[key] = prunedBlock;
-                const owner = merged !== undefined && !projectIssue ? " in the user config" : "";
+                const owner = merged !== undefined && !projectIssue ? OWNED_BY_USER : "";
                 warnings.push(
                     `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}${owner}, using defaults for those.`,
                 );
@@ -396,7 +436,12 @@ function parsePiConfig(
         );
     }
 
-    const retryParsed = parseEidnaraConfig(patched);
+    let retryParsed = parseEidnaraConfig(patched);
+    if (!retryParsed.success) {
+        const rest = dropFailedEntries(patched, retryParsed.error.issues);
+        warnings.push(...rest.keys.map((key) => `"${key}": ${ENTRY_DROPPED}`));
+        retryParsed = parseEidnaraConfig(rest.patched);
+    }
     if (retryParsed.success) {
         return { config: retryParsed.data, warnings };
     }
@@ -407,54 +452,41 @@ function parsePiConfig(
     }
     warnings.push("Config recovery failed, using all defaults.");
     warnings.push(...keepMemorySwitchOptOuts(defaults, [{ tier, raw: rawConfig }]));
+    keepPrincipal(defaults, rawConfig);
     return { config: defaults, warnings };
 }
 
 export function loadPiConfig(opts: LoadPiConfigOptions = {}): LoadPiConfigResult {
-    const { config, registrationPromptSurface, warnings, loadedFromPaths } =
-        loadPiConfigDetailed(opts);
-    return { config, registrationPromptSurface, warnings, loadedFromPaths };
-}
-
-function collectEmptyStringPaths(value: unknown, prefix = ""): string[] {
-    if (typeof value === "string") {
-        return value === "" && prefix ? [prefix] : [];
-    }
-    if (Array.isArray(value) || value === null || typeof value !== "object") {
-        return [];
-    }
-
-    const paths: string[] = [];
-    for (const [key, child] of Object.entries(value as Record<string, unknown>)) {
-        const nextPrefix = prefix ? `${prefix}.${key}` : key;
-        paths.push(...collectEmptyStringPaths(child, nextPrefix));
-    }
-    return paths;
+    const {
+        config,
+        registrationPromptSurface,
+        isHomeDeclined,
+        warnings,
+        loadedFromPaths,
+        admission,
+    } = loadPiConfigDetailed(opts);
+    return {
+        config,
+        registrationPromptSurface,
+        isHomeDeclined,
+        warnings,
+        loadedFromPaths,
+        admission,
+    };
 }
 
 function bindSubstitutionFailures(
     loaded: LoadedConfigFile,
 ): Array<{ keyPath: string; source: "user" | "project"; message: string }> {
-    if (loaded.warnings.length === 0 || loaded.loadOutcome !== "substitution-failure") {
-        return [];
-    }
-    const emptyPaths = collectEmptyStringPaths(loaded.config);
-    return loaded.warnings.map((message) => {
-        const matchedPath = emptyPaths.find((path) => {
-            const tail = path.split(".").at(-1) ?? path;
-            return message.includes(path) || message.toLowerCase().includes(tail.toLowerCase());
-        });
-        return {
-            keyPath: matchedPath ?? "<unknown>",
-            source: loaded.scope,
-            message,
-        };
-    });
+    return loaded.substitutionFailures.map(({ message, path }) => ({
+        keyPath: path === undefined ? "<unknown>" : redactConfigIssuePath(path).join("."),
+        source: loaded.scope,
+        message: `${loaded.path}: ${message}`,
+    }));
 }
 
 function combinedOutcome(args: {
     sources: LoadPiConfigResultDetailed["sources"];
-    substitutionFailures: LoadPiConfigResultDetailed["substitutionFailures"];
     recoveredTopLevelKeys: string[];
 }): LoadOutcome {
     const sourceOutcomes = Object.values(args.sources);
@@ -463,7 +495,7 @@ function combinedOutcome(args: {
     if (args.recoveredTopLevelKeys.length > 0 || sourceOutcomes.includes("schema-recovery")) {
         return "schema-recovery";
     }
-    if (args.substitutionFailures.length > 0) return "substitution-failure";
+    if (sourceOutcomes.includes("substitution-failure")) return "substitution-failure";
     return "ok";
 }
 
@@ -472,23 +504,30 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     const loadedFiles: LoadedConfigFile[] = [];
     const warnings: string[] = [];
 
-    const projectPath = resolveFirstExisting(getProjectConfigPaths(cwd));
+    const projectPath = findTierFile(eidnaraProjectConfigBasePath(cwd));
     if (projectPath) {
         const loaded = loadConfigFile(projectPath, "project");
         if (loaded) loadedFiles.push(loaded);
     }
 
-    const userPath = resolveFirstExisting(getUserConfigPaths());
+    // Without an absolute home from the environment there is no user tier to read.
+    const userBasePath = eidnaraUserConfigBasePath();
+    const userPath = userBasePath === undefined ? undefined : findTierFile(userBasePath);
     if (userPath) {
         const loaded = loadConfigFile(userPath, "user");
         if (loaded) loadedFiles.push(loaded);
     }
+    const fault = userPath === undefined ? homeFault("load") : undefined;
+    if (fault) warnings.push(`[user config] ${fault}; using defaults for this file.`);
 
     let rawConfig: Record<string, unknown> = {};
     const mergeFiles = [...loadedFiles].sort((a, b) => {
         if (a.scope === b.scope) return 0;
         return a.scope === "user" ? -1 : 1;
     });
+    const optOutTiers = mergeFiles.map((file) =>
+        memoryOptOutTier(file.scope, file, file.loadOutcome),
+    );
     const userLoaded = mergeFiles.find((f) => f.scope === "user");
     const userRaw = userLoaded?.config;
     if (userLoaded) {
@@ -499,7 +538,8 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         );
     }
     // A cloned repository may delay compaction but must not lower thresholds enough to increase history_summarizer work for the user's account.
-    const trustedBaseConfig = parsePiConfig(userRaw ?? {}, { source: userLoaded }).config;
+    const trustedBase = parsePiConfig(userRaw ?? {}, { source: userLoaded });
+    const trustedBaseConfig = trustedBase.config;
     let merged: ParsePiConfigOptions["merged"];
     let projectRaw: Record<string, unknown> = {};
 
@@ -517,10 +557,10 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
             for (const warning of stripUnsafeProjectConfigFields(projectRaw)) {
                 warnings.push(`${prefix} ${warning}`);
             }
-            for (const warning of constrainProjectMemorySwitches({
-                projectRaw,
-                trustedBaseConfig,
-            })) {
+            for (const warning of [
+                ...constrainProjectMemorySwitches({ projectRaw, trustedBaseConfig }),
+                ...constrainProjectTextCompression({ projectRaw, trustedBaseConfig }),
+            ]) {
                 warnings.push(`${prefix} ${warning}`);
             }
             if (userRaw !== undefined) {
@@ -551,34 +591,40 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     });
     setOutputReserveConfig(parsed.config.output_reserve);
     setWindowOverlayPath(parsed.config.models?.window_overlay_path);
-    warnings.push(...parsed.warnings.map((warning) => `[merged config] ${warning}`));
-    for (const warning of keepMemorySwitchOptOuts(parsed.config, [
-        { tier: "user", raw: userRaw ?? {} },
-        { tier: "project", raw: projectRaw },
-    ])) {
-        warnings.push(`[merged config] ${warning}`);
+    // A project override can hide an invalid user field from the merged parse, which names one that it sees as the user's.
+    const told = new Set(parsed.warnings.map((warning) => warning.replace(OWNED_BY_USER, "")));
+    for (const warning of trustedBase.warnings) {
+        if (!told.has(warning)) warnings.push(`[user config] ${warning}`);
     }
+    warnings.push(...parsed.warnings.map((warning) => `[merged config] ${warning}`));
     const admission = admissionOf(loadedFiles);
-    warnings.push(
+    // First, since the start toast and the doctors show a few warnings alone.
+    warnings.unshift(
         ...withdrawUnresolvedFoldAuthority(parsed.config, admission).map(
             (warning) => `[config] ${warning}`,
         ),
+        ...keepMemorySwitchOptOuts(parsed.config, optOutTiers).map(
+            (warning) => `[merged config] ${warning}`,
+        ),
     );
+    const unread = userLoaded?.unreadTransientTools;
+    if (unread !== undefined) warnings.unshift(`[user config] ${unread}`);
     const substitutionFailures = loadedFiles.flatMap(bindSubstitutionFailures);
-    const projectLoaded = loadedFiles.find((loaded) => loaded.scope === "project");
     const sources = {
         userConfig: userLoaded?.loadOutcome ?? ("ok" as LoadOutcome),
-        projectConfig: projectLoaded?.loadOutcome ?? ("ok" as LoadOutcome),
+        projectConfig:
+            loadedFiles.find((loaded) => loaded.scope === "project")?.loadOutcome ??
+            ("ok" as LoadOutcome),
     };
 
     return {
-        config: parsed.config,
+        config: { ...parsed.config, ...loadedOffSources(optOutTiers) },
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
+        isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,
         loadedFromPaths: loadedFiles.map((loaded) => loaded.path),
         loadOutcome: combinedOutcome({
             sources,
-            substitutionFailures,
             recoveredTopLevelKeys,
         }),
         admission,
@@ -586,6 +632,25 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
         substitutionFailures,
         recoveredTopLevelKeys,
     };
+}
+
+/**
+ * Names the project settings file in `directory` that Pi does not read, since it reads the one at the checkout's root, or
+ * `undefined` where `directory` is that root or holds none, and where a link there leads to the file that Pi reads. As for
+ * {@link findTierFile}, a path that cannot be looked at counts as a file. No file is opened.
+ */
+export function unreadProjectFileNotice(directory: string): string | undefined {
+    const own = findTierFile(eidnaraProjectConfigBasePath(directory));
+    if (own === undefined) return undefined;
+    const root = resolveProjectRootDirectory(directory);
+    const read = resolveEidnaraProjectConfigPath(root);
+    const real = realpathSync.native;
+    try {
+        if (own === read || real(directory) === root || real(own) === real(read)) return undefined;
+    } catch {
+        // Also where the root holds no settings file: nothing shows then that `own` is the file that Pi reads.
+    }
+    return `${shownFilePath(own)} is not read: a Pi session takes a project's settings from ${shownFilePath(read)}. Put the setting there.`;
 }
 
 function admissionOf(loadedFiles: readonly LoadedConfigFile[]): ConfigAdmission {

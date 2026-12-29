@@ -15,9 +15,14 @@ import * as logger from "./logger";
 import { EidnaraRpcClient } from "./rpc-client";
 import {
     __resetNotificationStateForTests,
+    __setAnswerWaitForTests,
+    __waitingAnswersForTests,
+    answerSession,
     drainNotifications,
     isTuiConnected,
+    notifySession,
     pushNotification,
+    type RpcNotification,
 } from "./rpc-notifications";
 import { EidnaraRpcServer } from "./rpc-server";
 import {
@@ -440,6 +445,213 @@ describe("EidnaraRpcServer acknowledgement scope", () => {
             );
         } finally {
             ws.close();
+        }
+    });
+
+    test("an answer reaches the socket that names its session, with that name, and no other", async () => {
+        const storageDir = makeTempDir();
+        const directory = "/repo-answer-scope";
+        const server = makeServer(storageDir, directory);
+        const port = await server.start();
+        const token = readToken(storageDir, directory);
+        const sockets: WebSocket[] = [];
+        const open = async (hello: Record<string, unknown>) => {
+            const ws = await helloSocket(port, token, hello);
+            sockets.push(ws);
+            const received: RpcNotification[] = [];
+            ws.addEventListener("message", (event) => {
+                const message = JSON.parse(String(event.data));
+                if (message.type === "notification") received.push(message.notification);
+            });
+            return received;
+        };
+        try {
+            const others = [
+                await open({}),
+                await open({ protocol: 2 }),
+                await open({ sessionId: "ses_B", protocol: 2 }),
+            ];
+            const own = await open({ sessionId: "ses_A", protocol: 2 });
+            const answer = { title: "List", message: "a memory" };
+            expect(notifySession("action", answer, "ses_A")).toBe(true);
+            pushNotification("end", {});
+            for (const received of [...others, own])
+                await waitFor(() => received.at(-1)?.type === "end", "the last notification");
+            for (const received of others) expect(received).toHaveLength(1);
+            // The terminal keeps a frame of a session it has left from its screen by this name.
+            expect(own).toMatchObject([
+                { sessionId: "ses_A", payload: { title: "List", message: "a memory" } },
+                { type: "end" },
+            ]);
+            expect(own[1]).not.toHaveProperty("sessionId");
+        } finally {
+            for (const ws of sockets) ws.close();
+        }
+    });
+
+    test("an answer reaches the terminal that names its session after the command, once", async () => {
+        const storageDir = makeTempDir();
+        const directory = "/repo-answer-later";
+        const server = makeServer(storageDir, directory);
+        const port = await server.start();
+        const token = readToken(storageDir, directory);
+        // A terminal of ours connects on its home screen and names a session once it shows one.
+        const ws = await helloSocket(port, token, { protocol: 2 });
+        const received: RpcNotification[] = [];
+        ws.addEventListener("message", (event) => {
+            const message = JSON.parse(String(event.data));
+            if (message.type === "notification") received.push(message.notification);
+        });
+        const names = async (sessionId: string): Promise<void> => {
+            const helloAck = waitForJsonMessage(ws, (message) => message.type === "hello-ack");
+            ws.send(JSON.stringify({ type: "hello", token, protocol: 2, sessionId }));
+            await helloAck;
+        };
+        let unshown = 0;
+        const answer = { action: "show-result-dialog", title: "List", message: "a memory" };
+        // The answer's own timer stays off the clock, so no step ahead of the acknowledgement is too
+        // slow for it. It runs at the end unless the product cleared it.
+        const timer = {} as ReturnType<typeof setTimeout>;
+        const setTimer = spyOn(globalThis, "setTimeout").mockReturnValueOnce(timer);
+        const clearTimer = spyOn(globalThis, "clearTimeout");
+        try {
+            __setAnswerWaitForTests(500);
+            answerSession({
+                command: "eidnara-memory-mark",
+                sessionId: "ses_A",
+                type: "action",
+                payload: answer,
+                onUnshown: () => unshown++,
+            });
+            expect(setTimer.mock.calls.map(([, delay]) => delay)).toEqual([500]);
+            const runOut = setTimer.mock.calls[0]?.[0] as () => void;
+            setTimer.mockRestore();
+            await names("ses_B");
+            await names("ses_A");
+            await waitFor(() => received.length > 0, "the answer");
+            // A hello brings it until the terminal has said that it showed it.
+            await names("ses_A");
+            await waitFor(() => received.length === 2, "the answer again");
+            expect(received[1]).toEqual(received[0]);
+            ws.send(JSON.stringify({ type: "ack", ids: [received[0]?.id] }));
+            await names("ses_A");
+            // Waiting after the hello lets the test detect a server that processes the hello before the
+            // acknowledgement.
+            await waitFor(
+                () => __waitingAnswersForTests("ses_A").length === 0,
+                "the acknowledgement",
+            );
+            pushNotification("end", {});
+            await waitFor(() => received.at(-1)?.type === "end", "the last notification");
+            expect(received).toMatchObject([
+                { sessionId: "ses_A", payload: answer },
+                { sessionId: "ses_A", payload: answer },
+                { type: "end" },
+            ]);
+            if (!clearTimer.mock.calls.some(([cleared]) => cleared === timer)) runOut();
+            expect(unshown).toBe(0);
+        } finally {
+            setTimer.mockRestore();
+            clearTimer.mockRestore();
+            ws.close();
+        }
+    });
+
+    test("an answer whose frame the socket dropped is given up and not taken for shown", async () => {
+        const storageDir = makeTempDir();
+        const directory = "/repo-answer-dropped";
+        const server = makeServer(storageDir, directory);
+        const port = await server.start();
+        const token = readToken(storageDir, directory);
+        const ws = await helloSocket(port, token, { sessionId: "ses_A", protocol: 2 });
+        const sendFrame = spyOn(
+            server as unknown as { sendFrame: () => boolean },
+            "sendFrame",
+        ).mockReturnValue(false);
+        try {
+            __setAnswerWaitForTests(10);
+            let unshown = 0;
+            const answer = { title: "List", message: "a memory" };
+            answerSession({
+                command: "eidnara-memory-mark",
+                sessionId: "ses_A",
+                type: "action",
+                payload: answer,
+                onUnshown: () => unshown++,
+            });
+            expect(sendFrame).toHaveBeenCalledTimes(1);
+            await waitFor(() => unshown === 1, "the notice that nothing was shown");
+        } finally {
+            sendFrame.mockRestore();
+            ws.close();
+        }
+    });
+
+    test("an answer that waits goes to a protocol 2 socket of its session, and waits until that has shown it", async () => {
+        const storageDir = makeTempDir();
+        const directory = "/repo-answer-waits";
+        const server = makeServer(storageDir, directory);
+        const port = await server.start();
+        const token = readToken(storageDir, directory);
+        const sockets: WebSocket[] = [];
+        const connect = async (scope: Record<string, unknown>) => {
+            const ws = await openRpcSocket(port, token);
+            sockets.push(ws);
+            const received: RpcNotification[] = [];
+            let hellos = 0;
+            ws.addEventListener("message", (event) => {
+                const message = JSON.parse(String(event.data));
+                if (message.type === "notification") received.push(message.notification);
+                if (message.type === "hello-ack") hellos += 1;
+            });
+            const hello = async () => {
+                const wanted = hellos + 1;
+                ws.send(JSON.stringify({ type: "hello", token, ...scope }));
+                await waitFor(() => hellos === wanted, "the hello's answer");
+            };
+            await hello();
+            return { ws, hello, received };
+        };
+        try {
+            answerSession({
+                command: "eidnara-aug",
+                sessionId: "ses_A",
+                type: "action",
+                payload: { action: "show-result-dialog", title: "Aug", message: "typed" },
+                onUnshown: () => undefined,
+            });
+            const [answer] = __waitingAnswersForTests("ses_A");
+            for (const scope of [{}, { protocol: 2 }, { sessionId: "ses_B", protocol: 2 }]) {
+                const { ws, hello, received } = await connect(scope);
+                ws.send(JSON.stringify({ type: "ack", cursor: answer.id, sessionId: "ses_A" }));
+                ws.send(JSON.stringify({ type: "ack", cursor: answer.id }));
+                ws.send(JSON.stringify({ type: "ack", ids: [answer.id] }));
+                // The server reads a socket's frames in order, so the second answer shows that it has
+                // read the acknowledgements, and the third what it sent behind the second.
+                await hello();
+                await hello();
+                expect(received).toEqual([]);
+                expect(__waitingAnswersForTests("ses_A")).toEqual([answer]);
+            }
+            // A legacy terminal of the session gets an answer live and none that waits: its cursor cannot
+            // acknowledge one, so each hello would bring it again.
+            const legacy = await connect({ sessionId: "ses_A" });
+            legacy.ws.send(JSON.stringify({ type: "ack", cursor: answer.id }));
+            await legacy.hello();
+            await legacy.hello();
+            expect(legacy.received).toEqual([]);
+            expect(__waitingAnswersForTests("ses_A")).toEqual([answer]);
+            const own = await connect({ sessionId: "ses_A", protocol: 2 });
+            await waitFor(() => own.received.length === 1, "the answer that waited");
+            expect(own.received).toEqual([answer]);
+            expect(__waitingAnswersForTests("ses_A")).toEqual([answer]);
+            own.ws.send(JSON.stringify({ type: "ack", ids: [answer.id] }));
+            await waitFor(
+                () => __waitingAnswersForTests("ses_A").length === 0,
+                "its acknowledgement",
+            );
+        } finally {
+            for (const ws of sockets) ws.close();
         }
     });
 });

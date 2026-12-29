@@ -1,0 +1,25 @@
+{
+  "name": "a gateway closed and bound again to another workspace serves that workspace's memory alone",
+  "capability": {"source": "memory", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"put": {"memory": "mine", "workspace": "a", "category": "DECISION", "summary": "oscar mine", "rationale": "the first workspace's memory", "writer": "assistant", "lineage": "mine"}},
+    {"put": {"memory": "theirs", "workspace": "b", "category": "DECISION", "summary": "oscar theirs", "rationale": "the second workspace's memory", "writer": "assistant", "lineage": "theirs"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "oscar", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {
+      "count": 1,
+      "includes": ["mine"],
+      "excludes": ["theirs"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"close": {"gateway": "g"}},
+    {"bind": {"gateway": "g", "workspace": "b", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "oscar", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {
+      "count": 1,
+      "includes": ["theirs"],
+      "excludes": ["mine"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}}
+  ]
+}

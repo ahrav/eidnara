@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { formatCompactionTimingLines, summarizeCompactionTiming } from "./compaction-timing";
+import {
+    formatCompactionTimingLines,
+    summarizeCompactionTiming,
+    summarizerRunning,
+} from "./compaction-timing";
 
 const CLOCK = "daemon_wall_ms";
 
@@ -283,5 +287,30 @@ describe("summarizeCompactionTiming", () => {
         expect(timing?.cacheReadShareAfter).toEqual({
             SOFT: { ratio: 0.6, samples: 1 },
         });
+    });
+});
+
+describe("summarizerRunning", () => {
+    const NOW = 10_000_000;
+    const status = (...recent_firings: unknown[]) => ({ history_summarizer: { recent_firings } });
+
+    it("holds in a wrapup and while the last firing has no outcome", () => {
+        const open = firing(2, { fired_at_ms: NOW - 1_000 });
+        const closed = firing(1, { fired_at_ms: NOW - 9_000 }, published(1));
+        expect(summarizerRunning({ wrapup_active: true }, NOW)).toBe(true);
+        expect(summarizerRunning(status(closed, open), NOW)).toBe(true);
+        expect(summarizerRunning(status(open, closed), NOW)).toBe(false);
+        const abandoned = firing(3, { fired_at_ms: NOW - 1_000 }, { kind: "abandoned" });
+        expect(summarizerRunning(status(open, abandoned), NOW)).toBe(false);
+    });
+
+    it("lets go of a firing that a stopped daemon left without an outcome", () => {
+        const hour = 60 * 60 * 1_000;
+        expect(summarizerRunning(status(firing(1, { fired_at_ms: NOW - hour })), NOW)).toBe(true);
+        const left = firing(1, { fired_at_ms: NOW - hour - 1 });
+        expect(summarizerRunning(status(left), NOW)).toBe(false);
+        for (const none of [undefined, {}, status(), status(firing(1, {}))]) {
+            expect(summarizerRunning(none, NOW)).toBe(false);
+        }
     });
 });

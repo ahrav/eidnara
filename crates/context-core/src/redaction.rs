@@ -2,10 +2,13 @@
 
 mod scanner;
 
+use std::borrow::Cow;
+use std::ops::Range;
 use std::sync::LazyLock;
 
 use secret_scanner::{
-    ConstructionError, Finding, LimitExhausted, ScanError, ScanLimits, ScanProfile, Scanner,
+    ConstructionError, Finding, LimitExhausted, ScanError, ScanLimits, ScanProfile, ScanReport,
+    Scanner, TextSpan,
 };
 
 pub const DETECTOR_ID: &str = "eidnara-secret-scanner";
@@ -17,6 +20,9 @@ pub const DETECTOR_ID: &str = "eidnara-secret-scanner";
 /// caller that must preserve its content has to reject the value at this length
 /// instead of redacting it, since the placeholder is not recoverable.
 pub const MAX_REDACTABLE_BYTES: usize = secret_scanner::MAX_INPUT_BYTES;
+
+/// The placeholder of a secret whose kind no rule names, and of a whole text that is withheld.
+pub const SECRET_PLACEHOLDER: &str = "<REDACTED:secret>";
 
 const LABEL_WORDS: &[&str] = &[
     "key",
@@ -207,21 +213,7 @@ impl Redactor {
         input: &str,
         max_detections: usize,
     ) -> Result<Redaction, RedactionError> {
-        let mut scan = WindowScan::new(self);
-        let mut replacements = Vec::new();
-        for (start, end) in scan_windows(input) {
-            let window = window(input, start, end)?;
-            let findings = scan.findings(window, start, end == input.len())?;
-            scanner::merge_into(
-                &mut replacements,
-                scanner::describe_findings(window, &findings, start)?,
-            );
-            if replacements.len() > max_detections {
-                return Err(RedactionError {
-                    kind: RedactionErrorKind::DetectionLimit,
-                });
-            }
-        }
+        let replacements = WindowScan::new(self).replacements(input, max_detections)?;
         scanner::render(input, replacements)
     }
 
@@ -291,9 +283,12 @@ impl Redactor {
 ///
 /// Each absolute byte position is claimed by exactly one window, so a finding
 /// that two windows both see whole is reported once. Findings within
-/// [`EDGE_MARGIN_BYTES`] of an artificial edge are left to the neighbouring window.
+/// [`EDGE_MARGIN_BYTES`] behind an artificial start, or within [`CUT_MARGIN_BYTES`] ahead of an
+/// artificial end, are left to the neighbouring window.
 struct WindowScan<'a> {
     redactor: &'a Redactor,
+    /// Scans as the build before this one did.
+    earlier: bool,
     /// Absolute end of the range earlier windows have claimed.
     claimed_to: usize,
 }
@@ -302,6 +297,7 @@ impl<'a> WindowScan<'a> {
     const fn new(redactor: &'a Redactor) -> Self {
         Self {
             redactor,
+            earlier: false,
             claimed_to: 0,
         }
     }
@@ -313,21 +309,18 @@ impl<'a> WindowScan<'a> {
         start: usize,
         is_last: bool,
     ) -> Result<Vec<Finding>, RedactionError> {
-        let mut report = self.redactor.scanner.scan(window)?;
-        if let Some(limit) = report.limits_hit {
-            return Err(RedactionError {
-                kind: match limit {
-                    LimitExhausted::Candidates => RedactionErrorKind::CandidateLimit,
-                    LimitExhausted::Work => RedactionErrorKind::WorkLimit,
-                    LimitExhausted::Match => RedactionErrorKind::MatchLimit,
-                },
-            });
-        }
+        let scanner = &self.redactor.scanner;
+        let (mut report, end_margin) = if self.earlier {
+            (scanner.scan_earlier(window)?, EDGE_MARGIN_BYTES)
+        } else {
+            (scanner.scan(window)?, CUT_MARGIN_BYTES)
+        };
+        refuse_a_cut_short(&report)?;
         let keep_from_rel = if start == 0 { 0 } else { EDGE_MARGIN_BYTES };
         let keep_to_rel = if is_last {
             window.len()
         } else {
-            window.len().saturating_sub(EDGE_MARGIN_BYTES)
+            window.len().saturating_sub(end_margin)
         };
         let claimed_to_rel = self.claimed_to.saturating_sub(start);
         report.findings.retain(|finding| {
@@ -337,6 +330,30 @@ impl<'a> WindowScan<'a> {
         });
         self.claimed_to = start + keep_to_rel;
         Ok(report.findings)
+    }
+
+    /// What [`Redactor::redact_windowed`] replaces by this scan, which has seen no window yet:
+    /// merged, so in the order of the text and without an overlap.
+    fn replacements(
+        mut self,
+        input: &str,
+        max_detections: usize,
+    ) -> Result<Vec<scanner::Replacement>, RedactionError> {
+        let mut replacements = Vec::new();
+        for (start, end) in scan_windows(input) {
+            let window = window(input, start, end)?;
+            let findings = self.findings(window, start, end == input.len())?;
+            scanner::merge_into(
+                &mut replacements,
+                scanner::describe_findings(window, &findings, start)?,
+            );
+            if replacements.len() > max_detections {
+                return Err(RedactionError {
+                    kind: RedactionErrorKind::DetectionLimit,
+                });
+            }
+        }
+        Ok(replacements)
     }
 
     /// Returns whether the scanned window held a finding.
@@ -349,6 +366,18 @@ impl<'a> WindowScan<'a> {
         *start += cut;
         Ok(false)
     }
+}
+
+/// A scan that a limit cut short, or that skipped a candidate, does not show its text to be free
+/// of secrets.
+fn refuse_a_cut_short(report: &ScanReport) -> Result<(), RedactionError> {
+    let kind = match report.limits_hit {
+        None => return Ok(()),
+        Some(LimitExhausted::Candidates) => RedactionErrorKind::CandidateLimit,
+        Some(LimitExhausted::Work) => RedactionErrorKind::WorkLimit,
+        Some(LimitExhausted::Match) => RedactionErrorKind::MatchLimit,
+    };
+    Err(RedactionError { kind })
 }
 
 /// Advances by all but the trailing `WINDOW_OVERLAP_BYTES`, cut back to a char boundary.
@@ -384,9 +413,17 @@ const _: () = assert!(WINDOW_OVERLAP_BYTES * 2 <= MAX_REDACTABLE_BYTES);
 pub const EDGE_MARGIN_BYTES: usize =
     secret_scanner::MAX_RULE_RADIUS + secret_scanner::MAX_LOCAL_CONTEXT_BYTES;
 
-// A deferred finding lies within `MAX_MATCH_BYTES + EDGE_MARGIN_BYTES` of the shared edge.
-const _: () =
-    assert!(secret_scanner::MAX_MATCH_BYTES + 2 * EDGE_MARGIN_BYTES <= WINDOW_OVERLAP_BYTES);
+/// The same ahead of an artificial end. A quote that is still open there gives a shorter word, and one
+/// that is open for more than the match limit ends the scan, so only a word this near the end is in
+/// doubt. The scan of version 11 keeps the narrower margin that it had.
+const CUT_MARGIN_BYTES: usize =
+    secret_scanner::MAX_MATCH_BYTES + secret_scanner::MAX_LOCAL_CONTEXT_BYTES;
+
+// A deferred finding lies within `MAX_MATCH_BYTES + CUT_MARGIN_BYTES` of the shared edge.
+const _: () = assert!(EDGE_MARGIN_BYTES <= CUT_MARGIN_BYTES);
+const _: () = assert!(
+    secret_scanner::MAX_MATCH_BYTES + CUT_MARGIN_BYTES + EDGE_MARGIN_BYTES <= WINDOW_OVERLAP_BYTES
+);
 const _: () = assert!(EDGE_MARGIN_BYTES < MIN_WINDOW_ADVANCE_BYTES);
 
 /// Yields `[start, end)` windows of at most `MAX_REDACTABLE_BYTES` whose starts fall on line boundaries and whose consecutive members share at least `WINDOW_OVERLAP_BYTES`.
@@ -463,6 +500,11 @@ pub fn redact_durable_text(input: &str) -> Redaction {
     redact_with(redactor(), input)
 }
 
+/// [`redact_durable_text`] for a caller that has to tell a failed scan from a replaced value.
+pub fn try_redact_durable_text(input: &str) -> Result<Redaction, RedactionError> {
+    redactor()?.redact(input)
+}
+
 fn redact_with(redactor: Result<&Redactor, RedactionError>, input: &str) -> Redaction {
     match redactor.and_then(|redactor| redactor.redact(input)) {
         Ok(redaction) => redaction,
@@ -472,13 +514,100 @@ fn redact_with(redactor: Result<&Redactor, RedactionError>, input: &str) -> Reda
 
 fn whole_placeholder(input: &str) -> Redaction {
     Redaction {
-        text: "<REDACTED:secret>".to_owned(),
+        text: SECRET_PLACEHOLDER.to_owned(),
         detections: vec![Detection {
             detector_id: DETECTOR_ID,
             secret_type: "secret".to_owned(),
             offset: 0,
             length: input.len(),
         }],
+    }
+}
+
+/// The most of a longer text that [`redact_durable_fragment`] is given on each side of a
+/// fragment: more than the longest match the scanner reports, and all that a rule reads around
+/// one.
+pub const FRAGMENT_CONTEXT_BYTES: usize = 64 * 1024;
+
+const _: () =
+    assert!(secret_scanner::MAX_MATCH_BYTES + EDGE_MARGIN_BYTES <= FRAGMENT_CONTEXT_BYTES);
+
+/// Redacts `text`, a fragment of a longer text that stands there between `lead` and `tail`.
+///
+/// The three are scanned together, so a finding that the cut runs through leaves its
+/// placeholder in the fragment on each side of the cut and none of its bytes in either.
+/// Detections are positioned in `text`. The whole fragment is replaced when a scan fails, or
+/// when a candidate that is over the match limit can reach into it. What a scan of `text` alone
+/// finds is replaced as well, so no byte is kept that was withheld without the text beside it.
+///
+/// A `tail` at its bound can end inside the longer text. A named value whose quote is still open
+/// there closes further on, and counts as a candidate that goes on to the end of `tail`.
+///
+/// Two credentials that a scan of the whole text withholds can still be stored in part. One runs
+/// on for more than [`FRAGMENT_CONTEXT_BYTES`] behind the header or the name that shows it: a
+/// fragment past that sees neither. The other stands in a row of candidates with no gap between
+/// them that begins ahead of `lead`: the search begins inside the row, and can take every second
+/// candidate where in the whole text it takes the others.
+pub fn redact_durable_fragment(lead: &str, text: &str, tail: &str) -> Redaction {
+    if lead.is_empty() && tail.is_empty() {
+        return redact_durable_text(text);
+    }
+    let whole = [lead, text, tail].concat();
+    let range = lead.len()..lead.len() + text.len();
+    let reaches_in = |span: &TextSpan| span.start() < range.end && span.end() > range.start;
+    // A character has four bytes at most, so a side that was cut is short of its bound by three at
+    // most.
+    let is_cut = tail.len() + 3 >= FRAGMENT_CONTEXT_BYTES;
+    let redact = |redactor: &Redactor| {
+        let report = if is_cut {
+            redactor.scanner.scan_cut(&whole)?
+        } else {
+            redactor.scanner.scan(&whole)?
+        };
+        if report.limits_hit != Some(LimitExhausted::Match) || report.skipped.iter().any(reaches_in)
+        {
+            refuse_a_cut_short(&report)?;
+        }
+        let mut replacements = scanner::describe_findings(&whole, &report.findings, 0)?;
+        let alone = redactor.scanner.scan(text)?;
+        refuse_a_cut_short(&alone)?;
+        replacements.extend(scanner::describe_findings(
+            text,
+            &alone.findings,
+            lead.len(),
+        )?);
+        scanner::render(text, scanner::within(replacements, range.clone()))
+    };
+    redactor()
+        .and_then(redact)
+        .unwrap_or_else(|_| whole_placeholder(text))
+}
+
+/// Hands `write` the `text` as [`redact_windowed_durable_text`] left it in the build before this
+/// one, whose scanner found less, or gives the error that it gave. The pieces can hold a
+/// credential, so they serve to recognize what that build stored and are never stored
+/// themselves. They come one by one, so a payload at the cap is not held a second time. On an
+/// error what was written is no whole text.
+pub fn write_earlier_windowed_durable_text(
+    text: &str,
+    max_detections: usize,
+    write: impl FnMut(&str),
+) -> Result<(), RedactionError> {
+    let scan = WindowScan {
+        earlier: true,
+        ..WindowScan::new(redactor()?)
+    };
+    scanner::write_merged(text, &scan.replacements(text, max_detections)?, write)
+}
+
+/// The same for a `text` that one window holds, in one piece, as [`redact_durable_text`] left it:
+/// where the scan failed, one placeholder.
+pub fn earlier_durable_text(text: &str) -> String {
+    debug_assert!(text.len() <= MAX_REDACTABLE_BYTES);
+    let mut stored = String::with_capacity(text.len());
+    match write_earlier_windowed_durable_text(text, usize::MAX, |piece| stored.push_str(piece)) {
+        Ok(()) => stored,
+        Err(_) => whole_placeholder(text).text,
     }
 }
 
@@ -497,6 +626,48 @@ pub fn redact_windowed_durable_text(
     max_detections: usize,
 ) -> Result<Redaction, RedactionError> {
     redactor()?.redact_windowed(input, max_detections)
+}
+
+/// What scans of one text found, ahead of any mark. A text can be scanned in more than one setting, as by itself and
+/// behind its name. A mark that the first scan sets can hide a larger secret from the second one, so the findings of all
+/// of them are joined and the marks are set once.
+#[derive(Debug, Default)]
+pub struct Findings(Vec<scanner::Replacement>);
+
+impl Findings {
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// What was found inside `range`, for the text that stands there by itself. A finding that reaches out of it is cut.
+    #[must_use]
+    pub fn within(&self, range: Range<usize>) -> Self {
+        Self((self.0.iter().filter_map(|found| found.within(&range))).collect())
+    }
+
+    /// The same findings in another spelling of the text, in which the byte at an offset stands `to` another one.
+    #[must_use]
+    pub fn moved(self, to: impl Fn(usize) -> usize) -> Self {
+        Self((self.0.into_iter().map(|found| found.moved(&to))).collect())
+    }
+
+    #[must_use]
+    pub fn join(mut self, more: Self) -> Self {
+        self.0.extend(more.0);
+        self
+    }
+
+    /// `input`, the text of the findings, with one mark for each group of them that overlap.
+    pub fn mark(self, input: &str) -> Result<Redaction, RedactionError> {
+        scanner::render(input, self.0)
+    }
+}
+
+/// The findings by which [`redact_windowed_durable_text`] marks `input`, under no limit of their number.
+pub fn find_windowed_durable_text(input: &str) -> Result<Findings, RedactionError> {
+    let found = WindowScan::new(redactor()?).replacements(input, usize::MAX)?;
+    Ok(Findings(found))
 }
 
 /// Windowed detection verdict; `Err` means the scan could not prove the input secret-free.
@@ -747,8 +918,64 @@ pub fn contains_redaction_token(text: &str) -> bool {
         .any(|marker| text.contains(marker))
 }
 
+/// `text` with a blank in the place of each redaction marker of either shape, for a caller that asks what a text is about:
+/// the words of a marker say nothing of that. A marker that was cut stays.
+#[must_use]
+pub fn without_redaction_tokens(text: &str) -> Cow<'_, str> {
+    blank_redaction_tokens(text, |_| 1)
+}
+
+/// [`without_redaction_tokens`] with a blank for each byte of a marker, so that what stands behind it keeps its place.
+#[must_use]
+pub fn blanked_redaction_tokens(text: &str) -> Cow<'_, str> {
+    blank_redaction_tokens(text, |length| length)
+}
+
+/// `text` with `blanks` of its length in the place of each redaction marker.
+fn blank_redaction_tokens(text: &str, blanks: impl Fn(usize) -> usize) -> Cow<'_, str> {
+    let mut kept = String::new();
+    let mut from = 0;
+    for (start, _) in text.match_indices('<') {
+        let Some(length) = redaction_token_length(&text[start..]) else {
+            continue;
+        };
+        kept.push_str(&text[from..start]);
+        kept.extend(std::iter::repeat_n(' ', blanks(length)));
+        from = start + length;
+    }
+    if from == 0 {
+        return Cow::Borrowed(text);
+    }
+    kept.push_str(&text[from..]);
+    Cow::Owned(kept)
+}
+
+/// The byte at which the first redaction marker of `text` begins.
+#[must_use]
+pub fn first_redaction_token(text: &str) -> Option<usize> {
+    let mut starts = text.match_indices('<').map(|(start, _)| start);
+    starts.find(|&start| redaction_token_length(&text[start..]).is_some())
+}
+
+/// The length of the redaction marker that `text` begins with.
+fn redaction_token_length(text: &str) -> Option<usize> {
+    let body = text.strip_prefix('<')?;
+    let end = body.find(|character: char| {
+        !character.is_ascii_alphanumeric() && !matches!(character, '_' | ':')
+    })?;
+    let name = &body[..end];
+    let label = name
+        .strip_prefix("REDACTED:")
+        .or_else(|| name.strip_suffix("_REDACTED"))?;
+    (body[end..].starts_with('>') && !label.is_empty() && !label.contains(':')).then_some(end + 2)
+}
+
 /// Maximum UTF-8 byte length of a key-derived redaction label.
 pub const MAX_REDACTION_LABEL_BYTES: usize = 64;
+
+/// The most bytes of the marker that stands for one finding. A finding has a byte at the least, so a text grows by no more
+/// than this factor behind its scan.
+pub const MAX_REDACTION_MARKER_BYTES: usize = "<REDACTED:>".len() + MAX_REDACTION_LABEL_BYTES;
 
 fn redaction_type_for_key(key: &str) -> String {
     let label = separate_words(key)
@@ -804,6 +1031,33 @@ fn is_label_segment(segment: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_marker_of_either_shape_leaves_a_text_without_its_words() {
+        for (text, plain) in [
+            ("a KEY=<REDACTED:api_key>, b", "a KEY= , b"),
+            ("a<GITHUB_PAT_REDACTED>b<REDACTED:password>", "a b "),
+            ("<<JWT_REDACTED>>", "< >"),
+        ] {
+            assert_eq!(without_redaction_tokens(text), plain);
+            let blanked = blanked_redaction_tokens(text);
+            assert_eq!(blanked.len(), text.len());
+            assert_eq!(
+                blanked.split_whitespace().collect::<Vec<_>>(),
+                plain.split_whitespace().collect::<Vec<_>>()
+            );
+        }
+        assert_eq!(first_redaction_token("<a><<JWT_REDACTED>>"), Some(4));
+        assert_eq!(first_redaction_token("a <REDACTED:pass"), None);
+        for text in [
+            "",
+            "a < b, <REDACTED>, <_REDACTED>, <REDACTED:>",
+            "<REDACTED:a b>, <REDACTED:pass",
+            "a redacted password: <é_REDACTED>",
+        ] {
+            assert!(matches!(without_redaction_tokens(text), Cow::Borrowed(same) if same == text));
+        }
+    }
 
     fn check_windows(input: &str) -> Vec<(usize, usize)> {
         let windows = scan_windows(input).collect::<Vec<_>>();

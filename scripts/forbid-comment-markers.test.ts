@@ -11,13 +11,21 @@ const MARKER = ["commentlin", "t"].join("") + ": allow(JUDGE)";
 
 let repo: string;
 
+// A hook or `git rebase --exec` exports GIT_DIR and GIT_INDEX_FILE; with them a
+// fixture's `git add` would stage its files in the caller's index. The host's
+// Git configuration stays out of the fixture and of the script's run too.
+function isolated(): Record<string, string | undefined> {
+    const inherited = Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_"));
+    return { ...Object.fromEntries(inherited), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
+}
+
 function git(...args: string[]): void {
-    const result = spawnSync("git", args, { cwd: repo, encoding: "utf8" });
+    const result = spawnSync("git", args, { cwd: repo, encoding: "utf8", env: isolated() });
     if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
 }
 
 function stagedScan(): { status: number | null; stderr: string } {
-    const result = spawnSync("bash", [SCRIPT, "--staged"], { cwd: repo, encoding: "utf8" });
+    const result = spawnSync("bash", [SCRIPT, "--staged"], { cwd: repo, encoding: "utf8", env: isolated() });
     return { status: result.status, stderr: result.stderr };
 }
 

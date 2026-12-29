@@ -8,12 +8,12 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use kernel::applicability::EvalBudget;
-use kernel::source_identity::OccurrenceClass;
+use kernel::source_identity::{Occurrence, OccurrenceClass, lineage_ids_varying_last_field};
 use kernel::{
     AdmissionEvent, AdmissionRequest, ArtifactDestination, CitingDescriptor, CommitIntent,
-    DecisionRow, DisputeReporter, EligibilityCandidate, EventKind, KernelError, KernelStore,
-    LiveDescriptor, MAX_ELIGIBILITY_CANDIDATES, ProjectScope, ProposalAction, ProposalTarget,
-    ProviderEgress, SourceClass, Surface, TaintClass,
+    DecisionRow, Disposition, DisputeReporter, EligibilityCandidate, EventKind, KernelError,
+    KernelStore, LiveDescriptor, MAX_ELIGIBILITY_CANDIDATES, ProjectScope, ProposalAction,
+    ProposalTarget, ProviderEgress, SourceClass, Surface, TaintClass,
 };
 use memory_store::contradiction_candidates::{CandidatePage, MAX_CANDIDATE_PAGE, StoredCandidate};
 use memory_store::memory_reviewer_jobs::{
@@ -162,11 +162,11 @@ pub fn publish_claims(
             Ok(MaterializationEnd::ReachedTarget) => return true,
             Ok(MaterializationEnd::Exhausted) => return false,
             Ok(MaterializationEnd::Blocked(blocked)) => {
-                eprintln!("daemon: memory_reviewer claim catch-up is blocked: {blocked:?}");
+                reportln!("daemon: memory_reviewer claim catch-up is blocked: {blocked:?}");
                 return false;
             }
             Err(error) => {
-                eprintln!("daemon: memory_reviewer claim catch-up failed: {error}");
+                reportln!("daemon: memory_reviewer claim catch-up failed: {error}");
                 return false;
             }
         }
@@ -282,7 +282,7 @@ impl Walk {
     };
 }
 
-/// What a selection remembers of one source: who wrote it and the commit that published it. Messages with equal text published in one commit share one evidence row and that commit; a repeat published later is a source of its own. A captured message is retained for a bounded time and a memory outlives it, so a source can be found retired.
+/// What a selection remembers of one source: who wrote it and the commit that published it. Messages with equal text, role and typed record ([`crate::harness_sources::SourceUnit::not_typed`]) published in one commit share one evidence row and that commit; a repeat published later is a source of its own. A captured message is retained for a bounded time and a memory outlives it, so a source can be found retired.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct SourceFacts {
     writer: Writer,
@@ -366,10 +366,11 @@ impl SelectionMemory {
         Ok(Some(facts))
     }
 
-    /// When a memory was stated, in milliseconds: the time of the newest live source among `cited`, the sources the memory cites, or else `recorded`, the time the Kernel recorded the commit that first stored the memory. A memory outlives its captured messages, and a note the agent writes cites none, so the commit's time stands in for the source's. `None` when the Kernel holds no time for the commit.
+    /// When the memory `decision` was stated, in milliseconds: the time of the newest live source among `cited`, the sources it cites, or else `recorded`, the time the Kernel recorded the commit that first stored it. A statement takes the time of the message its rationale names ([`own_message`]), whichever rule cited it, and none from a message that is gone. A memory outlives its captured messages, and a note the agent writes cites none, so the commit's time stands in for the source's. `None` when the Kernel holds no time for the commit.
     fn stated_at(
         &mut self,
         kernel: &KernelStore,
+        decision: &DecisionRow,
         cited: &[String],
         recorded: Option<i64>,
         tip: i64,
@@ -378,7 +379,12 @@ impl SelectionMemory {
         let mut newest = None;
         for evidence_id in cited {
             if let Some(source) = self.source(kernel, evidence_id, tip, budget)? {
-                newest = newest.max(source.written);
+                let own = match own_message(kernel, decision, evidence_id, tip, budget)? {
+                    CitedMessage::Unnamed => source.written,
+                    CitedMessage::Named { written, .. } => written,
+                    CitedMessage::Gone => continue,
+                };
+                newest = newest.max(own);
             }
         }
         Ok(newest.or(recorded))
@@ -557,6 +563,8 @@ struct Candidate<'a> {
     cited: Vec<String>,
     /// The later sources' evidence ids, newest first.
     signals: Vec<String>,
+    /// The claim descriptor and facts of each later statement linked by its own claim, by the claim's evidence id.
+    claims: HashMap<String, (String, SourceFacts)>,
 }
 
 /// Words a statement uses whatever it is about; they are left out of its subject terms.
@@ -605,10 +613,10 @@ pub const MIN_SHARED_SUBJECT_TERMS_ACROSS_CATEGORIES: usize = 3;
 /// Older memories one later statement brings to review, the ones sharing most subject terms first.
 pub const REOPENED_PER_STATEMENT: usize = 4;
 
-/// The subject terms of a statement: its analyzed terms without the generic words, each cut to its stem.
+/// The subject terms of a statement: its analyzed terms after its attribution label without the generic words, each cut to its stem.
 fn subject_terms(statement: &str) -> BTreeSet<String> {
     crate::contradiction_candidates::scorer::term_set(
-        statement,
+        crate::memory_capture::unattributed(statement),
         crate::contradiction_candidates::scorer::SUMMARY_BOUNDS,
     )
     .unwrap_or_default()
@@ -722,7 +730,7 @@ fn reopened_by_later_statements(
     reopened
 }
 
-/// Selects the project's memories that new evidence bears on and enqueues at most `room` jobs, each Ready with its starting references: the memories eligible for a session's block first, and within each group the newest evidence first, so a pass limit or a store bound that ends the selection has spent its room on the memories a block can carry. Evidence is a later source the memory does not cite, written after the memory was stated (`written_later`) by someone who may change it ([`takes_evidence`]): a ledger candidate row, the source of a later memory about the same subject, or the source of the memory that contests it. The newest later source names the job, so a memory is reviewed again when newer evidence arrives and once on the same evidence. A source's place in that order is the commit that published it. A memory whose change proposal is pending waits for it.
+/// Selects the project's memories that new evidence bears on and enqueues at most `room` jobs, each Ready with its starting references: the memories eligible for a session's block first, and within each group the newest evidence first, so a pass limit or a store bound that ends the selection has spent its room on the memories a block can carry. Evidence is a later source the memory does not cite, written after the memory was stated (`written_later`) by someone who may change it ([`takes_evidence`]): a ledger candidate row, the source of a later memory about the same subject, or the source of the memory that contests it. A later statement of the user's that capture cited by the rule `first` on a repository file's block is evidence by its own claim in place of that source: its message's time says whether it is later, and the commit that first recorded it is its place in the order below. The newest later source names the job, so a memory is reviewed again when newer evidence arrives and once on the same evidence. A source's place in that order is the commit that published it. A memory whose change proposal is pending waits for it.
 pub fn select_and_enqueue(
     kernel: &KernelStore,
     ledger: &MemoryStore,
@@ -809,7 +817,7 @@ pub fn select_and_enqueue(
             .map(|(descriptor, _)| descriptor.object_id.clone());
     }
     if next.is_some() && memory.large.insert(scope.project_digest.to_string()) {
-        eprintln!(
+        reportln!(
             "daemon: memory_reviewer selection examines at most {} claim descriptors a pass, fewer where its statements share many terms, and the store holds more; each pass continues where the last one ended",
             walk.bound
         );
@@ -844,14 +852,18 @@ pub fn select_and_enqueue(
         let work_in_progress = crate::memory_capture::states_current_work(decision);
         let said_by = Writer::of_statement(&decision.payload.summary);
         let mut evidence: Vec<LaterEvidence> = Vec::new();
-        // The memory that contests a statement names its own source, which is what the review is shown. Two rewrites of a statement's row set a floor under its evidence, the row's commit. A contest without a recording session is one a review wrote: the statement takes as evidence only sources published after it. A statement the user settled after a contest is the user's latest word, which sources older than it leave standing.
+        // The memory that contests a statement names its own source, which is what the review is shown; a contesting statement of this walk is linked with the later statements below, by its own claim where it is a typed line's. Two rewrites of a statement's row set a floor under its evidence, the row's commit. A contest without a recording session is one a review wrote: the statement takes as evidence only sources published after it. A statement the user settled after a contest is the user's latest word, which sources older than it leave standing.
         let mut reviewed_through =
             crate::memory_capture::is_settled(decision).then_some(decision.created_commit_seq);
+        let mut contesting: Option<usize> = None;
         if crate::memory_capture::is_contested(decision)
             && let Some(contest) = crate::memory_capture::capture_rationale(decision).contested_by
         {
             if contest.session.is_none() {
                 reviewed_through = Some(decision.created_commit_seq);
+            } else if let Some(later) = rows.iter().position(|row| row.object_id == contest.memory)
+            {
+                contesting = Some(later);
             } else if let Some(contesting) = decisions.get(&contest.memory) {
                 evidence.extend(cited_by(contesting).into_iter().take(1).map(|evidence_id| {
                     LaterEvidence {
@@ -863,15 +875,20 @@ pub fn select_and_enqueue(
         }
         // When the memory was stated, read once, for the first source that carries a time.
         let mut stated_at: Option<Option<i64>> = None;
-        // The facts of the source `evidence_id` when it is later evidence for this memory: a live source the memory does not cite, from a writer the memory takes evidence from, published after `reviewed_through`, and written after the memory was stated.
+        // The facts of the source `evidence_id` when it is later evidence for this memory: a live source the memory does not cite, from a writer the memory takes evidence from, published after `reviewed_through`, and written after the memory was stated. `known` holds the facts of a statement's claim, which are the statement's own and are not read from the store.
         let mut later_source = |memory: &mut SelectionMemory,
-                                evidence_id: &str|
+                                evidence_id: &str,
+                                known: Option<&SourceFacts>|
          -> Result<Option<SourceFacts>, CycleError> {
             if cited.iter().any(|cited| cited == evidence_id) {
                 return Ok(None);
             }
-            let Some(source) = memory.source(kernel, evidence_id, tip, &budget)? else {
-                return Ok(None);
+            let source = match known {
+                Some(facts) => facts.clone(),
+                None => match memory.source(kernel, evidence_id, tip, &budget)? {
+                    Some(source) => source,
+                    None => return Ok(None),
+                },
             };
             if !takes_evidence(said_by, work_in_progress, source.writer)
                 || reviewed_through.is_some_and(|through| source.published <= through)
@@ -880,7 +897,8 @@ pub fn select_and_enqueue(
             }
             if source.written.is_some() && stated_at.is_none() {
                 let recorded = recorded.get(&stated).copied();
-                stated_at = Some(memory.stated_at(kernel, &cited, recorded, tip, &budget)?);
+                stated_at =
+                    Some(memory.stated_at(kernel, decision, &cited, recorded, tip, &budget)?);
             }
             Ok(written_later(&source, stated_at.flatten(), stated).then_some(source))
         };
@@ -894,7 +912,7 @@ pub fn select_and_enqueue(
         };
         let weighed = weighed_rows(
             candidate_rows.next().unwrap_or_default(),
-            |row| Ok(served(row) && later_source(memory, &row.evidence_id)?.is_none()),
+            |row| Ok(served(row) && later_source(memory, &row.evidence_id, None)?.is_none()),
             |after| {
                 ledger
                     .candidates_for_decision(
@@ -910,19 +928,56 @@ pub fn select_and_enqueue(
             evidence_id: row.evidence_id,
             trigger: Trigger::LaterMessage,
         }));
-        for &later in &reopened[index] {
-            let statement = rows[later];
-            evidence.extend(cited_by(statement).into_iter().take(1).map(|evidence_id| {
-                LaterEvidence {
-                    evidence_id,
-                    trigger: Trigger::LaterStatement,
-                }
-            }));
+        let mut claims: HashMap<String, (String, SourceFacts)> = HashMap::new();
+        let statements = contesting
+            .map(|later| (later, Trigger::Contested))
+            .into_iter()
+            .chain(
+                reopened[index]
+                    .iter()
+                    .map(|&later| (later, Trigger::LaterStatement)),
+            );
+        for (later, trigger) in statements {
+            let (claim, statement) = subjects[later];
+            let Some(first) = cited_by(statement).into_iter().next() else {
+                continue;
+            };
+            // A later statement is the user's later word by its own claim, and its cited block is not linked, where four hold: its label says the user made it, as for the memory under review; capture cited its message's lowest block by the rule `first` ([`crate::memory_capture::cited_by_rule_first`]), as it does for a command's typed line; the cited block is a repository file's, which the reviewer names a message's block only where its record says nobody typed it; and capture admitted the statement on the user's statement record, and the Kernel still serves it as approved.
+            let stated_by = Writer::of_statement(&statement.payload.summary);
+            let evidence_id = if stated_by == Writer::User
+                && crate::memory_capture::cited_by_rule_first(statement)
+                && let Some(block) = memory.source(kernel, &first, tip, &budget)?
+                && block.writer == Writer::RepositoryFile
+                && approved_statement(kernel, &statement.object_id, &budget)?
+            {
+                // The claim is ordered by the commit that first recorded its statement, which a rewrite of the statement's row leaves where it was, and is later than the memory only where its message was written later, as a block is. A claim whose message is gone is linked no more than a block that is gone.
+                let written = match own_message(kernel, statement, &first, tip, &budget)? {
+                    CitedMessage::Unnamed => block.written,
+                    CitedMessage::Named { written, .. } => written,
+                    CitedMessage::Gone => continue,
+                };
+                let facts = SourceFacts {
+                    writer: stated_by,
+                    published: first_stated[later],
+                    written,
+                    retired: None,
+                };
+                let evidence_id = claim.detail.evidence_id.clone();
+                claims.insert(evidence_id.clone(), (claim.object_id.clone(), facts));
+                evidence_id
+            } else {
+                first
+            };
+            evidence.push(LaterEvidence {
+                evidence_id,
+                trigger,
+            });
         }
         // Each source the memory does not cite, with the commit that published it. A source keeps that place whichever trigger brings it up and whenever a later memory comes to cite it.
         let mut later = Vec::new();
         for (evidence_id, trigger) in strongest_triggers(evidence) {
-            if let Some(source) = later_source(memory, &evidence_id)? {
+            let known = claims.get(&evidence_id).map(|(_, facts)| facts);
+            if let Some(source) = later_source(memory, &evidence_id, known)? {
                 later.push((source.published, evidence_id, trigger));
             }
         }
@@ -953,6 +1008,7 @@ pub fn select_and_enqueue(
             delivered: false,
             cited,
             signals,
+            claims,
         });
     }
     // Each candidate and its inputs, with the name of the job its newest evidence starts. A job is named by the newest later source it is shown. Newer evidence names a new job and reviews the memory again; evidence that ages out of the store leaves the name of the last review standing and starts none.
@@ -1030,10 +1086,15 @@ pub fn select_and_enqueue(
             selected.waiting += 1;
             continue;
         }
-        // A job reads what the store still retains, checked now: the source comes first, so every review that can read it carries it, and the later sources follow, newest first. A memory whose later sources have all been retired has nothing to be shown and is passed.
+        // A job reads what the store still retains, checked now: the source comes first, so every review that can read it carries it, and the later sources follow, newest first. A memory whose later sources have all been retired has nothing to be shown and is passed. The source is the descriptor the selection dated the memory by, since the run dates it by the one the job carries.
         let mut starting = Vec::new();
         for evidence in candidate.cited.iter().take(MAX_CITED_SOURCES) {
-            if let Some(object_id) = memory.readable(kernel, evidence, tip, &budget)?
+            let source = match own_message(kernel, candidate.decision, evidence, tip, &budget)? {
+                CitedMessage::Named { object_id, .. } => Some(object_id),
+                CitedMessage::Unnamed => memory.readable(kernel, evidence, tip, &budget)?,
+                CitedMessage::Gone => None,
+            };
+            if let Some(object_id) = source
                 && !starting.contains(&object_id)
             {
                 starting.push(object_id);
@@ -1042,7 +1103,12 @@ pub fn select_and_enqueue(
         let cited_sources = starting.len();
         let mut signals = Vec::new();
         for evidence in &candidate.signals {
-            if let Some(object_id) = memory.readable(kernel, evidence, tip, &budget)? {
+            // A claim stood live at this selection's tip and is not read again here; a run that opens the review asks again whether it stands (`claim_stands`) and passes one that does not.
+            let readable = match candidate.claims.get(evidence) {
+                Some((object_id, _)) => Some(object_id.clone()),
+                None => memory.readable(kernel, evidence, tip, &budget)?,
+            };
+            if let Some(object_id) = readable {
                 signals.push(evidence.clone());
                 if !starting.contains(&object_id) {
                     starting.push(object_id);
@@ -1076,7 +1142,7 @@ pub fn select_and_enqueue(
             )) => break,
             Err(MemoryReviewerJobError::Refused(MemoryReviewerJobRefusal::MetadataQuota)) => {
                 if memory.quota.insert(scope.project_digest.to_string()) {
-                    eprintln!(
+                    reportln!(
                         "daemon: memory_reviewer selection queues no new review for a project: the store's review metadata quota refused the reservation ({MAX_MEMORY_REVIEWER_METADATA_BYTES_PER_PROJECT} bytes a project, {MAX_MEMORY_REVIEWER_METADATA_BYTES_PER_HOST} a host)"
                     );
                 }
@@ -1099,7 +1165,7 @@ pub fn select_and_enqueue(
         ) {
             Ok(_) => {
                 selected.enqueued[candidate.trigger as usize] += 1;
-                eprintln!(
+                reportln!(
                     "daemon: memory_reviewer enqueued job={} trigger={} later={} source={} delivery={}",
                     &reserved.causal_identity[..16.min(reserved.causal_identity.len())],
                     candidate.trigger.as_str(),
@@ -1112,7 +1178,7 @@ pub fn select_and_enqueue(
                     },
                 );
             }
-            Err(MemoryReviewerJobError::Refused(refusal)) => eprintln!(
+            Err(MemoryReviewerJobError::Refused(refusal)) => reportln!(
                 "daemon: memory_reviewer selection left a reserved job unactivated: {refusal}"
             ),
             Err(error) => return Err(CycleError::Ledger(error.to_string())),
@@ -1323,7 +1389,7 @@ pub fn holds_left(
     if left > 0 {
         memory.held.remove(project_digest);
     } else if memory.held.insert(project_digest.to_string()) {
-        eprintln!(
+        reportln!(
             "daemon: memory_reviewer reviews of a project wait: {held} of its pending proposals and {} on the host hold every review hold left; reviews resume when one is settled or its review window ends",
             holds.len()
         );
@@ -1363,12 +1429,82 @@ fn source_descriptor(
     Ok(found)
 }
 
+/// The message behind a statement's cited evidence row.
+enum CitedMessage {
+    /// The rationale names no message or no block for the row, as a row capture did not write: the row's first descriptor stands for the message.
+    Unnamed,
+    /// The live descriptor of the message the rationale names, and the time the message was written, in milliseconds.
+    Named {
+        object_id: String,
+        written: Option<i64>,
+    },
+    /// The message the rationale names has no live descriptor citing the row, at the block the rationale lists and, for a statement cited by another rule than `first`, as the row's first descriptor, as when it was edited. Another message of equal text can still hold the row live; the statement is one whose source is gone.
+    Gone,
+}
+
+/// The message `statement` cites through `evidence_id`. Messages of equal text published in one commit share an evidence row, as the bodies of two runs of one command do, and the descriptor a lookup by evidence returns can be the other message's, so this reads the descriptor of the message the statement's rationale names.
+fn own_message(
+    kernel: &KernelStore,
+    statement: &DecisionRow,
+    evidence_id: &str,
+    tip: i64,
+    budget: &EvalBudget,
+) -> Result<CitedMessage, CycleError> {
+    let Some((message, block)) = crate::memory_capture::cited_block(statement, evidence_id) else {
+        return Ok(CitedMessage::Unnamed);
+    };
+    let CitingDescriptor::Live(citing) = source_descriptor(kernel, evidence_id, tip, budget)?
+    else {
+        return Ok(CitedMessage::Gone);
+    };
+    // One commit publishes one window, so the messages that share an evidence row are one session's.
+    let identity: Vec<(&str, &str)> = citing
+        .detail
+        .identity
+        .iter()
+        .map(|(name, value)| match name.as_str() {
+            "message_id" => ("message_id", message.as_str()),
+            name => (name, value.as_str()),
+        })
+        .collect();
+    let lineage = lineage_ids_varying_last_field(
+        &Occurrence {
+            class: OccurrenceClass::Messages.code(),
+            identity: &identity,
+            revision: &citing.detail.revision,
+            representation: &citing.detail.representation,
+            span: None,
+        },
+        [block.to_string().as_str()],
+    )
+    .pop();
+    let Some(lineage) = lineage else {
+        return Ok(CitedMessage::Gone);
+    };
+    let (_, own) = kernel
+        .preview_within_budget(budget, |preview| {
+            preview.live_source_descriptor_of_lineage(OccurrenceClass::Messages, &lineage)
+        })
+        .map_err(CycleError::Kernel)?;
+    // Equal blocks of the named message share the evidence row. Where the block read above cites it no more, another block of that message can, and it is the descriptor the lookup by evidence returned. A statement cited by the rule `first` cites one block and takes none in its place.
+    let own_id = ("message_id".to_owned(), message.clone());
+    let first = crate::memory_capture::cited_by_rule_first(statement);
+    let named = !first && citing.detail.identity.contains(&own_id);
+    Ok(own
+        .filter(|own| own.detail.evidence_id == evidence_id)
+        .or_else(|| named.then_some(*citing))
+        .map_or(CitedMessage::Gone, |own| CitedMessage::Named {
+            written: source_time(&own.detail.class, &own.detail.revision),
+            object_id: own.object_id,
+        }))
+}
+
 /// What the worker did with one published proposal.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Applied {
     /// The mode writes nothing for this proposal, which waits for `review.accept`.
     Left,
-    /// A change proposal outside the action rule: its review hold ended and the memory stays as it is.
+    /// A change proposal the worker will not apply: it releases the review hold and leaves the memory as it is.
     Dropped,
     /// `contest`: the target took a `mark_disputed` disposition and now reads `disposition`.
     Disputed { disposition: String },
@@ -1417,9 +1553,12 @@ pub struct ApplyScope<'a> {
     pub memstore_incarnation: &'a str,
     /// The bounds of one walk of the claim descriptors, as the selection's: [`SelectionMemory::walk`].
     pub walk: Walk,
+    /// Installs a user mark after the validated proposal and target reads.
+    #[cfg(test)]
+    pub(crate) before_dispute_for_test: Option<&'a (dyn Fn() + Sync)>,
 }
 
-/// The contradictions of a change proposal that pass the action rule: the model states `low` uncertainty, and the contradiction cites one of `later`, the later references that count as evidence in a review stage 1 flagged. `later` is `None` for a review stage 1 did not flag. The memory's own source, another memory and a project file the run read are none of them, so a proposal that cites only those changes nothing.
+/// The contradictions of a change proposal that pass the action rule: the model states `low` uncertainty, and the contradiction cites one of `later`, the later references that count as evidence in a review stage 1 flagged, a later statement's claim among them where the selection linked one. `later` is `None` for a review stage 1 did not flag. The memory's own source, another memory the run found and a project file the run read are none of them, so a proposal that cites only those changes nothing.
 fn actionable<'a>(
     uncertainty: kernel::Uncertainty,
     contradictions: &'a [kernel::EvidenceReference],
@@ -1435,6 +1574,49 @@ fn actionable<'a>(
         .iter()
         .filter(|contradiction| later.contains(&contradiction.evidence_id))
         .collect()
+}
+
+/// Whether capture admitted the memory `object_id` on the user's statement record, which callers of the memory route cannot write, and the Kernel still serves it as an approved fact: a row that carries the user's label and a capture rationale under any other writer is no statement of the user's, and one a disposition demoted keeps its approval on record and is served labeled.
+fn approved_statement(
+    kernel: &KernelStore,
+    object_id: &str,
+    budget: &EvalBudget,
+) -> Result<bool, CycleError> {
+    let (_, (admission, served)) = kernel
+        .preview_within_budget(budget, |preview| {
+            let served = preview.served_rows_for(&[object_id], None)?;
+            Ok((preview.subject_admission(object_id)?, served))
+        })
+        .map_err(CycleError::Kernel)?;
+    let served = served.get(object_id);
+    Ok(served.is_some_and(crate::memory_capture::is_approved)
+        && admission.is_some_and(|(_, approval)| approval.is_some()))
+}
+
+/// Whether the later reference `evidence_id` still stands as evidence, asked again after the selection that linked it. Evidence no claim cites is a native source, which the store answers for. A statement's claim, which the selection linked as the user's later word, is asked what the selection asked, since the statement and its command can change after it; a claim that stands no more is evidence that is gone.
+pub(super) fn claim_stands(kernel: &KernelStore, evidence_id: &str) -> Result<bool, CycleError> {
+    let budget = EvalBudget::new(Some(Instant::now() + CYCLE_BUDGET), Arc::default());
+    let read = CycleError::Kernel;
+    let tip = kernel.tip_within_budget(&budget).map_err(read)?;
+    let claims = OccurrenceClass::CanonicalClaims;
+    let claim = kernel.source_descriptor_citing_evidence(claims, evidence_id, tip, &budget);
+    let claim = match claim.map_err(read)? {
+        CitingDescriptor::Uncited => return Ok(true),
+        CitingDescriptor::Retired => return Ok(false),
+        CitingDescriptor::Live(claim) => claim,
+    };
+    let Some(object_id) = decision_of(&claim) else {
+        return Ok(false);
+    };
+    let max = super::selection::MAX_LINKED_EVIDENCE;
+    let cited = kernel.linked_decision_evidence_within_budget(object_id, tip, max, &budget);
+    let cited = cited.map_err(read)?;
+    let statement = decision_row(kernel, object_id).map_err(read)?;
+    let (Some(statement), Some(first)) = (statement, cited.iter().find(|row| row.live)) else {
+        return Ok(false);
+    };
+    let own = own_message(kernel, &statement, &first.evidence_id, tip, &budget)?;
+    Ok(!matches!(own, CitedMessage::Gone) && approved_statement(kernel, object_id, &budget)?)
 }
 
 /// The live decision row of the memory `object_id`; `None` when the store holds none.
@@ -1454,10 +1636,10 @@ fn decision_row(kernel: &KernelStore, object_id: &str) -> Result<Option<Decision
         .next())
 }
 
-/// The live memory of the project that capture stored for a later message a review cites: one recorded after `statement` that cites one of `evidence`. Among several, the one sharing most subject terms with the statement, then the newest. `None` when capture stored none.
+/// The live memory of the project that capture stored for a later message a review cites: one recorded after `statement` that cites a native source among `evidence`, or whose own claim is among `evidence`. A memory that cites a claim's evidence is not named for the claim, also where the claim's own statement is gone. Among several, the one sharing most subject terms with the statement, then the newest. `None` when capture stored none.
 ///
 /// The lookup reads the claim descriptors to their end at one tip, one walk of `scope.walk` after another from the cursor the last one returned, and keeps the best memory found so far and that cursor between walks. Each Kernel read covers the descriptors of one walk and takes the cycle budget before it acquires a reader, so a read past the deadline ends the lookup with an error, which its caller reports as a refused write.
-fn later_memory_citing(
+pub(crate) fn later_memory_citing(
     kernel: &KernelStore,
     scope: &ApplyScope<'_>,
     statement: &DecisionRow,
@@ -1470,6 +1652,22 @@ fn later_memory_citing(
         .map_err(CycleError::Kernel)?;
     let stated = crate::memory_capture::stated_commit(statement);
     let terms = subject_terms(&statement.payload.summary);
+    let mut claims = Vec::new();
+    let mut native = Vec::new();
+    for &cited in evidence {
+        let claim = kernel
+            .source_descriptor_citing_evidence(
+                OccurrenceClass::CanonicalClaims,
+                cited,
+                tip,
+                &budget,
+            )
+            .map_err(CycleError::Kernel)?;
+        match claim {
+            CitingDescriptor::Uncited => native.push(cited),
+            CitingDescriptor::Live(_) | CitingDescriptor::Retired => claims.push(cited),
+        }
+    }
     let mut best: Option<(usize, i64, std::cmp::Reverse<String>)> = None;
     let mut after: Option<String> = None;
     loop {
@@ -1493,9 +1691,17 @@ fn later_memory_citing(
             .zip(&linked)
             .filter(|(_, rows)| {
                 rows.iter()
-                    .any(|row| row.live && evidence.contains(&row.evidence_id.as_str()))
+                    .any(|row| row.live && native.contains(&row.evidence_id.as_str()))
             })
             .map(|(id, _)| (*id).to_string())
+            .chain(
+                descriptors
+                    .iter()
+                    .filter(|claim| claims.contains(&claim.detail.evidence_id.as_str()))
+                    .filter_map(decision_of)
+                    .filter(|id| *id != statement.object_id)
+                    .map(str::to_owned),
+            )
             .collect();
         best = kernel
             .decisions_for_objects_as_of_within_budget(&citing, tip, &budget)
@@ -1530,7 +1736,7 @@ fn later_memory_citing(
 ///
 /// A `revise` of the user's own statement inside the rule is treated alike in `contest` and `apply`. The model proposes `revise` when a later statement replaces part of what the statement says, as when one sentence gives two rules and the user later changes one. The reviewer writes no successor text for a user statement, and removing the statement would take the part that still stands out of delivery with it. So the statement stays delivered and is marked contested by the memory capture stored for the later message: its line names that memory and both dates, and a session reads the old sentence beside the newer rule. When capture stored no memory for the cited message, the statement stays as it is.
 ///
-/// A `revise` of a memory the assistant reported says part of it still holds; `contest` writes no successor text and a dispute would take the whole row, so in `contest` the memory stays as it is. For every other change inside the rule, `contest` disputes the target, citing the first later reference the proposal names as a contradiction; the statement leaves automatic delivery and stays on explicit search as a labeled row. `apply` accepts the proposal through the Kernel acceptance `review.accept` runs. A `revise` whose new text opens with another writer than the memory's own is dropped, so the reviewer's text never reads as the user's.
+/// A `revise` of a memory the assistant reported says part of it still holds; `contest` writes no successor text and a dispute would take the whole row, so in `contest` the memory stays as it is. For every other change inside the rule, `contest` disputes the target, citing the first later reference the proposal names as a contradiction; the statement leaves automatic delivery and stays on explicit search as a labeled row. If the writer finds the target rejected, contradicted, or quarantined, it drops the proposal instead. `apply` accepts the proposal through the Kernel acceptance `review.accept` runs. A `revise` whose new text opens with another writer than the memory's own is dropped, so the reviewer's text never reads as the user's.
 pub fn apply_proposal(
     kernel: &KernelStore,
     ledger: &MemoryStore,
@@ -1572,7 +1778,7 @@ pub fn apply_proposal(
                         now,
                     )
                 {
-                    eprintln!(
+                    reportln!(
                         "daemon: memory_reviewer kept the review hold of a settled proposal: {error}"
                     );
                 }
@@ -1617,13 +1823,21 @@ pub fn apply_proposal(
                     None => Ok(()),
                 });
         if let Err(error) = released {
-            eprintln!(
+            reportln!(
                 "daemon: memory_reviewer kept the review hold of a settled proposal: {error}"
             );
         }
         settled
     };
-    let cited = actionable(proposal.uncertainty, &proposal.contradictions, later);
+    // A contradiction that cites a later statement's claim counts while the claim stands, asked again at the write: the statement or its command can change while the models answer.
+    let mut cited = Vec::new();
+    for contradiction in actionable(proposal.uncertainty, &proposal.contradictions, later) {
+        match claim_stands(kernel, &contradiction.evidence_id) {
+            Ok(true) => cited.push(contradiction),
+            Ok(false) => {}
+            Err(error) => return Applied::Refused(error.to_string()),
+        }
+    }
     let Some(first) = cited.first() else {
         // The proposal is outside the action rule, so no reader is asked to settle it: its hold ends and the memory stays.
         return release(Applied::Dropped);
@@ -1653,13 +1867,20 @@ pub fn apply_proposal(
         if proposal.action == ProposalAction::Revise && writer == Writer::Assistant {
             return release(Applied::Standing);
         }
-        return dispute(
+        #[cfg(test)]
+        if let Some(before_dispute) = scope.before_dispute_for_test {
+            before_dispute();
+        }
+        return match dispute(
             kernel,
             scope,
             causal_identity,
             &target.object_id,
             &first.evidence_id,
-        );
+        ) {
+            Applied::Dropped => release(Applied::Dropped),
+            applied => applied,
+        };
     }
     // A successor the reviewer writes opens with the memory's own attribution and carries no other writer's label anywhere.
     if proposal.action == ProposalAction::Revise
@@ -1738,10 +1959,20 @@ fn dispute(
         harness: "memory_reviewer".to_string(),
         session_id: causal_identity.to_string(),
     };
+    let mut keeps_mark = false;
     let committed = kernel.commit(intent, |envelope| {
         let (prior, _) = envelope
             .subject_admission(object_id)?
             .ok_or(KernelError::AdmissionPolicy)?;
+        // The earlier approval can let a user recover this memory. An automatic
+        // dispute must not relax the mark that is current inside the writer.
+        if matches!(
+            prior.disposition,
+            Disposition::Rejected | Disposition::Contradicted | Disposition::Quarantined
+        ) {
+            keeps_mark = true;
+            return Err(KernelError::AdmissionPolicy);
+        }
         let decision = envelope.record_dispute_admission(
             AdmissionRequest {
                 candidate_id: None,
@@ -1764,6 +1995,7 @@ fn dispute(
         Ok(receipt) => Applied::Disputed {
             disposition: receipt.result,
         },
+        Err(KernelError::AdmissionPolicy) if keeps_mark => Applied::Dropped,
         Err(error) => Applied::Refused(error.to_string()),
     }
 }
@@ -1804,6 +2036,7 @@ mod tests {
                 summary: summary.to_string(),
                 rationale: String::new(),
             },
+            attribution: Default::default(),
             created_commit_seq: seq,
             sensitivity: Sensitivity::Normal,
         }
@@ -2012,6 +2245,15 @@ mod tests {
         for dropped in ["user", "stated", "always", "files", "name"] {
             assert!(!terms.contains(dropped), "{dropped} in {terms:?}");
         }
+        // The label of a relayed quotation is no subject either, and its words are one where the statement holds them.
+        assert_eq!(
+            subject_terms("Relayed text: Always name test files with the suffix _spec."),
+            terms
+        );
+        assert!(
+            subject_terms("Relayed text: Never edit the relayed bytes.").contains("relay"),
+            "the label alone is dropped"
+        );
         // Inflections of one word meet at one stem, so "ending variable names" and "end variable names" share three terms.
         for (a, b) in [
             ("naming", "names"),

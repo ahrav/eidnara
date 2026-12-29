@@ -1,5 +1,8 @@
 import type { ChildProcess } from "node:child_process";
 
+/** A child that did not exit behind SIGKILL either, so what it uses has to stay. */
+export class SurvivingChildError extends Error {}
+
 /**
  * The returned promise resolves true when `child` exits and false when `timeoutMs` elapses first.
  * `timeoutMs`.

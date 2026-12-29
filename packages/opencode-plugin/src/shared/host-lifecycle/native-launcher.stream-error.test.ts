@@ -3,12 +3,14 @@ import * as realChildProcess from "node:child_process";
 import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { NativeLaunchError, runNativeLifecycle } from "./native-launcher";
+import { PassThrough } from "node:stream";
+import { NativeLaunchError, type NativeLaunchOptions, runNativeLifecycle } from "./native-launcher";
 
 // Stdio pipe read errors emit on the stream, not the `ChildProcess` `error` event.
 // Stream `error` events without listeners cause an uncaught host exception under Node.
 const realSpawn = realChildProcess.spawn;
 type Injection =
+    | { stream: "stdin"; when: "never-read" }
     | { stream: "stdout" | "stderr"; when: "immediately" }
     | { stream: "stdout"; when: "after-first-chunk" };
 let injection: Injection | null = null;
@@ -22,6 +24,10 @@ mock.module("node:child_process", () => ({
         lastChild = child;
         const planned = injection;
         if (planned === null) return child;
+        if (planned.stream === "stdin") {
+            Object.defineProperty(child, "stdin", { value: new PassThrough() });
+            return child;
+        }
         const inject = () => {
             errorListenersAtInjection = {
                 stdout: child.stdout?.listenerCount("error") ?? 0,
@@ -72,14 +78,18 @@ describe("native launcher stdio read errors", () => {
         return file;
     }
 
-    async function run(binary: string, planned: Injection): Promise<unknown> {
+    async function run(
+        binary: string,
+        planned: Injection,
+        options: Partial<NativeLaunchOptions> = {},
+    ): Promise<unknown> {
         injection = planned;
         lastChild = null;
         errorListenersAtInjection = null;
         try {
             await runNativeLifecycle(
                 { kind: "test-binary", path: binary },
-                { command: "probe", dataRoot: dir, deadlineMs: 10_000 },
+                { command: "probe", dataRoot: dir, deadlineMs: 10_000, ...options },
             );
             return null;
         } catch (caught) {
@@ -105,6 +115,22 @@ describe("native launcher stdio read errors", () => {
             expect((error as NativeLaunchError).message).not.toContain("injected EIO");
         }, 10_000);
     }
+
+    test("a child that is let go keeps no stream of the caller, also not an envelope that it has not read", async () => {
+        const binary = scriptBinary("late", "trap '' USR1\nexec sleep 10");
+        const error = await run(
+            binary,
+            { stream: "stdin", when: "never-read" },
+            { command: "start", envelope: { schema: 2 }, deadlineMs: 200, killAfterMs: 600 },
+        );
+        expect((error as NativeLaunchError).code).toBe("timeout");
+        const { stdin, stdout, stderr } = lastChild as unknown as realChildProcess.ChildProcess;
+        expect([stdin, stdout, stderr].map((stream) => stream?.destroyed)).toEqual([
+            true,
+            true,
+            true,
+        ]);
+    }, 10_000);
 
     test("a complete result buffered before a stdout read error is rejected, not accepted", async () => {
         const binary = scriptBinary(

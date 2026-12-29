@@ -1,0 +1,13 @@
+[
+    "credential_missing",
+    "credential_refused",
+    "aws_login",
+    "aws_credentials",
+    "provider_unsupported",
+    "unavailable",
+    "refused",
+    "harness_unavailable",
+    "too_long",
+    "unusable_answer",
+    "unknown"
+]

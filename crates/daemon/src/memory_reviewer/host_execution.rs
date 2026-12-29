@@ -18,8 +18,9 @@ use super::model_response::StopReason;
 use crate::HistorySummarizerProducerFactory;
 use crate::history_summarizer::HistorySummarizerProducerDriver;
 use crate::history_summarizer_producer::{
-    ErrorClass, HistorySummarizerProducerError, HistorySummarizerSendOutcome,
+    ErrorClass, HistorySummarizerProducerError, StatedAddresses,
 };
+use crate::model_usage::{self, AttachedCall, Call, ModelUsage, ProjectKind};
 
 /// The credential an attempt marker names for a request the host carries: the host's own credential source, held by the host and its harness child.
 pub const HOST_CREDENTIAL_ID: &str = "host-model-execution";
@@ -31,8 +32,6 @@ pub const CHILD_SESSION_PREFIX: &str = "eidnara-memory_reviewer:";
 const DELETION_WAIT: std::time::Duration = std::time::Duration::from_secs(2);
 /// The time before an attempt's deadline at which a request stops waiting for its session's deletion, so the attempt's terminal is recorded inside the deadline.
 const DELETION_MARGIN: std::time::Duration = std::time::Duration::from_secs(1);
-/// The sampling value a request carries. The host omits it for a model whose provider refuses a temperature.
-const TEMPERATURE: f64 = 0.0;
 
 /// One bound route's way to the model: the producer factory, the route facts a producer connects under, and the `provider/model` every request names.
 pub struct HostExecution {
@@ -40,8 +39,16 @@ pub struct HostExecution {
     project_root: PathBuf,
     harness: String,
     credential_fingerprints: BTreeMap<String, String>,
+    provider_addresses: StatedAddresses,
     model_ref: String,
     identity: String,
+    model_usage: Option<(Arc<ModelUsage>, String)>,
+}
+
+/// The hosted answer and its separate whole-answer validation credit.
+pub(crate) struct HostAnswer {
+    pub(super) text: AssistantText,
+    pub(super) usage: Option<Call>,
 }
 
 impl std::fmt::Debug for HostExecution {
@@ -54,6 +61,7 @@ impl std::fmt::Debug for HostExecution {
 struct ChildSession {
     producer: Option<Box<dyn HistorySummarizerProducerDriver + Send>>,
     session: String,
+    usage: Option<AttachedCall>,
 }
 
 impl ChildSession {
@@ -67,9 +75,12 @@ impl ChildSession {
     fn delete(&mut self) -> Option<tokio::task::JoinHandle<()>> {
         let mut producer = self.producer.take()?;
         let session = std::mem::take(&mut self.session);
+        let usage = self.usage.take();
         let runtime = tokio::runtime::Handle::try_current().ok()?;
         Some(runtime.spawn(async move {
             let _ = producer.purge_session(&session).await;
+            // Keep the receipt through the existing cleanup even if the waiting review is gone.
+            drop(usage);
         }))
     }
 
@@ -94,7 +105,7 @@ fn deletion_wait_until(now: Instant, deadline: Instant) -> Instant {
     (now + DELETION_WAIT).min(deadline.checked_sub(DELETION_MARGIN).unwrap_or(deadline))
 }
 
-/// A failed host request and whether the request reached the model runtime.
+/// A failed host request and whether a model can have seen it. A request that the host refuses ahead of a run, for the session's credential or address or for the harness, was not sent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct HostFailure {
     pub error: SendError,
@@ -108,6 +119,7 @@ impl HostExecution {
         project_root: PathBuf,
         harness: String,
         credential_fingerprints: BTreeMap<String, String>,
+        provider_addresses: StatedAddresses,
         model_ref: String,
     ) -> Result<Self, SendError> {
         let canonical = model_ref
@@ -122,9 +134,20 @@ impl HostExecution {
             project_root,
             harness,
             credential_fingerprints,
+            provider_addresses,
             model_ref,
             identity,
+            model_usage: None,
         })
+    }
+
+    pub(crate) fn with_model_usage(
+        mut self,
+        usage: Option<&Arc<ModelUsage>>,
+        project: &str,
+    ) -> Self {
+        self.model_usage = usage.map(|usage| (Arc::clone(usage), project.to_owned()));
+        self
     }
 
     /// The provider identity an attempt marker and an approval record: the host route, the harness whose child runs the request, and the `provider/model` it names.
@@ -137,7 +160,7 @@ impl HostExecution {
         &self.model_ref
     }
 
-    /// The model id an answer must report for its text to be released: the `model` of the route's `provider/model`.
+    /// The model an answer must name for its text to be released, in any spelling that `is_requested_model` takes: the `model` of the route's `provider/model`.
     pub fn expected_model(&self) -> &str {
         self.model_ref
             .split_once('/')
@@ -147,7 +170,7 @@ impl HostExecution {
     /// Whether an answer that reports `reported` came from the model the route names. An OpenCode child's transcript carries no model id; there the dispatch, which names the pair, is the binding. On every other harness an answer without a model id is held.
     pub fn answered_by_requested(&self, reported: Option<&str>) -> bool {
         match reported {
-            Some(model) => model == self.expected_model(),
+            Some(model) => is_requested_model(self.expected_model(), model),
             None => self.harness == OPENCODE_HARNESS,
         }
     }
@@ -165,7 +188,7 @@ impl HostExecution {
     }
 
     /// Runs one request to its text. The wait ends at `deadline`; the text is charged against `allowance` and passes the render check before it is released, and `accounting` records what was read whatever the outcome. An answer from another model than the route names returns at once with empty text and the reported model, whatever its body, so the caller's model check closes review.
-    pub async fn complete(
+    pub(crate) async fn complete(
         &self,
         session: &str,
         (system, prompt): (&str, &str),
@@ -173,7 +196,7 @@ impl HostExecution {
         deadline: Instant,
         allowance: ResponseAllowance,
         accounting: &mut ResponseAccounting,
-    ) -> Result<AssistantText, HostFailure> {
+    ) -> Result<HostAnswer, HostFailure> {
         self.complete_gated(
             session,
             (system, prompt),
@@ -186,9 +209,9 @@ impl HostExecution {
         .await
     }
 
-    /// [`Self::complete`], with `gate` asked just before each send of the request's bytes, once the producer's command route is open: before the first send, and again before the replay the producer makes of a send whose outcome is unknown. A gate that refuses the first send sends nothing and returns an unsent [`SendError::EgressCheck`]; a gate that answers past `deadline` sends nothing and returns an unsent [`SendError::Deadline`]. A refused replay resends nothing, and the request fails as sent, since the first send may have reached the host.
+    /// [`Self::complete`], with `gate` asked just before each send of the request's bytes, once the producer's command route is open: before the first send, and again before the replay the producer makes of a send whose outcome is unknown. A gate that refuses the first send sends nothing and returns an unsent [`SendError::EgressCheck`]; a gate that answers past `deadline` sends nothing and returns an unsent [`SendError::Deadline`]. A refused replay resends nothing, and the request fails as sent, since the first send may have reached the host. A send that the host refuses ahead of a run is an unsent [`SendError::NotReady`].
     #[allow(clippy::too_many_arguments)]
-    pub async fn complete_gated(
+    pub(super) async fn complete_gated(
         &self,
         session: &str,
         (system, prompt): (&str, &str),
@@ -197,7 +220,7 @@ impl HostExecution {
         allowance: ResponseAllowance,
         accounting: &mut ResponseAccounting,
         gate: &(dyn Fn() -> bool + Sync),
-    ) -> Result<AssistantText, HostFailure> {
+    ) -> Result<HostAnswer, HostFailure> {
         let unsent = |error| HostFailure { error, sent: false };
         let remaining = || deadline.saturating_duration_since(Instant::now());
         if remaining().is_zero() {
@@ -207,11 +230,13 @@ impl HostExecution {
             &self.project_root,
             &self.harness,
             &self.credential_fingerprints,
+            &self.provider_addresses,
         );
         let mut child = match tokio::time::timeout(remaining(), connect).await {
             Ok(Ok(producer)) => ChildSession {
                 producer: Some(producer),
                 session: session.to_string(),
+                usage: None,
             },
             Ok(Err(_)) => return Err(unsent(SendError::Connect)),
             Err(_) => return Err(unsent(SendError::Deadline)),
@@ -235,6 +260,10 @@ impl HostExecution {
             }
             true
         };
+        let pending = self
+            .model_usage
+            .as_ref()
+            .and_then(|(usage, project)| usage.prepare_project(project, ProjectKind::Review));
         let started = tokio::time::timeout(
             remaining(),
             child.producer().start_with_generation_gated(
@@ -243,7 +272,6 @@ impl HostExecution {
                 prompt,
                 &self.model_ref,
                 max_tokens,
-                TEMPERATURE,
                 &send_gate,
             ),
         )
@@ -251,7 +279,7 @@ impl HostExecution {
         let handle = match started {
             Ok(Ok(handle)) => handle,
             Ok(Err(error)) => {
-                let sent = error.send_outcome() != Some(HistorySummarizerSendOutcome::NotSent);
+                let sent = !error.is_unsent();
                 child.end(deadline).await;
                 return Err(HostFailure {
                     error: if sent {
@@ -274,21 +302,29 @@ impl HostExecution {
                 });
             }
         };
+        let attached = model_usage::attach(pending, || {
+            child.producer().claim_usage_receipt(&handle.run_id)
+        });
+        child.usage = attached;
         let output = child
             .producer()
             .await_output_with_timeout(&handle.run_id, remaining())
             .await;
+        let usage = child.usage.as_mut().and_then(AttachedCall::settle);
         child.end(deadline).await;
         let sent = |error| HostFailure { error, sent: true };
         // The provider ended the response itself without an answer, as a content filter does. The same request meets the same stop again, so the attempt reads as the model declining, which settles the review on this request.
         if let Err(HistorySummarizerProducerError::RunFailed { detail, .. }) = &output
             && host_runtime::model_execution::backend::is_provider_stop(detail)
         {
-            return Ok(AssistantText {
-                text: String::new(),
-                stop_reason: Some(StopReason::Refusal),
-                model: None,
-                accounting: *accounting,
+            return Ok(HostAnswer {
+                text: AssistantText {
+                    text: String::new(),
+                    stop_reason: Some(StopReason::Refusal),
+                    model: None,
+                    accounting: *accounting,
+                },
+                usage,
             });
         }
         let output = output.map_err(|error| {
@@ -307,11 +343,14 @@ impl HostExecution {
             let charged = |limit: u64| bytes.min(usize::try_from(limit).unwrap_or(usize::MAX));
             accounting.transport_bytes = charged(allowance.raw_response_bytes);
             accounting.decoded_text_bytes = charged(allowance.decoded_text_bytes);
-            return Ok(AssistantText {
-                text: String::new(),
-                stop_reason: Some(StopReason::EndTurn),
-                model: output.model,
-                accounting: *accounting,
+            return Ok(HostAnswer {
+                text: AssistantText {
+                    text: String::new(),
+                    stop_reason: Some(StopReason::EndTurn),
+                    model: output.model,
+                    accounting: *accounting,
+                },
+                usage,
             });
         }
         let over = |limit: u64| u64::try_from(bytes).unwrap_or(u64::MAX) > limit;
@@ -330,22 +369,212 @@ impl HostExecution {
             return Err(sent(SendError::Transport));
         }
         check_render(output.text.as_bytes(), None).map_err(|_| sent(SendError::EgressCheck))?;
-        Ok(AssistantText {
-            text: output.text,
-            stop_reason: Some(if output.length_capped {
-                StopReason::MaxTokens
-            } else {
-                StopReason::EndTurn
-            }),
-            model: output.model,
-            accounting: *accounting,
+        Ok(HostAnswer {
+            text: AssistantText {
+                text: output.text,
+                stop_reason: Some(if output.length_capped {
+                    StopReason::MaxTokens
+                } else {
+                    StopReason::EndTurn
+                }),
+                model: output.model,
+                accounting: *accounting,
+            },
+            usage,
         })
     }
+}
+
+/// Whether an answer under the model id `reported` is one of the model `requested`. A provider can put a region and a vendor ahead of a model's name, and a date and a version behind it: `claude-haiku-4-5` is `us.anthropic.claude-haiku-4-5-20251001-v1:0` on Bedrock. Two ids name one model where the names between these parts are the same to the letter, and each part that both ids carry is the same too. The region alone may differ: it says where a model runs, not which one it is. Pi takes a name in capital letters as well, and one with a thinking level behind it (`claude-haiku-4-5:high`), and answers under the id alone.
+pub(crate) fn is_requested_model(requested: &str, reported: &str) -> bool {
+    let reported = reported.to_ascii_lowercase();
+    let without_level = requested
+        .rsplit_once(':')
+        .filter(|(_, level)| THINKING_LEVELS.contains(level))
+        .map(|(name, _)| name);
+    // Pi looks for the whole name first, too.
+    [Some(requested), without_level]
+        .into_iter()
+        .flatten()
+        .any(|requested| {
+            let requested = requested.to_ascii_lowercase();
+            ModelName::read(&requested).agrees_with(&ModelName::read(&reported))
+        })
+}
+
+/// What Pi takes behind the colon of a model's name for the level of its thinking.
+const THINKING_LEVELS: [&str; 7] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
+
+/// A model id, in small letters, in its parts.
+struct ModelName<'a> {
+    vendor: Option<&'a str>,
+    name: &'a str,
+    /// `20251001`, also where the id writes `2025-10-01`.
+    date: Option<u32>,
+    /// The two numbers of `-v1:0`. `gpt-oss-120b-1:0` has no `v`; behind a digit such a number belongs to the name, as `claude-fable-5-1` is another model than `claude-fable-5`. Without the second number only `-v1` is a version: any other `-v2` belongs to a name.
+    version: Option<u32>,
+    revision: Option<u32>,
+}
+
+impl<'a> ModelName<'a> {
+    fn read(id: &'a str) -> Self {
+        let (mut name, mut vendor) = (id, None);
+        // A region and a vendor hold no digit, and each name that has a point of its own holds one ahead of it, as `gpt-5.4` does.
+        for _ in 0..2 {
+            let Some((ahead, behind)) = name.split_once('.') else {
+                break;
+            };
+            let is_word = |byte: u8| byte.is_ascii_lowercase() || byte == b'-';
+            if ahead.is_empty() || !ahead.bytes().all(is_word) {
+                break;
+            }
+            (vendor, name) = (Some(ahead), behind);
+        }
+        let (mut version, mut revision) = (None, None);
+        if let Some((ahead, behind)) = name.rsplit_once('-') {
+            if let Some((first, second)) = behind.split_once(':') {
+                let marked = first.strip_prefix('v');
+                let is_version =
+                    marked.is_some() || !ahead.ends_with(|last: char| last.is_ascii_digit());
+                if let Some(first) = number(marked.unwrap_or(first)).filter(|_| is_version)
+                    && let Some(second) = number(second)
+                {
+                    (name, version, revision) = (ahead, Some(first), Some(second));
+                }
+            } else if behind == "v1" {
+                (name, version) = (ahead, Some(1));
+            }
+        }
+        let mut date = None;
+        for length in ["-20251001".len(), "-2025-10-01".len()] {
+            let split = name.len().checked_sub(length);
+            if let Some((ahead, behind)) = split.and_then(|at| name.split_at_checked(at))
+                && let Some(found) = behind.strip_prefix('-').and_then(date_number)
+            {
+                (name, date) = (ahead, Some(found));
+                break;
+            }
+        }
+        Self {
+            vendor,
+            name,
+            date,
+            version,
+            revision,
+        }
+    }
+
+    /// Whether the names are the same and no part that both carry differs.
+    fn agrees_with(&self, other: &Self) -> bool {
+        fn agree<Part: PartialEq>(one: Option<Part>, other: Option<Part>) -> bool {
+            one.zip(other).is_none_or(|(one, other)| one == other)
+        }
+        self.name == other.name
+            && agree(self.vendor, other.vendor)
+            && agree(self.date, other.date)
+            && agree(self.version, other.version)
+            && agree(self.revision, other.revision)
+    }
+}
+
+/// The date of `20251001` or `2025-10-01` as one number of eight digits.
+fn date_number(text: &str) -> Option<u32> {
+    let parts: Vec<&str> = text.split('-').collect();
+    match parts.as_slice() {
+        [day] if day.len() == 8 => number(day),
+        [year, month, day] if (year.len(), month.len(), day.len()) == (4, 2, 2) => {
+            number(&parts.concat())
+        }
+        _ => None,
+    }
+}
+
+fn number(text: &str) -> Option<u32> {
+    let is_digits = text.bytes().all(|byte| byte.is_ascii_digit());
+    text.parse().ok().filter(|_| is_digits)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Pairs of ids that name one model, and pairs that do not, whichever of the two was asked for.
+    #[test]
+    fn two_ids_name_one_model_where_no_part_of_them_disagrees() {
+        const HAIKU: &str = "claude-haiku-4-5";
+        for (one, other) in [
+            (HAIKU, HAIKU),
+            (HAIKU, "claude-haiku-4-5-20251001"),
+            (HAIKU, "Claude-Haiku-4-5"),
+            (HAIKU, "us.anthropic.claude-haiku-4-5-20251001-v1:0"),
+            (
+                "claude-haiku-4-5-20251001",
+                "anthropic.claude-haiku-4-5-20251001-v1:0",
+            ),
+            ("claude-opus-4-6", "us.anthropic.claude-opus-4-6-v1"),
+            (
+                "anthropic.claude-opus-4-6-v1",
+                "global.anthropic.claude-opus-4-6-v1:0",
+            ),
+            (
+                "us.anthropic.claude-sonnet-5",
+                "apac.anthropic.claude-sonnet-5",
+            ),
+            ("gpt-4o", "gpt-4o-2024-08-06"),
+            ("gpt-4o-20240806", "gpt-4o-2024-08-06"),
+            ("gpt-5.4", "us.openai.gpt-5.4"),
+            ("openai.gpt-oss-120b", "us-gov.openai.gpt-oss-120b-1:0"),
+            ("v3.2", "deepseek.v3.2"),
+        ] {
+            assert!(is_requested_model(one, other), "{one} and {other}");
+            assert!(is_requested_model(other, one), "{other} and {one}");
+        }
+        for (one, other) in [
+            ("claude-opus-4-6", "claude-opus-4-5"),
+            (
+                "claude-opus-4-6",
+                "us.anthropic.claude-opus-4-5-20251101-v1:0",
+            ),
+            ("gpt-4o", "gpt-4o-mini"),
+            ("gpt-5", "gpt-5.4"),
+            (HAIKU, "claude-haiku-4-5-fast"),
+            (HAIKU, "claude-haiku-4-5-fast-20251001"),
+            ("claude-haiku-4-5-20251001", "claude-haiku-4-5-20260101"),
+            ("gpt-4o-2024-08-06", "gpt-4o-2024-11-20"),
+            (
+                "anthropic.claude-sonnet-4-5-v1:0",
+                "anthropic.claude-sonnet-4-5-v2:0",
+            ),
+            (
+                "anthropic.claude-sonnet-4-5-v1:0",
+                "anthropic.claude-sonnet-4-5-v1:1",
+            ),
+            ("nvidia.nemotron-nano-12b", "nvidia.nemotron-nano-12b-v2"),
+            ("claude-fable-5", "anthropic.claude-fable-5-1:0"),
+            ("openai.gpt-oss-20b", "google.gpt-oss-20b"),
+            (HAIKU, "claude-haiku-4-5-2025100"),
+            (HAIKU, "claude-haiku-4-5-202510011"),
+            (HAIKU, "claude-haiku-4-520251001"),
+            (HAIKU, "claude-haiku-4-5-2025-1001"),
+            (HAIKU, "claude-haiku-4-5-"),
+            (HAIKU, "claude-haiku-4-5-é20251001"),
+            (HAIKU, ""),
+        ] {
+            assert!(!is_requested_model(one, other), "{one} and {other}");
+            assert!(!is_requested_model(other, one), "{other} and {one}");
+        }
+        // A thinking level is of the name that was asked for, and no part of the id that answers.
+        for (asked, answers) in [
+            ("claude-haiku-4-5:high", true),
+            ("us.anthropic.claude-haiku-4-5-20251001-v1:0:off", true),
+            ("claude-haiku-4-5:fast", false),
+            ("claude-opus-4-5:high", false),
+        ] {
+            assert_eq!(is_requested_model(asked, HAIKU), answers, "{asked}");
+            assert!(!is_requested_model(HAIKU, asked), "{asked}");
+            assert!(is_requested_model(asked, asked), "{asked}");
+        }
+    }
 
     /// A request waits a short while for its session's deletion and never into the last second before its attempt's deadline, where the ledger still takes the attempt's terminal.
     #[test]

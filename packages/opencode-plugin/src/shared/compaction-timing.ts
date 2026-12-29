@@ -203,6 +203,20 @@ function cacheReadShareAfter(ring: RingEntry[]): Record<string, CacheReadShare> 
     );
 }
 
+/** Longer than a firing takes. One that has no outcome by then was left behind by a daemon that stopped. */
+const FIRING_MAX_AGE_MS = 60 * 60 * 1000;
+
+/** Whether the daemon makes a summary for the session: in a wrapup, or in a firing without an outcome. */
+export function summarizerRunning(status: unknown, now = Date.now()): boolean {
+    const value = record(status);
+    if (value?.wrapup_active === true) return true;
+    const firings = record(value?.history_summarizer)?.recent_firings;
+    const last = Array.isArray(firings) ? record(firings.at(-1)) : undefined;
+    const firedAt = stamp(last?.fired_at_ms);
+    if (!last || firedAt === undefined || now - firedAt > FIRING_MAX_AGE_MS) return false;
+    return firingState(last, record(last.outcome)) === "in_flight";
+}
+
 /** `undefined` when the payload carries no summarizer timeline, so an older daemon's status renders unchanged. */
 export function summarizeCompactionTiming(
     sessionId: string,

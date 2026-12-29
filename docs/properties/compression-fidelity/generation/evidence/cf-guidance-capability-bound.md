@@ -22,19 +22,20 @@ or related repositories are supplied. No tests or model calls run here.
   `HISTORY_SUMMARIZER_SYSTEM_PROMPT`; [chunk.rs:850-867][chunk],
   `as_fire_request`, uses it as the producer's system field. It is not merely
   a design-doc example.
-- [transform.rs:8286-8316][transform], `run_user_hint_lexical_search`, builds
+- [transform.rs:8287-8317][transform], `run_user_hint_lexical_search`, builds
   candidates from stored history content and P1-P4, not canonical memory rows.
-- [transform.rs:8609-8634][transform], `render_user_hint`, emits those
+- [transform.rs:8610-8635][transform], `render_user_hint`, emits those
   fragments with a footer that offers `eidnara_search` as a project-memory
   search; #926 removed the earlier promise that it retrieves full context.
-- [tool-registry.ts:34-60][registry], `createToolRegistry`, exposes the search
+- [tool-registry.ts][registry], `createToolRegistry`, exposes the search
   factory when the plugin is enabled and returns no tools when disabled.
-- [search tools.ts:13-26,33-51][tools] permits only the `memory` source and
-  dispatches to `executeEidnaraSearch`.
-- [execute.ts:29-83,168-263][execute] rejects other source names and searches
-  memory rows from the kernel client's `explicit_search` read. That registered
-  path does not retrieve the history segment that supplied the hint.
-- [Registry tests:32-44,272-319][registry-tests] pin four tool IDs and check
+- [search tools.ts][tools], `createEidnaraSearchTool`, permits the `memory` and
+  the `session` source and dispatches to `executeEidnaraSearch`.
+- [execute.ts][execute], `executeEidnaraSearch`, rejects other source names and
+  searches memory rows from the kernel client's `explicit_search` read. The
+  `memory` source does not retrieve the history segment that supplied the hint;
+  the `session` source, since 2026-12-26, can find its summary.
+- [Registry tests:32-44,266-317][registry-tests] pin four tool IDs and check
   memory-only guidance in four daemon assets. Those assets do not include the
   summarizer prompt or generated hint footer. Existing checks are unaudited.
 

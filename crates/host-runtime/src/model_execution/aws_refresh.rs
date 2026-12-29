@@ -29,6 +29,7 @@ use super::aws_transaction::{
     TransactionSlot, same_content,
 };
 use super::backend::{BackendError, BackendTerminal, ErrorClass, Harness};
+use super::network::NetworkSettings;
 use super::source_claim;
 use super::source_health::{SourceHealthCell, SourceKind, SourceObservation, SourceState};
 use super::subprocess::{self, EnvSnapshot, group_registry::StateRoot};
@@ -96,6 +97,9 @@ pub enum SourceError {
     },
     /// A transient source failure; the source is in cooldown.
     Unavailable,
+    /// The proxy setting could not be used. The row is kept and a later try is made, as for
+    /// [`Self::Unavailable`]. The address is not part of what the user reads.
+    Proxy,
     /// An external `aws sso login` is needed.
     LoginRequired,
     /// The source no longer matches its admission, or its cleanup is unproven.
@@ -532,6 +536,7 @@ fn classify(failure: TransactionFailure) -> (SourceError, Authority) {
         F::Capture(CaptureFailure::Missing | CaptureFailure::Unsafe | CaptureFailure::TooLarge)
         | F::Helper(HelperFailure::InvalidInput | HelperFailure::DestinationRefused)
         | F::CleanupUnproven => (SourceError::Invalid, Keep),
+        F::Helper(HelperFailure::Proxy) => (SourceError::Proxy, Keep),
         F::Capture(CaptureFailure::Mutated | CaptureFailure::Io)
         | F::Helper(
             HelperFailure::ProviderError | HelperFailure::Incomplete | HelperFailure::Unhandled,
@@ -570,9 +575,9 @@ pub(super) struct ChildLease<'a> {
     owner: &'a SourceOwner,
 }
 
-/// The child's credential row and, for a profile source, the lease to recheck before
-/// spawn. A selected profile source answers Bedrock; every other provider reads the
-/// startup environment row.
+/// The child's credential row with the user's network settings behind it and, for a profile
+/// source, the lease to recheck before spawn. A selected profile source answers Bedrock; every
+/// other provider reads the startup environment row.
 pub(super) async fn child_credentials<'a>(
     env: &EnvSnapshot,
     aws: Option<&'a AwsDispatch>,
@@ -585,7 +590,10 @@ pub(super) async fn child_credentials<'a>(
     let Some(aws) = aws.filter(|_| canonical == Ok(source_claim::PROFILE_PROVIDER)) else {
         return env
             .provider_row(harness.as_str(), provider)
-            .map(|row| (row, None))
+            .map(|mut row| {
+                row.extend(env.network().child_env());
+                (row, None)
+            })
             .map_err(|error| subprocess::credential_failure(harness, error));
     };
     let lease = aws
@@ -594,7 +602,7 @@ pub(super) async fn child_credentials<'a>(
         .await
         .map_err(|error| source_terminal(harness, error))?;
     let row = &lease.row;
-    let env = vec![
+    let mut child = vec![
         (
             "AWS_ACCESS_KEY_ID".into(),
             row.access_key_id.as_str().into(),
@@ -609,8 +617,9 @@ pub(super) async fn child_credentials<'a>(
         ),
         ("AWS_REGION".into(), aws.0.region.as_str().into()),
     ];
+    child.extend(env.network().child_env());
     let owner = aws.owner();
-    Ok((env, Some(ChildLease { lease, owner })))
+    Ok((child, Some(ChildLease { lease, owner })))
 }
 
 /// The recheck immediately before a child spawns, under the same lifetime predicate and
@@ -649,6 +658,7 @@ fn source_terminal(harness: Harness, error: SourceError) -> BackendTerminal {
         SourceError::Unavailable | SourceError::Withdrawn => {
             (ErrorClass::Transient, "is unavailable", None)
         }
+        SourceError::Proxy => (ErrorClass::Transient, "cannot use the proxy setting", None),
         SourceError::DeadlineExceeded => (
             ErrorClass::Transient,
             "did not answer within the run budget",
@@ -696,6 +706,7 @@ struct TransactionContext {
     state_root: StateRoot,
     limits: HelperLimits,
     test_origin: Option<String>,
+    network: Arc<NetworkSettings>,
     slot: tokio::sync::Mutex<TransactionSlot>,
 }
 
@@ -706,6 +717,7 @@ impl TransactionRefresh {
         state_root: StateRoot,
         limits: HelperLimits,
         test_origin: Option<String>,
+        network: Arc<NetworkSettings>,
     ) -> Self {
         Self(Arc::new(TransactionContext {
             source,
@@ -713,6 +725,7 @@ impl TransactionRefresh {
             state_root,
             limits,
             test_origin,
+            network,
             slot: tokio::sync::Mutex::default(),
         }))
     }
@@ -733,6 +746,7 @@ impl Refresh for TransactionRefresh {
                 budget: TRANSACTION_BUDGET,
                 limits: context.limits.clone(),
                 test_origin: context.test_origin.clone(),
+                network: Arc::clone(&context.network),
             };
             slot.run(input, &cancel).await
         })

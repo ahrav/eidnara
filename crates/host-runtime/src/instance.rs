@@ -43,12 +43,16 @@ impl ConnectionKey {
 pub enum InstanceError {
     UnsupportedPlatform,
     NoDataDir,
+    /// `XDG_DATA_HOME` is set to this value, which is not an absolute path.
+    DataHomeNotAbsolute(std::ffi::OsString),
+    /// The setup socket's path under this data root does not fit a Unix socket address.
+    DataDirTooLong(PathBuf),
     Io {
         op: &'static str,
         path: PathBuf,
         source: io::Error,
     },
-    /// The runtime directory, lock, or publication failed a security check.
+    /// A directory, lock, or publication failed a security check; `path` is the refused entry itself.
     Insecure {
         what: &'static str,
         path: PathBuf,
@@ -73,7 +77,15 @@ impl fmt::Display for InstanceError {
             ),
             Self::NoDataDir => write!(
                 f,
-                "no data directory: set XDG_DATA_HOME, HOME, or an explicit override"
+                "no data directory: set XDG_DATA_HOME or HOME to an absolute path"
+            ),
+            Self::DataHomeNotAbsolute(value) => {
+                write!(f, "XDG_DATA_HOME={value:?} is not an absolute path")
+            }
+            Self::DataDirTooLong(path) => write!(
+                f,
+                "data directory {path:?} is {} bytes long; the daemon's setup socket allows at most {MAX_DATA_DIR_LEN} bytes",
+                path.as_os_str().len()
             ),
             Self::Io { op, path, source } => {
                 write!(f, "instance {op} failed for {}: {source}", path.display())
@@ -99,6 +111,21 @@ impl fmt::Display for InstanceError {
     }
 }
 
+impl InstanceError {
+    /// The directory whose open the system denied on the walk of a managed path, where that is this error: a component of
+    /// the path, or the directory that the walk starts from.
+    pub fn closed_directory(&self) -> Option<&Path> {
+        match self {
+            Self::Io {
+                op: "open_anchor" | "open_component",
+                path,
+                source,
+            } if source.kind() == io::ErrorKind::PermissionDenied => Some(path),
+            _ => None,
+        }
+    }
+}
+
 impl std::error::Error for InstanceError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
@@ -116,21 +143,27 @@ pub(crate) fn io_err(op: &'static str, path: &Path, source: rustix::io::Errno) -
     }
 }
 
-/// Resolves the data root: an absolute override, else the default root the environment
-/// implies. A relative override is refused because the setup socket path derives from it.
+/// The data root: an absolute override, else the root the environment implies, with the links on the way to it followed.
+/// The setup socket path derives from it, so a relative override and a root too long for that path are refused.
 pub fn data_dir_path(data_dir_override: Option<&Path>) -> Result<PathBuf, InstanceError> {
-    match data_dir_override {
+    let root = match data_dir_override {
         // The setup socket path uses this directory; `ConnectionInfo::validate` rejects relative `setup_socket` paths.
         Some(dir) if !dir.is_absolute() => Err(InstanceError::Insecure {
             what: "data directory override is not absolute",
             path: dir.to_path_buf(),
         }),
-        Some(dir) => Ok(dir.to_path_buf()),
+        Some(dir) => Ok(crate::data_root::follow_links(dir.to_path_buf())),
         None => default_data_root(DataRootEnv {
             xdg_data_home: std::env::var_os("XDG_DATA_HOME"),
             home: std::env::var_os("HOME"),
-        }),
+        })
+        .map(crate::data_root::follow_links_once),
+    }?;
+    // Joining the empty path ends the root in one separator, as the setup socket's path does.
+    if root.join("").as_os_str().len() > MAX_DATA_DIR_LEN + 1 {
+        return Err(InstanceError::DataDirTooLong(root));
     }
+    Ok(root)
 }
 
 /// The two environment values the default data root is derived from, named so a caller
@@ -140,29 +173,33 @@ struct DataRootEnv {
     home: Option<std::ffi::OsString>,
 }
 
-/// The data root implied by the environment: an absolute `XDG_DATA_HOME` wins, then
-/// `$HOME/.local/share` for an absolute `HOME`. A relative or empty value is ignored rather
-/// than joined to the working directory.
+/// The data root implied by the environment: `XDG_DATA_HOME` where it is set, else
+/// `$HOME/.local/share` for an absolute `HOME`. A set value that is not an absolute path is
+/// refused, the empty one included: a fallback would act on the installed product's root.
 fn default_data_root(env: DataRootEnv) -> Result<PathBuf, InstanceError> {
-    fn absolute(value: std::ffi::OsString) -> Option<PathBuf> {
-        let path = PathBuf::from(value);
-        path.is_absolute().then_some(path)
-    }
-    match env.xdg_data_home.and_then(absolute) {
-        Some(dir) => Ok(dir),
-        None => match env.home.and_then(absolute) {
-            Some(home) => Ok(home.join(".local").join("share")),
-            None => Err(InstanceError::NoDataDir),
-        },
+    match (env.xdg_data_home, env.home.map(PathBuf::from)) {
+        (Some(value), _) if Path::new(&value).is_absolute() => Ok(value.into()),
+        (Some(value), _) => Err(InstanceError::DataHomeNotAbsolute(value)),
+        (None, Some(home)) if home.is_absolute() => Ok(home.join(".local").join("share")),
+        (None, _) => Err(InstanceError::NoDataDir),
     }
 }
 
 /// The managed-subtree constant defines the only managed segment; every managed path derives from it so a rename cannot leave part of the tree behind.
-pub const MANAGED_DIR_NAME: &str = "eidnara";
+pub const MANAGED_DIR_NAME: &str = lease::MANAGED_DIR_NAMES[0];
 
 /// The runtime-directory segment under the managed subtree, holding the
 /// publication and lock files.
 pub const RUNTIME_DIR_NAME: &str = "run";
+
+/// The daemon's setup socket inside the runtime directory.
+pub(crate) const SETUP_SOCKET_NAME: &str = "setup.sock";
+
+/// The longest data root, in bytes and without a trailing separator, whose setup socket path fits a Unix socket
+/// address with its closing NUL: 84 bytes on Linux.
+const MAX_DATA_DIR_LEN: usize = size_of::<libc::sockaddr_un>()
+    - std::mem::offset_of!(libc::sockaddr_un, sun_path)
+    - (MANAGED_DIR_NAME.len() + RUNTIME_DIR_NAME.len() + SETUP_SOCKET_NAME.len() + "///\0".len());
 
 /// Resolves `${dataDir}/eidnara`: the replaceable managed subtree that
 /// holds the runtime directory, the lifecycle root, and module storage.
@@ -190,6 +227,8 @@ pub struct InstanceGuard {
     daemon_id: [u8; DAEMON_ID_LEN],
     launch_id: [u8; 16],
     payload_manifest_digest: String,
+    /// The wire word [`Self::publish`] names; the runtime sets the configuration's.
+    pub(crate) wire_digest: Option<String>,
     publication: Option<PublicationIdentity>,
     setup_socket: Option<SetupSocketIdentity>,
     /// The stable incarnation fence, declared after `dir` so the runtime
@@ -260,6 +299,7 @@ impl InstanceGuard {
             daemon_id,
             launch_id,
             payload_manifest_digest: payload_manifest_digest.to_owned(),
+            wire_digest: None,
             publication: None,
             setup_socket: None,
             _lifetime: lifetime,
@@ -364,6 +404,7 @@ impl InstanceGuard {
             daemon_id: self.daemon_id,
             pid: std::process::id(),
             daemon_ver: daemon_ver.to_owned(),
+            wire_digest: self.wire_digest.clone(),
         };
         // The client reader applies `validate` to every publication, so a file it would refuse is never installed.
         if let Err(error) = info.validate() {
@@ -462,6 +503,11 @@ impl Drop for InstanceGuard {
     }
 }
 
+/// The directory that a walk of `dir_path` starts from, as its errors name it.
+fn anchor_of(dir_path: &Path) -> &'static Path {
+    Path::new(if dir_path.is_absolute() { "/" } else { "." })
+}
+
 /// `open_secure_dir_existing` traverses an existing managed directory path without following symlinks.
 /// `Ok(None)` means a component is absent and the subtree does not yet exist.
 /// `Err` means a component is insecure, unreadable, or does not belong to this instance.
@@ -471,10 +517,11 @@ impl Drop for InstanceGuard {
 /// Resolving each component through the previous pinned descriptor prevents intermediate symlinks from redirecting traversal.
 pub(crate) fn open_secure_dir_existing(dir_path: &Path) -> Result<Option<OwnedFd>, InstanceError> {
     let mut current = open_safe_anchor(dir_path)
-        .map_err(|e| io_err("open_anchor", dir_path, e))?
+        .map_err(|e| io_err("open_anchor", anchor_of(dir_path), e))?
         .ok_or_else(|| InstanceError::Insecure {
             what: "managed directory ancestor",
-            path: dir_path.to_path_buf(),
+            // The refused anchor itself: the file system's root.
+            path: dir_path.components().take(1).collect(),
         })?;
     let mut walked = if dir_path.is_absolute() {
         PathBuf::from("/")
@@ -513,7 +560,7 @@ pub(crate) fn open_secure_dir_existing(dir_path: &Path) -> Result<Option<OwnedFd
         if index != last {
             let stat =
                 rustix::fs::fstat(&next).map_err(|e| io_err("fstat_component", &walked, e))?;
-            if !is_safe_ancestor(&stat) {
+            if !is_safe_component(&next, &stat, &walked) {
                 return Err(InstanceError::Insecure {
                     what: "managed directory ancestor",
                     path: walked.clone(),
@@ -527,15 +574,47 @@ pub(crate) fn open_secure_dir_existing(dir_path: &Path) -> Result<Option<OwnedFd
 
 /// `secure_runtime_dir` traverses and validates `dir_path` without following symlinks.
 /// `secure_runtime_dir` normalizes newly created components to mode 0700.
-/// `secure_runtime_dir` rejects a pre-existing final directory that group or other principals could write (`0o775`, `0o777`); a directory with only wider read or execute bits (`0o755`) is tightened to `0o700`. Every caller — the instance guard, lifecycle coordination, the generation and closure stores, and the ModelExecution group registry — therefore fails closed at startup or open on a writable directory rather than adopting it.
+/// `secure_runtime_dir` rejects a pre-existing final directory that group or other principals could write (`0o775`, `0o777`); a directory with only wider read or execute bits (`0o755`) is tightened to `0o700`. Every caller — the instance guard, lifecycle coordination, the generation and closure stores, the ModelExecution group registry, and the daemon's directory for SQLite's temporary files — therefore fails closed at startup or open on a writable directory rather than adopting it.
 /// `secure_runtime_dir` returns a pinned descriptor for the final directory after validating its ownership and mode.
-pub(crate) fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceError> {
+///
+/// A crash can leave a directory that this walk made without its owner's permissions. The walk restores the last
+/// component of `dir_path` that has one of [`lease::MANAGED_DIR_NAMES`] and what stands below it, and nothing ahead of
+/// it. So a caller gives a path of the form `<data root>/<managed name>/...` with no second managed name in it: the data
+/// root then ends ahead of that component, and a closed root or a closed directory above it is left as it was found. A
+/// path with no managed name gets no repair.
+pub fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceError> {
+    open_or_create_managed_dir(dir_path, DirectoryAdmission::Runtime)
+}
+
+/// Open or create a private write destination through pinned, no-follow directory descriptors.
+/// Missing components are created only beneath a validated parent. Existing ancestors are not
+/// repaired, and the final directory must already be caller-owned and owner-only to be admitted.
+/// Keep later filesystem effects relative to the returned directory descriptor.
+///
+/// # Errors
+///
+/// Returns [`InstanceError::Insecure`] for an unsafe component or [`InstanceError::Io`] on failure
+/// to open, create, or sync the directory.
+pub fn open_or_create_owner_only_dir(dir_path: &Path) -> Result<OwnedFd, InstanceError> {
+    open_or_create_managed_dir(dir_path, DirectoryAdmission::OwnerOnly)
+}
+
+#[derive(PartialEq, Eq)]
+enum DirectoryAdmission {
+    Runtime,
+    OwnerOnly,
+}
+
+fn open_or_create_managed_dir(
+    dir_path: &Path,
+    admission: DirectoryAdmission,
+) -> Result<OwnedFd, InstanceError> {
     let flags = HARDENED_DIR_FLAGS;
     let mut current = open_safe_anchor(dir_path)
-        .map_err(|e| io_err("open_anchor", dir_path, e))?
+        .map_err(|e| io_err("open_anchor", anchor_of(dir_path), e))?
         .ok_or_else(|| InstanceError::Insecure {
             what: "runtime directory ancestor",
-            path: dir_path.to_path_buf(),
+            path: dir_path.components().take(1).collect(),
         })?;
     let mut walked = if dir_path.is_absolute() {
         PathBuf::from("/")
@@ -550,6 +629,11 @@ pub(crate) fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceErr
         path: dir_path.to_path_buf(),
     })?;
     let saw_component = !names.is_empty();
+    // A data root can itself have a managed name or lie below one, so the last one counts.
+    let managed_from = names
+        .iter()
+        .rposition(|name| lease::MANAGED_DIR_NAMES.iter().any(|made| name == made));
+    let mut parent_to_sync = None;
 
     let last = names.len().saturating_sub(1);
     for (index, name) in names.into_iter().enumerate() {
@@ -562,10 +646,9 @@ pub(crate) fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceErr
                     Err(rustix::io::Errno::EXIST) => false,
                     Err(e) => return Err(io_err("mkdir_component", &walked, e)),
                 };
-                // umask filters `mkdirat` modes; `chmodat` restores owner access before reopening.
-                // The traversal restores owner access before reopening a component created with mode 0000 by a restrictive umask.
-                // The subsequent no-follow open pins the reopened directory.
-                if created {
+                // The runtime's recovery policy restores access before opening a name it created.
+                // Owner-only writers change modes only through an open descriptor.
+                if created && admission == DirectoryAdmission::Runtime {
                     rustix::fs::chmodat(
                         &current,
                         name,
@@ -577,17 +660,30 @@ pub(crate) fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceErr
                 let fd = openat(&current, name, flags, Mode::empty())
                     .map_err(|e| io_err("open_component", &walked, e))?;
                 if created {
+                    if admission == DirectoryAdmission::OwnerOnly {
+                        let stat = rustix::fs::fstat(&fd)
+                            .map_err(|e| io_err("fstat_component", &walked, e))?;
+                        if !is_owner_only_dir(&stat) {
+                            return Err(InstanceError::Insecure {
+                                what: "new directory is not caller-owned and owner-only",
+                                path: walked.clone(),
+                            });
+                        }
+                    }
                     rustix::fs::fchmod(&fd, Mode::from_raw_mode(0o700))
                         .map_err(|e| io_err("fchmod_component", &walked, e))?;
-                    // Only the parent's fsync makes the new component's dirent durable; stores
-                    // under this directory fsync their own contents but never their ancestors.
+                    // Only the parent's fsync makes the new component's dirent durable; a store under
+                    // it fsyncs the holders of its own directory and of the ancestors it makes alone.
                     let parent = walked.parent().map(Path::to_path_buf).unwrap_or_default();
                     fsync(&current).map_err(|e| io_err("fsync_parent", &parent, e))?;
                 }
                 fd
             }
             // A crash between `mkdirat` and `chmodat` can leave an owner-owned directory without owner permissions.
-            Err(rustix::io::Errno::ACCESS) => {
+            Err(rustix::io::Errno::ACCESS)
+                if admission == DirectoryAdmission::Runtime
+                    && managed_from.is_some_and(|from| index >= from) =>
+            {
                 if !repair_owner_access(&current, name, S_IFDIR, 0o700)
                     .map_err(|e| io_err("repair_component", &walked, e))?
                 {
@@ -605,17 +701,19 @@ pub(crate) fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceErr
             }
             Err(e) => return Err(io_err("open_component", &walked, e)),
         };
-        // Replacing an intermediate component can make clients and successors resolve different inodes.
-        // The final component is validated and tightened after the loop because ownership validation permits repair.
+        // Each intermediate directory must be safe before it becomes the parent of later effects.
+        // The final directory is subject to the destination's stricter rule below.
         if index != last {
             let next_stat =
                 rustix::fs::fstat(&next).map_err(|e| io_err("fstat_component", &walked, e))?;
-            if !is_safe_ancestor(&next_stat) {
+            if !is_safe_component(&next, &next_stat, &walked) {
                 return Err(InstanceError::Insecure {
                     what: "runtime directory ancestor",
                     path: walked.clone(),
                 });
             }
+        } else if admission == DirectoryAdmission::OwnerOnly {
+            parent_to_sync = Some(current);
         }
         current = next;
     }
@@ -636,6 +734,12 @@ pub(crate) fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceErr
             path: dir_path.to_path_buf(),
         });
     }
+    if admission == DirectoryAdmission::OwnerOnly && !is_owner_only_dir(&stat) {
+        return Err(InstanceError::Insecure {
+            what: "destination directory is not owner-only",
+            path: dir_path.to_path_buf(),
+        });
+    }
     // A directory writable by another principal may contain planted files; changing its mode
     // cannot make it safe. Freshly created components were already forced to `0700` above (with
     // failures propagated), so a legitimate creation never trips this rejection.
@@ -649,6 +753,11 @@ pub(crate) fn secure_runtime_dir(dir_path: &Path) -> Result<OwnedFd, InstanceErr
     if mode & 0o7777 != 0o700 {
         rustix::fs::fchmod(&current, Mode::from_raw_mode(0o700))
             .map_err(|e| io_err("chmod_dir", dir_path, e))?;
+    }
+    if let Some(parent) = parent_to_sync {
+        // Even an existing destination can be a newly linked directory from another installer.
+        let parent_path = dir_path.parent().unwrap_or_else(|| Path::new("."));
+        fsync(&parent).map_err(|e| io_err("fsync_parent", parent_path, e))?;
     }
     Ok(current)
 }
@@ -808,7 +917,6 @@ pub(crate) fn flock_exclusive_until(
 }
 
 pub(crate) const S_IFMT: u32 = 0o170000;
-const S_ISVTX: u32 = 0o1000;
 pub(crate) const S_IFDIR: u32 = 0o040000;
 pub(crate) const S_IFREG: u32 = 0o100000;
 pub(crate) const S_IFLNK: u32 = 0o120000;
@@ -877,15 +985,32 @@ pub(crate) fn open_safe_anchor(path: &Path) -> Result<Option<OwnedFd>, rustix::i
 /// A sticky directory restricts who may rename or remove its entries.
 /// A sticky directory allows only the entry owner, directory owner, or root to rename an entry.
 pub(crate) fn is_safe_ancestor(stat: &rustix::fs::Stat) -> bool {
+    keeps_its_entries(stat, true)
+}
+
+/// [`is_safe_ancestor`] for the open directory that a walk names `walked`, with the exception for the user's private group:
+/// its write bit passes where [`lease::is_held_strictly`] does not take the exception away and the directory carries no
+/// access list. `stat` is the descriptor's own.
+pub(crate) fn is_safe_component(
+    directory: &OwnedFd,
+    stat: &rustix::fs::Stat,
+    walked: &Path,
+) -> bool {
+    keeps_its_entries(stat, true)
+        || (keeps_its_entries(stat, false)
+            && !lease::is_held_strictly(walked)
+            && !lease::may_carry_access_list(directory))
+}
+
+/// Whether `stat` is a directory that passes [`lease::others_cannot_rename`] for the user and the group of the process.
+fn keeps_its_entries(stat: &rustix::fs::Stat, strict: bool) -> bool {
+    let user = (
+        rustix::process::geteuid().as_raw(),
+        rustix::process::getegid().as_raw(),
+    );
     let mode = mode_bits(stat);
-    if (mode & S_IFMT) != S_IFDIR {
-        return false;
-    }
-    let ours = rustix::process::geteuid().as_raw();
-    if stat.st_uid != ours && stat.st_uid != 0 {
-        return false;
-    }
-    mode & 0o022 == 0 || mode & S_ISVTX != 0
+    (mode & S_IFMT) == S_IFDIR
+        && lease::others_cannot_rename(mode, (stat.st_uid, stat.st_gid), user, strict)
 }
 
 pub(crate) fn is_secure_regular(stat: &rustix::fs::Stat) -> bool {
@@ -903,6 +1028,15 @@ pub(crate) fn is_owner_only_dir(stat: &rustix::fs::Stat) -> bool {
         && mode & 0o077 == 0
 }
 
+/// A directory that `secure_runtime_dir` takes: the caller's own and writable for nobody else. A wider read or
+/// search mode is tightened there.
+pub(crate) fn is_tightened_dir(stat: &rustix::fs::Stat) -> bool {
+    let mode = mode_bits(stat);
+    (mode & S_IFMT) == S_IFDIR
+        && stat.st_uid == rustix::process::geteuid().as_raw()
+        && mode & 0o022 == 0
+}
+
 fn is_own_socket(stat: &rustix::fs::Stat) -> bool {
     (mode_bits(stat) & S_IFMT) == S_IFSOCK && stat.st_uid == rustix::process::geteuid().as_raw()
 }
@@ -914,6 +1048,9 @@ fn is_own_socket(stat: &rustix::fs::Stat) -> bool {
 /// A later open that needs owner permission fails with `EACCES` until the mode is repaired.
 /// The umask only removes bits from an owner-only request, so an entry with group or other
 /// bits was not left behind by that crash and is never chmodded.
+///
+/// The mode is set by the name that the check read. The walks take a directory only where the user and root alone can
+/// rename its entries, so between the two calls no other user can put another entry at that name.
 ///
 /// `Ok(true)` means the mode was restored to `mode` and the caller may reopen.
 pub(crate) fn repair_owner_access(
@@ -1022,8 +1159,10 @@ mod tests {
 
     const TEST_DIGEST: &str = "3d7f9a1c5b2e8f0a6d4c7b9e1f3a5c8d2b4e6f0a1c3d5e7f9b0d2f4a6c8e0b1d";
 
+    /// An empty data root by its real path: the temporary directory can lie behind a link, which the resolver follows.
     fn temp_root() -> tempfile::TempDir {
-        tempfile::tempdir().expect("temp data root")
+        let real = std::fs::canonicalize(std::env::temp_dir()).expect("the temporary directory");
+        tempfile::tempdir_in(real).expect("temp data root")
     }
 
     fn mode_of(path: &Path) -> u32 {
@@ -1045,6 +1184,26 @@ mod tests {
         assert_eq!(dir, root.path().join("eidnara").join("run"));
     }
 
+    /// The standard library's own address of a socket path is the oracle: the longest accepted root fits it, and one
+    /// byte more does not: a root of as many characters as the bound has bytes, and the longest behind two separators.
+    #[test]
+    fn the_longest_data_root_is_the_longest_whose_setup_socket_has_an_address() {
+        use std::os::unix::net::SocketAddr;
+
+        let socket = |root: &Path| root.join("eidnara/run/setup.sock");
+        let longest = PathBuf::from(format!("/{}", "x".repeat(MAX_DATA_DIR_LEN - 1)));
+        for root in [longest.clone(), longest.join("")] {
+            assert_eq!(data_dir_path(Some(&root)).expect("an accepted root"), root);
+            assert!(SocketAddr::from_pathname(socket(&root)).is_ok());
+        }
+        let longer = PathBuf::from(format!("/{}é", "x".repeat(MAX_DATA_DIR_LEN - 2)));
+        for root in [longer, PathBuf::from(format!("{}//", longest.display()))] {
+            assert!(SocketAddr::from_pathname(socket(&root)).is_err());
+            let refused = data_dir_path(Some(&root)).expect_err("a root with no address");
+            assert!(matches!(refused, InstanceError::DataDirTooLong(path) if path == root));
+        }
+    }
+
     #[test]
     fn default_root_follows_xdg_then_home() {
         let os = |value: &str| Some(std::ffi::OsString::from(value));
@@ -1057,18 +1216,24 @@ mod tests {
             .map(|root| root.join(MANAGED_DIR_NAME).join(RUNTIME_DIR_NAME))
         };
 
-        assert_eq!(
-            resolve(os("/xdg-root"), os("/home-root")).expect("xdg"),
-            PathBuf::from("/xdg-root/eidnara/run")
-        );
-
-        // A relative or empty XDG_DATA_HOME must never be joined to cwd.
-        for ignored in ["relative/xdg", "./xdg", ""] {
+        for home in [os("/home-root"), os("relative-home"), os(""), None] {
             assert_eq!(
-                resolve(os(ignored), os("/home-root")).expect("relative xdg falls back to home"),
-                PathBuf::from("/home-root/.local/share/eidnara/run"),
-                "XDG_DATA_HOME={ignored:?}"
+                resolve(os("/xdg-root"), home).expect("xdg"),
+                PathBuf::from("/xdg-root/eidnara/run")
             );
+        }
+
+        // A set value that is no absolute path is neither joined to cwd, expanded, trimmed, nor replaced by the home root.
+        for refused in ["relative/xdg", "./xdg", "", "~/xdg", " /xdg"] {
+            for home in [os("/home-root"), os("relative-home"), os(""), None] {
+                assert!(
+                    matches!(
+                        resolve(os(refused), home),
+                        Err(InstanceError::DataHomeNotAbsolute(value)) if value == refused
+                    ),
+                    "XDG_DATA_HOME={refused:?}"
+                );
+            }
         }
 
         assert_eq!(
@@ -1076,13 +1241,10 @@ mod tests {
             PathBuf::from("/home-root/.local/share/eidnara/run")
         );
 
-        // A relative `HOME` is ignored; without an absolute root, the result is exactly `NoDataDir`.
-        assert!(matches!(
-            resolve(None, os("relative-home")),
-            Err(InstanceError::NoDataDir)
-        ));
-
-        assert!(matches!(resolve(None, None), Err(InstanceError::NoDataDir)));
+        // A relative or empty `HOME` is ignored; without an absolute root, the result is exactly `NoDataDir`.
+        for home in [os("relative-home"), os(""), None] {
+            assert!(matches!(resolve(None, home), Err(InstanceError::NoDataDir)));
+        }
     }
 
     #[test]
@@ -1165,6 +1327,224 @@ mod tests {
         );
     }
 
+    /// The plugin runs the same rows in `packages/opencode-plugin/src/shared/safe-ancestor.test.ts`.
+    #[test]
+    fn every_shared_ancestor_vector_gets_its_verdict() {
+        let vectors: serde_json::Value =
+            serde_json::from_str(include_str!("../tests/fixtures/ancestor-vectors.json"))
+                .expect("the vectors");
+        for row in vectors["rows"].as_array().expect("rows") {
+            let id = |field: &str| {
+                u32::try_from(row[field].as_u64().expect("an id")).expect("an id of 32 bits")
+            };
+            let mode = u32::from_str_radix(row["mode"].as_str().expect("a mode"), 8)
+                .expect("an octal mode");
+            let safe = lease::others_cannot_rename(
+                mode,
+                (id("owner"), id("group")),
+                (id("uid"), id("gid")),
+                row["strict"].as_bool().expect("a bool"),
+            );
+            assert_eq!(Some(safe), row["safe"].as_bool(), "{}", row["name"]);
+        }
+    }
+
+    /// The ids of the account that runs the test decide which answer is right for the data root, and the daemon's own walk, the look ahead of a command and a writer below the root give the same one. A directory that the product makes is refused under every account.
+    #[test]
+    fn a_group_writable_data_root_serves_a_user_with_a_private_group_alone() {
+        let root = temp_root();
+        let data = root.path().join("share");
+        let made = data.join(MANAGED_DIR_NAME);
+        std::fs::create_dir_all(&made).expect("directories");
+        let set_mode = |path: &Path, mode| {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("a mode");
+        };
+        set_mode(&made, 0o700);
+        set_mode(&data, 0o775);
+        let uid = rustix::process::geteuid().as_raw();
+        let gid = rustix::process::getegid().as_raw();
+        let group = std::fs::metadata(&data).expect("stat").gid();
+        let private_group = ![0, 65_534].contains(&uid) && uid == gid && uid == group;
+        let served = InstanceGuard::acquire(Some(&data), TEST_DIGEST).is_ok();
+        assert_eq!(served, private_group, "uid {uid}, gid {gid}, group {group}");
+        let looked = crate::lifecycle::check_data_root(Some(&data));
+        assert_eq!(looked.is_ok(), private_group, "{looked:?}");
+        let written = open_or_create_owner_only_dir(&data.join("elsewhere"));
+        assert_eq!(written.is_ok(), private_group, "{written:?}");
+
+        set_mode(&data, 0o700);
+        set_mode(&made, 0o775);
+        let refused = InstanceGuard::acquire(Some(&data), TEST_DIGEST);
+        assert!(
+            matches!(&refused, Err(InstanceError::Insecure { path, .. }) if *path == made),
+            "unexpected answer: {refused:?}"
+        );
+    }
+
+    /// What the discovery of a client, the look at a directory that stands, and the walk of a writer answer for the data
+    /// root `root`, which holds a publication.
+    fn walks(root: &Path) -> [bool; 3] {
+        let run = root.join(MANAGED_DIR_NAME).join(RUNTIME_DIR_NAME);
+        [
+            crate::read_connection_file(run.join(CONNECTION_FILE_NAME)).is_ok(),
+            matches!(open_secure_dir_existing(&run), Ok(Some(_))),
+            open_or_create_owner_only_dir(&root.join("written")).is_ok(),
+        ]
+    }
+
+    /// A data root with a publication and with the mode 0755.
+    fn published_root(root: &Path) -> InstanceGuard {
+        std::fs::create_dir(root).expect("a directory");
+        std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o755)).expect("a mode");
+        let mut guard = InstanceGuard::acquire(Some(root), TEST_DIGEST).expect("acquire");
+        guard
+            .publish(&guard.dir_path().join("setup.sock"), "eidnara-host/test")
+            .expect("publish");
+        guard
+    }
+
+    /// Whether the group of `directory` is the private one of the account that runs the test.
+    fn has_private_group(directory: &Path) -> bool {
+        let user = rustix::process::geteuid().as_raw();
+        let group = std::fs::metadata(directory).expect("stat").gid();
+        ![0, 65_534].contains(&user) && user == rustix::process::getegid().as_raw() && user == group
+    }
+
+    /// Whether this process is the child that this call else starts: one that runs `test` alone, in the working directory
+    /// `prepare` gives, and has to pass.
+    fn is_the_child_of(test: &str, prepare: impl FnOnce(&Path)) -> bool {
+        const CHILD: &str = "EIDNARA_HOST_RELATIVE_WALK_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            return true;
+        }
+        let root = temp_root();
+        prepare(root.path());
+        let output = std::process::Command::new(std::env::current_exe().expect("test binary"))
+            .args([
+                "--exact",
+                &format!("instance::tests::{test}"),
+                "--nocapture",
+            ])
+            .current_dir(root.path())
+            .env(CHILD, "1")
+            .output()
+            .expect("run the walks in a child process");
+        std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700))
+            .expect("restore");
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        // A filter that matches no test succeeds as well.
+        assert!(
+            output.status.success() && stdout.contains("test result: ok. 1 passed;"),
+            "{stdout}\n{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        false
+    }
+
+    /// Each walk names the directory that it starts from where that one does not open. A relative path stands in for the
+    /// file system's root, which no test may close: both walks start at a working directory that lets nobody read it.
+    #[test]
+    fn a_walk_whose_first_directory_does_not_open_names_that_one() {
+        // The superuser opens it all the same.
+        if rustix::process::geteuid().is_root()
+            || !is_the_child_of(
+                "a_walk_whose_first_directory_does_not_open_names_that_one",
+                |root| {
+                    std::fs::set_permissions(root, std::fs::Permissions::from_mode(0o300))
+                        .expect("close");
+                },
+            )
+        {
+            return;
+        }
+        let path = Path::new("share/eidnara");
+        for refused in [
+            open_secure_dir_existing(path).map(drop),
+            secure_runtime_dir(path).map(drop),
+        ] {
+            let refused = refused.expect_err("the walk must be refused");
+            assert_eq!(
+                refused.closed_directory(),
+                Some(Path::new(".")),
+                "{refused:?}"
+            );
+        }
+        assert_eq!(anchor_of(Path::new("/share/eidnara")), Path::new("/"));
+    }
+
+    /// A relative path does not name what lies above it, so each walk refuses there what it takes by the whole path from
+    /// a user with a private group. A process has one working directory, so a child of this test walks.
+    #[test]
+    fn a_relative_walk_gets_no_exception_for_a_private_group() {
+        if !is_the_child_of(
+            "a_relative_walk_gets_no_exception_for_a_private_group",
+            |_| {},
+        ) {
+            return;
+        }
+
+        let whole = std::env::current_dir()
+            .expect("the working directory")
+            .join("share");
+        let _guard = published_root(&whole);
+        assert_eq!(
+            walks(Path::new("share")),
+            [true; 3],
+            "no write bit for the group"
+        );
+
+        std::fs::set_permissions(&whole, std::fs::Permissions::from_mode(0o775)).expect("a mode");
+        assert_eq!(walks(&whole), [has_private_group(&whole); 3]);
+        assert_eq!(
+            walks(Path::new("share")),
+            [false; 3],
+            "the same by a relative path"
+        );
+    }
+
+    /// The group bits of the mode are the mask of an access list, which can name another account. So each walk refuses a
+    /// directory with one under every account, and takes it again once the group has no write bit.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_directory_with_an_access_list_gets_no_exception_for_a_private_group() {
+        let root = temp_root();
+        let data = root.path().join("share");
+        let _guard = published_root(&data);
+        // Version 2, then a tag, the rights and an id for each entry: the owner, the running user, whom every user
+        // namespace of the process maps, the group, the mask and all others.
+        let (user, none) = (rustix::process::geteuid().as_raw(), u32::MAX);
+        let mut list = 2_u32.to_le_bytes().to_vec();
+        for (tag, rights, id) in [
+            (1, 7, none),
+            (2, 7, user),
+            (4, 5, none),
+            (16, 7, none),
+            (32, 5, none),
+        ] {
+            list.extend(u16::to_le_bytes(tag));
+            list.extend(u16::to_le_bytes(rights));
+            list.extend(u32::to_le_bytes(id));
+        }
+        let looked = || crate::lifecycle::check_data_root(Some(&data)).is_ok();
+
+        std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o775)).expect("a mode");
+        assert_eq!(
+            (walks(&data), looked()),
+            ([has_private_group(&data); 3], has_private_group(&data))
+        );
+        rustix::fs::setxattr(
+            &data,
+            "system.posix_acl_access",
+            &list,
+            rustix::fs::XattrFlags::empty(),
+        )
+        .expect("a temporary directory on a file system that keeps access lists");
+        assert_eq!(mode_of(&data), 0o775);
+        assert_eq!((walks(&data), looked()), ([false; 3], false));
+        std::fs::set_permissions(&data, std::fs::Permissions::from_mode(0o755)).expect("a mode");
+        assert_eq!((walks(&data), looked()), ([true; 3], true));
+    }
+
     #[test]
     fn world_writable_intermediate_is_rejected() {
         let root = temp_root();
@@ -1244,6 +1624,55 @@ mod tests {
             "a foreign-mode directory must not be chmodded"
         );
         std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).expect("restore");
+    }
+
+    /// The repair is for the components the product makes under the data root. The root and a directory above it are their owner's: one closed with mode `0000` stays closed, also one that has a managed name, and the start is refused.
+    #[test]
+    fn a_closed_directory_above_the_data_root_is_not_reopened() {
+        // The superuser opens a directory of mode 0000 all the same.
+        if rustix::process::geteuid().is_root() {
+            return;
+        }
+        for (closed, root) in [
+            ("closed", "closed/data"),
+            ("eidnara", "eidnara/data"),
+            ("data", "data"),
+        ] {
+            let outer = temp_root();
+            let closed = outer.path().join(closed);
+            let root = outer.path().join(root);
+            std::fs::create_dir_all(&root).expect("create dirs");
+            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000))
+                .expect("close");
+
+            let started = InstanceGuard::acquire(Some(&root), TEST_DIGEST).map(drop);
+            let mode = mode_of(&closed);
+            std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o700))
+                .expect("restore");
+
+            assert_eq!(mode, 0o000, "{closed:?} must not be chmodded");
+            let refused = started.expect_err("the start must be refused");
+            assert_eq!(refused.closed_directory(), Some(&*closed), "{refused:?}");
+        }
+    }
+
+    /// A denied open alone tells a closed directory, the file system's root among them: neither another failure of the
+    /// open nor a denial of another step does.
+    #[test]
+    fn a_denied_open_alone_tells_a_closed_directory() {
+        use rustix::io::Errno;
+        for (op, errno, told) in [
+            ("open_component", Errno::ACCESS, true),
+            ("open_anchor", Errno::ACCESS, true),
+            ("open_component", Errno::MFILE, false),
+            ("open_component", Errno::IO, false),
+            ("mkdir_component", Errno::ACCESS, false),
+            ("repair_component", Errno::ACCESS, false),
+        ] {
+            let error = io_err(op, Path::new("/"), errno);
+            let expected = told.then_some(Path::new("/"));
+            assert_eq!(error.closed_directory(), expected, "{op} {errno}");
+        }
     }
 
     #[test]
@@ -1766,5 +2195,23 @@ mod tests {
         let rendered = format!("{err}");
         assert!(rendered.contains("holds the lock"), "{rendered}");
         assert!(!rendered.contains("key"), "{rendered}");
+    }
+
+    /// The contract's Deployment section states the bound that the resolution holds, and the home directory's, which
+    /// the default root's `/.local/share` puts 13 bytes below it. A document that states another figure fails here.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn the_contract_states_the_bound_the_resolution_holds() {
+        let document = include_str!("../../../docs/portable-contract.md");
+        let document = document.split_whitespace().collect::<Vec<_>>().join(" ");
+        let home = MAX_DATA_DIR_LEN - "/.local/share".len();
+        for sentence in [
+            format!(
+                "the data root's path holds at most {MAX_DATA_DIR_LEN} bytes without a trailing separator"
+            ),
+            format!("serves a home directory of at most {home} bytes"),
+        ] {
+            assert!(document.contains(&sentence), "{sentence}");
+        }
     }
 }

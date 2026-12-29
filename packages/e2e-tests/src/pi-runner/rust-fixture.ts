@@ -2,9 +2,10 @@ import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 
 import { EVAL_RUNNER } from "../rust-runner/daemon-examples";
+import { noteFixtureRoot, removeFixtureRoot } from "../rust-runner/fixture-root";
 import {
     buildDaemonExample,
     buildDirectHostFixture,
@@ -143,19 +144,25 @@ export function buildBinaries(): Promise<Binaries> {
 }
 
 /**
- * Seeds `sessions` into a fresh store under `root`, `segments` two-message segments each, then
- * starts the fixture over it.
+ * Seeds `sessions` into a fresh store under `parent`, or under a root it makes, `segments`
+ * two-message segments each (or the count selected for each session), then starts the fixture over it.
+ * `prepareSeed` can change the disposable seeded state before the daemon opens it. Where the stores
+ * do not open, the fixture stops and removes the root it made.
  */
 export async function startFixture(
     binaries: Binaries,
     sessions: string[],
-    root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-rust-"))),
-    segments = COVERED / 2,
+    parent?: string,
+    segments: number | ReadonlyMap<string, number> = COVERED / 2,
+    prepareSeed?: (dataDir: string) => void,
 ): Promise<{ root: string; stack: HermeticHostStack }> {
     const { fixtureBin, evalRunner } = binaries;
-    const dataDir = join(root, `data-${Date.now()}`);
-    mkdirSync(dataDir, { recursive: true });
+    const root =
+        parent ?? noteFixtureRoot(realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-rust-"))));
+    const dataDir = noteFixtureRoot(mkdtempSync(join(root, "data-")));
     for (const session of sessions) {
+        const count = typeof segments === "number" ? segments : segments.get(session);
+        if (count === undefined) throw new Error(`no segment count for ${session}`);
         const result = spawnSync(
             evalRunner,
             [
@@ -165,42 +172,141 @@ export async function startFixture(
                 "--session",
                 session,
                 "--segments",
-                String(segments),
+                String(count),
             ],
             { encoding: "utf8" },
         );
         if (result.status !== 0) throw new Error(`scale-seed failed: ${result.stderr}`);
     }
+    prepareSeed?.(dataDir);
     const stack = await HermeticHostStack.start({ dataDir, fixtureBin, startTimeoutMs: 120_000 });
-    await awaitStore(stack, root);
+    try {
+        await awaitStore(stack, root);
+    } catch (error) {
+        try {
+            await stack.stop();
+            if (parent === undefined) removeFixtureRoot(root);
+        } catch {
+            // The caller needs the reason the stores did not open more than the failed teardown.
+        }
+        throw error;
+    }
     return { root, stack };
 }
 
-/** The fixture opens its store after it reports ready; a pass sent before then declines. */
+/**
+ * The fixture opens its context store and then its kernel store after it reports ready. A pass sent
+ * before the first is open declines. A session's first pass sent before the second is open renders m0
+ * without project memory, and the pass that finds the kernel store open rebuilds m0 from every
+ * published row. The kernel read names no object, so its answer is small whatever the store holds.
+ */
 export async function awaitStore(stack: HermeticHostStack, root: string): Promise<void> {
     const deadline = Date.now() + 60_000;
+    const project = resolve(root);
+    const identity = { project_root: project, harness: "opencode", session: "store-probe" };
+    const ask = (method: string, extra: Json = {}) =>
+        stack.contextRequest(
+            identity,
+            { ...extra, method, session_id: identity.session },
+            Math.max(0, deadline - Date.now()),
+        );
     for (;;) {
+        let opening: unknown;
         try {
-            await stack.primaryStatus("store-probe", root, "session.status");
-            return;
+            await ask("session.status");
+            const { state } = (await ask("kernel.read", {
+                project_root: project,
+                surface: "explicit_search",
+                object_ids: [],
+            })) as { state?: { kind?: string; reason?: string } };
+            if (state?.kind === "available") return;
+            opening = new Error(`the kernel store did not open: ${JSON.stringify(state)}`);
+            if (state?.reason !== "store_starting") throw opening;
         } catch (error) {
-            const code = (error as { code?: unknown }).code;
-            if (code !== "store_unavailable" || Date.now() > deadline) throw error;
-            await Bun.sleep(100);
+            if ((error as { code?: unknown }).code !== "store_unavailable") throw error;
+            opening = error;
         }
+        await Bun.sleep(100);
+        if (Date.now() > deadline) throw opening;
     }
 }
 
 export async function pluginModules() {
     const opencode = join(REPO_ROOT, "packages/opencode-plugin/src");
-    const [adapter, transport, maps, agent, extension] = await Promise.all([
+    const [adapter, transport, maps, limits, ahead, logger, agent, extension] = await Promise.all([
         import(join(opencode, "hooks/context/opencode-transform-adapter.ts")),
         import(join(opencode, "hooks/context/module-transport.ts")),
         import(join(opencode, "shared/bounded-session-map.ts")),
+        import(join(opencode, "hooks/context/event-resolvers.ts")),
+        import(join(opencode, "hooks/context/request-ahead.ts")),
+        import(join(opencode, "shared/logger.ts")),
         import(join(PI_PLUGIN_ROOT, "src/__tests__/agent-session.ts")),
         import(join(PI_PLUGIN_ROOT, "src/index.ts")),
     ]);
-    return { adapter, transport, maps, agent, extension };
+    return { adapter, transport, maps, limits, ahead, logger, agent, extension };
+}
+
+/** A turn that a faux provider answers with. */
+export function assistantTurn(content: unknown[], stopReason: "stop" | "toolUse") {
+    return {
+        role: "assistant",
+        content,
+        api: "faux",
+        provider: "faux",
+        model: "faux-model",
+        usage: {
+            input: 0,
+            output: 0,
+            cacheRead: 0,
+            cacheWrite: 0,
+            totalTokens: 0,
+            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        },
+        stopReason,
+        timestamp: Date.now(),
+    };
+}
+
+/** What a scripted tool call needs of an in-process Pi session. */
+export interface ScriptedPiSession {
+    session: { prompt(text: string): Promise<void>; messages: { role?: string }[] };
+    respond(steps: unknown[]): void;
+    dispose(): Promise<void>;
+}
+
+let toolCalls = 0;
+
+/** The text of the result of one call of the tool `name` in the open session `harness`. */
+export async function toolResult(
+    harness: ScriptedPiSession,
+    name: string,
+    args: Json,
+): Promise<string> {
+    toolCalls += 1;
+    const id = `call-tool-${toolCalls}`;
+    harness.respond([
+        assistantTurn([{ type: "toolCall", id, name, arguments: args }], "toolUse"),
+        assistantTurn([{ type: "text", text: "done" }], "stop"),
+    ]);
+    await harness.session.prompt("Use the tool.");
+    const results = harness.session.messages as { role?: string; toolCallId?: string }[];
+    return textOf(
+        results.find(({ role, toolCallId }) => role === "toolResult" && toolCallId === id),
+    );
+}
+
+/** `toolResult` in a session of its own. */
+export async function callTool(
+    open: (options: Json) => Promise<ScriptedPiSession>,
+    name: string,
+    args: Json,
+): Promise<string> {
+    const setup = await open({ tools: [name] });
+    try {
+        return await toolResult(setup, name, args);
+    } finally {
+        await setup.dispose();
+    }
 }
 
 export function userConfig(configHome: string, connectionFile: string, extra: Json = {}): void {
@@ -229,7 +335,7 @@ export interface PiRun {
     close(): Promise<void>;
 }
 
-/** Opens a Pi session over a fresh `m1`..`m50` transcript with the plugin dialing `stack`. */
+/** Opens a Pi session over a fresh `m1`..`m<count>` transcript with the plugin dialing `stack`. */
 export async function openPiSession(
     root: string,
     stack: HermeticHostStack,
@@ -237,13 +343,15 @@ export async function openPiSession(
     project: string,
     settings?: Record<string, unknown>,
     toolResultAt?: number,
+    count = MESSAGES,
+    tools?: string[],
 ): Promise<PiRun> {
     const modules = await pluginModules();
     const configHome = join(root, `${sessionId}-config`);
     mkdirSync(project, { recursive: true });
     userConfig(configHome, stack.connectionFile);
     const file = join(root, `${sessionId}.jsonl`);
-    writeTextSession(file, sessionId, project, MESSAGES, toolResultAt);
+    writeTextSession(file, sessionId, project, count, toolResultAt);
     const saved = process.env.XDG_CONFIG_HOME;
     process.env.XDG_CONFIG_HOME = configHome;
     modules.extension.__test.clearPiEidnaraActive();
@@ -253,6 +361,7 @@ export async function openPiSession(
         sessionManager: modules.agent.openSessionFile(file, project),
         contextWindow: 1_000_000,
         settings,
+        ...(tools ? { tools } : {}),
     });
     return {
         harness,
@@ -290,4 +399,21 @@ export function untagged(text: string): string {
 /** The `## a-b` ranges an m0 text renders, oldest first. */
 export function segmentRanges(m0: string): string[] {
     return [...m0.matchAll(/^## (\d+-\d+) ·/gm)].map((match) => match[1] as string);
+}
+
+/**
+ * Gives the last compaction in the entries of a Pi session the text that builds up to 26 December 2026 wrote: the history
+ * as it was last written anew, without the summaries that came since. Returns what is left out.
+ */
+export function compactAsEarlierBuild(entries: Json[]): string {
+    const compaction = entries.filter(({ type }) => type === "compaction").at(-1);
+    const [history = "", since, ...others] = String(compaction?.summary).split(
+        "\n\n<session-history-since>\n",
+    );
+    if (!compaction || since === undefined || others.length > 0)
+        throw new Error("Pi's last compaction has no summaries behind the history");
+    const digest = createHash("sha256").update(history).digest("hex");
+    compaction.summary = history;
+    compaction.details = { ...(compaction.details as Json), eidnaraSummarySha256: digest };
+    return since;
 }

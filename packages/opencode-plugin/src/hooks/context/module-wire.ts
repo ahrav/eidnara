@@ -5,6 +5,7 @@ import {
     serializedJsonText,
     serializeJsonBody,
 } from "../../shared/host-client/serialized-json-body";
+import { stoppedCallText } from "./request-ahead";
 
 /** The module facade accepts request pages up to 512 KiB. */
 export const MODULE_PAGE_MAX_BYTES = 512 * 1024;
@@ -243,6 +244,21 @@ function redactedReasoningData(part: Record<string, unknown>): string | undefine
         if (typeof redacted === "string") return redacted;
     }
     return undefined;
+}
+
+/**
+ * Whether `json`, an output of `JSON.stringify`, holds half of a surrogate pair. That is written as an escape, `\ud…`, and
+ * a whole pair as it is. A text that spells such an escape has an odd count of backslashes ahead of it. A session can hold
+ * megabytes of pictures, so this searches for the escape and reads nothing else. A pattern that looks behind each character
+ * took some 35 ms for each megabyte under Bun, which runs OpenCode.
+ */
+export function holdsHalfOfAPair(json: string): boolean {
+    for (let at = json.indexOf("\\ud"); at >= 0; at = json.indexOf("\\ud", at + 1)) {
+        let from = at;
+        while (json[from - 1] === "\\") from -= 1;
+        if ((at - from) % 2 === 0) return true;
+    }
+    return false;
 }
 
 /** `serde_json::to_string` of the value `JSON.stringify` would put on the wire. */
@@ -659,12 +675,14 @@ export function encodeOpenCodeMessagesToCk(
                   : `opencode-hash-${stableHashPrefix(message, 24)}`;
         // The daemon's native decoder names a synthetic tool call by window position the same way.
         const position = positions?.[index] ?? index + 1;
-        const role =
+        const named =
             typeof info.role === "string"
                 ? info.role
                 : typeof raw.role === "string"
                   ? raw.role
                   : "user";
+        // As in the daemon's codec, a host's own summary is no word of the user's.
+        const role = info.summary === true ? "assistant" : named;
         const parts = Array.isArray(raw.parts) ? raw.parts : [];
         const synthetic = isSyntheticMessageParts(parts);
         const content: Record<string, unknown>[] = [];
@@ -782,6 +800,7 @@ export function encodeOpenCodeMessagesToCk(
                 }
                 if (status === "completed" || status === "error") {
                     const isError = status === "error";
+                    const stopped = isError ? stoppedCallText(state) : undefined;
                     const outputValue =
                         state.output !== undefined
                             ? state.output
@@ -796,7 +815,10 @@ export function encodeOpenCodeMessagesToCk(
                             type: "tool_result",
                             id: callId,
                             tool_name: toolName,
-                            output: toolOutput(part, state, isError, outputText),
+                            output:
+                                stopped === undefined
+                                    ? toolOutput(part, state, isError, outputText)
+                                    : { kind: { type: "error_text", text: stopped } },
                             ...providerExecuted,
                         },
                     });
@@ -845,6 +867,7 @@ export type ModuleMethod =
     | "memory.capture.next"
     | "memory.capture.submit"
     | "memory.capture.status"
+    | "memory.capture.drop"
     | "memory.review.classify.next"
     | "memory.review.classify.submit"
     | "transform"
@@ -857,6 +880,7 @@ export type ModuleMethod =
     | "todo_state.set"
     | "agent_drops.append"
     | "eidnara_note"
+    | "eidnara_search"
     | "note.evaluation.register"
     | "note.evaluation.heartbeat"
     | "note.evaluation.unregister"
@@ -875,6 +899,7 @@ export type ModuleMethod =
 /** The daemon methods `createKernelTransport` admits: the `kernel.*` routes, `retrieval.query`, and `review.candidates`. */
 export type KernelMethod =
     | "kernel.read"
+    | "kernel.chain"
     | "kernel.commit"
     | "kernel.eligibility.batch"
     | "kernel.egress.decide"

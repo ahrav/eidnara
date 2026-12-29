@@ -383,6 +383,16 @@ describe("evidence identity and completeness", () => {
         expect(errorsOf(stringy)).toContain("arm.json does not match its schema");
     });
 
+    test("an arm that ran without a temperature is read, and one attempt that names one is not its own", async () => {
+        const settings = { max_output_tokens: 1024 };
+        const without = { settings, attempt: { temperature: undefined } };
+        const current = await assemble(scratch(), { baseline: without, candidate: without });
+        expect(current.arms.map((a) => a.identity_errors)).toEqual([[], []]);
+        expect(current.refused).toEqual([]);
+        const mixed = await assemble(scratch(), { baseline: { settings } });
+        expect(errorsOf(mixed)).toContain("ran temperature 0.1, not the arm's undefined");
+    });
+
     test("a prompt digest must be a SHA-256 hex digest", async () => {
         const scripted = { generationOrigin: "scripted" as const };
         const labeled = await assemble(scratch(), {

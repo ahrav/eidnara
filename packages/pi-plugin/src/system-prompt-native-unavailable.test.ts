@@ -41,7 +41,7 @@ describe("Pi system prompt without native token counting", () => {
                     'const deps = { kernelClient: kernel.kernelClient, projectIdentity: "test-project" };',
                     "let rendered = [];",
                     'const ctx = { ...fakeContext(sessionId), getSystemPrompt: () => "system prompt", getContextUsage: () => ({ tokens: 1000, contextWindow: 10000 }),',
-                    "  ui: { async custom(factory) { const component = factory({ requestRender() {} }, { fg: (_name, text) => text, bold: (text) => text }, undefined, () => {});",
+                    "  ui: { async custom(factory) { const component = factory({ requestRender() {}, terminal: { columns: 90, rows: 200 } }, { fg: (_name, text) => text, bold: (text) => text }, undefined, () => {});",
                     "    try { rendered = component.render(90); } finally { component.dispose(); } } } };",
                     'const detail = buildPiStatusDetail(pi, ctx, deps, sessionId, kernel.kernel.snapshot("explicit_search"));',
                     "await showStatusDialog(pi, ctx, deps);",
@@ -78,7 +78,7 @@ describe("Pi system prompt without native token counting", () => {
             expect(report.detail.toolDefinitionTokens).toBeNull();
             const rendered = report.rendered.join("\n");
             expect(rendered).toContain("Token counts unavailable");
-            expect(rendered).not.toContain("Conversation*");
+            expect(rendered).not.toContain("Conversation and tool calls");
             expect(rendered).not.toContain("Tool Defs");
             expect(rendered).not.toContain("█");
         } finally {

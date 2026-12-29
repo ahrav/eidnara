@@ -1,4 +1,5 @@
 import hostRelease from "../../../../../release/host-release.json";
+import { FAILING_REASONS, NON_FAILING_REASONS } from "./daemon-reasons";
 
 /**
  * The literal unions of `release/host-release.json`, written out once so a
@@ -25,6 +26,7 @@ export const DAEMON_STATES = [
 export const CHECK_IDS = [
     "artifact.bootstrap",
     "artifact.current_generation",
+    "artifact.harness_copy",
     "artifact.input_qualification",
     "artifact.native_payload",
     "compatibility.control",
@@ -54,6 +56,7 @@ export const CHECK_STATUSES = ["pass", "fail", "warn", "skip"] as const;
 /** `cli.remediations` */
 export const REMEDIATIONS = [
     "align_versions",
+    "close_a_terminal",
     "free_storage",
     "inspect_daemon_process",
     "inspect_kernel_projector",
@@ -65,61 +68,14 @@ export const REMEDIATIONS = [
     "restart_with_supported_harness",
     "run_daemon_restart",
     "run_daemon_start",
+    "secure_data_directory",
     "set_data_directory",
     "use_supported_install_layout",
     "use_supported_platform",
     "wait_and_retry",
 ] as const;
 
-/** `cli.reasons.failing_by_precedence[].id`, in precedence order */
-export const FAILING_REASONS = [
-    "internal_error",
-    "no_data_dir",
-    "unsupported_filesystem",
-    "unsupported_platform",
-    "unsupported_install_layout",
-    "unsupported_state_schema",
-    "native_payload_invalid",
-    "native_payload_missing",
-    "insufficient_storage",
-    "native_probe_unavailable",
-    "wedged",
-    "publication_invalid",
-    "publication_stale",
-    "publication_missing",
-    "authentication_failed",
-    "unsupported_proof_version",
-    "incompatible_control",
-    "incompatible_daemon",
-    "incompatible_module",
-    "incompatible_epochs",
-    "shutdown_timeout",
-    "startup_timeout",
-    "lifecycle_busy",
-    "storage_unavailable",
-    "kernel_unavailable",
-    "storage_starting",
-    "kernel_starting",
-    "local_embeddings_degraded",
-    "local_embeddings_starting",
-    "harness_unavailable",
-    "stopping",
-    "starting",
-    "not_running",
-] as const;
-
-/** `cli.reasons.non_failing` */
-export const NON_FAILING_REASONS = [
-    "already_running",
-    "already_stopped",
-    "healthy",
-    "kernel_capacity_warn",
-    "kernel_lagging",
-    "no_required_consumer",
-    "started",
-    "stopped",
-    "local_embeddings_unsupported",
-] as const;
+export { FAILING_REASONS, NON_FAILING_REASONS };
 
 /** `cli.readiness_states.transport` */
 export const TRANSPORT_READINESS_STATES = ["ready", "starting", "unavailable"] as const;
@@ -130,6 +86,7 @@ export const STORAGE_READINESS_STATES = ["ready", "starting", "unavailable"] as 
 /** `cli.readiness_states.local_embeddings` */
 export const LOCAL_EMBEDDINGS_READINESS_STATES = [
     "ready",
+    "idle",
     "starting",
     "degraded",
     "unsupported",
@@ -149,6 +106,7 @@ export const HARNESS_UNAVAILABLE_REASONS = [
     "credential_missing",
     "credential_value_too_large",
     "credential_snapshot_mismatch",
+    "provider_address_mismatch",
 ] as const;
 
 /** `install_layouts` */

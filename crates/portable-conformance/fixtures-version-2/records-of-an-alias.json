@@ -1,0 +1,16 @@
+{
+  "name": "an alias serves its records as memory does: a corrected one reads changed at its first pair, and neither a retired nor an expired one is found",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"workspace": {"name": "b"}},
+    {"put": {"memory": "kept", "workspace": "b", "category": "DECISION", "summary": "delta", "rationale": "the first text", "writer": "assistant", "lineage": "kept"}},
+    {"put": {"memory": "retired", "workspace": "b", "category": "DECISION", "summary": "delta", "rationale": "a memory the workspace no longer holds", "writer": "assistant", "lineage": "retired"}},
+    {"put": {"memory": "lapsed", "workspace": "b", "category": "REJECTED_APPROACH", "summary": "Trigger: delta\nRejected strategy: retry the step\nRejection reason: it loops\nExpires at: 1000000000000", "rationale": "a rejected approach that expired long ago", "writer": "assistant", "lineage": "lapsed"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["north"], "operations": ["find", "read", "reach"], "expect": {"bound": {}}}},
+    {"reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "b"}], "expect": "reached"}},
+    {"correct": {"memory": "kept", "summary": "delta echo", "rationale": "the corrected text"}},
+    {"retire": {"memory": "retired"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["north"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["kept"], "excludes": ["retired", "lapsed"], "sources": [{"source": "north", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "g", "source": "north", "key": {"first": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "changed", "memory": "kept"}}}
+  ]
+}

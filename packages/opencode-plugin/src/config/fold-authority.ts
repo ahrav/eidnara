@@ -1,7 +1,16 @@
-import { visit } from "jsonc-parser";
+import { lstatSync } from "node:fs";
 
-import { parseConfigJsonc } from "../shared/jsonc-parser";
+import { type JSONVisitor, visit } from "jsonc-parser";
+
+import { parseConfigJsonc, parseJsoncTree, repeatedKeyPaths } from "../shared/jsonc-parser";
 import { isRecord } from "../shared/record-type-guard";
+import { readRegularFileBytesSync } from "../shared/regular-file";
+import { CHOOSE_MODEL_ANSWER } from "../shared/setup-answers";
+import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
+import { modelName } from "./model-name";
+import { redactConfigIssuePath } from "./schema/issue-path";
+
+export { findTierFile, isMissingTier, leadsNowhere } from "./config-paths";
 
 export type ConfigAdmission = { status: "admitted" } | { status: "unresolved"; reason: string };
 
@@ -9,26 +18,59 @@ const CHAIN_MODEL_KEYS = ["module_model", "model"] as const;
 const CHAIN_FALLBACK_KEYS = ["module_fallback_models", "fallback_models"] as const;
 const AUTHORITY_BLOCKS: readonly string[] = ["history_summarizer", "compaction"];
 
-function hasVariableReference(text: string): boolean {
+export function hasVariableReference(text: string): boolean {
     return text.includes("{env:") || text.includes("{file:");
 }
 
-function literalChainModel(value: unknown): string | undefined {
+export function literalChainModel(value: unknown): string | undefined {
     if (typeof value !== "string") return undefined;
-    const model = value.trim();
+    const model = modelName(value);
     return model === "" || hasVariableReference(model) ? undefined : model;
 }
 
-export function normalizeSummarizerChain(block: unknown): string[] {
-    if (!isRecord(block)) return [];
-    const moduleSelected = literalChainModel(block.module_model) !== undefined;
-    const primary = moduleSelected ? block.module_model : block.model;
-    const fallbacks = moduleSelected ? block.module_fallback_models : block.fallback_models;
-    const values = [primary, ...(Array.isArray(fallbacks) ? fallbacks : [fallbacks])];
-    const chain = values
-        .map(literalChainModel)
-        .filter((model): model is string => model !== undefined);
-    return [...new Set(chain)];
+/** The user's own word against the summarizer, as every notice of it names the key. */
+export const SUMMARIZER_DISABLED = "history_summarizer.disable is true";
+export const SUMMARIZER_DISABLED_NOTICE = `${SUMMARIZER_DISABLED}: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well.`;
+
+/** The two keys of `block` that name the first model of its chain and the others. */
+function chainKeys(block: Record<string, unknown>): [first: string, others: string] {
+    return literalChainModel(block.module_model) !== undefined
+        ? ["module_model", "module_fallback_models"]
+        : ["model", "fallback_models"];
+}
+
+/** The models that a loaded `history_summarizer` names, each with the key that names it; none where its `disable` is true. */
+export function summarizerChainByKey(block: unknown): Map<string, string> {
+    const chain = new Map<string, string>();
+    if (!isRecord(block) || block.disable === true) return chain;
+    const [first, others] = chainKeys(block);
+    const rest = block[others];
+    const values = [
+        [first, block[first]] as const,
+        ...(Array.isArray(rest) ? rest : [rest]).map((value) => [others, value] as const),
+    ];
+    for (const [key, value] of values) {
+        const model = literalChainModel(value);
+        if (model !== undefined && !chain.has(model)) chain.set(model, key);
+    }
+    return chain;
+}
+
+/** The models of {@link summarizerChainByKey}, in the order in which they are asked. */
+export const normalizeSummarizerChain = (block: unknown): string[] => [
+    ...summarizerChainByKey(block).keys(),
+];
+
+/** Whether `block` names a model that counts once its `disable` is out. */
+export const namesModel = (block: unknown): boolean =>
+    isRecord(block) && normalizeSummarizerChain({ ...block, disable: false }).length > 0;
+
+/** Why `block` leaves the chain empty; `undefined` where it names a model. */
+export function emptyChainCause(block: unknown): string | undefined {
+    if (normalizeSummarizerChain(block).length > 0) return undefined;
+    return isRecord(block) && block.disable === true
+        ? SUMMARIZER_DISABLED
+        : "no summarizer model is configured";
 }
 
 function writtenTierRejections(written: unknown): string[] {
@@ -56,6 +98,9 @@ function writtenTierRejections(written: unknown): string[] {
     }
     const summarizer = written.history_summarizer;
     if (!isRecord(summarizer)) return rejections;
+    if ("disable" in summarizer && typeof summarizer.disable !== "boolean") {
+        rejections.push("history_summarizer.disable is not a literal boolean");
+    }
     for (const key of CHAIN_MODEL_KEYS) {
         if (key in summarizer && typeof summarizer[key] !== "string") {
             rejections.push(`history_summarizer.${key} is not a string`);
@@ -88,7 +133,8 @@ const REVIEWER_MODE_DEFAULTS: ReadonlyMap<string, string> = new Map([
 interface ExcludedValue {
     offset: number;
     length: number;
-    warning: string;
+    /** Absent where the key's own check gives it. */
+    warning?: string;
     /** The literal written in the value's place: empty for a model key, the default for a mode key. */
     replacement: string;
 }
@@ -112,6 +158,10 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
                     warning: `Ignoring a history_summarizer.${String(key)} value: summarizer chain keys take a literal, non-blank model id without {env:} or {file:} references.`,
                     replacement: "",
                 });
+            }
+            // `takeUnreadTransientTools` judges the text as written, and gives the one warning on this block.
+            if (block === "retention" && hasVariableReference(value)) {
+                spans.push({ offset, length, replacement: "" });
             }
             const reviewerModel =
                 block === "memory_reviewer" &&
@@ -157,6 +207,72 @@ function excludedModelValues(rawText: string): ExcludedValue[] {
     return spans;
 }
 
+/**
+ * The text of a tier file as the plugins use it, and why the daemon refuses the whole file, if it does: it takes UTF-8
+ * alone, and it follows no symbolic link in the place of a project's file (`FinalLink` in
+ * `crates/daemon/src/config.rs`). The refusal withdraws the fold authority alone. The other settings stay in force
+ * here, so a switch that the file turns off is off in the plugin.
+ */
+export function readTierFile(
+    path: string,
+    tier: "user" | "project",
+): { rawText: string; rejections: string[] } {
+    const bytes = readRegularFileBytesSync(path, MAX_CONFIG_TIER_BYTES);
+    const rejections: string[] = [];
+    try {
+        new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    } catch {
+        rejections.push("not valid UTF-8, so Eidnara's daemon does not read it");
+    }
+    if (tier === "project" && lstatSync(path).isSymbolicLink()) {
+        rejections.push(
+            "a symbolic link in the place of a project's file, so Eidnara's daemon does not read it",
+        );
+    }
+    return { rawText: bytes.toString("utf8"), rejections };
+}
+
+/** So many repeated keys of a file are told of, as at the daemon (`TOLD_REPEATS`). A project's file can hold any number. */
+const TOLD_REPEATS = 8;
+
+/** Whoever writes a second "memory" to turn one switch off loses the first, or is not heard where theirs stands ahead. */
+function repeatedKeyWarnings(rawText: string): string[] {
+    const keys = repeatedKeyPaths(parseJsoncTree(rawText)).map((path) =>
+        redactConfigIssuePath(path).join("."),
+    );
+    return [...new Set(keys)]
+        .slice(0, TOLD_REPEATS)
+        .map(
+            (key) =>
+                `${key} stands more than once. Only the last one counts, and nothing of the others does.`,
+        );
+}
+
+/** Throws where the text is no JSONC, as its parse behind this does. */
+export function screenProjectTier(rawText: string): ReturnType<typeof screenUserTier> {
+    return { text: rawText, rejections: [], warnings: repeatedKeyWarnings(rawText) };
+}
+
+/** What the daemon's JSON reader takes. Its own test and the loaders' go by `__fixtures__/tier-nesting.json`. */
+const MAX_TIER_NESTING = 127;
+
+/**
+ * Throws for a tier with more open containers than the daemon reads. A parse recurses in each of them, so this stands
+ * ahead of the first one and ends at the first container past the bound. OpenCode's own files have no such bound.
+ *
+ * A user's tier is counted a second time behind the replacement of its tokens, since a token outside a string can bring
+ * containers with it. The parser takes such a token's first brace for a container ahead of that: `tokenBraces`, 1 where a
+ * token can stand, lets it pass there, and the second count has the exact bound.
+ */
+export function checkNesting(tierText: string, tokenBraces = 0): void {
+    const opens: JSONVisitor["onObjectBegin"] = (_offset, _length, _line, _column, path) => {
+        // The path of a container has one part for each container around it.
+        if (path().length >= MAX_TIER_NESTING + tokenBraces)
+            throw new Error(`nested deeper than ${MAX_TIER_NESTING} levels`);
+    };
+    visit(tierText, { onObjectBegin: opens, onArrayBegin: opens });
+}
+
 export function screenUserTier(rawText: string): {
     text: string;
     rejections: string[];
@@ -173,10 +289,10 @@ export function screenUserTier(rawText: string): {
         };
     }
     let text = rawText;
-    const warnings: string[] = [];
+    const warnings = repeatedKeyWarnings(rawText);
     for (const { offset, length, warning, replacement } of excludedModelValues(rawText).reverse()) {
         text = `${text.slice(0, offset)}${JSON.stringify(replacement)}${text.slice(offset + length)}`;
-        warnings.push(warning);
+        if (warning !== undefined) warnings.push(warning);
     }
     return { text, rejections: writtenTierRejections(written), warnings };
 }
@@ -194,21 +310,32 @@ export function withoutAuthorityBlocks(written: Record<string, unknown>): Record
     );
 }
 
-/** Unresolved configuration leaves folding to the host's native compaction. */
+/**
+ * What a loader says of a configuration that the daemon refuses. The hosts show it at the start, and doctor among the
+ * warnings. The reason comes last, since a host cuts a long text. It promises nothing of the host's own compaction, which
+ * setup turns off in OpenCode.
+ */
+export function unresolvedConfigurationWarning(reason: string): string {
+    return (
+        "configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new " +
+        "summary; its daemon can go by older settings or the defaults. If the file gives no JSON object, memory can be off for " +
+        `new sessions. (${reason})`
+    );
+}
+
+/** The plugin withdraws its own fold authority alone. The daemon keeps the one that a session has already. */
 export function withdrawUnresolvedFoldAuthority(
     config: { compaction?: { enabled?: boolean } },
     admission: ConfigAdmission,
 ): string[] {
     if (admission.status === "admitted") return [];
     config.compaction = { ...config.compaction, enabled: false };
-    return [
-        `configuration unresolved (${admission.reason}); Eidnara leaves folding to the host's native compaction until the configuration is fixed.`,
-    ];
+    return [unresolvedConfigurationWarning(admission.reason)];
 }
 
 export type FoldAuthority =
     | { kind: "eidnara"; reason: string }
-    | { kind: "native"; reason: string }
+    | { kind: "native"; reason: string; disabled?: true }
     | { kind: "unresolved"; reason: string };
 
 export function foldAuthorityOf(load: {
@@ -219,16 +346,36 @@ export function foldAuthorityOf(load: {
         return { kind: "unresolved", reason: load.admission.reason };
     }
     if (load.config.enabled === false) {
-        return { kind: "native", reason: "Eidnara is disabled (`enabled: false`)" };
+        return { kind: "native", reason: "Eidnara is disabled (`enabled: false`)", disabled: true };
+    }
+    const cause = emptyChainCause(load.config.history_summarizer);
+    if (cause === SUMMARIZER_DISABLED) {
+        return {
+            kind: "native",
+            reason: `${cause}: no memory is taken from new messages or reviewed either, and OpenCode's own compaction may be off as well`,
+            disabled: true,
+        };
+    }
+    if (cause !== undefined) return { kind: "native", reason: cause };
+    if (isRecord(load.config.compaction) && load.config.compaction.enabled === false) {
+        return { kind: "native", reason: "compaction.enabled is false" };
     }
     const chain = normalizeSummarizerChain(load.config.history_summarizer);
-    if (chain.length === 0) {
-        return { kind: "native", reason: "no summarizer model is configured" };
-    }
-    if (isRecord(load.config.compaction) && load.config.compaction.enabled === false) {
-        return { kind: "native", reason: "Eidnara compaction is turned off" };
-    }
     return { kind: "eidnara", reason: `summarizer chain: ${chain.join(", ")}` };
+}
+
+/**
+ * Why Eidnara compacts nothing, as both harnesses say it, and `undefined` where it does. A refusal's reason holds the
+ * file's path, and these texts reach the log and Pi's session, so the path stays with the doctor, the notice at the
+ * start and the status' section "Fold Authority". The reason of a summarizer that is turned off names OpenCode, so here
+ * its key stands alone.
+ */
+export function compactionOffText({ kind, reason }: FoldAuthority): string | undefined {
+    if (kind === "eidnara") return undefined;
+    if (kind === "unresolved") return "the configuration is refused; see `eidnara doctor`";
+    if (reason.startsWith(SUMMARIZER_DISABLED)) return SUMMARIZER_DISABLED;
+    if (reason !== emptyChainCause({})) return reason;
+    return `${reason}; run \`eidnara setup\`, answer \`${CHOOSE_MODEL_ANSWER}\`, and restart`;
 }
 
 export function describeFoldAuthority(authority: FoldAuthority): string {
@@ -236,7 +383,9 @@ export function describeFoldAuthority(authority: FoldAuthority): string {
         case "eidnara":
             return `Eidnara folds (${authority.reason})`;
         case "native":
-            return `OpenCode's native compaction folds (${authority.reason})`;
+            return authority.disabled
+                ? `Eidnara does not fold (${authority.reason})`
+                : `OpenCode's native compaction folds (${authority.reason})`;
         case "unresolved":
             return `unresolved (${authority.reason})`;
     }

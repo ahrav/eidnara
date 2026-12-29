@@ -9,8 +9,8 @@ use sha2::{Digest, Sha256};
 
 /// `KERNEL_APPLICATION_ID` sets `PRAGMA application_id` to ASCII `EIDN`.
 ///
-/// Same value as `storage::APPLICATION_ID`; the kernel keeps its own opener,
-/// so the constant is restated here rather than imported.
+/// Same value as `storage::APPLICATION_ID`, restated and pinned by a test: the
+/// kernel takes `immutable_uri` alone from storage and keeps its own opener.
 pub const KERNEL_APPLICATION_ID: u32 = 0x4549_444E;
 
 /// `DIRECT_FORMAT_EPOCH` sets `PRAGMA user_version` to `1` for the direct format.

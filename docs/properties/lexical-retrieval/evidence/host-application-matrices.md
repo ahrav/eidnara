@@ -25,19 +25,19 @@ Daemon side:
   offers at most one hit per occurrence to fusion. `lexical_incomplete`
   (`:1604`) and `lexical_bound_reason` (`:1617`) map `ScanBound`,
   `CommonTerms`, `RankBudget`, and `AcceptedBound` to the wire lane status.
-- `crates/daemon/tests/query_route_handler.rs:247`
+- `crates/daemon/tests/query_route_handler.rs:305`
   `the_running_daemon_serves_the_route_from_its_converged_family` asserts
-  `lanes.lexical.status == "complete"` (`:259`) on a fused answer whose
+  `lanes.lexical.status == "complete"` (`:317`) on a fused answer whose
   `entries` array is empty, so no lexical entry crosses the wire in that test.
 
 Host wire and application:
 
-- `ROUTE_LANES` (`packages/opencode-plugin/src/shared/kernel-client/wire.ts:484`)
-  names `exact`, `lexical`, `dense`. `RouteEntry` (`:501`) carries
-  `occurrence_id`, `position`, the contributing `lanes` (`:506`), and a
+- `ROUTE_LANES` (`packages/opencode-plugin/src/shared/kernel-client/wire.ts:544`)
+  names `exact`, `lexical`, `dense`. `RouteEntry` (`:561`) carries
+  `occurrence_id`, `position`, the contributing `lanes` (`:566`), and a
   `canonical` reference whose `causality` names the claim's causal class. The
-  fused payload carries one `LaneStatus` per lane (`:515`, `:521`).
-- `wire.test.ts:426` parses a lexical status of `incomplete` with reason
+  fused payload carries one `LaneStatus` per lane (`:575`, `:581`).
+- `wire.test.ts:565` parses a lexical status of `incomplete` with reason
   `common_terms` and `also: ["rank_budget"]`; it exercises status parsing,
   not an entry with a lexical lane.
 - `searchThroughRoute`
@@ -48,42 +48,53 @@ Host wire and application:
   `readObjectRowsChunked` on the `explicit_search` surface (`:151`). Payload
   text therefore loads after the route answers, through the daemon's read
   surface, never from the lexical lane. `routeFieldsOf`
-  (`tools/eidnara-search/render.ts:30`) renders the collected lanes as
+  (`tools/eidnara-search/render.ts:36`) renders the collected lanes as
   `lanes=...`, followed by `provenance=...`.
 - Pi's tool (`packages/pi-plugin/src/tools/eidnara-search.ts:3`) imports
   `executeEidnaraSearch` from the OpenCode package, which calls
-  `searchThroughRoute` (`execute.ts:232`). One application path serves both
+  `searchThroughRoute` (`execute.ts:332`). One application path serves both
   hosts.
-- `packages/pi-plugin/src/tools/eidnara-search.test.ts:114` asserts
+- `packages/pi-plugin/src/tools/eidnara-search.test.ts:143` asserts
   `match=fused lanes=dense provenance=unknown` from a scripted route reply; the reply names the
-  lexical lane only as `{ status: "complete" }` (`:94`).
+  lexical lane only as `{ status: "complete" }` (`:123`).
+- `route-search.test.ts:71`, beside `route-search.ts`, scripts a fused reply
+  whose third entry carries the `lexical` lane alone (`:94`) and runs it
+  through `searchThroughRoute`. It asserts that entry's decision second in
+  the delivered order (`:101`) and its text in the result (`:105`); the one
+  `lanes` header it asserts is `lanes=exact,dense` (`:103`).
 
 End-to-end host matrix that exists:
 
-- `packages/e2e-tests/tests/payload-fused-search.test.ts:101`
+- `packages/e2e-tests/tests/payload-fused-search.test.ts:70`
   `fused search through a built payload` starts a built payload host
-  (`PayloadHost`, `src/rust-runner/payload-host.ts:47`) under the OpenCode
+  (`PayloadHost`, `src/rust-runner/payload-host.ts:180`) under the OpenCode
   harness (`RustTestHarness`, `src/rust-harness.ts:229`) and a Pi harness,
   creates one memory before and one after admission in each host, and
-  asserts each ranks through `expectDenseOnly` (`:47`), whose header regex
-  requires `lanes=dense` (`:51`). The query and memory word sets are
-  disjoint by construction (`:21`), so the lexical lane contributes nothing.
+  asserts each ranks through `expectDenseOnly`
+  (`payload-fused-search.test.ts:32`), whose header regex requires
+  `lanes=dense` (`:38`). The query and memory word sets are disjoint by
+  construction (`:18`), so the lexical lane contributes nothing. The later
+  memory is also ranked through `expectExactRow` (`:44`), for its bare
+  identifier and for that identifier beside prose. These
+  citations were checked against the tree of #1353; its change moved the
+  `payload-fused-search.test.ts` lines.
 - The admission records come from
   `crates/daemon/examples/search_admission_records.rs`, whose module doc
   (`:1`, `:7`) calls them test-only fixture evidence with no qualification
   measurement.
 - CI runs the suite with `EIDNARA_E2E_PAYLOAD_DIR` set
-  (`.github/workflows/ci.yml:1029`); `mode-manifest.json:105` registers it
-  in the `pi-rust` tier with the dense-lane rationale.
+  (`.github/workflows/ci.yml:1153`); `mode-manifest.json:178` registers it
+  in the `pi-rust` tier with a rationale that names the dense and the exact
+  lane. Both citations were checked against the tree of #1353.
 
 ## Failure scenario
 
 Lexical retrieval ships with daemon-level evidence only. A host that drops
 the lexical contribution during folding, renders two rows for one
 occurrence, or hydrates a decision the route did not authorize would pass
-every current test, because no test sends a query whose words match a
-memory through the lexical lane in either host. The catalog's Impact line:
-lexical retrieval ships without host evidence.
+every current test against a daemon's route, because no test sends a query
+whose words match a memory through the lexical lane in either host. The
+catalog's Impact line: lexical retrieval ships without host evidence.
 
 ## Timing windows and dependencies
 
@@ -116,8 +127,8 @@ is unset.
 
 - Sources examined: #391 "Host owners supply real supported OpenCode/Pi
   capabilities and matrices"; the PR #967 audit of AC8; the catalog record.
-- Findings: the repository holds the shared application path and a dense-only
-  host matrix, and no lexical host cell. The ticket assigns the capability
+- Findings: the repository holds the shared application path and a host
+  matrix of dense and exact cells, and no lexical host cell. The ticket assigns the capability
   and matrices to host owners and bars simulated capability.
 - Missing evidence: the owners' capability, the production f32 oracle, and
   the RP2.9 corpus.
@@ -125,20 +136,35 @@ is unset.
 
 ### Q: Does any existing host test reach a lexical contribution?
 
-- Sources examined: `payload-fused-search.test.ts:21`, `:47`, `:52`;
-  `eidnara-search.test.ts:94`, `:114`; `wire.test.ts:426`;
-  `query_route_handler.rs:259`.
-- Findings: the payload suite asserts `lanes=dense` exclusively and builds
-  disjoint word sets so lexical cannot rank; the Pi unit test scripts a
-  dense-only entry; the wire test parses lexical status only; the daemon
-  handler test returns an empty entry list.
-- Missing evidence: a host test whose query shares a word with a memory.
-- Conclusion: resolved with answer - no; every lexical check stops at the
-  daemon or at status parsing, which is why the record is `not yet`.
+- Sources examined: `payload-fused-search.test.ts:18`, `:32`, `:38`, `:44`,
+  `:50`, `:51`, `:169-180`; `payload-gateway-memory.test.ts:54-57`;
+  `route-search.test.ts:71`, `:94`, `:101`, `:103`, `:105`;
+  `eidnara-search.test.ts:123`, `:143`; `wire.test.ts:565`;
+  `query_route_handler.rs:317`.
+- Findings: the payload suite asserts `lanes=dense` for the queries whose
+  words are disjoint from their memories (`payload-fused-search.test.ts:32`),
+  and `lanes=exact` alone for a bare identifier (`:51`); for an identifier
+  beside prose its `lanes` field starts with `exact` and admits `lexical` or
+  `dense` after it (`:50`, `:169-180`); no assertion requires `lexical`. The
+  gateway payload suite searches with a word its memories hold
+  (`payload-gateway-memory.test.ts:54-57`) through both plugins, with no
+  search admission installed, so its results come from the legacy snapshot
+  scan (`payload-fused-search.test.ts:16`, `:135`) and from no fused lane. The Pi unit test
+  scripts a dense-only entry; the wire test parses lexical status only; the
+  daemon handler test returns an empty entry list. OpenCode's route-search
+  unit test feeds a lexical-only entry through the application path both
+  hosts share, from a scripted reply (`route-search.test.ts:94`), and
+  asserts the entry's place and text, not a header that names its lane.
+- Missing evidence: an assertion across both hosts, on an admitted fused
+  search that a daemon answers, of a header that names `lexical` among its
+  lanes.
+- Conclusion: resolved with answer - in one unit test of OpenCode's
+  application path, from a scripted reply; the cross-host assertion against
+  a daemon's route is missing, which is why the record is `not yet`.
 
 ### Q: Is "no denied payload" structurally enforced on the host path?
 
-- Sources examined: `route-search.ts:105` through `:159`;
+- Sources examined: `route-search.ts:105` through `:158`;
   `retrieval-reads-no-payload` for the daemon side.
 - Findings: the host reads payloads only for decisions the route named, via
   `readObjectRowsChunked` on `explicit_search`, after the ranking returns.

@@ -459,16 +459,86 @@ impl RawClient {
         session: &str,
         credential_fingerprints: serde_json::Map<String, serde_json::Value>,
     ) -> Result<(u16, u32), String> {
+        let json = self
+            .route_open_answer(
+                kind,
+                module_id,
+                project_root,
+                harness,
+                session,
+                credential_fingerprints,
+            )
+            .await?;
+        Ok((
+            u16::try_from(json["route_channel"].as_u64().ok_or("no channel")?)
+                .map_err(|_| "channel out of range")?,
+            u32::try_from(json["route_epoch"].as_u64().ok_or("no epoch")?)
+                .map_err(|_| "epoch out of range")?,
+        ))
+    }
+
+    /// The answer to a `route.open` that says that the host has no runner for `harness`. A host leaves that out where it
+    /// cannot tell within 250 ms, as on a loaded machine, so this asks again for five seconds.
+    pub async fn route_open_without_runner(
+        &mut self,
+        kind: &str,
+        module_id: &str,
+        project_root: &str,
+        harness: &str,
+    ) -> Result<serde_json::Value, String> {
+        let told = async {
+            loop {
+                let none = serde_json::Map::new();
+                let answer = self
+                    .route_open_answer(kind, module_id, project_root, harness, "first", none)
+                    .await?;
+                if answer.get("harness_unavailable").is_some() {
+                    return Ok(answer);
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(5), told)
+            .await
+            .map_err(|_| format!("no answer says that {harness} has no runner"))?
+    }
+
+    /// The whole answer to a `route.open` that the host accepts.
+    pub async fn route_open_answer(
+        &mut self,
+        kind: &str,
+        module_id: &str,
+        project_root: &str,
+        harness: &str,
+        session: &str,
+        credential_fingerprints: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, String> {
+        let mut identity = serde_json::json!({
+            "project_root": project_root,
+            "harness": harness,
+            "session": session,
+        });
+        // As the plugins do it: a harness that calls a provider elsewhere claims it by zeros and states nothing of it.
+        let not_moved = credential_fingerprints
+            .iter()
+            .filter(|(_, claim)| **claim != "0".repeat(64))
+            .map(|(provider, _)| (provider.clone(), "not_moved".into()));
+        identity["provider_addresses"] = not_moved.collect::<serde_json::Map<_, _>>().into();
+        identity["credential_fingerprints"] = credential_fingerprints.into();
+        self.route_open_identity(kind, module_id, &identity).await
+    }
+
+    /// [`Self::route_open_answer`] for an `identity` that the caller has built whole.
+    pub async fn route_open_identity(
+        &mut self,
+        kind: &str,
+        module_id: &str,
+        identity: &serde_json::Value,
+    ) -> Result<serde_json::Value, String> {
         let corr = self
             .control(&serde_json::json!({
                 "op": "route.open",
                 "target": {"kind": kind, "module_id": module_id},
-                "identity": {
-                    "project_root": project_root,
-                    "harness": harness,
-                    "session": session,
-                    "credential_fingerprints": credential_fingerprints,
-                }
+                "identity": identity,
             }))
             .await
             .map_err(|err| err.to_string())?;
@@ -500,12 +570,7 @@ impl RawClient {
         if json["op"] != "route.open" {
             return Err(format!("response lost its tag: {json}"));
         }
-        Ok((
-            u16::try_from(json["route_channel"].as_u64().ok_or("no channel")?)
-                .map_err(|_| "channel out of range")?,
-            u32::try_from(json["route_epoch"].as_u64().ok_or("no epoch")?)
-                .map_err(|_| "epoch out of range")?,
-        ))
+        Ok(json)
     }
 
     pub async fn expect_frame(&mut self) -> std::io::Result<RawFrame> {
@@ -557,6 +622,16 @@ impl RawClient {
             Ok(Err(_)) => true,
             Err(_) => false,
         }
+    }
+
+    /// What the host sends until it closes the connection; `None` where it does not close within `budget`.
+    pub async fn bytes_until_close(&mut self, budget: Duration) -> Option<Vec<u8>> {
+        let mut bytes = Vec::new();
+        tokio::time::timeout(budget, self.stream.read_to_end(&mut bytes))
+            .await
+            .ok()?
+            .ok()?;
+        Some(bytes)
     }
 
     pub async fn drain_until_close(&mut self, budget: Duration) -> Vec<RawFrame> {
@@ -625,7 +700,7 @@ fn start_ring_stream_bridge(
             let mut inbound = Vec::new();
             let mut outbound = Vec::new();
             let mut host_goodbye = false;
-            let mut setup_closed_at = None;
+            let mut setup_closed_at: Option<std::time::Instant> = None;
             let mut scratch = [0u8; 64 * 1024];
             loop {
                 match raw_rx.try_recv() {
@@ -636,6 +711,7 @@ fn start_ring_stream_bridge(
                                 &mut bridge_stream,
                                 &mut outbound,
                                 &mut host_goodbye,
+                                &mut setup_closed_at,
                             )
                         });
                         let _ = completed.send(result);
@@ -685,6 +761,7 @@ fn start_ring_stream_bridge(
                     &mut bridge_stream,
                     &mut outbound,
                     &mut host_goodbye,
+                    &mut setup_closed_at,
                 )
                 .is_err()
                 {
@@ -783,11 +860,15 @@ fn publish_raw(
     Ok(())
 }
 
+/// Moves host frames toward the client. The grace behind the setup socket's close, once `setup_closed_at` holds it, is
+/// idle time: a pass that held a frame starts it anew, so frames the host published before the close still pass, however
+/// long they take.
 fn pump_host_output(
     endpoint: &host_runtime::ring_transport::RingClientEndpoint,
     bridge_stream: &mut StdUnixStream,
     outbound: &mut Vec<u8>,
     host_goodbye: &mut bool,
+    setup_closed_at: &mut Option<std::time::Instant>,
 ) -> Result<(), String> {
     // One frame is buffered at a time: a client that stops reading leaves the previous frame
     // unflushed, and the ring stays full so the host's writer sees the stall instead of the bridge absorbing it.
@@ -804,6 +885,9 @@ fn pump_host_output(
         }
     }
     if !outbound.is_empty() {
+        if let Some(closed) = setup_closed_at {
+            *closed = std::time::Instant::now();
+        }
         match bridge_stream.write(outbound) {
             Ok(written) => {
                 outbound.drain(..written);

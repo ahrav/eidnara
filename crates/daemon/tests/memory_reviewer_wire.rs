@@ -5,7 +5,7 @@ mod support;
 use daemon::dispatch::PreparedOutcome;
 use kernel::ReviewProposal;
 use serde_json::{Value, json};
-use support::kernel_daemon::{KernelDaemon, envelope};
+use support::kernel_daemon::{KernelDaemon, envelope, insert_decision, state_kind};
 use support::memory_reviewer_publish::{
     PROJECT, abstain, activate_module_authority, begin_job, begin_job_again, commit_memory_domain,
     kernel_incarnation, now_ms, proposal, publish, publish_proposal,
@@ -390,6 +390,65 @@ async fn a_published_proposal_reads_from_every_root_after_a_newer_root_binds() {
             root.display()
         );
         assert_eq!(read["causal_identity"], body["causal_identity"]);
+    }
+}
+
+/// A route opened through a link reads the ledger of the project it was opened for once the link names another directory. The ledger is the one of the authority the bound spelling holds, which nothing changes here.
+#[tokio::test]
+async fn a_review_read_keeps_to_the_bound_projects_ledger_behind_a_retargeted_link() {
+    let daemon = KernelDaemon::start().await;
+    let store = daemon
+        .memory_store()
+        .expect("the daemon installed its store");
+    let kernel = daemon.store();
+    let link = daemon.data_home().join("link");
+    std::os::unix::fs::symlink(daemon.project(), &link).unwrap();
+    let route = daemon.bind_root(8, &link).await;
+    let generation = activate_module_authority(&store, &link);
+    commit_memory_domain(&kernel);
+    let kernel_incarnation = kernel_incarnation(&kernel);
+    let now = now_ms();
+    let digest = daemon.project_digest();
+    let published = begin_job(
+        &kernel,
+        &store,
+        &digest,
+        &kernel_incarnation,
+        generation,
+        1,
+        now,
+    );
+    publish(
+        &kernel,
+        &store,
+        &digest,
+        &kernel_incarnation,
+        &published,
+        now,
+    );
+    let identity = &published.job.causal_identity;
+    let requests = [
+        envelope("review.read", &link, json!({ "causal_identity": identity })),
+        envelope("review.list", &link, json!({})),
+    ];
+    let mut before = Vec::new();
+    for request in &requests {
+        before.push(daemon.call_on(route, request.clone()).await);
+    }
+    assert_eq!(before[0]["kind"], json!("proposal"), "{}", before[0]);
+    assert_eq!(before[1]["items"][0]["causal_identity"], json!(identity));
+
+    let other = daemon.data_home().join("project-other");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::remove_file(&link).unwrap();
+    std::os::unix::fs::symlink(&other, &link).unwrap();
+    let bound = daemon.project().canonicalize().unwrap();
+    for (request, before) in requests.into_iter().zip(before) {
+        // The ledger follows the route, not the spelling of the request.
+        let mut resolved = request.clone();
+        resolved["project_root"] = json!(bound);
+        assert_eq!(daemon.call_on(route, request).await, before);
+        assert_eq!(daemon.call_on(route, resolved).await, before);
     }
 }
 
@@ -855,7 +914,19 @@ async fn an_accept_built_from_a_retired_jobs_read_is_not_selected_once_a_later_j
         "an acceptance of the retired job's proposal applies nothing"
     );
     assert_eq!(kernel.tip().unwrap(), tip);
-    let settled = daemon.call(accept("current", &read_second)).await;
+    // A route whose memory is off lists and reads none of what is stored, and settles the acceptance all the same: its
+    // gate is the owner's record.
+    std::fs::create_dir_all(project.join(".eidnara")).unwrap();
+    let off = json!({"memory": {"enabled": false}}).to_string();
+    std::fs::write(project.join(".eidnara/eidnara.jsonc"), off).unwrap();
+    let off = daemon.bind_root(9, &project).await;
+    for request in [read(), envelope("review.list", &project, json!({}))] {
+        assert_eq!(
+            daemon.call_on(off, request).await,
+            json!({ "kind": "terminal", "terminal": "disabled" })
+        );
+    }
+    let settled = daemon.call_on(off, accept("current", &read_second)).await;
     assert_eq!(
         (&settled["kind"], &settled["replayed"]),
         (&json!("settled"), &json!(false)),
@@ -864,6 +935,18 @@ async fn an_accept_built_from_a_retired_jobs_read_is_not_selected_once_a_later_j
     assert_eq!(
         settled["settlement"]["proposal_id"],
         read_second["reference"]["candidate_id"]
+    );
+
+    // The delete of the project overwrites the decision that the settlement wrote. A `kernel.commit` that wrote such a
+    // text is refused when it is sent again; the acceptance still answers its settlement.
+    let delete = json!({"op": "erase_project", "operator_id": "operator-1"});
+    let deleted = daemon.commit("delete", vec![delete]).await;
+    assert_eq!(deleted["state"]["kind"], "available", "{deleted}");
+    let again = daemon.call(accept("current", &read_second)).await;
+    assert_eq!(
+        (&again["replayed"], &again["settlement"]),
+        (&json!(true), &settled["settlement"]),
+        "{again}"
     );
 }
 
@@ -1011,17 +1094,21 @@ async fn review_use_outcome_reads_the_kernel_under_a_bounded_budget() {
     let daemon = KernelDaemon::start().await;
     let project = daemon.project().to_path_buf();
     let kernel = daemon.store();
+    let laid = daemon.commit("laid", vec![insert_decision(0)]).await;
+    assert_eq!(state_kind(&laid), "available", "{laid}");
     let controlled = kernel.controlled_acquisitions_for_test();
     let answer = daemon
         .call(envelope(
             "review.use_outcome",
             &project,
-            json!({ "object_id": "never-served" }),
+            json!({ "object_id": "decision-object-0" }),
         ))
         .await;
     assert_eq!(answer["kind"], "counts", "{answer}");
-    assert!(
-        kernel.controlled_acquisitions_for_test() > controlled,
-        "the count read took an unbounded reader"
+    // One read holds the judgment of the row and its counts, so nothing is committed between the two.
+    assert_eq!(
+        kernel.controlled_acquisitions_for_test(),
+        controlled + 1,
+        "the count read took an unbounded reader or a second one"
     );
 }

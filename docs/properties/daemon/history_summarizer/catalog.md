@@ -1,5 +1,7 @@
 # Part 4a property catalog: the history_summarizer publish path and its validation gate
 
+<!-- line anchors: pinned -->
+
 Scope: the history_summarizer subsystem of `crates/daemon`, five files.
 `src/history_summarizer.rs` (4,682 lines) holds the state machine, the publish
 projection, and the drive loop. `src/history_summarizer_producer.rs` (2,306) is the
@@ -336,18 +338,18 @@ Reachability: explicit-config-only
 Status: active
 Exercised: partial - `memory-store/src/lib.rs:16984`
 `publish_history_summarizer_chunk_persists_transcript_inside_cas` and `:17017`
-`publish_history_summarizer_chunk_cas_conflict_leaves_no_transcript_row` cover the
-transcript half of the atom; no test asserts all six writes land or none do, and
+`publish_history_summarizer_chunk_cas_conflict_leaves_nothing_behind` covered the
+transcript half of the atom, which is gone since D98 of `docs/DECISIONS.md`, and the
+second one still covers the side channels; no test asserts all six writes land or none do, and
 no CI job runs either (`ci.yml:167-168` is the only `daemon` test invocation
 and it runs one integration binary).
-Guarantee: The history_segment rows, the deflated original messages, the queued side
-channels, the raised publication floor, and the history_summarizer phase reset either all
-become durable together or none of them do.
+Guarantee: The history_segment rows, the queued side channels, the raised
+publication floor, and the history_summarizer phase reset either all become
+durable together or none of them do.
 Check: `always` - after any outcome of `publish_history_summarizer_chunk`, the observed
 store satisfies: `count(history_segments appended by this predicate) > 0` if and only
 if `publication_floor_ordinal >= validated.unprocessed_from` and
-`meta.history_summarizer.state == Idle` at the published `firing_seq` and a
-`chunk_transcripts` row exists for each appended sequence. Semantics are
+`meta.history_summarizer.state == Idle` at the published `firing_seq`. Semantics are
 `always` because it constrains every reachable post-publish state, not one code
 point.
 Fault/timing angle: Process kill or SQLite failure between any two of the six
@@ -469,6 +471,17 @@ Open questions:
   deliberately permitted. Whether that is safe depends on the validated end
   boundary, which is the sibling validation lens's question. Unresolved, needs
   cross-lens reconciliation.
+- Update, 2026-12-28 (#2054): the fence does not see an edit of a transient
+  tool's result (`retention.transient_tools`). Its identity entry holds the
+  fixed word `transient` (`crates/daemon/src/wire.rs#kept_digest`) in the place
+  of a digest, in the stored row and in the selected range alike, so both sides
+  stay equal over an edit. The summarizer is shown that result's status and size
+  beside the call that it answers, and none of its text
+  (`crates/daemon/src/tool_outcome.rs#shown_outcome`), so an edit can make only
+  these stale: the status, the size and, where the result takes another call's
+  id, which call the summary names it with. Where a pass under a changed list takes
+  the message in between the fire and the commit, the two sides differ and the
+  commit is rejected. The guarantee holds for every other block.
 - Update, 2026-09-27, superseded by the 2026-09-29 update: at `f2442b2f`,
   #833 (spec D12) pruned the session's `block_identities` rows to the
   submitted window inside the transform's meta CAS, so a selected mid
@@ -547,7 +560,8 @@ also an unbounded growth term nothing measures.
 
 Type: safety
 Reachability: explicit-config-only
-Status: active
+Status: invalidated
+The store keeps no text of a chunk any more: `docs/DECISIONS.md` D98.
 Exercised: partial - `memory-store/src/lib.rs:16984` asserts a transcript row exists
 after a publish and `:17017` asserts none exists after a CAS conflict; neither
 asserts that `raw_messages_deflate` round-trips to the exact pre-publish
@@ -588,7 +602,8 @@ Open questions:
 
 Type: safety
 Reachability: explicit-config-only
-Status: active
+Status: invalidated
+The store keeps no text of a chunk any more: `docs/DECISIONS.md` D98.
 Exercised: not yet - no test measures the growth of `raw_messages_deflate` across
 many publishes, and the eviction tests exercise only the transcript budget.
 Guarantee: Session transcript eviction never reclaims a raw-message payload, and
@@ -794,7 +809,15 @@ live model attempts on one chunk are bounded. A firing that ends in a
 validation rejection, a context-overflow producer failure, or a permanent
 failure the model provider reported increments the durable `chunk_retry` count
 for the chunk start (`lib.rs:6325`, `history_summarizer.rs:361-418`); a reattached
-run that ends the same way counts too (`lib.rs:5628`). Only the
+run that ends the same way counts too (`lib.rs:5628`). Two ends count for the
+fourth failure at least (`crates/daemon/src/history_summarizer.rs#count_on_chunk`),
+since the same bytes would meet them again: an answer that the provider's content
+filter ended, by a word that is known for one in Pi or OpenCode, and a request over
+the host's bound in bytes, which goes to no model. The first of these in a firing
+counts at once, also where the firing falls back
+(`crates/daemon/src/history_summarizer.rs#counted_behind_a_model`). The models behind
+it are asked without a `retry_key`, so nothing else of the firing counts, also
+where a restart comes between. Otherwise only the
 firing's final error counts: a rejection or provider failure that falls back to
 the next model in the chain (`history_summarizer.rs:2018-2023`, `:2055-2060`)
 and then publishes clears the count instead. The host classes harness setup
@@ -1042,7 +1065,8 @@ Open questions:
 
 Type: safety
 Reachability: explicit-config-only
-Status: active
+Status: invalidated
+The store keeps no text of a chunk any more: `docs/DECISIONS.md` D98.
 Exercised: partial - `history_summarizer.rs:2929`
 `reattach_terminal_redrains_from_start_without_second_send`, `:3186`
 `reattach_redrains_full_run_from_start`, and `:4533`

@@ -11,11 +11,23 @@ export const CTX_STATUS_CUSTOM_TYPE = "eidnara-status";
 
 export type CtxStatusLevel = "info" | "success" | "warning" | "error";
 
+/**
+ * Holds a text that an entry shows and the session does not store. Pi writes its session file, its exports and its
+ * shares as JSON, which leaves a symbol out. A plugin that is loaded again in the same process finds it by this name.
+ */
+const SHOWN_TEXT: unique symbol = Symbol.for("eidnara.pi.shown-text");
+
 export interface CtxStatusEntryData {
     title: string;
     text: string;
     level?: CtxStatusLevel;
     details?: unknown;
+    [SHOWN_TEXT]?: string;
+}
+
+/** What the terminal draws of an entry: its unstored text while this process has it, else the stored one. */
+export function shownEntryText(data: CtxStatusEntryData): string {
+    return data[SHOWN_TEXT] ?? data.text;
 }
 
 export type CtxStatusMessageContent = CtxStatusEntryData;
@@ -76,7 +88,7 @@ const renderCtxStatusEntry: CtxStatusEntryRenderer = (entry, _options, theme) =>
     }
 
     const title = theme.bold(theme.fg(statusTitleColor(data.level), `[${data.title}]`));
-    const body = theme.fg("customMessageText", data.text);
+    const body = theme.fg("customMessageText", shownEntryText(data));
     const box = new Box(1, 0, (text) => theme.bg("customMessageBg", text));
     box.addChild(new Text(`${title}\n${body}`));
     return box;
@@ -96,6 +108,8 @@ export function sendCtxStatusMessage(
     pi: PiMessageSender,
     content: CtxStatusMessageContent,
     details?: unknown,
+    /** What the log keeps in place of the text shown, where that quotes the user. */
+    logged = content.text,
 ): void {
     const data: CtxStatusEntryData = {
         ...content,
@@ -105,5 +119,39 @@ export function sendCtxStatusMessage(
     if (typeof pi.appendEntry === "function") {
         pi.appendEntry<CtxStatusEntryData>(CTX_STATUS_CUSTOM_TYPE, data);
     }
-    sessionLog("pi-status", `${content.title}: ${content.text}`);
+    sessionLog("pi-status", `${content.title}: ${logged}`);
+}
+
+/**
+ * Answers a command in the session it was given in. Where Pi did not register our renderer, the text
+ * goes into a notification, and no entry is stored that nobody would see. Print mode draws no entry and has no
+ * notification, so it reads each answer on stderr.
+ *
+ * `stored` is what the terminal session keeps in place of a text that is not for its exports. RPC sees a
+ * notification then and appends no entry. JSON keeps the text in its event.
+ */
+export function answerCommand(
+    host: { pi: PiMessageSender; drawsEntries: boolean },
+    ctx: Pick<ExtensionCommandContext, "hasUI" | "ui" | "mode">,
+    { stored, ...content }: CtxStatusMessageContent & { stored?: string },
+    /** What the log keeps in place of the text, which can name a memory and quote the user. */
+    logged: string,
+    details?: unknown,
+): void {
+    if (ctx.mode === "print") {
+        process.stderr.write(`${content.text}\n`);
+        sessionLog("pi-status", `${content.title}: ${logged}`);
+        return;
+    }
+    if (host.drawsEntries && (stored === undefined || ctx.mode !== "rpc")) {
+        const entry =
+            stored === undefined || ctx.mode === "json"
+                ? content
+                : { ...content, text: stored, [SHOWN_TEXT]: content.text };
+        sendCtxStatusMessage(host.pi, entry, details, logged);
+        return;
+    }
+    const level = content.level === "success" ? "info" : (content.level ?? "info");
+    if (ctx.hasUI) ctx.ui.notify(content.text, level);
+    sessionLog("pi-status", `${content.title}: ${logged}`);
 }

@@ -20,6 +20,7 @@ use crate::embedding_dispatch::{
     ScanPosition,
 };
 use crate::identity_sweep::{IdentitySweeper, SweepError, SweepReport};
+use crate::kernel_routes::STORE_JOBS;
 use crate::projection_gates::{Denial, EntryPoint, HookGate, ProjectionHook};
 use crate::search_projection::SearchProjection;
 use crate::search_writer::Quarantine;
@@ -290,8 +291,12 @@ impl EmbeddingSupervisor {
                         let this = Arc::clone(&self);
                         let budget = budget.clone();
                         let invalidated = invalidated.clone();
-                        self.tracker
-                            .spawn_blocking(move || this.slice(kind, &budget, &invalidated))
+                        let job = (this, STORE_JOBS.token());
+                        self.tracker.spawn_blocking(move || {
+                            // Keeping `job` intact makes the closure drop `this` before the `STORE_JOBS` token.
+                            let job = job;
+                            job.0.slice(kind, &budget, &invalidated)
+                        })
                     };
                     tokio::select! {
                         biased;

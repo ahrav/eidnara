@@ -228,6 +228,62 @@ fn slow_consumer_sets_commit_prune_horizon_and_registration_sees_oldest_retained
         .unwrap();
 }
 
+/// A checkpoint above the tip is damage: no acknowledgement can store it. Every row and the audit of its text stay, also
+/// where another consumer's checkpoint is a sound one below.
+#[test]
+fn a_checkpoint_above_the_tip_prunes_nothing() {
+    let directory = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(directory.path()).unwrap();
+    store
+        .commit(intent("register"), |envelope| {
+            envelope.insert_domain(domain(1))?;
+            envelope.register_outbox_consumer("search", 10)?;
+            envelope.register_outbox_consumer("sound", 10)?;
+            Ok("registered".to_string())
+        })
+        .unwrap();
+    let tip = commit_domain(&store, 2);
+    store.acknowledge_outbox("sound", tip, 11).unwrap();
+    let connection = Connection::open(directory.path().join("kernel.sqlite")).unwrap();
+    // An audit row of the first outbox row's text.
+    connection
+        .execute(
+            "INSERT INTO durable_text_redactions(owner_kind,owner_id,field_name,detection_ordinal,
+                 detector_id,secret_type,source_utf8_offset,source_utf8_length)
+             SELECT 'outbox',CAST(MIN(outbox_position) AS TEXT),'payload',0,'fixture','fixture',0,1
+             FROM outbox",
+            [],
+        )
+        .unwrap();
+    let rows = || -> (i64, i64) {
+        connection
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM outbox),
+                        (SELECT COUNT(*) FROM durable_text_redactions WHERE owner_kind='outbox')",
+                [],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap()
+    };
+    assert_eq!(rows(), (4, 1));
+    connection
+        .execute(
+            "UPDATE outbox_consumers SET checkpoint_commit_seq=?1 WHERE consumer_id='search'",
+            [tip + 1],
+        )
+        .unwrap();
+    assert_eq!(
+        store.prune_outbox().unwrap_err(),
+        KernelError::InvalidCheckpoint
+    );
+    assert_eq!(rows(), (4, 1));
+    // The next commit takes the checkpoint's number, and a checkpoint at the tip has read all.
+    assert_eq!(commit_domain(&store, 3), tip + 1);
+    store.acknowledge_outbox("sound", tip + 1, 12).unwrap();
+    store.prune_outbox().unwrap();
+    assert_eq!(rows(), (0, 0));
+}
+
 #[test]
 fn empty_required_set_refuses_prune_and_empty_outbox_registration_uses_pre_registration_tip() {
     let directory = tempfile::tempdir().unwrap();
@@ -614,12 +670,35 @@ fn a_retired_consumer_leaves_past_commits_after_its_certified_checkpoint() {
             .unwrap_err(),
         KernelError::ConsumerPending
     );
-    store
-        .commit(intent("retire"), |envelope| {
+    // The release is durable while its commit record's write fails, and neither it nor a consumer's absence or
+    // presence, which prove its release or registration to a caller, is answered until the write passes.
+    let retire = || {
+        store.commit(intent("retire"), |envelope| {
             envelope.retire_outbox_consumer("retiring", registered, 13)?;
             Ok("retired".to_string())
         })
-        .unwrap();
+    };
+    let budget = kernel::applicability::EvalBudget::unbounded();
+    store.fail_commit_record_writes_for_test(true);
+    assert_eq!(retire().unwrap_err(), KernelError::Io);
+    for consumer in ["retiring", "successor"] {
+        let checkpoint = store.outbox_consumer_checkpoint(consumer);
+        assert_eq!(checkpoint, Err(KernelError::Io), "{consumer}");
+        let snapshot = store.capture_consumer_tip_within_budget(&budget, consumer);
+        assert_eq!(snapshot.map(drop), Err(KernelError::Io), "{consumer}");
+    }
+    store.fail_commit_record_writes_for_test(false);
+    let combined = store.capture_consumer_tip_within_budget(&budget, "successor");
+    assert!(combined.unwrap().consumer_checkpoint.is_some());
+    let recorded = std::fs::read(directory.path().join("acknowledged-commits")).unwrap();
+    let tip = store.tip().unwrap();
+    let slot = [tip.to_le_bytes(), (!tip).to_le_bytes()].concat();
+    let slots = [&recorded[..16], &recorded[16..]];
+    assert!(
+        slots.contains(&slot.as_slice()),
+        "the read recorded the tip"
+    );
+    assert!(retire().unwrap().replayed);
     assert_eq!(store.outbox_consumer_checkpoint("retiring").unwrap(), None);
     let payload: String = inspect(directory.path())
         .query_row(

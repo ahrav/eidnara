@@ -95,9 +95,9 @@ impl KernelStore {
         let mut reader = self.lock_reader()?;
         let tx = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         let input = load_alignment_input(&tx, requested)?;
-        tx.commit().map_err(|_| KernelError::Io)?;
+        tx.commit().map_err(crate::map_sqlite_to_io)?;
         derive_alignment(input)
     }
 
@@ -119,6 +119,13 @@ pub(crate) fn rebuild_alignment_with_writer(
     let tx = writer
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|_| KernelError::Io)?;
+    rebuild_alignment_after_begin(tx, lease_epoch)
+}
+
+pub(crate) fn rebuild_alignment_after_begin(
+    tx: Transaction<'_>,
+    lease_epoch: u64,
+) -> Result<AlignmentRebuild, KernelError> {
     check_fence(&tx, lease_epoch)?;
     let result = rebuild_alignment_tx(&tx)?;
     tx.commit().map_err(|_| KernelError::Io)?;
@@ -133,7 +140,7 @@ pub(crate) fn rebuild_alignment_tx(tx: &Transaction<'_>) -> Result<AlignmentRebu
             [],
             |row| row.get::<_, i64>(0),
         )
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite_to_io)?;
     if tip == 0 {
         return Ok(AlignmentRebuild {
             built_through_commit_seq: 0,
@@ -172,7 +179,7 @@ fn load_alignment_input(
                  FROM observation_dependencies
                  WHERE dependency_kind=?1",
             )
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
 
         statement
             .query_map([ALIGNMENT_DEPENDENCY_KIND], |row| {
@@ -181,9 +188,9 @@ fn load_alignment_input(
                     decision_object_id: row.get(1)?,
                 })
             })
-            .map_err(|_| KernelError::Io)?
+            .map_err(crate::map_sqlite_to_io)?
             .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|_| KernelError::Io)?
+            .map_err(crate::map_sqlite_to_io)?
     };
     // Only the decisions a dependency can reach through supersession and the
     // observations a dependency names take part in the derivation, so those
@@ -213,7 +220,7 @@ fn load_alignment_input(
                  WHERE created_commit_seq<=?1
                    AND object_id IN (SELECT value FROM json_each(?2))",
             )
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         let loaded = statement
             .query_map(rusqlite::params![requested, ids], |row| {
                 Ok((
@@ -226,9 +233,9 @@ fn load_alignment_input(
                     },
                 ))
             })
-            .map_err(|_| KernelError::Io)?
+            .map_err(crate::map_sqlite_to_io)?
             .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         let mut next = Vec::new();
         for (object_id, history) in loaded {
             if let Some(successor) = history.superseded_by.as_deref() {
@@ -273,14 +280,14 @@ fn load_alignment_input(
                    )
                    AND observation_id IN (SELECT value FROM json_each(?2))",
             )
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         let encoded = statement
             .query_map(rusqlite::params![requested, ids], |row| {
                 Ok((row.get::<_, String>(0)?, row.get::<_, Vec<u8>>(1)?))
             })
-            .map_err(|_| KernelError::Io)?
+            .map_err(crate::map_sqlite_to_io)?
             .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         let mut observations = HashMap::with_capacity(encoded.len());
         for (observation_id, payload) in encoded {
             let decoded: ObservationClassification =

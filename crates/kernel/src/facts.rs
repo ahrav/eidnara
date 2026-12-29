@@ -25,6 +25,8 @@ pub struct KernelFacts {
     pub outbox_lag: OutboxLag,
     pub retained_outbox_rows: u64,
     pub artifact_budget: ArtifactBudgetFacts,
+    /// [`KernelStore::artifact_ingestion_fail_closed`] read when the sample was taken.
+    pub artifact_ingestion_fail_closed: bool,
 }
 
 /// `warn` becomes true at 80 percent of `cap_bytes`. Saturating arithmetic also makes
@@ -76,24 +78,24 @@ impl KernelStore {
             let mut reader = self.lock_reader()?;
             let tx = reader
                 .transaction_with_behavior(TransactionBehavior::Deferred)
-                .map_err(|_| KernelError::Io)?;
+                .map_err(crate::map_sqlite_to_io)?;
             let commit_seq = tx
                 .query_row(
                     "SELECT COALESCE(MAX(commit_seq),0) FROM commit_log",
                     [],
                     |row| row.get::<_, i64>(0),
                 )
-                .map_err(|_| KernelError::Io)?;
+                .map_err(crate::map_sqlite)?;
             let consumers = consumer_horizon(&tx, excluded)?;
             let lag = outbox_lag_in(&tx, &consumers, now_ms)?;
             let retained_outbox_rows: u64 = tx
                 .query_row("SELECT COUNT(*) FROM outbox", [], |row| {
                     row.get::<_, i64>(0)
                 })
-                .map_err(|_| KernelError::Io)?
+                .map_err(crate::map_sqlite)?
                 .try_into()
                 .unwrap_or(0);
-            tx.commit().map_err(|_| KernelError::Io)?;
+            tx.commit().map_err(crate::map_sqlite_to_io)?;
             (commit_seq, consumers, lag, retained_outbox_rows)
         };
         // `None` distinguishes no counted consumer from a caught-up consumer.
@@ -124,13 +126,13 @@ impl KernelStore {
             outbox_lag: lag,
             retained_outbox_rows,
             artifact_budget,
+            artifact_ingestion_fail_closed: self.artifact_ingestion_fail_closed(),
         }))
     }
 
     /// # Errors
     ///
-    /// Returns [`KernelError::InvalidInput`] if `now_ms` is negative or
-    /// [`KernelError::Io`] if a database operation fails.
+    /// As [`outbox_lag_excluding`](Self::outbox_lag_excluding).
     pub fn outbox_lag(&self, now_ms: i64) -> Result<OutboxLag, KernelError> {
         self.outbox_lag_excluding(now_ms, &[])
     }
@@ -139,23 +141,61 @@ impl KernelStore {
     ///
     /// # Errors
     ///
-    /// Returns [`KernelError::InvalidInput`] if `now_ms` is negative or
-    /// [`KernelError::Io`] if a database operation fails.
+    /// Returns [`KernelError::InvalidInput`] if `now_ms` is negative; from the watermark read, which runs where a
+    /// remaining consumer has a checkpoint and maps SQLite's errors by kind, [`KernelError::Busy`],
+    /// [`KernelError::Conflict`] or [`KernelError::Io`]; and [`KernelError::Io`] if another database operation fails.
     pub fn outbox_lag_excluding(
         &self,
+        now_ms: i64,
+        excluded: &[&str],
+    ) -> Result<OutboxLag, KernelError> {
+        self.outbox_lag_with(None, now_ms, excluded)
+    }
+
+    /// [`outbox_lag_excluding`](Self::outbox_lag_excluding) under `budget`, on the limited reader: the wait for a
+    /// pooled reader ends at the budget's deadline or interrupt, the reader's progress handler asks the budget
+    /// as the scans run, and the budget is checked once more behind the read, each with
+    /// [`KernelError::Deadline`]. The read takes its snapshot's tip first, one statement more than the plain read.
+    ///
+    /// # Errors
+    ///
+    /// As [`outbox_lag_excluding`](Self::outbox_lag_excluding), but for BEGIN and COMMIT, which on the limited reader map SQLite's errors
+    /// by kind ([`KernelError::Busy`], [`KernelError::Conflict`] or [`KernelError::Io`]); [`KernelError::Deadline`] for a budget that runs
+    /// out while the read waits for a reader, inside a statement or by the check behind the read; and, from the tip's statement at the
+    /// snapshot's start, [`KernelError::Busy`] for a busy lock that outlasts the reader's busy timeout and [`KernelError::Io`] for another
+    /// failure of that statement.
+    pub fn outbox_lag_excluding_within_budget(
+        &self,
+        now_ms: i64,
+        excluded: &[&str],
+        budget: &crate::applicability::EvalBudget,
+    ) -> Result<OutboxLag, KernelError> {
+        self.outbox_lag_with(Some(budget), now_ms, excluded)
+    }
+
+    /// The outbox lag over the consumers other than `excluded`, read on a reader taken under `budget` when one
+    /// is given and on the plain reader lock when not.
+    fn outbox_lag_with(
+        &self,
+        budget: Option<&crate::applicability::EvalBudget>,
         now_ms: i64,
         excluded: &[&str],
     ) -> Result<OutboxLag, KernelError> {
         if now_ms < 0 {
             return Err(KernelError::InvalidInput);
         }
+        let read =
+            |tx: &Transaction<'_>| outbox_lag_in(tx, &consumer_horizon(tx, excluded)?, now_ms);
+        if let Some(budget) = budget {
+            let reader = super::envelope::SnapshotReader::Limited(budget);
+            return Ok(self.read_snapshot_with(0, reader, |tx, _| read(tx))?.1);
+        }
         let mut reader = self.lock_reader()?;
         let tx = reader
             .transaction_with_behavior(TransactionBehavior::Deferred)
-            .map_err(|_| KernelError::Io)?;
-        let consumers = consumer_horizon(&tx, excluded)?;
-        let lag = outbox_lag_in(&tx, &consumers, now_ms)?;
-        tx.commit().map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
+        let lag = read(&tx)?;
+        tx.commit().map_err(crate::map_sqlite_to_io)?;
         Ok(lag)
     }
 
@@ -204,7 +244,7 @@ fn consumer_horizon(
             })
         },
     )
-    .map_err(|_| KernelError::Io)
+    .map_err(crate::map_sqlite_to_io)
 }
 
 /// Position lag counts published rows past the slowest checkpoint rather than
@@ -231,14 +271,14 @@ fn outbox_lag_in(
             [checkpoint, watermark],
             |row| row.get::<_, i64>(0),
         )
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite_to_io)?;
     let oldest_unconsumed_created_at = tx
         .query_row_cached(
             "SELECT MIN(created_at) FROM outbox WHERE commit_seq>?1",
             [checkpoint],
             |row| row.get::<_, Option<i64>>(0),
         )
-        .map_err(|_| KernelError::Io)?;
+        .map_err(crate::map_sqlite_to_io)?;
     Ok(OutboxLag {
         position_lag: Some(position_lag),
         oldest_unconsumed_age_ms: oldest_unconsumed_created_at

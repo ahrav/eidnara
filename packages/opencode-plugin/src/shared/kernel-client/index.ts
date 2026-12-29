@@ -43,7 +43,7 @@ export {
     sha256Hex,
 } from "./client";
 export { isServedMemoryDecisionRow, renderToolStateText } from "./render";
-export { readSearchMemorySnapshot } from "./snapshot-read";
+export { readSearchMemorySnapshot, readStaleMarks } from "./snapshot-read";
 export {
     ALL_STATE_KEYS,
     abstained,
@@ -79,6 +79,7 @@ export {
     type DispositionResult,
     isMemoryDecisionRow,
     type LaneStatus,
+    LONE_SURROGATE,
     MAX_COMMIT_OPERATIONS,
     MAX_COMMIT_TOKENS,
     MAX_READ_OBJECT_IDS,

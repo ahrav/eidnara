@@ -1413,7 +1413,9 @@ impl Pass<'_> {
 fn serving(status: LocalEmbeddingsStatus) -> Result<LaneInfo, LaneUnavailableState> {
     match status {
         LocalEmbeddingsStatus::Ready(lane) => Ok(lane),
-        LocalEmbeddingsStatus::Starting => Err(LaneUnavailableState::Starting),
+        LocalEmbeddingsStatus::Idle | LocalEmbeddingsStatus::Starting => {
+            Err(LaneUnavailableState::Starting)
+        }
         LocalEmbeddingsStatus::Disabled { .. } => Err(LaneUnavailableState::Disabled),
         LocalEmbeddingsStatus::Failing { .. } => Err(LaneUnavailableState::Failing),
     }

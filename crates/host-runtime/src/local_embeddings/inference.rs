@@ -145,8 +145,30 @@ fn ensure_ort(_identity: &OrtIdentity) -> Result<(), InferenceError> {
     ))
 }
 
+pub(super) const ORT_HASH_MISMATCH: &str = "ONNX Runtime library hash mismatch";
+
 #[cfg(target_os = "linux")]
 fn verify_ort_library(identity: &OrtIdentity) -> Result<VerifiedOrtLibrary, InferenceError> {
+    verify_ort_library_with(identity, || {
+        let flags = rustix::fs::MemfdFlags::CLOEXEC | rustix::fs::MemfdFlags::ALLOW_SEALING;
+        rustix::fs::memfd_create("host-onnxruntime", flags | rustix::fs::MemfdFlags::EXEC).or_else(
+            |error| {
+                if error == rustix::io::Errno::INVAL {
+                    // Linux before MFD_EXEC treats memfds as executable by default.
+                    rustix::fs::memfd_create("host-onnxruntime", flags)
+                } else {
+                    Err(error)
+                }
+            },
+        )
+    })
+}
+
+#[cfg(target_os = "linux")]
+fn verify_ort_library_with(
+    identity: &OrtIdentity,
+    create_memfd: impl FnOnce() -> rustix::io::Result<rustix::fd::OwnedFd>,
+) -> Result<VerifiedOrtLibrary, InferenceError> {
     validate_sha256_hex(&identity.sha256).map_err(|_| {
         InferenceError::Artifact("expected ONNX Runtime hash is not a real digest".to_owned())
     })?;
@@ -167,34 +189,19 @@ fn verify_ort_library(identity: &OrtIdentity) -> Result<VerifiedOrtLibrary, Infe
         .read()
         .map_err(|_| InferenceError::Artifact("ONNX Runtime library read failed".to_owned()))?;
     if super::protocol::sha256_hex(&bytes) != identity.sha256 {
-        return Err(InferenceError::Artifact(
-            "ONNX Runtime library hash mismatch".to_owned(),
-        ));
+        return Err(InferenceError::Artifact(ORT_HASH_MISMATCH.to_owned()));
     }
 
-    let flags = rustix::fs::MemfdFlags::CLOEXEC
-        | rustix::fs::MemfdFlags::ALLOW_SEALING
-        | rustix::fs::MemfdFlags::EXEC;
-    let fd = rustix::fs::memfd_create("host-onnxruntime", flags).or_else(|error| {
-        if error == rustix::io::Errno::INVAL {
-            // Linux before MFD_EXEC treats memfds as executable by default.
-            rustix::fs::memfd_create(
-                "host-onnxruntime",
-                rustix::fs::MemfdFlags::CLOEXEC | rustix::fs::MemfdFlags::ALLOW_SEALING,
-            )
-        } else {
-            Err(error)
-        }
-    });
     // The errno separates a host policy denial (`EACCES` under `vm.memfd_noexec=2`) from descriptor exhaustion.
-    let mut file = std::fs::File::from(fd.map_err(|errno| {
+    let mut file = std::fs::File::from(create_memfd().map_err(|errno| {
         InferenceError::Artifact(format!(
             "ONNX Runtime memfd creation failed: {errno} ({})",
             errno.raw_os_error()
         ))
     })?);
-    file.write_all(&bytes)
-        .map_err(|_| InferenceError::Artifact("ONNX Runtime memfd write failed".to_owned()))?;
+    file.write_all(&bytes).map_err(|error| {
+        InferenceError::Artifact(format!("ONNX Runtime memfd write failed: {error}"))
+    })?;
     drop(bytes);
     rustix::fs::fcntl_add_seals(
         &file,
@@ -203,7 +210,9 @@ fn verify_ort_library(identity: &OrtIdentity) -> Result<VerifiedOrtLibrary, Infe
             | rustix::fs::SealFlags::WRITE
             | rustix::fs::SealFlags::SEAL,
     )
-    .map_err(|_| InferenceError::Artifact("ONNX Runtime memfd sealing failed".to_owned()))?;
+    .map_err(|errno| {
+        InferenceError::Artifact(format!("ONNX Runtime memfd sealing failed: {errno}"))
+    })?;
     Ok(VerifiedOrtLibrary { file })
 }
 
@@ -337,7 +346,7 @@ impl Backend {
             .with_max_length(manifest.max_tokens as usize)
             .with_intra_threads(threads);
         let embedder = TextEmbedding::try_new_from_user_defined(model, options)
-            .map_err(|e| InferenceError::Artifact(format!("model construction failed: {e}")))?;
+            .map_err(|_| InferenceError::Artifact("ONNX model construction failed".to_owned()))?;
 
         // The post-processor adds its special tokens independent of the content, so the empty probe is the minimum encoding length for any text.
         let zero_token_inputs_possible = embedder
@@ -763,6 +772,55 @@ mod tests {
         );
 
         drop(verified);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_verified_runtime_denied_a_memfd_gets_no_checksum_repair_advice() {
+        let dir = tempfile::tempdir().expect("source directory");
+        let library = dir.path().join("libonnxruntime.so");
+        let bytes = b"runtime bytes";
+        std::fs::write(&library, bytes).expect("write source");
+        for matching in [false, true] {
+            let hashed = if matching {
+                bytes.as_slice()
+            } else {
+                b"different bytes"
+            };
+            let identity = OrtIdentity {
+                library: library.clone(),
+                sha256: super::super::protocol::sha256_hex(hashed),
+            };
+            let mut attempted = false;
+            let result = verify_ort_library_with(&identity, || {
+                attempted = true;
+                Err(rustix::io::Errno::ACCESS)
+            });
+            let Err(InferenceError::Artifact(reason)) = result else {
+                panic!("expected an artifact failure");
+            };
+            assert_eq!(
+                attempted, matching,
+                "only verified bytes reach memfd creation"
+            );
+            let mut log = Vec::new();
+            super::super::write_artifact_failure(&mut log, &reason).unwrap();
+            let line = String::from_utf8(log).unwrap();
+            assert_eq!(line.lines().count(), 1, "{line}");
+            if matching {
+                assert!(
+                    line.contains("ONNX Runtime memfd creation failed:") && line.contains("(13)"),
+                    "{line}"
+                );
+                assert!(!line.contains("stop the daemon"), "{line}");
+            } else {
+                assert!(
+                    line.contains("library hash mismatch (libonnxruntime.so)"),
+                    "{line}"
+                );
+                assert!(line.contains("stop the daemon"), "{line}");
+            }
+        }
     }
 
     #[cfg(target_os = "linux")]

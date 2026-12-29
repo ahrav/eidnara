@@ -79,11 +79,15 @@ fn shared() -> Arc<HostShared<UnusedHandler>> {
         reserved_task_permits: Arc::new(Semaphore::new(0)),
         handshake_permits: Arc::new(Semaphore::new(1)),
         connection_permits: Arc::new(Semaphore::new(1)),
+        own_permits: Arc::new(Semaphore::new(0)),
+        runner_questions: Arc::new(Semaphore::new(1)),
+        runner_answers: Arc::default(),
         tracker: TaskTracker::new(),
         deferred_closes: TaskTracker::new(),
         deferred_trackers: Mutex::new(Vec::new()),
         abort_handles: Mutex::new(AbortRegistry::new()),
         shutdown_callback_ran: AtomicBool::new(false),
+        shutdown_callback_returned: CancellationToken::new(),
         shutdown: CancellationToken::new(),
         shutdown_latch: Arc::new(crate::lifecycle::ShutdownLatch::new()),
         draining: AtomicBool::new(false),
@@ -93,6 +97,7 @@ fn shared() -> Arc<HostShared<UnusedHandler>> {
         auth_key: ConnectionKey([0; 32]),
         daemon_id: [0; 16],
         daemon_ver: "test".into(),
+        wire_digest: None,
     })
 }
 
@@ -1225,6 +1230,149 @@ async fn a_pure_header_frame_with_a_failed_return_wake_ends_the_read_loop() {
     drop(leases);
 }
 
+/// A request that a connection's full bound of rejections closes it on is the last one read: one received behind it,
+/// for a live route, is not admitted. A reader that looks at no token registers it and starts its handler.
+#[tokio::test]
+async fn a_request_received_behind_the_one_that_closed_its_connection_is_not_dispatched() {
+    let (exit, admitted, closed) = read_two_requests(false).await;
+    assert!(
+        closed && matches!(exit, crate::connection::ReadExit::Peer),
+        "the full bound closes the connection: {exit:?}"
+    );
+    assert!(!admitted, "the request behind the close is not admitted");
+}
+
+/// The same request ahead of a graceful drain, which cancels `read_cancel` alone, is admitted, and the connection stands
+/// for its answers and its `Goodbye`. A reader that takes the drain for a close drops them.
+#[tokio::test]
+async fn a_request_received_ahead_of_a_drain_is_still_dispatched() {
+    let (exit, admitted, closed) = read_two_requests(true).await;
+    assert!(
+        !closed && matches!(exit, crate::connection::ReadExit::HostCancelled),
+        "the drain keeps the connection: {exit:?}"
+    );
+    assert!(admitted, "the request ahead of the drain is admitted");
+}
+
+/// Has the read loop take a request to no route and then one for a live route, both received ahead of its first look,
+/// with the connection's bound of rejections full, or in a drain where `drained`. Returns the loop's exit, whether the
+/// second was admitted, and whether the connection was closed.
+async fn read_two_requests(drained: bool) -> (crate::connection::ReadExit, bool, bool) {
+    let CloseFixture {
+        shared, generation, ..
+    } = fixture();
+    let live = shared
+        .registry
+        .reserve(&generation, RouteClass::General)
+        .unwrap();
+    shared.registry.install_bound(live);
+    if drained {
+        generation.read_cancel.cancel();
+    } else {
+        generation.busy_rejects.close();
+    }
+    let budget = crate::wire::ByteBudget::new(16);
+    let (tx, rx) = tokio::sync::mpsc::channel(4);
+    let mut rings = Vec::new();
+    // No route has the first one's channel, so it needs a place under the bound.
+    for (channel, corr) in [(live.channel + 1, 7), (live.channel, 8)] {
+        let header = crate::wire::EnvelopeHeader {
+            len: 1,
+            ty: crate::wire::FrameType::Request,
+            flags: crate::wire::response_flags(false, true),
+            channel,
+            epoch: live.epoch,
+            corr,
+        };
+        let (ring, lease) = lease_whose_return_succeeds();
+        rings.push(ring);
+        let frame =
+            crate::frame_channel::InboundFrame::new(header, lease, budget.try_charge(1).unwrap());
+        tx.try_send(Ok(crate::frame_channel::InboundEvent::Frame(frame)))
+            .unwrap();
+    }
+    tx.try_send(Err(crate::frame_channel::ReadClose::Cancelled))
+        .unwrap();
+    let exit = crate::connection::read_loop(
+        &shared,
+        &generation,
+        crate::ring_transport::ShmReceiver::from_channel(rx),
+    )
+    .await;
+    let admitted = generation
+        .pending
+        .lock()
+        .unwrap()
+        .contains_key(&(live.channel, live.epoch, 8));
+    (exit, admitted, generation.token.is_cancelled())
+}
+
+/// A stop that finds its connection's bound held closes the connection, also where a place comes free right behind that
+/// look: another thread takes and gives back the one place all the while. A stop that is then refused as other requests
+/// are looks at the bound a second time, is answered `server_busy` by the luck of that place, and fails here. The close
+/// discards the writer with the token, so that nothing the connection had queued, or queues behind it, is sent; a close
+/// that cancels the token alone fails here too.
+#[tokio::test]
+async fn a_stop_at_its_connections_bound_is_never_answered_busy() {
+    let shared = shared();
+    // An attempt that never ends, so a stop that finds the place free waits.
+    assert!(matches!(
+        shared.shutdown_latch.try_own(),
+        crate::lifecycle::LatchDecision::Owner
+    ));
+    let bound = Arc::new(Semaphore::new(1));
+    let done = Arc::new(AtomicBool::new(false));
+    let churn = std::thread::spawn({
+        let (bound, done) = (Arc::clone(&bound), Arc::clone(&done));
+        move || {
+            while !done.load(Ordering::Relaxed) {
+                let place = bound.clone().try_acquire_owned();
+                (0..32).for_each(|_| std::hint::spin_loop());
+                drop(place);
+            }
+        }
+    });
+    let (mut closed, mut answered) = (0, 0);
+    for id in 1..=20_000 {
+        let token = CancellationToken::new();
+        let (writer, mut queue) = frame_sender(8, token.clone(), Duration::from_secs(30));
+        let generation = Arc::new(GenerationCore {
+            id,
+            token,
+            read_cancel: CancellationToken::new(),
+            read_tasks: TaskTracker::new(),
+            shutdown_complete: CancellationToken::new(),
+            writer,
+            pending: Mutex::new(HashMap::new()),
+            pings: Mutex::new(HashMap::new()),
+            busy_rejects: Arc::clone(&bound),
+            terminal_credits: Arc::new(Semaphore::new(1)),
+            next_ping_corr: AtomicU64::new(1),
+        });
+        let stop = crate::control::ControlAction::HostShutdown;
+        crate::connection::handle_control(&shared, &generation, 1, stop).await;
+        let met = generation.token.is_cancelled();
+        assert_eq!(
+            queue.discard.is_cancelled(),
+            met,
+            "a stop that met the bound ({met}) discards what its connection's writer had queued, and no other does"
+        );
+        closed += usize::from(met);
+        // A task that would answer busy runs here; a stop that was admitted waits.
+        for _ in 0..3 {
+            tokio::task::yield_now().await;
+        }
+        generation.token.cancel();
+        generation.read_tasks.close();
+        generation.read_tasks.wait().await;
+        answered += usize::from(queue.try_recv().is_ok());
+    }
+    done.store(true, Ordering::Relaxed);
+    churn.join().unwrap();
+    assert!((1..20_000).contains(&closed), "{closed} met the bound");
+    assert_eq!(answered, 0, "of {closed} closed, stops answered busy");
+}
+
 /// A request refused before its copy still returns its lease; a failed return doorbell must
 /// retire the generation instead of queueing a rejection over a broken transport.
 #[tokio::test]
@@ -1324,4 +1472,309 @@ async fn a_lifecycle_join_does_not_read_the_thread_cpu_clock() {
     let joined = shared.lifecycle_join("bind", task).await;
     assert!(matches!(joined, Ok(7)));
     assert_eq!(crate::lifecycle_deadline::test_cpu::reads(), reads);
+}
+
+/// `host.status` is answered while the egress pool is spent, from the terminal reserve, and each answer holds one of
+/// its connection's terminal credits until its block returns: a connection that asks for status and reads nothing
+/// holds no more of the reserve than its credits' answers, and its next status request is refused `server_busy`.
+/// An answer charged to the egress pool, or one that takes no credit, fails here.
+#[tokio::test]
+async fn host_status_is_answered_from_the_terminal_reserve_one_credit_an_answer() {
+    let shared = shared();
+    let _spent = shared.egress_budget.try_charge(4096).unwrap();
+    let token = CancellationToken::new();
+    let (writer, mut queue) = frame_sender(8, token.clone(), Duration::from_secs(30));
+    let generation = Arc::new(GenerationCore {
+        id: 1,
+        token,
+        read_cancel: CancellationToken::new(),
+        read_tasks: TaskTracker::new(),
+        shutdown_complete: CancellationToken::new(),
+        writer,
+        pending: Mutex::new(HashMap::new()),
+        pings: Mutex::new(HashMap::new()),
+        busy_rejects: Arc::new(Semaphore::new(4)),
+        terminal_credits: Arc::new(Semaphore::new(2)),
+        next_ping_corr: AtomicU64::new(1),
+    });
+    let reserve = shared.terminal_budget.available();
+    let mut ask = async |corr: u64| {
+        crate::connection::handle_control(
+            &shared,
+            &generation,
+            corr,
+            crate::control::ControlAction::HostStatus,
+        )
+        .await;
+        let frame = tokio::time::timeout(Duration::from_secs(5), queue.recv())
+            .await
+            .expect("an answer within the bound")
+            .expect("a queued frame");
+        let header = crate::wire::decode_header(&frame.bytes).unwrap();
+        assert_eq!(header.corr, corr);
+        (header.ty, frame)
+    };
+
+    let mut unread = Vec::new();
+    for corr in 1..=2 {
+        let (ty, frame) = ask(corr).await;
+        assert_eq!(
+            ty,
+            crate::wire::FrameType::Response,
+            "status {corr} is answered"
+        );
+        assert!(frame.bytes.len() <= crate::config::TERMINAL_FRAME_BYTES as usize);
+        unread.push(frame);
+    }
+    assert_eq!(generation.terminal_credits.available_permits(), 0);
+    let held: usize = unread.iter().map(|frame| frame.bytes.len()).sum();
+    assert_eq!(shared.terminal_budget.available(), reserve - held);
+
+    let (ty, rejected) = ask(3).await;
+    assert_eq!(ty, crate::wire::FrameType::Error);
+    let body: serde_json::Value =
+        serde_json::from_slice(&rejected.bytes[crate::wire::HEADER_LEN..]).unwrap();
+    assert_eq!(body["code"], crate::control::CODE_SERVER_BUSY);
+    drop(rejected);
+    assert_eq!(shared.terminal_budget.available(), reserve - held);
+
+    // A returned block returns its credit, and the next status is answered again.
+    drop(unread.pop());
+    assert_eq!(generation.terminal_credits.available_permits(), 1);
+    let (ty, _answer) = ask(4).await;
+    assert_eq!(ty, crate::wire::FrameType::Response);
+}
+
+/// A request given up while its answer's charge waits on a spent budget ends that wait with no charge, and its
+/// connection stands for its other calls. A wait that cancels the connection with the request, retires its writer or
+/// stops its reader fails here.
+#[tokio::test(start_paused = true)]
+async fn a_request_cancelled_in_its_charges_wait_leaves_its_connection_standing() {
+    let CloseFixture {
+        shared, generation, ..
+    } = fixture();
+    let _spent = shared.egress_budget.try_charge(4096).unwrap();
+    let request = CancellationToken::new();
+    let mut charge = Box::pin(crate::dispatch::charge_frame_or_cancel(
+        &shared.egress_budget,
+        &generation,
+        1,
+        Instant::now() + Duration::from_secs(30),
+        Some(&request),
+    ));
+    assert!(
+        tokio::time::timeout(Duration::from_millis(20), &mut charge)
+            .await
+            .is_err(),
+        "the charge waits on the spent budget"
+    );
+    let other = generation.writer.id().wrapping_add(1);
+    assert!(
+        shared.egress_budget.waits_beside(other),
+        "the wait is recorded"
+    );
+    request.cancel();
+    assert!(charge.await.is_none());
+    assert!(!generation.token.is_cancelled());
+    assert!(!generation.writer.is_retired(), "the writer stands");
+    assert!(!generation.read_cancel.is_cancelled(), "the reader stands");
+}
+
+/// A connection that closes while a charge of it waits ends that wait at once, with no charge. A wait that stood on to
+/// its own deadline keeps its place in the budget's queue and counts as a waiter, behind which the stall rule retires a
+/// holder, though its connection is gone.
+#[tokio::test(start_paused = true)]
+async fn a_charge_whose_connection_closes_ends_its_wait_at_once() {
+    let CloseFixture {
+        shared, generation, ..
+    } = fixture();
+    let _spent = shared.egress_budget.try_charge(4096).unwrap();
+    let mut charge = Box::pin(crate::dispatch::charge_frame_or_cancel(
+        &shared.egress_budget,
+        &generation,
+        1,
+        Instant::now() + Duration::from_secs(30),
+        None,
+    ));
+    assert!(
+        tokio::time::timeout(Duration::from_millis(20), &mut charge)
+            .await
+            .is_err(),
+        "the charge waits on the spent budget"
+    );
+    let closed = Instant::now();
+    generation.token.cancel();
+    assert!(charge.await.is_none());
+    assert_eq!(
+        closed.elapsed(),
+        Duration::ZERO,
+        "the wait ends as the connection closes"
+    );
+}
+
+/// No release can charge a frame larger than its budget, so the charge ends at once with none and closes its
+/// connection. A charge that ended and left the connection standing, or one that waited out its deadline first, fails
+/// here.
+#[tokio::test(start_paused = true)]
+async fn a_frame_larger_than_its_budget_closes_its_connection() {
+    let CloseFixture {
+        shared, generation, ..
+    } = fixture();
+    let asked = Instant::now();
+    let charge = crate::dispatch::charge_frame_or_cancel(
+        &shared.egress_budget,
+        &generation,
+        4097,
+        Instant::now() + Duration::from_secs(30),
+        None,
+    )
+    .await;
+    assert!(charge.is_none());
+    assert!(generation.token.is_cancelled());
+    assert_eq!(asked.elapsed(), Duration::ZERO, "no time passes");
+}
+
+/// An answer whose charge has to wait stands for the bound of that wait, counted from when it was asked for, and then
+/// closes its own connection. This writer has one time for the wait and for its own frames. Of the two answers before it here, the deadline of the first is past and that of the
+/// second, 10 s older, is still open: a deadline kept from either closes the connection early.
+#[tokio::test(start_paused = true)]
+async fn a_waiting_answers_deadline_is_counted_from_its_own_asking() {
+    let CloseFixture {
+        shared,
+        generation,
+        mut queue,
+        ..
+    } = fixture();
+    let answer = |corr| {
+        crate::dispatch::emit_frame(
+            &shared.egress_budget,
+            &generation,
+            crate::wire::FrameType::Response,
+            crate::wire::response_flags(false, true),
+            FrameId::control(corr),
+            vec![0],
+        )
+    };
+    for (corr, then) in [(1, 31), (2, 10)] {
+        answer(corr).await.expect("an answer is queued");
+        drop(queue.try_recv().expect("the answer's frame"));
+        tokio::time::sleep(Duration::from_secs(then)).await;
+    }
+    let _spent = shared.egress_budget.try_charge(4096).unwrap();
+    let asked = Instant::now();
+    assert!(answer(3).await.is_err());
+    assert!(generation.token.is_cancelled());
+    assert_eq!(
+        asked.elapsed(),
+        Duration::from_secs(30),
+        "the wait stood for its bound from its asking"
+    );
+}
+
+/// The wait for bytes that other connections hold has a bound of its own, past the time that a writer has for a frame
+/// of its own peer, and an answer that got its bytes late has that whole time again: its place in the full queue comes
+/// 29 s behind the grant. A charge bound by the writer's time closes the connection at 30 s, and one window for both
+/// at 62 s, a second behind the grant. A charge that never comes closes it at the bound.
+#[tokio::test(start_paused = true)]
+async fn a_charge_waits_by_the_budgets_bound_and_its_frame_by_the_writers_own() {
+    let shared = shared();
+    let token = CancellationToken::new();
+    let (writer, mut queue) = frame_sender(1, token.clone(), Duration::from_secs(30));
+    let generation = Arc::new(GenerationCore {
+        id: 1,
+        token,
+        read_cancel: CancellationToken::new(),
+        read_tasks: TaskTracker::new(),
+        shutdown_complete: CancellationToken::new(),
+        writer: writer.with_budget_timeout(Duration::from_secs(62)),
+        pending: Mutex::new(HashMap::new()),
+        pings: Mutex::new(HashMap::new()),
+        busy_rejects: Arc::new(Semaphore::new(4)),
+        terminal_credits: Arc::new(Semaphore::new(2)),
+        next_ping_corr: AtomicU64::new(1),
+    });
+    let answer = |corr| {
+        crate::dispatch::emit_frame(
+            &shared.egress_budget,
+            &generation,
+            crate::wire::FrameType::Response,
+            crate::wire::response_flags(false, true),
+            FrameId::control(corr),
+            vec![0],
+        )
+    };
+    answer(1).await.expect("the first answer fills the queue");
+    let spent = shared
+        .egress_budget
+        .try_charge(shared.egress_budget.available())
+        .unwrap();
+    let asked = Instant::now();
+    let (second, ()) = tokio::join!(answer(2), async {
+        tokio::time::sleep(Duration::from_secs(61)).await;
+        drop(spent);
+        tokio::time::sleep(Duration::from_secs(29)).await;
+        drop(queue.try_recv().expect("the first answer's frame"));
+    });
+    second.expect("the answer is queued inside the writer's own time");
+    assert_eq!(asked.elapsed(), Duration::from_secs(90));
+    assert!(!generation.token.is_cancelled());
+    drop(queue.try_recv().expect("the second answer's frame"));
+
+    let _spent = shared.egress_budget.try_charge(4096).unwrap();
+    let asked = Instant::now();
+    assert!(answer(3).await.is_err());
+    assert!(generation.token.is_cancelled());
+    assert_eq!(asked.elapsed(), Duration::from_secs(62));
+}
+
+/// Each `host.shutdown` answer, the owner's and that of a request that finds the stop committed, holds its 42 bytes of
+/// the terminal reserve until its frame is written, and the egress budget does not move. An answer charged to no budget,
+/// or to another one, fails here.
+#[tokio::test]
+async fn each_shutdown_answer_holds_the_terminal_reserve_until_its_frame_is_written() {
+    let CloseFixture {
+        shared,
+        generation,
+        mut queue,
+        ..
+    } = fixture();
+    let free = || {
+        (
+            shared.terminal_budget.available(),
+            shared.egress_budget.available(),
+            generation.busy_rejects.available_permits(),
+        )
+    };
+    let (terminal, egress, places) = free();
+    for (corr, requester) in [(1, "owner"), (2, "committed contender")] {
+        let permit = generation.busy_rejects.clone().try_acquire_owned().unwrap();
+        let answered = tokio::spawn({
+            let (shared, generation) = (shared.clone(), generation.clone());
+            async move {
+                crate::dispatch::handle_host_shutdown(&shared, &generation, corr, permit).await
+            }
+        });
+        let mut frame = tokio::time::timeout(Duration::from_secs(20), queue.recv())
+            .await
+            .expect("an answer within the bound")
+            .expect("a queued frame");
+        assert_eq!(crate::wire::decode_header(&frame.bytes).unwrap().corr, corr);
+        assert_eq!(
+            free(),
+            (terminal - 42, egress, places - 1),
+            "the {requester}'s unwritten answer holds the terminal reserve and its place"
+        );
+        frame.written.take().expect("a write hook")(Instant::now());
+        drop(frame);
+        answered.await.unwrap();
+        assert_eq!(
+            free(),
+            (terminal, egress, places),
+            "the {requester}'s written answer holds nothing"
+        );
+        assert!(
+            shared.shutdown.is_cancelled(),
+            "the owner's write commits the stop, so the next request finds it committed"
+        );
+    }
 }

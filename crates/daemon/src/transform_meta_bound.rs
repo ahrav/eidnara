@@ -317,6 +317,19 @@ fn history_summarizer_bound() -> usize {
             ReservationSettled,
             HandoffFailed,
         }),
+        longest_variant!(timeline::ModelFailureCause {
+            CredentialMissing,
+            CredentialRefused,
+            AwsLogin,
+            AwsCredentials,
+            ProviderUnsupported,
+            Unavailable,
+            Refused,
+            HarnessUnavailable,
+            TooLong,
+            UnusableAnswer,
+            Unknown,
+        }),
         longest_variant!(memory_store::ExtractionFailure {
             UnknownAlias,
             InvalidSpan,
@@ -396,6 +409,7 @@ fn history_summarizer_bound() -> usize {
         activated_at_ms => INT;
         activated_by_first_fold => BOOLEAN;
         outcome => outcome;
+        refused_answer => ascii(timeline::REFUSED_ANSWER_MAX_BYTES);
     }));
     let recent_firings = timeline::RECENT_FIRINGS_CAPACITY * (recent_firing + 1) + 2;
     let counters = object(&inventory!(timeline::FiringCounters {
@@ -438,9 +452,21 @@ fn history_summarizer_bound() -> usize {
     let chunk_retry = object(&inventory!(memory_store::HistorySummarizerChunkRetry {
         chunk_start => INT;
         chunk_end => INT;
+        chunk_head => crate::wire::MAX_MID_BYTES * 6 + 2;
         failures => U32;
+        overruns => U32;
         model_chain_digest => digest;
         token_budget => INT;
+    }));
+    let model_failure = object(&inventory!(timeline::ModelFailure {
+        model => ascii(timeline::FAILED_MODEL_MAX_BYTES);
+        cause => IDENT;
+        content_filter => BOOLEAN;
+        over_host_bound => BOOLEAN;
+    }));
+    let model_failures = object(&inventory!(timeline::ModelFailures {
+        model_chain_digest => digest;
+        models => timeline::MODEL_FAILURES_CAPACITY * (model_failure + 1) + 2;
     }));
     let _selected_identity = inventory!(memory_store::HistorySummarizerSelectedMessageIdentity {
         mid => SELECTED_IDENTITY_BUDGET_BYTES;
@@ -457,6 +483,10 @@ fn history_summarizer_bound() -> usize {
         chunk_fingerprint => digest;
         selected_range_identities => 0;
         presented_token_budget => INT;
+        retry_key => object(&inventory!(memory_store::HistorySummarizerRetryKey {
+            model_chain_digest => digest;
+            token_budget => INT;
+        }));
         producer_session_id => producer_identity;
         producer_run_id => producer_identity;
         producer_harness => producer_identity;
@@ -468,6 +498,7 @@ fn history_summarizer_bound() -> usize {
         last_failure => detail;
         last_no_fire => detail;
         consecutive_publish_failures => U32;
+        consecutive_refusals => U32;
         chunk_retry => chunk_retry;
         memory_reviewer_nonadmission => nonadmission;
         memory_reviewer_reservation => reservation;
@@ -480,6 +511,7 @@ fn history_summarizer_bound() -> usize {
             reason => IDENT;
             abandoned_at_ms => INT;
         }));
+        model_failures => model_failures;
     }))
 }
 
@@ -515,6 +547,7 @@ fn worst_case_history_summarizer() -> memory_store::HistorySummarizerDurableStat
         outcome: Some(timeline::FiringOutcome::Abandoned {
             class: timeline::AbandonClass::CallerFenceRejected,
         }),
+        refused_answer: Some("\"".repeat(timeline::REFUSED_ANSWER_MAX_BYTES / 2)),
     };
     memory_store::HistorySummarizerDurableState {
         state: memory_store::HistorySummarizerPhase::AwaitingProducer,
@@ -526,6 +559,10 @@ fn worst_case_history_summarizer() -> memory_store::HistorySummarizerDurableStat
         chunk_fingerprint: crate::history_summarizer::compute_chunk_fingerprint(&[]),
         selected_range_identities: Vec::new(),
         presented_token_budget: Some(usize::MAX),
+        retry_key: Some(memory_store::HistorySummarizerRetryKey {
+            model_chain_digest: crate::history_summarizer::model_chain_digest(&[]),
+            token_budget: usize::MAX,
+        }),
         producer_session_id: Some(identity.clone()),
         producer_run_id: Some(identity.clone()),
         producer_harness: Some(identity),
@@ -540,10 +577,13 @@ fn worst_case_history_summarizer() -> memory_store::HistorySummarizerDurableStat
         last_failure: Some(detail.clone()),
         last_no_fire: Some(detail),
         consecutive_publish_failures: u32::MAX,
+        consecutive_refusals: u32::MAX,
         chunk_retry: Some(memory_store::HistorySummarizerChunkRetry {
             chunk_start: u64::MAX,
             chunk_end: u64::MAX,
+            chunk_head: Some("\u{1}".repeat(crate::wire::MAX_MID_BYTES)),
             failures: u32::MAX,
+            overruns: u32::MAX,
             model_chain_digest: crate::history_summarizer::model_chain_digest(&[]),
             token_budget: usize::MAX,
         }),
@@ -582,6 +622,20 @@ fn worst_case_history_summarizer() -> memory_store::HistorySummarizerDurableStat
             firing_seq: u64::MAX,
             reason: memory_store::HistorySummarizerAbandonReason::WindowArchived,
             abandoned_at_ms: i64::MIN,
+        }),
+        model_failures: Some(timeline::ModelFailures {
+            model_chain_digest: crate::history_summarizer::model_chain_digest(&[]),
+            models: vec![
+                timeline::ModelFailure {
+                    content_filter: true,
+                    over_host_bound: true,
+                    ..timeline::ModelFailure::new(
+                        &"\"".repeat(timeline::FAILED_MODEL_MAX_BYTES),
+                        timeline::ModelFailureCause::ProviderUnsupported,
+                    )
+                };
+                timeline::MODEL_FAILURES_CAPACITY
+            ],
         }),
     }
 }
@@ -625,6 +679,17 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         memory_store::MAX_NOTE_NUDGE_ANCHORS * (memory_store::MAX_NOTE_NUDGE_ANCHOR_BYTES + 1) + 2;
     let legacy_seqs = memory_store::MAX_LEGACY_HISTORY_SEGMENTS * 21 + 2;
     let directive = text(memory_store::MAX_STATE_SYNC_DIRECTIVE_BYTES) + 16;
+    let edge_id = text(crate::transform::MAX_DEFERRED_COVERAGE_EDGE_ID_BYTES);
+    let deferred_coverage_cut = object(&inventory!(memory_store::DeferredCoverageCut {
+        revert_epoch => int;
+        survivor => object(&inventory!(memory_store::HistorySegmentEdge {
+            sequence => int;
+            start_message => int;
+            end_message => int;
+            start_message_id => edge_id;
+            end_message_id => edge_id;
+        }));
+    }));
     let synthetic_todo = {
         let built = serde_json::to_vec(&worst_case_synthetic_todo())
             .unwrap()
@@ -647,6 +712,14 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         coverage_ordinal => int;
         last_todo_state => memory_store::MAX_TODO_STATE_SERIALIZED_BYTES;
         last_todo_state_owner_message_id => mid;
+        last_todo_state_place => object(&inventory!(memory_store::TodoPlace {
+            mid => ascii(16);
+            ordinal => int;
+            prompt => ascii(16);
+            prompt_ordinal => int;
+            ahead_of_prompt => ascii(16);
+            next_prompt => ascii(16);
+        }));
         last_todo_state_hash => hash;
         soft_refresh_pending => boolean;
         guidance_date => label;
@@ -676,16 +749,20 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         archive_fold_seq => int;
         legacy_history_segment_seqs => legacy_seqs;
         history_segments_ordered => boolean;
+        history_identity_runs => 2 + memory_store::MAX_HISTORY_IDENTITY_RUNS * (2 * int + 4);
+        deferred_coverage_cut => deferred_coverage_cut;
         coverage_start_ordinal => int;
         coverage_history_segment_seq => int;
         additive_served_history_segment_seq => int;
         project_memory => 256;
+        project_memory_reader => text("principal:".len() + 64);
         expiry_cutoff_ms => int;
         history_summarizer => history_summarizer_bound();
         publication_floor_ordinal => int;
         block_identity_basis => label;
         tail_identity_re_adopt_count => int;
         newest_live_block_id => block_id;
+        first_message_digest => ascii(16);
         last_usage => 256;
         last_serializer_profile => label;
         reasoning_cleared_through_ordinal => int;
@@ -700,6 +777,7 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         channel1_reduce_suppressed => boolean;
         last_execute_ordinal => int;
         last_emergency_input_sample => 24;
+        last_emergency_ceiling_tokens => 24;
         has_prior_emergency_drop => boolean;
         deferred_execute_state => directive;
         pending_compaction_marker => text(memory_store::MAX_STATE_SYNC_ID_BYTES) + 96;
@@ -727,6 +805,12 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         shadow_quarantined_pass_count => int;
         shadow_acked_watermarks => memory_store::MAX_ACKED_WATERMARKS_BYTES;
         eidnara_folds => boolean;
+        capture_mark => object(&inventory!(memory_store::CaptureMark {
+            off_ms => int;
+            off_by_jsonc => boolean;
+            on_since_ms => int;
+            is_untold => boolean;
+        }));
     })
 }
 
@@ -842,6 +926,14 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         coverage_ordinal: Some(u64::MAX),
         last_todo_state: Some("\"".repeat(memory_store::MAX_TODO_STATE_BYTES)),
         last_todo_state_owner_message_id: Some(escaped(mid)),
+        last_todo_state_place: Some(memory_store::TodoPlace {
+            mid: crate::injection::id_digest("the list's message"),
+            ordinal: u64::MAX,
+            prompt: Some(crate::injection::id_digest("its prompt")),
+            prompt_ordinal: u64::MAX,
+            ahead_of_prompt: Some(crate::injection::id_digest("the message ahead")),
+            next_prompt: Some(crate::injection::id_digest("the next prompt")),
+        }),
         last_todo_state_hash: Some(crate::wire::fingerprint("todo state")),
         soft_refresh_pending: true,
         guidance_date: escaped(32),
@@ -878,9 +970,26 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
             memory_store::MAX_LEGACY_HISTORY_SEGMENTS
         ]),
         history_segments_ordered: true,
+        history_identity_runs: (0..memory_store::MAX_HISTORY_IDENTITY_RUNS)
+            .map(|n| {
+                let seq = i64::MIN + 2 * n as i64;
+                (seq, seq)
+            })
+            .collect(),
+        deferred_coverage_cut: Some(memory_store::DeferredCoverageCut {
+            revert_epoch: u64::MAX,
+            survivor: Some(memory_store::HistorySegmentEdge {
+                sequence: i64::MIN,
+                start_message: i64::MIN,
+                end_message: i64::MIN,
+                start_message_id: escaped(crate::transform::MAX_DEFERRED_COVERAGE_EDGE_ID_BYTES),
+                end_message_id: escaped(crate::transform::MAX_DEFERRED_COVERAGE_EDGE_ID_BYTES),
+            }),
+        }),
         coverage_start_ordinal: Some(u64::MAX),
         coverage_history_segment_seq: Some(i64::MIN),
         additive_served_history_segment_seq: Some(i64::MIN),
+        project_memory_reader: Some(format!("principal:{}", "f".repeat(64))),
         project_memory: Some(memory_store::ProjectMemoryComposition::Canonical {
             known_as_of: i64::MIN,
             truncated: true,
@@ -892,6 +1001,7 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         block_identity_basis: memory_store::BlockIdentityBasis::Replay,
         tail_identity_re_adopt_count: u64::MAX,
         newest_live_block_id: Some(escaped(block_id)),
+        first_message_digest: Some(crate::injection::id_digest("the first message")),
         last_usage: Some(memory_store::ModuleUsage {
             current_total_input_tokens: u64::MAX,
             context_limit_tokens: u64::MAX,
@@ -923,6 +1033,7 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         channel1_reduce_suppressed: true,
         last_execute_ordinal: u64::MAX,
         last_emergency_input_sample: f64::MIN,
+        last_emergency_ceiling_tokens: Some(f64::MIN),
         has_prior_emergency_drop: true,
         deferred_execute_state: Some(memory_store::DeferredExecuteState {
             reason: escaped(memory_store::MAX_STATE_SYNC_DIRECTIVE_BYTES),
@@ -973,6 +1084,12 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         shadow_quarantined_pass_count: u64::MAX,
         shadow_acked_watermarks: acked_watermarks_near_bound(),
         eidnara_folds: Some(true),
+        capture_mark: Some(memory_store::CaptureMark {
+            off_ms: Some(i64::MIN),
+            off_by_jsonc: true,
+            on_since_ms: Some(i64::MIN),
+            is_untold: true,
+        }),
     }
 }
 

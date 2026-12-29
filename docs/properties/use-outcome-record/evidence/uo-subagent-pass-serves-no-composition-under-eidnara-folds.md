@@ -1,6 +1,28 @@
 # uo-subagent-pass-serves-no-composition-under-eidnara-folds
 
-## Discovery trigger
+<!-- line anchors: pinned -->
+
+## Dated note (2026-12-26, D83)
+
+The no-composition property below is historical. A folding subagent still
+plans Soft or Defer only. The first pass the store keeps can freeze a
+nonempty `<project-memory>` block without a HARD, also after a reset. A read
+that reached each memory and lacks a stored rule rebuilds the block and freezes
+any remaining nonempty composition; a withheld read, or one that its caps cut
+short, shows no withdrawal. A pass of another project rebuilds it as well.
+A committed freeze with an available snapshot at a nonzero sequence can
+record a `subagent` serve. An empty block does not freeze or record, and a
+pass that sees delivery disabled removes the block and composition.
+An unchanged replay is not a new freeze.
+
+Keep a child's first pass with a deliverable rule, inspect both the block
+and the canonical composition, and verify the committed `subagent` row.
+The current check is
+`crates/daemon/src/use_outcome_writer_tests.rs#the_session_role_follows_the_pass_subagent_flag_on_each_engine`.
+It covers both engines and primary controls. A row count cannot prove that
+no duplicate write was attempted; test replay handoff separately.
+
+## Discovery trigger (historical)
 
 Spec #1145 K12 and lead L1.
 
@@ -39,9 +61,9 @@ serve a composition the folding contract says it never receives.
 
 None.
 
-## What a test must construct
+## What the historical test constructed
 
-A subagent request on a route with `eidnara_folds`, asserting no
+Before D83, a subagent request on a route with `eidnara_folds` asserted no
 `<project-memory>` block and no composition; the #1155 writer test then asserts
 no row.
 

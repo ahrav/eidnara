@@ -16,8 +16,8 @@ ordinary path.
   `confined_path::check(path)`, `decodes_to_itself(path)`, and no
   `redact_durable_text` detection in the path (`dispute.rs:149-162`).
 - `is_lower_hex_oid` accepts exactly 40 or 64 lowercase hex bytes; PR A
-  made it `pub` (`crates/kernel/src/scope.rs:710-716`) and re-exported it
-  (`crates/kernel/src/lib.rs:159`).
+  made it `pub` (`crates/kernel/src/scope.rs:764-769`) and re-exported it
+  (`crates/kernel/src/lib.rs:163`).
 - `confined_path::check` refuses NUL, empty, `.`, and `..` components,
   protected components, and more than `MAX_COMPONENTS` components
   (`crates/daemon/src/confined_path.rs:29-45`). An absolute path has an
@@ -52,7 +52,7 @@ All constructed:
 - Valid paths with `;`, `=`, `%`, `@`, spaces, and non-ASCII bytes at 40-
   and 64-hex oids, stored byte for byte:
   `a_dispute_citing_a_repository_file_records_it_in_the_reason`
-  (`crates/daemon/tests/kernel_routes.rs:5880`).
+  (`crates/daemon/tests/kernel_routes.rs:5882`).
 - Refusals with `invalid_input` from preview and commit, nothing written:
   uppercase oid, 39- and 63-byte oids, `src/../a.rs`, `.git/config`, NUL,
   a path over 1024 bytes, a path holding the test token (same test).
@@ -63,17 +63,17 @@ All constructed:
   reference beside an id that would answer `not_found` answers
   `invalid_input`, so the form check runs before the visibility check
   (`a_dispute_judges_every_citer_and_both_evidence_fields_together`,
-  `kernel_routes.rs:6291`).
+  `kernel_routes.rs:6293`).
 - Every accepted path renders and parses back to itself (proptest
   `every_accepted_reference_parses_back_to_its_inputs`, `dispute.rs:305`);
   `encode` on reserved and multi-byte input has a fixed witness
   (`dispute.rs:293`).
 - The fake kernel refuses five path shapes the route refuses
-  (`packages/opencode-plugin/src/shared/memory-mark-command.test.ts:271`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.test.ts:399`).
 - Command parser: `--path` split at the last `@`; a path without `@`, an
   empty path or oid, and a path holding U+001F print usage
-  (`packages/opencode-plugin/src/shared/memory-mark-command.test.ts:106`,
-  `:148`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.test.ts:234`,
+  `:276`).
 
 ## Investigation log
 
@@ -109,8 +109,8 @@ All constructed:
 ### Q: Can the command cite a path that holds a space (portfolio R2)?
 
 - Sources examined: `parseMemoryMarkArgs`
-  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:94-97`),
-  the usage text (`memory-mark-command.ts:52`), `kernel_routes.rs:5880`.
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:158-161`),
+  the usage text (`memory-mark-command.ts:70`), `kernel_routes.rs:5918`.
 - Findings: no. The parser splits its arguments on `/\s+/`, so a path
   with a space becomes two words. The route accepts such paths. At
   `511cd6d73` the usage names the limit ("a relative repository path

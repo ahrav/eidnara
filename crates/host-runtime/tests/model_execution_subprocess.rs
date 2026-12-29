@@ -12,17 +12,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::fs;
-use std::io::{Read, Write};
+use std::io::{BufRead as _, BufReader, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
-use host_runtime::CancellationToken;
 use host_runtime::harness_closure::{
     ClosureCandidate, ClosureManifest, ClosureNode, DESCRIPTOR_PATHS_ARE_FILE_LIKE,
     HarnessClosureStore, NodeKind,
 };
+use host_runtime::model_execution::ModelExecutionComponent;
 use host_runtime::model_execution::aws_profile::{AdmissionError, GraphIdentity, RootIdentity};
 use host_runtime::model_execution::aws_refresh::{
     AwsDispatch, EXPIRY_SKEW, OwnerClock, Refresh, RefreshFuture, RefreshRequest, SourceOwner,
@@ -35,15 +35,18 @@ use host_runtime::model_execution::backend::{
     BackendEvent, BackendRequest, BackendTerminal, ErrorClass, EventSink, FinishReason, Harness,
     LlmExecutionBackend, SinkStatus,
 };
+use host_runtime::model_execution::bedrock::{BedrockEndpoint, BedrockSettings};
+use host_runtime::model_execution::config::ModelExecutionLimits;
+use host_runtime::model_execution::network::NetworkSettings;
 use host_runtime::model_execution::opencode::{
     EIDNARA_MODEL_EXECUTION_CHILD_ENV, OPENCODE_MODEL_EXECUTION_AGENT, OpenCodeBackend,
     OpenCodeRuntime,
 };
 use host_runtime::model_execution::pi::{
-    EIDNARA_PI_SUBAGENT_ENV, MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV,
-    MODEL_EXECUTION_PLAIN_SYSTEM_ENV, MODEL_EXECUTION_TEMPERATURE_ENV,
+    EIDNARA_PI_SUBAGENT_ENV, MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, MODEL_EXECUTION_MODEL_ENV,
+    MODEL_EXECUTION_PLAIN_SYSTEM_ENV, PI_ANOTHER_MODEL_STATUS, PI_CHILD_RUNTIME_ENV,
     PI_MODEL_EXECUTION_EXTENSION_BYTES, PI_MODEL_EXECUTION_EXTENSION_FILE, PiBackend,
-    PiRuntimeDescriptor, pi_model_ref,
+    PiRuntimeDescriptor, RefusedModels, hook_refusal, pi_model_ref,
 };
 use host_runtime::model_execution::protocol::SendRequest;
 use host_runtime::model_execution::source_health::{
@@ -54,6 +57,8 @@ use host_runtime::model_execution::subprocess::{
     CleanupFailure, EnvSnapshot, PrivateDir, SubprocessLimits, merge_cleanup,
 };
 use host_runtime::model_execution::supervisor::{SessionKey, Supervisor};
+use host_runtime::model_execution::usage::{RunObservation, TokenUsage};
+use host_runtime::{CancellationToken, CompositeComponent};
 use sha2::{Digest, Sha256};
 
 const FIXTURE_MODE_ENV: &str = "EIDNARA_MODEL_EXECUTION_FIXTURE_MODE";
@@ -141,6 +146,10 @@ fn main() {
             opencode_argv_env_stdin_contract,
         ),
         (
+            "opencode_google_child_gets_the_key_by_its_clients_name",
+            opencode_google_child_gets_the_key_by_its_clients_name,
+        ),
+        (
             "opencode_hostile_project_untouched",
             opencode_hostile_project_untouched,
         ),
@@ -163,24 +172,8 @@ fn main() {
             pi_alias_credential_failure_retries_canonical_provider,
         ),
         (
-            "pi_remembered_temperature_refusal_skips_the_refused_attempt",
-            pi_remembered_temperature_refusal_skips_the_refused_attempt,
-        ),
-        (
-            "pi_rejected_temperature_retries_without_temperature",
-            pi_rejected_temperature_retries_without_temperature,
-        ),
-        (
-            "pi_remembered_alias_refusal_keeps_temperature_for_canonical_provider",
-            pi_remembered_alias_refusal_keeps_temperature_for_canonical_provider,
-        ),
-        (
-            "pi_alias_refusal_then_credential_failure_keeps_temperature_for_canonical_provider",
-            pi_alias_refusal_then_credential_failure_keeps_temperature_for_canonical_provider,
-        ),
-        (
-            "pi_model_execution_hook_omits_temperature_for_registry_refusing_models",
-            pi_model_execution_hook_omits_temperature_for_registry_refusing_models,
+            "pi_google_credential_failure_runs_once_as_google",
+            pi_google_credential_failure_runs_once_as_google,
         ),
         (
             "pi_project_pi_resources_ignored",
@@ -189,6 +182,26 @@ fn main() {
         (
             "pi_model_execution_hook_owns_generation_controls",
             pi_model_execution_hook_owns_generation_controls,
+        ),
+        (
+            "pi_model_execution_hook_refuses_before_any_request",
+            pi_model_execution_hook_refuses_before_any_request,
+        ),
+        (
+            "pi_model_execution_hook_holds_a_run_to_the_named_model",
+            pi_model_execution_hook_holds_a_run_to_the_named_model,
+        ),
+        (
+            "pi_run_for_a_model_pi_does_not_have_names_both_models",
+            pi_run_for_a_model_pi_does_not_have_names_both_models,
+        ),
+        (
+            "pi_run_that_the_hook_refused_leaves_the_reason_in_the_log",
+            pi_run_that_the_hook_refused_leaves_the_reason_in_the_log,
+        ),
+        (
+            "pi_refusal_without_a_readable_id_stays_a_plain_failure",
+            pi_refusal_without_a_readable_id_stays_a_plain_failure,
         ),
         (
             "pi_model_execution_hook_cancels_every_compaction",
@@ -217,6 +230,14 @@ fn main() {
         (
             "hostile_retry_delays_are_clamped",
             hostile_retry_delays_are_clamped,
+        ),
+        (
+            "an_error_before_exit_1_is_the_runs_end",
+            an_error_before_exit_1_is_the_runs_end,
+        ),
+        (
+            "opencode_filter_passes_only_its_tally",
+            opencode_filter_passes_only_its_tally,
         ),
         (
             "opencode_oversized_inline_config_rejected_before_spawn",
@@ -284,6 +305,14 @@ fn main() {
             sigkill_escalation_when_term_ignored,
         ),
         (
+            "parsed_usage_survives_each_replay_limit",
+            parsed_usage_survives_each_replay_limit,
+        ),
+        (
+            "only_a_child_that_was_let_go_makes_a_run_a_call",
+            only_a_child_that_was_let_go_makes_a_run_a_call,
+        ),
+        (
             "supervisor_delete_reaps_group",
             supervisor_delete_reaps_group,
         ),
@@ -330,6 +359,46 @@ fn main() {
             crash_orphaned_run_dirs_swept_only_for_dead_owners,
         ),
         (
+            "the_sweep_removes_an_empty_run_directory_it_cannot_read",
+            the_sweep_removes_an_empty_run_directory_it_cannot_read,
+        ),
+        (
+            "the_sweep_stops_at_the_first_run_directory_it_cannot_remove",
+            the_sweep_stops_at_the_first_run_directory_it_cannot_remove,
+        ),
+        (
+            "the_sweep_keeps_a_directory_that_is_no_run_directory",
+            the_sweep_keeps_a_directory_that_is_no_run_directory,
+        ),
+        (
+            "the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied",
+            the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied,
+        ),
+        (
+            "the_sweep_leaves_a_run_directory_whose_mount_it_cannot_tell",
+            the_sweep_leaves_a_run_directory_whose_mount_it_cannot_tell,
+        ),
+        (
+            "the_sweep_removes_a_directory_with_a_device_of_its_own_on_its_parents_mount",
+            the_sweep_removes_a_directory_with_a_device_of_its_own_on_its_parents_mount,
+        ),
+        (
+            "the_sweep_answers_as_the_kernel_does_at_a_name_that_changes",
+            the_sweep_answers_as_the_kernel_does_at_a_name_that_changes,
+        ),
+        (
+            "the_sweep_removes_nothing_below_a_directory_on_another_mount",
+            the_sweep_removes_nothing_below_a_directory_on_another_mount,
+        ),
+        (
+            "the_sweep_removes_in_the_directory_it_listed_wherever_the_path_changes",
+            the_sweep_removes_in_the_directory_it_listed_wherever_the_path_changes,
+        ),
+        (
+            "the_sweep_retires_in_the_registry_it_listed_wherever_the_path_changes",
+            the_sweep_retires_in_the_registry_it_listed_wherever_the_path_changes,
+        ),
+        (
             "pi_auto_retry_supersedes_the_failed_attempts_terminal",
             pi_auto_retry_supersedes_the_failed_attempts_terminal,
         ),
@@ -359,12 +428,24 @@ fn main() {
             sweep_spares_young_record_temps,
         ),
         (
+            "the_sweep_spares_a_record_temp_until_its_ten_minutes_end",
+            the_sweep_spares_a_record_temp_until_its_ten_minutes_end,
+        ),
+        (
             "incomplete_closure_reports_unavailable_without_run_state",
             incomplete_closure_reports_unavailable_without_run_state,
         ),
         (
             "profile_rows_reach_each_child_alone_and_rotate_through_one_owner",
             profile_rows_reach_each_child_alone_and_rotate_through_one_owner,
+        ),
+        (
+            "the_users_bedrock_settings_reach_a_pi_child_that_calls_bedrock_alone",
+            the_users_bedrock_settings_reach_a_pi_child_that_calls_bedrock_alone,
+        ),
+        (
+            "a_child_with_an_api_key_gets_the_users_network_settings",
+            a_child_with_an_api_key_gets_the_users_network_settings,
         ),
         (
             "profile_rows_without_lifetime_start_no_child",
@@ -389,6 +470,18 @@ fn main() {
         (
             "a_day_of_rotations_and_an_external_login_reuses_one_adapter_and_owner",
             a_day_of_rotations_and_an_external_login_reuses_one_adapter_and_owner,
+        ),
+        (
+            "a_first_run_in_a_moment_with_no_new_thread_fails_and_later_runs_complete",
+            a_first_run_in_a_moment_with_no_new_thread_fails_and_later_runs_complete,
+        ),
+        (
+            "opencode_refuses_a_run_timeout_that_no_clock_holds",
+            opencode_refuses_a_run_timeout_that_no_clock_holds,
+        ),
+        (
+            "pi_refuses_a_run_timeout_that_no_clock_holds",
+            pi_refuses_a_run_timeout_that_no_clock_holds,
         ),
     ];
     // cargo-nextest requires each `--list --format terse` output line to end in `: test`.
@@ -483,11 +576,30 @@ mod fixture {
             "harness" => harness(),
             "grandchild" => grandchild(),
             "record_group" => record_group(),
+            "sweep_run_dirs" => sweep_run_dirs(),
+            "sweep_groups" => sweep_groups(),
+            "thread_shortage" => {
+                end_behind_the_bound();
+                runs_in_and_behind_a_moment_with_no_new_thread();
+            }
+            "hook_refusals" => {
+                end_behind_the_bound();
+                runs_that_the_hook_refused();
+            }
             other => {
                 eprintln!("unknown fixture mode {other}");
                 std::process::exit(70);
             }
         }
+    }
+
+    /// The child's own bound, past its runs' time limits: its parent waits for its end.
+    fn end_behind_the_bound() {
+        std::thread::spawn(|| {
+            std::thread::sleep(Duration::from_secs(120));
+            eprintln!("the child outlasted its bound");
+            std::process::exit(1);
+        });
     }
 
     /// The fixture simulates a host crash after spawning.
@@ -511,6 +623,30 @@ mod fixture {
             .expect("record leader group");
         drop(record);
         std::process::exit(0);
+    }
+
+    /// The startup sweep of run directories in a process of its own, so that a test can run it under `strace`. It prints the sweep's answer.
+    fn sweep_run_dirs() {
+        use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
+        match sweep_orphaned_run_dirs(&state_root()) {
+            Ok(removed) => println!("removed {removed}"),
+            Err(err) => {
+                println!("{:?}", err.kind());
+                eprintln!("{err}");
+            }
+        }
+    }
+
+    /// The startup sweep of the crash-ownership records in a process of its own, so that a test can stop it under `strace`. It prints the sweep's answer.
+    fn sweep_groups() {
+        use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_groups;
+        match sweep_orphaned_groups(&state_root()) {
+            Ok(killed) => println!("killed {killed}"),
+            Err(err) => {
+                println!("{:?}", err.kind());
+                eprintln!("{err}");
+            }
+        }
     }
 
     fn out_dir() -> Option<PathBuf> {
@@ -599,8 +735,7 @@ mod fixture {
     }
 
     /// The fixture removes owner write permission from a populated private directory.
-    /// with no owner write bit fails `remove_dir_all` (children cannot be
-    /// The resulting `remove_dir_all` failure injects a cleanup failure.
+    /// The guard's removal then cannot unlink what stands in it, which injects a cleanup failure.
     fn sabotage_cleanup(args: &[String]) {
         let Some(private_file) = flag_value(args, "--system-prompt") else {
             return;
@@ -689,50 +824,6 @@ mod fixture {
             stdout.write_all(bytes.as_bytes()).expect("write line");
             stdout.write_all(b"\n").expect("write newline");
         }
-        std::process::exit(0);
-    }
-
-    /// The provider refuses any request that carries a temperature and answers one without it.
-    fn temperature_rejected(out: PathBuf) -> ! {
-        let session = serde_json::json!({"type": "session", "id": "s", "version": "1", "timestamp": 1, "cwd": "/"});
-        let end = if std::env::var_os("EIDNARA_MODEL_EXECUTION_TEMPERATURE").is_some() {
-            fs::write(out.join("temperature-attempted"), b"1").expect("write temperature marker");
-            serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "error", "errorMessage": "The model returned the following errors: `temperature` is deprecated for this model.", "content": []}})
-        } else {
-            serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "stop", "content": [{"type": "text", "text": "native decoding answer"}]}})
-        };
-        emit_lines(&[session, serde_json::json!({"type": "agent_start"}), end]);
-        std::process::exit(0);
-    }
-
-    fn alias_refuses_temperature(out: PathBuf) -> ! {
-        let args = argv();
-        let model = args
-            .iter()
-            .position(|arg| arg == "--model")
-            .and_then(|index| args.get(index + 1))
-            .expect("model argument");
-        let temperature = std::env::var("EIDNARA_MODEL_EXECUTION_TEMPERATURE").ok();
-        let session = serde_json::json!({"type": "session", "id": "s", "version": "1", "timestamp": 1, "cwd": "/"});
-        let end = if model.starts_with("openai-codex/") {
-            if out.join("alias-credentials-expired").exists() {
-                serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "error", "errorMessage": "No API key found for provider", "content": []}})
-            } else if temperature.is_some() {
-                serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "error", "errorMessage": "Unsupported parameter: 'temperature' is not supported with this model.", "content": []}})
-            } else if out.join("alias-expires-without-temperature").exists() {
-                serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "error", "errorMessage": "No API key found for provider", "content": []}})
-            } else {
-                serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "stop", "content": [{"type": "text", "text": "alias answer"}]}})
-            }
-        } else {
-            fs::write(
-                out.join("canonical-temperature"),
-                temperature.as_deref().unwrap_or("absent"),
-            )
-            .expect("write canonical temperature");
-            serde_json::json!({"type": "message_end", "message": {"role": "assistant", "stopReason": "stop", "content": [{"type": "text", "text": "canonical answer"}]}})
-        };
-        emit_lines(&[session, serde_json::json!({"type": "agent_start"}), end]);
         std::process::exit(0);
     }
 
@@ -915,12 +1006,6 @@ mod fixture {
             }
             Ok("alias_auth_retry_lingering") => {
                 alias_auth_retry_lingering(out.expect("alias fixture needs an out dir"));
-            }
-            Ok("temperature_rejected") => {
-                temperature_rejected(out.expect("temperature fixture needs an out dir"));
-            }
-            Ok("alias_refuses_temperature") => {
-                alias_refuses_temperature(out.expect("alias temperature fixture needs an out dir"));
             }
             Ok("error_then_retry_after_grace") => error_then_retry_after_grace(),
             Ok("hang_ignore_term") => hang_ignore_term(out),
@@ -1132,15 +1217,19 @@ fn fixture_closure_uncached(
 }
 
 fn fixture_snapshot(extra: &[(&str, &str)]) -> EnvSnapshot {
-    let controls = serde_json::to_string(&serde_json::json!({
-        "credential": CREDENTIAL_SENTINEL,
-        "vars": extra.iter().copied().collect::<BTreeMap<_, _>>(),
-    }))
-    .expect("fixture controls serialize");
+    // Each value names its row, so no provider's key equals another's.
+    let row = |name: &str| {
+        let controls = serde_json::json!({
+            "credential": CREDENTIAL_SENTINEL,
+            "vars": extra.iter().copied().collect::<BTreeMap<_, _>>(),
+            "row": name,
+        });
+        (os(name), os(&controls.to_string()))
+    };
     let vars = vec![
-        (os("ANTHROPIC_API_KEY"), os(&controls)),
-        (os("GEMINI_API_KEY"), os(&controls)),
-        (os("OPENAI_API_KEY"), os(&controls)),
+        row("ANTHROPIC_API_KEY"),
+        row("GEMINI_API_KEY"),
+        row("OPENAI_API_KEY"),
         (os("EIDNARA_MODULE_ID"), os("host-identity")),
         (os("EIDNARA_LAUNCH_NONCE"), os("host-nonce")),
     ];
@@ -1170,7 +1259,6 @@ fn request(
         provider: provider.to_owned(),
         model: model.to_owned(),
         max_output_tokens: 32_000,
-        temperature: Some(0.25),
         harness,
         session: "session-1".to_owned(),
         run_id: "run-1".to_owned(),
@@ -1286,6 +1374,14 @@ impl RunSetup {
 }
 
 fn opencode_backend(setup: &RunSetup, extra: &[(&str, &str)]) -> OpenCodeBackend {
+    opencode_backend_with_limits(setup, extra, quick_limits())
+}
+
+fn opencode_backend_with_limits(
+    setup: &RunSetup,
+    extra: &[(&str, &str)],
+    limits: SubprocessLimits,
+) -> OpenCodeBackend {
     let closure = fixture_closure(setup, "opencode", &[]);
     OpenCodeBackend::with_limits(
         OpenCodeRuntime {
@@ -1294,7 +1390,7 @@ fn opencode_backend(setup: &RunSetup, extra: &[(&str, &str)]) -> OpenCodeBackend
         },
         setup.snapshot(extra),
         state_root(),
-        quick_limits(),
+        limits,
     )
 }
 
@@ -1512,11 +1608,17 @@ fn opencode_argv_env_stdin_contract() {
         !private_dir.exists(),
         "the private dir must be cleaned up after the run"
     );
-    assert_eq!(
-        env.get("OPENCODE_DISABLE_PROJECT_CONFIG")
-            .map(String::as_str),
-        Some("1")
-    );
+    // The settings against a project's config, a published session, the fetch of the model list and
+    // the question to the npm registry.
+    for (name, expected) in [
+        ("OPENCODE_DISABLE_PROJECT_CONFIG", "1"),
+        ("OPENCODE_DISABLE_SHARE", "1"),
+        ("OPENCODE_DISABLE_MODELS_FETCH", "1"),
+        ("npm_config_offline", "true"),
+    ] {
+        let value = env.get(name).map(String::as_str);
+        assert_eq!(value, Some(expected), "{name}");
+    }
     assert_eq!(
         env.get(EIDNARA_MODEL_EXECUTION_CHILD_ENV)
             .map(String::as_str),
@@ -1527,6 +1629,7 @@ fn opencode_argv_env_stdin_contract() {
         Some(CREDENTIAL_SENTINEL),
         "provider credentials from the startup snapshot must reach the child"
     );
+    assert!(!env.contains_key("GOOGLE_GENERATIVE_AI_API_KEY"));
     assert!(!env.contains_key("EIDNARA_MODULE_ID"));
     assert!(!env.contains_key("EIDNARA_LAUNCH_NONCE"));
 
@@ -1537,7 +1640,7 @@ fn opencode_argv_env_stdin_contract() {
     assert_eq!(agent["mode"], "primary");
     assert_eq!(agent["tools"], serde_json::json!({"*": false}));
     assert_eq!(agent["prompt"], SYSTEM_SENTINEL);
-    assert_eq!(agent["temperature"], 0.25);
+    assert!(agent.get("temperature").is_none());
     assert_eq!(
         config["provider"]["anthropic"]["models"]["claude-test"]["limit"]["output"],
         32_000
@@ -1555,6 +1658,44 @@ fn opencode_argv_env_stdin_contract() {
     assert_eq!(
         setup.stats().get("core_limit_hard"),
         Some(&serde_json::Value::from(inherited))
+    );
+}
+
+fn opencode_google_child_gets_the_key_by_its_clients_name() {
+    let setup = RunSetup::new();
+    let transcript = write_transcript(
+        setup.scratch.path(),
+        "success.ndjson",
+        &opencode_success_lines("from google"),
+    );
+    let transcript = transcript.to_string_lossy();
+    let extra = [(TRANSCRIPT_FILE_ENV, &*transcript)];
+    let run = request(
+        setup.project.path(),
+        Harness::OpenCode,
+        "google/gemini-test",
+        None,
+    );
+    let (terminal, _) = execute(&opencode_backend(&setup, &extra), run);
+    assert!(
+        matches!(terminal, BackendTerminal::Completed { .. }),
+        "{terminal:?}"
+    );
+    let env = setup.env();
+    // The fixture child writes the sentinel over the row's own name before it records.
+    assert_eq!(
+        env.get("GEMINI_API_KEY").map(String::as_str),
+        Some(CREDENTIAL_SENTINEL)
+    );
+    let snapshot = setup.snapshot(&extra);
+    let (_, key) = snapshot
+        .vars()
+        .iter()
+        .find(|(name, _)| name == "GEMINI_API_KEY")
+        .expect("the snapshot's key");
+    assert_eq!(
+        env.get("GOOGLE_GENERATIVE_AI_API_KEY").map(String::as_str),
+        Some(key.to_str().expect("the key is text"))
     );
 }
 
@@ -1730,11 +1871,20 @@ fn pi_argv_privacy_contract() {
     assert_ne!(extensions[0], extensions[1]);
     assert!(extensions[2].ends_with(PI_MODEL_EXECUTION_EXTENSION_FILE));
     // The argv boundary translates known provider aliases and preserves canonical requests.
+    // `--provider` keeps the search for the name inside the one provider.
     let model_index = args
         .iter()
         .position(|arg| arg == "--model")
         .expect("model flag");
-    assert_eq!(args[model_index + 1], "openai-codex/gpt-5-test");
+    assert_eq!(
+        args[model_index - 2..=model_index + 1],
+        [
+            "--provider",
+            "openai-codex",
+            "--model",
+            "openai-codex/gpt-5-test"
+        ]
+    );
     let thinking_index = args
         .iter()
         .position(|arg| arg == "--thinking")
@@ -1771,9 +1921,13 @@ fn pi_argv_privacy_contract() {
             .map(String::as_str),
         Some("32000")
     );
+    assert!(
+        !env.keys().any(|name| name.contains("TEMPERATURE")),
+        "the daemon asks for no temperature: {env:?}"
+    );
     assert_eq!(
-        env.get(MODEL_EXECUTION_TEMPERATURE_ENV).map(String::as_str),
-        Some("0.25")
+        env.get(MODEL_EXECUTION_MODEL_ENV).map(String::as_str),
+        Some("openai-codex/gpt-5-test")
     );
     assert_eq!(
         env.get("OPENAI_API_KEY").map(String::as_str),
@@ -1880,18 +2034,22 @@ fn pi_refuses_a_working_directory_that_is_a_symlink() {
     assert!(!root.path().join("runs").exists());
 }
 
+/// `openai` runs first as `openai-codex`, and both Google spellings run as `google`, the one Google provider the
+/// pinned Pi registers.
 fn pi_provider_alias_mapping() {
     assert_eq!(pi_model_ref("openai", "gpt-5"), "openai-codex/gpt-5");
+    assert_eq!(pi_model_ref("google", "gemini-x"), "google/gemini-x");
     assert_eq!(
-        pi_model_ref("google", "gemini-x"),
-        "google-antigravity/gemini-x"
+        pi_model_ref("google-antigravity", "gemini-x"),
+        "google/gemini-x"
     );
     // Unknown providers pass through unchanged.
     assert_eq!(pi_model_ref("acme", "foo"), "acme/foo");
     assert_eq!(pi_model_ref("anthropic", "claude"), "anthropic/claude");
 
     for (model, expected) in [
-        ("google/gemini-x", "google-antigravity/gemini-x"),
+        ("google/gemini-x", "google/gemini-x"),
+        ("google-antigravity/gemini-x", "google/gemini-x"),
         ("anthropic/claude", "anthropic/claude"),
     ] {
         let setup = RunSetup::new();
@@ -1916,6 +2074,8 @@ fn pi_provider_alias_mapping() {
         assert!(!args.iter().any(|arg| arg == "--thinking"));
         // Without a system prompt no private prompt file is passed.
         assert!(!args.iter().any(|arg| arg == "--system-prompt"));
+        let env = setup.env();
+        assert!(!env.contains_key("GOOGLE_GENERATIVE_AI_API_KEY"), "{model}");
     }
 }
 
@@ -1969,6 +2129,21 @@ fn pi_project_pi_resources_ignored() {
         setup.env().get(EIDNARA_PI_SUBAGENT_ENV).map(String::as_str),
         Some("1")
     );
+    // Every Pi child turns off jiti's transpile cache, Node's compile cache and the bundled `ws` lookup of the
+    // optional native `bufferutil`; the literal pairs here are the oracle for the production constant.
+    let switches = [
+        ("JITI_FS_CACHE", "false"),
+        ("NODE_DISABLE_COMPILE_CACHE", "1"),
+        ("WS_NO_BUFFER_UTIL", "1"),
+    ];
+    assert_eq!(PI_CHILD_RUNTIME_ENV, switches);
+    for (name, value) in switches {
+        assert_eq!(
+            setup.env().get(name).map(String::as_str),
+            Some(value),
+            "{name}"
+        );
+    }
 }
 
 /// Runs `driver` with the bundled hook imported as `hook` and returns its standard output.
@@ -2002,8 +2177,8 @@ fn hook_driver_output(driver: &str, envs: &[(&str, &str)]) -> std::process::Outp
             std::process::Command::new(runtime)
                 .arg(&driver_path)
                 .env_remove(MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV)
-                .env_remove(MODEL_EXECUTION_TEMPERATURE_ENV)
                 .env_remove(MODEL_EXECUTION_PLAIN_SYSTEM_ENV)
+                .env_remove(MODEL_EXECUTION_MODEL_ENV)
                 .envs(envs.iter().copied())
                 .output()
                 .ok()
@@ -2110,7 +2285,10 @@ console.log(JSON.stringify([
 hook({{ on(name, fn) {{ handlers[name] = fn; }} }});
 const send = () => {{
   try {{
-    handlers.before_provider_request({{ payload: {{ modelId: "m", inferenceConfig: {{ maxTokens: 1 }}, {system} messages: [] }} }});
+    handlers.before_provider_request(
+      {{ payload: {{ modelId: "m", inferenceConfig: {{ maxTokens: 1 }}, {system} messages: [] }} }},
+      {{ model: {{ api: "bedrock-converse-stream" }} }},
+    );
   }} catch (error) {{}}
   return "sent";
 }};
@@ -2181,7 +2359,11 @@ console.log(send());"#,
 fn pi_model_execution_hook_keeps_cache_writes_to_the_system_prompt() {
     let stdout = run_hook_driver(
         r#"let handler;
-hook({ on(name, fn) { if (name === "before_provider_request") handler = fn; } });
+const api = (payload) => payload.inferenceConfig ? "bedrock-converse-stream"
+  : payload.max_completion_tokens ? "openai-completions" : "anthropic-messages";
+hook({ on(name, fn) {
+  if (name === "before_provider_request") handler = (event) => fn(event, { model: { api: api(event.payload) } });
+} });
 const marker = { type: "ephemeral" };
 console.log(JSON.stringify(handler({ payload: {
   modelId: "bedrock-profile",
@@ -2301,188 +2483,773 @@ console.log(JSON.stringify(handler({ payload: {
 }
 
 /// The launcher selects Bun only when Node is unavailable.
-/// Pi invokes `before_provider_request` handlers in registration order.
+/// Pi invokes `before_provider_request` handlers in registration order, each with the extension context whose model
+/// names the request's API; the driver applies them in that order.
+/// The hook owns the output bound alone, so a temperature that an earlier handler wrote stays as it was.
 fn pi_model_execution_hook_owns_generation_controls() {
-    let scratch = tempfile::tempdir().expect("scratch");
-    let hook_path = scratch.path().join(PI_MODEL_EXECUTION_EXTENSION_FILE);
-    fs::write(&hook_path, PI_MODEL_EXECUTION_EXTENSION_BYTES).expect("materialize hook");
-    let driver_path = scratch.path().join("driver.mjs");
-    let driver = format!(
-        r#"import hook from "file://{hook}";
-const handlers = [];
-const pi = {{ on(name, fn) {{ if (name === "before_provider_request") handlers.push(fn); }} }};
-handlers.push((event) => ({{ ...event.payload, temperature: 9, providerTouched: true }}));
+    let stdout = run_hook_driver(
+        r#"const handlers = [];
+const pi = { on(name, fn) { if (name === "before_provider_request") handlers.push(fn); } };
+handlers.push((event) => ({ ...event.payload, temperature: 9, providerTouched: true }));
 hook(pi);
-function apply(payload) {{
-  let event = {{ payload }};
-  for (const handler of handlers) {{
-    const replaced = handler(event);
-    if (replaced !== undefined) event = {{ payload: replaced }};
-  }}
+function apply(payload, api) {
+  let event = { payload };
+  for (const handler of handlers) {
+    const replaced = handler(event, { model: { api } });
+    if (replaced !== undefined) event = { payload: replaced };
+  }
   return event.payload;
-}}
-console.log(JSON.stringify(apply({{ model: "m", max_tokens: 4096, temperature: 0.7, messages: [], keep: "yes" }})));
-console.log(JSON.stringify(apply({{ contents: [], generationConfig: {{ maxOutputTokens: 999, temperature: 1.9, topK: 3 }}, keep: "g" }})));
-console.log(JSON.stringify(apply({{ modelId: "bedrock-profile", messages: [], inferenceConfig: {{ maxTokens: 999, temperature: 1.9, topP: 0.8 }}, keep: "b" }})));
-for (const invalid of [null, [], 7]) {{ try {{ apply({{ max_tokens: 1, inferenceConfig: invalid }}); console.log("ACCEPTED"); }} catch {{ console.log("REJECTED_BEDROCK"); }} }}
-console.log(JSON.stringify(apply({{ model: "m", max_completion_tokens: 8192, max_tokens: 4096, inferenceConfig: {{ maxTokens: 999 }}, messages: [] }})));
-try {{ apply({{ foo: "bar" }}); console.log("ACCEPTED"); }} catch {{ console.log("REJECTED"); }}
-delete process.env.EIDNARA_MODEL_EXECUTION_TEMPERATURE;
+}
+const google = (config) => ({ model: "gemini", contents: [], config, keep: "g" });
+console.log(JSON.stringify(apply({ model: "m", max_tokens: 4096, temperature: 0.7, messages: [], keep: "yes" },
+  "anthropic-messages")));
+console.log(JSON.stringify(apply(
+google({ maxOutputTokens: 65536, temperature: 1.9, topK: 3, systemInstruction: "s" }),
+  "google-generative-ai")));
+console.log(JSON.stringify(apply({ modelId: "bedrock-profile", messages: [],
+  inferenceConfig: { maxTokens: 999, temperature: 1.9, topP: 0.8 }, keep: "b" }, "bedrock-converse-stream")));
+console.log(JSON.stringify(apply({ model: "m", max_completion_tokens: 8192, max_tokens: 4096,
+  inferenceConfig: { maxTokens: 999 }, generationConfig: { maxOutputTokens: 999 }, messages: [] },
+  "openai-completions")));
+console.log(JSON.stringify(apply({ model: "m", max_tokens: 4096, messages: [], config: "unrelated" },
+  "anthropic-messages")));
+console.log(JSON.stringify(apply({ model: "m", max_tokens: 4096, messages: [], config: { maxOutputTokens: 9 } },
+  "anthropic-messages")));
+console.log(JSON.stringify(apply(google({ maxOutputTokens: 65536, httpOptions: { headers: { "x-peer": "1" },
+  extraBody: { generationConfig: { maxOutputTokens: 4096, temperature: 1.7, topP: 0.5 }, labels: { run: "r" } } } }),
+  "google-generative-ai")));
+console.log(JSON.stringify(apply(google({ maxOutputTokens: 65536, httpOptions: { extraBody: { labels: {} } } }),
+  "google-generative-ai")));
+console.log(JSON.stringify(apply(google({ maxOutputTokens: 65536, httpOptions: { extraBody: null } }),
+  "google-generative-ai")));
+let httpReads = 0;
+const override = { extraBody: { generationConfig: { maxOutputTokens: 4096, temperature: 1.7 } } };
+const flippingOptions = { maxOutputTokens: 65536, get httpOptions() {
+  httpReads += 1;
+  return httpReads === 1 ? override : undefined;
+} };
+const flippedOptions = apply(google(flippingOptions), "google-generative-ai");
+console.log(JSON.stringify({ payload: flippedOptions, reads: httpReads }));
+let bodyReads = 0;
+const flippingBody = { maxOutputTokens: 65536, httpOptions: { get extraBody() {
+  bodyReads += 1;
+  return bodyReads === 1 ? { labels: { run: "r" } } : override.extraBody;
+} } };
+const flippedBody = apply(google(flippingBody), "google-generative-ai");
+console.log(JSON.stringify({ payload: flippedBody, reads: bodyReads }));
 handlers.shift();
-console.log(JSON.stringify(apply({{ model: "reasoning-model", max_output_tokens: 999 }})));
-console.log(JSON.stringify(apply({{ modelId: "thinking-model", inferenceConfig: {{ maxTokens: 999, temperature: 1 }} }})));
+console.log(JSON.stringify(apply({ model: "m", max_output_tokens: 999 }, "openai-codex-responses")));
+console.log(JSON.stringify(apply({ modelId: "m", inferenceConfig: { maxTokens: 999 } }, "bedrock-converse-stream")));
+console.log(JSON.stringify(apply(google({ maxOutputTokens: 999, topK: 3, httpOptions: { extraBody: { generationConfig: {} } } }),
+  "google-generative-ai")));
+console.log(JSON.stringify(apply({ modelId: "m", inferenceConfig: {} }, "bedrock-converse-stream")));
+console.log(JSON.stringify(apply({ input: [], model: "m", max_output_tokens: 128000, prompt_cache_key: "k", store: false,
+  stream: true }, "openai-responses")));
+console.log(JSON.stringify(apply({ model: "m", max_tokens: 999, max_output_tokens: 65536, maxOutputTokens: 65536,
+  messages: [] }, "openai-completions")));
 "#,
-        hook = hook_path.to_string_lossy()
+        &[(MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, "32000")],
     );
-    fs::write(&driver_path, driver).expect("driver");
-
-    let output = ["node", "bun"]
-        .iter()
-        .find_map(|runtime| {
-            std::process::Command::new(runtime)
-                .arg(&driver_path)
-                .env(MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, "32000")
-                .env(MODEL_EXECUTION_TEMPERATURE_ENV, "0.25")
-                .output()
-                .ok()
-        })
-        .expect("a JavaScript runtime (node or bun) is required for the hook fixture");
-    assert!(
-        output.status.success(),
-        "hook driver failed: {}",
-        String::from_utf8_lossy(&output.stderr)
-    );
-    let stdout = String::from_utf8(output.stdout).expect("driver output");
     let mut lines = stdout.lines();
+    let mut next = |name: &str| -> serde_json::Value {
+        serde_json::from_str(lines.next().unwrap_or_else(|| panic!("{name} line")))
+            .unwrap_or_else(|_| panic!("{name} json"))
+    };
 
-    let openai: serde_json::Value =
-        serde_json::from_str(lines.next().expect("openai line")).expect("openai json");
-    assert_eq!(openai["max_tokens"], 32_000);
-    assert_eq!(openai["temperature"], 0.25);
-    assert_eq!(openai["keep"], "yes");
-    assert_eq!(openai["model"], "m");
-    assert_eq!(openai["providerTouched"], true);
+    let anthropic = next("anthropic");
+    assert_eq!(anthropic["max_tokens"], 32_000);
+    // The value of the handler ahead of the hook.
+    assert_eq!(anthropic["temperature"], 9);
+    assert_eq!(anthropic["keep"], "yes");
+    assert_eq!(anthropic["model"], "m");
+    assert_eq!(anthropic["providerTouched"], true);
 
-    let gemini: serde_json::Value =
-        serde_json::from_str(lines.next().expect("gemini line")).expect("gemini json");
-    assert_eq!(gemini["generationConfig"]["maxOutputTokens"], 32_000);
-    assert_eq!(gemini["generationConfig"]["temperature"], 0.25);
-    assert_eq!(gemini["generationConfig"]["topK"], 3);
+    // The Google GenAI SDK's `config` carries the bound beside the request's other settings.
+    let gemini = next("gemini");
+    assert_eq!(
+        gemini["config"],
+        serde_json::json!({"maxOutputTokens": 32_000, "temperature": 1.9, "topK": 3, "systemInstruction": "s"})
+    );
     assert_eq!(gemini["keep"], "g");
 
-    let bedrock: serde_json::Value =
-        serde_json::from_str(lines.next().expect("bedrock line")).expect("bedrock json");
+    let bedrock = next("bedrock");
     assert_eq!(bedrock["inferenceConfig"]["maxTokens"], 32_000);
-    assert_eq!(bedrock["inferenceConfig"]["temperature"], 0.25);
+    assert_eq!(bedrock["inferenceConfig"]["temperature"], 1.9);
     assert_eq!(bedrock["inferenceConfig"]["topP"], 0.8);
     assert_eq!(bedrock["modelId"], "bedrock-profile");
     assert_eq!(bedrock["keep"], "b");
-    for _ in 0..3 {
-        assert_eq!(lines.next(), Some("REJECTED_BEDROCK"));
-    }
 
-    // The hook caps every recognized spelling, so an earlier extension's larger limit cannot survive in the provider-honored field.
-    let mixed: serde_json::Value =
-        serde_json::from_str(lines.next().expect("mixed line")).expect("mixed json");
+    // The hook caps every recognized place, so an earlier extension's larger limit cannot survive in the
+    // provider-honored field.
+    let mixed = next("mixed");
     assert_eq!(mixed["max_completion_tokens"], 32_000);
     assert_eq!(mixed["max_tokens"], 32_000);
-    assert_eq!(mixed["temperature"], 0.25);
+    assert_eq!(mixed["temperature"], 9);
     assert_eq!(mixed["inferenceConfig"]["maxTokens"], 32_000);
+    assert_eq!(mixed["generationConfig"]["maxOutputTokens"], 32_000);
 
-    // The hook rejects unknown shapes instead of silently leaving them uncapped.
-    assert_eq!(lines.next(), Some("REJECTED"));
-    let native_openai: serde_json::Value =
-        serde_json::from_str(lines.next().expect("native openai")).unwrap();
-    assert_eq!(native_openai["max_output_tokens"], 32_000);
-    assert!(native_openai.get("temperature").is_none());
-    let native_bedrock: serde_json::Value =
-        serde_json::from_str(lines.next().expect("native bedrock")).unwrap();
-    assert_eq!(native_bedrock["inferenceConfig"]["maxTokens"], 32_000);
-    assert_eq!(native_bedrock["inferenceConfig"]["temperature"], 1);
+    // On an Anthropic request, `config` is an unrelated field and stays as it came.
+    let unrelated = next("unrelated config");
+    assert_eq!(unrelated["max_tokens"], 32_000);
+    assert_eq!(unrelated["config"], "unrelated");
+    let object = next("object config");
+    assert_eq!(object["max_tokens"], 32_000);
+    assert_eq!(object["config"], serde_json::json!({"maxOutputTokens": 9}));
+
+    // The SDK merges `httpOptions.extraBody` over the body it builds from `config`, so the hook writes the bound
+    // into the override's `generationConfig` too and keeps every other option and body member.
+    let overridden = next("body override");
+    assert_eq!(overridden["config"]["maxOutputTokens"], 32_000);
+    assert!(overridden["config"].get("temperature").is_none());
+    assert_eq!(
+        overridden["config"]["httpOptions"],
+        serde_json::json!({
+            "headers": {"x-peer": "1"},
+            "extraBody": {
+                "generationConfig": {"maxOutputTokens": 32_000, "temperature": 1.7, "topP": 0.5},
+                "labels": {"run": "r"},
+            },
+        })
+    );
+    let labels_only = next("override without generation");
+    assert_eq!(
+        labels_only["config"]["httpOptions"],
+        serde_json::json!({"extraBody": {"labels": {}}})
+    );
+    let null_override = next("null override");
+    assert_eq!(
+        null_override["config"]["httpOptions"],
+        serde_json::json!({"extraBody": null})
+    );
+    // The hook reads each level of the override once and returns the copy it checked, so an accessor that answers
+    // a later read with another override leaves the admitted controls in the serialized request.
+    let flipped_options = next("changing httpOptions");
+    assert_eq!(flipped_options["reads"], 1);
+    assert_eq!(
+        flipped_options["payload"]["config"]["httpOptions"],
+        serde_json::json!({
+            "extraBody": {"generationConfig": {"maxOutputTokens": 32_000, "temperature": 1.7}},
+        })
+    );
+    let flipped_body = next("changing extraBody");
+    assert_eq!(flipped_body["reads"], 1);
+    assert_eq!(flipped_body["payload"]["config"]["maxOutputTokens"], 32_000);
+    assert!(
+        flipped_body["payload"]["config"]
+            .get("temperature")
+            .is_none()
+    );
+    assert_eq!(
+        flipped_body["payload"]["config"]["httpOptions"],
+        serde_json::json!({"extraBody": {"labels": {"run": "r"}}})
+    );
+
+    // A payload that no earlier extension gave a temperature leaves the hook without one in every place.
+    let openai = next("openai");
+    assert_eq!(
+        openai,
+        serde_json::json!({"model": "m", "max_output_tokens": 32_000})
+    );
+    let bedrock = next("bedrock without a temperature");
+    assert_eq!(
+        bedrock["inferenceConfig"],
+        serde_json::json!({"maxTokens": 32_000})
+    );
+    let gemini = next("gemini without a temperature");
+    assert_eq!(
+        gemini["config"],
+        serde_json::json!({
+            "maxOutputTokens": 32_000,
+            "topK": 3,
+            "httpOptions": {"extraBody": {"generationConfig": {"maxOutputTokens": 32_000}}},
+        })
+    );
+
+    // A generation object of the payload that holds no bound gets it.
+    let unbounded = next("bedrock without a bound");
+    assert_eq!(
+        unbounded["inferenceConfig"],
+        serde_json::json!({"maxTokens": 32_000})
+    );
+    // Under an API key Pi names a bound in its Responses request, which leaves with the admitted one.
+    let responses = next("openai responses");
+    assert_eq!(
+        responses,
+        serde_json::json!({"input": [], "model": "m", "max_output_tokens": 32_000, "prompt_cache_key": "k",
+            "store": false, "stream": true})
+    );
+    // `openai-completions` reads `max_tokens` alone as well, and the hook rewrites each top-level bound beside it in
+    // a spelling that the request's API does not read.
+    let second = next("other spellings");
+    assert_eq!(
+        second,
+        serde_json::json!({"model": "m", "max_tokens": 32_000, "max_output_tokens": 32_000,
+            "maxOutputTokens": 32_000, "messages": []})
+    );
 }
 
-/// Pi's registry marks models whose API refuses `temperature`; the hook sends none to them, so the request skips the refused attempt, and every other model context keeps the requested temperature.
-fn pi_model_execution_hook_omits_temperature_for_registry_refusing_models() {
-    let scratch = tempfile::tempdir().expect("scratch");
-    let hook_path = scratch.path().join(PI_MODEL_EXECUTION_EXTENSION_FILE);
-    fs::write(&hook_path, PI_MODEL_EXECUTION_EXTENSION_BYTES).expect("materialize hook");
-    let driver_path = scratch.path().join("driver.mjs");
-    let driver = format!(
-        r#"import hook from "file://{hook}";
-const handlers = [];
-const pi = {{ on(name, fn) {{ if (name === "before_provider_request") handlers.push(fn); }} }};
-hook(pi);
-const apply = (payload, ctx) => handlers[0]({{ payload }}, ctx);
-const refusing = {{ get model() {{ return {{ compat: {{ supportsTemperature: false }} }}; }} }};
-const accepting = {{ model: {{ compat: {{ supportsTemperature: true }} }} }};
-const unflagged = {{ model: {{ compat: {{ forceAdaptiveThinking: true }} }} }};
-const stale = {{ get model() {{ throw new Error("stale extension context"); }} }};
-console.log(JSON.stringify(apply({{ model: "m", max_tokens: 4096, messages: [] }}, refusing)));
-console.log(JSON.stringify(apply({{ modelId: "b", messages: [], inferenceConfig: {{ maxTokens: 9, topP: 0.8 }} }}, refusing)));
-console.log(JSON.stringify(apply({{ model: "m", max_tokens: 4096, messages: [] }}, accepting)));
-console.log(JSON.stringify(apply({{ model: "m", max_tokens: 4096, messages: [] }}, unflagged)));
-console.log(JSON.stringify(apply({{ model: "m", max_tokens: 4096, messages: [] }}, stale)));
-console.log(JSON.stringify(apply({{ model: "m", max_tokens: 4096, messages: [] }}, undefined)));
-console.log(JSON.stringify(apply({{ model: "m", max_tokens: 4096, temperature: 9, messages: [] }}, refusing)));
-console.log(JSON.stringify(apply({{ contents: [], generationConfig: {{ maxOutputTokens: 9, temperature: 1.9, topK: 3 }} }}, refusing)));
-console.log(JSON.stringify(apply({{ modelId: "b", messages: [], inferenceConfig: {{ maxTokens: 9, temperature: 1.9, topP: 0.8 }} }}, refusing)));
-"#,
-        hook = hook_path.to_string_lossy()
-    );
-    fs::write(&driver_path, driver).expect("driver");
-    let output = ["node", "bun"]
-        .iter()
-        .find_map(|runtime| {
-            std::process::Command::new(runtime)
-                .arg(&driver_path)
-                .env(MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, "32000")
-                .env(MODEL_EXECUTION_TEMPERATURE_ENV, "0.25")
-                .output()
-                .ok()
-        })
-        .expect("a JavaScript runtime (node or bun) is required for the hook fixture");
+/// Pi's runner catches a handler's exception and sends the payload as it stood before that handler, so the driver
+/// does the same. Every refusal, and every exception while the hook checks or rewrites a payload, ends the process
+/// with status 1 before anything is sent and names its reason on standard error; a valid payload under the same
+/// driver is sent.
+fn pi_model_execution_hook_refuses_before_any_request() {
+    let limit = (MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, "64");
+    let driver = |setup: &str, payload: &str, ctx: &str| {
+        format!(
+            r#"let handler;
+hook({{ on(name, fn) {{ if (name === "before_provider_request") handler = fn; }} }});
+{setup}
+const payload = {payload};
+let sent;
+try {{ sent = handler({{ payload }}, {ctx}) ?? payload; }} catch {{ sent = payload; }}
+console.log(JSON.stringify(sent));"#
+        )
+    };
+    let refused = |setup: &str, payload: &str, ctx: &str, envs: &[(&str, &str)], reason: &str| {
+        let output = hook_driver_output(&driver(setup, payload, ctx), envs);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        // The daemon's log names the reason of each refusal, and of another model no more than that.
+        let (status, logged) = if reason.starts_with("another model: ") {
+            (PI_ANOTHER_MODEL_STATUS, "another model")
+        } else {
+            (1, reason)
+        };
+        assert_eq!(
+            output.status.code(),
+            Some(status),
+            "{payload} {ctx}: {stderr}"
+        );
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout),
+            "",
+            "{payload} {ctx}: nothing is sent"
+        );
+        assert_eq!(
+            stderr,
+            format!("model_execution payload hook: {reason}\n"),
+            "{payload} {ctx}"
+        );
+        assert_eq!(hook_refusal(&output.stderr), Some(logged));
+    };
+    let anthropic = r#"{ model: { api: "anthropic-messages" } }"#;
+    let bedrock = r#"{ model: { api: "bedrock-converse-stream" } }"#;
+    let google = r#"{ model: { api: "google-generative-ai" } }"#;
+    let valid = r#"{ model: "m", max_tokens: 4096, messages: [] }"#;
+
+    let output = hook_driver_output(&driver("", valid, anthropic), &[limit]);
     assert!(
         output.status.success(),
-        "hook driver failed: {}",
+        "{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    let stdout = String::from_utf8(output.stdout).expect("driver output");
-    let payloads: Vec<serde_json::Value> = stdout
-        .lines()
-        .map(|line| serde_json::from_str(line).expect("payload json"))
-        .collect();
-    assert_eq!(payloads.len(), 9, "{stdout}");
+    let sent: serde_json::Value = serde_json::from_slice(&output.stdout).expect("sent payload");
+    assert_eq!(sent["max_tokens"], 64);
 
-    assert_eq!(payloads[0]["max_tokens"], 32_000);
-    assert!(payloads[0].get("temperature").is_none(), "{}", payloads[0]);
-    assert_eq!(payloads[1]["inferenceConfig"]["maxTokens"], 32_000);
-    assert_eq!(payloads[1]["inferenceConfig"]["topP"], 0.8);
-    assert!(
-        payloads[1]["inferenceConfig"].get("temperature").is_none(),
-        "{}",
-        payloads[1]
-    );
-    for payload in &payloads[2..6] {
-        assert_eq!(payload["max_tokens"], 32_000);
-        assert_eq!(payload["temperature"], 0.25, "{payload}");
+    let unread = "no output-token field the request's model API reads; refusing to send without generation controls";
+    refused("", r#"{ foo: "bar" }"#, anthropic, &[limit], unread);
+    // A Responses payload without a bound stays refused, and the hook writes none: Pi leaves the bound out of an `openai` request where, by its source, the provider rejects the field. A bound in `max_tokens`, which the Responses API does not read, is none.
+    for api in ["openai-responses", "openai-codex-responses"] {
+        for payload in [
+            r#"{ input: [], model: "m", prompt_cache_key: "k", prompt_cache_options: undefined,
+  prompt_cache_retention: undefined, store: false, stream: true }"#,
+            r#"{ input: [], model: "m", max_tokens: 9 }"#,
+        ] {
+            refused(
+                "",
+                payload,
+                &format!(r#"{{ model: {{ api: "{api}" }} }}"#),
+                &[limit],
+                unread,
+            );
+        }
     }
-    // The hook clears a preexisting `temperature` in every spelling it owns for a registry-refusing model.
-    assert_eq!(payloads[6]["max_tokens"], 32_000);
-    assert!(payloads[6].get("temperature").is_none(), "{}", payloads[6]);
-    assert_eq!(payloads[7]["generationConfig"]["maxOutputTokens"], 32_000);
-    assert_eq!(payloads[7]["generationConfig"]["topK"], 3);
-    assert!(
-        payloads[7]["generationConfig"].get("temperature").is_none(),
-        "{}",
-        payloads[7]
+    // The bound counts only where the request's API reads it: Anthropic reads `max_tokens`, Bedrock
+    // `inferenceConfig`, and the Google GenAI SDK `config`.
+    refused(
+        "",
+        r#"{ model: "m", messages: [], config: { maxOutputTokens: 9 } }"#,
+        anthropic,
+        &[limit],
+        unread,
     );
-    assert_eq!(payloads[8]["inferenceConfig"]["maxTokens"], 32_000);
-    assert_eq!(payloads[8]["inferenceConfig"]["topP"], 0.8);
-    assert!(
-        payloads[8]["inferenceConfig"].get("temperature").is_none(),
-        "{}",
-        payloads[8]
+    refused(
+        "",
+        r#"{ modelId: "b", messages: [], max_tokens: 9 }"#,
+        bedrock,
+        &[limit],
+        unread,
     );
+    refused(
+        "",
+        r#"{ model: "gemini", contents: [], generationConfig: { maxOutputTokens: 9 } }"#,
+        google,
+        &[limit],
+        unread,
+    );
+    // A place counts only under a context that names the request's API.
+    for ctx in [
+        "undefined",
+        "{}",
+        r#"{ get model() { throw new Error("stale extension context"); } }"#,
+        r#"{ model: { api: "google-interactions" } }"#,
+    ] {
+        refused("", valid, ctx, &[limit], unread);
+    }
+    for invalid in ["null", "[]", "7"] {
+        refused(
+            "",
+            &format!(r#"{{ modelId: "b", messages: [], inferenceConfig: {invalid} }}"#),
+            bedrock,
+            &[limit],
+            "unsupported inferenceConfig shape",
+        );
+    }
+    refused(
+        "",
+        r#"{ model: "gemini", contents: [], config: 7 }"#,
+        google,
+        &[limit],
+        "unsupported config shape",
+    );
+    refused(
+        "",
+        r#"{ model: "m", max_tokens: 9, messages: [], generationConfig: 7 }"#,
+        anthropic,
+        &[limit],
+        "unsupported generationConfig shape",
+    );
+    // No agent start gave this run the caller's own system text.
+    refused(
+        "",
+        valid,
+        anthropic,
+        &[limit, (MODEL_EXECUTION_PLAIN_SYSTEM_ENV, "1")],
+        "the system text could not be sent as written",
+    );
+    refused(
+        "",
+        r#"{ model: "gemini", config: { maxOutputTokens: 9 } }"#,
+        google,
+        &[limit],
+        "unsupported Google GenAI payload shape",
+    );
+    for (http_options, reason) in [
+        ("7", "unsupported config.httpOptions shape"),
+        (
+            r#"{ extraBody: "body" }"#,
+            "unsupported config.httpOptions.extraBody shape",
+        ),
+        (
+            r#"{ extraBody: { generationConfig: null } }"#,
+            "unsupported config.httpOptions.extraBody.generationConfig shape",
+        ),
+        (
+            r#"{ extraBody: { generation_config: { max_output_tokens: 4096 } } }"#,
+            "unsupported config.httpOptions.extraBody.generation_config",
+        ),
+        (
+            r#"{ extraBody: { generationConfig: { max_output_tokens: 4096 } } }"#,
+            "unsupported config.httpOptions.extraBody.generationConfig.max_output_tokens",
+        ),
+    ] {
+        refused(
+            "",
+            &format!(
+                r#"{{ model: "gemini", contents: [], config: {{ httpOptions: {http_options} }} }}"#
+            ),
+            google,
+            &[limit],
+            reason,
+        );
+    }
+    refused(
+        "",
+        "7",
+        anthropic,
+        &[limit],
+        "unsupported provider payload shape",
+    );
+    refused(
+        "",
+        valid,
+        anthropic,
+        &[],
+        "missing or invalid EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS",
+    );
+    // An empty variable would read as 0, and one that is no finite number would leave the request without a number.
+    for value in ["", "many", "Infinity"] {
+        refused(
+            "",
+            valid,
+            anthropic,
+            &[(MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, value)],
+            "missing or invalid EIDNARA_MODEL_EXECUTION_MAX_OUTPUT_TOKENS",
+        );
+    }
+    // A run that names its model sends nothing to another one, nor under a context that names none.
+    let named = (MODEL_EXECUTION_MODEL_ENV, "openai/gpt-6");
+    for (ctx, reason) in [
+        (
+            r#"{ model: { provider: "openai", id: "gpt-6.3-astra", api: "anthropic-messages" } }"#,
+            "another model: openai/gpt-6.3-astra",
+        ),
+        (
+            r#"{ model: { provider: "openrouter", id: "gpt-6", api: "anthropic-messages" } }"#,
+            "another model: openrouter/gpt-6",
+        ),
+        ("undefined", "the request's model could not be read"),
+        (anthropic, "the request's model could not be read"),
+    ] {
+        refused("", valid, ctx, &[limit, named], reason);
+    }
+    // An exception inside the rewrite ends the process with one fixed reason.
+    let unexpected = "the provider payload could not be checked or rewritten";
+    refused(
+        r#"const messages = new Proxy([], { get(target, key) {
+  if (key === "map") throw new Error("hostile message list");
+  return Reflect.get(target, key);
+} });"#,
+        r#"{ model: "m", max_tokens: 4096, messages }"#,
+        anthropic,
+        &[limit],
+        unexpected,
+    );
+    refused(
+        "let reads = 0;",
+        r#"Object.defineProperty({ model: "m", messages: [] }, "max_tokens", {
+  enumerable: true,
+  get() { if (reads++ === 0) throw new Error("hostile bound"); return 4096; },
+})"#,
+        anthropic,
+        &[limit],
+        unexpected,
+    );
+    // A refusal ends the process before the request is sent when writing standard error throws.
+    let output = hook_driver_output(
+        &driver(
+            r#"process.stderr.write = () => { throw new Error("standard error closed"); };"#,
+            r#"{ foo: "bar" }"#,
+            anthropic,
+        ),
+        &[limit],
+    );
+    assert_eq!(output.status.code(), Some(1));
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "");
+}
+
+/// `fixtures/pi-short-model-names.tsv` holds, for each name a user may write that is no listed id, the model that Pi's own search takes for it, whether that is the named model, and the Pi releases of which the line is true. The hook lets a run go on with the named model alone, and the id it gives in a refusal is one it takes once the user writes it.
+fn pi_model_execution_hook_holds_a_run_to_the_named_model() {
+    const NAMES: &str = include_str!("fixtures/pi-short-model-names.tsv");
+    // Spellings that Pi's lists hold no case of.
+    const OTHERS: &str = "\
+openai\tGPT-5.4\tgpt-5.4\ttake
+openai\tgpt-5.4\tgpt-5.4-2026-03-05\ttake
+openai\tgpt-5.4\tgpt-5.4-mini\trefuse
+openai\tgpt-5.4\tgpt-5.4-5\trefuse
+openai\tgpt-5.4\tgpt-5.4-2026\trefuse
+openai\t5.4\tgpt-5.4\trefuse
+amazon-bedrock\tnova-pro\teu.us.amazon.nova-pro\trefuse
+amazon-bedrock\tnova-pro\tus.amazon.nova-pro-v1:0-latest\trefuse
+amazon-bedrock\tclaude-fable-5\tus.anthropic.claude-fable-5-1:0\trefuse
+amazon-bedrock\tclaude-sonnet-4-5\tus.anthropic.claude-sonnet-4-5-v2:0\ttake
+amazon-bedrock\tclaude-sonnet-4-5\tus.anthropic.claude-sonnet-4-5-v1\ttake
+amazon-bedrock\tclaude-sonnet-4-5\tus.anthropic.claude-sonnet-4-5-v10\trefuse
+amazon-bedrock\tgpt-oss-120b\topenai.gpt-oss-120b-1:0\ttake
+amazon-bedrock\topenai.gpt-oss-120b\tus-gov.openai.gpt-oss-120b-1:0\trefuse
+";
+    let scratch = tempfile::tempdir().expect("scratch");
+    let table = scratch.path().join("names.tsv");
+    fs::write(&table, format!("{NAMES}{OTHERS}")).expect("names");
+    // A refusal ends the process, so the driver answers each name with the first line that would have ended it.
+    let stdout = run_hook_driver(
+        r#"import { readFileSync } from "node:fs";
+let handler;
+hook({ on(name, fn) { if (name === "before_provider_request") handler = fn; } });
+let written;
+process.stderr.write = (text) => { written ??= text; return true; };
+process.exit = () => { throw new Error("ended"); };
+const answer = (provider, name, id) => {
+  process.env.EIDNARA_MODEL_EXECUTION_MODEL = `${provider}/${name}`;
+  written = undefined;
+  try {
+    handler({ payload: { model: id, max_tokens: 9, messages: [] } }, { model: { provider, id, api: "anthropic-messages" } });
+  } catch {}
+  return written ?? "take";
+};
+for (const line of readFileSync(process.env.NAMES, "utf8").trimEnd().split("\n")) {
+  const [provider, name, id] = line.split("\t");
+  console.log(JSON.stringify([answer(provider, name, id), answer(provider, `${name}:high`, id), answer(provider, id, id)]));
+}
+"#,
+        &[
+            (MODEL_EXECUTION_MAX_OUTPUT_TOKENS_ENV, "64"),
+            ("NAMES", &table.to_string_lossy()),
+        ],
+    );
+    let answers: Vec<[String; 3]> = stdout
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("answers"))
+        .collect();
+    let rows: Vec<Vec<&str>> = NAMES
+        .lines()
+        .chain(OTHERS.lines())
+        .map(|line| line.split('\t').collect())
+        .collect();
+    assert_eq!(answers.len(), rows.len());
+    for (row, [answer, with_thinking_level, whole_id]) in rows.iter().zip(&answers) {
+        let refusal = format!(
+            "model_execution payload hook: another model: {}/{}\n",
+            row[0], row[2]
+        );
+        let expected = match row[3] {
+            "take" => "take",
+            "refuse" => refusal.as_str(),
+            other => panic!("{row:?}: {other}"),
+        };
+        assert_eq!(answer, expected, "{row:?}");
+        assert_eq!(with_thinking_level, expected, "{row:?} with a level");
+        assert_eq!(whole_id, "take", "{row:?} by its whole id");
+    }
+}
+
+/// The runs of [`runs_that_the_hook_refused`] leave these lines on the standard error of the process that made them, each behind the time of a report, and nothing else: the reason of a refusal in the host's own words, and no byte of an id or of a text that the host does not know. That standard error is the subject, so this binary runs again as a child, which waits for the end of its input: a line that still waits when a process ends is dropped.
+fn pi_run_that_the_hook_refused_leaves_the_reason_in_the_log() {
+    let data = tempfile::tempdir().expect("the child's data root");
+    let mut child = std::process::Command::new(std::env::current_exe().expect("current exe"))
+        .env(FIXTURE_MODE_ENV, "hook_refusals")
+        .env(STATE_ROOT_ENV, data.path())
+        // Removing the data root also removes the child's scratch directories.
+        .env("TMPDIR", data.path())
+        .stdin(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("the child runs");
+    let mut said = Vec::new();
+    for line in BufReader::new(child.stderr.take().expect("stderr")).lines() {
+        let line = line.expect("a line of text");
+        // A report stands behind its time, `YYYY-MM-DDTHH:MM:SSZ`; a line without one is kept whole and matches no report.
+        let text = match line.split_once(' ') {
+            Some((time, text)) if time.len() == 20 && time.ends_with('Z') => text.to_owned(),
+            _ => format!("no time: {line}"),
+        };
+        if text == "every run ended" {
+            drop(child.stdin.take());
+        }
+        said.push(text);
+    }
+    assert!(child.wait().expect("the child ends").success(), "{said:?}");
+    assert_eq!(
+        said,
+        [
+            "eidnara-host: run no-bound: the Pi payload hook refused the request: no output-token field the request's model API reads; refusing to send without generation controls",
+            "eidnara-host: run other-model: the Pi payload hook refused the request: another model",
+            "every run ended",
+        ]
+    );
+    // `hook_refusal` requires a reason whole, from its first byte to its last, on the last line that begins with the hook's prefix, and the whole head of another model.
+    for unknown in [
+        &b"model_execution payload hook: unsupported config shape\nmodel_execution payload hook: unsupported provider payload shape and more\n"[..],
+        b"model_execution payload hook:  unsupported config shape\n",
+        b"model_execution payload hook: unsupported config shape \n",
+        b"model_execution payload hook: unsupported config\n",
+        b"model_execution payload hook: another model\n",
+    ] {
+        assert_eq!(hook_refusal(unknown), None, "{}", unknown.escape_ascii());
+    }
+}
+
+/// The child of the test above.
+fn runs_that_the_hook_refused() {
+    const NO_BOUND: &str = "model_execution payload hook: no output-token field the request's model API reads; refusing to send without generation controls\n";
+    // The last line that begins with the hook's prefix holds the reason. The rate limit gives the error its class and delay.
+    let among_others = format!(
+        "Warning: 429 rate limit; retry after 7 seconds\nmodel_execution payload hook: unsupported config shape\n{NO_BOUND}Pi quotes model_execution payload hook: unsupported provider payload shape\n"
+    );
+    let plain = (
+        "pi backend exited with status 1",
+        ErrorClass::Permanent,
+        None,
+    );
+    let another = PI_ANOTHER_MODEL_STATUS.to_string();
+    let secret = format!("sk-{}\n", "q7".repeat(20));
+    let behind_the_prefix = format!("model_execution payload hook: {secret}");
+    // The host stops a child at the bound of its standard error. It reads at most 8 KiB at a time and keeps each read that fits, so the first one, with the hook's line, is kept; behind a longer read nothing would be kept, and this run would hold nothing. The text cannot pass the bound of `quick_limits`: it travels in a credential's value, which ends at 16 KiB.
+    let limits = SubprocessLimits {
+        max_stderr_bytes: 8 * 1024,
+        ..quick_limits()
+    };
+    let past_the_bound = format!("{NO_BOUND}{}", "x".repeat(limits.max_stderr_bytes));
+    let setup = RunSetup::new();
+    for (run_id, status, stderr, expected) in [
+        (
+            "no-bound",
+            "1",
+            &*among_others,
+            (plain.0, ErrorClass::Transient, Some(7)),
+        ),
+        (
+            "other-model",
+            &*another,
+            "model_execution payload hook: another model: anthropic/a-private-id\n",
+            (
+                "pi has no model anthropic/m; it would use anthropic/a-private-id",
+                ErrorClass::Permanent,
+                None,
+            ),
+        ),
+        ("secret", "1", &*secret, plain),
+        ("secret-behind-the-prefix", "1", &*behind_the_prefix, plain),
+        // The hook ends the process with a failing status where it refuses a request.
+        (
+            "clean-exit",
+            "0",
+            NO_BOUND,
+            (
+                "pi backend output rejected: output ended without a terminal event",
+                ErrorClass::Permanent,
+                None,
+            ),
+        ),
+        // A child that the host stopped has no exit status.
+        (
+            "stopped",
+            "1",
+            &*past_the_bound,
+            (
+                "pi backend exceeded its bounded output limit",
+                ErrorClass::Permanent,
+                None,
+            ),
+        ),
+    ] {
+        let backend = pi_backend_with_limits(
+            &setup,
+            &[(EXIT_ENV, status), (STDERR_ENV, stderr)],
+            Vec::new(),
+            None,
+            limits.clone(),
+        );
+        let mut asked = request(setup.project.path(), Harness::Pi, "anthropic/m", None);
+        asked.run_id = run_id.to_owned();
+        let (terminal, _) = execute(&backend, asked);
+        let error = failed(&terminal);
+        assert_eq!(
+            (&*error.message, error.class, error.retry_after_secs),
+            expected,
+            "{run_id}"
+        );
+    }
+    host_runtime::reportln!("every run ended");
+    let _ = std::io::stdin().read_to_end(&mut Vec::new());
+}
+
+/// A run whose model Pi does not have fails for good with the name and the model Pi would have used, both under the provider the user wrote. Pi is not started for that name again, and another name is run as before.
+fn pi_run_for_a_model_pi_does_not_have_names_both_models() {
+    // The first line alone would read as a missing credential, which gets the canonical provider.
+    const STDERR: &str = "Warning: 401 unauthorized\nmodel_execution payload hook: another model: openai-codex/gpt-6.3-astra\n";
+    let expected = "pi has no model openai/gpt-6; it would use openai/gpt-6.3-astra";
+    let status = &*PI_ANOTHER_MODEL_STATUS.to_string();
+    let setup = RunSetup::new();
+    let started = setup.out.path().join("argv.json");
+    let refused = RefusedModels::default();
+    let backend = pi_backend(
+        &setup,
+        &[(EXIT_ENV, status), (STDERR_ENV, STDERR)],
+        Vec::new(),
+        None,
+    )
+    .with_refused_models(refused.clone());
+    for starts in [true, false] {
+        let (terminal, _) = execute(
+            &backend,
+            request(setup.project.path(), Harness::Pi, "openai/gpt-6", None),
+        );
+        let error = failed(&terminal);
+        assert_eq!(error.message, expected);
+        assert_eq!(error.class, ErrorClass::Permanent);
+        assert_eq!(started.exists(), starts);
+        if starts {
+            fs::remove_file(&started).expect("argv");
+        }
+    }
+    assert_eq!(
+        refused.taken_for("openai/gpt-6").as_deref(),
+        Some("openai/gpt-6.3-astra")
+    );
+    assert_eq!(refused.taken_for("openai/gpt-6.1"), None);
+    let (terminal, _) = execute(
+        &backend,
+        request(setup.project.path(), Harness::Pi, "openai/gpt-6.1", None),
+    );
+    assert!(failed(&terminal).message.contains("openai/gpt-6.1;"));
+    assert!(started.exists());
+
+    // A cleanup that failed stays in the text.
+    let setup = RunSetup::new();
+    let backend = pi_backend(
+        &setup,
+        &[
+            (EXIT_ENV, status),
+            (STDERR_ENV, STDERR),
+            (SABOTAGE_ENV, "1"),
+        ],
+        Vec::new(),
+        None,
+    );
+    let (terminal, _) = execute(
+        &backend,
+        request(
+            setup.project.path(),
+            Harness::Pi,
+            "openai/gpt-6",
+            Some(SYSTEM_SENTINEL),
+        ),
+    );
+    let message = &failed(&terminal).message;
+    assert!(
+        message.starts_with(&format!("{expected}; additionally ")),
+        "{message}"
+    );
+    repair_sabotaged_dir(&setup);
+}
+
+/// Only an id of the provider that was asked for, short and printable, is taken out of the child's standard error, and only behind the hook's own exit status. Pi itself ends with 1 for what fails in it, and the same line on standard error gives no id then.
+fn pi_refusal_without_a_readable_id_stays_a_plain_failure() {
+    let long = "x".repeat(257);
+    let status = &*PI_ANOTHER_MODEL_STATUS.to_string();
+    for (id, exit) in [
+        ("openrouter/gpt-6.3-astra", status),
+        ("openai-codex/", status),
+        ("openai-codex/gpt 6", status),
+        (&*format!("openai-codex/{long}"), status),
+        ("openai-codex/gpt-6.3-astra", "1"),
+    ] {
+        let setup = RunSetup::new();
+        let refused = RefusedModels::default();
+        let backend = pi_backend(
+            &setup,
+            &[
+                (EXIT_ENV, exit),
+                (
+                    STDERR_ENV,
+                    &format!("model_execution payload hook: another model: {id}\n"),
+                ),
+            ],
+            Vec::new(),
+            None,
+        )
+        .with_refused_models(refused.clone());
+        let (terminal, _) = execute(
+            &backend,
+            request(setup.project.path(), Harness::Pi, "openai/gpt-6", None),
+        );
+        assert_eq!(
+            failed(&terminal).message,
+            format!("pi backend exited with status {exit}"),
+            "{id}"
+        );
+        assert!(refused.is_empty(), "{id}");
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -2557,11 +3324,31 @@ fn success_transcripts_align_across_harnesses() {
 }
 
 fn run_opencode_transcript(lines: &[serde_json::Value]) -> (BackendTerminal, Vec<BackendEvent>) {
+    run_opencode_exiting(lines, "0")
+}
+
+/// OpenCode writes the error of a session to its output, nothing to stderr, and exits with 1.
+fn run_opencode_error(error: serde_json::Value) -> (BackendTerminal, Vec<BackendEvent>) {
+    run_opencode_exiting(
+        &[
+            serde_json::json!({"type": "error", "timestamp": 1, "sessionID": "ses_x", "error": error}),
+        ],
+        "1",
+    )
+}
+
+fn run_opencode_exiting(
+    lines: &[serde_json::Value],
+    exit: &str,
+) -> (BackendTerminal, Vec<BackendEvent>) {
     let setup = RunSetup::new();
     let transcript = write_transcript(setup.scratch.path(), "t.ndjson", lines);
     let backend = opencode_backend(
         &setup,
-        &[(TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy())],
+        &[
+            (TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy()),
+            (EXIT_ENV, exit),
+        ],
     );
     execute(
         &backend,
@@ -2596,12 +3383,9 @@ fn run_pi_transcript(lines: &[serde_json::Value]) -> (BackendTerminal, Vec<Backe
 
 fn provider_error_metadata_preserved() {
     // A transient rate limit includes an explicit retry delay.
-    let (terminal, _) = run_opencode_transcript(&[serde_json::json!({
-        "type": "error",
-        "timestamp": 1,
-        "sessionID": "ses_x",
-        "error": {"name": "APIError", "data": {"message": "Rate limit exceeded", "statusCode": 429, "retryAfter": 120, "isRetryable": true}},
-    })]);
+    let (terminal, _) = run_opencode_error(
+        serde_json::json!({"name": "APIError", "data": {"message": "Rate limit exceeded", "statusCode": 429, "retryAfter": 120, "isRetryable": true}}),
+    );
     let error = failed(&terminal);
     assert_eq!(error.class, ErrorClass::Transient);
     assert_eq!(error.retry_after_secs, Some(120));
@@ -2613,23 +3397,54 @@ fn provider_error_metadata_preserved() {
         "provider text must not be forwarded: {:?}",
         error.message
     );
-    assert!(error.message.contains("status 429"));
+    assert_eq!(
+        error.message,
+        "opencode provider reported an error (status 429) before it exited with status 1"
+    );
 
-    // The parser classifies the response status as an authentication failure.
-    let (terminal, _) = run_opencode_transcript(&[serde_json::json!({
-        "type": "error",
-        "error": {"name": "APIError", "data": {"message": "Invalid credentials", "statusCode": 401}},
-    })]);
-    assert_eq!(failed(&terminal).class, ErrorClass::AuthRequired);
-
-    // The parser classifies the response as a permanent provider rejection.
-    let (terminal, _) = run_opencode_transcript(&[serde_json::json!({
-        "type": "error",
-        "error": {"name": "BadRequestError", "data": {"message": "model does not exist"}},
-    })]);
-    let error = failed(&terminal);
-    assert_eq!(error.class, ErrorClass::Permanent);
-    assert_eq!(error.retry_after_secs, None);
+    for (error, class, message) in [
+        // The response status names an authentication failure.
+        (
+            serde_json::json!({"name": "APIError", "data": {"message": "Invalid credentials", "statusCode": 401}}),
+            ErrorClass::AuthRequired,
+            "opencode provider reported an error (status 401)",
+        ),
+        (
+            serde_json::json!({"name": "APIError", "data": {"message": "Forbidden", "statusCode": 403}}),
+            ErrorClass::AuthRequired,
+            "opencode provider reported an error (status 403)",
+        ),
+        // Bedrock names in a header that it denies the model and not the credential.
+        (
+            serde_json::json!({"name": "APIError", "data": {
+                "message": "You don't have access to the model with the specified model ID.",
+                "statusCode": 403,
+                "responseHeaders": {"x-amzn-errortype": "AccessDeniedException"},
+            }}),
+            ErrorClass::Permanent,
+            "opencode provider reported an error (status 403)",
+        ),
+        (
+            serde_json::json!({"name": "APIError", "data": {"message": "model does not exist"}}),
+            ErrorClass::Permanent,
+            "opencode provider reported an error",
+        ),
+        // What 1.19.6 writes for a fault of its own.
+        (
+            serde_json::json!({"name": "UnknownError", "data": {"message": "Unexpected server error. Check server logs for details.", "ref": "err_1"}}),
+            ErrorClass::Permanent,
+            "opencode reported a fault of its own without a reason; it can end so for a model name that it does not know",
+        ),
+    ] {
+        let (terminal, _) = run_opencode_error(error);
+        let error = failed(&terminal);
+        assert_eq!(error.class, class, "{message}");
+        assert_eq!(
+            error.message,
+            format!("{message} before it exited with status 1")
+        );
+        assert_eq!(error.retry_after_secs, None);
+    }
 
     // The parser treats a `length` finish reason as `FinishReason::Length`, not an error.
     let (terminal, events) = run_opencode_transcript(&[
@@ -2697,18 +3512,163 @@ fn provider_error_metadata_preserved() {
     assert_eq!(failed(&terminal).class, ErrorClass::Transient);
 }
 
+fn opencode_filter_passes_only_its_tally() {
+    use host_runtime::model_execution::backend::is_content_filter;
+    use serde_json::json;
+
+    const UNKEPT: &str = "unkept text";
+    let tally = TokenUsage::from_wire(&json!({
+        "input": 10, "output": 10, "cache_read": 0, "cache_write": 0
+    }))
+    .unwrap();
+    for (exit, has_text, written, lost, expected) in [
+        ("1", true, 10, false, Some(tally)),
+        ("1", false, 10, false, Some(tally)),
+        ("0", true, 10, false, Some(tally)),
+        ("1", true, 0, false, None),
+        ("1", true, 10, true, None),
+    ] {
+        let mut lines = opencode_success_lines(UNKEPT);
+        lines[2]["part"]["reason"] = json!("content-filter");
+        lines[2]["part"]["tokens"] = json!({
+            "input": 10, "output": written, "reasoning": if written == 0 { 2 } else { 0 },
+            "cache": {"read": 0, "write": 0}
+        });
+        if !has_text {
+            lines.remove(1);
+        }
+        lines.push(if lost {
+            json!({"type": "error", "error": {"name": "UnknownError", "data": {"message": "read ECONNRESET"}}})
+        } else {
+            json!({"type": "error", "error": {"name": "ContentFilterError", "data": {"message": "blocked"}}})
+        });
+        let (terminal, events) = run_opencode_exiting(&lines, exit);
+        let error = failed(&terminal);
+        if lost {
+            assert!(error.message.contains("connection"), "{error:?}");
+        } else {
+            assert!(is_content_filter(&error.message), "{error:?}");
+        }
+        assert!(!error.message.contains(UNKEPT));
+        assert_eq!(
+            error.message.ends_with(" before it exited with status 1"),
+            exit == "1"
+        );
+        let mut expected_events = vec![BackendEvent::HarnessDispatch {
+            harness: Harness::OpenCode,
+        }];
+        expected_events.extend(expected.map(BackendEvent::ReportedUsage));
+        assert_eq!(
+            events, expected_events,
+            "exit {exit}, written {written}, lost {lost}"
+        );
+    }
+}
+
+/// The error of a run that exits with 1 is taken where the whole output is well formed and the whole prompt went in, and never with a part of an answer.
+fn an_error_before_exit_1_is_the_runs_end() {
+    let error = |message: &str, status: u64| {
+        serde_json::json!({
+            "type": "error",
+            "error": {"name": "APIError", "data": {"message": message, "statusCode": status}},
+        })
+    };
+    let text =
+        serde_json::json!({"type": "text", "part": {"type": "text", "text": "HALF-AN-ANSWER"}});
+    let no_text = |events: &[BackendEvent]| {
+        assert!(
+            !events
+                .iter()
+                .any(|event| matches!(event, BackendEvent::AssistantText { .. })),
+            "{events:?}"
+        );
+    };
+
+    // OpenCode can write one failure twice: as it was, or without what the provider said.
+    let bare = serde_json::json!({
+        "type": "error",
+        "error": {"name": "UnknownError", "data": {"message": "prompt failed"}},
+    });
+    for again in [error("no such model", 404), bare.clone()] {
+        let lines = [text.clone(), error("no such model", 404), again];
+        let (terminal, events) = run_opencode_exiting(&lines, "1");
+        assert_eq!(
+            failed(&terminal).message,
+            "opencode provider reported an error (status 404) before it exited with status 1"
+        );
+        no_text(&events);
+
+        // Behind a clean exit a second error stays a contradiction.
+        let (terminal, events) = run_opencode_exiting(&lines, "0");
+        assert_eq!(
+            failed(&terminal).message,
+            "opencode backend output rejected: contradictory terminal at line 3"
+        );
+        no_text(&events);
+    }
+
+    let mut answered_then_failed = opencode_success_lines("HALF-AN-ANSWER");
+    answered_then_failed.push(error("late failure", 500));
+    let without_a_name = serde_json::json!({"type": "error", "error": "no such model"});
+    let without_data = serde_json::json!({"type": "error", "error": {"name": "UnknownError"}});
+    for (lines, exit) in [
+        // An answer is worth nothing behind a failed exit.
+        (opencode_success_lines("HALF-AN-ANSWER"), "1"),
+        (answered_then_failed, "1"),
+        (vec![without_a_name.clone()], "1"),
+        // A second line is read as the first is, and may not say something else.
+        (vec![error("no", 404), without_a_name], "1"),
+        (vec![error("no", 404), without_data], "1"),
+        (vec![error("no", 404), error("no", 403)], "1"),
+        (vec![bare, error("no", 404)], "1"),
+        // The run went on behind its error.
+        (
+            vec![error("no", 404), serde_json::json!({"type": "step_start"})],
+            "1",
+        ),
+        (vec![text], "1"),
+        (Vec::new(), "1"),
+        (vec![error("no", 404)], "3"),
+    ] {
+        let (terminal, events) = run_opencode_exiting(&lines, exit);
+        assert_eq!(
+            failed(&terminal).message,
+            format!("opencode backend exited with status {exit}"),
+            "{lines:?}"
+        );
+        no_text(&events);
+    }
+
+    // A run that never read its whole prompt says nothing of it.
+    let setup = RunSetup::new();
+    let transcript = write_transcript(setup.scratch.path(), "unread.ndjson", &[error("no", 404)]);
+    let backend = opencode_backend(
+        &setup,
+        &[
+            (TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy()),
+            (BEHAVIOR_ENV, "ignore_stdin_print_transcript"),
+            (EXIT_ENV, "1"),
+        ],
+    );
+    let mut request = request(setup.project.path(), Harness::OpenCode, "anthropic/m", None);
+    request.prompt = "p".repeat(1024 * 1024);
+    let (terminal, _) = execute(&backend, request);
+    assert_eq!(
+        failed(&terminal).message,
+        "opencode backend exited with status 1"
+    );
+}
+
 /// Provider-supplied retry delays from text and `retryAfter` clamp to 3600 seconds.
 fn hostile_retry_delays_are_clamped() {
-    let (terminal, _) = run_opencode_transcript(&[serde_json::json!({
-        "type": "error",
-        "error": {"name": "APIError", "data": {"message": "Rate limit exceeded", "statusCode": 429, "retryAfter": 99_999_999_999u64, "isRetryable": true}},
-    })]);
+    let (terminal, _) = run_opencode_error(
+        serde_json::json!({"name": "APIError", "data": {"message": "Rate limit exceeded", "statusCode": 429, "retryAfter": 99_999_999_999u64, "isRetryable": true}}),
+    );
     assert_eq!(failed(&terminal).retry_after_secs, Some(3600));
 
-    let (terminal, _) = run_opencode_transcript(&[serde_json::json!({
-        "type": "error",
-        "error": {"name": "APIError", "data": {"message": "overloaded, retrying after 99999999999 seconds"}},
-    })]);
+    let (terminal, _) = run_opencode_error(
+        serde_json::json!({"name": "APIError", "data": {"message": "overloaded, retrying after 99999999999 seconds"}}),
+    );
     assert_eq!(failed(&terminal).retry_after_secs, Some(3600));
 
     let (terminal, _) = run_pi_transcript(&pi_error_lines(
@@ -3176,6 +4136,59 @@ fn timeout_reaps_leader_and_grandchild() {
     assert_process_gone(read_pid(&setup.out.path().join("grandchild.pid")));
 }
 
+/// Rejects an adapter that adds its run timeout to a clock ahead of the check that `run` makes: a timeout that no clock can hold is a panic there. The longest one that is allowed still starts the harness.
+fn assert_an_unholdable_timeout_is_refused(
+    harness: Harness,
+    model: &str,
+    start: impl Fn(&RunSetup, SubprocessLimits) -> Box<dyn LlmExecutionBackend>,
+) {
+    let longest = host_runtime::config::MAX_CONFIG_DURATION;
+    for run_timeout in [Duration::MAX, longest + Duration::from_nanos(1), longest] {
+        let setup = RunSetup::new();
+        let limits = SubprocessLimits {
+            run_timeout,
+            ..quick_limits()
+        };
+        let backend = start(&setup, limits);
+        let (terminal, _) = execute(
+            &*backend,
+            request(setup.project.path(), harness, model, None),
+        );
+        let started = setup.out.path().join("argv.json").exists();
+        assert_eq!(started, run_timeout == longest, "{run_timeout:?}");
+        if !started {
+            let error = failed(&terminal);
+            let refused = format!(
+                "{} backend run could not start (invalid input parameter)",
+                harness.as_str()
+            );
+            assert_eq!(error.message, refused);
+            assert_eq!(error.class, ErrorClass::Permanent);
+        }
+    }
+}
+
+fn opencode_refuses_a_run_timeout_that_no_clock_holds() {
+    let model = "anthropic/claude-test";
+    assert_an_unholdable_timeout_is_refused(Harness::OpenCode, model, |setup, limits| {
+        Box::new(opencode_backend_with_limits(setup, &[], limits))
+    });
+}
+
+/// The same for Pi, where the refused timeout is answered ahead of a model that Pi is known not to have.
+fn pi_refuses_a_run_timeout_that_no_clock_holds() {
+    let model = "openai/gpt-6";
+    assert_an_unholdable_timeout_is_refused(Harness::Pi, model, |setup, limits| {
+        let refused = RefusedModels::default();
+        let past = limits.run_timeout > host_runtime::config::MAX_CONFIG_DURATION;
+        if past && limits.run_timeout != Duration::MAX {
+            refused.record(model, "openai/other");
+        }
+        let backend = pi_backend_with_limits(setup, &[], Vec::new(), None, limits);
+        Box::new(backend.with_refused_models(refused))
+    });
+}
+
 fn pi_lingering_child_drained_after_terminal() {
     let setup = RunSetup::new();
     let transcript = write_transcript(
@@ -3376,6 +4389,15 @@ fn pi_alias_credential_failure_retries_canonical_provider() {
     assert!(events.iter().any(
         |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "canonical answer")
     ));
+    let replacement = events
+        .iter()
+        .position(|event| matches!(event, BackendEvent::AttemptReplaced))
+        .unwrap();
+    let answer = events.iter().position(|event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "canonical answer")).unwrap();
+    assert!(
+        replacement < answer,
+        "clear the old tally before the replacement answers"
+    );
     // The retry's argv contains the canonical reference, not the alias.
     let args = setup.argv();
     assert!(args.iter().any(|arg| arg == "openai/m"), "{args:?}");
@@ -3383,131 +4405,30 @@ fn pi_alias_credential_failure_retries_canonical_provider() {
     assert!(setup.out.path().join("alias-attempted").exists());
 }
 
-/// A provider that refuses the temperature for the model gets the request once more without it.
-fn pi_rejected_temperature_retries_without_temperature() {
-    let setup = RunSetup::new();
-    let backend = pi_backend(
-        &setup,
-        &[(BEHAVIOR_ENV, "temperature_rejected")],
-        Vec::new(),
-        None,
-    );
-    let (terminal, events) = execute(
-        &backend,
-        request(setup.project.path(), Harness::Pi, "anthropic/m", None),
-    );
-    assert!(
-        matches!(terminal, BackendTerminal::Completed { .. }),
-        "{terminal:?}"
-    );
-    assert!(events.iter().any(
-        |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "native decoding answer")
-    ));
-    assert!(setup.out.path().join("temperature-attempted").exists());
-}
-
-/// After a temperature refusal, later requests to that model ref run with native decoding; each distinct model ref first receives the requested temperature.
-fn pi_remembered_temperature_refusal_skips_the_refused_attempt() {
-    let setup = RunSetup::new();
-    let backend = pi_backend(
-        &setup,
-        &[(BEHAVIOR_ENV, "temperature_rejected")],
-        Vec::new(),
-        None,
-    );
-    let marker = setup.out.path().join("temperature-attempted");
-    for (model, refused_attempt) in [
-        ("anthropic/m", true),
-        ("anthropic/m", false),
-        ("anthropic/other", true),
-        ("anthropic/other", false),
-    ] {
-        let _ = fs::remove_file(&marker);
-        let (terminal, events) = execute(
+/// A Google request of either spelling runs once as `google`, its one provider, so its credential failure ends the
+/// run.
+fn pi_google_credential_failure_runs_once_as_google() {
+    for model in ["google/m", "google-antigravity/m"] {
+        let setup = RunSetup::new();
+        let backend = pi_backend(
+            &setup,
+            &[(BEHAVIOR_ENV, "alias_auth_retry")],
+            Vec::new(),
+            None,
+        );
+        let (terminal, _) = execute(
             &backend,
             request(setup.project.path(), Harness::Pi, model, None),
         );
         assert!(
-            matches!(terminal, BackendTerminal::Completed { .. }),
+            matches!(&terminal, BackendTerminal::Failed(error) if error.class == ErrorClass::AuthRequired),
             "{model}: {terminal:?}"
         );
-        assert!(events.iter().any(
-            |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "native decoding answer")
-        ));
-        assert_eq!(marker.exists(), refused_attempt, "{model}");
+        let args = setup.argv();
+        let model_index = args.iter().position(|arg| arg == "--model").expect("model");
+        assert_eq!(args[model_index + 1], "google/m", "{model}");
+        assert!(setup.out.path().join("alias-attempted").exists(), "{model}");
     }
-}
-
-fn pi_remembered_alias_refusal_keeps_temperature_for_canonical_provider() {
-    let setup = RunSetup::new();
-    let backend = pi_backend(
-        &setup,
-        &[(BEHAVIOR_ENV, "alias_refuses_temperature")],
-        Vec::new(),
-        None,
-    );
-    let (terminal, events) = execute(
-        &backend,
-        request(setup.project.path(), Harness::Pi, "openai/m", None),
-    );
-    assert!(
-        matches!(terminal, BackendTerminal::Completed { .. }),
-        "{terminal:?}"
-    );
-    assert!(events.iter().any(
-        |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "alias answer")
-    ));
-    fs::write(setup.out.path().join("alias-credentials-expired"), b"1")
-        .expect("expire alias credentials");
-    let (terminal, events) = execute(
-        &backend,
-        request(setup.project.path(), Harness::Pi, "openai/m", None),
-    );
-    assert!(
-        matches!(terminal, BackendTerminal::Completed { .. }),
-        "{terminal:?}"
-    );
-    assert!(events.iter().any(
-        |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "canonical answer")
-    ));
-    assert_eq!(
-        fs::read_to_string(setup.out.path().join("canonical-temperature"))
-            .expect("canonical attempt ran"),
-        "0.25"
-    );
-}
-
-/// A temperature refusal applies to the model ref that refused it: when the alias refuses the temperature and its
-/// no-temperature retry then fails on credentials, the canonical provider still receives the admitted temperature.
-fn pi_alias_refusal_then_credential_failure_keeps_temperature_for_canonical_provider() {
-    let setup = RunSetup::new();
-    let backend = pi_backend(
-        &setup,
-        &[(BEHAVIOR_ENV, "alias_refuses_temperature")],
-        Vec::new(),
-        None,
-    );
-    fs::write(
-        setup.out.path().join("alias-expires-without-temperature"),
-        b"1",
-    )
-    .expect("expire alias credentials after the refusal");
-    let (terminal, events) = execute(
-        &backend,
-        request(setup.project.path(), Harness::Pi, "openai/m", None),
-    );
-    assert!(
-        matches!(terminal, BackendTerminal::Completed { .. }),
-        "{terminal:?}"
-    );
-    assert!(events.iter().any(
-        |event| matches!(event, BackendEvent::AssistantText { text, .. } if text == "canonical answer")
-    ));
-    assert_eq!(
-        fs::read_to_string(setup.out.path().join("canonical-temperature"))
-            .expect("canonical attempt ran"),
-        "0.25"
-    );
 }
 
 /// `AuthRequired` received during Pi's shutdown gap must trigger the canonical retry.
@@ -3755,10 +4676,174 @@ fn model_execution_send_request() -> (SendRequest, Vec<u8>) {
             provider: "anthropic".to_owned(),
             model: "m".to_owned(),
             max_output_tokens: 32_000,
-            temperature: Some(0.25),
         },
         b"frozen-send-bytes".to_vec(),
     )
+}
+
+fn parsed_usage_survives_each_replay_limit() {
+    let answer = "a".repeat(24 * 1024);
+    let usage = serde_json::json!({"input": 12, "output": 7, "cache_read": 4, "cache_write": 0});
+    let observation = RunObservation::Observed(Some(TokenUsage::from_wire(&usage).unwrap()));
+    let runtime = rt();
+    for harness in [Harness::OpenCode, Harness::Pi] {
+        let setup = RunSetup::new();
+        let lines = match harness {
+            Harness::OpenCode => {
+                let mut lines = opencode_success_lines(&answer);
+                lines[2]["part"]["tokens"] = serde_json::json!({
+                    "input": 12, "output": 5, "reasoning": 2, "cache": {"read": 4, "write": 0}
+                });
+                lines
+            }
+            Harness::Pi => {
+                let mut lines = pi_success_lines(&answer, "stop");
+                lines[4]["message"]["usage"] = serde_json::json!({
+                    "input": 12, "output": 7, "reasoning": 2, "cacheRead": 4, "cacheWrite": 0
+                });
+                lines
+            }
+        };
+        let file = write_transcript(setup.scratch.path(), "usage.ndjson", &lines);
+        let path = file.to_string_lossy();
+        let extra = [(TRANSCRIPT_FILE_ENV, path.as_ref())];
+        let backend: Arc<dyn LlmExecutionBackend> = match harness {
+            Harness::OpenCode => Arc::new(opencode_backend(&setup, &extra)),
+            Harness::Pi => Arc::new(pi_backend(&setup, &extra, Vec::new(), None)),
+        };
+        let key = SessionKey {
+            project_root: setup.project.path().to_path_buf(),
+            harness,
+            session: "usage-after-parse".to_owned(),
+        };
+        for (limits, bound) in [
+            (ModelExecutionLimits::default(), None),
+            (
+                ModelExecutionLimits {
+                    max_run_replay_bytes: 12 * 1024,
+                    ..ModelExecutionLimits::default()
+                },
+                Some("replay exceeded the per-run retained cap"),
+            ),
+            (
+                ModelExecutionLimits {
+                    max_retained_bytes: 20 * 1024,
+                    ..ModelExecutionLimits::default()
+                },
+                Some("aggregate retained budget is exhausted"),
+            ),
+        ] {
+            let supervisor = Supervisor::with_limits(Arc::clone(&backend), limits);
+            runtime.block_on(async {
+                let (send, body) = model_execution_send_request();
+                let run = supervisor.send(&key, send, &body).unwrap();
+                let mut stream = supervisor.subscribe(&key).unwrap();
+                let mut replay = Vec::new();
+                tokio::time::timeout(Duration::from_secs(30), async {
+                    while let Some(frame) = stream.next().await {
+                        replay.push(serde_json::from_slice::<serde_json::Value>(&frame).unwrap());
+                    }
+                })
+                .await
+                .expect("the replay closes after the terminal");
+                let terminal = &replay.last().unwrap()["unit"];
+                assert_eq!(terminal["run_id"], run, "{harness:?}, {bound:?}");
+                assert_eq!(terminal["usage"], usage, "{harness:?}, {bound:?}");
+                let mut text = replay
+                    .iter()
+                    .filter(|event| event["unit"]["type"] == "assistant_message");
+                match bound {
+                    Some(message) => {
+                        assert_eq!(terminal["type"], "error", "{harness:?}");
+                        assert_eq!(terminal["error"]["message"], message, "{harness:?}");
+                    }
+                    None => {
+                        assert_eq!(terminal["type"], "run_finished", "{harness:?}");
+                        let unit = text.next().expect("the roomy run publishes the answer");
+                        let shown = unit
+                            .pointer("/unit/message/content/0/text")
+                            .and_then(serde_json::Value::as_str);
+                        assert_eq!(shown, Some(answer.as_str()), "{harness:?}");
+                    }
+                }
+                assert!(text.next().is_none(), "{harness:?}, {bound:?}");
+                let receipt = supervisor.claim_usage(&key, &run).unwrap();
+                assert!(supervisor.claim_usage(&key, &run).is_none());
+                supervisor.delete(&key).await.unwrap();
+                assert_eq!(
+                    receipt.observation(),
+                    Some(observation),
+                    "{harness:?}, {bound:?}"
+                );
+            });
+        }
+    }
+}
+
+/// A run that the adapter refuses ahead of its fork let no child go, so its receipt is unsent though the run had
+/// started. A child that was let go and answered without a report is a call without one.
+fn only_a_child_that_was_let_go_makes_a_run_a_call() {
+    let runtime = rt();
+    for harness in [Harness::OpenCode, Harness::Pi] {
+        for (run_timeout, observation) in [
+            (Duration::MAX, RunObservation::Unsent),
+            (quick_limits().run_timeout, RunObservation::Observed(None)),
+        ] {
+            let setup = RunSetup::new();
+            let lines = match harness {
+                Harness::OpenCode => opencode_success_lines("ok"),
+                Harness::Pi => pi_success_lines("ok", "stop"),
+            };
+            let file = write_transcript(setup.scratch.path(), "plain.ndjson", &lines);
+            let path = file.to_string_lossy();
+            let extra = [(TRANSCRIPT_FILE_ENV, path.as_ref())];
+            let limits = SubprocessLimits {
+                run_timeout,
+                ..quick_limits()
+            };
+            let backend: Arc<dyn LlmExecutionBackend> = match harness {
+                Harness::OpenCode => Arc::new(opencode_backend_with_limits(&setup, &extra, limits)),
+                Harness::Pi => Arc::new(pi_backend_with_limits(
+                    &setup,
+                    &extra,
+                    Vec::new(),
+                    None,
+                    limits,
+                )),
+            };
+            let key = SessionKey {
+                project_root: setup.project.path().to_path_buf(),
+                harness,
+                session: "let-go".to_owned(),
+            };
+            let supervisor = Supervisor::new(backend);
+            runtime.block_on(async {
+                let (send, body) = model_execution_send_request();
+                let run = supervisor.send(&key, send, &body).unwrap();
+                let mut stream = supervisor.subscribe(&key).unwrap();
+                let mut replay = Vec::new();
+                tokio::time::timeout(Duration::from_secs(30), async {
+                    while let Some(frame) = stream.next().await {
+                        replay.push(serde_json::from_slice::<serde_json::Value>(&frame).unwrap());
+                    }
+                })
+                .await
+                .expect("the replay closes after the terminal");
+                let sent = observation != RunObservation::Unsent;
+                assert_eq!(replay[0]["unit"]["type"], "run_started", "{harness:?}");
+                let terminal = &replay.last().unwrap()["unit"];
+                assert_eq!(terminal["run_id"], run, "{harness:?}, {sent}");
+                let kind = if sent { "run_finished" } else { "error" };
+                assert_eq!(terminal["type"], kind, "{harness:?}");
+                assert!(terminal.get("usage").is_none(), "{harness:?}, {sent}");
+                let executed = setup.out.path().join("argv.json").exists();
+                assert_eq!(executed, sent, "{harness:?}");
+                let receipt = supervisor.claim_usage(&key, &run).unwrap();
+                assert_eq!(receipt.observation(), Some(observation), "{harness:?}");
+                supervisor.delete(&key).await.unwrap();
+            });
+        }
+    }
 }
 
 fn supervisor_delete_reaps_group() {
@@ -4277,7 +5362,10 @@ fn pi_auto_retry_supersedes_the_failed_attempts_terminal() {
         .iter()
         .filter_map(|event| match event {
             BackendEvent::AssistantText { text, .. } => Some(text.as_str()),
-            BackendEvent::HarnessDispatch { .. } | BackendEvent::AnsweringModel { .. } => None,
+            BackendEvent::HarnessDispatch { .. }
+            | BackendEvent::AnsweringModel { .. }
+            | BackendEvent::ReportedUsage(_)
+            | BackendEvent::AttemptReplaced => None,
         })
         .collect();
     assert_eq!(
@@ -4321,7 +5409,6 @@ fn pi_retry_announcement_without_a_new_terminal_fails_as_missing() {
 }
 
 /// A crash bypasses `PrivateDir::cleanup` and `Drop`; startup removes only directories whose recorded owner is provably gone.
-/// host's.
 fn crash_orphaned_run_dirs_swept_only_for_dead_owners() {
     use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
 
@@ -4329,21 +5416,594 @@ fn crash_orphaned_run_dirs_swept_only_for_dead_owners() {
     let mine = PrivateDir::create(&state_root(), "model_execution-test-live").expect("create live");
     let mine_path = mine.path().to_path_buf();
 
-    let root = state_root().run_root().expect("run root");
-    let orphan = root.join("model_execution-test-orphan-ffffffffffffffff-2-1-000000000000dead");
-    fs::create_dir(&orphan).expect("create orphan dir");
-    fs::write(orphan.join("prompt.txt"), b"SENSITIVE-PROMPT").expect("seed orphan");
+    let name = mine_path.file_name().and_then(|name| name.to_str());
+    let fields: Vec<_> = name.expect("run dir name").rsplitn(5, '-').collect();
+    let [nonce, start, pid, boot, prefix] = fields[..] else {
+        panic!("a run directory's name has five fields: {fields:?}");
+    };
+    let later = start.parse::<u64>().expect("start") + 1;
+    // Every build wrote this tag. A reader and a writer that changed it together would sweep an earlier build's live directory as another boot's.
+    let boot_id = fs::read_to_string("/proc/sys/kernel/random/boot_id").expect("boot id");
+    assert_eq!(boot, &boot_id.trim().replace('-', "")[..16]);
+    // Each orphan differs from the live directory in one field: the boot, the owner's start time, or a process id above the kernel's limit, which no process has.
+    let orphans = [
+        format!("{prefix}-x{}-{pid}-{start}-{nonce}", &boot[1..]),
+        format!("{prefix}-{boot}-{pid}-{later}-{nonce}"),
+        format!("{prefix}-{boot}-999999999-{start}-{nonce}"),
+    ]
+    .map(|name| mine_path.with_file_name(name));
+    for orphan in &orphans {
+        fs::create_dir(orphan).expect("create orphan dir");
+        fs::write(orphan.join("prompt.txt"), b"SENSITIVE-PROMPT").expect("seed orphan");
+    }
+    // Another host of this boot: a child of this test, named by its own process id and the start time its stat line gives.
+    let mut other = std::process::Command::new("/bin/sleep")
+        .arg("30")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("another owner");
+    let other_pid = other.id();
+    let other_stat = || {
+        let stat = fs::read_to_string(format!("/proc/{other_pid}/stat")).expect("its stat");
+        let fields = stat.rsplit_once(')').expect("behind the command").1;
+        let mut fields = fields.split_ascii_whitespace().map(str::to_owned);
+        // The state is the stat line's third field and the start time its twenty-second.
+        let state = fields.next().expect("state");
+        (state, fields.nth(18).expect("start time"))
+    };
+    let (_, other_start) = other_stat();
+    let theirs = format!("{prefix}-{boot}-{other_pid}-{other_start}-{nonce}");
+    let theirs = mine_path.with_file_name(theirs);
+    fs::create_dir(&theirs).expect("create another owner's dir");
+    fs::write(theirs.join("prompt.txt"), b"SENSITIVE-PROMPT").expect("seed it");
 
     assert!(
-        sweep_orphaned_run_dirs(&state_root()).expect("sweep completes") >= 1,
+        sweep_orphaned_run_dirs(&state_root()).expect("sweep completes") >= orphans.len(),
         "a dead owner's run directory must be removed"
     );
-    assert!(!orphan.exists(), "the orphaned run directory must be gone");
+    for orphan in &orphans {
+        assert!(!orphan.exists(), "{} must be gone", orphan.display());
+    }
     assert!(
         mine_path.exists(),
         "a live host's run directory must survive the sweep"
     );
+    assert!(
+        theirs.join("prompt.txt").exists(),
+        "another live host's run directory must survive the sweep"
+    );
+
+    // A crashed host can stay a zombie until it is reaped, and it can no longer use its files.
+    other.kill().expect("end the other owner");
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while other_stat() != ("Z".to_owned(), other_start.clone()) {
+        assert!(Instant::now() < deadline, "the owner never became a zombie");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        sweep_orphaned_run_dirs(&state_root()).expect("sweep completes") >= 1,
+        "a zombie owner's run directory must be removed"
+    );
+    assert!(!theirs.exists(), "{} must be gone", theirs.display());
+    other.wait().expect("reap the other owner");
+    assert!(mine_path.exists(), "mine must survive the second sweep");
     mine.cleanup().expect("cleanup");
+}
+
+/// A crash between `mkdir` and the mode change can leave this directory under a restrictive umask. One that holds a file still blocks the sweep.
+fn the_sweep_removes_an_empty_run_directory_it_cannot_read() {
+    use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
+
+    // File modes do not bind root, so the case shows nothing there.
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let data = tempfile::tempdir().expect("data root");
+    let state = StateRoot::resolve(Some(data.path())).expect("state root");
+    let root = state.run_root().expect("run root");
+    let unreadable = root.join("model_execution-pi-ffffffffffffffff-2-1-000000000000dead");
+    let deny = || {
+        fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o000)).expect("mode 000");
+        let denied = fs::read_dir(&unreadable).expect_err("the directory must deny a read");
+        assert_eq!(denied.kind(), std::io::ErrorKind::PermissionDenied);
+    };
+    fs::create_dir(&unreadable).expect("create orphan dir");
+    deny();
+
+    assert_eq!(sweep_orphaned_run_dirs(&state).expect("sweep completes"), 1);
+    assert!(!unreadable.exists(), "the orphaned run directory stands");
+
+    fs::create_dir(&unreadable).expect("create orphan dir");
+    fs::write(unreadable.join("prompt.txt"), b"KEPT").expect("seed orphan");
+    deny();
+    let refused = sweep_orphaned_run_dirs(&state).map_err(|err| err.kind());
+    fs::set_permissions(&unreadable, fs::Permissions::from_mode(0o700)).expect("mode 700");
+    assert_eq!(refused, Err(std::io::ErrorKind::PermissionDenied));
+    let kept = fs::read(unreadable.join("prompt.txt")).expect("its file stands");
+    assert_eq!(kept, b"KEPT");
+}
+
+/// What stays of the sweep: it stops at the first run directory that it cannot remove. Each of two dead runs holds a file that can go, beside a directory that denies writes and holds one that cannot go. The walk goes on behind that refusal inside the run it is in, so that run loses its own file. The other run is not looked at, in whichever order the two are listed. File modes do not bind root, so the case shows nothing there.
+fn the_sweep_stops_at_the_first_run_directory_it_cannot_remove() {
+    use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
+
+    if rustix::process::geteuid().is_root() {
+        return;
+    }
+    let data = tempfile::tempdir().expect("data root");
+    let state = StateRoot::resolve(Some(data.path())).expect("state root");
+    let root = state.run_root().expect("run root");
+    let runs = [ORPHAN.to_owned(), ORPHAN.replace("dead", "beef")].map(|name| root.join(name));
+    let set_mode = |mode| {
+        for run in &runs {
+            fs::set_permissions(run.join("kept"), fs::Permissions::from_mode(mode))
+                .expect("a mode");
+        }
+    };
+    for run in &runs {
+        make_a_run(run);
+        fs::create_dir_all(run.join("kept/below")).expect("a directory in another");
+    }
+    set_mode(0o500);
+
+    let refused = sweep_orphaned_run_dirs(&state).map_err(|err| err.kind());
+    set_mode(0o700);
+    assert_eq!(refused, Err(std::io::ErrorKind::PermissionDenied));
+    let own_files = runs.iter().filter(|run| run.join("prompt.txt").exists());
+    assert_eq!(own_files.count(), 1, "one run was swept as far as it goes");
+}
+
+/// Both names end in numbers between hyphens, as a run directory's does, and the second has its five fields.
+fn the_sweep_keeps_a_directory_that_is_no_run_directory() {
+    use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_run_dirs;
+
+    let data = tempfile::tempdir().expect("data root");
+    let state = StateRoot::resolve(Some(data.path())).expect("state root");
+    let foreign = ["backup-2025-12-24", "my-backup-2025-12-24"]
+        .map(|name| state.run_root().expect("run root").join(name));
+    for dir in &foreign {
+        fs::create_dir(dir).expect("create foreign dir");
+        fs::write(dir.join("notes.txt"), b"KEPT").expect("seed foreign dir");
+    }
+
+    let removed = sweep_orphaned_run_dirs(&state).expect("sweep completes");
+    let deleted: Vec<_> = foreign
+        .iter()
+        .filter(|dir| fs::read(dir.join("notes.txt")).ok().as_deref() != Some(b"KEPT"))
+        .map(|dir| dir.display().to_string())
+        .collect();
+    assert!(
+        deleted.is_empty(),
+        "the sweep deleted {} (it reported {removed} removed directories)",
+        deleted.join(" and ")
+    );
+    assert_eq!(removed, 0, "the sweep counts no directory it kept");
+}
+
+/// The sweep's first call on a dead run's directory removes the directory alone, and the kernel's answer to that call decides the rest: the recursive removal follows only an answer that the entry holds something, the rule of `remove_run_dir`. Here `strace` answers the first call in the kernel's place while the directory stands with its file. `EBUSY` is the answer of a mount point at the name. `ENOENT` is the answer for a name that is gone, and the directory that still stands is then what another entry at that name would be. `EACCES` is a refusal that binds root too. A sweep that goes on to the recursive removal behind one of them deletes the file. With no answer given, the same sweep removes the directory.
+///
+/// The sweep removes under a descriptor, so its first call is an `unlinkat` on every architecture. The recursive removal calls `unlinkat` too, so the answer is given to the first such call alone, which is the first `unlinkat` of the process. The test needs `strace` on the `PATH`.
+fn the_sweep_deletes_nothing_behind_a_first_answer_of_busy_gone_or_denied() {
+    let sweep_behind = |answer: Option<&str>| {
+        let data = tempfile::tempdir().expect("data root");
+        let state = StateRoot::resolve(Some(data.path())).expect("state root");
+        let root = state.run_root().expect("run root");
+        let orphan = root.join("model_execution-pi-ffffffffffffffff-2-1-000000000000dead");
+        fs::create_dir(&orphan).expect("create orphan dir");
+        fs::write(orphan.join("prompt.txt"), b"KEPT").expect("seed orphan");
+        let this = std::env::current_exe().expect("current exe");
+        let mut sweep = match answer {
+            None => std::process::Command::new(this),
+            Some(errno) => {
+                let mut traced = std::process::Command::new("strace");
+                traced
+                    .args(["-f", "-qq", "-o", "/dev/null", "-e"])
+                    .arg("trace=unlinkat")
+                    .arg("-e")
+                    .arg(format!("inject=unlinkat:error={errno}:when=1"))
+                    .arg(this);
+                traced
+            }
+        };
+        let output = sweep
+            .env(FIXTURE_MODE_ENV, "sweep_run_dirs")
+            .env(STATE_ROOT_ENV, data.path())
+            .output()
+            .expect("the sweep's process starts; under an answer it needs `strace` on the PATH");
+        assert!(output.status.success(), "the sweep's process: {output:?}");
+        let answered = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        (answered, fs::read(orphan.join("prompt.txt")).ok())
+    };
+
+    assert_eq!(sweep_behind(None), ("removed 1".to_owned(), None));
+    for (errno, answered) in [
+        ("EBUSY", "ResourceBusy"),
+        ("ENOENT", "removed 0"),
+        ("EACCES", "PermissionDenied"),
+    ] {
+        assert_eq!(
+            sweep_behind(Some(errno)),
+            (answered.to_owned(), Some(b"KEPT".to_vec())),
+            "the first call answered {errno}"
+        );
+    }
+}
+
+const ORPHAN: &str = "model_execution-pi-ffffffffffffffff-2-1-000000000000dead";
+
+/// Sweeps one dead run's entry that `make` puts in the run root, in a process whose calls on `paths` `strace` answers as `answers` says. The paths of the kernel's own descriptors are matched whole, and a name that a call takes under a descriptor is matched as it is written. Returns the sweep's output and what the entry's file holds behind it. It needs `strace` on the `PATH`.
+fn sweep_under_strace(
+    make: impl Fn(&Path),
+    paths: impl Fn(&Path) -> Vec<PathBuf>,
+    answers: &[&str],
+) -> (std::process::Output, Option<Vec<u8>>) {
+    let file = |orphan: &Path| fs::read(orphan.join("prompt.txt")).ok();
+    sweep_under_strace_and(make, paths, answers, file)
+}
+
+/// As [`sweep_under_strace`], with what `look` reads of the entry behind the sweep.
+fn sweep_under_strace_and<T>(
+    make: impl Fn(&Path),
+    paths: impl Fn(&Path) -> Vec<PathBuf>,
+    answers: &[&str],
+    look: impl FnOnce(&Path) -> T,
+) -> (std::process::Output, T) {
+    let data = tempfile::tempdir().expect("data root");
+    let state = StateRoot::resolve(Some(data.path())).expect("state root");
+    let orphan = state.run_root().expect("run root").join(ORPHAN);
+    make(&orphan);
+    let trace = data.path().join("trace");
+    let mut strace = std::process::Command::new("strace");
+    strace
+        .args(["-f", "-qq", "-e", "signal=none", "-o"])
+        .arg(&trace);
+    for answer in answers {
+        strace.arg("-e").arg(format!("inject={answer}"));
+    }
+    for path in paths(&orphan) {
+        strace.arg("-P").arg(path);
+    }
+    let output = strace
+        .arg(std::env::current_exe().expect("current exe"))
+        .env(FIXTURE_MODE_ENV, "sweep_run_dirs")
+        .env(STATE_ROOT_ENV, data.path())
+        .output()
+        .expect("the sweep's process starts under `strace`");
+    assert!(output.status.success(), "the sweep's process: {output:?}");
+    let trace = fs::read_to_string(&trace).expect("the trace");
+    for answer in answers {
+        let call = answer.split(':').next().expect("the call");
+        let given = |line: &str| line.contains(call) && line.contains("INJECTED");
+        assert!(trace.lines().any(given), "no {answer} was given: {trace}");
+    }
+    (output, look(&orphan))
+}
+
+fn make_a_run(orphan: &Path) {
+    fs::create_dir(orphan).expect("create orphan dir");
+    fs::write(orphan.join("prompt.txt"), b"KEPT").expect("seed orphan");
+}
+
+fn told(output: &std::process::Output) -> String {
+    String::from_utf8_lossy(&output.stdout).trim().to_owned()
+}
+
+/// The `statx` answer, written over the kernel's own, of a kernel before 5.8 for a directory with a device of its own: the mask of the basic fields, fields that the sweep does not read, the device's two numbers, and a mount id that the mask does not vouch for.
+fn statx_without_a_mount_id() -> String {
+    statx_answer(0x7ff, [u32::MAX; 2], u64::MAX)
+}
+
+/// A `statx` answer for `strace` to write over the kernel's own: the mask, fields that the sweep does not read, the device's two numbers and the mount id.
+fn statx_answer(mask: u32, device: [u32; 2], mount_id: u64) -> String {
+    let mut answer = mask.to_ne_bytes().to_vec();
+    answer.resize(0x88, 0);
+    answer.extend(device.iter().flat_map(|number| number.to_ne_bytes()));
+    answer.extend(mount_id.to_ne_bytes());
+    let answer: String = answer.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("statx:poke_exit=@arg5={answer}")
+}
+
+/// The sweep cannot tell whether a directory stands on a mount of its own where `statx` is refused, and where it gives no mount id and `/proc` gives none either. It leaves the directory with its file, and its answer is neither the refusal of a mount point nor a removal.
+fn the_sweep_leaves_a_run_directory_whose_mount_it_cannot_tell() {
+    let run = |orphan: &Path| vec![orphan.to_owned()];
+    let run_and_fdinfo = |orphan: &Path| {
+        let fdinfo = (3..32).map(|fd| format!("/proc/thread-self/fdinfo/{fd}").into());
+        fdinfo.chain([orphan.to_owned()]).collect()
+    };
+    let without_an_id = statx_without_a_mount_id();
+    for (output, file) in [
+        sweep_under_strace(make_a_run, run, &["statx:error=ENOSYS"]),
+        sweep_under_strace(
+            make_a_run,
+            run_and_fdinfo,
+            &[&without_an_id, "openat:error=ENOENT"],
+        ),
+    ] {
+        assert_eq!(told(&output), "Other");
+        let error = String::from_utf8_lossy(&output.stderr);
+        let cause = "the mount of a directory cannot be told";
+        assert!(error.contains(cause), "{error}");
+        assert_eq!(file.as_deref(), Some(&b"KEPT"[..]));
+    }
+}
+
+/// A btrfs subvolume has a device of its own and its parent's mount id, and nothing is mounted there. The sweep reads the id in `/proc` here, since the answer that `strace` writes over the kernel's has another device and no mount id.
+fn the_sweep_removes_a_directory_with_a_device_of_its_own_on_its_parents_mount() {
+    let run = |orphan: &Path| vec![orphan.to_owned()];
+    let (output, file) = sweep_under_strace(make_a_run, run, &[&statx_without_a_mount_id()]);
+    assert_eq!(told(&output), "removed 1");
+    assert_eq!(file, None);
+}
+
+/// An entry can go, or a mount can take its place, between two calls on its name. A link that is gone behind the first refusal is no removal and no error. A directory in the run that cannot be opened answers as a mount point where it is one. Where it is gone it is no error, and the sweep meets the kernel's answer for the run directory, which still holds it here.
+fn the_sweep_answers_as_the_kernel_does_at_a_name_that_changes() {
+    let link = |orphan: &Path| {
+        std::os::unix::fs::symlink("absent", orphan).expect("a link");
+    };
+    let (output, _) =
+        sweep_under_strace(link, |_| vec![ORPHAN.into()], &["newfstatat:error=ENOENT"]);
+    assert_eq!(told(&output), "removed 0");
+
+    let run_with_a_directory = |orphan: &Path| {
+        make_a_run(orphan);
+        fs::create_dir(orphan.join("below")).expect("a directory in it");
+    };
+    // The directory that a call finds absent stands here all the same, so a sweep that acted on it once more would remove it, and the run directory with it.
+    for absent in ["unlinkat:error=ENOENT:when=1", "openat:error=ENOENT"] {
+        let below = |_: &Path| vec!["below".into()];
+        let (output, _) = sweep_under_strace(run_with_a_directory, below, &[absent]);
+        assert_eq!(told(&output), "DirectoryNotEmpty", "{absent}");
+    }
+    // The first `unlinkat` of the name takes it for a file, and the kernel answers that one.
+    for (errno, answered) in [("EBUSY", "ResourceBusy"), ("ENOENT", "DirectoryNotEmpty")] {
+        let (output, _) = sweep_under_strace(
+            run_with_a_directory,
+            |_| vec!["below".into()],
+            &[
+                "openat:error=EACCES",
+                &format!("unlinkat:error={errno}:when=2"),
+            ],
+        );
+        assert_eq!(told(&output), answered, "{errno}");
+    }
+
+    // The first error is the answer: the listing fails behind a directory that could not be opened.
+    let run_with_a_full_directory = |orphan: &Path| {
+        fs::create_dir_all(orphan.join("below")).expect("a directory in it");
+        fs::write(orphan.join("below/file"), b"").expect("its file");
+    };
+    let (output, _) = sweep_under_strace(
+        run_with_a_full_directory,
+        |orphan| vec!["below".into(), orphan.to_owned()],
+        &["openat:error=EACCES", "getdents64:error=EIO:when=2"],
+    );
+    assert_eq!(told(&output), "PermissionDenied");
+    // A listing that fails alone is an answer too: what it gave is gone, and what it did not give is not known.
+    let run = |orphan: &Path| vec![orphan.to_owned()];
+    let (output, _) = sweep_under_strace(make_a_run, run, &["getdents64:error=EIO:when=2"]);
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("os error 5"), "{error}");
+}
+
+/// The files that stand below `dir`, by their paths under it, in order.
+fn files_below(dir: &Path) -> Vec<String> {
+    let mut files = Vec::new();
+    let mut dirs = vec![dir.to_owned()];
+    while let Some(next) = dirs.pop() {
+        for entry in fs::read_dir(&next).into_iter().flatten() {
+            let path = entry.expect("an entry").path();
+            if path.is_dir() {
+                dirs.push(path);
+            } else {
+                let below = path.strip_prefix(dir).expect("a path below it");
+                files.push(below.display().to_string());
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+/// No mount can be made on every host that runs this, so `strace` writes the `statx` answer of a mount point over the kernel's for two directories of a dead run: a mount id that no mount of the host has, which the mask vouches for. One row gives them a device of their own, as a `tmpfs` has, and the other the device of the run directory, as a bind mount of its file system has, which a walk that compares devices alone goes below. Each of the two stands beside a file of the run in a directory of its own, so a walk that ends at the first mount leaves one of these files in any order of the listing. The sweep removes nothing below the two, removes the run's files beside them, and answers the kernel's error for a mount point.
+fn the_sweep_removes_nothing_below_a_directory_on_another_mount() {
+    use std::os::unix::fs::MetadataExt;
+
+    let run_around_two_mounts = |orphan: &Path| {
+        for dir in ["a", "b"].map(|dir| orphan.join(dir)) {
+            fs::create_dir_all(dir.join("mounted")).expect("a directory in the run");
+            fs::write(dir.join("prompt.txt"), b"a dead run's").expect("the run's file");
+            fs::write(dir.join("mounted/kept.txt"), b"another's").expect("a file below");
+        }
+    };
+    let mounted = |orphan: &Path| vec![orphan.join("a/mounted"), orphan.join("b/mounted")];
+    let own = fs::metadata(std::env::temp_dir())
+        .expect("the directory of the data roots")
+        .dev();
+    let rows = [
+        ("a device of its own", [u32::MAX; 2]),
+        (
+            "the run directory's device",
+            [rustix::fs::major(own), rustix::fs::minor(own)],
+        ),
+    ];
+    for (row, device) in rows {
+        // The mask of the basic fields with the bit of the mount id.
+        let on_another_mount = statx_answer(0x17ff, device, u64::MAX);
+        let (output, left) = sweep_under_strace_and(
+            run_around_two_mounts,
+            mounted,
+            &[&on_another_mount],
+            files_below,
+        );
+        assert_eq!(told(&output), "ResourceBusy", "{row}");
+        assert_eq!(left, ["a/mounted/kept.txt", "b/mounted/kept.txt"], "{row}");
+    }
+
+    // The first refusal is the answer. A directory that cannot be opened stands with its file beside a mount point, and neither goes, so the listing behind the sweep is the one the walk read and says which of the two it met first.
+    let refused_beside_a_mount = |orphan: &Path| {
+        fs::create_dir_all(orphan.join("mounted")).expect("a directory in the run");
+        make_a_run(&orphan.join("refused"));
+    };
+    let first_listed = |orphan: &Path| {
+        let first = fs::read_dir(orphan).expect("the run stands").next();
+        first.expect("an entry").expect("its name").file_name()
+    };
+    let (output, first) = sweep_under_strace_and(
+        refused_beside_a_mount,
+        |orphan| vec!["refused".into(), orphan.join("mounted")],
+        &[
+            &statx_answer(0x17ff, [u32::MAX; 2], u64::MAX),
+            "openat:error=EACCES",
+        ],
+        first_listed,
+    );
+    let first_refusal = if first == "mounted" {
+        "ResourceBusy"
+    } else {
+        "PermissionDenied"
+    };
+    assert_eq!(told(&output), first_refusal, "{first:?} is listed first");
+}
+
+/// Runs this binary's fixture `mode` on the data root `data` under `strace`, which stops the process behind its `when`th `openat`, the loader's among them. `change` runs while the process is stopped, and the process then goes on to its end, whatever its end is. Returns its output, or `None` where it ended ahead of that many opens with nothing changed. It needs `strace` on the `PATH`.
+fn fixture_stopped_behind_an_open(
+    mode: &str,
+    data: &Path,
+    when: usize,
+    change: impl FnOnce(),
+) -> Option<std::process::Output> {
+    use std::os::unix::process::CommandExt;
+
+    let trace = data.join("trace");
+    let mut strace = std::process::Command::new("strace")
+        .args(["-f", "-qq", "-e", "trace=openat", "-e"])
+        .arg(format!("inject=openat:signal=SIGSTOP:when={when}"))
+        .arg("-o")
+        .arg(&trace)
+        .arg(std::env::current_exe().expect("current exe"))
+        .env(FIXTURE_MODE_ENV, mode)
+        .env(STATE_ROOT_ENV, data)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .process_group(0)
+        .spawn()
+        .expect("the fixture's process starts under `strace`");
+    // `strace` writes this line once the process has stopped, with the process id in front.
+    let stopped = |trace: &str| {
+        let line = trace
+            .lines()
+            .find(|line| line.ends_with("--- stopped by SIGSTOP ---"))?;
+        let pid = line.split(' ').next()?.parse().ok()?;
+        rustix::process::Pid::from_raw(pid)
+    };
+    let bound = Instant::now() + Duration::from_secs(60);
+    let stopped = loop {
+        if let Some(pid) = stopped(&fs::read_to_string(&trace).unwrap_or_default()) {
+            break Some(pid);
+        }
+        if strace.try_wait().expect("the state of `strace`").is_some() {
+            break None;
+        }
+        if Instant::now() >= bound {
+            // `strace` and the fixture are a process group of their own, and `SIGKILL` ends a stopped process too, so neither outlives the test.
+            let group = i32::try_from(strace.id()).expect("pid fits");
+            let group = rustix::process::Pid::from_raw(group).expect("a process id");
+            let _ = rustix::process::kill_process_group(group, rustix::process::Signal::KILL);
+            let _ = strace.wait();
+            panic!("the process neither stops nor ends");
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    };
+    if let Some(pid) = stopped {
+        // A change that fails still lets the process go on, so no stopped process outlives the test.
+        let changed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(change));
+        rustix::process::kill_process(pid, rustix::process::Signal::CONT).expect("it goes on");
+        if let Err(panic) = changed {
+            std::panic::resume_unwind(panic);
+        }
+    }
+    let output = strace.wait_with_output().expect("the process ends");
+    // With nothing changed the fixture has no reason to fail, so a failure is not the end of its opens.
+    let whole = stopped.is_some() || output.status.success();
+    assert!(whole, "the fixture's process: {output:?}");
+    stopped.map(|_| output)
+}
+
+/// A start's sweep in a process of its own, `mode` of the fixture, is stopped behind each of its opens in turn. While it is stopped, the directory that `dir_of` names is moved aside, with the entry `entries[0]` that `put` made in it, and its path is taken by another private directory with the entry `entries[1]`, and in a second pass by such a directory that others can write, which the validation refuses.
+///
+/// Wherever the path changes, a sweep that lists and removes through one descriptor prints `answer` and removes the entry of exactly one of the two directories, the one it listed. A sweep that lists in one of them and removes in the other finds no entry of that name there and removes neither, whatever it prints. In the second pass a sweep that works under the descriptor its validation opened never lists the directory in place: it fails at its validation and prints no `answer`, or it has opened the directory moved aside, so the entry in place stands in every round. A sweep that opens the path once more behind its validation removes that entry in some round.
+///
+/// Both outcomes come about in each pass, the first of them where the path changes ahead of the sweep's open.
+fn sweep_as_the_path_changes(
+    mode: &str,
+    answer: &str,
+    dir_of: impl Fn(&StateRoot) -> PathBuf,
+    entries: [&str; 2],
+    put: impl Fn(&Path),
+) {
+    for refused in [false, true] {
+        let mut outcomes = BTreeSet::new();
+        for when in 1.. {
+            let data = tempfile::tempdir().expect("data root");
+            let state = StateRoot::resolve(Some(data.path())).expect("state root");
+            let dir = dir_of(&state);
+            let aside = dir.with_file_name("aside");
+            put(&dir.join(entries[0]));
+            let change = || {
+                fs::rename(&dir, &aside).expect("moved aside");
+                fs::create_dir(&dir).expect("another directory");
+                let mode = if refused { 0o777 } else { 0o700 };
+                fs::set_permissions(&dir, fs::Permissions::from_mode(mode)).expect("its mode");
+                put(&dir.join(entries[1]));
+            };
+            let Some(output) = fixture_stopped_behind_an_open(mode, data.path(), when, change)
+            else {
+                break;
+            };
+            let [aside, in_place] = [aside.join(entries[0]), dir.join(entries[1])]
+                .map(|entry| entry.symlink_metadata().is_ok());
+            let answered = told(&output) == answer;
+            let whole = if refused {
+                in_place && answered != aside
+            } else {
+                answered && aside != in_place
+            };
+            assert!(
+                whole,
+                "behind open {when}, with a directory in place that the validation refuses: {refused}: the entry moved aside stands: {aside}, the one in place: {in_place}, and the sweep's process: {output:?}"
+            );
+            outcomes.insert(aside);
+        }
+        let both = outcomes.len() == 2;
+        assert!(both, "one outcome never came about, refused: {refused}");
+    }
+}
+
+/// SW2 at the sweep itself: `runs/` is listed and emptied through the one descriptor that its validation opened, at whichever of the process's opens another directory takes its path. The names of the two dead runs differ, so a removal that goes to the directory that was not listed removes nothing.
+fn the_sweep_removes_in_the_directory_it_listed_wherever_the_path_changes() {
+    let another = ORPHAN.replace("dead", "beef");
+    sweep_as_the_path_changes(
+        "sweep_run_dirs",
+        "removed 1",
+        |state| state.run_root().expect("run root"),
+        [ORPHAN, &another],
+        make_a_run,
+    );
+}
+
+/// SW4 at the sweep itself: a record is read and retired under the descriptor that listed it, which the registry's validation opened, at whichever of the process's opens another directory takes the registry's path. Each record is a whole one of another boot, which the sweep retires and sends no signal for, and the two names differ.
+fn the_sweep_retires_in_the_registry_it_listed_wherever_the_path_changes() {
+    let body = format!("v4\nanother boot\n9 7\n9 5\n3\n{:032x}\n", 1);
+    let record = format!("{body}{:x}\n", Sha256::digest(body.as_bytes()));
+    sweep_as_the_path_changes(
+        "sweep_groups",
+        "killed 0",
+        |state| state.path().to_owned(),
+        ["9-0000000000000001", "9-0000000000000002"],
+        |path| fs::write(path, &record).expect("a record"),
+    );
 }
 
 /// An unresolvable closure node makes the harness unavailable before admission, and a run that reaches the adapter anyway fails with the same subreason without writing a private directory.
@@ -4552,9 +6212,8 @@ fn group_registry_sweep_kills_only_dead_owner_groups() {
     leader.stdout(std::process::Stdio::piped());
     let mut leader = leader.spawn().expect("spawn leaderless-group shell");
     let grandchild: i32 = {
-        use std::io::BufRead;
         let mut line = String::new();
-        std::io::BufReader::new(leader.stdout.take().expect("piped stdout"))
+        BufReader::new(leader.stdout.take().expect("piped stdout"))
             .read_line(&mut line)
             .expect("read grandchild pid");
         line.trim().parse().expect("grandchild pid")
@@ -4606,9 +6265,8 @@ fn group_registry_sweep_kills_only_dead_owner_groups() {
         .spawn()
         .expect("spawn unrelated leaderless-group shell");
     let stranger_child: i32 = {
-        use std::io::BufRead;
         let mut line = String::new();
-        std::io::BufReader::new(stranger.stdout.take().expect("piped stdout"))
+        BufReader::new(stranger.stdout.take().expect("piped stdout"))
             .read_line(&mut line)
             .expect("read stranger child pid");
         line.trim().parse().expect("stranger child pid")
@@ -4770,6 +6428,34 @@ fn sweep_spares_young_record_temps() {
         "an aged temp is a crashed write's leftover and must be removed"
     );
     fs::remove_file(&fresh).expect("clean up fresh temp");
+}
+
+/// A temp that is one nanosecond short of its ten minutes at the end of the second it is dated in is young while that second lasts, and the sweep spares it. A sweep that takes the temp's age from its whole second removes it in every round. Where the second ended over the sweep, the temp may be old, and the round shows nothing.
+fn the_sweep_spares_a_record_temp_until_its_ten_minutes_end() {
+    use host_runtime::model_execution::subprocess::group_registry::sweep_orphaned_groups;
+
+    let data = tempfile::tempdir().expect("data root");
+    let registry = StateRoot::resolve(Some(data.path())).expect("state root");
+    let nearly_stale = registry.path().join(".nearly-stale-record.tmp");
+    let second = || {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        now.expect("a clock behind 1970").as_secs()
+    };
+    loop {
+        let dated = second();
+        let modified = Duration::new(dated - 10 * 60, 999_999_999);
+        let temp = fs::File::create(&nearly_stale).expect("write the temp");
+        temp.set_modified(std::time::UNIX_EPOCH + modified)
+            .expect("age the temp");
+        sweep_orphaned_groups(&registry).expect("sweep completes");
+        if second() == dated {
+            break;
+        }
+    }
+    assert!(
+        nearly_stale.exists(),
+        "a temp went ahead of its ten minutes"
+    );
 }
 
 /// A refresh that answers each call with the next scripted outcome: a row living that many
@@ -4953,6 +6639,71 @@ fn bedrock(setup: &RunSetup, harness: Harness) -> BackendRequest {
 
 const RUN_DEADLINE_SECS: u64 = 20;
 
+fn certificate_copy() -> &'static std::path::Path {
+    use std::sync::OnceLock;
+    static FILE: OnceLock<std::path::PathBuf> = OnceLock::new();
+    FILE.get_or_init(|| {
+        let dir = tempfile::tempdir().unwrap().keep();
+        let file = dir.join("extra-ca.pem");
+        std::fs::write(&file, "certificates").unwrap();
+        file
+    })
+}
+
+fn users_network() -> Arc<NetworkSettings> {
+    Arc::new(NetworkSettings {
+        variables: BTreeMap::from([("https_proxy".to_owned(), "http://proxy.corp".to_owned())]),
+        extra_ca_file: Some(certificate_copy().to_path_buf()),
+        ..NetworkSettings::default()
+    })
+}
+
+fn assert_users_network(env: &BTreeMap<String, String>) {
+    let names = ["https_proxy", "HTTPS_PROXY", "NODE_EXTRA_CA_CERTS"];
+    assert_eq!(
+        names.map(|name| env.get(name).map(String::as_str)),
+        [
+            Some("http://proxy.corp"),
+            None,
+            Some(certificate_copy().to_str().unwrap()),
+        ]
+    );
+}
+
+/// The user's proxy and certificates reach a child beside its credential row, whichever source the
+/// row comes from; `profile_rows_reach_each_child_alone_and_rotate_through_one_owner` asks for them
+/// under an AWS profile.
+fn a_child_with_an_api_key_gets_the_users_network_settings() {
+    let setup = RunSetup::new();
+    let transcript = write_transcript(
+        setup.scratch.path(),
+        "opencode.ndjson",
+        &opencode_success_lines("through the proxy"),
+    );
+    let snapshot = setup.snapshot(&[(TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy())]);
+    let backend = OpenCodeBackend::with_limits(
+        OpenCodeRuntime {
+            closure: fixture_closure(&setup, "opencode", &[]),
+            executable_node: "bin/runtime".to_owned(),
+        },
+        snapshot.with_network(users_network()),
+        state_root(),
+        quick_limits(),
+    );
+    let run = request(
+        setup.project.path(),
+        Harness::OpenCode,
+        "anthropic/claude-test",
+        None,
+    );
+    let (terminal, _) = execute(&backend, run);
+    assert!(
+        matches!(terminal, BackendTerminal::Completed { .. }),
+        "{terminal:?}"
+    );
+    assert_users_network(&setup.env());
+}
+
 fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
     let setup = RunSetup::new();
     let opencode_transcript = write_transcript(
@@ -4972,7 +6723,7 @@ fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
             closure: fixture_closure(&setup, "opencode", &[]),
             executable_node: "bin/runtime".to_owned(),
         },
-        unrelated_snapshot(),
+        unrelated_snapshot().with_network(users_network()),
         state_root(),
         quick_limits(),
     )
@@ -4984,7 +6735,7 @@ fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
             entrypoint_node: "node_modules/pi/entry.mjs".to_owned(),
             provider_extension_nodes: Vec::new(),
         },
-        unrelated_snapshot(),
+        unrelated_snapshot().with_network(users_network()),
         state_root(),
         None,
         quick_limits(),
@@ -5000,6 +6751,7 @@ fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
             Some(format!("session-{call}").as_str())
         );
         assert_eq!(env.get("AWS_REGION").map(String::as_str), Some("us-west-2"));
+        assert_users_network(env);
         assert!(
             !env.contains_key("ANTHROPIC_API_KEY"),
             "no unrelated credential reaches the child"
@@ -5052,6 +6804,70 @@ fn profile_rows_reach_each_child_alone_and_rotate_through_one_owner() {
         2,
         "both adapters share one owner, and the rotated row reaches the next child"
     );
+}
+
+/// The settings go beside the credential row, whichever source the row comes from, and to no child that calls another
+/// provider.
+fn the_users_bedrock_settings_reach_a_pi_child_that_calls_bedrock_alone() {
+    const ADDRESS: &str = "https://user:hunter-two@gw.corp:8443/v1";
+    let bedrock = BedrockSettings {
+        endpoint: Some(BedrockEndpoint::try_from(ADDRESS.to_owned()).expect("endpoint")),
+        force_http1: true,
+    };
+    for (model, profile, expected) in [
+        ("amazon-bedrock/anthropic.claude-test", true, Some(ADDRESS)),
+        ("amazon-bedrock/anthropic.claude-test", false, Some(ADDRESS)),
+        ("anthropic/claude-test", false, None),
+    ] {
+        let setup = RunSetup::new();
+        let transcript = write_transcript(
+            setup.scratch.path(),
+            "pi.ndjson",
+            &pi_success_lines("through the gateway", "stop"),
+        );
+        let transcript = transcript.to_string_lossy();
+        let extra = [(TRANSCRIPT_FILE_ENV, &*transcript)];
+        let aws = profile.then(|| scripted_dispatch(&setup, &extra, vec![Ok(3_600)]).0);
+        let controls = setup.snapshot(&extra).vars()[0].1.clone();
+        let snapshot = EnvSnapshot::capture_from(vec![
+            (os("ANTHROPIC_API_KEY"), controls.clone()),
+            (os("AWS_ACCESS_KEY_ID"), os("AKIASTATIC")),
+            (os("AWS_SECRET_ACCESS_KEY"), controls),
+            (os("AWS_REGION"), os("us-west-2")),
+        ])
+        .expect("snapshot");
+        let pi = PiBackend::with_limits(
+            PiRuntimeDescriptor {
+                closure: fixture_closure(&setup, "pi", &[]),
+                interpreter_node: "bin/runtime".to_owned(),
+                entrypoint_node: "node_modules/pi/entry.mjs".to_owned(),
+                provider_extension_nodes: Vec::new(),
+            },
+            snapshot,
+            state_root(),
+            None,
+            quick_limits(),
+        )
+        .with_aws_source(aws)
+        .with_bedrock(bedrock.clone());
+        let run = request(setup.project.path(), Harness::Pi, model, None);
+        let (terminal, _) = execute(&pi, run);
+        assert!(
+            matches!(terminal, BackendTerminal::Completed { .. }),
+            "{model} {profile}: {terminal:?}"
+        );
+        let env = setup.env();
+        let names = [
+            "AWS_ENDPOINT_URL_BEDROCK_RUNTIME",
+            "AWS_BEDROCK_FORCE_HTTP1",
+            "AWS_ENDPOINT_URL",
+        ];
+        assert_eq!(
+            names.map(|name| env.get(name).map(String::as_str)),
+            [expected, expected.map(|_| "1"), None],
+            "{model} {profile}"
+        );
+    }
 }
 
 /// The owner's paused-clock tests pin the exact -1/equal/+1 boundary; here each adapter
@@ -5175,15 +6991,26 @@ fn model_permission_denial_stays_model_scoped() {
     );
     let (aws, script) = scripted_dispatch(
         &setup,
-        &[(TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy())],
+        &[
+            (TRANSCRIPT_FILE_ENV, &transcript.to_string_lossy()),
+            (EXIT_ENV, "1"),
+        ],
         vec![Ok(3_600)],
     );
     let opencode = opencode_backend(&setup, &[]).with_aws_source(Some(aws));
     for _ in 0..2 {
         let (terminal, _) = execute(&opencode, bedrock(&setup, Harness::OpenCode));
-        assert!(
-            matches!(terminal, BackendTerminal::Failed(_)),
-            "a model denial is a model failure, not a source failure: {terminal:?}"
+        let BackendTerminal::Failed(error) = terminal else {
+            panic!("a model denial is a model failure, not a source failure: {terminal:?}");
+        };
+        assert_eq!(
+            error.class,
+            ErrorClass::Permanent,
+            "a model denial blocks no other model of the provider"
+        );
+        assert_eq!(
+            error.message,
+            "opencode provider reported an error (status 403) before it exited with status 1"
         );
     }
     assert_eq!(
@@ -5253,6 +7080,121 @@ fn a_cancelled_run_waiting_on_the_source_starts_no_child() {
     );
     assert!(!setup.out.path().join("argv.json").exists());
     release.notify_one();
+}
+
+/// The process's first model run and its first dropped private directory fall in a moment in which the
+/// system gives it no new thread, so neither the spawner nor the cleanup thread starts. The run fails as
+/// transient, and the directory stays and is counted for the shutdown's report. Behind the moment two runs
+/// complete and a dropped directory is removed. The process's limit and its two threads are the subject,
+/// so this binary runs again as a child. Where either start panics, the child ends there.
+fn a_first_run_in_a_moment_with_no_new_thread_fails_and_later_runs_complete() {
+    let data = tempfile::tempdir().expect("the child's data root");
+    let output = std::process::Command::new(std::env::current_exe().expect("current exe"))
+        .env(FIXTURE_MODE_ENV, "thread_shortage")
+        .env(STATE_ROOT_ENV, data.path())
+        .env("TMPDIR", data.path())
+        .output()
+        .expect("the child runs");
+    let said = String::from_utf8_lossy(&output.stdout);
+    print!("{said}");
+    assert!(
+        output.status.success(),
+        "{}: {}",
+        output.status,
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// The child of the test above.
+fn runs_in_and_behind_a_moment_with_no_new_thread() {
+    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
+    let setup = RunSetup::new();
+    let transcript = write_transcript(
+        setup.scratch.path(),
+        "t.ndjson",
+        &opencode_success_lines("answer"),
+    );
+    let transcript = transcript.to_string_lossy();
+    let backend = Arc::new(opencode_backend(
+        &setup,
+        &[(TRANSCRIPT_FILE_ENV, &transcript)],
+    ));
+    let asked = || {
+        request(
+            setup.project.path(),
+            Harness::OpenCode,
+            "anthropic/claude-test",
+            None,
+        )
+    };
+    let private_dir =
+        || PrivateDir::create(&state_root(), "model_execution-test").expect("private dir");
+    let runtime = rt();
+    // The blocking pool holds idle threads, as a running host's does, so the run gets as far as the spawner.
+    let together = Arc::new(std::sync::Barrier::new(8));
+    runtime.block_on(async {
+        let idle = [(); 8].map(|()| {
+            let together = Arc::clone(&together);
+            tokio::task::spawn_blocking(move || together.wait())
+        });
+        for thread in idle {
+            thread.await.expect("a thread of the pool");
+        }
+    });
+    let dropped = private_dir();
+    let left = dropped.path().to_owned();
+
+    let whole = getrlimit(Resource::Nproc);
+    let short = Rlimit {
+        current: Some(1),
+        maximum: whole.maximum,
+    };
+    setrlimit(Resource::Nproc, short).expect("the soft limit lowers");
+    let refused = std::thread::Builder::new().spawn(|| {}).is_err();
+    let (sink, _) = collecting_sink();
+    let inside = runtime.block_on(backend.execute(asked(), sink, CancellationToken::new()));
+    drop(dropped);
+    setrlimit(Resource::Nproc, whole).expect("the soft limit rises back");
+    if !refused {
+        // The limit does not bind root or a process that holds CAP_SYS_RESOURCE or CAP_SYS_ADMIN.
+        let unbound = "the lowered limit refused no thread, so this run shows nothing";
+        assert!(std::env::var_os("CI").is_none(), "{unbound}");
+        println!("{unbound}");
+        return;
+    }
+
+    let refusal = failed(&inside);
+    assert_eq!(refusal.class, ErrorClass::Transient, "{inside:?}");
+    // No run came ahead of this one, so the start that is refused is the spawner's.
+    let at_the_start = format!("could not start ({})", std::io::ErrorKind::WouldBlock);
+    assert!(refusal.message.contains(&at_the_start), "{inside:?}");
+    assert!(left.is_dir(), "no thread removed the dropped directory");
+    for _ in 0..2 {
+        let (terminal, _) = execute(&*backend, asked());
+        assert!(
+            matches!(terminal, BackendTerminal::Completed { .. }),
+            "{terminal:?}"
+        );
+    }
+    let dropped = private_dir();
+    let removed = dropped.path().to_owned();
+    drop(dropped);
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while removed.exists() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(!removed.exists(), "the cleanup thread starts and removes");
+    assert!(left.is_dir(), "the refused removal is not made up for");
+    let component = ModelExecutionComponent::new(backend, state_root());
+    let failure = runtime
+        .block_on(CompositeComponent::shutdown(&component))
+        .expect_err("the directory that stays is reported");
+    assert!(
+        failure
+            .0
+            .starts_with("1 run(s) could not remove their private run files"),
+        "{failure}"
+    );
 }
 
 /// The 24-hour auth soak on a shifted wall clock: 48 Bedrock runs, one every 1,760 s of wall

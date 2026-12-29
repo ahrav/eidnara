@@ -41,8 +41,8 @@ not yet.
   uses fake-child envelopes. Evaluation-complete there is not human-reviewed
   compression evidence. Status: `unaudited`.
 - [Current package scripts](../../../../../packages/e2e-tests/package.json#L6-L26)
-  have no evaluation command. [CI](../../../../../.github/workflows/ci.yml#L977-L1004)
-  invokes fixture and Rust E2E checks, not real semantic capture or review.
+  have no evaluation command. [CI](../../../../../.github/workflows/ci.yml), in
+  `.github/workflows/ci.yml#native-addon`, invokes fixture and Rust E2E checks, not real semantic capture or review.
 
 ## Failure scenario
 

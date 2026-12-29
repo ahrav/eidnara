@@ -10,7 +10,7 @@ Method: `/testing:property-discovery-and-catalog`.
 
 1. **Verify every line reference against HEAD before writing it.** Correct any
    that are off and note the correction. If you cannot confirm a claim, record it
-   as unresolved rather than restating it as fact.
+   as unresolved rather than restating it as fact. See [Citations](#citations).
 2. **Never fabricate an answer to clear an open question.** `needs human input` is
    a valid conclusion. So is `unresolved, needs X`.
 3. **A documented guarantee is a claim under test.** The documentation establishes
@@ -163,3 +163,20 @@ Name record sources per [docs/properties/README.md](README.md#coverage-authority
    links resolve, no schema gaps, semantics distribution recorded.
 
 `_lenses/` is working material, not a deliverable. It stays for traceability.
+
+## Citations
+
+A new citation that stands beside the name of a definition names it, as
+`crates/daemon/src/config.rs#read_tier_cached` does. It stays right while lines
+move, and `scripts/check-doc-anchors.ts` fails once it finds no definition of the
+name in the file, also in a document that the change does not touch. In a document
+with the line `<!-- line anchors: pinned -->`, a name in running text that stood
+there before the change is reported and does not fail; its links and what the change
+adds do. In running text, write the path from the root of the repository: a
+shortened one fails when a second file with that ending is added.
+
+The check knows the functions, types, constants, and modules of Rust, TypeScript,
+and JavaScript. Cite lines for a place inside a definition, and for a method of a
+TypeScript class, a field, or a variant of an enum. It reads lines and does not
+parse: one that looks like a definition inside a block comment, a raw string, or a
+template passes for one.

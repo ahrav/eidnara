@@ -1,5 +1,10 @@
 # facade-a-claim-effects-apply-acks-a-durable-checkpoint-with-no-module-effect
 
+<!-- line anchors: pinned -->
+
+Line numbers are those of the source tree that this record was copied from, the host repository at
+`eb6da6109`. Names are those of this workspace.
+
 ## Discovery trigger
 
 The second of Part 4c's "success without writing" handlers, found by walking
@@ -10,7 +15,7 @@ advances a durable outbox cursor on it.
 
 ## Evidence trail
 
-Module side, `crates/daemon/src/lib.rs:10209-10280`.
+Module side, `crates/daemon/src/lib.rs:10184-10255`.
 
 - `:10185-10187` — `claim_route_root(channel, "claim.effects.apply")` is called
   and its `Ok` value discarded; only the error is propagated. So the route acts
@@ -45,7 +50,7 @@ Producer side, `packages/plugin/src/hooks/eidnara/`.
   `{ name: "claim.effects.apply", arguments: request }`, so this is the MCP facade
   shape, not a flat method body. That is what makes it default-production
   reachable on the surface this lens owns.
-- `module-transport.ts:1068-1087` — `claimEffectsApply`. The comment at
+- `module-transport.ts:1068-1087`: `claimEffectsApply`. The comment at
   `:1069-1071` says "The last effect is the delivery checkpoint (same contract as
   the outbox drain and the mirror receipt decoder)."
 - `module-wire.ts:717-735` — `decodeClaimEffectDeliveryResponse` throws if

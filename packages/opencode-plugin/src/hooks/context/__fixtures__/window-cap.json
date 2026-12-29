@@ -1,5 +1,5 @@
 {
-    "description": "The daemon's window cap, halved: the most a cold import's suffix sends (crates/daemon/src/history_summarizer_archive.rs HALF_CAP_BLOCKS and HALF_CAP_BYTES pin the same values). Each parity window lists host messages with the non-synthetic CK blocks and canonical block bytes the daemon counts for each; an OpenCode case's `ingress` is the CK message a transform request carries for it. The plugins count the same blocks and bound the bytes from above.",
+    "description": "The daemon's window cap, halved; a plugin ends a window at twice these values (crates/daemon/src/history_summarizer_archive.rs HALF_CAP_BLOCKS and HALF_CAP_BYTES pin the same values). Each parity window lists host messages with the non-synthetic CK blocks and canonical block bytes the daemon counts for each; an OpenCode case's `ingress` is the CK message a transform request carries for it. The plugins count the same blocks and bound the bytes from above.",
     "half_cap_blocks": 400,
     "half_cap_bytes": 16777216,
     "parity": {

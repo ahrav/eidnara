@@ -6,15 +6,14 @@
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use eval_core::{
-    BackendRecord, Boundary, Cassette, CassetteError, CassetteMiss, Lookup, canonical_decimal_f64,
-};
+use eval_core::{BackendRecord, Boundary, Cassette, CassetteError, CassetteMiss, Lookup};
 use host_runtime::CancellationToken;
 use host_runtime::model_execution::backend::{
     BackendError, BackendEvent, BackendFuture, BackendRequest, BackendTerminal,
     ContextCapabilities, ErrorClass, EventSink, FinishReason, Harness, LlmExecutionBackend,
     SinkStatus,
 };
+use host_runtime::model_execution::usage::TokenUsage;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -61,27 +60,27 @@ impl Declarations {
 
 /// The covered projection of a request. Destructuring pins the field set:
 /// a new `BackendRequest` field fails to compile here until it is classified.
-pub fn record_of(request: &BackendRequest) -> Result<BackendRecord, CassetteError> {
+/// The daemon asks for no temperature, so the record of its request has none.
+pub fn record_of(request: &BackendRequest) -> BackendRecord {
     let BackendRequest {
         prompt,
         system,
         provider,
         model,
         max_output_tokens,
-        temperature,
         harness,
         session: _,
         run_id: _,
     } = request;
-    Ok(BackendRecord {
+    BackendRecord {
         prompt: prompt.clone(),
         system: system.clone(),
         provider: provider.clone(),
         model: model.clone(),
         max_output_tokens: *max_output_tokens,
-        temperature: temperature.map(canonical_decimal_f64).transpose()?,
+        temperature: None,
         harness: harness.as_str().to_string(),
-    })
+    }
 }
 
 /// The recorded shape of one backend exchange. The host types carry no serde
@@ -96,6 +95,10 @@ enum WireEvent {
     AnsweringModel {
         model: String,
     },
+    ReportedUsage {
+        usage: Value,
+    },
+    AttemptReplaced,
     AssistantText {
         text: String,
         finish_reason: Option<String>,
@@ -136,6 +139,10 @@ impl From<&BackendEvent> for WireEvent {
             BackendEvent::AnsweringModel { model } => Self::AnsweringModel {
                 model: model.clone(),
             },
+            BackendEvent::ReportedUsage(tally) => Self::ReportedUsage {
+                usage: serde_json::json!(tally),
+            },
+            BackendEvent::AttemptReplaced => Self::AttemptReplaced,
             BackendEvent::AssistantText {
                 text,
                 finish_reason,
@@ -210,6 +217,10 @@ impl TryFrom<WireEvent> for BackendEvent {
                 harness: Harness::parse(&harness).ok_or(harness)?,
             },
             WireEvent::AnsweringModel { model } => Self::AnsweringModel { model },
+            WireEvent::ReportedUsage { usage } => Self::ReportedUsage(
+                TokenUsage::from_wire(&usage).ok_or_else(|| "invalid usage report".to_owned())?,
+            ),
+            WireEvent::AttemptReplaced => Self::AttemptReplaced,
             WireEvent::AssistantText {
                 text,
                 finish_reason: reason,
@@ -545,7 +556,7 @@ impl LlmExecutionBackend for CassetteBackend {
         events: EventSink,
         cancel: CancellationToken,
     ) -> BackendFuture {
-        let covered = match record_of(&request).and_then(|record| record.covered()) {
+        let covered = match record_of(&request).covered() {
             Ok(covered) => covered,
             Err(error) => {
                 // The exchange this request stands for can be in no file.

@@ -5,6 +5,8 @@
 //! Each proof mutates an isolated `tempfile` root and compares table-level digests. Helper
 //! failures panic because every setup step is part of the proof. Clock values are Unix
 //! milliseconds; polling avoids assumptions about timer resolution.
+//!
+//! One test reads the store itself: the resume behind a marker that this file's fixture writes.
 
 use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
@@ -376,6 +378,44 @@ fn cross_root_recovery_markers_compare_by_validity_not_presence() {
 }
 
 #[test]
+fn a_marker_that_names_a_short_number_rolls_its_restore_back() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().canonicalize().unwrap();
+    let store = seed(&path);
+    let seeded = digest(&path, Profile::SameRoot);
+    drop(store);
+    // The whole family moves, as in a restore: the resume removes what is left of it in the root.
+    let family: Vec<_> = std::fs::read_dir(&path)
+        .unwrap()
+        .map(|entry| entry.unwrap())
+        .filter(|entry| entry.file_type().unwrap().is_file())
+        .map(|entry| entry.file_name().into_string().unwrap())
+        .filter(|name| name.starts_with("kernel.sqlite"))
+        .collect();
+    write_restore_marker(&path, false);
+    let recovery = path.join("kernel.sqlite.restore-7");
+    for name in &family {
+        std::fs::rename(path.join(name), recovery.join(name)).unwrap();
+    }
+    assert!(recovery.join("kernel.sqlite").exists());
+    let [short, scratch] = ["7", "312058032653179290"]
+        .map(|number| path.join(format!("kernel.sqlite.restore-{number}.tmp")));
+    for file in [&short, &scratch] {
+        std::fs::write(file, b"a staged copy").unwrap();
+    }
+
+    drop(KernelStore::open(&path).unwrap());
+
+    digest(&path, Profile::SameRoot).assert_same(&seeded, "the displaced store");
+    assert!(!recovery.exists() && !path.join("kernel.sqlite.restore").exists());
+    assert_eq!(
+        std::fs::read(&short).ok().as_deref(),
+        Some(&b"a staged copy"[..])
+    );
+    assert!(!scratch.exists());
+}
+
+#[test]
 fn cross_root_recovery_marker_naming_another_roots_database_is_invalid() {
     let first = tempfile::tempdir().unwrap();
     let second = tempfile::tempdir().unwrap();
@@ -432,7 +472,7 @@ fn a_lease_entry_the_store_would_reject_changes_the_digest() {
     let bytes = std::fs::read(&lease).unwrap();
 
     // A directory wearing the lease's name still counts as one entry by suffix, but
-    // `FileLeaseStore::acquire` cannot open it as a file and fails before the
+    // the kernel's open cannot open it as a file and fails before the
     // database opens.
     std::fs::remove_file(&lease).unwrap();
     std::fs::create_dir(&lease).unwrap();

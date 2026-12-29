@@ -1,23 +1,23 @@
-import { existsSync } from "node:fs";
+import { statSync } from "node:fs";
 
 import {
-    detectConfigFile,
-    isPrototypePollutionKey,
-    parseConfigJsonc,
-} from "../shared/jsonc-parser";
+    physicalIdentityPath,
+    resolveProjectRootDirectory,
+} from "../features/context/project-identity";
+import { isPrototypePollutionKey, parseConfigJsonc } from "../shared/jsonc-parser";
 import { setOutputReserveConfig } from "../shared/models-dev-cache";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import { isRecord } from "../shared/record-type-guard";
-import { readRegularFileSync } from "../shared/regular-file";
 import { setWindowOverlayPath } from "../shared/window-geometry";
-import {
-    eidnaraProjectConfigBasePath,
-    eidnaraUserConfigBasePath,
-    MAX_CONFIG_TIER_BYTES,
-} from "./config-paths";
+import { eidnaraProjectConfigBasePath, eidnaraUserConfigBasePath, homeFault } from "./config-paths";
 import {
     type ConfigAdmission,
+    checkNesting,
+    findTierFile,
+    isMissingTier,
+    readTierFile,
     rejectedAuthorityKeys,
+    screenProjectTier,
     screenUserTier,
     withdrawUnresolvedFoldAuthority,
     withoutAuthorityBlocks,
@@ -25,13 +25,19 @@ import {
 import type { LoadOutcome } from "./load-outcome";
 import {
     constrainProjectMemorySwitches,
+    constrainProjectTextCompression,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
+    type LoadedOffSources,
+    loadBeside,
+    loadedOffSources,
     type MemoryOptOutTier,
+    memoryOptOutTier,
+    optOutsBeside,
     PROJECT_TIER_IGNORED,
     stripUnsafeProjectConfigFields,
 } from "./project-security";
-import { pruneConfigLeaves } from "./prune-config-leaf";
+import { dropFailedEntries, ENTRY_DROPPED, pruneConfigLeaves } from "./prune-config-leaf";
 import {
     assertKnownConfigKeys,
     type ConfigKeySource,
@@ -39,18 +45,28 @@ import {
     type EidnaraConfig,
     type EidnaraConfigParse,
     EidnaraConfigSchema,
+    keepPrincipal,
+    lostPrincipalToken,
     parseEidnaraConfig,
+    RefusedConfigError,
+    refuseUnusablePrincipal,
     shownFilePath,
     UnknownConfigKeyError,
     unknownConfigKeyGroups,
+    writesPrincipal,
 } from "./schema/eidnara";
-import { redactConfigIssuePath } from "./schema/issue-path";
+import {
+    describeRejectedKeyPath,
+    redactConfigIssuePath,
+    redactConfigValue,
+} from "./schema/issue-path";
+import { takeUnreadTransientTools } from "./transient-tools";
 import { type SubstituteFailure, substituteConfigVariables } from "./variable";
 
 export type { ConfigAdmission } from "./fold-authority";
 export type { LoadOutcome } from "./load-outcome";
 
-export interface EidnaraPluginConfig extends EidnaraConfig {
+export interface EidnaraPluginConfig extends EidnaraConfig, LoadedOffSources {
     disabled_hooks?: string[];
     command?: Record<
         string,
@@ -74,6 +90,8 @@ export interface LoadResultDetailed {
     config: EidnaraPluginConfig & { configWarnings?: string[] };
     /** The loader captures USER-tier defaults and overrides before merging project routing. */
     registrationPromptSurface: PromptSurfaceConfig;
+    /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
+    isHomeDeclined: boolean;
     loadOutcome: LoadOutcome;
     admission: ConfigAdmission;
     sources: {
@@ -95,15 +113,10 @@ interface LoadedConfigFileDetailed extends LoadedConfigFile, ConfigKeySource {
      */
     substitutionFailures: SubstituteFailure[];
     authorityRejections: string[];
-}
-
-/**
- * Ancestor key names are withheld because substitution runs on the raw text, so a parent key can
- * carry a resolved secret. The rejected key itself is always one of the fixed prototype-pollution names.
- */
-function describeRejectedKeyPath(path: readonly (string | number)[]): string {
-    const key = String(path.at(-1) ?? "");
-    return path.length > 1 ? `"${key}" at depth ${path.length}` : `"${key}"`;
+    /** The warning on the user's file where its list of transient tools cannot be read. */
+    unreadTransientTools?: string;
+    /** The file whose read failed, where `path` is that of the `eidnara.json` beside it. */
+    unreadPath?: string;
 }
 
 function failedLoad(
@@ -111,6 +124,7 @@ function failedLoad(
     source: "user" | "project",
     warning: string,
     outcome: LoadOutcome,
+    writtenText?: string,
 ): LoadedConfigFileDetailed {
     return {
         path: configPath,
@@ -122,6 +136,7 @@ function failedLoad(
         source,
         substitutionFailures: [],
         authorityRejections: [warning],
+        unreadTransientTools: takeUnreadTransientTools(source, configPath, writtenText, {}),
     };
 }
 
@@ -129,39 +144,41 @@ function loadConfigFileDetailed(
     configPath: string,
     source: "user" | "project",
 ): LoadedConfigFileDetailed | null {
-    if (!existsSync(configPath)) {
-        return null;
-    }
-
     let rawText: string;
+    let refusals: string[];
     try {
-        rawText = readRegularFileSync(configPath, MAX_CONFIG_TIER_BYTES);
+        ({ rawText, rejections: refusals } = readTierFile(configPath, source));
     } catch (error) {
-        return failedLoad(
+        const beside = loadBeside(configPath, (path) => loadConfigFileDetailed(path, source));
+        if (isMissingTier(error, configPath)) return beside;
+        const failed = failedLoad(
             configPath,
             source,
             `${configPath}: failed to read config: ${error instanceof Error ? error.message : String(error)}`,
             "project-file-io-error",
         );
+        return { ...failed, ...optOutsBeside(beside), unreadPath: configPath };
     }
-    return loadConfigTextDetailed(configPath, rawText, source);
+    return loadConfigTextDetailed(configPath, rawText, source, refusals);
 }
 
 function loadConfigTextDetailed(
     configPath: string,
     rawText: string,
     source: "user" | "project",
+    refusals: readonly string[] = [],
 ): LoadedConfigFileDetailed {
+    const readByTheDaemon = refusals.length === 0 ? rawText : undefined;
     try {
-        const screen =
-            source === "user"
-                ? screenUserTier(rawText)
-                : { text: rawText, rejections: [], warnings: [] };
+        checkNesting(rawText, 1);
+        const screen = source === "user" ? screenUserTier(rawText) : screenProjectTier(rawText);
         const substituted = substituteConfigVariables({
             text: screen.text,
             configPath,
             isProjectConfig: source === "project",
         });
+        // A token outside a string can bring containers with it.
+        checkNesting(substituted.text);
         const rejectedKeyPaths: (string | number)[][] = [];
         const parsed: unknown = parseConfigJsonc(substituted.text, {
             onRejectedKey: (path) => rejectedKeyPaths.push([...path]),
@@ -173,6 +190,7 @@ function loadConfigTextDetailed(
             );
         }
         const config: Record<string, unknown> = parsed;
+        if (source === "user" && lostPrincipalToken(substituted.failures)) config.principal = null;
         const prefix = (warning: string) => `${configPath}: ${warning}`;
         const substitutionWarnings = substituted.warnings.map(prefix);
         const substitutionFailures = substituted.failures.map((failure) => ({
@@ -203,17 +221,28 @@ function loadConfigTextDetailed(
             source,
             substitutionFailures,
             authorityRejections: [
+                ...refusals,
                 ...screen.rejections,
                 ...rejectedAuthorityKeys(rejectedKeyPaths),
             ].map(prefix),
+            unreadTransientTools: takeUnreadTransientTools(
+                source,
+                configPath,
+                readByTheDaemon,
+                config,
+            ),
         };
     } catch (error) {
-        return failedLoad(
+        const failure = error instanceof Error ? error.message : String(error);
+        const failed = failedLoad(
             configPath,
             source,
-            `${configPath}: failed to load config: ${error instanceof Error ? error.message : String(error)}`,
+            `${configPath}: failed to load config: ${[...refusals, failure].join("; ")}`,
             "project-file-parse-error",
+            readByTheDaemon,
         );
+        if (source === "user" && writesPrincipal(rawText)) failed.config.principal = null;
+        return failed;
     }
 }
 
@@ -276,30 +305,6 @@ function deepMergeRawConfig(
     return result;
 }
 
-/**
- * Warning rendering never exposes values resolved by `{env:...}` or `{file:...}` substitution.
- *
- * Object keys are withheld because substitution runs on the raw text, so a key can hold a resolved secret as readily as a value.
- * Numbers report only their length: an unquoted token resolves to a JSON number, so a numeric secret reaches the parsed value.
- */
-function redactConfigValue(value: unknown): string {
-    if (value === undefined) return "<missing>";
-    if (value === null) return "null";
-    if (typeof value === "string")
-        return `string, ${value.length} char${value.length === 1 ? "" : "s"}`;
-    if (typeof value === "number") {
-        const rendered = String(value);
-        return `number, ${rendered.length} char${rendered.length === 1 ? "" : "s"}`;
-    }
-    if (typeof value === "boolean") return `boolean ${value}`;
-    if (Array.isArray(value)) return `array, ${value.length} item${value.length === 1 ? "" : "s"}`;
-    if (typeof value === "object") {
-        const count = Object.keys(value as Record<string, unknown>).length;
-        return `object with ${count} key${count === 1 ? "" : "s"}`;
-    }
-    return typeof value;
-}
-
 /** Records a top-level key changed by schema recovery and its triggering Zod issue paths. */
 interface ConfigRecovery {
     key: string;
@@ -328,6 +333,7 @@ function parsePluginConfig(
 ): EidnaraPluginConfig & { configWarnings?: string[] } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     const parsed = assertKnownConfigKeys(rawConfig, source ?? undefined);
+    if (source) refuseUnusablePrincipal(parsed, source.path);
     return pluginConfigFromParse(rawConfig, parsed, recoveries, preMigrationWarnings, retryFailure);
 }
 
@@ -418,15 +424,20 @@ function pluginConfigFromParse(
                               .join("."),
                       ],
             );
-            patched[key] = pruned.block;
+            // A context_researcher whose `disable` has a wrong form stays off, as in Pi, whose loader drops its whole block. A history_summarizer with one leaves the configuration unresolved, and the daemon asks no model of its chain.
+            const staysOff =
+                key === "context_researcher" &&
+                pruned.removed.some((path) => path?.length === 1 && path[0] === "disable");
+            patched[key] = staysOff ? { ...pruned.block, disable: true } : pruned.block;
+            // A field that is missing leaves nothing to prune; the parse below says what goes for it.
+            if (prunedLeaves.length === 0) continue;
             const reason = customMessagesByKey.get(key);
             warnings.push(
-                `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}, using defaults for those.${reason ? ` ${reason}` : ""}`,
+                `"${key}": invalid nested field(s) ${prunedLeaves.map((l) => `"${l}"`).join(", ")}, using defaults for those.${staysOff ? " The agent stays off: its disable counts as true." : ""}${reason ? ` ${reason}` : ""}`,
             );
             continue;
         }
 
-        // `redactConfigValue` reports type and length, not resolved values, because `{env:...}` and `{file:...}` substitutions may expand secrets into `rawConfig`.
         delete patched[key];
         // Optional blocks such as `history_summarizer` have no default and are omitted after validation fails.
         // SAFETY: `defaults` is the parsed schema object; indexing it by a top-level key name only reads own data properties.
@@ -441,12 +452,16 @@ function pluginConfigFromParse(
         );
     }
 
-    const retryParsed = parseEidnaraConfig(patched);
+    let retryParsed = parseEidnaraConfig(patched);
+    if (!retryParsed.success) {
+        const rest = dropFailedEntries(patched, retryParsed.error.issues);
+        warnings.push(...rest.keys.map((key) => `"${key}": ${ENTRY_DROPPED}`));
+        retryParsed = parseEidnaraConfig(rest.patched);
+    }
     if (retryParsed.success) {
         return {
             ...retryParsed.data,
             disabled_hooks: disabledHooks,
-            command,
             configWarnings: [...preMigrationWarnings, ...warnings],
         };
     }
@@ -462,10 +477,10 @@ function pluginConfigFromParse(
     warnings.push(
         ...keepMemorySwitchOptOuts(defaults, [{ tier: retryFailure.tier, raw: rawConfig }]),
     );
+    keepPrincipal(defaults, rawConfig);
     return {
         ...defaults,
         disabled_hooks: disabledHooks,
-        command,
         configWarnings: [...preMigrationWarnings, ...warnings],
     };
 }
@@ -537,24 +552,79 @@ export function loadPluginConfigDetailed(directory: string): LoadResultDetailed 
     return loaded;
 }
 
+/**
+ * Whose file a session in `directory` takes for the project's: the checkout's root where the user who runs the session
+ * owns it, else `directory` itself. The root is the nearest directory above with any `.git` entry, which another user
+ * can make where both can write.
+ */
+export function sessionConfigRoot(directory: string): string {
+    const root = resolveProjectRootDirectory(directory);
+    const user = process.getuid?.();
+    try {
+        return user === undefined || statSync(root).uid === user ? root : directory;
+    } catch {
+        return directory;
+    }
+}
+
+/**
+ * The file of `directory` that is not the one at the checkout's `root`. The files are compared by the physical path of
+ * their directory, since a link can lead to the root's. A `.eidnara` that has none is the entry of its own directory, so
+ * one that leads nowhere below a root that holds none is still the session's own.
+ */
+export function sessionOwnFile(directory: string, root: string): string | undefined {
+    const [own, roots] = [directory, root].map(
+        (dir) => physicalIdentityPath(`${dir}/.eidnara`) ?? `${physicalIdentityPath(dir)}/.eidnara`,
+    );
+    return own === roots ? undefined : findTierFile(eidnaraProjectConfigBasePath(directory));
+}
+
+/**
+ * What OpenCode's server and TUI load for a session in `directory`. The project's tier is that of the checkout's root, as
+ * in Pi and as the memory tools bind it. The daemon's routes for the session's folds, memory block and capture bind
+ * `directory` itself, so a file there that is not the root's still counts for them. The first warning names it, and
+ * where it is refused the plugin withdraws its fold authority, as the daemon does.
+ */
+export function loadSessionConfigDetailed(directory: string): LoadResultDetailed {
+    const root = sessionConfigRoot(directory);
+    const loaded = loadPluginConfigDetailed(root);
+    const left = sessionOwnFile(directory, root);
+    if (left !== undefined) {
+        const warning = `[config] ${shownFilePath(left)} is not the project's file: the plugin goes by the checkout's root, ${shownFilePath(root)}. Eidnara's daemon still goes by this one, and by what the root's turns off, for the folds, the memory block and the capture of a session that starts there, and while it refuses the file no new session there takes Eidnara's folding.`;
+        const admission = loadProjectTierAdmission(directory);
+        if (loaded.admission.status === "admitted") loaded.admission = admission;
+        const refused = withdrawUnresolvedFoldAuthority(loaded.config, admission);
+        loaded.config.configWarnings = [
+            warning,
+            ...refused.map((w) => `[config] ${w}`),
+            ...(loaded.config.configWarnings ?? []),
+        ];
+    }
+    return loaded;
+}
+
+/** Whether the plugin refuses the file at the checkout's root or, where that holds, the daemon the one of `directory`. */
+export function loadSessionAdmission(directory: string): ConfigAdmission {
+    const admission = loadProjectTierAdmission(sessionConfigRoot(directory));
+    return admission.status === "unresolved" ? admission : loadProjectTierAdmission(directory);
+}
+
 export function inspectPluginConfig(directory: string): LoadResultDetailed {
     // Without an absolute home from the environment there is no user tier to read.
     const userBasePath = eidnaraUserConfigBasePath();
-    const userDetected = userBasePath === undefined ? undefined : detectConfigFile(userBasePath);
-    const projectDetected = detectConfigFile(eidnaraProjectConfigBasePath(directory));
+    const userPath = userBasePath === undefined ? undefined : findTierFile(userBasePath);
+    const projectPath = findTierFile(eidnaraProjectConfigBasePath(directory));
 
-    const userLoaded =
-        userDetected && userDetected.format !== "none"
-            ? loadConfigFileDetailed(userDetected.path, "user")
-            : null;
+    const userLoaded = userPath === undefined ? null : loadConfigFileDetailed(userPath, "user");
     const projectLoaded =
-        projectDetected.format !== "none"
-            ? loadConfigFileDetailed(projectDetected.path, "project")
-            : null;
+        projectPath === undefined ? null : loadConfigFileDetailed(projectPath, "project");
+    const optOutTiers = [userLoaded, projectLoaded].flatMap(optOutTierOf);
 
     const allWarnings: string[] = [];
     let mergedRaw: Record<string, unknown> = {};
     const userRecoveries: ConfigRecovery[] = [];
+    const fault = userPath === undefined ? homeFault("read") : undefined;
+    if (fault) allWarnings.push(`[user config] ${fault}`);
     if (userLoaded) {
         allWarnings.push(
             ...dropRemovedConfigKeys(userLoaded.config).map((w) => `[user config] ${w}`),
@@ -582,14 +652,17 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
         projectRaw = { ...projectLoaded.config };
         // Every sanitizer warning marks a project value the loader did not accept as written.
         const stripWarnings = stripUnsafeProjectConfigFields(projectRaw);
-        const memoryWarnings = constrainProjectMemorySwitches({ projectRaw, trustedBaseConfig });
+        const switchWarnings = [
+            ...constrainProjectMemorySwitches({ projectRaw, trustedBaseConfig }),
+            ...constrainProjectTextCompression({ projectRaw, trustedBaseConfig }),
+        ];
         mergedRaw = deepMergeRawConfig(mergedRaw, projectRaw);
         const thresholdWarnings = constrainProjectThresholdOverrides({
             mergedRaw,
             projectRaw,
             trustedBaseConfig,
         });
-        const sanitizerWarnings = [...stripWarnings, ...memoryWarnings, ...thresholdWarnings];
+        const sanitizerWarnings = [...stripWarnings, ...switchWarnings, ...thresholdWarnings];
         projectSanitized = sanitizerWarnings.length > 0;
         for (const warning of sanitizerWarnings) {
             allWarnings.push(`[project config] ${warning}`);
@@ -622,17 +695,18 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
             }),
         );
     }
-    for (const warning of keepMemorySwitchOptOuts(config, [
-        { tier: "user", raw: userLoaded?.config ?? {} },
-        { tier: "project", raw: projectRaw },
-    ])) {
-        allWarnings.push(`[config] ${warning}`);
-    }
+    Object.assign(config, loadedOffSources(optOutTiers));
 
     const admission = admissionOf(userLoaded, projectLoaded);
-    allWarnings.push(
-        ...withdrawUnresolvedFoldAuthority(config, admission).map((w) => `[config] ${w}`),
-    );
+    // First, since the start toast and the doctors show a few warnings alone.
+    const settled = [
+        ...withdrawUnresolvedFoldAuthority(config, admission),
+        ...keepMemorySwitchOptOuts(config, optOutTiers),
+    ];
+    allWarnings.unshift(...settled.map((w) => `[config] ${w}`));
+
+    const unread = userLoaded?.unreadTransientTools;
+    if (unread !== undefined) allWarnings.unshift(`[user config] ${unread}`);
 
     if (allWarnings.length > 0) {
         config.configWarnings = allWarnings;
@@ -662,12 +736,17 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
     return {
         config,
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
+        isHomeDeclined: userLoaded?.config.allow_home_project === false,
         loadOutcome: combinedOutcome({ sources, substitutionFailures, recoveredTopLevelKeys }),
         admission,
         sources,
         substitutionFailures,
         recoveredTopLevelKeys,
     };
+}
+
+function optOutTierOf(loaded: LoadedConfigFileDetailed | null): MemoryOptOutTier[] {
+    return loaded === null ? [] : [memoryOptOutTier(loaded.source, loaded, loaded.outcome)];
 }
 
 function admissionOf(...loaded: (LoadedConfigFileDetailed | null)[]): ConfigAdmission {
@@ -679,8 +758,7 @@ function admissionOf(...loaded: (LoadedConfigFileDetailed | null)[]): ConfigAdmi
 
 /**
  * A refused tier contributes its settings outside the authority blocks once its unknown keys are
- * pruned. If the eighth parse reports unknown keys, the tier contributes defaults that keep each
- * memory switch the tier set to `false`.
+ * pruned. If the eighth parse reports unknown keys, the tier contributes defaults.
  */
 function parseRefusedTier(
     written: Record<string, unknown>,
@@ -697,10 +775,7 @@ function parseRefusedTier(
             unknown.flatMap(({ parentPath, keys }) => keys.map((key) => [...parentPath, key])),
         ).block;
     }
-    const config = parsePluginConfig({});
-    const kept = keepMemorySwitchOptOuts(config, [{ tier: "user", raw: written }]);
-    if (kept.length > 0) config.configWarnings = [...(config.configWarnings ?? []), ...kept];
-    return config;
+    return parsePluginConfig({});
 }
 
 export interface UserTierLoad {
@@ -719,11 +794,26 @@ export function loadUserTierConfigText(configPath: string, text: string): UserTi
     return parseUserTier(loadConfigTextDetailed(configPath, text, "user"));
 }
 
+/** Why the user's file is refused as it stands now, where a key that the schema does not know is the reason. */
+export function unknownUserKeyRefusal(): string | undefined {
+    const base = eidnaraUserConfigBasePath();
+    const path = base === undefined ? undefined : findTierFile(base);
+    const loaded = path === undefined ? null : loadConfigFileDetailed(path, "user");
+    if (loaded === null) return undefined;
+    try {
+        dropRemovedConfigKeys(loaded.config);
+        assertKnownConfigKeys(loaded.config, loaded);
+    } catch (error) {
+        if (error instanceof UnknownConfigKeyError) return error.message;
+    }
+    return undefined;
+}
+
 /** The project tier's verdict alone; an unknown key leaves it unresolved with the refusal message as the reason. */
 export function loadProjectTierAdmission(directory: string): ConfigAdmission {
-    const detected = detectConfigFile(eidnaraProjectConfigBasePath(directory));
-    if (detected.format === "none") return { status: "admitted" };
-    const loaded = loadConfigFileDetailed(detected.path, "project");
+    const path = findTierFile(eidnaraProjectConfigBasePath(directory));
+    if (path === undefined) return { status: "admitted" };
+    const loaded = loadConfigFileDetailed(path, "project");
     try {
         if (loaded) {
             dropRemovedConfigKeys(loaded.config);
@@ -733,9 +823,9 @@ export function loadProjectTierAdmission(directory: string): ConfigAdmission {
         return {
             status: "unresolved",
             reason:
-                error instanceof UnknownConfigKeyError
+                error instanceof RefusedConfigError
                     ? error.message
-                    : `${shownFilePath(detected.path)}: ${error instanceof Error ? error.message : String(error)}`,
+                    : `${shownFilePath(path)}: ${error instanceof Error ? error.message : String(error)}`,
         };
     }
     return admissionOf(loaded);
@@ -744,6 +834,7 @@ export function loadProjectTierAdmission(directory: string): ConfigAdmission {
 function parseUserTier(loaded: LoadedConfigFileDetailed | null): UserTierLoad {
     let config: EidnaraPluginConfig & { configWarnings?: string[] };
     let admission: ConfigAdmission;
+    const optOutTiers = optOutTierOf(loaded);
     try {
         config = parsePluginConfig(loaded?.config ?? {}, { source: loaded });
         admission = admissionOf(loaded);
@@ -754,8 +845,10 @@ function parseUserTier(loaded: LoadedConfigFileDetailed | null): UserTierLoad {
             reason: error instanceof Error ? error.message : String(error),
         };
     }
-    const withdrawn = withdrawUnresolvedFoldAuthority(config, admission);
-    if (withdrawn.length > 0)
-        config.configWarnings = [...(config.configWarnings ?? []), ...withdrawn];
+    const added = [
+        ...withdrawUnresolvedFoldAuthority(config, admission),
+        ...keepMemorySwitchOptOuts(config, optOutTiers),
+    ];
+    if (added.length > 0) config.configWarnings = [...(config.configWarnings ?? []), ...added];
     return { config, admission };
 }

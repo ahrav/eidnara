@@ -16,7 +16,7 @@ const originalEnv = {
 };
 const originalCwd = process.cwd();
 const tempRoots: string[] = [];
-const RELOAD = "Run /reload after fixing the file (/reload-plugins in OMP).";
+const RELOAD = "Run /reload after fixing the file.";
 const RESTART = "Restart Pi after fixing the file to retry loading it.";
 const RERUN = "Run the command again after fixing the file to retry loading it.";
 const RAW_DISPLAY_UNSAFE =
@@ -168,6 +168,19 @@ describe("Pi factory with a config file that holds an unknown key", () => {
         expect(sessionStart(refused.handlers, UI)).toEqual([]);
     }, 15_000);
 
+    it("stays off and says so for a user file whose principal no route takes", async () => {
+        const configPath = writeConfig(userConfigPath(isolateXdgEnv()), { principal: 7 });
+        const refused = await refusedFactory();
+        expect(sessionStart(refused.handlers, UI)).toEqual([
+            [
+                `Eidnara is off: The "principal" in ${configPath} cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse. ` +
+                    "Without the name, your statements would be stored as the project's. " +
+                    `Correct the file, or take the name out. ${RELOAD}`,
+                "warning",
+            ],
+        ]);
+    });
+
     it("reports each refused run's own notice when the later run starts its UI first", async () => {
         const root = isolateXdgEnv();
         const configPath = writeConfig(userConfigPath(root), { first_typo: true });
@@ -223,15 +236,12 @@ describe("Pi factory with a config file that holds an unknown key", () => {
         expect(drainSharedStartNotices()).toEqual([]);
     });
 
-    it("writes one stderr line for the first factory run in print, JSON, and OMP headless modes", async () => {
+    it("writes one stderr line for the first factory run in print and JSON modes", async () => {
         const root = isolateXdgEnv();
         const configPath = writeConfig(userConfigPath(root), { future_feature_flag: true });
         const line = `[eidnara] ${refusalText("future_feature_flag", configPath)} ${RERUN}`;
-        for (const ctx of [
-            { hasUI: false, mode: "print" },
-            { hasUI: false, mode: "json" },
-            { hasUI: false },
-        ]) {
+        for (const mode of ["print", "json"]) {
+            const ctx = { hasUI: false, mode };
             __test.resetFirstFactoryRun();
             const run = await refusedFactory();
             const streams = spyOnStreams();
@@ -359,4 +369,51 @@ describe("Pi factory with a config file that holds an unknown key", () => {
             loadSpy.mockRestore();
         }
     });
+});
+
+describe("Pi factory with a configuration that the daemon refuses", () => {
+    it("tells its own session once what the refusal does, why, and how to load again, and no other instance", async () => {
+        const root = isolateXdgEnv();
+        // The project that each start loads and keeps, so the file's later state does not reach the first.
+        process.chdir(root);
+        const configPath = writeConfig(userConfigPath(root), {});
+        const started = async (mode = "tui") => {
+            __test.clearPiEidnaraActive();
+            const { pi, allHandlers } = createCountingPi();
+            await eidnaraPiExtension(pi);
+            const notify = mock((_text: string, _level: string) => undefined);
+            const ctx = {
+                ...fakeContext("ses-refused", root),
+                mode,
+                ui: { notify, setStatus: () => undefined },
+                modelRegistry: { find: () => undefined },
+            };
+            return async () => {
+                for (const handler of allHandlers.get("session_start") ?? []) {
+                    await (handler as (event: unknown, ctx: unknown) => unknown)(
+                        { reason: "startup" },
+                        ctx,
+                    );
+                }
+                return notify.mock.calls.filter(([text]) => text.includes("unresolved"));
+            };
+        };
+        const healthy = await started();
+        writeFileSync(configPath, Buffer.from("{ /* r\u00e9glages */ }", "latin1"));
+        const refused = await started();
+        const refusedInRpc = await started("rpc");
+
+        expect(await healthy()).toEqual([]);
+        const notice = (retry: string) => [
+            "Eidnara config warning: configuration unresolved. While it is refused, Eidnara folds no new session, " +
+                "and a folded one may get no new summary; its daemon can go by older settings or the defaults. " +
+                "If the file gives no JSON object, memory can be off for new sessions. " +
+                `(${configPath}: not valid UTF-8, so Eidnara's daemon does not read it) ` +
+                `Run \`eidnara doctor\` for details. ${retry}`,
+            "warning",
+        ];
+        expect(await refused()).toEqual([notice(RELOAD)] as never);
+        expect(await refused()).toEqual([notice(RELOAD)] as never);
+        expect(await refusedInRpc()).toEqual([notice(RESTART)] as never);
+    }, 30_000);
 });

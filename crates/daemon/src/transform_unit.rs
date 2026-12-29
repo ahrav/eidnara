@@ -126,6 +126,7 @@ pub(crate) struct PassClock {
     pub(crate) admitted_at: std::time::Instant,
 }
 
+#[cfg(any(test, feature = "test-support"))]
 impl PassClock {
     /// A clock for an entry that has no admission step of its own: both instants are now.
     pub(crate) fn now() -> Self {
@@ -308,6 +309,25 @@ impl Drop for SessionPass {
             return;
         }
         lanes.remove(&self.session_id);
+    }
+}
+
+#[cfg(any(test, feature = "test-support"))]
+impl crate::Handler {
+    /// [`crate::Handler::dispatch_value_for_test_observed`] for a request that `cancel` can cancel at any time.
+    pub async fn dispatch_value_for_test_cancellable(
+        &self,
+        route: host_runtime::RouteHandle,
+        request: serde_json::Value,
+        cancel: CancellationToken,
+    ) -> (PreparedOutcome, usize) {
+        let runner = DetachedRunner {
+            cancel,
+            ..Default::default()
+        };
+        let units = Arc::clone(&runner.units);
+        let outcome = self.dispatch_value_on(route, request, runner).await;
+        (outcome, units.load(std::sync::atomic::Ordering::SeqCst))
     }
 }
 

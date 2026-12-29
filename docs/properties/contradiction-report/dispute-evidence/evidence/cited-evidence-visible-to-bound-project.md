@@ -38,15 +38,15 @@ definition.
 - The walk offers every citing scope until one passes, so neither the
   order scope ids sort in nor the order citers were written in decides the
   answer; the seeded model test checks this over interleaved citers
-  (`crates/kernel/tests/kernel_slice.rs:2252`).
+  (`crates/kernel/tests/kernel_slice.rs:2428`).
 - `apply` runs an envelope's operations in order in one transaction
   (`commit.rs:917-1060`), so a citer inserted earlier in the envelope is
   visible to the dispute's read.
 - Decision events reach the citing set through the review acceptance
   path: `append_decision_citations`
-  (`crates/kernel/src/slice/write.rs:240`) is called only by `admit` in
-  `crates/kernel/src/review_acceptance.rs:1088`, which runs for the create
-  and revise settlements (`:1004`, `:1069`) reached from
+  (`crates/kernel/src/slice/write.rs:251`) is called only by `admit` in
+  `crates/kernel/src/review_acceptance.rs:1093`, which runs for the create
+  and revise settlements (`:1004`, `:1074`) reached from
   `accept_review_proposal` in
   `crates/daemon/src/memory_reviewer/settlement.rs:1128`. The support list
   is sorted and deduplicated first (`review_acceptance.rs:628-629`).
@@ -71,24 +71,24 @@ versus `not_found`) would reveal that E exists.
   citer retires, the commit answers `not_found` with nothing written) is
   constructed by
   `a_dispute_previewed_while_its_evidence_was_visible_is_judged_again_at_commit`
-  (`crates/daemon/tests/kernel_routes.rs:6422`).
+  (`crates/daemon/tests/kernel_routes.rs:6424`).
 
 ## What a test must construct
 
 - Two projects bound in one store; evidence cited only by the other
   project's decision: `not_found`, nothing written. Constructed in
   `a_dispute_citing_unusable_evidence_is_not_found_and_writes_nothing`
-  (`crates/daemon/tests/kernel_routes.rs:5801`) with `bind_project("project-b")`.
+  (`crates/daemon/tests/kernel_routes.rs:5803`) with `bind_project("project-b")`.
 - Evidence cited only by an unscoped decision, and evidence nothing cites:
   `not_found`. Constructed in the same test.
 - Evidence cited by a decision of the bound project: lands. Constructed by
-  `project_evidence` in `kernel_routes.rs:5723`.
+  `project_evidence` in `kernel_routes.rs:5725`.
 - Kernel read: an unscoped citer and a retired citer offer no scope; an
   observation and a decision event (through a live decision) offer theirs;
   each scope is offered once and the walk stops at the first accepted one.
   Constructed by
   `evidence_cited_in_offers_each_live_citing_scope_once_and_stops_at_the_first_accepted`
-  (`crates/kernel/tests/kernel_slice.rs:2160`). The same answers over
+  (`crates/kernel/tests/kernel_slice.rs:2336`). The same answers over
   seeded interleavings of all three citer kinds, live and retired, for
   every accepted scope set: constructed by
   `evidence_cited_in_matches_the_citation_model_under_seeded_citers`
@@ -99,11 +99,11 @@ versus `not_found`) would reveal that E exists.
   scope: `not_found`.
   Constructed by
   `a_dispute_judges_every_citer_and_both_evidence_fields_together`
-  (`kernel_routes.rs:6291`).
+  (`kernel_routes.rs:6293`).
 - An `insert_decision` citing uncited evidence earlier in the dispute's
   envelope: lands; the same dispute alone: `not_found`. Constructed by
   `an_insert_citing_evidence_makes_it_citable_later_in_the_same_commit`
-  (`kernel_routes.rs:6522`).
+  (`kernel_routes.rs:6524`).
 - Not constructed: an asserted-edge citer. The `asserted_edges` branch of
   the SQL (`crates/kernel/src/envelope.rs:561-563`) is read, not
   exercised, and no Rust code under `crates/` writes `asserted_edges`, so
@@ -122,9 +122,9 @@ versus `not_found`) would reveal that E exists.
 ### Q: Which callers append decision-event citations (G4)?
 
 - Sources examined: `git grep append_decision_citations` at the PR A tip.
-- Findings: one definition (`write.rs:240`, `pub(crate)`) and one caller
-  (`review_acceptance.rs:1088`); the public single-event append
-  (`write.rs:208`) has callers only in tests.
+- Findings: one definition (`write.rs:251`, `pub(crate)`) and one caller
+  (`review_acceptance.rs:1093`); the public single-event append
+  (`write.rs:219`) has callers only in tests.
 - Missing evidence: none for the inventory.
 - Conclusion: resolved with answer: review acceptance is the only
   production path that creates decision-event citers.
@@ -133,8 +133,8 @@ versus `not_found`) would reveal that E exists.
 
 - Sources examined: `insert_decision` and `insert_observation` wire
   fields (`commit.rs:276`, `:316`); `require_parents`
-  (`crates/kernel/src/slice/write.rs:1095-1107`); `apply`
-  (`commit.rs:917-1060`); `kernel_routes.rs:6522`.
+  (`crates/kernel/src/slice/write.rs:1114-1126`); `apply`
+  (`commit.rs:926-1069`); `kernel_routes.rs:6524`.
 - Findings: yes. The inserts accept any live evidence id; the Kernel
   checks liveness only. The test refuses a dispute citing uncited live
   evidence with `not_found`, then lands one envelope holding an

@@ -1,0 +1,48 @@
+{
+  "name": "a hidden memory is no result and takes no place, and its key reads as an unwritten key at each pair it held and at one ahead",
+  "capability": {"source": "memory", "operation": "read"},
+  "scan_bound": 2,
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "yankee", "rationale": "one text that two memories hold", "writer": "assistant", "lineage": "kept"}},
+    {"put": {"memory": "hidden", "workspace": "a", "category": "DECISION", "summary": "yankee", "rationale": "a first text, which a correction replaces", "writer": "assistant", "lineage": "hidden"}},
+    {"correct": {"memory": "hidden", "summary": "yankee", "rationale": "one text that two memories hold"}},
+    {"put": {"memory": "other", "workspace": "a", "category": "DECISION", "summary": "zulu", "rationale": "the workspace's latest memory, with another text", "writer": "assistant", "lineage": "other"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "cautioned"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "yankee", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["hidden"],
+      "sources": [{"source": "memory", "outcome": "partial", "gap": "scan_bound", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "hidden"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "hidden"}}},
+    {"hide": {"memory": "hidden"}},
+    {"find": {"gateway": "g", "query": "yankee", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["kept"],
+      "excludes": ["hidden"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "yankee", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["kept"],
+      "excludes": ["hidden"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"find": {"gateway": "g", "query": "yankee", "sources": ["memory", "cautioned"], "limit": 5, "deadline_ms": 1000, "expect": {"includes": ["kept"], "excludes": ["hidden"]}}},
+    {"read": {"gateway": "g", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "name": "unwritten", "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "hidden"}, "deadline_ms": 1000, "expect": {"equal_to": "unwritten"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "kept"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"ahead": "hidden"}, "deadline_ms": 1000, "expect": {"equal_to": "unwritten"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"first": "hidden"}, "deadline_ms": 1000, "expect": {"equal_to": "unwritten"}}},
+    {"close": {"gateway": "g"}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "h", "query": "yankee", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["kept"],
+      "excludes": ["hidden"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}},
+    {"read": {"gateway": "h", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "name": "fresh-unwritten", "expect": {"outcome": "missing"}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "hidden"}, "deadline_ms": 1000, "expect": {"equal_to": "fresh-unwritten"}}}
+  ]
+}

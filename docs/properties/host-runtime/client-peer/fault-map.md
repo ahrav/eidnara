@@ -68,7 +68,7 @@ parts, but neither is really a fault either, and each row says so.
 | **C1** a host that exits without a channel-0 goodbye | The host's ring closing without a preceding channel-0 `Goodbye`, so `read.recv()` yields `None` and `ring_reader_loop` reaches `retire("eof")` (`client.rs:1987`) | **Partial, and the missing half is a fact rather than a seam.** The six integration tests already stop a real host through `host.shutdown_gracefully()`, so *a* host exit is constructible today and CI-protected. What is not established is whether a healthy host emits a channel-0 `Goodbye` **before** its ring closes. If it reliably does, the client sees `connection_goodbye` (`:1397`) rather than `eof` and the record it serves loses most of its force; if it does not, `eof` is the ordinary case. `docs/host-wire-protocol.md` step 4 of graceful shutdown says the host sends a best-effort connection `Goodbye` after the drain, and "best-effort" is exactly the ambiguity. Resolving it is a 2a or 2b question and needs a host-side trace, not a fault |
 | **C2** a ring fault behind the bridge | `RingClientEndpoint::send` (`ring_transport.rs:659`) or `try_recv_with` (`:694`) returning `Err`, so the bridge thread breaks at `client.rs:1874` or `:1887` | **No.** There is no seam. The endpoint is constructed inside the thread closure by `attach_with_descriptors` (`:1855`) and is not injectable from outside, the thread's `JoinHandle` is discarded at `:1895` so nothing can even observe which break fired, and no in-crate test constructs the bridge at all (zero hits for `start_ring_bridge` in `mod tests`). Corrupting a real ring from the host side would work in principle but is 2b's `R4`, which that fault map records as having no host-side producer either. This is the single blocking capability for the comparison half of one record and the runtime half of another |
 | **C3** a host-originated `Cancel` | A well-formed pure-header `Cancel` frame arriving inbound, so `validate_inbound` falls to `_ => return Err(())` (`client.rs:2067`) | **Yes for the oracle, and no fault is needed.** `validate_inbound` (`:2006`) is a free function taking `&EnvelopeHeader`, and the test module already calls it directly at 41 sites, including `inbound_validation_enforces_the_direct_profile_table` (`:2658-2751`). A `Cancel` header is a value, so the classification claim is a one-line assertion. Only the *end-to-end* form - a real host emitting `Cancel` over the ring and the client retiring - needs the fake host this tree lacks, and that form is optional colour rather than the oracle |
-| **C4** correlation exhaustion | `Correlations::allocate` (`client.rs:1735-1739`) returning `None` after `u64::MAX`, so `admit` maps it to `correlations_exhausted` (`:1177-1183`) and `restore`'s `u64::MAX` clause (`:1742-1744`) becomes live | **Yes, and it is a seeded allocator rather than a fault.** Two existing tests already build the state: `max_correlation_is_used_once_then_exhausted` (`:2328`) and `real_admission_exhausts_after_max_without_second_charge_or_frame` (`:2338`), which drives a real `admit` from a seeded `Correlations`. Reaching the state through real traffic needs 2^64 admissions and is not the route. Note that neither existing test asserts anything about `retired`, which is the half the normative document requires (`docs/host-wire-protocol.md:654`) and the half the code does not do |
+| **C4** correlation exhaustion | `Correlations::allocate` (`client.rs:1735-1739`) returning `None` after `u64::MAX`, so `admit` maps it to `correlations_exhausted` (`:1177-1183`) and `restore`'s `u64::MAX` clause (`:1742-1744`) becomes live | **Yes, and it is a seeded allocator rather than a fault.** Two existing tests already build the state: `max_correlation_is_used_once_then_exhausted` (`:2328`) and `real_admission_exhausts_after_max_without_second_charge_or_frame` (`:2338`), which drives a real `admit` from a seeded `Correlations`. Reaching the state through real traffic needs 2^64 admissions and is not the route. Note that neither existing test asserts anything about `retired`, which is the half the normative document requires (`docs/host-wire-protocol.md:664`) and the half the code does not do |
 | **C5** route-map growth driven by a host | A host that binds every `route.open`, so `routes.insert(handle)` (`client.rs:507`) runs repeatedly, and two distinct `route.open` correlations answered with one identical `(channel, epoch)` | **Partial, and the two halves differ.** *Growth: yes but pointless as an oracle.* `echo_host.rs` and `TestHost` bind real routes, so a loop can grow the set - but there is no ceiling to drive it toward, so the oracle is the **absent capacity predicate at `:507`**, which is an enumeration, not a growth test. *Duplicate bind: yes, by forging rather than by soliciting.* Corrected during disposition: the duplicate does **not** need a host that answers two correlations with one handle, because `inner.dispatch` accepts a hand-built control `Response` and `client.rs:3503-3565` already does exactly that for a `route.open` body. Two `open_route` futures over a `Client` built on a synthetic `Inner` plus two forged responses carrying one `(channel, epoch)` produce the state. The `HashSet` merge semantics and the already-cached early return (`:1576-1578`) are separately reachable, and `a_duplicate_bind_terminal_never_closes_an_owned_route` (`:3587`) already reaches the second |
 | **C6** a bridge-thread panic | A panic escaping the closure spawned at `client.rs:1854`, so the thread dies without reaching `:1890-1893` | **No, and it is unobservable as well as uninjectable.** There is no `catch_unwind` anywhere in `1-2264`, the thread's handle is discarded at `:1895`, and the thread is the sole producer of write completions (`:1872`), so a panic there is silent: every outbound frame then waits out its own `frame.deadline` at `:1960` and the setup socket closes by process teardown rather than by the goodbye at `:1891`. Contrast the reader task, where a panic **is** reachable in principle through the two `unreachable!()` arms (`:1440`, `:1457`) but is swallowed by `join_tasks_until`'s `let _ = task.await` (`:1691`) with no `retire`. Both need an injectable panic point that does not exist |
 
@@ -98,7 +98,7 @@ oracle placed in `tests/client.rs` is CI-protected.
 Every record is `default-production`, so no row repeats an enabling configuration
 gate. `Client::connect` is `pub` and ungated at `client.rs:306`, and three
 production call sites outside this crate reach it
-(`crates/daemon/src/bin/eidnara-host.rs:468`, `:500`, and
+(`crates/daemon/src/bin/eidnara-host.rs:474`, `:502`, and
 `crates/daemon/src/history_summarizer_producer.rs:693`); see the reachability
 resolution in `catalog.md` for the full argument.
 
@@ -114,7 +114,7 @@ resolution in `catalog.md` for the full argument.
 | Property | Required faults and enabling state | Non-vacuous today |
 | --- | --- | --- |
 | client-a-a-ring-failure-departs-the-setup-socket-as-a-clean-goodbye | **No fault for the attempt; the consequence needs more.** The structural claim - that the post-loop block at `:1890-1893` is outside every `break` and branches on nothing - is a read of the closure spawned at `:1854` and is discharged today. The *consequence* is not: `:1890` is `if let Ok(goodbye)` and `:1891` is `let _ = setup.write_all(..)`, so delivery is unproven, and the host's watcher is a `biased` select whose first arm is `peer_read_cancel.cancelled()` (`connection.rs:196-198`), so a generation already retired from ring evidence never evaluates `close != PeerClose::Goodbye` at all. Asserting the under-count needs the write to have landed *and* the watcher to have been armed, plus `C2` to force the fault | **Partial** - moved from `Yes` during disposition, and the only pessimistic movement in this pass. The `Check:` as written is discharged by enumeration; the `Impact:` is conditional on two facts this sub-part cannot establish |
-| client-a-a-close-completes-before-its-setup-goodbye-is-written | Two independent preconditions, per the coverage rule: (a) `close()` returned with `within_deadline == true`, which `close_rejects_new_sends` (`tests/client.rs:228`) already produces against a real host in CI; and (b) the bridge thread still inside its loop body or its 50 µs sleep (`:1886`) at that instant. (a) is free. (b) has **no observation point** for the *ordering*: the handle is discarded at `:1895` and the thread exposes no status channel. Partial credit added during disposition for the thread's *termination*, which `tests/shm_soak.rs:35-52` and `tests/shm_failure_modes.rs:193-210` observe through the process thread count after real close cycles, in CI at `ci.yml:130-135` | **Partial** - unchanged verdict, better characterised. The ordering occurs on essentially every close, (a) is CI-protected, and the thread's exit is now known to be CI-observed; what remains unwitnessable is the instant of (b), which needs the `JoinHandle` retained or a test-only status hook |
+| client-a-a-close-completes-before-its-setup-goodbye-is-written | Two independent preconditions, per the coverage rule: (a) `close()` returned with `within_deadline == true`, which `close_rejects_new_sends` (`crates/host-runtime/tests/client.rs:343`) already produces against a real host in CI; and (b) the bridge thread still inside its loop body or the 50 µs sleep of the recorded source (this tree has none) at that instant. (a) is free. (b) has **no observation point** for the *ordering*: the handle was discarded at the spawn in the recorded source (this tree keeps it in `Inner::bridge` and `join_tasks_until` joins it) and the thread exposes no status channel. Partial credit added during disposition for the thread's *termination*, which `tests/shm_soak.rs:35-52` and `tests/shm_failure_modes.rs:193-210` observe through the process thread count after real close cycles, in CI at `ci.yml:130-135` | **Partial** for the recorded source - unchanged verdict, better characterised. There the ordering occurs on essentially every close, (a) is CI-protected, and the thread's exit is now known to be CI-observed; what remains unwitnessable there is the instant of (b), which needs the `JoinHandle` retained or a test-only status hook. In this tree a first `close` that returns `Ok` has joined the thread, so (a) and (b) do not hold together (the note on #1535 below) |
 
 ### In-flight work
 
@@ -262,10 +262,12 @@ depending on it.** The bridge thread reaches `:1890-1893` on every exit and then
 closes the socket, so a marker placed after `:1893` cannot distinguish a
 transport break from cancellation. It belongs at each `break` site.
 
-**Do not place any marker after `join_tasks_until` returns.** `client.rs:1691` is
-`let _ = task.await` after an abort, so a panicking reader or writer task is
-swallowed there with no `retire` and no error value. A marker after the join sees
-an orderly close on every path, panicking or not.
+**Do not place any marker after `join_tasks_until` returns.** It discards an
+ended task's `JoinError` (`crates/host-runtime/src/client.rs#join_tasks_until`): its
+result says only whether the tasks ended within the deadline. A panicking reader
+task reads there as a clean one, and so does a panicking writer, which has retired
+the generation at its own end (#1535). A marker after the join cannot tell either
+from an orderly close.
 
 ## Leverage ranking, by cheapest valid oracle
 
@@ -327,7 +329,7 @@ has a CI-protected integration binary to put new oracles into.
    demoted: `client-a-correlation-exhaustion-does-not-retire-the-generation`,
    which held that `admit` returns `correlations_exhausted` (`:1177-1183`) with
    `SendOutcome::NotSent` and calls no `retire`, contrary to
-   `docs/host-wire-protocol.md:654`. Lens A demoted it as the lowest-impact
+   `docs/host-wire-protocol.md:664`. Lens A demoted it as the lowest-impact
    finding in the pass because reaching the state needs 2^64 admissions, and lens
    B preserved its full substance and test recipe as claim C3. **Ranked here
    deliberately**, because the demotion was about impact and not about cost: the
@@ -400,3 +402,23 @@ has a CI-protected integration binary to put new oracles into.
     case in particular is the one inbound fault that does **not** retire the
     generation, since `join_tasks_until` swallows the `JoinError` at `:1691` and
     every pending caller then waits out its own deadline.
+
+## Dated note (2026-12-23, #1535)
+
+The references here that give a full path under `crates/host-runtime/` to
+`client.rs` and a line were written at the #1535 head and use its numbering. Every
+other line reference keeps the numbering of the recorded source or of the head its
+own note names.
+
+A reader's panic retires nothing by itself. Its dropped receiver ends the bridge
+at the next inbound frame, as the end of the setup socket does, and the writer
+then retires the generation `write_failed` at its next hand-off or lost
+completion. A write that outlives its deadline and the owner's drop retire it too.
+Until one of these, the writer's own end or a `close`, the generation stays live
+and the pending callers wait out their own deadlines.
+
+At this head `Inner::bridge` keeps the bridge thread's handle and
+`join_tasks_until` joins it, so a first `close` that returns `Ok` has waited for
+the thread's exit. The passages here on a discarded handle and on a `close` that
+returns ahead of that exit describe the recorded source. The join shows the exit
+alone, not that the setup Goodbye was written.

@@ -1,6 +1,11 @@
+import { realpathSync } from "node:fs";
+import { resolve } from "node:path";
 import { isCompactionEnabled } from "../config/agent-disable";
+import { type ConfigAdmission, compactionOffText } from "../config/fold-authority";
+import type { LoadedOffSources } from "../config/project-security";
 import type { EidnaraConfig } from "../config/schema/eidnara";
 import {
+    readGitEntry,
     resolveProjectIdentity,
     resolveProjectRootDirectory,
 } from "../features/context/project-identity";
@@ -17,6 +22,7 @@ import {
     resolveContextLimit,
     resolveContextWindowGeometry,
     resolveExecuteThresholdDetail,
+    shareOfWindow,
 } from "../hooks/context/event-resolvers";
 import { kernelClientResolver } from "../hooks/context/kernel-transport";
 import type { LiveSessionState } from "../hooks/context/live-session-state";
@@ -38,25 +44,42 @@ import { BoundedSessionMap } from "../shared/bounded-session-map";
 import {
     formatCompactionTimingLines,
     summarizeCompactionTiming,
+    summarizerRunning,
 } from "../shared/compaction-timing";
+import { projectConfigDisabled } from "../shared/conflict-detector";
 import {
     type FoldAuthorityStatus,
+    foldAuthorityStatus,
     formatFoldAuthorityLines,
     type PluginFoldAuthority,
+    parseDaemonFoldAuthority,
     reportFoldAuthority,
     withDiskAuthority,
 } from "../shared/fold-authority-status";
+import { SESSION_OUTDATED, unconfirmedDaemonOf } from "../shared/host-lifecycle/unconfirmed-daemon";
 import {
     disabled,
-    isServedMemoryDecisionRow,
     type KernelMemorySnapshot,
     readSearchMemorySnapshot,
     stateKey,
 } from "../shared/kernel-client";
-import { getLoggerDiagnostics, log } from "../shared/logger";
+import { getLoggerDiagnostics, sessionLog } from "../shared/logger";
+import {
+    captureStatusText,
+    isMemoryOffUnread,
+    memoryAutoCaptureEnabled,
+    memoryExtractionNotice,
+    memoryOffNotice,
+    memoryStatusText,
+    projectCaptureOffText,
+} from "../shared/memory-capture";
+import { beginsWithMemories, blockMemoryCount, countMemories } from "../shared/memory-list";
+import { memoryRoots, shownRootEnd, youngCheckoutNotice } from "../shared/memory-project";
+import { modelUsageLines } from "../shared/model-usage";
 import type { EidnaraRpcServer } from "../shared/rpc-server";
 import type { SidebarSnapshot, StatusDetail } from "../shared/rpc-types";
 import { awsCredentialsHealth, formatAwsCredentialsHealth } from "../shared/source-health";
+import { summarizerNotice } from "../shared/summarizer-failure";
 import {
     resolveTailHygieneStatus,
     type WireTailHygieneBaseline,
@@ -89,10 +112,52 @@ export function clearWorkMetricsCarryIfFolded(sessionId: string, messageId: stri
 
 /**
  * The module transport routes by `(sessionId, projectRoot)`, so every per-poll cache keys by both:
- * one session id polled under two project roots must not share a daemon answer.
+ * one session id polled under two project roots must not share a daemon answer. `owner` numbers the
+ * registration that polls: one whose instance has ended reads no daemon, and no other may show that.
  */
-function pollCacheKey(sessionId: string, directory: string): string {
-    return `${sessionId}\u001f${directory}`;
+function pollCacheKey(sessionId: string, directory: string, owner: number): string {
+    return `${sessionId}\u001f${directory}\u001f${owner}`;
+}
+
+let registrations = 0;
+
+interface DaemonAnswers {
+    moduleStatus?: RustSessionStatus;
+    memory: KernelMemorySnapshot;
+}
+
+/**
+ * What a poll needs of the instance that runs a session, all of it from one instance. OpenCode runs a session in
+ * the instance of the session's own directory, while a terminal polls the instance of the directory in which it
+ * was started, and each directory can have other settings and other limits for the same model.
+ */
+interface SessionOwner {
+    liveSessionState: LiveSessionState;
+    /** The loaded settings, read by key. */
+    config: Record<string, unknown>;
+    memoryNotice: string | undefined;
+    /** What the status says while capture is off, where the project's file alone turned it off. */
+    projectCaptureOff: string | undefined;
+    /** That memory is off since a settings file could not be read. Where somebody wrote a `false`, this is absent. */
+    memoryOffUnread: string | undefined;
+    /** Whether this instance hands in what is said in its sessions, its subagents aside. */
+    offersCapture: boolean;
+    ownership: CompactionOwnership;
+    foldAuthority?: PluginFoldAuthority;
+    /** What the daemon of this instance says of the session; it throws where the daemon does not answer. */
+    ask: (sessionId: string, directory: string, looks: boolean) => Promise<DaemonAnswers>;
+}
+
+/** The instances of this process that answer polls, each by the real path of its directory. */
+const ownersByDirectory = new Map<string, SessionOwner>();
+
+/** One spelling for each directory, so that a link and a trailing separator name the instance behind them. */
+function realDirectory(directory: string): string {
+    try {
+        return realpathSync.native(directory);
+    } catch {
+        return resolve(directory);
+    }
 }
 
 /** Every `get` and `set` sweeps expired entries, and a full cache evicts its oldest entry before inserting, so a long-lived RPC server polling many sessions never accumulates dead snapshots. */
@@ -200,6 +265,9 @@ export interface RustSessionStatus {
     pass_trace?: { last_reject_error?: string | null; scheduler_history?: unknown } | null;
     history_summarizer?: Record<string, unknown>;
     aws_credentials?: unknown;
+    waiting_messages?: unknown;
+    capture?: unknown;
+    refused_models?: unknown;
     search_admission?: unknown;
     summary?: string;
 }
@@ -218,7 +286,7 @@ const memorySnapshotCache = new CoalescedTtlCache<KernelMemorySnapshot>(
  * turn's transform and tool calls changed.
  */
 export function clearSessionPollCaches(sessionId: string): void {
-    const prefix = pollCacheKey(sessionId, "");
+    const prefix = `${sessionId}\u001f`;
     rustStatusCache.invalidate(prefix);
     memorySnapshotCache.invalidate(prefix);
 }
@@ -250,10 +318,13 @@ async function loadRustSessionStatus(
     client: RustModeModuleClient | undefined,
     sessionId: string,
     directory: string,
+    owner: number,
+    looks: boolean,
 ): Promise<RustSessionStatus | undefined> {
     if (!client) return undefined;
-    return rustStatusCache.getOrLoad(pollCacheKey(sessionId, directory), () =>
-        fetchRustSessionStatus(client, sessionId, directory),
+    const key = pollCacheKey(sessionId, directory, owner);
+    return rustStatusCache.getOrLoad(looks ? `${key}\u001flooks` : key, () =>
+        fetchRustSessionStatus(client, sessionId, directory, looks),
     );
 }
 
@@ -261,12 +332,13 @@ async function fetchRustSessionStatus(
     client: RustModeModuleClient,
     sessionId: string,
     directory: string,
+    looks: boolean,
 ): Promise<RustSessionStatus> {
     const response = await client.call({
         sessionId,
         projectRoot: directory,
         method: "session.status",
-        body: { method: "session.status", session_id: sessionId },
+        body: { method: "session.status", session_id: sessionId, ...(looks ? { looks } : {}) },
     });
     const raw =
         response && typeof response === "object" ? (response as Record<string, unknown>) : {};
@@ -317,30 +389,36 @@ function modelKeyOf(model: ActiveModel | undefined): string | undefined {
     return model ? `${model.providerID}/${model.modelID}` : undefined;
 }
 
-/** The live usage entry for `sessionId`, only when it was measured against `modelKey`; after a model switch the previous model's tokens and response timing must not be read against the new model. */
+/**
+ * The usage of the session's newest answer. Without the state of the instance that runs the session it comes from
+ * OpenCode's database at each poll and is kept nowhere, since no event would replace it here.
+ */
 function liveUsageEntryFor(
     liveSessionState: LiveSessionState | undefined,
     sessionId: string,
 ): ContextUsageEntry | undefined {
-    if (!liveSessionState) return undefined;
-    let entry = liveSessionState.contextUsageBySession.get(sessionId);
+    let entry = liveSessionState?.contextUsageBySession.get(sessionId);
     if (!entry) {
         // A restart or the idle sweep empties the map while the session's last response is still in OpenCode's database. Recovering it here keeps later polls off the database until the next response overwrites it.
         const persisted = findLastAssistantUsageFromOpenCodeDb(sessionId);
         if (persisted) {
-            const contextLimit = resolveContextLimit(persisted.providerID, persisted.modelID);
+            const model = { providerID: persisted.providerID, modelID: persisted.modelID };
             entry = {
                 usage: {
-                    percentage: contextLimit > 0 ? (persisted.inputTokens / contextLimit) * 100 : 0,
+                    percentage: shareOfWindow(
+                        persisted.inputTokens,
+                        model,
+                        liveSessionState?.modelLimits,
+                    ),
                     inputTokens: persisted.inputTokens,
                 },
                 updatedAt: Date.now(),
                 lastResponseTime: persisted.respondedAt,
                 hasUsageTokens: true,
-                model: { providerID: persisted.providerID, modelID: persisted.modelID },
+                model,
                 messageID: persisted.messageID,
             };
-            liveSessionState.contextUsageBySession.set(sessionId, entry);
+            liveSessionState?.contextUsageBySession.set(sessionId, entry);
         }
     }
     return entry;
@@ -356,33 +434,26 @@ function usageForModel(
 
 /**
  * A model named by the request wins over live state. The live lookup still runs so a missing model or
- * agent is recovered from OpenCode's SQLite database and cached for later polls and hooks.
+ * agent is recovered from OpenCode's SQLite database and cached for later polls and hooks, where there is a
+ * live state to keep it.
  */
 function resolveActiveModel(
     sessionId: string,
     liveSessionState: LiveSessionState | undefined,
     requestedModelKey: string | undefined,
 ): ActiveModel | undefined {
-    let liveModel: ActiveModel | undefined;
-    if (liveSessionState) {
-        let model = liveSessionState.liveModelBySession.get(sessionId);
-        let agent = liveSessionState.agentBySession.get(sessionId);
-        if (!model || !agent) {
-            const recovered = findLastAssistantModelFromOpenCodeDb(sessionId);
-            if (recovered) {
-                if (!model) {
-                    model = { providerID: recovered.providerID, modelID: recovered.modelID };
-                    liveSessionState.liveModelBySession.set(sessionId, model);
-                }
-                if (!agent && recovered.agent) {
-                    agent = recovered.agent;
-                    liveSessionState.agentBySession.set(sessionId, agent);
-                }
-            }
+    let model = liveSessionState?.liveModelBySession.get(sessionId);
+    const agent = liveSessionState?.agentBySession.get(sessionId);
+    if (!model || (liveSessionState && !agent)) {
+        const recovered = findLastAssistantModelFromOpenCodeDb(sessionId);
+        if (recovered && !model) {
+            model = { providerID: recovered.providerID, modelID: recovered.modelID };
+            liveSessionState?.liveModelBySession.set(sessionId, model);
         }
-        liveModel = model;
+        if (recovered?.agent && !agent)
+            liveSessionState?.agentBySession.set(sessionId, recovered.agent);
     }
-    return parseModelKey(requestedModelKey) ?? liveModel;
+    return parseModelKey(requestedModelKey) ?? model;
 }
 
 /**
@@ -396,6 +467,20 @@ export interface CompactionOwnership {
 }
 
 const EIDNARA_COMPACTION: CompactionOwnership = { enabled: true };
+
+/** OpenCode gives our slot 37 of the 42 columns of its sidebar, and our box pads one on each side. */
+const SIDEBAR_ROW_COLUMNS = 35;
+const ROOT_COLUMNS = SIDEBAR_ROW_COLUMNS - "Count of  ".length;
+
+function shownMemoryRoots(
+    directory: string,
+    memory: KernelMemorySnapshot,
+): Pick<SidebarSnapshot, "memoryRoot" | "blockRoot"> {
+    const { session, checkout } = memoryRoots(directory, memory.projectRoot);
+    const end = (root: string) => shownRootEnd(root, ROOT_COLUMNS, Bun.stringWidth);
+    const namesBlock = checkout !== undefined && !memory.blockRootUnknown;
+    return { memoryRoot: end(checkout ?? session), ...(namesBlock && { blockRoot: end(session) }) };
+}
 
 export function buildSidebarSnapshot(
     sessionId: string,
@@ -449,20 +534,18 @@ export function buildSidebarSnapshot(
             typeof moduleStatus?.pending_drop_count === "number"
                 ? moduleStatus.pending_drop_count
                 : 0;
-        // `wrapup_active` is the daemon's only in-flight signal, so `history_summarizerRunning` and `history_segmentInProgress` share it.
-        const wrapupActive = moduleStatus?.wrapup_active === true;
+        const summarizing = summarizerRunning(moduleStatus);
 
-        // Expired anti-memories stay out of the count, matching the surface filter list and search apply.
-        const memoryNowMs = Date.now();
-        const memoryCount = memory
-            ? memory.rows.filter((row) => isServedMemoryDecisionRow(row, memoryNowMs)).length
-            : 0;
+        const begins = beginsWithMemories(config);
+        const memoryCounts = countMemories(memory ?? { rows: [] }, Date.now(), begins);
         const memoryTruncated = memory?.truncated === true;
         const memoryState = memory ? stateKey(memory.state) : null;
 
+        // Without the limits of the session's own directory its window is what the daemon was told, and no default.
+        const modelLimits = liveSessionState?.modelLimits;
         const modelContextLimit =
-            activeProviderID && activeModelID
-                ? resolveContextLimit(activeProviderID, activeModelID)
+            activeProviderID && activeModelID && modelLimits
+                ? resolveContextLimit(activeProviderID, activeModelID, modelLimits)
                 : 0;
         const daemonContextLimit =
             typeof moduleContextLimit === "number" && moduleContextLimit > 0
@@ -505,14 +588,23 @@ export function buildSidebarSnapshot(
 
         // Native compaction uses the model's unreserved context window. The daemon reports the reserved limit, so native usage remains unset without a resolved model.
         const nativeContextLimit =
-            activeProviderID && activeModelID
-                ? resolveContextLimit(activeProviderID, activeModelID, { reservation: "none" })
+            activeProviderID && activeModelID && modelLimits
+                ? resolveContextLimit(activeProviderID, activeModelID, modelLimits, {
+                      reservation: "none",
+                  })
                 : 0;
         const nativeContextUsagePercentage =
             nativeContextLimit > 0 ? (effectiveInputTokens / nativeContextLimit) * 100 : undefined;
 
         const calibration = resolveModelCalibration(activeProviderID, activeModelID);
         const tailHygiene = resolveTailHygieneStatus(moduleStatus?.tail_hygiene);
+        const notice = summarizerNotice(
+            moduleStatus?.history_summarizer,
+            "OpenCode",
+            undefined,
+            liveSessionState?.unservedAddresses?.(),
+            liveSessionState?.isNamedDaemon,
+        );
         const lastRejectError = moduleStatus?.pass_trace?.last_reject_error;
         const lastTransformError =
             typeof lastRejectError === "string" && lastRejectError !== "" ? lastRejectError : null;
@@ -551,18 +643,18 @@ export function buildSidebarSnapshot(
                 : { fold_authority: ownership.foldAuthority }),
             systemPromptTokens: calibrated.systemTokens,
             history_segmentCount,
-            memoryCount,
+            ...memoryCounts,
             ...(memoryTruncated ? { memoryTruncated } : {}),
             memoryState,
-            memoryBlockCount: 0,
+            ...(memory && memory.state.kind !== "disabled"
+                ? shownMemoryRoots(directory, memory)
+                : {}),
             pendingOpsCount,
-            history_summarizerRunning: wrapupActive,
-            history_segmentInProgress: wrapupActive,
-            sessionNoteCount: 0,
-            readyConditionalNoteCount: 0,
+            history_summarizerRunning: summarizing,
+            ...(notice === undefined ? {} : { summarizerNotice: notice }),
+            history_segmentInProgress: summarizing,
             cacheTtl,
             lastTransformError,
-            lastMemoryClassifierRunAt: null,
             projectIdentity,
             history_segmentTokens: calibrated.history_segmentTokens,
             factTokens: calibrated.factTokens,
@@ -579,12 +671,11 @@ export function buildSidebarSnapshot(
             coverageOrdinal: moduleStatus?.coverage_ordinal,
             newWorkTokens,
             totalInputTokens,
-            recompProgress: null,
         };
         // The breakdown retains its last nonzero value when inputTokens is 0 to prevent bar flicker.
         return applyStickySnapshotCache({ sessionId, directory, modelKey }, fresh);
     } catch (err) {
-        log("[rpc] sidebar-snapshot error:", err);
+        sessionLog(sessionId, "[rpc] sidebar-snapshot error:", err);
         throw err;
     }
 }
@@ -645,15 +736,9 @@ export function buildStatusDetail(
             ?.lastResponseTime ?? 0;
     const detail: StatusDetail = {
         ...base,
-        tagCounter: 0,
-        activeTags: 0,
-        droppedTags: 0,
         totalTags,
-        activeBytes: 0,
         lastResponseTime,
-        lastNudgeTokens: 0,
         isSubagent: liveSessionState?.subagentSessions.has(sessionId) ?? false,
-        pendingOps: [],
         contextLimit: 0,
         cacheTtlMs: 0,
         cacheRemainingMs: 0,
@@ -676,17 +761,29 @@ export function buildStatusDetail(
         summarizeCompactionTiming(sessionId, directory, moduleStatus),
     );
     if (compactionTiming.length > 0) detail.compactionTiming = compactionTiming;
+    const isRootKnown = memory !== undefined && !memory.blockRootUnknown;
+    const modelUsage = modelUsageLines(moduleStatus, isRootKnown);
+    if (modelUsage.length > 0) detail.modelUsage = modelUsage;
     if (ownership.foldAuthority) {
         detail.foldAuthorityLines = formatFoldAuthorityLines(ownership.foldAuthority);
     }
     const searchAdmission = formatSearchAdmission(moduleStatus?.search_admission);
     if (searchAdmission !== null) detail.searchAdmission = searchAdmission;
+    // The notice points at the list, which goes by the session's directory. With two roots the rows read are of the other one,
+    // and where OpenCode has not named the directory the root of the list is not known.
+    const oneRoot = memory?.blockRootUnknown || base.blockRoot ? undefined : memory?.projectRoot;
+    const blockMemories = blockMemoryCount(memory?.rows ?? []);
+    if (oneRoot !== undefined && blockMemories > 0) {
+        const createdAtMs = readGitEntry(oneRoot)?.createdAtMs;
+        detail.checkoutNotice = youngCheckoutNotice(createdAtMs, Date.now(), blockMemories);
+    }
 
     try {
-        if (activeModel) {
+        if (activeModel && liveSessionState) {
             detail.windowGeometry = resolveContextWindowGeometry(
                 activeModel.providerID,
                 activeModel.modelID,
+                liveSessionState.modelLimits,
             );
         }
 
@@ -774,7 +871,7 @@ export function buildStatusDetail(
             // A malformed status block leaves the compression fields unset; the surface still renders.
         }
     } catch (err) {
-        log("[rpc] status-detail error:", err);
+        sessionLog(sessionId, "[rpc] status-detail error:", err);
     }
 
     return detail;
@@ -784,31 +881,103 @@ export function registerRpcHandlers(
     rpcServer: EidnaraRpcServer,
     args: {
         directory: string;
-        config: EidnaraConfig;
+        config: EidnaraConfig & LoadedOffSources;
+        /** The loader's word on the files that `config` came from. */
+        admission: ConfigAdmission;
         client: PluginContext["client"] | null;
         liveSessionState: LiveSessionState;
         rustModeModuleClient?: RustModeModuleClient;
+        /** Aborted when the instance ends; a sidebar read begins no daemon call behind that. */
+        lifetime?: AbortSignal;
         /** OpenCode's resolved compaction settings from boot conflict detection. */
         nativeCompaction?: { auto: boolean; prune: boolean };
         foldAuthority?: PluginFoldAuthority;
     },
 ): void {
     const { directory, config, liveSessionState, rustModeModuleClient } = args;
-    const ownership: CompactionOwnership = {
-        enabled: isCompactionEnabled(config),
-        nativeActive: args.nativeCompaction?.auto,
+    registrations += 1;
+    const registration = registrations;
+    /**
+     * Reads the daemon with this instance's clients. `memoryOff` is the switch of the session's own directory. With `looks`
+     * the daemon looks at the user's settings file for its answer, as for a user who asks.
+     */
+    const askWith =
+        (kernelClient: ReturnType<typeof kernelClientResolver>, memoryOff: boolean) =>
+        async (sessionId: string, dir: string, looks: boolean): Promise<DaemonAnswers> => {
+            // The status surface reports what an explicit search would see, lag included,
+            // so the sidebar shows `stale` when the projector is behind.
+            const projectRoot = resolveProjectRootDirectory(dir);
+            const readMemory = async (): Promise<KernelMemorySnapshot> => {
+                if (memoryOff) return { state: disabled(), rows: [], knownAsOf: null };
+                return memorySnapshotCache.getOrLoad(
+                    pollCacheKey(sessionId, projectRoot, registration),
+                    async () =>
+                        readSearchMemorySnapshot(
+                            kernelClient({
+                                sessionId,
+                                projectRoot,
+                            }),
+                        ),
+                );
+            };
+            const [moduleStatus, memory] = await Promise.all([
+                loadRustSessionStatus(rustModeModuleClient, sessionId, dir, registration, looks),
+                readMemory(),
+            ]);
+            return { moduleStatus, memory: { ...memory, projectRoot } };
+        };
+    // RPC results serialize to JSON, so handler-map values use the JSON-object envelope.
+    // SAFETY: the loaded config is a plain data object; the RPC layer reads it by key for the sidebar.
+    const rawConfig = config as unknown as Record<string, unknown>;
+    const own: SessionOwner = {
+        liveSessionState,
+        config: rawConfig,
+        get memoryNotice() {
+            const waits = memoryExtractionNotice(config, args.admission);
+            return waits ?? liveSessionState.unlistedReader;
+        },
+        projectCaptureOff: projectCaptureOffText(config),
+        memoryOffUnread: isMemoryOffUnread(config) ? memoryOffNotice(config) : undefined,
+        offersCapture: memoryAutoCaptureEnabled(config) && !projectConfigDisabled(),
+        ownership: {
+            enabled: isCompactionEnabled(config),
+            nativeActive: args.nativeCompaction?.auto,
+        },
+        foldAuthority: args.foldAuthority,
+        ask: askWith(kernelClientResolver(config, args.lifetime), config.memory?.enabled === false),
     };
+    // For a session of no instance here: the daemon that this instance speaks with, and not its memory switch.
+    const askWithoutOwner = askWith(
+        kernelClientResolver({ host: config.host }, args.lifetime),
+        false,
+    );
+    const home = realDirectory(directory);
+    ownersByDirectory.set(home, own);
+    args.lifetime?.addEventListener("abort", () => {
+        // An instance that has replaced this one in the same directory stays.
+        if (ownersByDirectory.get(home) === own) ownersByDirectory.delete(home);
+    });
     // The same maps the hooks share, so a metadata read here pins the route root and records child classification for them too.
     const sessionDirectoryDeps: Omit<SessionDirectoryDeps, "directory"> = {
         client: args.client ?? undefined,
         sessionDirectoryBySession: liveSessionState.sessionDirectoryBySession,
+        namedDirectoryBySession: liveSessionState.namedDirectoryBySession,
         sessionMetadataReadStateBySession: liveSessionState.sessionMetadataReadStateBySession,
         subagentSessions: liveSessionState.subagentSessions,
         internalChildSessions: liveSessionState.internalChildSessions,
+        sessionOrigins: liveSessionState.sessionOrigins,
+        deletedSessions: liveSessionState.deletedSessions,
     };
-    // Daemon state is keyed by (session, project_root), so a poll reads the root the hooks write under; the caller's directory is the fallback when the host reports none.
-    const routeRootFor = (sessionId: string, requested: unknown): Promise<string> =>
-        resolveSessionDirectory(
+    /**
+     * Who runs the session, and the root under which its hooks write to the daemon, which keys its state by session
+     * and root. Only a directory that OpenCode named picks an owner. Without one the poll shows what the daemon and
+     * OpenCode's database know, and none of this terminal's own settings.
+     */
+    const locate = async (
+        sessionId: string,
+        requested: unknown,
+    ): Promise<{ dir: string; owner: SessionOwner | undefined }> => {
+        const pinned = await resolveSessionDirectory(
             {
                 ...sessionDirectoryDeps,
                 // The TUI sends "" when it has no directory; an empty fallback would pin an empty root for the session.
@@ -817,69 +986,62 @@ export function registerRpcHandlers(
             },
             sessionId,
         );
-
-    // RPC results serialize to JSON, so handler-map values use the JSON-object envelope.
-    // SAFETY: the loaded config is a plain data object; the RPC layer reads it by key for the sidebar.
-    const rawConfig = config as unknown as Record<string, unknown>;
-
-    // The status surface reports what an explicit search would see, lag included,
-    // so the sidebar shows `stale` when the projector is behind.
-    const kernelClient = kernelClientResolver(config);
-    const readMemory = async (sessionId: string, dir: string): Promise<KernelMemorySnapshot> => {
-        if (config.memory?.enabled === false) {
-            return { state: disabled(), rows: [], knownAsOf: null };
-        }
-        return memorySnapshotCache.getOrLoad(pollCacheKey(sessionId, dir), async () => {
-            const client = kernelClient({
-                sessionId,
-                projectRoot: resolveProjectRootDirectory(dir),
-            });
-            return readSearchMemorySnapshot(client);
-        });
+        // The read can have failed here, while the instance that runs the session knows its own directory.
+        const named = [own, ...ownersByDirectory.values()]
+            .map((known) => known.liveSessionState.namedDirectoryBySession.get(sessionId))
+            .find((known) => known !== undefined);
+        if (named === undefined) return { dir: pinned, owner: undefined };
+        const at = realDirectory(named);
+        const owner = at === home ? own : ownersByDirectory.get(at);
+        if (!owner) return { dir: pinned, owner };
+        return {
+            dir: owner.liveSessionState.sessionDirectoryBySession.get(sessionId) ?? named,
+            owner,
+        };
     };
 
     // An unreachable daemon fails the poll rather than yielding zero counts, because `applyStickySnapshotCache` treats zero counts as lost state and blanks the sidebar.
+    // `publish` lets a poll raise or clear the warning row of the session. A status that the user asks for writes none.
     const loadPollInputs = async (
         sessionId: string,
         dir: string,
-    ): Promise<
-        | {
-              moduleStatus?: RustSessionStatus;
-              memory: KernelMemorySnapshot;
-              ownership: CompactionOwnership;
-          }
-        | undefined
-    > => {
+        owner: SessionOwner | undefined,
+        publish: boolean,
+    ): Promise<(DaemonAnswers & { ownership: CompactionOwnership }) | string> => {
         try {
-            const [moduleStatus, memory] = await Promise.all([
-                loadRustSessionStatus(rustModeModuleClient, sessionId, dir),
-                readMemory(sessionId, dir),
-            ]);
-            if (!args.foldAuthority) return { moduleStatus, memory, ownership };
-            const foldAuthority = reportFoldAuthority(
-                args.foldAuthority,
-                moduleStatus?.summary,
-                sessionId,
-            );
-            return { moduleStatus, memory, ownership: { ...ownership, foldAuthority } };
+            const answers = await (owner?.ask ?? askWithoutOwner)(sessionId, dir, !publish);
+            const summary = answers.moduleStatus?.summary;
+            if (!owner) {
+                const enabled = parseDaemonFoldAuthority(summary).applied !== "native";
+                const blockRootUnknown =
+                    liveSessionState.namedDirectoryBySession.get(sessionId) !== dir;
+                const memory = { ...answers.memory, blockRootUnknown };
+                return { ...answers, memory, ownership: { enabled } };
+            }
+            if (!owner.foldAuthority) return { ...answers, ownership: owner.ownership };
+            const foldAuthority = publish
+                ? reportFoldAuthority(owner.foldAuthority, summary, sessionId)
+                : foldAuthorityStatus(owner.foldAuthority, summary);
+            return { ...answers, ownership: { ...owner.ownership, foldAuthority } };
         } catch (error) {
-            log(`[rpc] session.status unavailable for ${sessionId}:`, error);
-            return undefined;
+            sessionLog(sessionId, "[rpc] session.status unavailable:", error);
+            return unconfirmedDaemonOf(error) ?? "";
         }
     };
 
     rpcServer.handle("sidebar-snapshot", async (params) => {
         const sessionId = String(params.sessionId ?? "");
         if (!sessionId) return { error: "unavailable" };
-        const dir = await routeRootFor(sessionId, params.directory);
-        const inputs = await loadPollInputs(sessionId, dir);
-        if (!inputs) return { error: "sidebar snapshot unavailable" };
+        const { dir, owner } = await locate(sessionId, params.directory);
+        const inputs = await loadPollInputs(sessionId, dir, owner, true);
+        if (inputs === SESSION_OUTDATED) return { error: inputs };
+        if (typeof inputs === "string") return { error: "sidebar snapshot unavailable" };
         return buildSidebarSnapshotRpcResponse(
             sessionId,
             dir,
-            liveSessionState,
+            owner?.liveSessionState,
             inputs.memory,
-            rawConfig,
+            owner?.config,
             inputs.moduleStatus,
             inputs.ownership,
         );
@@ -889,29 +1051,52 @@ export function registerRpcHandlers(
         const sessionId = String(params.sessionId ?? "");
         const modelKey = params.modelKey ? String(params.modelKey) : undefined;
         if (!sessionId) return { error: "unavailable" };
-        // The same host read also classifies a restored child, so it runs before `isSubagent` is read.
-        const dir = await routeRootFor(sessionId, params.directory);
-        const inputs = await loadPollInputs(sessionId, dir);
-        if (!inputs) return { error: "status detail unavailable" };
+        const { dir, owner } = await locate(sessionId, params.directory);
+        const inputs = await loadPollInputs(sessionId, dir, owner, false);
+        const standing = owner?.liveSessionState.standingNotices.get(sessionId);
+        const cause = owner?.foldAuthority && compactionOffText(owner.foldAuthority.startup);
+        const compactionOff = cause && `Compaction is disabled: ${cause}`;
+        if (typeof inputs === "string") {
+            const stillHolds = [owner?.memoryOffUnread, standing, compactionOff]
+                .filter(Boolean)
+                .join("\n\n");
+            const error = inputs || "status detail unavailable";
+            return stillHolds ? { error, stillHolds } : { error };
+        }
         const { foldAuthority } = inputs.ownership;
         const ownership =
-            foldAuthority && args.foldAuthority
+            foldAuthority && owner?.foldAuthority
                 ? {
-                      ...inputs.ownership,
-                      foldAuthority: withDiskAuthority(foldAuthority, args.foldAuthority),
+                      ...owner.ownership,
+                      foldAuthority: withDiskAuthority(foldAuthority, owner.foldAuthority),
                   }
                 : inputs.ownership;
-        // SAFETY: same JSON-serializable status-detail record as the snapshot above.
-        return buildStatusDetail(
+        const detail = buildStatusDetail(
             sessionId,
             dir,
             modelKey,
-            rawConfig,
-            liveSessionState,
+            owner?.config,
+            owner?.liveSessionState,
             inputs.memory,
             inputs.moduleStatus,
             ownership,
-        ) as unknown as Record<string, unknown>;
+        );
+        // The read that named the directory also recorded, for this instance, whether the session is a child.
+        detail.isSubagent ||= liveSessionState.subagentSessions.has(sessionId);
+        if (compactionOff) detail.foldAuthorityLines?.push(`- ${compactionOff}`);
+        // What is said in a subagent's session is never taken, whatever a file says.
+        const projectOff = detail.isSubagent ? undefined : owner?.projectCaptureOff;
+        const memory = [
+            owner?.memoryOffUnread,
+            standing,
+            memoryStatusText(inputs.moduleStatus, owner?.memoryNotice, projectOff),
+        ].filter((text) => text !== undefined);
+        if (memory.length > 0) detail.memoryNotice = memory.join(" ");
+        const offers = owner?.offersCapture === true && !detail.isSubagent;
+        const capture = captureStatusText(inputs.moduleStatus, offers);
+        if (capture !== undefined) detail.captureStatus = capture;
+        // SAFETY: same JSON-serializable status-detail record as the snapshot above.
+        return detail as unknown as Record<string, unknown>;
     });
 
     rpcServer.handle("toast-duration", async () => ({

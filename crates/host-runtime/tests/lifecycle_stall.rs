@@ -1,13 +1,17 @@
 mod support;
 
 use std::io::{BufRead, BufReader, Write};
+use std::os::unix::fs::OpenOptionsExt;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::time::Duration;
 
-use host_runtime::{CancellationToken, HostConfig, HostError, HostHandler, HostLimits, HostTiming};
+use host_runtime::{
+    CLIENT_HANDSHAKE_TIMEOUT, CancellationToken, ClientError, HostConfig, HostError, HostHandler,
+    HostLimits, HostTiming,
+};
 
 use support::raw_client::{self, RawClient, TY_RESPONSE};
 use support::{LINKED_MODULE_ID, TestHandler, connection_file};
@@ -452,7 +456,15 @@ fn stall_role_host() {
     let Ok(role) = std::env::var(ROLE_ENV) else {
         return;
     };
-    let data_root = tempfile::tempdir().expect("temp data root");
+    // A line feed in the path, as a temporary directory's name may hold one.
+    let data_root = tempfile::Builder::new()
+        .prefix("r\n")
+        .tempdir()
+        .expect("temp data root");
+    // A line of its own: libtest on one thread writes `test stall_role_host ... ` with no newline first.
+    // JSON keeps the path's line feed off the line.
+    let root = serde_json::to_string(data_root.path()).expect("the data root is UTF-8");
+    announce(&format!("\nROOT {root}"));
     let hung_at = Arc::new(std::sync::OnceLock::new());
     let handler = TimedHealthHandler {
         inner: TestHandler::new(),
@@ -487,7 +499,8 @@ fn stall_role_host() {
     }
     match result {
         Ok(()) => announce("STOPPED graceful"),
-        Err(err) => announce(&format!("STOPPED {err}")),
+        // One line, also where the error names a path under this data root.
+        Err(err) => announce(&format!("STOPPED {}", err.to_string().replace('\n', " "))),
     }
 }
 
@@ -631,4 +644,86 @@ fn a_host_process_whose_health_callback_hangs_stops_with_the_fatal_diagnostic() 
         host.expect_line("STOPPED"),
         "STOPPED fatal lifecycle callback failure: health callback deadline expired"
     );
+}
+
+fn connect_once(
+    publication: &std::path::Path,
+) -> (Result<host_runtime::Client, ClientError>, Duration) {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("client runtime");
+    let started = std::time::Instant::now();
+    // The test's own bound: a connect that never returns yields `Err` here and fails at the `expect` below.
+    let result = runtime.block_on(async {
+        tokio::time::timeout(BUDGET, host_runtime::Client::connect(publication)).await
+    });
+    let took = started.elapsed();
+    // Ahead of the `expect`: a runtime dropped by its panic would wait for a blocked discovery for good.
+    runtime.shutdown_timeout(Duration::from_secs(1));
+    (
+        result.expect("the connect returns within the test's budget"),
+        took,
+    )
+}
+
+/// A daemon that gives no answer is told from one whose proof is wrong. A connect to a host process stopped by
+/// a signal gets no answer to its authentication, runs out of the one handshake deadline and answers
+/// `handshake_timeout`; the control, a publication whose key differs in one byte, answers `authentication_failed`.
+#[test]
+fn a_connect_to_a_host_process_stopped_by_a_signal_answers_handshake_timeout_at_the_bound() {
+    // The wire document's Section 11 row: one 2 s absolute handshake deadline.
+    assert_eq!(CLIENT_HANDSHAKE_TIMEOUT, Duration::from_secs(2));
+    let mut host = HostProcess::spawn(ROLE_SLOW_PROBE);
+    let root = host.expect_line("ROOT ");
+    let root: std::path::PathBuf =
+        serde_json::from_str(&root["ROOT ".len()..]).expect("the data root");
+    let publication = connection_file(&root);
+    host.expect_line("PROBE 1");
+
+    let mut wrong =
+        host_runtime::read_connection_file(&publication).expect("publication validates");
+    wrong.key[0] ^= 0x01;
+    let wrong_publication = publication.with_file_name("wrong-key.json");
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&wrong_publication)
+        .and_then(|mut file| file.write_all(&serde_json::to_vec(&wrong).expect("encode")))
+        .expect("write the wrong publication");
+    let (wrong_proof, _) = connect_once(&wrong_publication);
+    assert_eq!(
+        wrong_proof
+            .expect_err("a wrong key does not authenticate")
+            .code(),
+        "authentication_failed"
+    );
+
+    host.signal(rustix::process::Signal::STOP);
+    let waited = std::time::Instant::now();
+    while !host.is_stopped() {
+        assert!(waited.elapsed() < BUDGET, "the host never stopped");
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    let (stalled, took) = connect_once(&publication);
+    host.signal(rustix::process::Signal::CONT);
+    assert_eq!(
+        stalled
+            .expect_err("a stopped host completes no handshake")
+            .code(),
+        "handshake_timeout"
+    );
+    // The connect's deadline starts after `took`'s clock and no timer fires early; the upper slack
+    // leaves a loaded runner 2 s.
+    assert!(
+        took >= CLIENT_HANDSHAKE_TIMEOUT
+            && took < CLIENT_HANDSHAKE_TIMEOUT + Duration::from_secs(2),
+        "the connect ends at the handshake's bound, after {took:?}"
+    );
+
+    drop(host.child.stdin.take());
+    assert_eq!(host.expect_line("STOPPED"), "STOPPED graceful");
+    let status = host.child.wait().expect("host exit status");
+    assert!(status.success(), "the host role exits cleanly: {status:?}");
 }

@@ -346,11 +346,11 @@ bodies opaque and states only the `invalid_params` cap codes
 [capacity]: ../../../../../crates/host-runtime/src/handler.rs#L486-L491
 [outcome]: ../../../../../crates/host-runtime/src/handler.rs#L230-L235
 [pools]: ../../../../../crates/host-runtime/src/runtime.rs#L814-L822
-[scratchconst]: ../../../../../crates/host-runtime/src/config.rs#L21-L31
+[scratchconst]: ../../../../../crates/host-runtime/src/config.rs#L21-L33
 [ingest]: ../../../../../crates/daemon/src/kernel_routes/ingest.rs#L50-L55
 [wire63]: ../../../../host-wire-protocol.md#L308
 [wire751]: ../../../../host-wire-protocol.md#L440
-[wire83]: ../../../../host-wire-protocol.md#L778
+[wire83]: ../../../../host-wire-protocol.md#L788
 [plugin]: ../../../../../packages/opencode-plugin/src/hooks/context/rust-mode-transform.ts#L741-L743
 [paging]: https://github.com/ahrav/eidnara/blob/913234433ae36a80a6e22c6aac14c7f9aab74386/packages/opencode-plugin/src/hooks/context/module-wire.ts#L635-L640
 [mapinsert]: https://docs.rs/serde_json/1.0.151/src/serde_json/map.rs.html#127-129
@@ -366,4 +366,4 @@ bodies opaque and states only the `invalid_params` cap codes
 [fixture]: ../../../../../crates/daemon/tests/direct_host.rs#L285-L290
 [t-prep]: ../../../../../crates/daemon/src/lib.rs#L17297-L17320
 [t-budget]: ../../../../../crates/host-runtime/src/wire.rs#L825-L865
-[t-pools]: ../../../../../crates/host-runtime/src/config.rs#L480-L503
+[t-pools]: ../../../../../crates/host-runtime/src/config.rs#L483-L506

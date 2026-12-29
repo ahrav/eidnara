@@ -1522,15 +1522,17 @@ fn deadlines_are_judged_by_the_clock_inside_the_write_transaction() {
             now_ms() + HOUR_MS,
         )
         .unwrap();
+    // A run is sealed only while its deadline is ahead, so a slow host needs room between the clock's reading and the seal.
     let now = now_ms();
-    fixture.stage_proposal("job-2", 1, now - 1_000, now + 150);
+    let deadline = now + 2_000;
+    fixture.stage_proposal("job-2", 1, now - 1_000, deadline);
     let identity = provisional_result_identity("job-2", 1);
     let review = fixture.binding(&identity.candidate_id, 1);
     let pins_before = fixture.pins();
-    let result = with_writer_blocked(fixture.root(), 400, || {
+    let result = with_writer_blocked(fixture.root(), 2_250, || {
         fixture
             .store
-            .transfer_execution_to_review(&hold.hold_id, &execution, &review, now + 150)
+            .transfer_execution_to_review(&hold.hold_id, &execution, &review, deadline)
     });
     assert_eq!(
         refusal(result.unwrap_err()),

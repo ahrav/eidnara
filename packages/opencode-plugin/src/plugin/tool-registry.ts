@@ -2,13 +2,12 @@ import type { ToolDefinition } from "@opencode-ai/plugin";
 import type { EidnaraPluginConfig } from "../config";
 import { isCompactionEnabled } from "../config/agent-disable";
 import { resolveProjectIdentityForSession } from "../features/context/project-identity";
-import { setEidnaraReduceRegisteredGlobally } from "../hooks/context/eidnara-reduce-availability";
 import { kernelClientResolver } from "../hooks/context/kernel-transport";
 import type { SessionDirectoryResolver } from "../hooks/context/session-directory";
 import type { PromptSurfaceConfig } from "../shared/prompt-surface";
 import type { PromptSurfaceRuntime } from "../shared/prompt-surface-runtime";
 import { createPromptSurfaceRuntime } from "../shared/prompt-surface-runtime";
-import { createEidnaraMemoryTools, EIDNARA_MEMORY_DEFAULT_ACTIONS } from "../tools/eidnara-memory";
+import { createEidnaraMemoryTools, eidnaraMemoryActions } from "../tools/eidnara-memory";
 import { createEidnaraNoteTools } from "../tools/eidnara-note";
 import { createEidnaraReduceTools } from "../tools/eidnara-reduce";
 import { createEidnaraSearchTools } from "../tools/eidnara-search";
@@ -25,6 +24,8 @@ export function getCompactionOffRemovedToolIds(): readonly string[] {
 export function createToolRegistry(args: {
     pluginConfig: EidnaraPluginConfig;
     rustToolBackends: RustToolBackends;
+    /** Aborted when the instance ends; the memory tools begin no daemon call behind that. */
+    lifetime?: AbortSignal;
     resolveSessionDirectory?: SessionDirectoryResolver;
     promptSurfaceRuntime?: PromptSurfaceRuntime;
     registrationPromptSurface?: PromptSurfaceConfig;
@@ -36,13 +37,12 @@ export function createToolRegistry(args: {
     }
 
     const compactionOff = !isCompactionEnabled(pluginConfig);
-    setEidnaraReduceRegisteredGlobally(!compactionOff);
 
     const resolveProjectPath = (directory: string) =>
         resolveProjectIdentityForSession(directory, pluginConfig.allow_home_project);
 
     // Registration does not depend on daemon state; each call resolves its own client.
-    const kernelClient = kernelClientResolver(pluginConfig);
+    const kernelClient = kernelClientResolver(pluginConfig, args.lifetime);
     const allTools: Record<string, ToolDefinition> = {
         ...(compactionOff ? {} : createEidnaraReduceTools({ rustToolBackends })),
         ...createEidnaraNoteTools({ rustToolBackends }),
@@ -50,12 +50,13 @@ export function createToolRegistry(args: {
             kernelClient,
             resolveProjectPath,
             resolveSessionDirectory: args.resolveSessionDirectory,
+            summaries: compactionOff ? undefined : rustToolBackends.summaries,
         }),
         ...createEidnaraMemoryTools({
             kernelClient,
             resolveProjectPath,
             resolveSessionDirectory: args.resolveSessionDirectory,
-            allowedActions: [...EIDNARA_MEMORY_DEFAULT_ACTIONS],
+            allowedActions: eidnaraMemoryActions(pluginConfig),
         }),
     };
 

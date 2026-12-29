@@ -1,14 +1,13 @@
 import * as childProcess from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
 import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
+import { CLIP_READS, clip, getErrorMessage } from "@eidnara/opencode/shared/error-message";
 import {
-    ompModelRefToCanonical,
     piModelRefToCanonical,
-    resolveModelRefForOmp,
     resolveModelRefForPi,
 } from "@eidnara/opencode/shared/harness-provider-map";
 import { sessionLog } from "@eidnara/opencode/shared/logger";
@@ -18,6 +17,7 @@ import type {
     SubagentRunOptions,
     SubagentRunResult,
 } from "@eidnara/opencode/shared/subagent-runner";
+import { STARTED_SETTINGS_ENV, settingsForSubagent } from "./network-environment";
 
 /**
  * `pi` may be unavailable on PATH outside interactive Pi sessions.
@@ -114,72 +114,6 @@ const TERMINAL_DRAIN_GRACE_MS = 2_000;
 
 export const EIDNARA_PI_SUBAGENT_ENV = "EIDNARA_PI_SUBAGENT";
 
-function packageRootIsOmp(packageRoot: string): boolean {
-    try {
-        const manifest = JSON.parse(readFileSync(join(packageRoot, "package.json"), "utf-8")) as {
-            name?: unknown;
-        };
-        return manifest.name === "@oh-my-pi/pi-coding-agent";
-    } catch {
-        return false;
-    }
-}
-
-function expandHomePath(value: string): string {
-    if (value === "~") return homedir();
-    if (value.startsWith("~/") || value.startsWith("~\\")) {
-        return resolvePath(homedir(), value.slice(2));
-    }
-    return resolvePath(value);
-}
-
-/**
- * `isOmpHostProcess` requires evidence beyond `PI_CODING_AGENT_DIR`.
- * `PI_CODING_AGENT_DIR` cannot identify OMP because upstream Pi also supports it.
- */
-function isOmpHostProcess(): boolean {
-    const execName = basename(process.execPath).toLowerCase();
-    if (/^omp(?:\.exe)?$/.test(execName)) return true;
-
-    const packageOverride = process.env.PI_PACKAGE_DIR?.trim();
-    if (packageOverride && packageRootIsOmp(expandHomePath(packageOverride))) {
-        return true;
-    }
-
-    let current = process.argv[1] ? dirname(resolvePath(process.argv[1])) : "";
-    while (current) {
-        if (packageRootIsOmp(current)) return true;
-        const parent = dirname(current);
-        if (parent === current) break;
-        current = parent;
-    }
-    return false;
-}
-
-function normalizedOmpProfile(): string | undefined {
-    const raw = (process.env.OMP_PROFILE ?? process.env.PI_PROFILE)?.trim();
-    return raw && raw !== "default" && /^[a-z0-9][a-z0-9._-]{0,63}$/.test(raw) ? raw : undefined;
-}
-
-// OMP uses `PI_CODING_AGENT_DIR` as the custom agent-directory override.
-// A named profile ignores PI_CODING_AGENT_DIR.
-function getHostAgentSettingsDir(): string {
-    if (!isOmpHostProcess()) return join(homedir(), ".pi", "agent");
-    const configRoot = join(homedir(), process.env.PI_CONFIG_DIR?.trim() || ".omp");
-    const profile = normalizedOmpProfile();
-    if (profile) return join(configRoot, "profiles", profile, "agent");
-    const configured = process.env.PI_CODING_AGENT_DIR?.trim();
-    return configured ? resolvePath(configured) : join(configRoot, "agent");
-}
-
-function modelRefToCanonicalForHost(ref: string): string {
-    return isOmpHostProcess() ? ompModelRefToCanonical(ref) : piModelRefToCanonical(ref);
-}
-
-/** Maps a canonical or host-form model ref to the form this host registers its providers under. */
-export function resolveModelRefForHost(ref: string): string {
-    return isOmpHostProcess() ? resolveModelRefForOmp(ref) : resolveModelRefForPi(ref);
-}
 let configuredSubagentExtensions: readonly string[] | undefined;
 
 /** `undefined` restores Pi's normal extension discovery for later runners. */
@@ -191,7 +125,7 @@ function resolveSubagentExtensionEntry(entry: string): string {
     const trimmed = entry.trim();
     const isNpmSource = trimmed.startsWith("npm:");
     return !isNpmSource && !isAbsolute(trimmed)
-        ? resolvePath(getHostAgentSettingsDir(), trimmed)
+        ? resolvePath(homedir(), ".pi", "agent", trimmed)
         : trimmed;
 }
 
@@ -209,7 +143,7 @@ const SEARCH_ONLY_SUBAGENT_TOOL_AGENTS: ReadonlySet<string> = new Set(["context-
  * Agents in `STRICT_TOOL_ALLOWLIST_ENTRIES` must run under Pi's hard `--tools` allow-list, not merely a narrowed extension.
  * When AFT is absent, optional AFT tool names are absent; when a provider registers them, filtering allows them.
  *
- * Pi enforces this capability boundary; OMP appends discovered extension tools after applying `--tools` to built-ins.
+ * Pi enforces this capability boundary.
  */
 const STRICT_TOOL_ALLOWLIST_ENTRIES: readonly (readonly [string, readonly string[]])[] = [
     // ContextResearcher excludes `write`, `bash`, and `eidnara_memory`.
@@ -219,47 +153,6 @@ const STRICT_TOOL_ALLOWLIST_ENTRIES: readonly (readonly [string, readonly string
 const STRICT_TOOL_ALLOWLIST: ReadonlyMap<string, readonly string[]> = new Map(
     STRICT_TOOL_ALLOWLIST_ENTRIES,
 );
-
-/**
- * OMP validates `--tools` against built-in names before extensions register.
- * Extension tools cannot be passed to OMP's --tools flag.
- *
- * resolveHostToolAllowlist narrows only OMP's built-in surface.
- * It does not call `restrictToolNames`, so discovered AFT, MCP, and ctx tools remain available.
- */
-const OMP_TOOL_ALIASES: Readonly<Record<string, string>> = {
-    find: "glob",
-    ls: "glob",
-};
-
-const OMP_ALLOWLISTABLE_TOOLS: Readonly<Record<string, true>> = {
-    read: true,
-    grep: true,
-    glob: true,
-    bash: true,
-    edit: true,
-    write: true,
-};
-
-function resolveHostToolAllowlist(
-    tools: readonly string[],
-    ompHost: boolean = isOmpHostProcess(),
-): readonly string[] {
-    if (!ompHost) return tools;
-    const resolved: string[] = [];
-    const seen = new Set<string>();
-    for (const tool of tools) {
-        const mapped = OMP_TOOL_ALIASES[tool] ?? tool;
-        if (OMP_ALLOWLISTABLE_TOOLS[mapped] !== true || seen.has(mapped)) continue;
-        seen.add(mapped);
-        resolved.push(mapped);
-    }
-    return resolved;
-}
-
-function resolveHostTools(agent: string, ompHost: boolean): readonly string[] {
-    return resolveHostToolAllowlist(STRICT_TOOL_ALLOWLIST.get(agent) ?? [], ompHost);
-}
 
 const KNOWN_PI_SUBAGENT_AGENTS = ["context-researcher"] as const;
 
@@ -300,6 +193,16 @@ const MODEL_RESOLUTION_ERROR_PATTERNS = [
     /no models? (matched|available|configured)/i,
     /model.+not configured/i,
 ] as const;
+
+/** Characters of a child's stderr that its result shows, redacted, and that the choice of a retry reads. */
+const STDERR_KEPT = 16_000;
+/** So much of it is collected: `clip` reads no more, and by one character more it knows that there was more. */
+const STDERR_COLLECTED = CLIP_READS + 1;
+/**
+ * What a child wrote, by the result that shows it redacted: its stderr, and the error that cites its output or its
+ * model. Only the choice of a retry reads it.
+ */
+const RAW_OUTPUT = new WeakMap<SubagentRunResult, { stderr: string; error?: string | undefined }>();
 
 /** Each canonical provider prefix maps to the Pi provider form that last succeeded. */
 const PI_PROVIDER_FORM_CACHE = new Map<string, string>();
@@ -356,7 +259,6 @@ export class PiSubagentRunner implements SubagentRunner {
      */
     private readonly invocation: PiInvocation;
     private readonly spawnImpl: typeof childProcess.spawn;
-    private readonly platform: NodeJS.Platform;
     private readonly extraArgs: readonly string[];
     /** `undefined` means preserve Pi's normal extension discovery behavior. */
     private readonly subagentExtensions: readonly string[] | undefined;
@@ -364,7 +266,6 @@ export class PiSubagentRunner implements SubagentRunner {
     constructor(
         options: {
             piBinary?: string;
-            platform?: NodeJS.Platform;
             extraArgs?: readonly string[];
             /** User-tier explicit extension allowlist; an empty list disables all discovered extensions. */
             subagentExtensions?: readonly string[];
@@ -376,7 +277,6 @@ export class PiSubagentRunner implements SubagentRunner {
             ? { command: options.piBinary, prefixArgs: [] }
             : resolvePiInvocation();
         this.spawnImpl = options.spawnImpl ?? childProcess.spawn;
-        this.platform = options.platform ?? process.platform;
         this.extraArgs = options.extraArgs ?? [];
         this.subagentExtensions = options.subagentExtensions ?? configuredSubagentExtensions;
     }
@@ -386,7 +286,8 @@ export class PiSubagentRunner implements SubagentRunner {
         // provider-form, extension-isolation, and fallback spawn, not only the last one.
         const startTime = Date.now();
         const result = await this.runModelChain(options, startTime);
-        return { ...result, durationMs: Date.now() - startTime };
+        result.durationMs = Date.now() - startTime;
+        return result;
     }
 
     /**
@@ -520,14 +421,14 @@ export class PiSubagentRunner implements SubagentRunner {
         if (remainingMs !== undefined && remainingMs <= 0) {
             return failBeforeSpawn(
                 "timeout",
-                `pi subagent timed out after ${options.timeoutMs}ms — no time remained for model "${options.model ?? "default"}" after earlier attempts`,
+                `pi subagent timed out after ${options.timeoutMs}ms — no time remained for model "${clip(options.model ?? "default", 200)}" after earlier attempts`,
             );
         }
 
         // A zero-tool child needs a system prompt to receive its task instructions.
         // Otherwise, Pi can substitute a persisted user-mode prompt.
         if (
-            resolveHostTools(options.agent, isOmpHostProcess()).length === 0 &&
+            !STRICT_TOOL_ALLOWLIST.get(options.agent)?.length &&
             options.systemPrompt.trim().length === 0
         ) {
             return failBeforeSpawn(
@@ -537,12 +438,6 @@ export class PiSubagentRunner implements SubagentRunner {
             );
         }
 
-        // On Linux, the runner pipes prompts larger than 128 KiB because `MAX_ARG_STRLEN` limits each argv entry.
-        // Windows `CreateProcess` caps the entire command line at 32,767 characters.
-        // On Windows, the runner pipes prompts instead of placing them in argv to reserve command-line space for flags and the generated-file system prompt.
-        // Pi print mode appends stdin to its initial message; the runner omits the positional argv prompt when piping stdin to prevent duplication.
-        const promptBytes = Buffer.byteLength(options.userMessage, "utf8");
-        const deliverViaStdin = promptBytes > PROMPT_ARGV_MAX_BYTES || this.platform === "win32";
         let systemPromptTempDir: string | undefined;
         let systemPromptPath: string | undefined;
         const cleanupSystemPromptFile = () => {
@@ -565,14 +460,13 @@ export class PiSubagentRunner implements SubagentRunner {
                 cleanupSystemPromptFile();
                 return failBeforeSpawn(
                     "spawn_failed",
-                    `failed to prepare pi system prompt file: ${error instanceof Error ? error.message : String(error)}`,
+                    `failed to prepare pi system prompt file: ${clip(getErrorMessage(error), 500)}`,
                 );
             }
         }
         const args = buildArgs(options, {
             disableDiscoveredExtensions: runMode.disableDiscoveredExtensions,
             subagentExtensions: this.subagentExtensions,
-            omitPositionalMessage: deliverViaStdin,
             systemPromptPath,
             modelRef: modelRefOverride,
         });
@@ -582,11 +476,12 @@ export class PiSubagentRunner implements SubagentRunner {
         return new Promise<SubagentRunResult>((resolve) => {
             // The `settled` guard lets timeout, abort, and exit handlers determine whether a timeout won a completion race.
             let settled = false;
-            const settle = (result: SubagentRunResult) => {
+            /** `rawError` is `result.error` ahead of its redaction, where the raw stderr does not hold what it cites. */
+            const settle = (result: SubagentRunResult, rawError?: string) => {
                 if (settled) return;
                 settled = true;
                 cleanupSystemPromptFile();
-                resolve(result);
+                resolve(withRedactedStderr(result, rawError));
             };
 
             // `emitProgress` isolates progress callback failures from the runner.
@@ -609,10 +504,13 @@ export class PiSubagentRunner implements SubagentRunner {
                         env: {
                             ...process.env,
                             [EIDNARA_PI_SUBAGENT_ENV]: "1",
+                            // The subagent can be what starts the daemon, which serves every project.
+                            [STARTED_SETTINGS_ENV]: settingsForSubagent(),
                         },
-                        // Pi writes JSON events to stdout and diagnostics to stderr; `deliverViaStdin` controls whether stdin is piped.
-                        // When the message rides in argv, stdin stays closed because Pi print-mode blocks on open idle stdin.
-                        stdio: [deliverViaStdin ? "pipe" : "ignore", "pipe", "pipe"],
+                        // The user's message goes by stdin, which Pi's print mode takes as the prompt. Every account of the
+                        // machine can read a command line, and an exec log keeps it. Pi also takes an argument that begins
+                        // with `@` for a file and one with `-` for an option.
+                        stdio: ["pipe", "pipe", "pipe"],
                     },
                 );
             } catch (error) {
@@ -620,7 +518,7 @@ export class PiSubagentRunner implements SubagentRunner {
                 settle({
                     ok: false,
                     reason: "spawn_failed",
-                    error: error instanceof Error ? error.message : String(error),
+                    error: clip(getErrorMessage(error), 500),
                     durationMs: Date.now() - startTime,
                 });
                 return;
@@ -646,7 +544,7 @@ export class PiSubagentRunner implements SubagentRunner {
             emitProgress({ type: "spawned", argv: args, pid: child.pid });
 
             // The runner closes stdin after writing so Pi's print-mode read receives EOF.
-            if (deliverViaStdin && child.stdin) {
+            if (child.stdin) {
                 // Stream write failures emit asynchronous `error` events rather than throwing from `.end()`.
                 // An `error` listener prevents EPIPE from becoming an unhandled stream error.
                 // The runner attaches the `error` listener before `.end()` because write failures are asynchronous.
@@ -660,13 +558,13 @@ export class PiSubagentRunner implements SubagentRunner {
 
             // `emitProgress` forwards stderr before child exit, including while child exit is delayed.
             let stderr = "";
-            child.stderr?.on("data", (chunk: Buffer) => {
-                const text = chunk.toString("utf8");
-                stderr += text;
-                // `stderr` is capped at 16,000 characters to bound memory on chatty failures.
-                if (stderr.length > 16_000) {
-                    stderr = `${stderr.slice(0, 16_000)}…[truncated]`;
-                }
+            // One decoder for the stream: a chunk can end inside a character.
+            child.stderr?.setEncoding("utf8");
+            child.stderr?.on("data", (text: string) => {
+                // The pipe is drained to its end, and nobody reads the rest.
+                if (settled) return;
+                // The cap bounds memory on chatty failures.
+                stderr = (stderr + text).slice(0, STDERR_COLLECTED);
                 emitProgress({ type: "stderr", chunk: text });
             });
             // Child stderr pipe failures emit `error` events on the stream.
@@ -678,7 +576,7 @@ export class PiSubagentRunner implements SubagentRunner {
             let finalErrorMessage: string | null = null;
             let finalStopReason: string | null = null;
             let sawAgentEnd = false;
-            let parseError: string | null = null;
+            let parseError: { error: string; rawError: string } | null = null;
             // `agent_end` provides the authoritative full message array; otherwise use accumulated `message_end` messages because stdout has no reliable tool-completion event.
             let agentEndMessages: unknown[] | null = null;
 
@@ -724,14 +622,14 @@ export class PiSubagentRunner implements SubagentRunner {
             const accumulatedMessages: unknown[] = [];
 
             rl.on("line", (line) => {
-                if (line.length === 0) return;
+                if (settled || line.length === 0) return;
                 const parsed = parsePiEventLine(line);
                 if (!parsed.ok) {
                     // `parsePiEventLine` skips non-JSON stdout noise.
                     // The runner defers parse failure so a later terminal event can still succeed.
                     // The runner sets `parse_failed` only when no later terminal event succeeds.
                     if ("noise" in parsed) return;
-                    parseError = parsed.error;
+                    parseError = parsed;
                     return;
                 }
                 const event = parsed.event;
@@ -857,19 +755,20 @@ export class PiSubagentRunner implements SubagentRunner {
                     // Malformed and non-object JSON leave the timeout classified as silent.
                     const sinceLastEvent =
                         lastEventTimestamp > 0 ? Date.now() - lastEventTimestamp : -1;
+                    const lastEvent = lastEventType === null ? undefined : clip(lastEventType, 200);
                     const progressSuffix =
                         eventCount === 0
                             ? " — no events received from child (silent hang: spawn/auth/network or model never started streaming)"
-                            : ` — saw ${eventCount} events; last event type=${lastEventType ?? "?"} ${sinceLastEvent}ms before timeout (model was emitting events but no terminal stopReason reached)`;
+                            : ` — saw ${eventCount} events; last event type=${lastEvent ?? "?"} ${sinceLastEvent}ms before timeout (model was emitting events but no terminal stopReason reached)`;
                     settle({
                         ok: false,
                         reason: "timeout",
-                        error: `pi subagent timed out after ${options.timeoutMs}ms${progressSuffix}${stderr.length > 0 ? ` | stderr: ${stderr.slice(0, 500)}` : ""}`,
+                        error: `pi subagent timed out after ${options.timeoutMs}ms${progressSuffix}${stderr.length > 0 ? ` | stderr: ${clip(stderr, 500)}` : ""}`,
                         durationMs: Date.now() - startTime,
                         meta: {
                             stderr: stderr.length > 0 ? stderr : undefined,
                             eventCount,
-                            lastEventType: lastEventType ?? undefined,
+                            lastEventType: lastEvent,
                             msSinceLastEvent: sinceLastEvent,
                         },
                     });
@@ -883,7 +782,7 @@ export class PiSubagentRunner implements SubagentRunner {
                 settle({
                     ok: false,
                     reason: "spawn_failed",
-                    error: error instanceof Error ? error.message : String(error),
+                    error: clip(getErrorMessage(error), 500),
                     durationMs: Date.now() - startTime,
                 });
             });
@@ -910,15 +809,19 @@ export class PiSubagentRunner implements SubagentRunner {
                         finalStopReason === "aborted" ||
                         finalStopReason === "length"
                     ) {
-                        settle({
-                            ok: false,
-                            reason: finalStopReason === "length" ? "truncated" : "model_failed",
-                            error:
-                                finalErrorMessage ??
-                                `pi assistant stopped with reason "${finalStopReason}"`,
-                            durationMs: Date.now() - startTime,
-                            meta: { stderr: stderr.length > 0 ? stderr : undefined },
-                        });
+                        const said =
+                            finalErrorMessage ??
+                            `pi assistant stopped with reason "${finalStopReason}"`;
+                        settle(
+                            {
+                                ok: false,
+                                reason: finalStopReason === "length" ? "truncated" : "model_failed",
+                                error: clip(said, 2_000),
+                                durationMs: Date.now() - startTime,
+                                meta: { stderr: stderr.length > 0 ? stderr : undefined },
+                            },
+                            said,
+                        );
                         return;
                     }
                     const trimmedAssistantText = finalAssistantText?.trim() ?? null;
@@ -953,17 +856,20 @@ export class PiSubagentRunner implements SubagentRunner {
                 }
 
                 if (parseError !== null) {
-                    settle({
-                        ok: false,
-                        reason: "parse_failed",
-                        error: parseError,
-                        durationMs: Date.now() - startTime,
-                        meta: {
-                            stderr: stderr.length > 0 ? stderr : undefined,
-                            exitCode: code,
-                            signal,
+                    settle(
+                        {
+                            ok: false,
+                            reason: "parse_failed",
+                            error: parseError.error,
+                            durationMs: Date.now() - startTime,
+                            meta: {
+                                stderr: stderr.length > 0 ? stderr : undefined,
+                                exitCode: code,
+                                signal,
+                            },
                         },
-                    });
+                        parseError.rawError,
+                    );
                     return;
                 }
 
@@ -971,7 +877,7 @@ export class PiSubagentRunner implements SubagentRunner {
                     settle({
                         ok: false,
                         reason: "non_zero_exit",
-                        error: `pi exited (code=${code}, signal=${signal}) without emitting agent_end. stderr: ${stderr.slice(0, 500) || "(empty)"}`,
+                        error: `pi exited (code=${code}, signal=${signal}) without emitting agent_end. stderr: ${clip(stderr, 500) || "(empty)"}`,
                         durationMs: Date.now() - startTime,
                         meta: {
                             stderr: stderr.length > 0 ? stderr : undefined,
@@ -985,7 +891,7 @@ export class PiSubagentRunner implements SubagentRunner {
                 settle({
                     ok: false,
                     reason: "no_assistant",
-                    error: `pi exited successfully without emitting agent_end. stderr: ${stderr.slice(0, 500) || "(empty)"}`,
+                    error: `pi exited successfully without emitting agent_end. stderr: ${clip(stderr, 500) || "(empty)"}`,
                     durationMs: Date.now() - startTime,
                     meta: {
                         stderr: stderr.length > 0 ? stderr : undefined,
@@ -1001,9 +907,18 @@ export class PiSubagentRunner implements SubagentRunner {
     }
 }
 
+function withRedactedStderr(result: SubagentRunResult, rawError?: string): SubagentRunResult {
+    const raw = result.meta?.stderr;
+    const stderr = typeof raw === "string" ? raw : "";
+    const shown = stderr
+        ? { ...result, meta: { ...result.meta, stderr: clip(stderr, STDERR_KEPT) } }
+        : result;
+    RAW_OUTPUT.set(shown, { stderr: stderr.slice(0, STDERR_KEPT), error: rawError });
+    return shown;
+}
+
 function getResultStderr(result: FailedRunResult): string {
-    const stderr = result.meta?.stderr;
-    return typeof stderr === "string" ? stderr : "";
+    return RAW_OUTPUT.get(result)?.stderr ?? "";
 }
 
 function hasNoExtensionsArg(args: readonly string[]): boolean {
@@ -1043,7 +958,8 @@ function isolatedRetryLogMessage(result: FailedRunResult): string {
 
 function isIsolatedRetryModelUnavailable(result: SubagentRunResult): result is FailedRunResult {
     if (result.ok) return false;
-    const diagnosticText = `${result.error}\n${getResultStderr(result)}`;
+    const error = RAW_OUTPUT.get(result)?.error ?? result.error;
+    const diagnosticText = `${error}\n${getResultStderr(result)}`;
     return MODEL_RESOLUTION_ERROR_PATTERNS.some((pattern) => pattern.test(diagnosticText));
 }
 
@@ -1086,11 +1002,11 @@ function resolveProviderModelAttempt(
 ): ProviderModelAttempt | undefined {
     if (typeof model !== "string" || model.length === 0) return undefined;
 
-    const canonicalRef = modelRefToCanonicalForHost(model);
+    const canonicalRef = piModelRefToCanonical(model);
     const canonicalProvider = providerPrefix(canonicalRef);
     if (!canonicalProvider) return undefined;
 
-    const translatedRef = resolveModelRefForHost(canonicalRef);
+    const translatedRef = resolveModelRefForPi(canonicalRef);
     const translatedProvider = providerPrefix(translatedRef);
     // A provider with one form has nothing to retry.
     if (!translatedProvider || translatedProvider === canonicalProvider) return undefined;
@@ -1121,31 +1037,17 @@ function isProviderCredentialFailure(
     );
 }
 
-/**
- * Limit the positional message to 96 KiB because Linux permits at most 128 KiB per argv entry.
- * Linux limits one argv entry to MAX_ARG_STRLEN (128 KiB).
- * A ~50K-token (~200 KB) prompt exceeds that limit and causes `spawn()` to fail with `E2BIG` on Linux.
- * Pipe prompts larger than 96 KiB through stdin to avoid Linux E2BIG errors.
- * Pi's print mode concatenates stdin into the initial message.
- * The 96 KiB limit leaves multibyte and encoding headroom below Linux's 128 KiB argv-entry limit.
- */
-export const PROMPT_ARGV_MAX_BYTES = 96 * 1024;
-
-/**
- * `omitPositionalMessage` drops the positional prompt when the caller pipes it through stdin, preventing duplication.
- */
+/** The child's flags. The user's message is none of them: `runOnce` writes it to the child's stdin. */
 export function buildArgs(
     options: SubagentRunOptions,
     opts?: {
         disableDiscoveredExtensions?: boolean;
         subagentExtensions?: readonly string[];
-        omitPositionalMessage?: boolean;
         subagentEntryPath?: string;
         systemPromptPath?: string;
         modelRef?: string;
     },
 ): string[] {
-    const ompHost = isOmpHostProcess();
     const args: string[] = [
         "--print",
         "--mode",
@@ -1155,12 +1057,13 @@ export function buildArgs(
         // A configured user allowlist disables extension discovery with `--no-extensions` and explicitly loads only allowlisted entries.
         // Subagents need neither skills nor project context.
         "--no-skills",
-        // OMP rejects Pi's --no-prompt-templates and --no-context-files flags.
-        // OMP folds AGENTS.md-style context into rules.
-        // `--no-rules` preserves the exact child system prompt.
-        ...(ompHost
-            ? (["--no-rules"] as const)
-            : (["--no-prompt-templates", "--no-context-files"] as const)),
+        "--no-prompt-templates",
+        "--no-context-files",
+        // `--no-context-files` leaves APPEND_SYSTEM.md in. An empty text stands in its place.
+        "--append-system-prompt",
+        "",
+        // Pi would connect every MCP server of the user, and `--tools` lets the child call none.
+        "--no-mcp",
         // Only unknown or explicitly zero-tool agents receive `--no-tools` below.
         // Known Eidnara children receive an explicit `--tools` allowlist.
     ];
@@ -1191,16 +1094,15 @@ export function buildArgs(
     }
 
     // Pi applies every child's explicit built-in tool gate as hard registry isolation.
-    // OMP validates only built-in names and appends discovered extension tools.
     if (!STRICT_TOOL_ALLOWLIST.has(options.agent)) {
         sessionLog(
             options.accountingSessionId ?? "pi-subagent",
             `Pi subagent agent "${options.agent}" has no strict tool allow-list; forcing --no-tools`,
         );
     }
-    const hostTools = resolveHostTools(options.agent, ompHost);
-    if (hostTools.length > 0) {
-        args.push("--tools", hostTools.join(","));
+    const tools = STRICT_TOOL_ALLOWLIST.get(options.agent) ?? [];
+    if (tools.length > 0) {
+        args.push("--tools", tools.join(","));
     } else {
         args.push("--no-tools");
     }
@@ -1220,23 +1122,20 @@ export function buildArgs(
         // The shared config stores the canonical (OpenCode) provider form.
         // Pi names the auth-plugin provider `openai` as `openai-codex`.
         // Translate to Pi's form when adding `--model` so `options.model` stays canonical elsewhere.
-        args.push("--model", opts?.modelRef ?? resolveModelRefForHost(options.model));
+        const modelRef = opts?.modelRef ?? resolveModelRefForPi(options.model);
+        // `--provider` keeps the prompt with the provider that the config names. Without it Pi reads `openai/<model>` as
+        // an id of another provider too, as OpenRouter lists it, and takes that one where it alone has a key.
+        // The ref keeps its prefix: Pi drops it, and an id such as `openrouter/free` begins with it. Pi trims the provider
+        // in a ref and not the one in the flag, and compares either without regard to case.
+        const provider = providerPrefix(modelRef)?.trim();
+        if (provider) args.push("--provider", provider);
+        args.push("--model", modelRef);
     }
 
     // Without an explicit level, Pi resolves the level.
     // `github-copilot/gpt-5.4` rejects Pi's default `minimal` level.
     if (options.thinkingLevel) {
         args.push("--thinking", options.thinkingLevel);
-    }
-
-    // Positional message argument MUST come last in print-mode argv.
-    // Pi 0.7x parses print-mode prompts after all known flags.
-    // Newer Pi builds reject a `--` sentinel as an unknown option.
-    //
-    // The runner omits the positional message when it pipes the message through stdin for oversized prompts or on win32.
-    // Passing the prompt through stdin and as a positional argument would duplicate it.
-    if (!opts?.omitPositionalMessage) {
-        args.push(options.userMessage);
     }
 
     return args;
@@ -1311,16 +1210,22 @@ export function countToolCalls(messages: unknown[]): number {
 
 export function parsePiEventLine(
     line: string,
-): { ok: true; event: unknown } | { ok: false; error: string } | { ok: false; noise: true } {
+):
+    | { ok: true; event: unknown }
+    | { ok: false; error: string; rawError: string }
+    | { ok: false; noise: true } {
     if (!line.trimStart().startsWith("{")) {
         return { ok: false, noise: true };
     }
     try {
         return { ok: true, event: JSON.parse(line) };
     } catch (error) {
+        const message = getErrorMessage(error);
         return {
             ok: false,
-            error: `failed to parse event: ${error instanceof Error ? error.message : String(error)} | line=${line.slice(0, 200)}`,
+            // The parser names a word of the line without its key, so its own words are not shown.
+            error: `failed to parse event | line=${clip(line, 200)}`,
+            rawError: `failed to parse event: ${message} | line=${line.slice(0, 200)}`,
         };
     }
 }
@@ -1350,7 +1255,6 @@ export const __test = {
     parsePiEventLine,
     terminateChild,
     KNOWN_PI_SUBAGENT_AGENTS,
-    resolveHostToolAllowlist,
     STRICT_TOOL_ALLOWLIST,
     resetProviderFormCache: () => PI_PROVIDER_FORM_CACHE.clear(),
 };

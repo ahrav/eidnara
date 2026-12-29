@@ -387,7 +387,8 @@ Fault/timing angle: Prompt or hint wording can preserve an obsolete recovery
 premise after tools or source contracts change, or contradict another section.
 Required faults and enabling state: Review each accepted guidance revision of
 the prompt and a history-derived hint against prompt lines 17/362 and the
-memory-only registry; include a supported memory-search statement and a
+registry's search sources, project memories and model-written summaries of the
+session; include a supported memory-search statement and a
 disabled-registry control. Link the actual text and applicable configuration
 without requiring an external provider call. The historical witness is the
 line 130/212 conflict at HEAD `99f68bd3`, recorded in the evidence file.
@@ -396,8 +397,10 @@ The historical prompt conflict, history-derived hint footer, and registered
 memory-only search path are inspected. #723 corrected the prompt conflict at
 HEAD; the hint footer and generated outputs still await the human guidance
 review, and no consumer incident is observed.
-Existing check: [Registry guidance test:272-319][registry-tests],
-[search-description test:452-463][search-tests], unaudited, and the
+Existing check: [Registry guidance test:266-317][registry-tests], the
+search-description test in [tools.test.ts][search-tests]
+(`names the memory and the session source in both the full and light descriptions`),
+unaudited, and the
 [summarizer prompt guidance-capability test][prompt]
 `the_summarizer_prompt_keeps_its_recovery_limit_and_the_removed_search_promises_out`, which pins
 the prompt's recovery limit and rejects the search-recovery phrases #723

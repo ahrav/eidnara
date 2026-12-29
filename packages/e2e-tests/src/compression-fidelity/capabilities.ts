@@ -4,7 +4,7 @@ export const PINNED_EIDNARA_TOOLS = [
     "eidnara_reduce",
     "eidnara_search",
 ] as const;
-const PINNED_SEARCH_SOURCES = ["memory"] as const;
+const PINNED_SEARCH_SOURCES = ["memory", "session"] as const;
 
 const EXACT_EXPANSION = /expand|exact|source_read|transcript|native_source/i;
 

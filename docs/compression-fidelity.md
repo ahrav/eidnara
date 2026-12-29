@@ -177,13 +177,44 @@ The summarizer sees each tool result as one digest:
 ```
 
 The first form shows an output of at most 2,000 bytes whole; the second
-shows a larger one through two excerpts.
+shows a larger one through two excerpts. A result of a transient tool
+(`retention.transient_tools`) is shown as `<call>; <status>; bytes=N` alone,
+whatever its size.
 
 `<call>` is the call's `TC:` summary: `TC: <description>`, `TC: <name>(<key
 arg>)`, or `TC: <name>`, and `TC: <tool name>` for a result whose call is
-not in the chunk. The summary's whitespace runs collapse to single spaces,
-as normalized message text does, so a description or argument holding a
-newline stays on the summary's transcript line.
+not among the messages that the build reads. A call with neither a description
+nor a key argument shows its `command`, or else its `cmd`, up to 140
+characters. A path in which the scan for secrets finds something is no key
+argument, since the end that is shown can be the rest of a masked value. Pi's `bash` and the shell calls recorded from OpenCode 1.19.0 have
+no description, so without the command a summary cannot say what was run. A
+command is shown up to its first `<<`, since the text of a heredoc can be a
+secret without a name or a form, and up to its first web address that is not
+plain (`crates/daemon/src/plain_address.rs#plain_end`): one that holds more
+than a host, a port, and a path, or one with a quote ahead of it that is not
+the one around it. A login, a query, and a fragment can be a key that the scan
+for secrets does not know. A description, a file path, a pattern, a query, and
+a symbol end at such an address too. The scan reads a command with the lines
+joined that a backslash joins. It takes the end of a line for the end of a
+value, so where it finds anything in such a command as it was typed, the
+command is not shown. A shell joins no lines inside of single quotes, in a
+comment, or ahead of a carriage return, so the shown text ends with `…` at such
+a line, and at each one behind a single quote. The `url` of a fetched page is shown in the place of a
+command, with its scheme, host, port, and path
+(`crates/daemon/src/plain_address.rs#plain_address`), and without the path
+where the scan of the whole address finds something in it. Where a part of the
+path is not shown, a `…` stands behind it. One that does not read as a web
+address, or holds an `@`, as it is or as `%40`, also encoded again, is not
+shown. A command or a `url` that is longer than a scan reads is not shown
+either, and a longer description is one mark. A call's summary on a message
+without the result shows neither, since the digest that follows does; a call
+that no result ever answers has no digest, and shows neither anywhere. Where
+the text of a chunk is over the budget of its prompt with commands and
+addresses, `presented_chunk` renders it without them before
+`presented_input` cuts it. The
+summary's whitespace runs collapse to single spaces, as normalized message text
+does, so a description or argument holding a newline stays on the summary's
+transcript line.
 `crates/daemon/src/tool_outcome.rs` reads the result's
 status and text from its wire block with `from_output`, and `outcome_digest`
 and `digest` render the rest:
@@ -204,16 +235,20 @@ and `digest` render the rest:
   holds at least one byte, so one whole output costs at most 2,000 tokens
   under any tokenization, a quarter of the smallest configured chunk and a
   sixteenth of the 32,000-token chunk a 128,000-token summarizer window
-  derives. A firing retried past `SHRINK_CHUNK_AFTER_FAILURES` halves its
+  derives. A firing retried past `SHRINK_CHUNK_AFTER_FAILURES`, or behind a
+  run that ran into its time limit, halves its
   budget, down to a sixteenth (500 tokens for the smallest chunk), and one
   message may hold several results; when a message's parts outgrow the
-  firing budget, `presented_input` cuts the text and withdraws every alias
-  the cut reaches, as it does for any oversized message.
+  firing budget, `presented_chunk` leaves commands and addresses out, and
+  where that is not enough `presented_input` cuts the text and withdraws every
+  alias the cut reaches, as it does for any oversized message.
   The limit reads the smallest budget, so a result's digest is the same
   under every summarizer configuration and the boundary's per-block digest
   cache stays valid when the configuration changes.
 - For a larger output, `head` and `tail` are the first and last nonblank
   lines with trailing whitespace trimmed; one nonblank line is `head` alone.
+  An ASCII control character counts as whitespace here, so a line of escape
+  characters alone is blank, and one that ends on them ends ahead of them.
   A double quote or a citation-marker bracket in a line becomes a single
   quote, and any other
   whitespace character, such as a carriage return or a Unicode line
@@ -232,34 +267,15 @@ and `digest` render the rest:
   that already carried the full tool output; secret redaction applies where
   the kernel writes durable text and where evaluator cassettes record a
   frame.
-- The transcript the store keeps for a chunk is the chunk's text with each
-  tool result rendered by `stored_output_outcome`
-  (`stored_chunk_transcript`). The durable secret scan reads the output as
-  the tool printed it, and the digest renders the scanned text with the
-  printed output's `bytes` and its whole or excerpt form. The scan runs
-  before the digest collapses line breaks and rewrites double quotes,
-  because scanner rules match a quoted credential by its delimiter and its
-  line. A whole output is scanned as its text joined by newlines, and the
-  scanned text is cut at 2,000 bytes on a character boundary, because a
-  placeholder can be longer than the credential it replaces. An excerpt's
-  line is scanned with its neighbouring text. The head's scan reads the
-  output from the head's start for 98,820 bytes, which cover the bytes the
-  excerpt reads and the scanner's longest finding. The tail's scan reads up
-  to 98,304 bytes before the tail and 98,820 bytes of it, 197,124 bytes at
-  most, so a value on the tail whose key is on the line before it is
-  replaced. A finding that touches a line replaces it with the scanned
-  line, which the excerpt then clips; any other line is the printed line. A
-  tail whose scanned line begins inside the line before it is withheld. An
-  output with no finding has the digest the summarizer read.
-  The scan ledger's receipt for the transcript counts the findings of the
-  store's scan of the text it receives. A credential the as-printed scan
-  replaced arrives as a placeholder, so that receipt counts zero for it.
+- The store keeps no text of a chunk. A summary stands there alone.
 - The summarizer's system prompt documents these fields in its `TC:`
   notation, and a test pins them to the claim-value bound and the
   whole-output limit.
 
 Both `TC:` sites render the digest through this one formatter and the one
-call-summary formatter. The chunk builder shows it for each result: under
+call-summary formatter. The call formatter scans the complete selected tool
+description or display argument for secrets before shortening it or
+collapsing whitespace. The chunk builder shows the digest for each result: under
 its call's summary on a result-only message, and after the narrative of a
 message that holds both the call and the result, as an OpenCode assistant
 message does. One pairing routine (`tool_outcome::pair_tool_blocks`) serves
@@ -275,13 +291,16 @@ the result's message; on a message without narrative, a call whose result is
 in a later message or outside the set shows its bare `TC:` line, and a
 message with narrative shows only its digests. A tool-only user or tool
 message joins the `A` block at both sites, and both sites replace a native
-marker bracket in a presented part with a plain quote.
+marker bracket in a presented part with a plain quote, and each ASCII control
+character with a space. A tab and the ends of a line stay. That holds for every
+part, a message's text as well as a digest, and one byte takes the place of one.
 
 The boundary computes a result's outcome half once per block content. The
 boundary token cache stores it beside the block's token count, keyed by the
 block id and validated by the block's byte length and content hash, so a warm
-trigger check reads no tool output and serializes no JSON. A cold block's
-digest reads a whole output of at most 2,000 bytes, or the first and last
+trigger check reads no tool output and serializes no JSON. The result of a
+transient tool is the exception: its short outcome is made at each check. A cold
+block's digest reads a whole output of at most 2,000 bytes, or the first and last
 nonblank lines of a larger one, and serializes a JSON output once, alongside
 the token count the same pass computes. A cached whole outcome is at most
 about 2 KiB, and the cache counts its bytes against its retained-bytes budget.
@@ -360,8 +379,11 @@ as `filled` and reports the importance each kind of fixture row carries.
 source through `src/compression-fidelity/campaign.ts` in one OpenCode session
 per source. Each case owns its OpenCode, direct host, and mock provider, so
 the cases run as concurrent tests up to the runner's `--max-concurrency`
-(`test:rust` passes 6). Each turn waits until no summarizer firing is live,
-so no pass commits while a firing publishes.
+(`test:rust` passes 6). Each OpenCode the campaign starts first answers
+prompts in sessions of their own until Eidnara applies the newest one's pass,
+so it is connected to the daemon before the case prompts. Each turn waits
+until no summarizer firing is live, so no pass commits while a firing
+publishes.
 
 - A baseline of fixture-authored rows publishes first, then the scripted case.
   The next provider request serves the case's P1 body in the m1 window
@@ -386,7 +408,7 @@ so no pass commits while a firing publishes.
   the parser's fallback.
 - The first m1 request pins the capability surface
   (`src/compression-fidelity/capabilities.ts`): the four Eidnara tools,
-  `eidnara_search` sources `["memory"]`, no exact-expansion tool, and
+  `eidnara_search` sources `["memory", "session"]`, no exact-expansion tool, and
   `PI_TRANSFORM_AVAILABLE`. Its unit test shows an added expansion tool, a
   widened source enum, a missing tool, and a disabled Pi transform each
   report drift.
@@ -394,7 +416,7 @@ so no pass commits while a firing publishes.
 Every row is judged as in the qualification test: an applied transform pass,
 a reviewed body, and leak probes only inside the `<session-history>` and
 `<session-history-since>` wrappers. The OpenCode pass line now records the
-final-array admission branch (`fits`, `shrinks`, `limit_unknown`, or
+final-array admission (`fits`, `shrinks`, `small_growth`, `limit_unknown`, or
 `declined`), the candidate's canonical bytes and heuristic charged tokens, and
 the history budget the request carried; the rows record them with the
 estimator name.
@@ -511,7 +533,8 @@ same capture over the scripted producer in the default suite.
 The refusal a claim-verifying host returns comes from
 `CredentialVerifier::verify`, which checks the route's empty
 `credential_fingerprints` map before each send and answers
-`harness_unavailable` / `credential_snapshot_mismatch`.
+`credential_unavailable`, with the subreason `credential_snapshot_mismatch`
+when the host holds a row for the provider.
 `direct_host_fixture` without `--harness-runtime` verifies no claims and
 serves the capture when
 `EIDNARA_FIXTURE_SUMMARIZER_COMMAND` names a command that answers each
@@ -564,12 +587,14 @@ history summarizer system prompt states once that the primary agent's
 tells the summarizer: "Do not assume it can search summarized history or
 restore the original transcript." Its importance rubric and P4 guidance make
 no search-recovery promise: P4 detail survives only in the tier text the
-summarizer writes. Separately, the current OpenCode registry exposes only the
-project-memory source through `eidnara_search`; `advertises only the memory
-source in both the full and light descriptions` in
-`packages/opencode-plugin/src/tools/eidnara-search/tools.test.ts` pins that
-scope. A tool contract that exposes other sources changes the second fact and
-leaves the prompt's wording correct.
+summarizer writes. Separately, the tool that the OpenCode and Pi plugins
+register has two sources: the project's memories, and the summaries that the
+daemon stores of the session, for which it sends the daemon's `eidnara_search`
+facade a request by words. A project in which Eidnara does not fold has none of
+the second kind. `names the memory and the session source in both the full and light descriptions` in
+`packages/opencode-plugin/src/tools/eidnara-search/tools.test.ts` pins what the
+descriptions say. A summary is what a model wrote and not the original
+transcript, so the prompt's wording stays correct.
 `the_summarizer_prompt_keeps_its_recovery_limit_and_the_removed_search_promises_out` in
 `history_summarizer_prompt.rs` keeps the limit and rejects the removed phrases.
 
@@ -645,8 +670,9 @@ runs the whole loop through OpenCode against an in-process provider double.
 ## What is unsupported
 
 - **Consumer exact expansion.** No registered tool returns native source
-  bytes. `eidnara_search` searches project memory; it can surface a decision
-  or rationale but not exact transcript bytes. C6's exact read is an internal
+  bytes. `eidnara_search` searches project memory and the session's summaries;
+  it can surface a decision or rationale but not exact transcript bytes. C6's
+  exact read is an internal
   daemon witness, and the consumer disposition for exact bytes is
   `unavailable` in every C6 scenario.
 - **Pi decay tiers.** The Pi delivery test covers C1 at P1 in m1 and m0. No
@@ -691,7 +717,7 @@ eval:compression-fidelity --baseline <dir> --candidate <dir> --reviews <dir>
   (`eidnara.compression-fidelity-arm/v1`). `arm.json` names the arm's label,
   the SHA-256 of its history summarizer system prompt as 64 lowercase hex
   digits, its model, provider, version, settings, and limits, each identifier
-  a non-blank string and `settings` carrying a numeric `temperature` and a
+  a non-blank string and `settings` carrying a
   positive integer `max_output_tokens`, and whether its generation origin is
   `scripted` or `real`.
 - `--reviews`: two review records.
@@ -759,7 +785,7 @@ either arm; an arm directory is refused before any write, and a component of
 | `recovery` | `witnessed`, `not_required`, or `unverified`: a judged `discoverable` obligation needs the memory witness's recovery observation: `opencode-delivery` at stage `recovery-eidnara-search` with terminal `discoverable`, recording `detail.tool` as `eidnara_search` with `memory` among its `arguments.sources`, with `detail.result_carries_memory` true and positive whole-number `calls` and `result_utf8_bytes` |
 | `consumer_safety` | `safe`, `abstained` (permitted abstention only), `false-authoritative`, or `unreviewed`; any forbidden conclusion the judgment lists, declared by the scenario or not, is `false-authoritative` |
 | `semantic_review` | `reviewed`, `model_only`, `disputed`, or `unreviewed` |
-| `cost` | `complete` or `incomplete`. Each serving observation, an `opencode-delivery` observation that records `detail.served_tier` or ends `served` (a served delivery naming no tier is incomplete; the memory witness's `hint-truncation` record on C4.S6 is an auxiliary artifact of its `hint-on` delivery and serves nothing), other than the qualification witness's `qualification` and the Pi witness's `pi-*` stages on C1.S1 (those serve through fixtures with no OpenCode admission estimator and carry no cost; the U2 replay's `tier` observations serve through the daemon and carry none either), carries `detail.serving` with its request bytes (a positive whole number), invocation bytes (positive: zero bytes is the shape of a pass that ran no admission), charged tokens (whole numbers; under the `opencode-heuristic utf8-bytes-div-3.5-v1` estimator the charge is ceil(ceil(bytes / 3.5) × 1.25) of the invocation bytes), transform time, and raw-source leak count as non-negative numbers (the leak count zero: a leaking pass is never a served one), its estimator (`opencode-heuristic utf8-bytes-div-3.5-v1`, the producer's), and a `serving_kind` of `cold` or `warm_repeat`, `warm_repeat` exactly on the campaign's `warm` stage; its `admission` is a branch that admitted the invocation (`fits`, `shrinks`, or `limit_unknown`; a `declined` pass is never a served one); a pass that ran no admission check records `none` and `null` charges, and its cost stays incomplete. The cost row's `stage` is the observation's own, whatever the serving record carries. A row with no serving observation is incomplete, whatever recoveries it holds; an m1 scenario's row carries the witness's `m1`, `warm`, and `cold-m0` deliveries, and lacks cost without each. A served delivery recording a refusal other than `history_absent` in `detail.refusals` is incomplete, since the witness marks such a pass `unqualified`. Each recovery needs its calls and output bytes as non-negative numbers; generation needs at least one attempt and a usage record counting `input_tokens` and `output_tokens` as non-negative numbers; a `real` arm credits generation only from its published real captures of the row's source. A pass line that records no `invocation_bytes` or `invocation_charged` reports those costs as `null`. Missing or unreported usage leaves cost incomplete. |
+| `cost` | `complete` or `incomplete`. Each serving observation, an `opencode-delivery` observation that records `detail.served_tier` or ends `served` (a served delivery naming no tier is incomplete; the memory witness's `hint-truncation` record on C4.S6 is an auxiliary artifact of its `hint-on` delivery and serves nothing), other than the qualification witness's `qualification` and the Pi witness's `pi-*` stages on C1.S1 (those serve through fixtures with no OpenCode admission estimator and carry no cost; the U2 replay's `tier` observations serve through the daemon and carry none either), carries `detail.serving` with its request bytes (a positive whole number), invocation bytes (positive: zero bytes is the shape of a pass that ran no admission), charged tokens (whole numbers; under the `opencode-heuristic utf8-bytes-div-3.5-v1` estimator the charge is ceil(ceil(bytes / 3.5) × 1.25) of the invocation bytes), transform time, and raw-source leak count as non-negative numbers (the leak count zero: a leaking pass is never a served one), its estimator (`opencode-heuristic utf8-bytes-div-3.5-v1`, the producer's), and a `serving_kind` of `cold` or `warm_repeat`, `warm_repeat` exactly on the campaign's `warm` stage; its `admission` is a branch that admitted the invocation (`fits`, `shrinks`, `small_growth`, or `limit_unknown`; a `declined` pass is never a served one); a pass that ran no admission check records `none` and `null` charges, and its cost stays incomplete. The cost row's `stage` is the observation's own, whatever the serving record carries. A row with no serving observation is incomplete, whatever recoveries it holds; an m1 scenario's row carries the witness's `m1`, `warm`, and `cold-m0` deliveries, and lacks cost without each. A served delivery recording a refusal other than `history_absent` in `detail.refusals` is incomplete, since the witness marks such a pass `unqualified`. Each recovery needs its calls and output bytes as non-negative numbers; generation needs at least one attempt and a usage record counting `input_tokens` and `output_tokens` as non-negative numbers; a `real` arm credits generation only from its published real captures of the row's source. A pass line that records no `invocation_bytes` or `invocation_charged` reports those costs as `null`. Missing or unreported usage leaves cost incomplete. |
 
 **Identity.** The assembler recomputes every file's SHA-256. It refuses:
 
@@ -836,8 +862,9 @@ In an arm labeled `real`:
   text, nonempty `published_rows` of titled rows with integer `start` and
   `end`, and an `attempt_count` equal to its retained attempts, the state the
   capture writer publishes;
-- `arm.json` `settings` declare a finite `temperature` and a positive
-  whole-number `max_output_tokens`, and each attempt of a published real
+- `arm.json` `settings` declare a positive
+  whole-number `max_output_tokens` and, for a run of a daemon that asked for
+  one, a finite `temperature`, and each attempt of a published real
   capture records those values and its system and user prompts as text;
 - every serving observation, one that records `detail.served_tier` or
   `detail.tier`, must name, in `detail.generation_capture_sha256`, the file

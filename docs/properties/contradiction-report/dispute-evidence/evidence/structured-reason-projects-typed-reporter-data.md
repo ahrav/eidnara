@@ -32,13 +32,13 @@ grammar).
   `511cd6d73` it also refuses a raw `evidence_id` holding a detection
   before rendering (`dispute.rs:58-62`); the scan of the composed reason
   alone could miss a secret the percent-encoding breaks up.
-- The Kernel stores `redact(reason)` (`crates/kernel/src/admission.rs:1752`);
+- The Kernel stores `redact(reason)` (`crates/kernel/src/admission.rs:1756`);
   `redact_lossy` calls the same `redact_durable_text`
   (`crates/kernel/src/redaction.rs:41-42`), so a reason the route accepted
   is stored unchanged and records no redaction.
 - The cascade copies the reason onto each `approval_revoked` row it writes
   (header at `commit.rs:60-62`; asserted at
-  `crates/daemon/tests/kernel_routes.rs:6241-6245`).
+  `crates/daemon/tests/kernel_routes.rs:6243-6247`).
 
 ## Failure scenario
 
@@ -70,17 +70,17 @@ None in time. The reason depends on the scanner's rule set, as in
   `dispute.rs:461`) and of a reason over the cap
   (`a_reason_over_the_cap_is_invalid_input`, `dispute.rs:421`).
 - A client cannot supply the reason: a body carrying `reason` answers an
-  error with nothing written (`kernel_routes.rs:6258`).
+  error with nothing written (`kernel_routes.rs:6260`).
 - Stored reasons through the route parse back, re-render to the stored
-  bytes, and are ASCII (`kernel_routes.rs:5880`); event, reporter taint,
-  and evidence id parse back (`kernel_routes.rs:5723`); the cascade row's
-  reason parses (`kernel_routes.rs:6199`); a reason carrying both an
-  evidence id and a reference parses back (`kernel_routes.rs:6291`).
+  bytes, and are ASCII (`kernel_routes.rs:5882`); event, reporter taint,
+  and evidence id parse back (`kernel_routes.rs:5725`); the cascade row's
+  reason parses (`kernel_routes.rs:6201`); a reason carrying both an
+  evidence id and a reference parses back (`kernel_routes.rs:6293`).
 - Not constructed: a read of `durable_text_redactions` after a landed
   dispute. The absence of a redaction row is argued from the shared
   detector.
 - Typed form (PR B): `a_dispute_row_records_its_reporter_and_links_the_sessions_latest_serve`
-  (`crates/daemon/tests/kernel_routes.rs:6651`) asserts the reporter
+  (`crates/daemon/tests/kernel_routes.rs:6653`) asserts the reporter
   columns read `(model_inference, user_inferred)` for a command-shaped
   dispute and `(model_inference, assistant_inference)` for a tool-shaped
   one, that `event_payload` equals the canonical `EvidenceRef` serialization
@@ -96,7 +96,7 @@ None in time. The reason depends on the scanner's rule set, as in
 
 ### Q: Which event does a cascade row's reason name?
 
-- Sources examined: `kernel_routes.rs:6236-6245`.
+- Sources examined: `kernel_routes.rs:6238-6247`.
 - Findings: the dependent's row has `event_kind = approval_revoked` and a
   reason byte-equal to the approval's, which names `event=mark_disputed`.
 - Missing evidence: none.
@@ -106,7 +106,7 @@ None in time. The reason depends on the scanner's rule set, as in
 ### Q: Do PR A reasons carry into PR B's typed columns?
 
 - Sources examined: [`../open-questions.md`](../open-questions.md) Q6;
-  `crates/kernel/src/schema.rs:164`; `crates/kernel/src/admission.rs:998-1003`;
+  `crates/kernel/src/schema.rs:164`; `crates/kernel/src/admission.rs:1002-1007`;
   [`../../../use-outcome-record/evidence/uo-kernel-opens-only-at-the-compiled-baseline-identity.md`](../../../use-outcome-record/evidence/uo-kernel-opens-only-at-the-compiled-baseline-identity.md).
 - Findings: the grammar is versioned (`v=1`) and parseable. #1162 takes
   Q6's option (a): the four U3 columns are nullable and no code reads a
@@ -116,7 +116,7 @@ None in time. The reason depends on the scanner's rule set, as in
   baseline a `mark_disputed` or `contradict` row with NULL reporter
   columns is one an in-process caller wrote through the public
   `Envelope::record_admission`, which passes no reporter
-  (`crates/kernel/src/admission.rs:998-1003`); the route stores the
+  (`crates/kernel/src/admission.rs:1002-1007`); the route stores the
   reporter on every dispute it writes. Rows of every other event kind
   hold NULL in all four columns by the CHECK that ties the reporter
   columns to `mark_disputed` and `contradict`

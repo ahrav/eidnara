@@ -3,9 +3,15 @@
 #   forbid-comment-markers.sh            scan every tracked file
 #   forbid-comment-markers.sh --staged   scan lines added by the staged diff
 #
+# Both forms first run `forbid-python-files.sh` over every tracked file: the
+# `gates` job and `.githooks/pre-commit` enter here, so that guard runs in each
+# without a step or a hook line of its own, and exits by the same contract.
+#
 # Exit 1 on a match, 2 on a tool failure. The bracketed character keeps the
 # pattern from matching its own spelling in this file.
 set -euo pipefail
+
+"$(dirname "${BASH_SOURCE[0]}")/forbid-python-files.sh"
 
 PATTERN='commentlin[t]'
 

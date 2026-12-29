@@ -12,12 +12,13 @@
 //!
 //! A `memory.capture.next` call that finds the capture queue drained starts
 //! model judging for rows that hold no record ([`judging`], [`unjudged`],
-//! [`prompt`]). The statements a prompt shows are data: each is one line
+//! [`prompt`]), where the project's lasting rows can outgrow a block
+//! ([`crowds`]). The statements a prompt shows are data: each is one line
 //! ([`statement_text`]), the instructions say so, and the reply is read by
 //! the numbers the daemon gave ([`parse`]).
 
 mod judging;
-pub(crate) use judging::{Judging, RETAINED_BYTES_BOUND, Run, Starter};
+pub(crate) use judging::{Judging, RETAINED_BYTES_BOUND, Run, Starter, off_the_workers};
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Instant;
@@ -27,10 +28,14 @@ use serde::Deserialize;
 use serde_json::json;
 use sha2::{Digest, Sha256};
 
-use crate::canonical_memory::{CanonicalMemory, read_other_sessions};
+use crate::SessionBinding;
+use crate::canonical_memory::{
+    CanonicalMemory, lasting_rows, read_other_sessions, session_row_handle,
+};
 use crate::kernel_routes::read::{MAX_READ_ROW_BYTES, MAX_READ_ROWS, RowSelection};
 use crate::kernel_routes::{self, ProjectBinding};
-use crate::memory_render::is_positive_memory_category;
+use crate::m0_compose::trim_block_charging;
+use crate::memory_render::{RowHandle, is_positive_memory_category};
 
 /// The domain of the marks. The daemon alone writes and changes its rows:
 /// `kernel.commit` refuses an operation that names the domain, one of its
@@ -107,13 +112,12 @@ impl Mark {
 }
 
 /// Whether `id` is an id this module derives: a mark's object id or
-/// decision id, or an object id of the domain's row. `kernel.commit` and
-/// artifact ingest refuse a caller's row under one, which would keep this
-/// module's own write of that id from committing.
+/// decision id, or an object id the domain's row takes beside
+/// `domain:block-order`, which is reserved with every domain's row.
+/// `kernel.commit` and artifact ingest refuse a caller's row under one, which
+/// would keep this module's own write of that id from committing.
 pub(crate) fn is_reserved_id(id: &str) -> bool {
-    id.strip_prefix(kernel_routes::commit::DOMAIN_OBJECT_PREFIX) == Some(DOMAIN_ID)
-        || id.starts_with(DOMAIN_ROW_PREFIX)
-        || ID_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
+    id.starts_with(DOMAIN_ROW_PREFIX) || ID_PREFIXES.iter().any(|prefix| id.starts_with(prefix))
 }
 
 /// SHA-256 over `parts`, each framed by its length.
@@ -173,16 +177,9 @@ pub(crate) fn record(
     };
     kernel.commit_before(deadline, intent, |envelope| {
         let mut domains = HashSet::new();
-        let mut ready = false;
+        let mut ready = [false; 2];
         let mut refusal = None;
         kernel_routes::commit::ensure_writer_domain(envelope, DOMAIN_ID, DOMAIN_ROW_PREFIX)?;
-        kernel_routes::commit::ensure_scope(
-            envelope,
-            project,
-            &mut ready,
-            &mut domains,
-            &mut refusal,
-        )?;
         let mut written = 0_usize;
         for (memory, mark) in marks {
             let suffix = mark_suffix(project, memory);
@@ -190,12 +187,33 @@ pub(crate) fn record(
             if envelope.object_state(&object_id)?.is_some() {
                 continue;
             }
-            envelope.insert_decision(kernel::DecisionSpec {
+            // A mark names its memory, so who reads the one reads the other. On a route that names a principal the
+            // mark stands under the scope that its live memory's row names; one that is gone by now is not seen, and
+            // its mark is the principal's. A route that names nobody reads no row: its marks are the workspace's.
+            let id = std::slice::from_ref(memory);
+            let row = project
+                .principal()
+                .map(|_| envelope.decisions_for_objects(id));
+            let row = row.transpose()?.unwrap_or_default();
+            let shared = Some(project.scope_id());
+            let (scope_id, mut said) = kernel_routes::commit::decision_scope(
+                envelope,
+                project,
+                project.principal().is_some() && row.iter().all(|row| row.scope_id != shared),
+                &mut ready,
+                &mut domains,
+                &mut refusal,
+            )?;
+            let scope_id = (row.into_iter().find_map(|row| row.scope_id)).unwrap_or(scope_id);
+            // The mark says whom it applies to as its scope does, and names no author: a model judged it.
+            said.author = None;
+            said.applies_to.take_if(|_| scope_id != project.reader_id());
+            let spec = kernel::DecisionSpec {
                 decision_id: format!("{}{suffix}", ID_PREFIXES[1]),
                 object_id: object_id.clone(),
                 domain_id: DOMAIN_ID.into(),
                 proposition_id: None,
-                scope_id: Some(project.scope_id()),
+                scope_id: Some(scope_id),
                 anchor_id: None,
                 evidence_id: None,
                 decision_kind: DECISION_KIND.into(),
@@ -208,7 +226,8 @@ pub(crate) fn record(
                 source_id: SOURCE_ID.into(),
                 source_revision: 1,
                 sensitivity: kernel::Sensitivity::Normal,
-            })?;
+            };
+            envelope.insert_attributed_decision(spec, said)?;
             kernel_routes::commit::admit(
                 envelope,
                 &object_id,
@@ -286,6 +305,45 @@ pub(crate) fn order(
 pub(crate) struct Statement {
     pub(crate) memory: String,
     pub(crate) text: String,
+}
+
+/// The share of a block's room that a project's lasting rows take before they are judged. The marks decide only which rows
+/// a block leaves out, so a block that holds every one is the same without them. The rest of the room is for the file lines,
+/// which take up to an eighth ahead of these rows, and for what is stored until the next drain.
+const JUDGED_ABOVE: f64 = 0.75;
+
+/// The room of one session's block: its budget in tokens, and the handle of its lines, which the budget pays for.
+pub(crate) type Room = (f64, RowHandle);
+
+/// The room of the block that the session of `binding` receives, a subagent's among them.
+pub(crate) fn room(binding: &SessionBinding) -> Room {
+    let config = &binding.config;
+    let handle = session_row_handle(config.memory_numbered_block, &binding.harness);
+    (config.memory_budget_tokens, handle)
+}
+
+/// Whether the project's lasting rows take more than [`JUDGED_ABOVE`] of one of `rooms`, as a block that lists a file prints
+/// and charges them.
+/// No session's own rows are left out, as in [`unjudged`].
+pub(crate) fn crowds(
+    store: &KernelStore,
+    project: &ProjectBinding,
+    rooms: &[Room],
+) -> Result<bool, KernelError> {
+    let rows = lasting_rows(store, project)?;
+    let estimate = crate::token_cache::cached_estimate_tokens;
+    Ok(rooms.iter().any(|(budget, handle)| {
+        let kept = trim_block_charging(
+            &[],
+            &[],
+            &rows,
+            &[],
+            budget * JUDGED_ABOVE,
+            estimate,
+            *handle,
+        );
+        kept.len() < rows.len()
+    }))
 }
 
 /// Whether a block delivers the row as a lasting row: a visible
@@ -377,9 +435,11 @@ fn folds(character: char) -> bool {
 /// [`MAX_STATEMENT_CHARS`] characters after each run of [`folds`]
 /// characters inside it became one space and the runs at its ends were
 /// dropped. The result is one line, so a statement forms no numbered line
-/// of its own. `summary` is the text the Kernel stored, which the Kernel
-/// redacted at the write.
+/// of its own. `summary` is the text the Kernel stored, and it is taken as
+/// this build gives a stored text out ahead of the cut: the name in front of
+/// a secret can stand behind it.
 pub(crate) fn statement_text(summary: &str) -> String {
+    let summary = crate::served_text::served(summary);
     let mut text = String::new();
     let (mut shown, mut gap) = (0, false);
     for character in summary.chars() {
@@ -593,6 +653,20 @@ Reply with one line per statement and nothing else: the statement's number, a sp
         assert_eq!(statement_text("plain text"), "plain text");
     }
 
+    /// The mask goes ahead of the cut, which here falls behind the name and
+    /// the first characters of the secret.
+    #[test]
+    fn statement_text_masks_what_an_older_build_stored() {
+        let (stored, shown) = crate::served_text::tests::older("a rule");
+        assert_eq!(statement_text(&stored), shown);
+        let name = "GPG_PASSPHRASE=";
+        let lead = "x ".repeat((MAX_STATEMENT_CHARS - name.len() - 3) / 2);
+        let secret = crate::served_text::tests::secret();
+        let cut = statement_text(&format!("{lead}{name}{secret}"));
+        assert!(!cut.contains(&secret[..3]), "{cut}");
+        assert!(cut.contains(name), "{cut}");
+    }
+
     /// A statement is the first 600 characters of the folded summary,
     /// counted in characters: a cut inside a run of multi-byte characters
     /// keeps whole characters, a folded run counts as its one space, and a
@@ -685,7 +759,7 @@ Reply with one line per statement and nothing else: the statement's number, a sp
         assert_eq!(mark, format!("bom_{}", &expected[..32]));
         assert_eq!(mark_suffix(&project, &memory), expected[..32]);
         assert_ne!(mark, mark_id(&project, &format!("mem_{}", "0b".repeat(16))));
-        for id in [mark.as_str(), "bod_1", "bor_0", "domain:block-order"] {
+        for id in [mark.as_str(), "bod_1", "bor_0"] {
             assert!(is_reserved_id(id), "{id}");
         }
         for id in [memory.as_str(), "domain:memory", "block-order", "abom_1"] {

@@ -3,7 +3,6 @@ import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "@eidnara/opencode/hooks/context/module-transport";
 import type { RustModeModuleClient } from "@eidnara/opencode/hooks/context/transform-session-client";
 import { createFakePi, fakeContext } from "../__tests__/test-utils";
-import { COMPACTION_OFF_COMMAND_UNAVAILABLE } from "./daemon-session-routes";
 import { registerCtxWrapupCommand } from "./eidnara-wrapup";
 import type { CtxStatusEntryData } from "./pi-command-utils";
 
@@ -15,7 +14,7 @@ interface RecordedCall {
     signal?: AbortSignal;
 }
 
-function wrapupHarness(respond: (call: RecordedCall) => unknown, compactionOff = false) {
+function wrapupHarness(respond: (call: RecordedCall) => unknown, compactionOff?: string) {
     const calls: RecordedCall[] = [];
     const moduleClient: RustModeModuleClient = {
         call: async (args) => {
@@ -32,6 +31,7 @@ function wrapupHarness(respond: (call: RecordedCall) => unknown, compactionOff =
     };
     const fake = createFakePi();
     const entries: CtxStatusEntryData[] = [];
+    const footer: string[] = [];
     const pi = {
         ...fake.pi,
         appendEntry: (_type: string, data: CtxStatusEntryData) => {
@@ -46,11 +46,12 @@ function wrapupHarness(respond: (call: RecordedCall) => unknown, compactionOff =
         await command.handler(args, {
             ...fakeContext("ses-1", "/tmp/pi"),
             hasUI: false,
+            ui: { setStatus: (_key: string, text: string) => footer.push(text) },
             ...(signal ? { signal } : {}),
         });
         return entries;
     };
-    return { calls, run };
+    return { calls, run, footer };
 }
 
 describe("Pi /eidnara-wrapup", () => {
@@ -119,6 +120,21 @@ describe("Pi /eidnara-wrapup", () => {
         });
     }
 
+    it("names the wrapup in the footer from the call to its end, also where it fails", async () => {
+        for (const fails of [false, true]) {
+            let during: string | undefined;
+            const { run, footer } = wrapupHarness(() => {
+                during = footer.at(-1);
+                if (fails) throw new Error("request budget exhausted");
+                return { result: { disposition: "completed" } };
+            });
+            await run();
+            expect(during).toEndWith(" · wrapup");
+            expect(footer).toHaveLength(2);
+            expect(footer[1]).not.toContain("wrapup");
+        }
+    });
+
     it("renders a transport failure as Failed", async () => {
         const { run } = wrapupHarness(() => {
             throw new Error("request budget exhausted");
@@ -129,11 +145,11 @@ describe("Pi /eidnara-wrapup", () => {
     });
 
     it("refuses in compaction-off mode without calling the daemon", async () => {
-        const { calls, run } = wrapupHarness(() => ({}), true);
+        const { calls, run } = wrapupHarness(() => ({}), "a cause");
         const entries = await run();
         expect(calls).toHaveLength(0);
         expect(entries).toHaveLength(1);
-        expect(entries[0]?.text).toBe(COMPACTION_OFF_COMMAND_UNAVAILABLE);
+        expect(entries[0]?.text).toBe("Unavailable: Eidnara compaction is disabled (a cause).");
         expect(entries[0]?.level).toBe("warning");
     });
 });

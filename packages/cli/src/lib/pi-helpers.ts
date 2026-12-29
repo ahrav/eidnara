@@ -1,6 +1,15 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import {
+    closeSync,
+    constants,
+    fstatSync,
+    openSync,
+    readSync,
+    realpathSync,
+    statSync,
+} from "node:fs";
 
-import { join, resolve } from "node:path";
+import { basename, delimiter, dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { readRegularFileSync } from "@eidnara/opencode/shared/regular-file";
 import {
@@ -9,6 +18,7 @@ import {
     invocationSpawnOptions,
 } from "./command-invocation";
 import { findOnPath, isExecutableFile, packageManagerBinCandidates } from "./find-on-path";
+import { installedPackageDir } from "./installed-package";
 import { absoluteHomeDir, envFirstHomeDir } from "./paths";
 
 export interface PiBinaryInfo {
@@ -17,7 +27,6 @@ export interface PiBinaryInfo {
 }
 
 export const PI_PACKAGE_NAME = "@eidnara/pi";
-export const PI_PACKAGE_SOURCE = `npm:${PI_PACKAGE_NAME}`;
 
 /** The `source` string of a Pi `packages[]` entry, or `null` for an unrecognized shape. */
 export function piPackageEntrySource(entry: unknown): string | null {
@@ -46,26 +55,65 @@ function resolveLocalPackagePath(source: string, baseDir: string): string {
     return resolve(baseDir, trimmed);
 }
 
-/** Treats versioned npm specs and local checkouts of `@eidnara/pi` as the same package to prevent duplicate plugin loads. */
-export function isEidnaraPiPackageEntry(entry: unknown, baseDir: string): boolean {
+export type PiPackageEntry =
+    /** A directory that holds the package, which Pi loads. */
+    | { state: "loads"; where: string }
+    /** An npm source. The package is not published, so Pi does not load it. */
+    | { state: "unpublished"; where: string }
+    /** A directory that is not there. Pi passes over it without a word. */
+    | { state: "gone"; where: string }
+    /** An install's directory that the system refuses to look up, so nobody can say what it holds. */
+    | { state: "inaccessible"; where: string; code: string };
+
+/**
+ * What Pi makes of an entry of `packages[]` that stands for `@eidnara/pi`, or `null` for an entry of
+ * another package. `where` is the npm source or the resolved directory. A directory that is gone can
+ * no longer name its package, so it counts by the path an install gives it.
+ */
+export function eidnaraPiPackageEntry(entry: unknown, baseDir: string): PiPackageEntry | null {
     const source = piPackageEntrySource(entry);
-    if (source === null) return false;
+    if (source === null) return null;
     const trimmed = source.trim();
     if (trimmed.startsWith("npm:")) {
         const spec = trimmed.slice("npm:".length).trim();
         const name = /^(@?[^@]+(?:\/[^@]+)?)(?:@.+)?$/.exec(spec)?.[1];
-        return name === PI_PACKAGE_NAME;
+        return name === PI_PACKAGE_NAME ? { state: "unpublished", where: trimmed } : null;
     }
-    if (NON_LOCAL_SOURCE_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) return false;
+    if (NON_LOCAL_SOURCE_PREFIXES.some((prefix) => trimmed.startsWith(prefix))) return null;
+    let where: string;
+    try {
+        // `resolve` drops the last slash, which a file URL and a `~/` path keep.
+        where = resolve(resolveLocalPackagePath(trimmed, baseDir));
+    } catch {
+        return null;
+    }
     try {
         // A FIFO or directory at the manifest path is rejected instead of blocking the read.
-        const manifest = JSON.parse(
-            readRegularFileSync(join(resolveLocalPackagePath(trimmed, baseDir), "package.json")),
-        ) as { name?: unknown };
-        return manifest.name === PI_PACKAGE_NAME;
+        const manifest = JSON.parse(readRegularFileSync(join(where, "package.json"))) as {
+            name?: unknown;
+        };
+        return manifest.name === PI_PACKAGE_NAME ? { state: "loads", where } : null;
     } catch {
-        return false;
+        return where.endsWith(join(sep, PI_PACKAGE_NAME)) ? unreadPackageEntry(where) : null;
     }
+}
+
+/** An install's path whose manifest cannot be read. `existsSync` answers false for a refused lookup too. */
+function unreadPackageEntry(where: string): PiPackageEntry | null {
+    try {
+        statSync(where);
+        return null;
+    } catch (error) {
+        const code = (error as NodeJS.ErrnoException).code ?? "unknown error";
+        return code === "ENOENT" || code === "ENOTDIR"
+            ? { state: "gone", where }
+            : { state: "inaccessible", where, code };
+    }
+}
+
+/** The `@eidnara/pi` package directory installed beside this CLI, the source setup and doctor register. */
+export function installedPiPackage(moduleUrl: string = import.meta.url): string {
+    return installedPackageDir(PI_PACKAGE_NAME, ["pi", "pi-plugin"], moduleUrl);
 }
 
 const PI_BINARY_ENV = "EIDNARA_PI_BINARY";
@@ -99,13 +147,24 @@ export function detectPiBinary(): PiBinaryInfo | null {
     return candidate ? { path: candidate, source: "home" } : null;
 }
 
+/**
+ * Setup and doctor start Pi offline. A start that loads the settings, as the one for the model list
+ * does, otherwise installs each npm source there that is not installed yet, and an earlier setup left
+ * `npm:@eidnara/pi` among them.
+ */
+function offlineSpawnOptions(invocation: CommandInvocation) {
+    const options = invocationSpawnOptions(invocation);
+    return { ...options, env: { ...(options.env ?? process.env), PI_OFFLINE: "1" } };
+}
+
 export function getPiVersion(piPath: string, timeout = 10_000): string | null {
     try {
         const invocation = getPiCommandInvocation(piPath, ["--version"]);
         const result = spawnSync(invocation.command, invocation.args, {
             encoding: "utf-8",
             timeout,
-            ...invocationSpawnOptions(invocation),
+            killSignal: "SIGKILL",
+            ...offlineSpawnOptions(invocation),
         });
         // A failing executable can print a dependency's version to stderr;
         // only a clean exit's output is a Pi version.
@@ -120,15 +179,91 @@ export function getPiVersion(piPath: string, timeout = 10_000): string | null {
     }
 }
 
-export function runPiCommand(piPath: string, args: string[], timeout = 20_000): string | null {
+/**
+ * The command in the first line of the script at `path`, without its `#!`; empty for a file that begins otherwise, and
+ * for what is no regular file. The open does not wait for the other end of a named pipe.
+ */
+function scriptInterpreter(path: string): string[] {
+    const file = openSync(path, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
     try {
-        const invocation = getPiCommandInvocation(piPath, args);
-        return execFileSync(invocation.command, invocation.args, {
+        if (!fstatSync(file).isFile()) return [];
+        const head = Buffer.alloc(256);
+        const text = head.toString("utf8", 0, readSync(file, head, 0, head.length, 0));
+        return /^#!\s*(\S.*)/.exec(text)?.[1].trim().split(/\s+/) ?? [];
+    } finally {
+        closeSync(file);
+    }
+}
+
+/** The launcher of Pi's own installer has some 1,800 bytes. */
+const MAX_LAUNCHER_BYTES = 64 * 1024;
+
+/**
+ * What the launcher of Pi's own installer runs. That is a shell script at `bin/pi` of Pi's directory: it takes the release
+ * that `install/current-version` names. `brought` is the directory of the Node.js that the installer brought, where there
+ * is one: the script puts it ahead of the user's PATH. `undefined` where the launcher at `piPath` does not name these
+ * files, whatever lies beside it. A script that names them and does something else with them is not told apart.
+ */
+function managedPi(piPath: string): { script: string; brought: string | undefined } | undefined {
+    try {
+        const launcher = realpathSync(piPath);
+        const text = readRegularFileSync(launcher, MAX_LAUNCHER_BYTES);
+        if (!text.includes("/install/current-version")) return undefined;
+        const install = join(dirname(dirname(launcher)), "install");
+        const release = readRegularFileSync(join(install, "current-version"), 256).trim();
+        if (!/^(?!\.\.?$)[\w.+-]+$/.test(release)) return undefined;
+        const bin = join(install, "releases", release, "node_modules", ".bin");
+        const script = realpathSync(join(bin, "pi"));
+        const data = process.env.XDG_DATA_HOME || join(absoluteHomeDir() ?? "/", ".local", "share");
+        const brought = join(data, "pi-node", "current", "bin");
+        const comesFirst =
+            text.includes("/pi-node/current/bin") && isExecutableFile(join(brought, "node"));
+        return { script, brought: comesFirst ? brought : undefined };
+    } catch {
+        return undefined;
+    }
+}
+
+/** The file that the launcher at `piPath` hands to Node.js, or `undefined` where nobody can look. */
+export function piEntrypoint(piPath: string): string | undefined {
+    try {
+        return managedPi(piPath)?.script ?? realpathSync(piPath);
+    } catch {
+        return undefined;
+    }
+}
+
+/**
+ * The program of the Node.js that runs the Pi at `piPath` for a user who starts it, or `null` where its first line runs
+ * no `node` or that one does not say where it lies. `node` counts as the interpreter itself or as the program that `env` runs, and
+ * is asked without the words behind it. It gets the user's environment as it is, unlike the Pi of `getPiVersion`, and
+ * a Node.js that Pi's own installer brought comes first.
+ */
+export function getPiNodeProgram(piPath: string, timeout = 10_000): string | null {
+    try {
+        const managed = managedPi(piPath);
+        const words = scriptInterpreter(managed?.script ?? piPath);
+        const env =
+            managed?.brought === undefined
+                ? process.env
+                : {
+                      ...process.env,
+                      PATH: `${managed.brought}${delimiter}${process.env.PATH ?? ""}`,
+                  };
+        // The program that `env` runs stands behind the options and assignments of `env`.
+        const at =
+            basename(words[0] ?? "") === "env"
+                ? words.findIndex((word, index) => index > 0 && !/^-|=/.test(word))
+                : 0;
+        if (basename(words[at] ?? "") !== "node") return null;
+        const result = spawnSync(words[0], [...words.slice(1, at + 1), "-p", "process.execPath"], {
             encoding: "utf-8",
-            stdio: ["ignore", "pipe", "ignore"],
             timeout,
-            ...invocationSpawnOptions(invocation),
-        }).trim();
+            killSignal: "SIGKILL",
+            env,
+        });
+        const told = result.error || result.status !== 0 ? "" : result.stdout.trim();
+        return told.startsWith("/") ? told : null;
     } catch {
         return null;
     }
@@ -181,17 +316,20 @@ export function parseModelListOutput(output: string): string[] {
     return [...models];
 }
 
-/** The probe order avoids starting a second process when `--list-models` returns models. */
-const MODEL_LIST_PROBES: readonly string[][] = [["--list-models"], ["models", "list"]];
-
 export function getAvailableModels(piPath: string): string[] {
-    for (const args of MODEL_LIST_PROBES) {
-        const output = runPiCommand(piPath, args);
-        if (!output) continue;
-        const models = parseModelListOutput(output);
-        if (models.length > 0) return models;
+    try {
+        // Pi treats positional arguments as prompts, not as a model-list command.
+        const invocation = getPiCommandInvocation(piPath, ["--list-models"]);
+        const output = execFileSync(invocation.command, invocation.args, {
+            encoding: "utf-8",
+            stdio: ["ignore", "pipe", "ignore"],
+            timeout: 20_000,
+            ...offlineSpawnOptions(invocation),
+        });
+        return parseModelListOutput(output);
+    } catch {
+        return [];
     }
-    return [];
 }
 
 /**

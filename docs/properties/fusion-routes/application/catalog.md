@@ -76,7 +76,8 @@ visibility belongs to the harness adapter that assembles the invocation
 
 Every daemon-route record here is `test-only`: the routes answer `disabled` until
 `Handler::set_edit_receipt_limits` installs an approved set, and no production
-caller installs one yet. The one plugin-side record,
+caller installs one yet; on a route whose memory is off they answer it behind
+that too (#1810), so each record supposes memory on. The one plugin-side record,
 `apply-adapter-validates-entire-assembled-invocation`, is `default-production`:
 the OpenCode transform runs its gate on every publication whether or not the
 daemon routes are enabled. Observation points: `ReceiptStore::{prepare, apply,
@@ -286,7 +287,7 @@ Exercised: yes - `crates/daemon/tests/edit_receipts.rs` `same_key_and_digest_rep
 Guarantee: A prepare, apply, and confirm under one unchanged context and one acknowledgment ends in a `complete` receipt whose outcome every later apply and confirm returns.
 Check: `always` - the healthy sequence answers `prepared`, `forwarded`, `complete`; replays of apply and confirm answer the same `complete` outcome. `always` because every healthy request must terminate.
 Fault/timing angle: None.
-Required faults and enabling state: A live daemon with limits installed.
+Required faults and enabling state: A live daemon with limits installed and a route whose memory is on.
 Confidence: high - [evidence](evidence/apply-healthy-prepared-application-terminates-with-known-outcome.md).
 An always-refusing store would pass every safety record and fail this one.
 Existing check: `crates/daemon/tests/kernel_routes.rs` idempotent `kernel.commit` replay tests, status unaudited.
@@ -303,13 +304,16 @@ Exercised: yes - `crates/daemon/tests/context_capabilities.rs`
 `without_a_declaration_every_gated_class_is_denied_as_unreadable_and_append_still_works`,
 `an_unavailable_backend_is_an_unreadable_declaration_not_a_closed_one`,
 `the_production_source_reads_each_harness_once_and_every_bind_is_a_lookup`,
+`a_harness_taken_in_after_construction_declares_at_the_next_bind`,
 `the_real_harness_tables_allow_exactly_the_recorded_classes`, and
 `the_declaration_is_latched_at_bind_and_reread_by_a_new_bind`.
 Guarantee: `LlmExecutionBackend::context_capabilities` defaults to the empty
 set; the OpenCode declaration allows exactly suppression and replacement and
 the Pi declaration is empty; the production source reads each harness's
 availability and declaration from the backend once at startup and a bind is
-a lookup; the declaration is latched once at route bind,
+a lookup, except that a harness unavailable at startup declares at the first bind
+after its backend has taken it in, without another availability read; the
+declaration is latched once at route bind,
 held for the route epoch, and re-read from the source by a new bind; a class the latched
 declaration does not allow is `capability_unsupported`, a declaration that
 could not be read is `capability_undeclared` with its reason, and a backend
@@ -322,7 +326,9 @@ Check: `always` - a backend that overrides nothing denies every class for
 both harnesses; a backend whose `unavailable_reason` is `descriptor_absent`
 latches `Unreadable("descriptor_absent")` for both harnesses; the production
 source over a counting backend answers three rounds of binds without a
-further backend read; a daemon
+further availability read; a backend that has taken a harness in after
+construction declares its classes to the next bind, an empty table too,
+and a harness that was refused keeps its reason whatever its table holds; a daemon
 without a source denies every class as
 `no_declaration` and still prepares an append; under the recorded tables an
 `opencode` route prepares `replace` and `suppress` and is denied `reuse`
@@ -406,22 +412,27 @@ Open questions: None.
 ### apply-adapter-validates-entire-assembled-invocation
 
 Type: safety
-Reachability: default-production - the OpenCode transform calls
-`validateInvocation` before `replaceHostArrayContents` at
-`packages/opencode-plugin/src/hooks/context/rust-mode-transform.ts:1603-1619`.
-No Pi application adapter is reachable on current HEAD.
+Reachability: default-production - the OpenCode and Pi transforms share the
+session client. Its `judge` calls `validateInvocation`
+(`packages/opencode-plugin/src/hooks/context/transform-session-client.ts#judge`),
+and a pass calls `judge` ahead of `source.publish` and declines on a refusal.
+On Pi the check covers the message array alone, not the system prompt or the
+tool schemas.
 Status: active
-Exercised: partial - `packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:25-54`
+Exercised: partial - `packages/opencode-plugin/src/hooks/context/invocation-budget.test.ts:25-49`
 checks the byte-budget boundary and shrink rule. The publication path is checked
-by `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts:552-681`.
-The daemon capacity boundary remains checked by
-`crates/daemon/tests/edit_receipts.rs:827`. The deleted
-`packages/pi-plugin/src/context-application-pi.test.ts` was the Pi witness, so
-Pi whole-invocation validation is not exercised.
+in `packages/opencode-plugin/src/hooks/context/rust-mode-transform.test.ts` on
+OpenCode, by "publishes when the whole invocation fits the context limit with
+headroom" and the four tests after it, and in
+`packages/pi-plugin/src/transform/pi-delivery.test.ts` on Pi, by "leaves Pi's
+array unchanged when an invocation budget refusal declines the pass". The daemon
+capacity boundary remains checked by `crates/daemon/tests/edit_receipts.rs:842-858`.
+No test charges Pi's system-prompt slot.
 Guarantee: The daemon binds append allowance and replacement capacity before
 preparation; every reachable host adapter charges the whole assembled surface
 under its harness-owned heuristic profile and declines a growing publication
-whose charge exceeds the trusted limit; a payload that fits alone but not in
+whose charge exceeds the trusted limit, except the OpenCode and Pi transforms'
+`small_growth` (its terms are in the compression-fidelity delivery catalog); any other payload that fits alone but not in
 the invocation is never applied; a candidate no larger than the incoming
 surface is not refused for the window's own size, and an unreported host limit
 gates nothing; OpenCode charges every candidate entry by canonical UTF-8 length;
@@ -435,24 +446,26 @@ Check: `always` - OpenCode sums every candidate entry's UTF-8 byte length,
 divides by 3.5 with upward rounding, adds permille headroom with upward
 rounding, and uses fixed revision `utf8-bytes-div-3.5-v1`; the transform reads
 `resolveTrustedContextLimit`, admits at the limit, refuses one below it with
-the host array unchanged, publishes a shrinking candidate under a one-token
+the host array unchanged where the limit is under 48,000 tokens or the addition over
+a quarter of it, publishes a shrinking candidate under a one-token
 limit, and gates nothing for an unknown limit even when its usage percentage
-inverts to the 128k default. A future Pi adapter must perform the same
-whole-invocation check for the surface it assembles. `always` because every
+inverts to the 128k default. The Pi transform runs the same check over its
+message array under the usable input of its model; the system prompt and the
+tool schemas stay outside it. `always` because every
 application must cross the harness-owned bound.
 Fault/timing angle: None.
 Required faults and enabling state: An OpenCode trusted limit one below the
 charged total; a shrinking candidate; an unknown trusted limit. Pi additionally
-needs a reachable adapter that sees its assembled invocation.
+needs a check that sees its assembled invocation.
 Confidence: medium - [evidence](evidence/apply-adapter-validates-entire-assembled-invocation.md).
-OpenCode source and tests establish its clause. No current source establishes
-the Pi clause.
+OpenCode source and tests establish its clause, and Pi's establish it for the
+message array. No current source charges Pi's system-prompt slot.
 Existing check: None found.
 Impact: An edit that fits its own bound could overflow the invocation.
 Open questions:
 
-- Pi has no application adapter or assembled-invocation witness on current
-  HEAD. Future Pi transform and packing work must supply both. (needs human input)
+- Pi's transform has no witness for the assembled invocation: its gate does not
+  see the system prompt or the tool schemas. (needs human input)
 
 ### apply-enabled-outcomes-are-proven-on-real-harness-paths
 

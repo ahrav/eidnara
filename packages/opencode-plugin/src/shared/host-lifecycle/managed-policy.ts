@@ -1,6 +1,10 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import hostRelease from "../../../../../release/host-release.json";
+import { bedrockSettings, parseShownEndpoint, type ShownEndpoint } from "../bedrock";
+import { type CaptureQueue, parseCaptureQueue } from "../capture-queue";
+import { MAX_PACKAGE_JSON_BYTES } from "../harness-closure-fit";
 import {
     type AuthenticatedPeer,
     AwsSourceError,
@@ -13,18 +17,36 @@ import {
     sameDaemonId,
     sourceBinding,
 } from "../host-client";
+import { parseNetworkReport } from "../network-report";
+import { type OpenFilesShortage, parseOpenFiles } from "../open-files";
+import { readRegularFileSync } from "../regular-file";
 import { type AwsCredentialsHealth, parseAwsCredentialsBlock } from "../source-health";
-import { BootstrapError, checkPlatform, type PlatformReaders } from "./bootstrap";
+import { type FailedRuns, parseFailedRuns } from "../summarizer-failure";
+import {
+    BootstrapError,
+    checkPlatform,
+    type PlatformReaders,
+    syncRetainedBootstrap,
+} from "./bootstrap";
 import {
     evaluateDaemonCompatibility,
     evaluateModuleCompatibility,
+    evaluateWire,
     observedEpochsFromContextMetrics,
 } from "./compatibility";
-import type { NativeStartupEnvelope } from "./native-launcher";
-import { prepareManagedLaunchTarget, resolveManagedPayloadDir } from "./owner";
-import { admitLifecycleFilesystem, connectionFilePath, resolveLifecycleDataRoot } from "./paths";
+import type { DaemonReason } from "./contract";
+import { type NativeStartupEnvelope, withNetworkSettings } from "./native-launcher";
+import { networkSettings } from "./network-settings";
+import { prepareManagedLaunchTarget, resolveVerifiedPayload } from "./owner";
+import {
+    admitLifecycleFilesystem,
+    connectionFilePath,
+    dataRootFitsSetupSocket,
+    resolveLifecycleDataRoot,
+} from "./paths";
 import {
     type CompatibilitySnapshot,
+    type CompatibilityStage,
     HostLifecyclePolicy,
     type LifecyclePolicyOptions,
     monotonicNow,
@@ -32,6 +54,7 @@ import {
     ReadinessProbeControlError,
     STORAGE_HARD_BUDGET_MS,
 } from "./policy";
+import { startingEnvironment } from "./starting-environment";
 
 const MAX_PARENT_WALK = 8;
 const READINESS_POLL_MS = 50;
@@ -71,11 +94,28 @@ export function buildManagedCredentialEnvelope(
     return { schema: 2, ...sourceBinding(captureAwsSource(env), credentials) };
 }
 
+/**
+ * `envelope` with what `started`, the environment of this process's start, sets for Pi's Bedrock calls and for the
+ * network of every model call. The network settings go in last, since they alone give way where the room ends.
+ */
+export function withStartedSettings(
+    envelope: NativeStartupEnvelope,
+    started: Readonly<Record<string, string | undefined>> = startingEnvironment(),
+): NativeStartupEnvelope {
+    const bedrock = bedrockSettings(started);
+    return withNetworkSettings(
+        bedrock === undefined ? envelope : { ...envelope, bedrock },
+        networkSettings(started),
+    );
+}
+
 export function managedStartupDefaults(
     env: Record<string, string | undefined>,
+    started?: Readonly<Record<string, string | undefined>>,
 ): { defaultStartupEnvelope: NativeStartupEnvelope } | { startupRefusal: "harness_unavailable" } {
     try {
-        return { defaultStartupEnvelope: buildManagedCredentialEnvelope(env) };
+        const envelope = buildManagedCredentialEnvelope(env);
+        return { defaultStartupEnvelope: withStartedSettings(envelope, started) };
     } catch (error) {
         if (!(error instanceof AwsSourceError)) throw error;
         return { startupRefusal: "harness_unavailable" };
@@ -110,7 +150,7 @@ function storageState(metrics: Record<string, unknown>): "ready" | "starting" | 
 }
 
 export type LocalEmbeddingsReadiness =
-    | { state: "ready"; reason: "healthy" }
+    | { state: "ready" | "idle"; reason: "healthy" }
     | { state: "starting"; reason: "local_embeddings_starting" }
     | { state: "degraded"; reason: "local_embeddings_degraded" }
     | { state: "unsupported"; reason: "local_embeddings_unsupported" };
@@ -120,7 +160,8 @@ export function local_embeddingsReadiness(
 ): LocalEmbeddingsReadiness {
     const component = componentRecord(metrics, "local_embeddings");
     const state = asRecord(component?.metrics)?.local_embeddings_state;
-    if (state === "ready") return { state: "ready", reason: "healthy" };
+    // An idle lane has its model at hand and nothing that needs it.
+    if (state === "ready" || state === "idle") return { state, reason: "healthy" };
     if (state === "starting") return { state: "starting", reason: "local_embeddings_starting" };
     if (state === "unsupported")
         return { state: "unsupported", reason: "local_embeddings_unsupported" };
@@ -131,10 +172,15 @@ export function local_embeddingsReadiness(
 export type KernelReadiness =
     | {
           state: "ready";
-          reason: "healthy" | "kernel_lagging" | "kernel_capacity_warn" | "no_required_consumer";
+          reason:
+              | "healthy"
+              | "kernel_commit_refused_for_storage"
+              | "kernel_lagging"
+              | "kernel_capacity_warn"
+              | "no_required_consumer";
       }
     | { state: "starting"; reason: "kernel_starting" }
-    | { state: "unavailable"; reason: "kernel_unavailable" };
+    | { state: "unavailable"; reason: "kernel_unavailable" | "kernel_ingestion_fail_closed" };
 
 /** The closed model-execution `aws_credentials` block, or `undefined` when it is absent or malformed. */
 export function awsCredentialsObservation(
@@ -146,13 +192,51 @@ export function awsCredentialsObservation(
     );
 }
 
+/** The daemon's `summarizer_failures`, or `undefined` when it knows of none or they are malformed. */
+export function summarizerFailuresObservation(
+    metrics: Record<string, unknown>,
+): FailedRuns | undefined {
+    return parseFailedRuns(componentMetrics(metrics, "context")?.summarizer_failures);
+}
+
+/** The daemon's `memory_capture`, or `undefined` when it holds no sample of the queue or the block is malformed. */
+export function memoryCaptureObservation(
+    metrics: Record<string, unknown>,
+): CaptureQueue | undefined {
+    return parseCaptureQueue(componentMetrics(metrics, "context")?.memory_capture) ?? undefined;
+}
+
+/** The limit on open files of `host.status`, which the host reports only where it is below what its connections need. */
+export function openFilesObservation(
+    sharedMemory: Record<string, unknown> | undefined,
+): OpenFilesShortage | undefined {
+    return parseOpenFiles(sharedMemory?.open_files) ?? undefined;
+}
+
+/** What the daemon tells of the address of its Bedrock calls through Pi, or `undefined` where it tells nothing. */
+export function bedrockEndpointObservation(
+    metrics: Record<string, unknown>,
+): ShownEndpoint | undefined {
+    const model = componentMetrics(metrics, "model_execution");
+    if (model === null) return undefined;
+    return model.bedrock_endpoint === undefined ? null : parseShownEndpoint(model.bedrock_endpoint);
+}
+
 export function kernelReadiness(metrics: Record<string, unknown>): KernelReadiness {
     const kernel = asRecord(componentMetrics(metrics, "context")?.kernel);
     const state = kernel?.kernel_state;
     if (state === "starting") return { state: "starting", reason: "kernel_starting" };
     // An absent block is an unknown state and never reads as healthy.
     if (state !== "ready") return { state: "unavailable", reason: "kernel_unavailable" };
-    // Warn reasons use priority order: lagging, capacity, then no required consumer.
+    // A latched artifact store refuses each new ingest until a restart, which is work not done; it is answered ahead of
+    // the lag it causes, while the block's own `kernel_state` stays `ready`.
+    if (kernel?.artifact_ingestion_fail_closed === true) {
+        return { state: "unavailable", reason: "kernel_ingestion_fail_closed" };
+    }
+    // Warn reasons use priority order: a refused commit, lagging, capacity, then no required consumer.
+    if (kernel?.commit_refused_for_storage === true) {
+        return { state: "ready", reason: "kernel_commit_refused_for_storage" };
+    }
     if (kernel?.lag_threshold_tripped === true) {
         return { state: "ready", reason: "kernel_lagging" };
     }
@@ -188,7 +272,7 @@ function assertStorageProbePeer(
 /**
  *
  */
-async function probeManagedStorage(
+export async function probeManagedStorage(
     root: string,
     budgetMs: number,
     expectedDaemonId?: Uint8Array,
@@ -217,8 +301,10 @@ async function probeManagedStorage(
             if (signal?.aborted) return "starting";
         }
     } catch (error) {
-        if (error instanceof StorageProbeDaemonMismatchError) throw error;
-        return monotonicNow() >= deadline ? "starting" : "unavailable";
+        // Before `deadline`, the rejection lets callers tell a probe failure from a daemon-reported `unavailable`.
+        if (error instanceof StorageProbeDaemonMismatchError || monotonicNow() < deadline)
+            throw error;
+        return "starting";
     } finally {
         // The connected channel holds a referenced interval, so a one-shot caller stays alive until this client closes.
         // Teardown runs under `closeAsync`'s own shutdown deadline and is not awaited, so a settled state reaches the policy inside its storage budget.
@@ -244,6 +330,19 @@ export interface CompatibilityProbeResult {
     status: HostStatusSnapshot | null;
 }
 
+function restartSettings({
+    metrics,
+    wireDigest,
+}: HostStatusSnapshot): Pick<CompatibilitySnapshot, "network" | "bedrock_endpoint"> {
+    const network = parseNetworkReport(componentMetrics(metrics, "model_execution")?.network);
+    const endpoint = bedrockEndpointObservation(metrics);
+    const isRead = evaluateWire(wireDigest).ok ? endpoint !== undefined : Boolean(endpoint);
+    return {
+        ...(network === null ? {} : { network }),
+        ...(isRead ? { bedrock_endpoint: endpoint } : {}),
+    };
+}
+
 /**
  * `deadline` is a `monotonicNow()` timestamp.
  */
@@ -256,83 +355,63 @@ async function readCompatibilityProbe(
     if (authenticated === null || authenticated.daemonId === null) {
         throw new Error("authenticated peer disappeared");
     }
-    const daemon = evaluateDaemonCompatibility(authenticated);
-    if (!daemon.ok) {
-        return {
-            snapshot: {
-                authenticatedPeer: {
-                    ...authenticated,
-                    daemonId: Uint8Array.from(authenticated.daemonId),
-                },
-                authenticatedDaemonVersion: authenticated.daemonVer,
-                authenticatedDaemonId: Uint8Array.from(authenticated.daemonId),
-                catalog: [],
-                epochs: {},
-                evaluatedThrough: "daemon",
-            },
-            status: null,
-        };
-    }
-    const catalogMs = deadline - monotonicNow();
-    if (catalogMs <= 0) throw new Error("compatibility probe deadline expired");
-    const catalog = await client.catalogList({ timeoutMs: catalogMs });
-    if (!samePeer(client.authenticated, authenticated)) {
-        throw new Error("authenticated peer changed during compatibility probe");
-    }
-    if (signal?.aborted) throw signal.reason ?? new Error("compatibility probe aborted");
-    const modules = evaluateModuleCompatibility(catalog);
-    if (!modules.ok) {
-        return {
-            snapshot: {
-                authenticatedPeer: {
-                    ...authenticated,
-                    daemonId: Uint8Array.from(authenticated.daemonId),
-                },
-                authenticatedDaemonVersion: authenticated.daemonVer,
-                authenticatedDaemonId: Uint8Array.from(authenticated.daemonId),
-                catalog,
-                epochs: {},
-                evaluatedThrough: "modules",
-            },
-            status: null,
-        };
-    }
-    // The host publishes `{"components": {}}` until its first health probe completes, so a
-    // status read in that window carries no `context` component and no epochs. That is a
-    // daemon that has not reported yet, not one with a different epoch set; poll until the
-    // component appears or the budget ends, and let the evaluator judge what the last read says.
-    let status: HostStatusSnapshot;
-    for (;;) {
-        const remainingMs = deadline - monotonicNow();
-        if (remainingMs <= 0) throw new Error("compatibility probe deadline expired");
-        status = await client.hostStatus({
-            timeoutMs: remainingMs,
-        });
-        if (!samePeer(client.authenticated, authenticated)) {
-            throw new Error("authenticated peer changed during compatibility probe");
-        }
-        if (signal?.aborted) throw signal.reason ?? new Error("compatibility probe aborted");
-        if (componentRecord(status.metrics, "context") !== null) break;
-        if (deadline - monotonicNow() <= 0) break;
-        await sleepUntilPollOrAbort(deadline, signal);
-        if (signal?.aborted) throw signal.reason ?? new Error("compatibility probe aborted");
-        // The budget ran out while waiting: the last read stands as the observation.
-        if (monotonicNow() >= deadline) break;
-    }
-    const contextMetrics = componentMetrics(status.metrics, "context");
     // The probe reports observations, not a compatibility verdict.
-    const snapshot = {
+    const observed = (
+        evaluatedThrough: CompatibilityStage,
+        status: HostStatusSnapshot | null,
+        catalog: CatalogEntry[] = [],
+    ): CompatibilitySnapshot => ({
         authenticatedPeer: {
             ...authenticated,
             daemonId: Uint8Array.from(authenticated.daemonId),
         },
         authenticatedDaemonVersion: authenticated.daemonVer,
         authenticatedDaemonId: Uint8Array.from(authenticated.daemonId),
+        ...(status && { wireDigest: status.wireDigest, ...restartSettings(status) }),
         catalog,
-        epochs: observedEpochsFromContextMetrics(contextMetrics),
-        evaluatedThrough: "epochs" as const,
+        epochs: {},
+        evaluatedThrough,
+    });
+    const ask = async <T>(call: (options: { timeoutMs: number }) => Promise<T>): Promise<T> => {
+        const timeoutMs = deadline - monotonicNow();
+        if (timeoutMs <= 0) throw new Error("compatibility probe deadline expired");
+        const answer = await call({ timeoutMs });
+        if (!samePeer(client.authenticated, authenticated)) {
+            throw new Error("authenticated peer changed during compatibility probe");
+        }
+        if (signal?.aborted) throw signal.reason ?? new Error("compatibility probe aborted");
+        return answer;
     };
-    return { snapshot, status };
+    // Another version's daemon can answer `host.status` in any form, so it is judged by its handshake alone.
+    if (!evaluateDaemonCompatibility(authenticated).ok) {
+        return { snapshot: observed("daemon", null), status: null };
+    }
+    let status = await ask((options) => client.hostStatus(options));
+    if (!evaluateWire(status.wireDigest).ok) {
+        return { snapshot: observed("daemon", status), status: null };
+    }
+    const catalog = await ask((options) => client.catalogList(options));
+    if (!evaluateModuleCompatibility(catalog).ok) {
+        return { snapshot: observed("modules", status, catalog), status: null };
+    }
+    // The host publishes `{"components": {}}` until its first health probe completes, so a
+    // status read in that window carries no `context` component and no epochs. That is a
+    // daemon that has not reported yet, not one with a different epoch set; poll until the
+    // component appears or the budget ends, and let the evaluator judge what the last read says.
+    while (componentRecord(status.metrics, "context") === null) {
+        await sleepUntilPollOrAbort(deadline, signal);
+        if (signal?.aborted) throw signal.reason ?? new Error("compatibility probe aborted");
+        // The budget ran out while waiting: the last read stands as the observation.
+        if (monotonicNow() >= deadline) break;
+        status = await ask((options) => client.hostStatus(options));
+    }
+    return {
+        snapshot: {
+            ...observed("epochs", status, catalog),
+            epochs: observedEpochsFromContextMetrics(componentMetrics(status.metrics, "context")),
+        },
+        status,
+    };
 }
 
 /** `deadline` is a `monotonicNow()` timestamp. */
@@ -388,11 +467,9 @@ async function probeManagedReadiness(root: string, budgetMs: number): Promise<Ob
     }
     const { snapshot: compatibility, status } = probe;
     if (status === null) {
-        // The probe short-circuited at the daemon or module stage, so
-        // `host.status` never ran and storage and LocalEmbeddings were never
-        // observed. Report only what the handshake proved and leave the
-        // unobserved components absent rather than asserting failures that
-        // would point remediation away from the version mismatch.
+        // The daemon or its modules are of another build, so the probe hands on
+        // no component state. Leave the components absent rather than asserting
+        // failures that would point remediation away from the mismatch.
         return {
             ...compatibility,
             readiness: { transport: { state: "ready", reason: "healthy" } },
@@ -402,9 +479,15 @@ async function probeManagedReadiness(root: string, budgetMs: number): Promise<Ob
     const kernel = kernelReadiness(status.metrics);
     const local_embeddings = local_embeddingsReadiness(status.metrics);
     const aws_credentials = awsCredentialsObservation(status.metrics);
+    const summarizer_failures = summarizerFailuresObservation(status.metrics);
+    const open_files = openFilesObservation(status.sharedMemory);
+    const memory_capture = memoryCaptureObservation(status.metrics);
     return {
         ...compatibility,
         ...(aws_credentials === undefined ? {} : { aws_credentials }),
+        ...(summarizer_failures === undefined ? {} : { summarizer_failures }),
+        ...(open_files === undefined ? {} : { open_files }),
+        ...(memory_capture === undefined ? {} : { memory_capture }),
         readiness: {
             transport: { state: "ready", reason: "healthy" },
             storage: {
@@ -423,7 +506,10 @@ async function probeManagedReadiness(root: string, budgetMs: number): Promise<Ob
 }
 
 export interface ManagedLifecyclePolicyOptions
-    extends Omit<LifecyclePolicyOptions, "launchTarget" | "payloadDir" | "bootstrapFailure"> {
+    extends Omit<
+        LifecyclePolicyOptions,
+        "launchTarget" | "payloadDir" | "bootstrapFailure" | "stagingFault"
+    > {
     mode: "mutating" | "observational";
     declaringModuleUrl: string;
     parentPackageName: string;
@@ -585,7 +671,7 @@ function findDeclaringParentRoot(moduleUrl: string, packageName: string): string
         const packagePath = join(current, "package.json");
         let text: string | null;
         try {
-            text = readFileSync(packagePath, "utf8");
+            text = readRegularFileSync(packagePath, MAX_PACKAGE_JSON_BYTES);
         } catch (error) {
             const code = (error as NodeJS.ErrnoException).code;
             // Only a genuine absence lets the walk climb. A descriptor that exists but cannot be read may name this package, and climbing past it would certify a farther install's payload as the declaring one.
@@ -617,6 +703,47 @@ function findDeclaringParentRoot(moduleUrl: string, packageName: string): string
     );
 }
 
+/**
+ * Why a plugin installed at `pluginRoot` cannot use the payload package that it finds. `undefined` where it can, and for
+ * a plugin of another release, whose package the contract of this build does not judge; a missing one is missing in each.
+ */
+export function payloadRefusal(pluginRoot: string): DaemonReason | undefined {
+    const platform = checkPlatform();
+    if (!platform.ok) return undefined;
+    let version: unknown;
+    try {
+        const root = realpathSync(pluginRoot);
+        version = parseJsonRecordOrNull(readFileSync(join(root, "package.json"), "utf8"))?.version;
+        resolveVerifiedPayload({ target: platform.target, declaringParentRoot: root });
+        return undefined;
+    } catch (error) {
+        if (!(error instanceof BootstrapError)) return undefined;
+        const { reason } = error;
+        const judged = version === hostRelease.release.version;
+        return judged || reason === "native_payload_missing" ? reason : undefined;
+    }
+}
+
+/**
+ * The SHA-256 that the manifest of the installed payload states for its launcher. The launcher's bytes are not hashed
+ * here. `moduleUrl` is a module of the package `packageName`, beside which the payload lies. `undefined` where no payload
+ * can be used.
+ */
+export function installedLauncherDigest(
+    moduleUrl: string,
+    packageName: string,
+): string | undefined {
+    const platform = checkPlatform();
+    if (!platform.ok) return undefined;
+    try {
+        const declaringParentRoot = findDeclaringParentRoot(moduleUrl, packageName);
+        return resolveVerifiedPayload({ target: platform.target, declaringParentRoot })
+            .launcherDigest;
+    } catch {
+        return undefined;
+    }
+}
+
 /** A JSON object body, or `null` for unparsable text or any non-object document. */
 function parseJsonRecordOrNull(text: string): Record<string, unknown> | null {
     try {
@@ -634,18 +761,22 @@ export function createManagedLifecyclePolicy(
     // Construction admits the data root, stages the bootstrap under it, and pins the probes to it; the policy's per-command root resolution reads the same snapshot so a later mutation of the supplied object cannot send commands to one root and probes to another.
     const env: Record<string, string | undefined> = { ...(options.env ?? process.env) };
     const root = resolveLifecycleDataRoot(env);
-    if (!root.ok) return new HostLifecyclePolicy({ ...options, env });
+    const policyOptions = { ...options, env, resolvedRoot: root };
+    if (!root.ok) return new HostLifecyclePolicy(policyOptions);
 
     const readers: PlatformReaders | undefined = options.platformReaders;
     const platform = checkPlatform(readers);
-    if (!platform.ok) return new HostLifecyclePolicy({ ...options, env });
+    if (!platform.ok) return new HostLifecyclePolicy(policyOptions);
 
     // Admission precedes preparation because preparation writes to the data root.
     // A pre-native rejection must leave no trace.
     //
     // `preflight()` is the sole authority for the admission outcome.
     if (!admitLifecycleFilesystem(root.root, options.admissionIo).ok) {
-        return new HostLifecyclePolicy({ ...options, env });
+        return new HostLifecyclePolicy(policyOptions);
+    }
+    if (!dataRootFitsSetupSocket(root.root)) {
+        return new HostLifecyclePolicy({ ...policyOptions, bootstrapFailure: "data_dir_too_long" });
     }
 
     try {
@@ -671,9 +802,11 @@ export function createManagedLifecyclePolicy(
             storage: (budgetMs, expectedDaemonId, signal) =>
                 probeManagedStorage(root.root, budgetMs, expectedDaemonId, signal),
         });
+        // A launcher that was there is hashed ahead of its first run in each process, which finds one that a power cut tore.
+        // A sync of it would hold a short command at its exit each time.
+        if (prepared?.isNewCopy) syncRetainedBootstrap(prepared.retained);
         return new HostLifecyclePolicy({
-            ...options,
-            env,
+            ...policyOptions,
             launchTarget: prepared,
             ...managedStartupDefaults(env),
             storageProbe: options.storageProbe ?? probes.storageProbe,
@@ -686,19 +819,19 @@ export function createManagedLifecyclePolicy(
             ...(options.mode === "mutating" && prepared?.payloadDir === undefined
                 ? {
                       payloadDirFallback: () =>
-                          resolveManagedPayloadDir({
+                          resolveVerifiedPayload({
                               target: platform.target,
                               ...payloadLocator,
-                          }),
+                          }).payloadDir,
                   }
                 : {}),
         });
     } catch (error) {
         return new HostLifecyclePolicy({
-            ...options,
-            env,
+            ...policyOptions,
             launchTarget: null,
             bootstrapFailure: error instanceof BootstrapError ? error.reason : "internal_error",
+            stagingFault: error instanceof BootstrapError ? error.staging : undefined,
         });
     }
 }

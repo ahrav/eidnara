@@ -1,47 +1,26 @@
 import { describe, expect, it } from "bun:test";
 
-import { getSessionCreatedInfo } from "./event-payloads";
+import { getEventSession } from "./event-payloads";
 
-describe("getSessionCreatedInfo", () => {
-    it("#given a root session without parentID #when resolved #then returns the info with parentID undefined", () => {
-        const info = getSessionCreatedInfo({
-            info: { id: "ses_root", projectID: "p", directory: "/w", title: "Root" },
-        });
-
-        expect(info).toEqual({
-            id: "ses_root",
-            parentID: undefined,
-            providerID: undefined,
-            modelID: undefined,
-            title: "Root",
-        });
-    });
-
-    it("#given a child session with parentID #when resolved #then carries parentID and model fields", () => {
-        const info = getSessionCreatedInfo({
-            info: {
-                id: "ses_child",
-                parentID: "ses_root",
-                providerID: "anthropic",
-                modelID: "claude",
-                title: "eidnara-compiler",
-            },
-        });
-
-        expect(info).toEqual({
+describe("getEventSession", () => {
+    it("returns the whole record, with or without the event's own session id beside it", () => {
+        const info = {
             id: "ses_child",
             parentID: "ses_root",
-            providerID: "anthropic",
-            modelID: "claude",
-            title: "eidnara-compiler",
-        });
+            projectID: "p",
+            time: { created: 1 },
+        };
+
+        expect(getEventSession({ info })).toEqual(info);
+        expect(getEventSession({ sessionID: "ses_child", info })).toEqual(info);
     });
 
-    it("#given properties without an info record carrying a string id #when resolved #then returns null", () => {
-        expect(getSessionCreatedInfo(undefined)).toBeNull();
-        expect(getSessionCreatedInfo({})).toBeNull();
-        expect(getSessionCreatedInfo({ info: "ses_root" })).toBeNull();
-        expect(getSessionCreatedInfo({ info: { parentID: "ses_root" } })).toBeNull();
-        expect(getSessionCreatedInfo({ info: { id: 42 } })).toBeNull();
+    it("returns null without a record that carries a string id, and where the event names another session", () => {
+        expect(getEventSession(undefined)).toBeNull();
+        expect(getEventSession({})).toBeNull();
+        expect(getEventSession({ info: "ses_root" })).toBeNull();
+        expect(getEventSession({ info: { parentID: "ses_root" } })).toBeNull();
+        expect(getEventSession({ info: { id: 42 } })).toBeNull();
+        expect(getEventSession({ sessionID: "ses_other", info: { id: "ses_child" } })).toBeNull();
     });
 });

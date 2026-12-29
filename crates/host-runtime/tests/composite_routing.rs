@@ -1,14 +1,15 @@
 mod support;
 
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Arc, Condvar, Mutex, OnceLock};
 use std::time::Duration;
 
 use host_runtime::{
     BindOutcome, CancellationToken, CompositeComponent, HealthReport, HealthStatus, HostConfig,
     HostError, HostHandler, HostInit, InitError, ManifestSnapshot, PrimaryComponent, RequestCtx,
-    RequestOutcome, RouteHandle, RouteIdentity, RouteTarget, SecondaryComponent, ShutdownError,
-    StaticComposite,
+    RequestOutcome, RouteHandle, RouteIdentity, RouteTarget, RunnerQuestion, SecondaryComponent,
+    ShutdownError, StaticComposite,
 };
 
 use support::raw_client;
@@ -25,10 +26,83 @@ enum Ev {
     Shutdown,
 }
 
+/// Holds a question as a disk that stalls holds a read: until the stall ends, and for no longer than `longest`, or
+/// `BUDGET` without it, so that a host that waits for the answer fails its test and does not hang it.
+#[derive(Default)]
+struct Stall {
+    on: Mutex<bool>,
+    /// How many questions may still pass while the stall is on.
+    passes: AtomicUsize,
+    ended: Condvar,
+    questions: AtomicUsize,
+    longest: OnceLock<Duration>,
+    /// Whether a join has brought the runner, so that a question finds one.
+    is_brought: AtomicBool,
+}
+
+impl Stall {
+    fn set(&self, on: bool) {
+        *self.on.lock().expect("stall lock") = on;
+        self.ended.notify_all();
+    }
+
+    /// Returns once a question was asked. The thread of a question can begin behind the answer that did without it.
+    async fn asked(&self) {
+        let asked = async {
+            while self.questions.load(Ordering::SeqCst) == 0 {
+                tokio::time::sleep(Duration::from_millis(5)).await;
+            }
+        };
+        let asked = tokio::time::timeout(BUDGET, asked).await;
+        asked.expect("the host asks the question");
+    }
+
+    fn let_one_pass(&self) {
+        let _on = self.on.lock().expect("stall lock");
+        self.passes.fetch_add(1, Ordering::SeqCst);
+        self.ended.notify_all();
+    }
+
+    fn pass(&self) {
+        self.questions.fetch_add(1, Ordering::SeqCst);
+        let on = self.on.lock().expect("stall lock");
+        let longest = *self.longest.get().unwrap_or(&BUDGET);
+        let waited = self.ended.wait_timeout_while(on, longest, |on| {
+            let passes = self.passes.load(Ordering::SeqCst) > 0;
+            if *on && passes {
+                self.passes.fetch_sub(1, Ordering::SeqCst);
+            }
+            *on && !passes
+        });
+        drop(waited.expect("stall lock"));
+    }
+}
+
+/// Says whether the host at `root` held its instance lock as the last component with this value was dropped.
+struct LockAtDrop {
+    root: PathBuf,
+    was_held: std::sync::mpsc::Sender<bool>,
+}
+
+fn holds_instance_lock(root: &Path) -> bool {
+    let observed = host_runtime::probe_lifecycle(Some(root), &Default::default());
+    !observed.expect("the root is probed").instance_lock_free
+}
+
+impl Drop for LockAtDrop {
+    fn drop(&mut self) {
+        let _ = self.was_held.send(holds_instance_lock(&self.root));
+    }
+}
+
 #[derive(Clone)]
 struct FakeComponent {
     id: &'static str,
     role: &'static str,
+    /// The harness that this component knows to have no runner, with the reason.
+    without_runner: Option<(&'static str, &'static str)>,
+    runner_question: Arc<Stall>,
+    dropped: Option<Arc<LockAtDrop>>,
     disabled: Arc<AtomicBool>,
     health: Arc<Mutex<HealthReport>>,
     shutdown_error: Arc<Mutex<Option<String>>>,
@@ -43,6 +117,9 @@ impl FakeComponent {
         Self {
             id,
             role,
+            without_runner: None,
+            runner_question: Arc::default(),
+            dropped: None,
             disabled: Arc::new(AtomicBool::new(false)),
             health: Arc::new(Mutex::new(HealthReport::ok())),
             shutdown_error: Arc::new(Mutex::new(None)),
@@ -103,6 +180,17 @@ impl CompositeComponent for FakeComponent {
             provides: vec![serde_json::json!({"role": self.role})],
             control_ops: Vec::new(),
         }
+    }
+
+    fn harness_unavailable(&self, identity: &RouteIdentity) -> Option<RunnerQuestion> {
+        let stall = Arc::clone(&self.runner_question);
+        let reason = self
+            .without_runner
+            .and_then(|(harness, reason)| (harness == identity.harness).then_some(reason));
+        Some(Box::new(move || {
+            stall.pass();
+            reason.filter(|_| !stall.is_brought.load(Ordering::SeqCst))
+        }))
     }
 
     async fn bind(&self, route: RouteHandle, _identity: RouteIdentity) -> BindOutcome {
@@ -333,6 +421,249 @@ async fn all_supported_targets_dispatch_to_their_component() {
     }
 
     host.shutdown().await.expect("graceful shutdown");
+}
+
+/// The answer to a `route.open` names the reason for the request's harness, whichever component knows it and whatever
+/// the target is. The route is bound all the same.
+#[tokio::test]
+async fn a_route_answer_says_that_the_host_has_no_runner_for_its_harness() {
+    for knowing in 0..3 {
+        let (mut primary, mut secondary, mut tertiary) = fake_trio();
+        [&mut primary, &mut secondary, &mut tertiary][knowing].without_runner =
+            Some(("pi", "descriptor_absent"));
+        let composite = StaticComposite::new(primary, secondary, tertiary).expect("distinct ids");
+        let host = support::CompositeTestHost::start(composite, |_config| {}).await;
+        let mut client = host.client().await;
+        for (kind, module) in [
+            ("tool_provider", "context"),
+            ("management_surface", "model_execution"),
+        ] {
+            for (harness, expected) in [("pi", Some("descriptor_absent")), ("opencode", None)] {
+                let answer = if expected.is_some() {
+                    client
+                        .route_open_without_runner(kind, module, ROOT, harness)
+                        .await
+                } else {
+                    let none = serde_json::Map::new();
+                    client
+                        .route_open_answer(kind, module, ROOT, harness, "first", none)
+                        .await
+                };
+                let answer = answer.expect("the route binds without a runner too");
+                assert_eq!(
+                    answer
+                        .get("harness_unavailable")
+                        .and_then(serde_json::Value::as_str),
+                    expected,
+                    "component {knowing}, {module}, {harness}"
+                );
+            }
+        }
+        drop(client);
+        host.shutdown().await.expect("graceful");
+    }
+}
+
+/// Opens a route of Pi, or of another `harness`, whatever the question about its runner does.
+async fn open_context(
+    client: &mut raw_client::RawClient,
+    harness: &str,
+    session: &str,
+) -> serde_json::Value {
+    client
+        .route_open_answer(
+            "tool_provider",
+            "context",
+            ROOT,
+            harness,
+            session,
+            serde_json::Map::new(),
+        )
+        .await
+        .expect("the route binds whatever the question does")
+}
+
+/// A route whose question is late says what the host last found for its harness, and that a question found out late too.
+/// A late question that finds a runner ends it. The word is of the one harness, and a host that found nothing yet says
+/// none.
+#[tokio::test]
+async fn a_route_whose_question_is_late_says_what_the_host_last_found() {
+    let (mut primary, secondary, tertiary) = fake_trio();
+    primary.without_runner = Some(("pi", "descriptor_absent"));
+    let stall = Arc::clone(&primary.runner_question);
+    stall.longest.set(12 * BUDGET).expect("set once");
+    let composite = StaticComposite::new(primary, secondary, tertiary).expect("distinct ids");
+    let host = support::CompositeTestHost::start(composite, |_config| {}).await;
+    let mut client = host.client().await;
+    let said = |answer: serde_json::Value| answer.get("harness_unavailable").cloned();
+
+    stall.set(true);
+    assert_eq!(said(open_context(&mut client, "pi", "first").await), None);
+    // From here on each question hangs until the next one may pass, so no route has an answer of its own in time.
+    for (is_brought, expected) in [(false, Some("descriptor_absent")), (true, None)] {
+        stall.is_brought.store(is_brought, Ordering::SeqCst);
+        stall.let_one_pass();
+        let expected = expected.map(serde_json::Value::from);
+        tokio::time::timeout(BUDGET, async {
+            while said(open_context(&mut client, "pi", "next").await) != expected {}
+        })
+        .await
+        .expect("the late question tells the next route");
+        for unknown in ["opencode", "another"] {
+            let answer = open_context(&mut client, unknown, "other").await;
+            assert_eq!(said(answer), None, "{unknown}");
+        }
+    }
+
+    stall.set(false);
+    drop(client);
+    host.shutdown().await.expect("graceful");
+}
+
+/// A host whose first question about the runner hangs opens the route without the member and goes on serving. One question
+/// hangs for all routes, and the member comes once that ends.
+#[tokio::test]
+async fn a_question_about_the_runner_that_hangs_costs_a_route_answer_its_member_alone() {
+    let (mut primary, secondary, tertiary) = fake_trio();
+    primary.without_runner = Some(("pi", "descriptor_absent"));
+    let stall = Arc::clone(&primary.runner_question);
+    let composite = StaticComposite::new(primary, secondary, tertiary).expect("distinct ids");
+    let host = support::CompositeTestHost::start(composite, |_config| {}).await;
+    let mut client = host.client().await;
+
+    stall.set(true);
+    for session in ["first", "second"] {
+        let answer = open_context(&mut client, "pi", session).await;
+        assert_eq!(answer.get("harness_unavailable"), None, "{session}");
+        let channel = answer["route_channel"].as_u64().expect("a channel");
+        let epoch = answer["route_epoch"].as_u64().expect("an epoch");
+        let served = request_served_by(
+            &mut client,
+            u16::try_from(channel).expect("a channel of the wire"),
+            u32::try_from(epoch).expect("an epoch of the wire"),
+        )
+        .await;
+        assert_eq!(served, "context", "{session}");
+    }
+    stall.asked().await;
+    assert_eq!(
+        stall.questions.load(Ordering::SeqCst),
+        1,
+        "the second route asks no question beside the one that hangs"
+    );
+
+    stall.set(false);
+    let told = tokio::time::timeout(BUDGET, async {
+        loop {
+            let answer = open_context(&mut client, "pi", "third").await;
+            if let Some(reason) = answer.get("harness_unavailable") {
+                break reason.clone();
+            }
+        }
+    })
+    .await
+    .expect("the question is answered again");
+    assert_eq!(told, "descriptor_absent");
+
+    drop(client);
+    host.shutdown().await.expect("graceful");
+}
+
+/// A question that hangs keeps nothing of the host. The shutdown drops the components while the instance lock is held,
+/// and then gives the lock up, so that a host that takes the root next meets none of them.
+#[tokio::test]
+async fn a_question_about_the_runner_that_hangs_keeps_no_component_past_the_instance_lock() {
+    let root = support::temp_data_root();
+    let (was_held, dropped) = std::sync::mpsc::channel();
+    let (mut primary, secondary, tertiary) = fake_trio();
+    primary.without_runner = Some(("pi", "descriptor_absent"));
+    primary.dropped = Some(Arc::new(LockAtDrop {
+        root: root.path().to_path_buf(),
+        was_held,
+    }));
+    let stall = Arc::clone(&primary.runner_question);
+    stall.longest.set(12 * BUDGET).expect("set once");
+    stall.set(true);
+    let composite = StaticComposite::new(primary, secondary, tertiary).expect("distinct ids");
+    let host = support::CompositeTestHost::start(composite, |config| {
+        config.data_dir = Some(root.path().to_path_buf());
+    })
+    .await;
+    let mut client = host.client().await;
+    client
+        .route_open_answer(
+            "tool_provider",
+            "context",
+            ROOT,
+            "pi",
+            "first",
+            serde_json::Map::new(),
+        )
+        .await
+        .expect("the route binds while the question hangs");
+    stall.asked().await;
+    drop(client);
+    host.shutdown().await.expect("graceful");
+
+    let at_drop = dropped.try_recv();
+    let is_held = holds_instance_lock(root.path());
+    let hangs = *stall.on.lock().expect("stall lock");
+    let questions = stall.questions.load(Ordering::SeqCst);
+    stall.set(false);
+    assert_eq!((questions, hangs), (1, true), "the question still hangs");
+    assert_eq!(at_drop, Ok(true), "dropped while the lock was held");
+    assert!(!is_held, "the host gave the lock up");
+}
+
+/// A question that hangs does not hold the process: a runtime that is dropped waits for the jobs of its blocking pool,
+/// and a daemon that was told to stop ends by dropping its runtime.
+#[test]
+fn a_question_about_the_runner_that_hangs_does_not_hold_the_end_of_the_runtime() {
+    let (mut primary, secondary, tertiary) = fake_trio();
+    primary.without_runner = Some(("pi", "descriptor_absent"));
+    let stall = Arc::clone(&primary.runner_question);
+    let composite = StaticComposite::new(primary, secondary, tertiary).expect("distinct ids");
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(2)
+        .enable_all()
+        .build()
+        .expect("a runtime");
+    // Far longer than the host needs to end, so the question still hangs as the runtime goes.
+    stall.longest.set(12 * BUDGET).expect("set once");
+    stall.set(true);
+    runtime.block_on(async {
+        let host = support::CompositeTestHost::start(composite, |_config| {}).await;
+        let mut client = host.client().await;
+        client
+            .route_open_answer(
+                "tool_provider",
+                "context",
+                ROOT,
+                "pi",
+                "first",
+                serde_json::Map::new(),
+            )
+            .await
+            .expect("the route binds while the question hangs");
+        stall.asked().await;
+        drop(client);
+        host.shutdown().await.expect("graceful");
+    });
+    assert_eq!(
+        stall.questions.load(Ordering::SeqCst),
+        1,
+        "a question hangs"
+    );
+
+    let (end, ended) = std::sync::mpsc::channel();
+    let ending = std::thread::spawn(move || {
+        drop(runtime);
+        let _ = end.send(());
+    });
+    let in_time = ended.recv_timeout(BUDGET);
+    stall.set(false);
+    ending.join().expect("the runtime ends");
+    in_time.expect("the runtime ends while the question hangs");
 }
 
 #[tokio::test]

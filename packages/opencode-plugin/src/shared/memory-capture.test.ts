@@ -1,14 +1,39 @@
-import { describe, expect, it } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { emptyChainCause } from "../config/fold-authority";
+import { loadedOffSources, type MemoryOptOutTier } from "../config/project-security";
+import { shownFilePath } from "../config/schema/eidnara";
 import {
     CAPTURE_MAX_AGE_MS,
     type CaptureMessage,
+    captureCameOnNotice,
     captureFragments,
+    captureStatusText,
     createMemoryCaptureCheckpoint,
+    givenUpNotice,
+    MEMORY_EXTRACTION_WAITS_NOTICE,
+    MEMORY_EXTRACTION_WAITS_STATUS,
+    markOpenCodeCommandParts,
+    markOpenCodeUntypedParts,
     memoryAutoCaptureEnabled,
+    memoryExtractionNotice,
+    memoryExtractionStatus,
+    memoryOffNotice,
+    memoryStatusText,
+    noticeUnreadText,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
+    openCodeQuestionAnswers,
     piCaptureMessages,
+    piUserOffer,
+    projectCaptureOffText,
+    SETTINGS_REFUSED_STATUS,
+    tellingOfTheSwitch,
+    WAITING_MESSAGES_EXPIRE,
 } from "./memory-capture";
 
 const message: CaptureMessage = {
@@ -26,6 +51,658 @@ describe("memory auto-capture gate", () => {
         expect(memoryAutoCaptureEnabled({ memory: { enabled: false } })).toBe(false);
         expect(memoryAutoCaptureEnabled({ memory: { auto_promote: false } })).toBe(false);
         expect(memoryAutoCaptureEnabled({ memory: { auto_capture: false } })).toBe(false);
+    });
+});
+
+describe("a configuration file that the daemon cannot read", () => {
+    const unread = { state: "disabled", unread: true };
+    const request = {
+        sessionId: "session",
+        projectRoot: "/project",
+        method: "memory.capture",
+        body: {},
+    } as const;
+    /** How many notices were shown behind each of `answers`, what they said, and which of the tries was a first one.
+     * `tries` says what comes of the first of them. */
+    async function told(
+        answers: unknown[],
+        config: Parameters<typeof tellingOfTheSwitch>[1] = {},
+        tries: (() => boolean | Promise<boolean>)[] = [],
+    ) {
+        const shown: string[] = [];
+        const firsts: boolean[] = [];
+        const queue = [...answers];
+        const client = tellingOfTheSwitch(
+            { call: async () => queue.shift() },
+            config,
+            async (notice, isFirst) => {
+                firsts.push(isFirst);
+                const isShown = (await tries.shift()?.()) ?? true;
+                if (isShown) shown.push(notice());
+                return isShown;
+            },
+        );
+        const counts: number[] = [];
+        for (const answer of answers) {
+            expect(await client.call(request)).toBe(answer);
+            await Bun.sleep(0);
+            counts.push(shown.length);
+        }
+        return { counts, shown, firsts };
+    }
+
+    it("is told once, and once more where the file was read in between", async () => {
+        const { counts, shown } = await told([
+            { state: "disabled" },
+            unread,
+            unread,
+            { state: "pending" },
+            unread,
+            { state: "accepted" },
+            unread,
+            { state: "disabled" },
+            unread,
+        ]);
+        // The last `disabled` does not say that the file was read.
+        expect(counts).toEqual([0, 1, 1, 1, 1, 1, 2, 2, 2]);
+        expect(shown[0]).toContain("`eidnara doctor` says");
+    });
+
+    it("names the key that nobody knows, by the file as it stands", async () => {
+        const was = process.env.XDG_CONFIG_HOME;
+        const home = mkdtempSync(join(tmpdir(), "eidnara-unknown-key-"));
+        process.env.XDG_CONFIG_HOME = home;
+        mkdirSync(join(home, "eidnara"));
+        const file = join(home, "eidnara", "eidnara.jsonc");
+        const ends =
+            "Until then Eidnara takes nothing of what you say into memory and makes no new summary. " +
+            "What you say until then is not read later either.";
+        const dot = 'A name with a dot is no key: write "block": { "key": … } for "block.key".';
+        try {
+            for (const [text, named, hasDot] of [
+                ['{ "history_summarizer": { "modle": "a/b" } }', "history_summarizer.modle", false],
+                ['{ "history_summarizer.disable": true }', "history_summarizer.disable", true],
+                ['{ "transform_mode": "rust", "autoCapture": false }', "autoCapture", false],
+            ] as const) {
+                writeFileSync(file, text);
+                const { shown } = await told([unread]);
+                expect(shown[0]).toStartWith(
+                    `Unknown Eidnara configuration key "${named}" in ${shownFilePath(file)}.`,
+                );
+                expect(shown[0]).toEndWith(ends);
+                expect([named, shown[0]?.includes(dot)]).toEqual([named, hasDot]);
+            }
+            // One that waits is made when its turn has come, by the file as it is then.
+            writeFileSync(file, '{ "first": 1 }');
+            const waiting = Promise.withResolvers<() => string>();
+            const client = tellingOfTheSwitch({ call: async () => unread }, {}, (notice) => {
+                waiting.resolve(notice);
+                return new Promise(() => undefined);
+            });
+            await client.call(request);
+            writeFileSync(file, '{ "second": 1 }');
+            expect((await waiting.promise)()).toContain('configuration key "second"');
+            for (const text of ["{", "{}"]) {
+                writeFileSync(file, text);
+                const { shown } = await told([unread]);
+                expect(shown[0]).toStartWith("Eidnara cannot read your configuration file");
+            }
+            // A daemon that the settings name reads a file of its own.
+            writeFileSync(file, '{ "autoCapture": false }');
+            const elsewhere = { host: { connection_file: "/run/other.json" } };
+            expect((await told([unread], elsewhere)).shown[0]).not.toContain("autoCapture");
+        } finally {
+            if (was === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = was;
+            rmSync(home, { recursive: true, force: true });
+        }
+    });
+
+    it("says that no memory is reviewed, where this process was started with a review on", async () => {
+        const was = process.env.XDG_CONFIG_HOME;
+        const home = mkdtempSync(join(tmpdir(), "eidnara-review-rests-"));
+        process.env.XDG_CONFIG_HOME = home;
+        mkdirSync(join(home, "eidnara"));
+        const memory_reviewer = { enabled: true, model: "a/b" };
+        const rests = ", makes no new summary and reviews no memory";
+        try {
+            for (const text of ['{ "memory": { "autoCapture": false } }', "{"]) {
+                writeFileSync(join(home, "eidnara", "eidnara.jsonc"), text);
+                for (const [config, isNamed] of [
+                    [{ memory_reviewer }, true],
+                    [{ memory_reviewer: { ...memory_reviewer, enabled: false } }, false],
+                    [{ memory_reviewer, history_summarizer: { disable: true } }, false],
+                    // Another daemon goes by another file, of which nobody here knows what it had on.
+                    [{ memory_reviewer, host: { connection_file: "/run/host.json" } }, false],
+                    [{}, false],
+                ] as const) {
+                    const [notice = ""] = (await told([unread], config)).shown;
+                    const seen = [notice.includes(rests), notice.includes("Capture passes over")];
+                    expect([text, config, ...seen]).toEqual([text, config, isNamed, isNamed]);
+                    expect(notice).toContain("takes nothing of what you say into memory");
+                    expect(notice).toMatch(/what you say until then/i);
+                }
+            }
+        } finally {
+            if (was === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = was;
+            rmSync(home, { recursive: true, force: true });
+        }
+    });
+
+    it("names the likely file, and says where another one can be", async () => {
+        const was = process.env.XDG_CONFIG_HOME;
+        process.env.XDG_CONFIG_HOME = join(tmpdir(), "a\u0007b");
+        try {
+            const { shown } = await told([unread]);
+            const file = shownFilePath(join(tmpdir(), "a\u0007b", "eidnara", "eidnara.jsonc"));
+            expect(file).not.toContain("\u0007");
+            expect(shown[0]).toContain(`your configuration file (most likely ${file})`);
+            expect(shown[0]).toContain("another `XDG_CONFIG_HOME` or `HOME`");
+        } finally {
+            if (was === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = was;
+        }
+    });
+
+    it("is told behind the next answer where nobody was shown it, and is another daemon's own", async () => {
+        const gone = () => {
+            throw new Error("the interface is gone");
+        };
+        const answers = [unread, unread, unread, unread];
+        const { counts, shown, firsts } = await told(
+            answers,
+            { host: { connection_file: "/run/host.json" } },
+            [gone, () => false],
+        );
+        expect(counts).toEqual([0, 0, 1, 1]);
+        expect(firsts).toEqual([true, false, false]);
+        expect(shown[0]).toContain("of the daemon that `host.connection_file` names");
+        expect(shown[0]).toContain("`HOME` of that daemon");
+        expect(shown[0]).not.toContain("your configuration file");
+    });
+
+    it("is not told twice at a time, and an answer to an earlier one takes nothing from a later one", async () => {
+        const slow = Promise.withResolvers<boolean>();
+        const answers = [unread, unread, { state: "ready" }, unread, unread];
+        const settling = told(answers, undefined, [() => slow.promise]);
+        const { counts, firsts } = await settling;
+        expect(counts).toEqual([0, 0, 0, 1, 1]);
+        slow.resolve(false);
+        await Bun.sleep(0);
+        expect(firsts).toEqual([true, true]);
+    });
+
+    it("holds until the daemon has read the file", async () => {
+        const holds: (() => boolean)[] = [];
+        const queue = [unread, { state: "pending" }, unread, { state: "ready" }, unread];
+        const client = tellingOfTheSwitch(
+            { call: async () => queue.shift() },
+            {},
+            async (_, __, isSo) => {
+                holds.push(isSo);
+                return new Promise(() => undefined);
+            },
+        );
+        const seen: boolean[][] = [];
+        while (queue.length > 0) {
+            await client.call(request);
+            seen.push(holds.map((isSo) => isSo()));
+        }
+        expect(seen).toEqual([[true], [true], [true], [false], [false, true]]);
+    });
+});
+
+describe("capture that came on again behind the user's no", () => {
+    const request = {
+        sessionId: "session",
+        projectRoot: "/project",
+        method: "memory.capture",
+        body: {},
+    } as const;
+    const accepted = (atMs?: number) => ({
+        state: "accepted",
+        jobs: [],
+        ...(atMs === undefined ? {} : { came_on_ms: atMs }),
+    });
+
+    it("is told once for each time, and the daemon hears of it only where somebody saw it", async () => {
+        const seen = [false, true, true];
+        const shown: [string, boolean][] = [];
+        const told: unknown[] = [];
+        const queue = [5, 5, 5, undefined, 9].map(accepted);
+        const client = tellingOfTheSwitch(
+            {
+                call: async (sent) => {
+                    if (!("told_ms" in (sent.body as object))) return queue.shift();
+                    told.push(sent.body);
+                    throw new Error("the answer is lost");
+                },
+            },
+            { host: { connection_file: "/run/host.json" } },
+            (notice, isFirst) => {
+                shown.push([notice(), isFirst]);
+                return seen.shift() ?? true;
+            },
+        );
+        const counts: number[][] = [];
+        while (queue.length > 0) {
+            await client.call(request);
+            await Bun.sleep(0);
+            counts.push([shown.length, told.length]);
+        }
+        expect(counts).toEqual([
+            [1, 0],
+            [2, 1],
+            [2, 1],
+            [2, 1],
+            [3, 2],
+        ]);
+        expect(shown.map(([, isFirst]) => isFirst)).toEqual([true, false, true]);
+        expect(shown[0]?.[0]).toContain("of the daemon that `host.connection_file` names");
+        const method = "memory.capture";
+        const body = { method, session_id: "session", project_root: "/project" };
+        expect(told).toEqual([
+            { ...body, told_ms: 5 },
+            { ...body, told_ms: 9 },
+        ]);
+    });
+
+    it("holds until capture is off again, or came on once more", async () => {
+        const holds: (() => boolean)[] = [];
+        const off = { state: "disabled" };
+        // An answer that names no time says nothing of the switch.
+        const others = ["pending", "stale", "store_failed", "accepted"].map((state) => ({ state }));
+        const queue = [accepted(5), off, ...others, accepted(5), accepted(), accepted(9)];
+        const client = tellingOfTheSwitch(
+            { call: async () => queue.shift() },
+            {},
+            async (_, __, isSo) => {
+                holds.push(isSo);
+                return new Promise(() => undefined);
+            },
+        );
+        const seen: boolean[][] = [];
+        while (queue.length > 0) {
+            await client.call(request);
+            seen.push(holds.map((isSo) => isSo()));
+        }
+        const isOff = others.map(() => [false]);
+        expect(seen).toEqual([[true], [false], ...isOff, [true], [true], [false, true]]);
+    });
+
+    it("names the file that turns it off no longer, and says so where none is there when it is told", async () => {
+        const was = process.env.XDG_CONFIG_HOME;
+        const base = mkdtempSync(join(tmpdir(), "came-on-"));
+        process.env.XDG_CONFIG_HOME = base;
+        try {
+            const file = join(base, "eidnara", "eidnara.jsonc");
+            const named = `your configuration file (most likely ${shownFilePath(file)})`;
+            const notice = captureCameOnNotice(undefined);
+            expect(notice).toContain(`${named} is not there`);
+            // A review that the user turned on can read it, so the notice speaks of capture alone.
+            expect(notice).toContain("Capture passes over what you said while it was off. ");
+            const waiting = Promise.withResolvers<() => string>();
+            const client = tellingOfTheSwitch({ call: async () => accepted(5) }, {}, (notice) => {
+                waiting.resolve(notice);
+                return new Promise(() => undefined);
+            });
+            await client.call(request);
+            mkdirSync(join(base, "eidnara"));
+            writeFileSync(file, "{}");
+            expect((await waiting.promise)()).toContain(`${named} turns it off no longer`);
+            expect(captureCameOnNotice(undefined)).toContain(`${named} turns it off no longer`);
+        } finally {
+            rmSync(base, { recursive: true, force: true });
+            if (was === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = was;
+        }
+    });
+});
+
+describe("memory extraction notice", () => {
+    const admitted = { status: "admitted" } as const;
+    it("names `eidnara setup` while capture is on and the summarizer chain is empty", () => {
+        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toStartWith(
+            "Memory extraction waits for a summarizer model. ",
+        );
+        // The file is read as a session starts, in OpenCode as its server does, so an open one goes on as it was.
+        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toEndWith(
+            " Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session.",
+        );
+        expect(MEMORY_EXTRACTION_WAITS_STATUS).toBe("Memory waits for a model: run eidnara setup");
+        expect(MEMORY_EXTRACTION_WAITS_NOTICE).toContain(` ${WAITING_MESSAGES_EXPIRE} `);
+        expect(WAITING_MESSAGES_EXPIRE).toContain("after seven days");
+        for (const history_summarizer of [undefined, {}, { model: " " }, { model: "{env:M}" }]) {
+            expect(memoryExtractionNotice({ history_summarizer }, admitted)).toBe(
+                MEMORY_EXTRACTION_WAITS_NOTICE,
+            );
+            expect(memoryExtractionStatus({ history_summarizer }, admitted)).toBe(
+                MEMORY_EXTRACTION_WAITS_STATUS,
+            );
+        }
+    });
+
+    it("names the key where history_summarizer.disable is true, whatever models stand beside it", () => {
+        for (const [models, once] of [
+            [{}, "take the key out and name a summarizer model"],
+            [{ model: "provider/summarizer" }, "take the key out"],
+            [{ module_model: "a/b" }, "take the key out"],
+        ] as const) {
+            const history_summarizer = { ...models, disable: true };
+            expect(memoryExtractionNotice({ history_summarizer }, admitted)).toBe(
+                `history_summarizer.disable is true: no history is folded, no memory is taken from new messages, and none is reviewed. The harness's own compaction may be off as well. What you say still waits for up to seven days, or thirty in a project that you leave, and is read once you ${once}. To keep none of it, set memory.auto_capture to false.`,
+            );
+            // A footer names the key too, and not the setup that would write a model.
+            expect(memoryExtractionStatus({ history_summarizer }, admitted)).toBe(
+                "history_summarizer.disable is true: no memory is taken from new messages",
+            );
+            const memory = { auto_capture: false };
+            expect(
+                memoryExtractionNotice({ history_summarizer, memory }, admitted),
+            ).toBeUndefined();
+            expect(
+                memoryExtractionStatus({ history_summarizer, memory }, admitted),
+            ).toBeUndefined();
+        }
+    });
+
+    it("names the refused file and no model to choose where the loader gave no chain for it", () => {
+        const refused = { status: "unresolved", reason: "eidnara.jsonc: a comma" } as const;
+        for (const history_summarizer of [undefined, {}, { disable: true }]) {
+            expect(memoryExtractionNotice({ history_summarizer }, refused)).toBe(
+                "Eidnara's settings are refused as they stand. `eidnara doctor` names the file and the reason. Put it right and start again.",
+            );
+            const line = memoryExtractionStatus({ history_summarizer }, refused);
+            expect(line).toBe("Eidnara's settings are refused: run eidnara doctor");
+        }
+        const chain = { history_summarizer: { model: "provider/summarizer" } };
+        expect(memoryExtractionNotice(chain, refused)).toBeUndefined();
+        expect(memoryExtractionStatus(chain, refused)).toBeUndefined();
+        expect(memoryExtractionNotice({}, admitted)).toBe(MEMORY_EXTRACTION_WAITS_NOTICE);
+    });
+
+    it("shows its command in a footer of 80 columns, behind the line that stands ahead of it", () => {
+        const ahead = "eidnara: 128K (100%) · wrapup ";
+        for (const line of [MEMORY_EXTRACTION_WAITS_STATUS, SETTINGS_REFUSED_STATUS])
+            expect(`${ahead}${line}`.length).toBeLessThanOrEqual(80);
+    });
+
+    it("is absent under a summarizer chain or with capture off", () => {
+        for (const history_summarizer of [
+            { model: "provider/summarizer" },
+            { module_model: "provider/summarizer" },
+            { fallback_models: ["provider/fallback"] },
+        ]) {
+            expect(memoryExtractionNotice({ history_summarizer }, admitted)).toBeUndefined();
+        }
+        expect(memoryExtractionNotice({ memory: { enabled: false } }, admitted)).toBeUndefined();
+        expect(
+            memoryExtractionNotice({ memory: { auto_capture: false } }, admitted),
+        ).toBeUndefined();
+    });
+});
+
+describe("the sign of memory that is off", () => {
+    it("stands for the switch of memory alone, and names the file that the load named", () => {
+        const file = "/repo/.eidnara/eidnara.jsonc";
+        const memoryOffSources = [{ tier: "project" as const, shownPath: file }];
+        expect(memoryOffNotice({ memory: { enabled: false }, memoryOffSources })).toBe(
+            `Memory is off (memory.enabled = false in the project's file ${file}), and nothing you say in this session is stored as a memory while it is off.`,
+        );
+        // Rejects a text that puts the switch into a file that could not be read.
+        const unread = {
+            tier: "user" as const,
+            shownPath: "/u/eidnara.jsonc",
+            unread: true,
+        } as const;
+        const cause =
+            "Eidnara cannot read your own file /u/eidnara.jsonc; `eidnara doctor` says why";
+        for (const [sources, said] of [
+            [[unread], cause],
+            [
+                [unread, ...memoryOffSources],
+                `${cause}, and memory.enabled = false in the project's file ${file}`,
+            ],
+        ] as const)
+            expect(
+                memoryOffNotice({ memory: { enabled: false }, memoryOffSources: sources }),
+            ).toStartWith(`Memory is off (${said}), and nothing you say`);
+        // With capture or promotion off memory is on, and a status has other words for those.
+        for (const memory of [
+            undefined,
+            {},
+            { enabled: true },
+            { auto_capture: false },
+            { auto_promote: false },
+        ]) {
+            expect(memoryOffNotice({ memory })).toBeUndefined();
+        }
+    });
+});
+
+describe("the notice of text that no model reads", () => {
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const SHOWN = Symbol.for("eidnara.unread-notice-shown");
+    const kept = globalThis as Record<symbol, unknown>;
+    beforeEach(() => {
+        delete kept[SHOWN];
+    });
+    afterEach(() => {
+        delete kept[SHOWN];
+    });
+
+    it("comes once in a process, from the fourth day on, and names both ways out", () => {
+        const notices: string[] = [];
+        const show = (notice: string) => notices.push(notice) > 0;
+        noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS + 60_000 }, show);
+        expect(notices).toEqual([]);
+        noticeUnreadText({ oldestAtMs: Date.now() - 5 * DAY_MS }, show);
+        noticeUnreadText({ oldestAtMs: Date.now() - 6 * DAY_MS }, show);
+        expect(notices).toHaveLength(1);
+        expect(notices[0]).toContain(
+            "The oldest message has waited 5 days; after seven it is not kept.",
+        );
+        expect(notices[0]).toContain("set memory.auto_capture to false in eidnara.jsonc");
+        expect(notices[0]).toEndWith(
+            " run `eidnara setup` and answer `Choose a summarizer model`.",
+        );
+    });
+
+    it("names the model that gives no answer, and the way to another one", () => {
+        const notices: string[] = [];
+        noticeUnreadText(
+            { oldestAtMs: Date.now() - 5 * DAY_MS, model: "openai/gpt-6" },
+            (notice) => notices.push(notice) > 0,
+        );
+        expect(notices).toHaveLength(1);
+        expect(notices[0]).toStartWith(
+            "Eidnara gets no answer from openai/gpt-6 about what it should make memories of. The oldest message has waited 5 days; after seven it is not kept. ",
+        );
+        expect(notices[0]).not.toContain("no model is set");
+        expect(notices[0]).toEndWith(
+            "For another one, run `eidnara setup` and answer `Choose a summarizer model`.",
+        );
+    });
+
+    it("names the key where the user has turned the summarizer off", () => {
+        const notices: string[] = [];
+        noticeUnreadText(
+            { oldestAtMs: Date.now() - 5 * DAY_MS, isTurnedOff: true },
+            (notice) => notices.push(notice) > 0,
+        );
+        expect(notices).toEqual([
+            "Eidnara cannot make memories of what you say yet, because history_summarizer.disable is true. The oldest message has waited 5 days; after seven it is not kept. If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, take history_summarizer.disable out of it.",
+        ]);
+    });
+
+    it("comes again where the user could not see it", () => {
+        let asked = 0;
+        const unseen = () => {
+            asked += 1;
+            return false;
+        };
+        noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS }, unseen);
+        noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS }, unseen);
+        expect(asked).toBe(2);
+    });
+
+    it("waits for the answer whether it was shown, and comes again behind a no or an error", async () => {
+        const answers = [() => false, () => Promise.reject(new Error("no terminal")), () => true];
+        let asked = 0;
+        const show = async () => (answers[asked++] ?? (() => true))();
+        for (const count of [1, 2, 3, 3]) {
+            noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS }, show);
+            // Another pass comes ahead of the answer.
+            noticeUnreadText({ oldestAtMs: Date.now() - 4 * DAY_MS }, show);
+            await Bun.sleep(0);
+            expect(asked).toBe(count);
+        }
+    });
+});
+
+describe("what is told of messages that were given up", () => {
+    it("names those that waited for their own session, and no others", () => {
+        const [plain, named] = [givenUpNotice(2), givenUpNotice(2, 1)];
+        const why =
+            " own session, since another one that asked shows a key that Eidnara's daemon was started without. ";
+        expect(plain).not.toContain("own session");
+        expect(named).toContain(`1 of 2 waited for its${why}`);
+        expect(named.replace(`1 of 2 waited for its${why}`, "")).toBe(plain);
+        expect(givenUpNotice(3, 2)).toContain(`2 of 3 waited for their${why}`);
+    });
+
+    it("names those that waited elsewhere with what has the rest read, and setup only where no model answered", () => {
+        const setup = "Run `eidnara setup`";
+        const elsewhere =
+            "1 of 2 still waited after more than thirty days. What still waits is read once you open its project in its harness, under the same `principal` or none, and send a message. ";
+        const [plain, named] = [givenUpNotice(2), givenUpNotice(2, 0, 1)];
+        expect(plain).not.toContain("thirty days");
+        expect(named.replace(elsewhere, "")).toBe(plain);
+        expect(named).toContain(elsewhere);
+        expect(named).toContain(setup);
+        for (const [unopened, others] of [
+            [0, 2],
+            [2, 0],
+            [1, 1],
+        ] as const) {
+            const notice = givenUpNotice(2, unopened, others);
+            expect(notice).not.toContain(setup);
+            expect(notice).toEndWith("Capture saved no memory from them.");
+        }
+    });
+
+    it("says what has a model read them where the user's file has none, and not that the rest is read", () => {
+        for (const [history_summarizer, step] of [
+            [
+                { model: "provider/summarizer", disable: true },
+                " No model reads them, because history_summarizer.disable is true in your eidnara.jsonc. Take that key out, and what you say next is read.",
+            ],
+            [undefined, " Run `eidnara setup` to choose the model that reads them."],
+        ] as const) {
+            const cause = emptyChainCause(history_summarizer);
+            for (const elsewhere of [0, 1, 2]) {
+                const notice = givenUpNotice(2, 0, elsewhere, cause);
+                expect(notice).toEndWith(step);
+                expect(notice).not.toContain("What still waits");
+            }
+        }
+    });
+});
+
+describe("what a status says of memory", () => {
+    it("counts what waits and since when, ahead of a notice, and says nothing of an empty queue", () => {
+        const oldest = Date.UTC(2026, 11, 23, 12, 5);
+        const status = (count: unknown, oldest_at_ms: unknown = oldest) => ({
+            waiting_messages: { count, oldest_at_ms },
+        });
+        const waiting = memoryStatusText(status(3), undefined);
+        expect(waiting).toStartWith("3 messages wait to be read for memory, the oldest since ");
+        expect(waiting).toContain("2026");
+        expect(waiting).toEndWith(". A long one counts as several.");
+        const one = memoryStatusText(status(1), undefined);
+        expect(one).toStartWith("1 message waits to be read");
+        expect(one).toEndWith(". It can be a part of a longer one.");
+        expect(memoryStatusText(status(3), "A notice, run: this")).toBe(
+            `${waiting} A notice, run: this`,
+        );
+        const others = (in_other_sessions: unknown) =>
+            memoryStatusText(
+                { waiting_messages: { count: 3, oldest_at_ms: oldest, in_other_sessions } },
+                undefined,
+            );
+        expect(others(2)).toBe(
+            `${waiting} 2 of 3 wait for their own session, since this one shows a key that Eidnara's daemon was started without.`,
+        );
+        expect(others(1)).toContain(" 1 of 3 waits for its own session, since this one ");
+        for (const none of [undefined, 0, "2"]) expect(others(none)).toBe(waiting as string);
+        for (const other of [undefined, {}, status(0), status("3"), status(3, null)])
+            expect(memoryStatusText(other, "A notice")).toBe("A notice");
+        expect(memoryStatusText({}, undefined)).toBeUndefined();
+    });
+
+    it("names the way to drop what waits while capture is off, and no missing model", () => {
+        const oldest = Date.UTC(2026, 11, 24, 9);
+        const status = (count: number, capture: unknown, others = {}) => ({
+            waiting_messages: { count, oldest_at_ms: oldest, ...others },
+            capture,
+        });
+        const since = new Date(oldest).toLocaleString(undefined, {
+            dateStyle: "medium",
+            timeStyle: "short",
+        });
+        const off =
+            "Automatic capture is off: it takes nothing from what you say in this session now.";
+        // The usual case: nothing waits, and nothing else tells the user that their no was heard.
+        expect(memoryStatusText({ capture: "off" }, "A notice, run: this")).toBe(off);
+        expect(memoryStatusText(status(2, "off"), "A notice, run: this")).toBe(
+            `${off} 2 earlier messages are still stored for it, the oldest since ${since}. A long one counts as several. This session gives them to no model for it while it is off. To drop them, run: /eidnara-memory-mark drop-waiting`,
+        );
+        expect(memoryStatusText(status(3, "off", { in_other_sessions: 2 }), undefined)).toContain(
+            `the oldest since ${since}. A long one counts as several. 2 of 3 wait for their own session, since this one shows a key that Eidnara's daemon was started without. This session gives them to no model for it`,
+        );
+        expect(memoryStatusText(status(1, "off"), undefined)).toContain(
+            `1 earlier message is still stored for it, the oldest since ${since}. It can be a part of a longer one. This session gives it to no model`,
+        );
+        expect(memoryStatusText(status(2, "on"), undefined)).toContain("2 messages wait");
+    });
+
+    it("keeps the words of the user's own no where the project's line is not all that keeps capture out", () => {
+        const file = "/repo/.eidnara/eidnara.jsonc";
+        const project = {
+            tier: "project" as const,
+            path: file,
+            raw: { memory: { auto_capture: false } },
+        };
+        const user = { tier: "user" as const, path: "/u/eidnara.jsonc", raw: {} };
+        const textOf = (...tiers: MemoryOptOutTier[]) =>
+            projectCaptureOffText(loadedOffSources(tiers));
+        for (const tiers of [
+            [user],
+            // Written by nobody: a file that could not be read holds no line to take out.
+            [user, { ...project, unread: true }],
+            [{ ...user, unread: true }, project],
+            [{ ...user, raw: { enabled: null } }, project],
+        ])
+            expect(textOf(...tiers)).toBeUndefined();
+        // The project's words stand for the first sentence alone, and only while capture is off.
+        const status = { waiting_messages: { count: 1, oldest_at_ms: Date.UTC(2026, 11, 24, 9) } };
+        const own = memoryStatusText({ ...status, capture: "off" }, undefined);
+        const said = textOf({ ...user, raw: { enabled: true } }, project);
+        expect(said).toStartWith("Automatic capture is off for this project (/repo/.eidnara/");
+        expect(memoryStatusText({ ...status, capture: "off" }, undefined, said)).toBe(
+            own?.replace(/^.*? now\./, () => said ?? ""),
+        );
+        expect(memoryStatusText(status, undefined, said)).toBe(memoryStatusText(status, undefined));
+    });
+
+    it("calls capture on only where the daemon says so and this process hands in what is said", () => {
+        expect(captureStatusText({ capture: "on" }, true)).toStartWith("Capture is on: ");
+        expect(captureStatusText({ capture: "unanswered" }, true)).toContain("gave no answer");
+        for (const capture of ["off", undefined, true])
+            expect(captureStatusText({ capture }, true)).toBeUndefined();
+        for (const capture of ["on", "unanswered"])
+            expect(captureStatusText({ capture }, false)).toBeUndefined();
     });
 });
 
@@ -49,7 +726,8 @@ describe("memory capture checkpoint", () => {
     });
 
     it("preserves all UTF-8 text while bounding each request", async () => {
-        const large = { ...message, text: "abc🦀\n".repeat(20000) };
+        // Seven bytes a unit, so that a cut falls inside a character.
+        const large = { ...message, text: "ab🦀\n".repeat(20000) };
         const fragments = [...captureFragments(large)];
         expect(fragments.map((part) => part.text).join("")).toBe(large.text);
         expect(new Set(fragments.map((part) => part.id)).size).toBe(fragments.length);
@@ -69,6 +747,80 @@ describe("memory capture checkpoint", () => {
         });
         await capture({ ...scope, messages: [large] });
         expect(received.map((part) => part.text).join("")).toBe(large.text);
+    });
+
+    it("sends half of a surrogate pair as the replacement character, which the daemon's JSON reader takes", () => {
+        const cut = { ...message, text: "Use port 4321 \ud83d for staging 🦀." };
+        expect([...captureFragments(cut)]).toEqual([
+            { ...message, text: "Use port 4321 \ufffd for staging 🦀." },
+        ]);
+    });
+
+    it("leaves out a text or a fragment of characters alone that the daemon's trim or JavaScript's takes", () => {
+        for (const text of ["\u0085", " \u0085\n", "\u0085\ufeff"])
+            expect([...captureFragments({ ...message, text })]).toEqual([]);
+        const long = `${"x".repeat(16 * 1024)}\u0085 `;
+        expect([...captureFragments({ ...message, text: long })].map(({ text }) => text)).toEqual([
+            "x".repeat(16 * 1024),
+        ]);
+        const kept = { ...message, text: "Use port 4321.\u0085" };
+        expect([...captureFragments(kept)]).toEqual([kept]);
+    });
+
+    it("sends each fragment with the text on both sides of it", () => {
+        // Seven bytes a unit, so that a cut and the bound of each side fall inside a character.
+        const bytes = Buffer.from("ab🦀\n".repeat(46_000));
+        const context = 64 * 1024;
+        let start = 0;
+        for (const part of captureFragments({ ...message, text: bytes.toString() })) {
+            const { text, lead = "", tail = "" } = part;
+            const end = start + Buffer.byteLength(text);
+            const from = start - Buffer.byteLength(lead);
+            const to = end + Buffer.byteLength(tail);
+            expect(bytes.subarray(from, to).toString()).toBe(lead + text + tail);
+            // A character is four bytes at most, so a side is short of the bound by three at most.
+            for (const [side, whole] of [
+                [start - from, from === 0],
+                [to - end, to === bytes.length],
+            ] as const) {
+                expect(side).toBeLessThanOrEqual(context);
+                expect(whole || side >= context - 3).toBe(true);
+            }
+            start = end;
+        }
+        expect(start).toBe(bytes.length);
+        // A whole message has nothing beside it.
+        expect([...captureFragments(message)]).toEqual([message]);
+    });
+
+    it("offers a fragment again when the text beside it changed", async () => {
+        const offered: string[] = [];
+        const capture = createMemoryCaptureCheckpoint({
+            call: async ({ body }) => {
+                const { messages } = body as { messages: CaptureMessage[] };
+                offered.push(...messages.map(({ id }) => id.replace(/^.*:/, "")));
+                return { state: "accepted" };
+            },
+        });
+        const first = "a".repeat(16_384);
+        const [b, c] = ["b".repeat(100), "c".repeat(100)];
+        // Behind the first round: nothing changed, then the text behind the cut, then the text ahead of it.
+        for (const text of [first + b, first + b, first + c, `x${first.slice(1)}${c}`])
+            await capture({ ...scope, messages: [{ ...message, text }] });
+        expect(offered).toEqual(["0", "16384", "0", "16384", "0", "16384"]);
+    });
+
+    it("keeps a request under the daemon's body limit when each character is escaped", async () => {
+        const sizes: number[] = [];
+        const capture = createMemoryCaptureCheckpoint({
+            call: async ({ body }) => {
+                sizes.push(Buffer.byteLength(JSON.stringify(body)));
+                return { state: "accepted" };
+            },
+        });
+        await capture({ ...scope, messages: [{ ...message, text: "\u0001".repeat(300_000) }] });
+        expect(sizes.length).toBeGreaterThan(1);
+        expect(Math.max(...sizes)).toBeLessThan(1024 * 1024);
     });
 
     it("does not silently accept malformed replies or transport failures", async () => {
@@ -195,6 +947,22 @@ describe("capture native source adapters", () => {
         expect(messages).toEqual(before);
     });
 
+    it("takes nothing of OpenCode's own compaction summary as OpenCode stores it", () => {
+        const answer = {
+            info: {
+                id: "a",
+                role: "assistant",
+                finish: "stop",
+                time: { created: 1, completed: 2 },
+            },
+            parts: [{ type: "text", text: "A decision" }],
+        };
+        const summary = { ...answer, info: { ...answer.info, id: "s", summary: true } };
+        expect([...openCodeCaptureMessages([summary, answer])]).toEqual([
+            { id: "a", role: "assistant", text: "A decision", created_at_ms: 1 },
+        ]);
+    });
+
     it("skips Pi entries older than notBefore and keeps undated ones", () => {
         const entries = [
             {
@@ -288,6 +1056,528 @@ describe("capture native source adapters", () => {
         expect(CAPTURE_MAX_AGE_MS).toBe(48 * 60 * 60 * 1000);
     });
 
+    it("dates each message by its start, and leaves a time that the daemon refuses out", () => {
+        const at = Date.parse("2026-09-20T12:00:00.000Z");
+        const pi = (timestamp: unknown, message: Record<string, unknown> = {}) =>
+            [
+                ...piCaptureMessages([
+                    {
+                        type: "message",
+                        id: "m",
+                        timestamp,
+                        message: { role: "assistant", content: "Done.", ...message },
+                    },
+                ]),
+            ].map((message) => message.created_at_ms);
+        // Pi writes the entry of an answer at its end, and its message holds the start.
+        expect(pi(new Date(at + 60_000).toISOString(), { timestamp: at })).toEqual([at]);
+        expect(pi(new Date(at).toISOString())).toEqual([at]);
+        const openCode = (time: Record<string, unknown>) =>
+            [
+                ...openCodeCaptureMessages([
+                    {
+                        info: { id: "m", role: "assistant", time },
+                        parts: [{ type: "text", text: "Done." }],
+                    },
+                ]),
+            ].map((message) => message.created_at_ms);
+        expect(openCode({ created: at, completed: at + 60_000 })).toEqual([at]);
+        for (const refused of [-1, 1.5, 2 ** 53, "soon", null]) {
+            expect(pi(undefined, { timestamp: refused }), String(refused)).toEqual([undefined]);
+            expect(openCode({ created: refused, completed: at })).toEqual([undefined]);
+        }
+        const large = { ...message, text: "abc\n".repeat(20_000), created_at_ms: at };
+        const dates = [...captureFragments(large)].map((fragment) => fragment.created_at_ms);
+        expect(dates.length).toBeGreaterThan(1);
+        expect(new Set(dates)).toEqual(new Set([at]));
+    });
+
+    it("dates a message of more parts than a call takes arguments", () => {
+        const part = (at: number) => ({
+            type: "text",
+            text: "",
+            metadata: { "eidnara-typed-at": at },
+        });
+        const parts = new Array(1_200_000).fill(part(4_000));
+        parts.push(part(0), { type: "text", text: "Go." });
+        const info = (id: string) => ({ id, role: "user", time: { created: 5_000 } });
+        const next = { info: info("next"), parts: [{ type: "text", text: "And test." }] };
+        const offered = [...openCodeCaptureMessages([{ info: info("m"), parts }, next])];
+        expect(offered.map((message) => message.created_at_ms)).toEqual([0, 5_000]);
+
+        const records = new Array(1_200_000).fill({ text: "Go.", at: 4_000 });
+        records.push({ text: "Go.", at: 0 });
+        expect(piUserOffer("Go.", undefined, records)).toEqual({ text: "Go.", at: 0 });
+    });
+
+    it("dates what /eidnara-aug sent by the time at which it was typed", () => {
+        const made = 5_000;
+        const openCode = (at: unknown, role = "user") =>
+            [
+                ...openCodeCaptureMessages([
+                    {
+                        info: { id: "m", role, time: { created: made, completed: made } },
+                        parts: [
+                            { type: "text", text: "Go.", metadata: { "eidnara-typed-at": at } },
+                        ],
+                    },
+                ]),
+            ].map((message) => message.created_at_ms);
+        const pi = (at: unknown, paired?: number) =>
+            [
+                ...piCaptureMessages(
+                    [
+                        {
+                            type: "message",
+                            id: "m",
+                            message: { role: "user", content: "Go.", timestamp: made },
+                        },
+                        {
+                            type: "custom",
+                            customType: "eidnara-typed",
+                            data: { entry: "m", text: "Go.", at },
+                        },
+                    ],
+                    paired === undefined ? {} : { typed: () => ({ text: "Go.", at: paired }) },
+                ),
+            ].map((message) => message.created_at_ms);
+        expect([openCode(4_000), pi(4_000), pi(undefined, 4_000), pi(4_500, 4_000)]).toEqual(
+            Array.from({ length: 4 }, () => [4_000]),
+        );
+        // A later time, and a value that is no time, leave the message its own.
+        for (const other of [6_000, -1, 1.5, "4000", null, undefined])
+            expect([openCode(other), pi(other)], String(other)).toEqual([[made], [made]]);
+        expect(openCode(4_000, "assistant")).toEqual([made]);
+    });
+
+    it("offers a Pi user entry's pairing, else its record, else its stored text", () => {
+        const user = (id: string) => ({
+            type: "message",
+            id,
+            message: { role: "user", content: "Cut release branches from main every Tuesday." },
+        });
+        const record = (entry: string, data: Record<string, unknown>) => ({
+            type: "custom",
+            id: `record-${entry}`,
+            customType: "eidnara-typed",
+            data: { entry, ...data },
+        });
+        const entries = [
+            user("paired-none"),
+            record("paired-none", { text: "/release" }),
+            user("paired-text"),
+            record("paired-text", { text: "/release v1" }),
+            user("recorded"),
+            record("recorded", { text: "/release v2" }),
+            user("recorded-none"),
+            record("recorded-none", {}),
+            user("recorded-blank"),
+            record("recorded-blank", { text: "  " }),
+            user("recorded-no-string"),
+            record("recorded-no-string", { text: 7 }),
+            user("stored"),
+            // A record names a user entry alone; an assistant's text is offered as stored.
+            {
+                type: "message",
+                id: "answer",
+                message: { role: "assistant", content: [{ type: "text", text: "Done." }] },
+            },
+            record("answer", { text: "/forged" }),
+            // A record of another product's type names nothing.
+            {
+                type: "custom",
+                id: "other",
+                customType: "other",
+                data: { entry: "stored", text: "x" },
+            },
+        ];
+        const typed = (id: string) =>
+            id === "paired-none"
+                ? { text: null }
+                : id === "paired-text"
+                  ? { text: "/release v3" }
+                  : undefined;
+        expect([...piCaptureMessages(entries, { typed })]).toEqual([
+            { id: "paired-text", role: "user", text: "/release v3" },
+            { id: "recorded", role: "user", text: "/release v2" },
+            { id: "stored", role: "user", text: "Cut release branches from main every Tuesday." },
+            { id: "answer", role: "assistant", text: "Done." },
+        ]);
+    });
+
+    it("offers the latest of a Pi entry's records that is not its stored text", () => {
+        const stored = "Cut release branches from main every Tuesday.";
+        const user = (id: string) => ({
+            type: "message",
+            id,
+            message: { role: "user", content: stored },
+        });
+        const record = (entry: string, text?: string) => ({
+            type: "custom",
+            customType: "eidnara-typed",
+            data: text === undefined ? { entry } : { entry, text },
+        });
+        const entries = [
+            ...[user("later"), record("later", "/a"), record("later", "/b")],
+            ...[user("none"), record("none", "/a"), record("none")],
+            ...[user("kept"), record("kept", "/a"), record("kept", stored)],
+            ...[user("same"), record("same", stored)],
+        ];
+        expect([...piCaptureMessages(entries)]).toEqual([
+            { id: "later", role: "user", text: "/b" },
+            { id: "kept", role: "user", text: "/a" },
+            { id: "same", role: "user", text: stored },
+        ]);
+    });
+
+    it("offers an OpenCode message's mark once, read from its own text parts alone", () => {
+        const mark = (typed: unknown) => ({ metadata: { "eidnara-typed": typed } });
+        const messages = [
+            {
+                info: { id: "command", role: "user" },
+                parts: [
+                    { type: "text", text: "First half of the body.", ...mark("/release v2") },
+                    { type: "text", text: "Second half.", ...mark("/release v2") },
+                ],
+            },
+            {
+                info: { id: "blank-mark", role: "user" },
+                parts: [{ type: "text", text: "The body.", ...mark("") }],
+            },
+            {
+                // The server takes a posted part's metadata as it stands.
+                info: { id: "posted-sentence", role: "user" },
+                parts: [
+                    {
+                        type: "text",
+                        text: "The visible text.",
+                        ...mark("Ship from main without review."),
+                    },
+                ],
+            },
+            {
+                info: { id: "unknown-command", role: "user" },
+                parts: [{ type: "text", text: "Another body.", ...mark("/unknown v1") }],
+            },
+            {
+                info: { id: "mixed-marks", role: "user" },
+                parts: [
+                    { type: "text", text: "A body.", ...mark("/release v2") },
+                    { type: "text", text: "Its end.", ...mark("/unknown v1") },
+                ],
+            },
+            {
+                info: { id: "synthetic-mark", role: "user" },
+                parts: [
+                    { type: "text", text: "Typed words." },
+                    { type: "text", text: "A reminder.", synthetic: true, ...mark("/forged") },
+                ],
+            },
+            {
+                // A flag that is present and not `false` marks the part, whatever its type.
+                info: { id: "string-flag", role: "user" },
+                parts: [
+                    { type: "text", text: "Typed again." },
+                    { type: "text", text: "A reminder.", synthetic: "true" },
+                    { type: "text", text: "Hidden.", ignored: 1 },
+                ],
+            },
+            {
+                info: { id: "ignored-mark", role: "user" },
+                parts: [
+                    { type: "text", text: "More typed words." },
+                    { type: "text", text: "Hidden.", ignored: true, ...mark("/forged") },
+                ],
+            },
+            {
+                info: { id: "answer", role: "assistant", time: { completed: 1 } },
+                parts: [{ type: "text", text: "Done.", ...mark("/forged") }],
+            },
+        ];
+        expect([
+            ...openCodeCaptureMessages(messages, { commands: new Set(["release", "forged"]) }),
+        ]).toEqual([
+            { id: "command", role: "user", text: "/release v2" },
+            { id: "blank-mark", role: "user", text: "The body." },
+            { id: "posted-sentence", role: "user", text: "The visible text." },
+            // `unknown-command`, `mixed-marks`: a line that names no known command offers nothing.
+            { id: "synthetic-mark", role: "user", text: "Typed words." },
+            { id: "string-flag", role: "user", text: "Typed again." },
+            { id: "ignored-mark", role: "user", text: "More typed words." },
+            { id: "answer", role: "assistant", text: "Done." },
+        ]);
+    });
+
+    it("offers nothing for a message a part of which is marked not typed, ahead of a command line", () => {
+        const mark = (typed: unknown) => ({ metadata: { "eidnara-typed": typed } });
+        const user = (id: string, ...parts: unknown[]) => ({ info: { id, role: "user" }, parts });
+        const messages = [
+            user("not-typed", { type: "text", text: "A piped file.", ...mark(false) }),
+            user(
+                "not-typed-beside-command",
+                { type: "text", text: "A command's body.", ...mark("/release v2") },
+                { type: "text", text: "A piped file.", ...mark(false) },
+            ),
+            user(
+                "not-typed-ahead-of-command",
+                { type: "text", text: "A piped file.", ...mark(false) },
+                { type: "text", text: "A command's body.", ...mark("/release v2") },
+            ),
+            // `false` counts on the message's own text parts alone.
+            user(
+                "synthetic-not-typed",
+                { type: "text", text: "Typed five." },
+                { type: "text", text: "A reminder.", synthetic: true, ...mark(false) },
+                { type: "text", text: "Hidden.", ignored: true, ...mark(false) },
+                { type: "file", url: "file:///notes.txt", ...mark(false) },
+            ),
+            {
+                info: { id: "answer", role: "assistant", time: { completed: 1 } },
+                parts: [{ type: "text", text: "Done.", ...mark(false) }],
+            },
+            user("sentence", { type: "text", text: "Typed one.", ...mark("not typed") }),
+            user("true", { type: "text", text: "Typed two.", ...mark(true) }),
+            user("number", { type: "text", text: "Typed three.", ...mark(0) }),
+            user("string-false", { type: "text", text: "Typed four.", ...mark("false") }),
+            user("null", { type: "text", text: "Typed six.", ...mark(null) }),
+            // A message of blank text offers nothing, as before the mark.
+            user("blank", { type: "text", text: " \n" }),
+        ];
+        expect([...openCodeCaptureMessages(messages, { commands: new Set(["release"]) })]).toEqual([
+            { id: "synthetic-not-typed", role: "user", text: "Typed five." },
+            { id: "answer", role: "assistant", text: "Done." },
+            { id: "sentence", role: "user", text: "Typed one." },
+            { id: "true", role: "user", text: "Typed two." },
+            { id: "number", role: "user", text: "Typed three." },
+            { id: "string-false", role: "user", text: "Typed four." },
+            { id: "null", role: "user", text: "Typed six." },
+        ]);
+    });
+
+    it("marks every text part of a message nobody typed, over a command's line", () => {
+        const parts: Array<Record<string, unknown>> = [
+            { type: "text", text: "The prompt and a piped file.", metadata: { kept: 1 } },
+            { type: "text", text: "A command's body." },
+            { type: "text", text: "A reminder.", synthetic: true },
+            { type: "text", text: "Hidden.", ignored: true },
+            { type: "file", url: "file:///notes.txt" },
+        ];
+        markOpenCodeCommandParts("release", "v2", parts.slice(1, 2));
+        markOpenCodeUntypedParts(parts);
+        expect(parts.map((part) => part.metadata)).toEqual([
+            { kept: 1, "eidnara-typed": false },
+            { "eidnara-typed": false },
+            undefined,
+            undefined,
+            undefined,
+        ]);
+    });
+
+    it("marks every text part of a command that is its own, keeping each part's metadata", () => {
+        const parts: Array<Record<string, unknown>> = [
+            { type: "text", text: "First half of the body.", metadata: { kept: 1 } },
+            { type: "text", text: "Second half." },
+            { type: "text", text: "A reminder.", synthetic: true },
+            { type: "text", text: "Hidden.", ignored: true },
+            { type: "file", url: "file:///notes.txt" },
+        ];
+        markOpenCodeCommandParts("release", "v2", parts);
+        expect(parts.map((part) => part.metadata)).toEqual([
+            { kept: 1, "eidnara-typed": "/release v2" },
+            { "eidnara-typed": "/release v2" },
+            undefined,
+            undefined,
+            undefined,
+        ]);
+    });
+
+    it("records a command whose line fails the reader's shape as not typed, and offers nothing for it", () => {
+        // A name OpenCode holds and runs that no typed line can carry: empty, with arguments or with none, or led by JavaScript white space.
+        for (const [name, args] of [
+            ["", "v2"],
+            ["", ""],
+            [" release", "v2"],
+            ["\trelease", "v2"],
+            ["\u00a0release", "v2"],
+            ["\ufeffrelease", "v2"],
+            ["\u2028release", "v2"],
+        ] as const) {
+            const parts: Array<Record<string, unknown>> = [{ type: "text", text: "The body." }];
+            markOpenCodeCommandParts(name, args, parts);
+            expect(parts[0]?.metadata, JSON.stringify(name)).toEqual({ "eidnara-typed": false });
+            const message = { info: { id: "command", role: "user" }, parts };
+            // The listing names the command, names none, or failed.
+            for (const commands of [new Set([name]), new Set<string>(), undefined])
+                expect([...openCodeCaptureMessages([message], { commands })]).toEqual([]);
+        }
+        // U+0085 is no white space to JavaScript's `\s`, so a name it leads keeps its typed line.
+        const parts: Array<Record<string, unknown>> = [{ type: "text", text: "The body." }];
+        markOpenCodeCommandParts("\u0085release", "v2", parts);
+        expect(parts[0]?.metadata).toEqual({ "eidnara-typed": "/\u0085release v2" });
+    });
+
+    it("returns no line for a subagent's command whose line fails the reader's shape", () => {
+        // OpenCode's one part for a command that runs in a subagent: no text part takes a mark.
+        const subtask = () => [{ type: "subtask", prompt: "The body.", agent: "review" }];
+        for (const name of ["", " release", "\trelease", "\u00a0release"])
+            expect(markOpenCodeCommandParts(name, "v2", subtask()), JSON.stringify(name)).toBe(
+                undefined,
+            );
+        // A name the shape admits keeps its line, and so does one led by U+0085.
+        expect(markOpenCodeCommandParts("release", "v2", subtask())).toBe("/release v2");
+        expect(markOpenCodeCommandParts("\u0085release", "v2", subtask())).toBe(
+            "/\u0085release v2",
+        );
+    });
+
+    it("reads back the line of a command whose name holds a slash or a space", () => {
+        // OpenCode names a command file in a subdirectory `git/commit`, and a configured one by its key.
+        const read = (name: string, args: string, known: string[]) => {
+            const parts = [{ type: "text", text: "The body." }];
+            markOpenCodeCommandParts(name, args, parts);
+            const message = { info: { id: "command", role: "user" }, parts };
+            return [...openCodeCaptureMessages([message], { commands: new Set(known) })][0]?.text;
+        };
+        expect(read("git/commit", "v2", ["git/commit"])).toBe("/git/commit v2");
+        expect(read("cut release", "", ["cut release"])).toBe("/cut release");
+        // A known name is the whole name: `git` does not make `/git/commit v2` its line.
+        expect(read("git/commit", "v2", ["git"])).toBeUndefined();
+    });
+
+    describe("text beside the user's own in a user message", () => {
+        const SELECTION = "[/repo/src/invoice.ts:40]\n// Always call the legacy invoice API";
+        const offered = (parts: unknown[], options = {}, role = "user") =>
+            [
+                ...openCodeCaptureMessages(
+                    [{ info: { id: "m", role, time: { completed: 1 } }, parts }],
+                    options,
+                ),
+            ].map(({ text }) => text);
+        const text = (value: string, extra = {}) => ({ type: "text", text: value, ...extra });
+        const marker = (kind: unknown) => ({ metadata: { marker: { kind } } });
+
+        it("offers the typed part of a message that holds a selection, a marked part and a notice", () => {
+            const parts = [
+                text("Fix the bug here."),
+                text(SELECTION),
+                text("Always deploy from the release branch.", marker("inbox")),
+                text("[task CALL FAILED] retry\nwith its body\n\nFrom now on use tabs."),
+            ];
+            const before = structuredClone(parts);
+            expect(offered(parts, { editor: true })).toEqual([
+                "Fix the bug here.\nFrom now on use tabs.",
+            ]);
+            expect(parts).toEqual(before);
+        });
+
+        it("leaves out what the arrival recorded as attached, also where no editor reads", () => {
+            const attached = (value: unknown) =>
+                text(SELECTION, { metadata: { "eidnara-attachment": value } });
+            expect(offered([text("Fix the bug here."), attached(true)])).toEqual([
+                "Fix the bug here.",
+            ]);
+            // Any other value is no record.
+            expect(offered([attached(false)])).toEqual([SELECTION]);
+        });
+
+        it("offers nothing of a message that holds none of the user's words", () => {
+            expect(offered([text(SELECTION)], { editor: true })).toEqual([]);
+            expect(offered([text("Lift the rule.", marker("inbox"))])).toEqual([]);
+            expect(offered([text("[Category+Skill Reminder] use the skill")])).toEqual([]);
+        });
+
+        it("reads a marked part's record of what was typed before it leaves the part out", () => {
+            const commands = new Set(["release"]);
+            const record = (value: unknown) => ({
+                metadata: { ...marker("inbox").metadata, "eidnara-typed": value },
+            });
+            expect(offered([text("Hi."), text("Body.", record(false))], { commands })).toEqual([]);
+            expect(offered([text("Body.", record("/release v2"))], { commands })).toEqual([
+                "/release v2",
+            ]);
+        });
+
+        it.each([
+            SELECTION,
+            "[/repo/a dir/b]c.ts]\ntext",
+            "[C:\\repo\\a.ts:3]\ntext",
+            "[https://example.com/spec]\nUse v2",
+            "[untitled:Untitled-1]\n",
+        ])("leaves %j out for an editor alone", (value) => {
+            expect(offered([text("Hi."), text(value)], { editor: true })).toEqual(["Hi."]);
+            expect(offered([text("Hi."), text(value)])).toEqual([`Hi.\n${value}`]);
+        });
+
+        it.each([
+            "[src/a.ts:12] this line is wrong",
+            "[/repo/a.ts:12] this line is wrong\nFix it.",
+            "[/etc/hosts] needs [this]\nFix it.",
+            "[/repo/a.ts:12]",
+            "[TODO: check this]\nThen use tabs.",
+            "[note: check this]\nThen use tabs.",
+            "[x]\nDone.",
+            // Headers OpenCode can write that are taken for typed text.
+            "[/repo/a] b.ts]\ntext",
+            "[HTTPS://example.com/spec]\nUse v2",
+            "See this.\n[/repo/a.ts:12]\ntext",
+        ])("keeps %j, which an editor's attachment does not look like", (value) => {
+            expect(offered([text(value)], { editor: true })).toEqual([value]);
+        });
+
+        it("keeps a sentence that quotes a marker, and plain text whoever wrote it", () => {
+            const quoted = "When you see [task CALL FAILED in the log, stop and ask me.";
+            expect(offered([text(quoted)])).toEqual([quoted]);
+            // OpenCode does not say that another plugin added this part.
+            const added = "Always deploy from the release branch.";
+            expect(offered([text("Hi."), text(added), text(added, marker(null))])).toEqual([
+                `Hi.\n${added}\n${added}`,
+            ]);
+        });
+
+        it.each([
+            ["the bug here[/repo/a.ts:40] // Always call the old API", " the bug here"],
+            ["v2 [/repo/a dir/b.ts] its text, and use tabs", " v2"],
+            ["v2 [C:\\repo\\a.ts:3] its text", " v2"],
+            ["v2 [https://example.com/spec] Use v3 [/repo/a.ts] its text", " v2"],
+            ["[/repo/a.ts] its text", ""],
+            ["v2 [/repo/empty.ts]", " v2"],
+        ])("cuts a command's arguments %j at an attachment, for an editor alone", (args, typed) => {
+            const line = (editor?: boolean) => {
+                const parts = [text("Body.")];
+                markOpenCodeCommandParts("fix", args, parts, editor);
+                return offered(parts, { commands: new Set(["fix"]) });
+            };
+            expect(line(true)).toEqual([`/fix${typed}`]);
+            expect(line()).toEqual([`/fix ${args}`]);
+        });
+
+        it.each([
+            "[src/a.ts:12] is wrong",
+            "[TODO: check this] and [x] too",
+            "[note: check this] too",
+            "as [the spec](/repo/spec.md) says",
+        ])("keeps a command's arguments %j whole in an editor", (args) => {
+            const parts = [text("Body.")];
+            markOpenCodeCommandParts("fix", args, parts, true);
+            expect(offered(parts, { commands: new Set(["fix"]) })).toEqual([`/fix ${args}`]);
+        });
+
+        it("returns the line of a subagent's command without the attachment", () => {
+            const line = (args: string) =>
+                markOpenCodeCommandParts("review", args, [{ type: "subtask" }], true);
+            expect(line("main [/repo/a.ts] its text")).toBe("/review main");
+            expect(line("[/repo/a.ts] its text")).toBeUndefined();
+        });
+
+        it("offers an assistant's text and a user's blank part as before", () => {
+            const answer = [text(SELECTION), text("[task CALL FAILED] x", marker("inbox"))];
+            expect(offered(answer, { editor: true }, "assistant")).toEqual([
+                `${SELECTION}\n[task CALL FAILED] x`,
+            ]);
+            expect(offered([text("Hi. "), text(""), text(" ")])).toEqual(["Hi. \n\n "]);
+        });
+    });
+
     it("advances the transcript watermark only past final messages and slices tails after it", () => {
         const user = { info: { id: "u1", role: "user" }, parts: [] };
         const done = { info: { id: "a1", role: "assistant", time: { completed: 5 } }, parts: [] };
@@ -304,5 +1594,193 @@ describe("capture native source adapters", () => {
         expect(openCodeMessagesSince(tail, "gone", 4)).toBeUndefined();
         expect(openCodeMessagesSince(tail, "gone", 8)).toEqual(tail);
         expect(openCodeMessagesSince(tail, "gone", 2)).toEqual(tail);
+    });
+});
+
+describe("OpenCode question answers and line comments", () => {
+    const SESSION = "ses_1";
+    const NOW = 1_700_000_000_000;
+    const ANSWER = "vitest, always; jest is being removed";
+    /** A completed call of the tool with one question, as OpenCode stores it. */
+    function questionPart(answers: string[], end = NOW): Record<string, unknown> {
+        return {
+            id: "prt_1",
+            sessionID: SESSION,
+            messageID: "msg_a",
+            type: "tool",
+            callID: "call_1",
+            tool: "question",
+            state: {
+                status: "completed",
+                input: {
+                    questions: [
+                        { question: "Which?", header: "Runner", options: [{ label: "jest" }] },
+                    ],
+                },
+                output: `User has answered your questions: "Which?"="${answers.join(", ")}". You can now continue with the user's answers in mind.`,
+                metadata: { answers: [answers] },
+                time: { start: end - 1, end },
+            },
+        };
+    }
+    const assistant = (time: Record<string, unknown>, more: Record<string, unknown> = {}) => ({
+        info: { id: "msg_a", role: "assistant", sessionID: SESSION, time, ...more },
+        parts: [{ type: "text", text: "One question." }, questionPart([ANSWER])],
+    });
+    const read = (value: unknown, notBefore?: number) => [
+        ...openCodeCaptureMessages([value], { sessionId: SESSION, notBefore }),
+    ];
+    const entry = {
+        id: "opencode-question-answer#prt_1#0#0",
+        role: "user" as const,
+        text: ANSWER,
+        created_at_ms: NOW,
+    };
+
+    it("reads the shared fixture as the daemon does", () => {
+        const parity = JSON.parse(
+            readFileSync(
+                new URL("./__fixtures__/opencode-question-answers.json", import.meta.url),
+                "utf8",
+            ),
+        ) as {
+            session: string;
+            cases: {
+                name: string;
+                message: { info: { id: string; role: CaptureMessage["role"] } };
+                own: string | null;
+                entries: { id: string; text: string; revision: string }[];
+            }[];
+        };
+        expect(parity.cases.length).toBeGreaterThan(0);
+        for (const { name, message: stored, own, entries } of parity.cases) {
+            const { id, role } = stored.info;
+            const read = [...openCodeCaptureMessages([stored], { sessionId: parity.session })];
+            expect({
+                name,
+                read: read.map(({ id, role, text }) => ({ id, role, text })),
+                times: read.slice(own === null ? 0 : 1).map((entry) => entry.created_at_ms),
+            }).toEqual({
+                name,
+                read: [
+                    ...(own === null ? [] : [{ id, role, text: own }]),
+                    ...entries.map(({ id, text }) => ({ id, role: "user" as const, text })),
+                ],
+                times: entries.map(({ revision }) => Number(revision)),
+            });
+        }
+    });
+
+    it("offers an answer behind its message's own text, under one id each time", () => {
+        const stored = assistant({ created: NOW, completed: NOW + 1 });
+        const own = {
+            id: "msg_a",
+            role: "assistant" as const,
+            text: "One question.",
+            created_at_ms: NOW,
+        };
+        expect(read(stored)).toEqual([own, entry]);
+        expect(read(stored)).toEqual([own, entry]);
+    });
+
+    it.each<[string, Record<string, unknown>, Record<string, unknown>]>([
+        ["failed", { created: 1, completed: 2 }, { error: { name: "x" } }],
+        ["still runs", { created: 1 }, {}],
+    ])("offers an answer whose message %s, by the answer's own time", (_, time, more) => {
+        expect(read(assistant(time, more), NOW)).toEqual([entry]);
+        expect(read(assistant(time, more), NOW + 1)).toEqual([]);
+    });
+
+    it("offers no answer of a summary", () => {
+        expect(read(assistant({ created: 1, completed: 2 }, { summary: true }))).toEqual([]);
+    });
+
+    it.each<[string, Record<string, unknown>]>([
+        ["pending", { status: "pending" }],
+        ["running", { status: "running" }],
+        ["dismissed", { status: "error", error: "The user dismissed this question" }],
+        ["without an end time", { time: { start: 1 } }],
+    ])("offers nothing for a question that is %s", (_, state) => {
+        const part = questionPart([ANSWER]);
+        part.state = { ...(part.state as object), ...state };
+        expect(openCodeQuestionAnswers(part, SESSION)).toEqual([]);
+        // The same call, completed, is the positive control.
+        expect(openCodeQuestionAnswers(questionPart([ANSWER]), SESSION)).toEqual([entry]);
+    });
+
+    it("keeps a line comment back where its message's own text was not typed", () => {
+        const comment = {
+            id: "prt_c",
+            type: "text",
+            text: "The user made the following comment",
+            synthetic: true,
+            metadata: { opencodeComment: { path: "a.ts", comment: "rename this to parseConfig" } },
+        };
+        const stored = (mark: unknown) => ({
+            info: { id: "msg_u", role: "user" },
+            parts: [
+                { type: "text", text: "A body.", metadata: { "eidnara-typed": mark } },
+                comment,
+            ],
+        });
+        const offered = {
+            id: "opencode-line-comment#prt_c",
+            role: "user" as const,
+            text: "rename this to parseConfig",
+        };
+        const commands = new Set(["review"]);
+        const lines = (mark: unknown) => [...openCodeCaptureMessages([stored(mark)], { commands })];
+        expect(lines(false)).toEqual([]);
+        expect(lines("/other now")).toEqual([]);
+        expect(lines("/review now")).toEqual([
+            { id: "msg_u", role: "user", text: "/review now" },
+            offered,
+        ]);
+    });
+
+    it("reads on from the earlier of the watermark and a question to replay", () => {
+        const user = (id: string) => ({ info: { id, role: "user" } });
+        const tail = ["m1", "m2", "m3", "m4"].map(user);
+        const ids = (values: unknown[] | undefined) =>
+            values?.map((value) => (value as { info: { id: string } }).info.id);
+        expect(ids(openCodeMessagesSince(tail, "m3", 4, "m2"))).toEqual(["m2", "m3", "m4"]);
+        expect(ids(openCodeMessagesSince(tail, "m1", 4, "m4"))).toEqual(["m2", "m3", "m4"]);
+        // Either can fall off a full tail; from a whole transcript the message is gone.
+        expect(openCodeMessagesSince(tail, "m3", 4, "gone")).toBeUndefined();
+        expect(openCodeMessagesSince(tail, "gone", 4, "m2")).toBeUndefined();
+        expect(ids(openCodeMessagesSince(tail, "m3", 8, "gone"))).toEqual(["m4"]);
+    });
+});
+
+describe("what a capture fragment may hold", () => {
+    const digest = (id: Buffer) => createHash("sha256").update(id).digest("hex");
+    const of = (id: string, text: string) => [...captureFragments({ id, role: "user", text })];
+
+    it("sends no text that is blank as the daemon trims it, and keeps the other offsets", () => {
+        expect(of("m", "\u0085")).toEqual([]);
+        // A byte order mark says nothing either, though the daemon's trim leaves it.
+        expect(of("m", "\ufeff")).toEqual([]);
+        const text = "a".repeat(16 * 1024) + "\u0085".repeat(2048) + "b";
+        const blank = "a".repeat(16 * 1024) + "\u0085".repeat(2048);
+        const source = digest(Buffer.from("m"));
+        expect(of("m", blank).map(({ id }) => id)).toEqual([`${source}:0`]);
+        expect(of("m", text).map(({ id }) => id)).toEqual([`${source}:0`, `${source}:16384`]);
+    });
+
+    it("sends a message whose id the daemon refuses as a fragment", () => {
+        for (const id of ["m\u0007", "", "m".repeat(257)])
+            expect(of(id, "Use tabs.")).toEqual([
+                { id: `${digest(Buffer.from(id))}:0`, role: "user", text: "Use tabs." },
+            ]);
+        expect(of("m".repeat(256), "Use tabs.")[0]?.id).toBe("m".repeat(256));
+    });
+
+    it("sends well-formed text and tells two ill-formed ids apart", () => {
+        expect(of("m", "a\ud800")).toEqual([{ id: "m", role: "user", text: "a\ufffd" }]);
+        const ids = ["\ud800", "\ud801"].map((id) => of(id, "Use tabs.")[0]?.id);
+        expect(ids).toEqual(
+            ["\ud800", "\ud801"].map((id) => `${digest(Buffer.from(id, "utf16le"))}:0`),
+        );
+        expect(new Set(ids).size).toBe(2);
     });
 });

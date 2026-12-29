@@ -53,7 +53,13 @@
         }
     },
     "files": {
-        "includes": ["src/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts", "!node_modules"]
+        "includes": [
+            "src/**/*.ts",
+            "scripts/**/*.ts",
+            "tests/**/*.ts",
+            "release-checks/**/*.ts",
+            "!node_modules"
+        ]
     },
     "overrides": [
         {

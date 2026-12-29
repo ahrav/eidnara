@@ -1,21 +1,27 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import kernelHealthBlocks from "../../../../../crates/daemon/tests/fixtures/kernel-health-blocks.json";
 import hostRelease from "../../../../../release/host-release.json";
-import type { AuthenticatedPeer, CatalogEntry } from "../host-client";
-import { evaluateCompatibility } from "./compatibility";
+import { type AuthenticatedPeer, type CatalogEntry, HostClient } from "../host-client";
+import { evaluateCompatibility, WIRE_DIGEST } from "./compatibility";
 import {
     awsCredentialsObservation,
+    bedrockEndpointObservation,
     type CompatibilityProbeResult,
     createManagedLifecyclePolicy,
     kernelReadiness,
     local_embeddingsReadiness,
     type ManagedCompatibilityClient,
     managedProbes,
+    memoryCaptureObservation,
+    openFilesObservation,
+    probeManagedStorage,
     readCompatibilitySnapshot,
+    summarizerFailuresObservation,
 } from "./managed-policy";
 import { STORAGE_HARD_BUDGET_MS } from "./policy";
 
@@ -57,6 +63,8 @@ function client(options: {
     authenticated?: AuthenticatedPeer;
     catalog?: CatalogEntry[];
     status?: unknown;
+    wireDigest?: string | null;
+    model?: Record<string, unknown>;
     calls: string[];
 }): ManagedCompatibilityClient {
     return {
@@ -67,13 +75,16 @@ function client(options: {
         },
         hostStatus: async () => {
             options.calls.push("host.status");
+            const { wireDigest = WIRE_DIGEST } = options;
             return {
                 health: "ok",
+                ...(wireDigest === null ? {} : { wireDigest }),
                 metrics: {
                     components: {
                         context: {
                             metrics: options.status ?? wireEpochs(),
                         },
+                        ...(options.model && { model_execution: { metrics: options.model } }),
                     },
                 },
             };
@@ -84,17 +95,29 @@ function client(options: {
 function verdict(snapshot: Awaited<ReturnType<typeof readCompatibilitySnapshot>>) {
     return evaluateCompatibility({
         authenticatedPeer: snapshot.authenticatedPeer,
+        wireDigest: snapshot.wireDigest,
         catalog: snapshot.catalog,
         epochs: snapshot.epochs,
     });
 }
 
 describe("managed authenticated compatibility probe", () => {
+    // The probe's clock stands still until a test moves it, so that no test here goes by the speed of the host.
+    let now = 0;
+    let clock: ReturnType<typeof spyOn>;
+    beforeEach(() => {
+        now = 5_000;
+        clock = spyOn(performance, "now").mockImplementation(() => now);
+    });
+    afterEach(() => {
+        clock.mockRestore();
+    });
+
     test("daemon mismatch sends no catalog or host status request", async () => {
         const calls: string[] = [];
         const snapshot = await readCompatibilitySnapshot(
             client({ authenticated: peer("eidnara-host/0.2.0"), calls }),
-            performance.now() + 1_000,
+            now + 1_000,
         );
 
         expect(verdict(snapshot)).toMatchObject({
@@ -105,7 +128,7 @@ describe("managed authenticated compatibility probe", () => {
         expect(calls).toEqual([]);
     });
 
-    test("module mismatch stops before the host status request", async () => {
+    test("module mismatch stops behind the catalog", async () => {
         const calls: string[] = [];
         const snapshot = await readCompatibilitySnapshot(
             client({
@@ -114,30 +137,72 @@ describe("managed authenticated compatibility probe", () => {
                         ? entry("model_execution", "0.2.0")
                         : candidate,
                 ),
+                model: { bedrock_endpoint: "https://gw.corp" },
                 calls,
             }),
-            performance.now() + 1_000,
+            now + 1_000,
         );
 
         expect(verdict(snapshot)).toMatchObject({
             ok: false,
             reason: "incompatible_module",
         });
+        expect(snapshot.bedrock_endpoint).toBe("https://gw.corp");
         expect(snapshot.evaluatedThrough).toBe("modules");
-        expect(calls).toEqual(["catalog.list"]);
+        expect(calls).toEqual(["host.status", "catalog.list"]);
+    });
+
+    test("a daemon with another wire word, or with none, is another build's ahead of its catalog", async () => {
+        for (const wireDigest of [null, "0".repeat(64), WIRE_DIGEST.toUpperCase()]) {
+            const calls: string[] = [];
+            const snapshot = await readCompatibilitySnapshot(
+                client({
+                    catalog: [],
+                    wireDigest,
+                    model: { bedrock_endpoint: "https://gw.corp" },
+                    calls,
+                }),
+                now + 1_000,
+            );
+            expect(snapshot.bedrock_endpoint).toBe("https://gw.corp");
+            const silent = await readCompatibilitySnapshot(
+                client({ catalog: [], wireDigest, model: {}, calls: [] }),
+                now + 1_000,
+            );
+            expect(silent).not.toHaveProperty("bedrock_endpoint");
+            expect(verdict(snapshot)).toMatchObject({ ok: false, reason: "incompatible_daemon" });
+            expect(snapshot.evaluatedThrough).toBe("daemon");
+            expect(calls).toEqual(["host.status"]);
+        }
     });
 
     test("a fully compatible daemon reaches the epoch stage and passes", async () => {
         const calls: string[] = [];
-        const snapshot = await readCompatibilitySnapshot(
-            client({ calls }),
-            performance.now() + 1_000,
-        );
+        const snapshot = await readCompatibilitySnapshot(client({ calls }), now + 1_000);
 
         expect(verdict(snapshot).ok).toBe(true);
         expect(snapshot.evaluatedThrough).toBe("epochs");
         expect(snapshot.epochs).toEqual({ ...hostRelease.epochs });
-        expect(calls).toEqual(["catalog.list", "host.status"]);
+        expect(calls).toEqual(["host.status", "catalog.list"]);
+    });
+
+    test("the snapshot has what the daemon told of the way of its model calls, in its closed form alone", async () => {
+        const told = (model?: Record<string, unknown>) =>
+            readCompatibilitySnapshot(client({ model, calls: [] }), now + 1_000);
+        const network = { taken: ["HTTPS_PROXY"], left_out: {} };
+        expect(await told({ network, bedrock_endpoint: "https://gw.corp" })).toMatchObject({
+            network,
+            bedrock_endpoint: "https://gw.corp",
+        });
+        expect((await told({ network })).bedrock_endpoint).toBeNull();
+        const address = "https://user:canary@gw.corp";
+        for (const model of [
+            undefined,
+            { network: { ...network, taken: [address] }, bedrock_endpoint: address },
+        ]) {
+            const snapshot = await told(model);
+            expect("network" in snapshot || "bedrock_endpoint" in snapshot).toBe(false);
+        }
     });
 
     test("a host that has not published its first health snapshot is polled, not judged", async () => {
@@ -154,18 +219,19 @@ describe("managed authenticated compatibility probe", () => {
                 calls.push("host.status");
                 reads += 1;
                 return reads < 3
-                    ? { health: "degraded", metrics: { components: {} } }
+                    ? { health: "degraded", wireDigest: WIRE_DIGEST, metrics: { components: {} } }
                     : {
                           health: "ok",
+                          wireDigest: WIRE_DIGEST,
                           metrics: { components: { context: { metrics: wireEpochs() } } },
                       };
             },
         };
-        const snapshot = await readCompatibilitySnapshot(starting, performance.now() + 1_000);
+        const snapshot = await readCompatibilitySnapshot(starting, now + 1_000);
 
         expect(verdict(snapshot).ok).toBe(true);
         expect(snapshot.epochs).toEqual({ ...hostRelease.epochs });
-        expect(calls).toEqual(["catalog.list", "host.status", "host.status", "host.status"]);
+        expect(calls).toEqual(["host.status", "catalog.list", "host.status", "host.status"]);
     });
 
     test("a host still without a context component at the deadline is judged on the last read", async () => {
@@ -179,14 +245,19 @@ describe("managed authenticated compatibility probe", () => {
                 },
                 hostStatus: async () => {
                     calls.push("host.status");
-                    return { health: "degraded", metrics: { components: {} } };
+                    now += 60;
+                    return {
+                        health: "degraded",
+                        wireDigest: WIRE_DIGEST,
+                        metrics: { components: {} },
+                    };
                 },
             },
-            performance.now() + 120,
+            now + 120,
         );
 
         expect(verdict(snapshot)).toMatchObject({ ok: false, reason: "incompatible_epochs" });
-        expect(calls.filter((call) => call === "host.status").length).toBeGreaterThan(1);
+        expect(calls).toEqual(["host.status", "catalog.list", "host.status"]);
     });
 
     test("epoch mismatch uses one bounded host status request", async () => {
@@ -198,7 +269,7 @@ describe("managed authenticated compatibility probe", () => {
                 }),
                 calls,
             }),
-            performance.now() + 1_000,
+            now + 1_000,
         );
 
         expect(verdict(snapshot)).toMatchObject({
@@ -206,7 +277,7 @@ describe("managed authenticated compatibility probe", () => {
             reason: "incompatible_epochs",
         });
         expect(snapshot.evaluatedThrough).toBe("epochs");
-        expect(calls).toEqual(["catalog.list", "host.status"]);
+        expect(calls).toEqual(["host.status", "catalog.list"]);
     });
 
     test("daemon rotation rejects a mixed compatibility snapshot", async () => {
@@ -221,33 +292,34 @@ describe("managed authenticated compatibility probe", () => {
                 authenticated = peer(hostRelease.versions.daemon, 8);
                 return catalog;
             },
-            hostStatus: async () => ({ health: "ok", metrics: {} }),
+            hostStatus: async () => ({ health: "ok", wireDigest: WIRE_DIGEST, metrics: {} }),
         };
 
-        await expect(
-            readCompatibilitySnapshot(rotating, performance.now() + 1_000),
-        ).rejects.toThrow("authenticated peer changed");
+        await expect(readCompatibilitySnapshot(rotating, now + 1_000)).rejects.toThrow(
+            "authenticated peer changed",
+        );
         expect(calls).toEqual(["catalog.list"]);
     });
 
-    test("detachment while catalog is pending sends no host status request", async () => {
+    test("detachment while the first request is pending sends no second one", async () => {
         const calls: string[] = [];
         const controller = new AbortController();
         const detaching = client({ calls });
-        detaching.catalogList = async () => {
-            calls.push("catalog.list");
+        const status = detaching.hostStatus;
+        detaching.hostStatus = async () => {
             controller.abort(new Error("detached"));
-            return catalog;
+            return status();
         };
 
         await expect(
-            readCompatibilitySnapshot(detaching, performance.now() + 1_000, controller.signal),
+            readCompatibilitySnapshot(detaching, now + 1_000, controller.signal),
         ).rejects.toThrow("detached");
-        expect(calls).toEqual(["catalog.list"]);
+        expect(calls).toEqual(["host.status"]);
     });
 
     test("detachment during the first-snapshot wait sends no further host status request", async () => {
         const calls: string[] = [];
+        let isReadNear = false;
         const controller = new AbortController();
         const starting: ManagedCompatibilityClient = {
             authenticated: peer(),
@@ -257,57 +329,65 @@ describe("managed authenticated compatibility probe", () => {
             },
             hostStatus: async () => {
                 calls.push("host.status");
-                // The abort lands while the probe sleeps before its next read.
+                // The abort lands while the probe sleeps before its next read, 50 ms on. The timers fire in their
+                // order also where all three are late.
                 setTimeout(() => controller.abort(new Error("detached")), 5);
-                return { health: "degraded", metrics: { components: {} } };
+                setTimeout(() => {
+                    isReadNear = true;
+                }, 40);
+                return { health: "degraded", wireDigest: WIRE_DIGEST, metrics: { components: {} } };
             },
         };
-        const startedAt = performance.now();
-        await expect(
-            readCompatibilitySnapshot(starting, startedAt + 1_000, controller.signal),
-        ).rejects.toThrow("detached");
-        expect(calls).toEqual(["catalog.list", "host.status"]);
-        // The sleep ended on the abort, not on the 50 ms poll cadence.
-        expect(performance.now() - startedAt).toBeLessThan(45);
+        const outcome = await readCompatibilitySnapshot(
+            starting,
+            now + 1_000,
+            controller.signal,
+        ).catch((error: Error) => ({ said: error.message, isReadNear }));
+        // The sleep ended on the abort, not at the next read.
+        expect(outcome).toEqual({ said: "detached", isReadNear: false });
+        expect(calls).toEqual(["host.status", "catalog.list"]);
     });
 
-    test("an expired probe deadline sends no host status request", async () => {
+    test("an expired probe deadline sends no catalog request", async () => {
         const calls: string[] = [];
         const expired = client({ calls });
-        expired.catalogList = async () => {
-            calls.push("catalog.list");
-            await new Promise((resolve) => setTimeout(resolve, 5));
-            return catalog;
+        const status = expired.hostStatus;
+        expired.hostStatus = async () => {
+            now += 1;
+            return status();
         };
 
-        await expect(readCompatibilitySnapshot(expired, performance.now() + 1)).rejects.toThrow(
+        await expect(readCompatibilitySnapshot(expired, now + 1)).rejects.toThrow(
             "deadline expired",
         );
-        expect(calls).toEqual(["catalog.list"]);
+        expect(calls).toEqual(["host.status"]);
     });
 
     test("catalog collection spends only the time left until the probe deadline", async () => {
         const calls: string[] = [];
         const timeouts: Array<number | undefined> = [];
         const bounded = client({ calls });
+        const status = bounded.hostStatus;
+        bounded.hostStatus = async () => {
+            now += 15;
+            return status();
+        };
         bounded.catalogList = async (options) => {
             calls.push("catalog.list");
             timeouts.push(options?.timeoutMs);
             return catalog;
         };
 
-        await readCompatibilitySnapshot(bounded, performance.now() + 40);
+        await readCompatibilitySnapshot(bounded, now + 40);
 
-        expect(timeouts).toHaveLength(1);
-        expect(timeouts[0]).toBeGreaterThan(0);
-        expect(timeouts[0]).toBeLessThanOrEqual(40);
+        expect(timeouts).toEqual([25]);
     });
 
     test("an already-expired deadline sends no catalog request", async () => {
         const calls: string[] = [];
-        await expect(
-            readCompatibilitySnapshot(client({ calls }), performance.now() - 1),
-        ).rejects.toThrow("deadline expired");
+        await expect(readCompatibilitySnapshot(client({ calls }), now - 1)).rejects.toThrow(
+            "deadline expired",
+        );
         expect(calls).toEqual([]);
     });
 });
@@ -372,7 +452,7 @@ describe("managed payload discovery", () => {
     // Compiled Bun binaries load declaring modules from an embedded filesystem, so `orphanModuleUrl` has no ancestor `package.json`.
     const orphanModuleUrl = "file:///nonexistent-compiled-root/bin/main.js";
 
-    // Only mutating commands surface the bootstrap failure; observation answers from the pre-native classifier instead.
+    // Mutating commands and `doctor` surface the bootstrap failure; `status` answers from the pre-native classifier instead.
     test("an explicit external root is examined without the declaring parent walk", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-managed-data-"));
         const external = mkdtempSync(join(tmpdir(), "eidnara-managed-external-"));
@@ -441,6 +521,62 @@ describe("managed payload discovery", () => {
         }
     });
 
+    // Rejects a plain read of the descriptor, which waits for a writer for ever, and a walk that climbs past the pipe to
+    // the package of that name above it, as one with no bound does past a descriptor that is too large. The start runs in a
+    // process of its own, which the time limit ends.
+    test("a_pipe_at_package_json_is_refused_and_not_read", () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-managed-pipe-"));
+        try {
+            const install = join(root, "install");
+            const nested = join(install, "nested");
+            mkdirSync(nested, { recursive: true });
+            writeFileSync(join(install, "package.json"), JSON.stringify({ name: "@eidnara/cli" }));
+            const descriptor = join(nested, "package.json");
+            const options = {
+                mode: "mutating",
+                declaringModuleUrl: pathToFileURL(join(nested, "main.js")).href,
+                parentPackageName: "@eidnara/cli",
+                env: { XDG_DATA_HOME: join(root, "data") },
+            };
+            const script = `
+                const { createManagedLifecyclePolicy } = await import(${JSON.stringify(join(import.meta.dir, "managed-policy.ts"))});
+                const policy = createManagedLifecyclePolicy({
+                    ...${JSON.stringify(options)},
+                    platformReaders: {
+                        platform: "linux",
+                        arch: "x64",
+                        kernelRelease: () => "6.8.0",
+                        glibcVersion: () => "2.39",
+                        procSelfFdUsable: () => true,
+                    },
+                    admissionIo: { platform: "linux", readMounts: () => "/dev/root / ext4 rw 0 0\\n" },
+                });
+                console.log((await policy.start()).reason);`;
+            const makes = [
+                () => execFileSync("mkfifo", [descriptor]),
+                () =>
+                    writeFileSync(descriptor, JSON.stringify({ type: "module" }).padEnd(1_048_577)),
+            ];
+            for (const make of makes) {
+                make();
+                const child = spawnSync(process.execPath, ["-e", script], {
+                    encoding: "utf8",
+                    killSignal: "SIGKILL",
+                    timeout: 20_000,
+                });
+                expect([child.error, child.status, child.stdout, child.stderr]).toEqual([
+                    undefined,
+                    0,
+                    "unsupported_install_layout\n",
+                    "",
+                ]);
+                rmSync(descriptor);
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 60_000);
+
     test("an unrelated readable descriptor still lets the walk reach the declaring package", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-managed-data-"));
         const install = mkdtempSync(join(tmpdir(), "eidnara-managed-install-"));
@@ -449,16 +585,20 @@ describe("managed payload discovery", () => {
             const nested = join(install, "dist");
             mkdirSync(nested, { recursive: true });
             writeFileSync(join(nested, "package.json"), JSON.stringify({ type: "module" }));
-            const policy = createManagedLifecyclePolicy({
-                mode: "mutating",
-                declaringModuleUrl: pathToFileURL(join(nested, "main.js")).href,
-                parentPackageName: "@eidnara/cli",
-                env: { XDG_DATA_HOME: root },
-                platformReaders: supportedLinux,
-                admissionIo,
-            });
+            const policyIn = (mode: "mutating" | "observational") =>
+                createManagedLifecyclePolicy({
+                    mode,
+                    declaringModuleUrl: pathToFileURL(join(nested, "main.js")).href,
+                    parentPackageName: "@eidnara/cli",
+                    env: { XDG_DATA_HOME: root },
+                    platformReaders: supportedLinux,
+                    admissionIo,
+                });
+            const observing = policyIn("observational");
+            expect((await observing.doctor()).reason).toBe("native_payload_missing");
+            expect((await observing.status()).reason).toBe("not_running");
             // The walk found the declaring package; the failure is the payload lookup beneath it.
-            expect((await policy.start()).reason).toBe("native_payload_missing");
+            expect((await policyIn("mutating").start()).reason).toBe("native_payload_missing");
         } finally {
             rmSync(root, { recursive: true, force: true });
             rmSync(install, { recursive: true, force: true });
@@ -487,6 +627,38 @@ describe("managed payload discovery", () => {
 });
 
 describe("managed probes", () => {
+    test("the production storage probe rejects a failed read before its deadline", async () => {
+        const connect = spyOn(HostClient, "connect");
+        const statusClient = (hostStatus: () => Promise<unknown>) =>
+            ({ authenticated: null, hostStatus, closeAsync: async () => {} }) as never;
+        try {
+            connect.mockRejectedValueOnce(new Error("setup socket refused"));
+            await expect(probeManagedStorage("/srv/x", 1_000)).rejects.toThrow(
+                "setup socket refused",
+            );
+
+            connect.mockResolvedValueOnce(
+                statusClient(async () => {
+                    throw new Error("host.status timed out");
+                }),
+            );
+            await expect(probeManagedStorage("/srv/x", 1_000)).rejects.toThrow(
+                "host.status timed out",
+            );
+
+            connect.mockResolvedValueOnce(
+                statusClient(async () => ({
+                    health: "degraded",
+                    metrics: {
+                        components: { context: { metrics: { storage_state: "unavailable" } } },
+                    },
+                })),
+            );
+            expect(await probeManagedStorage("/srv/x", 1_000)).toBe("unavailable");
+        } finally {
+            connect.mockRestore();
+        }
+    });
     const daemon = (id: number) => new Uint8Array([id]);
     const result = (daemonId: Uint8Array, storage: string | null): CompatibilityProbeResult => ({
         snapshot: {
@@ -601,7 +773,7 @@ describe("managed probes", () => {
             },
         });
         await probes.compatibilityProbe(1_000);
-        const patient = probes.storageProbe(1_000, daemon(7));
+        const patient = probes.storageProbe(60_000, daemon(7));
         expect(await probes.storageProbe(5, daemon(7))).toBe("starting");
         // The impatient waiter left, but the patient one still holds the poll open.
         expect(aborted).toBe(false);
@@ -827,6 +999,77 @@ describe("kernel readiness from host.status metrics", () => {
             reason: "kernel_unavailable",
         });
     });
+
+    test("the recorded latched block reads unavailable with the latch's reason, ahead of the lag it causes", () => {
+        const latched: Record<string, unknown> = kernelHealthBlocks.kernel_ingestion_fail_closed;
+        expect(latched.kernel_state).toBe("ready");
+        const failClosed = {
+            state: "unavailable",
+            reason: "kernel_ingestion_fail_closed",
+        } as const;
+        expect(kernelReadiness(metricsWith(latched))).toEqual(failClosed);
+        expect(
+            kernelReadiness(
+                metricsWith({ ...latched, lag_threshold_tripped: true, artifact_warn: true }),
+            ),
+        ).toEqual(failClosed);
+        // Only `true` latches: a `false` member, or one the sanitizer would have dropped, reads as the rest says.
+        for (const member of [false, undefined, "true", 1]) {
+            expect(
+                kernelReadiness(
+                    metricsWith({ ...readyBlock, artifact_ingestion_fail_closed: member }),
+                ),
+            ).toEqual({ state: "ready", reason: "healthy" });
+        }
+        // On a block that is not ready the member changes nothing: `kernel_unavailable` precedes the latch's reason.
+        const unavailable = {
+            ...kernelHealthBlocks.kernel_unavailable,
+            artifact_ingestion_fail_closed: true,
+        };
+        expect(kernelReadiness(metricsWith(unavailable))).toEqual({
+            state: "unavailable",
+            reason: "kernel_unavailable",
+        });
+    });
+
+    test("the recorded refused commit reads ready with its reason, first of the warnings and behind the latch", () => {
+        const refused: Record<string, unknown> =
+            kernelHealthBlocks.kernel_commit_refused_for_storage;
+        const warned = { state: "ready", reason: "kernel_commit_refused_for_storage" } as const;
+        const others = {
+            lag_threshold_tripped: true,
+            artifact_warn: true,
+            required_consumer_count: 0,
+        };
+        expect(kernelReadiness(metricsWith(refused))).toEqual(warned);
+        // The host drops a cause it does not know and keeps the flag.
+        expect(
+            kernelReadiness(metricsWith({ ...refused, commit_refusal_cause: undefined })),
+        ).toEqual(warned);
+        expect(kernelReadiness(metricsWith({ ...refused, ...others }))).toEqual(warned);
+        expect(
+            kernelReadiness(metricsWith({ ...refused, artifact_ingestion_fail_closed: true })),
+        ).toEqual({ state: "unavailable", reason: "kernel_ingestion_fail_closed" });
+        for (const member of [false, undefined, "true", 1]) {
+            expect(
+                kernelReadiness(metricsWith({ ...refused, commit_refused_for_storage: member })),
+            ).toEqual({ state: "ready", reason: "healthy" });
+        }
+        // A failed or a stale sample's block carries the member too, and its state's own reason stands.
+        const unavailable = {
+            ...kernelHealthBlocks.kernel_unavailable,
+            commit_refused_for_storage: true,
+        };
+        expect(kernelReadiness(metricsWith(unavailable))).toEqual({
+            state: "unavailable",
+            reason: "kernel_unavailable",
+        });
+        const starting = { kernel_state: "starting", commit_refused_for_storage: true };
+        expect(kernelReadiness(metricsWith(starting))).toEqual({
+            state: "starting",
+            reason: "kernel_starting",
+        });
+    });
 });
 
 describe("local_embeddings readiness from host.status metrics", () => {
@@ -853,6 +1096,7 @@ describe("local_embeddings readiness from host.status metrics", () => {
     test("wire states pass through with their reasons", () => {
         for (const [state, expected] of [
             ["ready", { state: "ready", reason: "healthy" }],
+            ["idle", { state: "idle", reason: "healthy" }],
             ["starting", { state: "starting", reason: "local_embeddings_starting" }],
             ["degraded", { state: "degraded", reason: "local_embeddings_degraded" }],
             ["unsupported", { state: "unsupported", reason: "local_embeddings_unsupported" }],
@@ -892,6 +1136,67 @@ describe("local_embeddings readiness from host.status metrics", () => {
     });
 });
 
+describe("managed summarizer observation", () => {
+    test("the daemon's failed runs pass through from the context component, and any other shape is omitted", () => {
+        const metrics = (summarizer_failures: unknown) => ({
+            components: { context: { status: "ok", metrics: { summarizer_failures } } },
+        });
+        const failures = {
+            pi: {
+                model_chain_digest: "0a".repeat(32),
+                models: [{ position: 1, cause: "refused" }],
+            },
+        };
+        expect(summarizerFailuresObservation(metrics(failures))).toEqual(failures);
+        for (const value of [undefined, null, {}, [failures.pi]]) {
+            expect(summarizerFailuresObservation(metrics(value))).toBeUndefined();
+        }
+        expect(summarizerFailuresObservation({})).toBeUndefined();
+    });
+});
+
+describe("managed capture queue observation", () => {
+    test("the daemon's queue passes through from the context component, and a part of it is omitted", () => {
+        const metrics = (memory_capture: unknown) => ({
+            components: { context: { status: "ok", metrics: { memory_capture } } },
+        });
+        const queue = {
+            waiting: 3,
+            leased: 1,
+            retrying: 2,
+            paused: 1,
+            prepared: 0,
+            oldest_pending_age_ms: 93_600_000,
+            next_pause_end_in_ms: 1_767_000,
+            stored: 12,
+            given_up: 1,
+            ended: 0,
+            refused: 16,
+            sampled_at_ms: 1_798_337_218_984,
+        };
+        expect(memoryCaptureObservation(metrics(queue))).toEqual(queue);
+        for (const value of [undefined, null, {}, [queue], { ...queue, stored: undefined }]) {
+            expect(memoryCaptureObservation(metrics(value))).toBeUndefined();
+        }
+        expect(memoryCaptureObservation({})).toBeUndefined();
+    });
+});
+
+describe("managed open files observation", () => {
+    test("a limit that is too low passes through from the shared-memory block, and any other shape is omitted", () => {
+        const open_files = { limit: 700, needed: 864 };
+        expect(openFilesObservation({ state: "healthy", open_files })).toEqual(open_files);
+        for (const block of [
+            undefined,
+            {},
+            { open_files: null },
+            { open_files: { limit: 864, needed: 864 } },
+            { limit: 700, needed: 864 },
+        ])
+            expect(openFilesObservation(block)).toBeUndefined();
+    });
+});
+
 describe("managed AWS credential observation", () => {
     const metrics = (aws_credentials: unknown) => ({
         components: { model_execution: { status: "ok", metrics: { aws_credentials } } },
@@ -909,5 +1214,19 @@ describe("managed AWS credential observation", () => {
             expect(awsCredentialsObservation(metrics(value))).toBeUndefined();
         }
         expect(awsCredentialsObservation({})).toBeUndefined();
+    });
+});
+
+describe("the daemon's Bedrock address", () => {
+    test("is the public one only where the daemon reports its model calls without another", () => {
+        const observed = (metrics: Record<string, unknown> | undefined) =>
+            bedrockEndpointObservation({
+                components: { model_execution: { status: "ok", metrics } },
+            });
+        expect(observed({ bedrock_endpoint: "https://gw.corp" })).toBe("https://gw.corp");
+        expect(observed({})).toBeNull();
+        expect(observed({ bedrock_endpoint: "https://u:canary@gw.corp" })).toBeUndefined();
+        expect(observed(undefined)).toBeUndefined();
+        expect(bedrockEndpointObservation({})).toBeUndefined();
     });
 });

@@ -24,7 +24,7 @@ pub const RUN_PROFILE_DIGEST_PROTOCOL: &str = "eval-run-profile-digest/v1";
 /// Every scale runs only when the named environment variable grants it a
 /// budget, and is ignored otherwise: an S0 campaign driven through the
 /// daemon's lifecycle takes longer than the rest of the daemon's suite, so
-/// under the nextest regression policy it runs in its own budgeted job.
+/// under the nextest regression policy it runs in its own budgeted CI step.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Scale {

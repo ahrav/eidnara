@@ -8,3 +8,10 @@ How it works:
 Mark discardable once processed: large outputs you've summarized, repeated or redundant dumps, data written to disk, status/log output that only confirmed an expected state.
 Keep: user messages, unresolved errors, raw evidence you haven't extracted yet, and outputs whose exact wording may matter later.
 Never blanket-mark large ranges (e.g. "1-50") \u2014 review what each tag holds first.`;
+
+/**
+ * Closes every `Queued:` answer. The answer lists every tag the daemon took and does not mark those
+ * it will refuse: only a full pass that Eidnara folds, with the message in its window, sees that a
+ * tag is a user's text. That pass refuses the drop and takes it out of the queue.
+ */
+export const EIDNARA_REDUCE_USER_TEXT_NOTE = "User text is not eligible for a drop.";

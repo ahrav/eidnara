@@ -15,6 +15,13 @@ export type ClaimSource =
     | { readonly kind: "env"; readonly entries: readonly (readonly [string, string])[] }
     | { readonly kind: "aws_profile"; readonly profile: AwsProfileSource };
 
+/**
+ * The claim for a provider that the harness calls at another address than the provider's own, or of which it has not
+ * said where it calls it. A host calls the provider itself. No HMAC gives this value, so every host answers that the
+ * session's credential differs, makes no call for it and keeps no text of it for one.
+ */
+export const MOVED_CLAIM = "0".repeat(64);
+
 function field(value: string): string {
     return `${Buffer.byteLength(value)}:${value}`;
 }
@@ -54,13 +61,20 @@ function claimSource(
     return entries === undefined ? undefined : { kind: "env", entries };
 }
 
+/** What the claim of each provider is made of; `null` for one of `moved`, whose claim is {@link MOVED_CLAIM}. */
 function preimages(
     harness: "opencode" | "pi",
     env: Readonly<Record<string, string | undefined>>,
     selection: AwsSourceSelection,
-): [ModelExecutionProvider, string][] {
-    const out: [ModelExecutionProvider, string][] = [];
+    moved: readonly string[],
+): [ModelExecutionProvider, string | null][] {
+    const out: [ModelExecutionProvider, string | null][] = [];
     for (const provider of MODEL_EXECUTION_PROVIDERS) {
+        // Also without a key, which the gateway alone can have: a session that claims nothing leaves its text.
+        if (moved.includes(provider)) {
+            out.push([provider, null]);
+            continue;
+        }
         const source = claimSource(provider, env, selection);
         if (source !== undefined)
             out.push([provider, sourceClaimPreimage(harness, provider, source)]);
@@ -73,14 +87,18 @@ export function sourceClaims(
     harness: "opencode" | "pi",
     env: Readonly<Record<string, string | undefined>>,
     selection: AwsSourceSelection,
+    moved: readonly string[] = [],
 ): CredentialFingerprints {
     if (connectionKey.byteLength !== 32) {
         throw new TypeError("connection key must be exactly 32 bytes");
     }
     const derivedKey = createHmac("sha256", connectionKey).update(SOURCE_CLAIM_DOMAIN).digest();
     const claims: Partial<Record<ModelExecutionProvider, string>> = {};
-    for (const [provider, message] of preimages(harness, env, selection)) {
-        claims[provider] = createHmac("sha256", derivedKey).update(message).digest("hex");
+    for (const [provider, message] of preimages(harness, env, selection, moved)) {
+        claims[provider] =
+            message === null
+                ? MOVED_CLAIM
+                : createHmac("sha256", derivedKey).update(message).digest("hex");
     }
     return Object.freeze(claims);
 }
@@ -89,10 +107,11 @@ export function sourceClaimVersion(
     harness: "opencode" | "pi",
     env: Readonly<Record<string, string | undefined>>,
     selection: AwsSourceSelection,
+    moved: readonly string[] = [],
 ): string {
     const hash = createHash("sha256").update(field(SOURCE_CLAIM_VERSION_DOMAIN));
-    for (const [provider, message] of preimages(harness, env, selection)) {
-        hash.update(field(provider) + field(message));
+    for (const [provider, message] of preimages(harness, env, selection, moved)) {
+        hash.update(field(provider) + field(message ?? MOVED_CLAIM));
     }
     return hash.digest("hex");
 }

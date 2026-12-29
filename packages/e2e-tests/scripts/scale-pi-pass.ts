@@ -117,10 +117,35 @@ interface CallMarks {
     /** Whether the plugin's context handler returned replacement messages for this call. */
     replaced?: boolean;
     firstRole?: unknown;
-    /** SHA-256 of the first sent message's text: m0 on a published pass, Pi's summary otherwise. */
+    /**
+     * SHA-256 of the first sent message's text, m0 on a published pass and Pi's summary otherwise,
+     * without the user's profile, the project memory or the summaries of m1 behind it.
+     */
     firstTextSha?: string;
     agentEndStart?: number;
     agentEndEnd?: number;
+}
+
+/**
+ * What an eviction writes of an m0 text, by the rule of the plugin's `historyOf`. A build from
+ * before that rule writes the profile and the project memory too, and a later one the summaries of m1
+ * behind m0; with all these texts cut, each build compares equal.
+ */
+function evicted(text: string): string {
+    const since = text.lastIndexOf("\n\n<session-history-since>\n");
+    const whole =
+        since >= 0 && text.endsWith("\n</session-history-since>") ? text.slice(0, since) : text;
+    const behind = (tag: string, from: number): number => {
+        const close = `\n</${tag}>\n\n`;
+        const end = whole.startsWith(`<${tag}>\n`, from) ? whole.indexOf(close, from) : -1;
+        return end < 0 ? from : end + close.length;
+    };
+    const profileAt = behind("project-docs", 0);
+    const m0 = whole.slice(0, profileAt) + whole.slice(behind("user-profile", profileAt));
+    if (!m0.endsWith("\n</project-memory>")) return m0;
+    const opening = m0.lastIndexOf("\n\n<project-memory>\n");
+    if (opening >= 0) return m0.slice(0, opening);
+    return m0.startsWith("<project-memory>\n") ? "" : m0;
 }
 
 interface PassObservation {
@@ -194,7 +219,7 @@ function bracket(position: "before" | "after") {
                                 )
                                 .join("")
                           : String(first?.content ?? "");
-                marks.firstTextSha = createHash("sha256").update(text).digest("hex");
+                marks.firstTextSha = createHash("sha256").update(evicted(text)).digest("hex");
             }
             return undefined;
         });
@@ -402,7 +427,8 @@ async function measureSession(
     let steadyPasses = 0;
     let completed = 0;
     let evictions = 0;
-    // The m0 texts the published passes rendered; a declined pass after an eviction shows one.
+    // The m0 texts the published passes rendered, as an eviction writes them; a declined pass after
+    // an eviction shows one.
     const m0Seen = new Set<string>();
     const showsM0 = () =>
         evictions === 0 || marks.replaced || marks.firstRole !== "compactionSummary"
@@ -496,7 +522,7 @@ async function measureSession(
         }
         if (transformArm) {
             // With the daemon down, the plugin declines and Pi sends its own array, which
-            // leads with the m0 text of its latest eviction.
+            // leads with the text of its latest eviction.
             const outage: Json = { tier, session: sessionId, evictions };
             if (evictions === 0) outage.skipped = "no_eviction";
             else {

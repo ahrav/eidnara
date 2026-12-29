@@ -50,7 +50,7 @@ function contentFor(seed: number): string {
 function candidateTokens(query: string, results: MemorySearchResult[], kept: number): number {
     const single = `Found 1 result for "${query}":\n\n`;
     const blocks = results.slice(0, kept).map((entry, index) =>
-        packSearchResults(query, [{ ...entry, score: 1 }])
+        packSearchResults(query, [{ ...entry, score: 1 }], "/repo")
             .text.slice(single.length)
             .replace(
                 "[1] [memory] score=1.00",
@@ -72,7 +72,7 @@ describe("packSearchResults token accounting", () => {
             );
             const preamble =
                 seed % 3 === 0 ? `Memory: note${TAILS[seed % TAILS.length]}` : undefined;
-            const packed = packSearchResults(`query ${seed}`, results, preamble);
+            const packed = packSearchResults(`query ${seed}`, results, "/repo", preamble);
             expect(packed.tokenCount).toBe(estimateTokens(packed.text));
         }
     });
@@ -82,7 +82,7 @@ describe("packSearchResults token accounting", () => {
             const results = Array.from({ length: count }, (_, index) =>
                 result(index, `${"store retry ".repeat(40)}${index < count - 1 ? "\ud800" : ""}`),
             );
-            const packed = packSearchResults("plain", results);
+            const packed = packSearchResults("plain", results, "/repo");
             expect(packed.tokenCount).toBe(estimateTokens(packed.text));
             expect(packed.tokenCount).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
         }
@@ -93,7 +93,7 @@ describe("packSearchResults token accounting", () => {
         const results = Array.from({ length: 32 }, (_, index) =>
             result(index, contentFor(index * 3 + 1)),
         );
-        const packed = packSearchResults(query, results);
+        const packed = packSearchResults(query, results, "/repo");
         const kept = packed.delivered.length;
         expect(kept).toBeGreaterThan(0);
         expect(kept).toBeLessThan(results.length);
@@ -108,7 +108,7 @@ describe("packSearchResults token accounting", () => {
         const results = Array.from({ length: 14 }, (_, index) =>
             result(index, words.repeat(18).slice(0, 1000)),
         );
-        const packed = packSearchResults("long words", results);
+        const packed = packSearchResults("long words", results, "/repo");
         expect(packed.text.length).toBeGreaterThan(3 * MAX_RENDERED_RESULT_TOKENS);
         expect(packed.delivered).toEqual(results);
         expect(packed.tokenCount).toBe(estimateTokens(packed.text));
@@ -122,7 +122,7 @@ describe("packSearchResults token accounting", () => {
         );
         const contentUnits = results.reduce((units, entry) => units + entry.content.length, 0);
         expect(contentUnits).toBeLessThan(2 * MAX_RENDERED_RESULT_TOKENS);
-        const packed = packSearchResults(query, results);
+        const packed = packSearchResults(query, results, "/repo");
         const kept = packed.delivered.length;
         expect(kept).toBeGreaterThan(0);
         expect(kept).toBeLessThan(results.length);

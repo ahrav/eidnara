@@ -21,6 +21,29 @@ export function pruneConfigLeaves(
     return { block: result, removed };
 }
 
+/** Said of a setting that lost an entry to {@link dropFailedEntries}. */
+export const ENTRY_DROPPED =
+    "a field is missing or wrong that has no default, so what held it counts as not set. The rest of the file counts as it stands.";
+
+/**
+ * `patched` without each entry that `issues` still name behind the pruning: the field that was pruned is one that its entry
+ * cannot do without, as `connection_file` in `host` and `template` in a command. `keys` are the settings that lost one.
+ */
+export function dropFailedEntries(
+    patched: Record<string, unknown>,
+    issues: readonly { readonly path: readonly PropertyKey[] }[],
+): { patched: Record<string, unknown>; keys: string[] } {
+    const { block, removed } = pruneConfigLeaves(
+        patched,
+        // A setting that takes one of several forms is named itself, and not the field that is missing.
+        issues.map(({ path }) => path.slice(0, Math.max(1, path.length - 1))),
+    );
+    return {
+        patched: block,
+        keys: [...new Set(removed.flatMap((path) => path?.slice(0, 1) ?? []))].map(String),
+    };
+}
+
 /** `copies` tracks objects owned by the result; `pruneCopiedLeaf` mutates only members of `copies`. */
 function pruneCopiedLeaf(
     root: Record<string, unknown>,

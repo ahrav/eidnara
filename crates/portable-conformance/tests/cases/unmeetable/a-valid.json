@@ -1,0 +1,7 @@
+{
+  "name": "a valid case that the refused file beside it keeps from running",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}}
+  ]
+}

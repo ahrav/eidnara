@@ -183,11 +183,18 @@ function recapture(dir: string, source: string, edit: (capture: Record<string, u
 
 describe("eval:compression-fidelity assembly", () => {
     test("a complete reviewed evidence set yields every column, a manifest, and a treatment comparison", async () => {
-        const { manifest, report } = await evaluate(scratch());
+        // The baseline's requests went out over the limit by a small addition.
+        const { manifest, report } = await evaluate(scratch(), {
+            baseline: { serving: { ...SERVING, admission: "small_growth" } },
+        });
         expect(report.arms.map((a) => a.identity_errors)).toEqual([[], []]);
         expect(report.controls.qualified).toBe(true);
         for (const arm of report.arms) {
             expect(arm.rows.length).toBe(allScenarios.length);
+            const admissions = new Set(
+                arm.rows.flatMap((row) => row.cost.serving.map((serving) => serving.admission)),
+            );
+            expect([...admissions]).toEqual([arm === report.arms[0] ? "small_growth" : "fits"]);
             for (const row of arm.rows) {
                 expect(row.execution.status).toBe("executed");
                 expect(row.deterministic).toBe("pass");

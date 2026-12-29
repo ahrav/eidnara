@@ -1,5 +1,7 @@
 # wp-p07-every-pass-store-read-has-a-work-bound
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Record WP-P07 of catalog revision 2
@@ -40,6 +42,19 @@ moved by line diff; each cited test name found there.
   unclassified 50,000-row statement at H = 50,000 until it reopened the store
   before measuring (cold range-order check); the #874 table predates it; the
   #881 and #833 daemon gates ran with it.
+- The history names the messages of the summaries that it leaves out, so the
+  fold asks the store for the ends of the rows that it does not read
+  (`crates/memory-store/src/lib.rs#unread_history_segments_tx`): one key
+  seek for those ahead of the first row read, and two for each other run of
+  them. It asks only where the numbers of two rows read do not follow each
+  other. A client's set can skip numbers, and then one seek finds that nothing
+  is left out there. So with R rows read there are at most 2R seeks, whatever
+  H is. The inventory counts them in the m0 row, by two statements of their
+  own. Its history has every number and no archive, so its bound is 2L + 1: at
+  H = 5,000 and 50,000 they are five rows (three runs, since two of the five
+  legacy rows are older than K), at H = 100 none, since nothing is left out.
+  The declared bound of m0 below is larger by 2L + 1 rows from there on.
+  By source; the test holds the rows and steps of m0 equal at the two sizes.
 - Identity load: `load_block_identities`, `sync_block_identities`
   (`crates/memory-store/src/lib.rs:4450`, `:4481`) read every session
   `block_identities` row, in the coverage-snapshot row

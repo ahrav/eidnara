@@ -85,7 +85,8 @@ pub struct OpenCodeRequest {
 
 /// The covered projection of a `BackendRequest`. `temperature` is the exact
 /// decimal text of the `f64` ([`canonical_decimal_f64`]), or absent when the
-/// request leaves the provider's native decoding in place.
+/// request asks for none. The daemon asks for none; a record that names one is
+/// still read.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BackendRecord {

@@ -88,9 +88,7 @@ async fn initialize(config: LocalEmbeddingsConfig) -> LocalEmbeddingsComponent {
         .initialize()
         .await
         .expect("expected artifact faults never fail initialization");
-    SecondaryComponent::activate(&component)
-        .await
-        .expect("expected artifact faults never fail activation");
+    component.load_for_test().await;
     component
 }
 
@@ -99,6 +97,226 @@ fn disabled_reason(component: &LocalEmbeddingsComponent) -> String {
         LocalEmbeddingsStatus::Disabled { reason } => reason,
         other => panic!("expected a disabled lane, got {other:?}"),
     }
+}
+
+/// The ordinary lane, with real tiny fixture bytes; either file fails before native inference.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_checked_start_waits_to_verify_assets_but_never_loads_changed_bytes() {
+    use host_runtime::generation::{DEFERRED_MODEL, DEFERRED_ORT};
+
+    checked_start_load_refuses_changed(DEFERRED_MODEL, "artifact hash mismatch: model.onnx").await;
+    checked_start_load_refuses_changed(DEFERRED_ORT, "ONNX Runtime library hash mismatch").await;
+}
+
+#[cfg(target_os = "linux")]
+fn stage_check_fixture(root: &Path, store: &host_runtime::generation::GenerationStore) -> String {
+    use host_runtime::generation::{DEFERRED_MODEL, DEFERRED_ORT, SourceSpec, StageMeta};
+
+    let source = |rel_path: String, source: PathBuf| SourceSpec {
+        rel_path,
+        source,
+        executable: false,
+        expected_size: None,
+        expected_sha256: None,
+    };
+    let bundle = Path::new(DEFERRED_MODEL).parent().unwrap();
+    let mut sources: Vec<_> = std::fs::read_dir(fixture_dir())
+        .unwrap()
+        .map(|entry| {
+            let entry = entry.unwrap();
+            source(
+                bundle.join(entry.file_name()).to_str().unwrap().to_owned(),
+                entry.path(),
+            )
+        })
+        .collect();
+    let ort_stub = root.join("ort-stub");
+    std::fs::write(&ort_stub, b"must never be loaded in this test").unwrap();
+    sources.push(source(DEFERRED_ORT.to_owned(), ort_stub));
+    store
+        .stage_and_promote(
+            &sources,
+            &StageMeta {
+                target: "linux-x64-gnu".into(),
+                release_contract_sha256: "a".repeat(64),
+                inputs_lock_sha256: "b".repeat(64),
+                source_payload_manifest_sha256: "c".repeat(64),
+            },
+            &Default::default(),
+        )
+        .unwrap()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_full_start_repairs_only_masked_owner_permissions_on_the_check_directory() {
+    use std::os::unix::fs::{PermissionsExt as _, symlink};
+
+    use host_runtime::generation::GenerationStore;
+    use host_runtime::lifecycle::LifecycleTransactionLock;
+
+    let root = tempfile::tempdir().unwrap();
+    let tx = LifecycleTransactionLock::acquire_exclusive(Some(root.path())).unwrap();
+    let store = GenerationStore::open(Some(root.path())).unwrap();
+    let digest = stage_check_fixture(root.path(), &store);
+    let full = store.validate(&digest).unwrap();
+    let checks = store.root().join("generation-checks");
+    std::fs::create_dir(&checks).unwrap();
+    let set_mode = |path: &Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let mode = |path: &Path| std::fs::metadata(path).unwrap().permissions().mode() & 0o7777;
+    for masked in [0o500, 0o000] {
+        set_mode(&checks, masked);
+        assert!(store.validate_checked_start(&digest).is_none());
+        assert_eq!(mode(&checks), masked, "the reader does not repair it");
+        store.remember_start_check(&full, &tx).unwrap();
+        assert_eq!(mode(&checks), 0o700);
+        let reopened = GenerationStore::open_probe(Some(root.path()))
+            .unwrap()
+            .unwrap();
+        assert!(reopened.validate_checked_start(&digest).is_some());
+    }
+    for unsafe_mode in [0o755, 0o1700] {
+        set_mode(&checks, unsafe_mode);
+        assert!(store.remember_start_check(&full, &tx).is_err());
+        assert_eq!(mode(&checks), unsafe_mode);
+        assert!(store.validate_checked_start(&digest).is_none());
+    }
+    set_mode(&checks, 0o700);
+    std::fs::remove_dir_all(&checks).unwrap();
+    let other = root.path().join("not-checks");
+    std::fs::create_dir(&other).unwrap();
+    set_mode(&other, 0o500);
+    symlink(&other, &checks).unwrap();
+    assert!(store.remember_start_check(&full, &tx).is_err());
+    assert_eq!(mode(&other), 0o500);
+    assert!(store.validate_checked_start(&digest).is_none());
+}
+
+#[cfg(target_os = "linux")]
+async fn checked_start_load_refuses_changed(rel_path: &str, mismatch: &str) {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use host_runtime::generation::{
+        DEFERRED_MODEL, DEFERRED_ORT, EMBEDDING_BUNDLE, GenerationStore,
+    };
+    use host_runtime::lifecycle::LifecycleTransactionLock;
+    use host_runtime::local_embeddings::GenerationLoadCheck;
+
+    let root = tempfile::tempdir().unwrap();
+    let tx = LifecycleTransactionLock::acquire_exclusive(Some(root.path())).unwrap();
+    let store = GenerationStore::open(Some(root.path())).unwrap();
+    let digest = stage_check_fixture(root.path(), &store);
+    let bundle = Path::new(DEFERRED_MODEL).parent().unwrap();
+    let current = store.root().join("generations").join(&digest);
+    let stamp = store
+        .root()
+        .join("generation-checks")
+        .join(format!("{digest}.v1"));
+    let full = store.validate(&digest).unwrap();
+    assert!(store.validate_checked_start(&digest).is_none());
+    store.remember_start_check(&full, &tx).unwrap();
+    let recorded = std::fs::read(&stamp).expect("full check records its stamp");
+    let restore_stamp = |bytes: &[u8]| {
+        std::fs::write(&stamp, bytes).unwrap();
+        std::fs::set_permissions(&stamp, std::fs::Permissions::from_mode(0o600)).unwrap();
+    };
+    let shape = store.validate_checked_start(&digest).unwrap();
+    assert!(
+        store.validate(&digest).is_ok(),
+        "the old full checker accepts the same tree"
+    );
+
+    store.forget_start_check(&digest).unwrap();
+    store.remember_start_check(&shape, &tx).unwrap();
+    assert!(
+        !stamp.exists(),
+        "a shape check cannot issue a full-check stamp"
+    );
+    store.remember_start_check(&full, &tx).unwrap();
+
+    let path = current.join(rel_path);
+    let mut changed = std::fs::read(&path).unwrap();
+    changed[0] ^= 1;
+    std::fs::write(&path, &changed).unwrap();
+    assert!(
+        store.validate_checked_start(&digest).is_some(),
+        "the stamp defers content, not shape"
+    );
+    assert!(store.validate(&digest).is_err());
+    assert!(stamp.exists(), "general validation is read-only");
+    assert!(
+        store
+            .confirm_for_start(&digest, &tx, &mut |_| Ok(()), false)
+            .unwrap()
+            .is_none(),
+        "restart still checks the bytes"
+    );
+    assert!(!stamp.exists(), "a rejected full start retires the stamp");
+    restore_stamp(&recorded);
+    std::fs::write(&path, &changed[1..]).unwrap();
+    assert!(
+        store.validate_checked_start(&digest).is_none(),
+        "shape still checks the size"
+    );
+    std::fs::write(&path, &changed).unwrap();
+    let mut wrong = recorded.clone();
+    wrong[0] = if wrong[0] == b'0' { b'1' } else { b'0' };
+    restore_stamp(&wrong);
+    assert!(
+        store
+            .confirm_for_start(&digest, &tx, &mut |_| Ok(()), true)
+            .unwrap()
+            .is_none(),
+        "a stamp naming another digest cannot defer a check"
+    );
+    assert!(
+        !stamp.exists(),
+        "a rejected fallback full check retires the stamp"
+    );
+    restore_stamp(&recorded);
+    let stamped = store.validate_checked_start(&digest).unwrap();
+    let pin = |name: &str| {
+        stamped
+            .manifest
+            .files
+            .iter()
+            .find(|file| file.path == name)
+            .unwrap()
+    };
+    let mut config = config_for(
+        &stamped.descriptor_root_path().join(bundle),
+        &(
+            stamped.descriptor_root_path().join(DEFERRED_ORT),
+            pin(DEFERRED_ORT).sha256.clone(),
+        ),
+    );
+    config.bundle_manifest_sha256 = Some(pin(EMBEDDING_BUNDLE).sha256.clone());
+    let component = LocalEmbeddingsComponent::with_generation_check(
+        Some(config),
+        Some(GenerationLoadCheck {
+            generation: digest,
+            deferred_model: Some(pin(DEFERRED_MODEL).clone()),
+            store,
+        }),
+    );
+    component.initialize().await.unwrap();
+    assert!(matches!(component.status(), LocalEmbeddingsStatus::Idle));
+    component.load_for_test().await;
+    let reason = disabled_reason(&component);
+    assert!(reason.contains(mismatch), "{reason}");
+    assert!(
+        !stamp.exists(),
+        "a failed load removes its stamp, even with the lifecycle lock held"
+    );
+    assert!(tx.is_exclusive());
+    assert_eq!(
+        std::fs::read(path).unwrap(),
+        changed,
+        "the loader never deletes payload bytes"
+    );
 }
 
 async fn expect_disabled_with(mutate: impl FnOnce(&Path), expected_fragment: &str) {
@@ -305,11 +523,13 @@ fn identity() -> host_runtime::RouteIdentity {
         project_root: PathBuf::from("/workspace/project"),
         harness: "opencode".to_owned(),
         session: "s1".to_owned(),
+        principal: None,
         consumer_module_id: None,
         consumer_launch_nonce: None,
         consumer_capabilities: Vec::new(),
         admission_facts: None,
         credential_fingerprints: std::collections::BTreeMap::new(),
+        provider_addresses: Default::default(),
     }
 }
 
@@ -809,8 +1029,6 @@ fn single_blocking_thread_runtime() -> tokio::runtime::Runtime {
 
 /// The gate occupies the runtime's only blocking thread until its sender drops.
 /// The component's bundle-load `spawn_blocking` call stays queued behind the gate.
-/// The queued load lets callers drop `initialize` before the load runs.
-/// The blocking work does not run before `initialize` is dropped.
 fn blocking_pool_gate() -> (std::sync::mpsc::Sender<()>, tokio::task::JoinHandle<()>) {
     let (tx, rx) = std::sync::mpsc::channel::<()>();
     let gate = tokio::task::spawn_blocking(move || {
@@ -820,7 +1038,7 @@ fn blocking_pool_gate() -> (std::sync::mpsc::Sender<()>, tokio::task::JoinHandle
 }
 
 #[test]
-fn a_dropped_activate_keeps_shutdown_waiting_for_the_blocking_load() {
+fn a_required_load_keeps_shutdown_waiting_until_it_stops() {
     single_blocking_thread_runtime().block_on(async {
         let dir = tempfile::tempdir().expect("temp bundle dir");
         copy_fixture_to(dir.path());
@@ -829,23 +1047,17 @@ fn a_dropped_activate_keeps_shutdown_waiting_for_the_blocking_load() {
         component.initialize().await.expect("initialize");
         let (gate_tx, gate) = blocking_pool_gate();
 
-        // One poll spawns the queued blocking load and the tracked wrapper that owns its completion; dropping `activate` then abandons `activate`.
-        // The drop abandons `activate` while it awaits the tracked wrapper.
-        let mut activate = Box::pin(SecondaryComponent::activate(&component));
-        tokio::select! {
-            biased;
-            _ = activate.as_mut() => {
-                panic!("activate cannot complete while the blocking thread is occupied")
-            }
-            () = tokio::task::yield_now() => {}
-        }
-        drop(activate);
+        component.require();
+        assert!(matches!(
+            component.status(),
+            LocalEmbeddingsStatus::Starting
+        ));
 
         // The load has not run, so the incarnation tracker still owns it; shutdown's drain must wait.
         let waited = tokio::time::timeout(Duration::from_millis(200), component.shutdown()).await;
         assert!(
             waited.is_err(),
-            "shutdown must wait for the abandoned blocking load"
+            "shutdown must wait for the queued blocking load"
         );
 
         drop(gate_tx);
@@ -855,11 +1067,62 @@ fn a_dropped_activate_keeps_shutdown_waiting_for_the_blocking_load() {
             .expect("shutdown completes once the blocking load stopped")
             .expect("local_embeddings shutdown returns cleanly");
 
-        // The dropped `activate` never installs a lane because the tracked wrapper discards the load result; shutdown then leaves the lane disabled rather than starting.
+        // Shutdown writes the last state, whatever the load it joined came to, and nothing asks the lane back.
+        component.require();
         assert!(matches!(
             component.status(),
             LocalEmbeddingsStatus::Disabled { reason } if reason.contains("shut down")
         ));
+    });
+}
+
+/// The bundle directory does not exist, so a load that began would leave the lane disabled with its reason. The one blocking thread is held across the first bind, so the load it begins cannot settle ahead of the checks.
+#[test]
+fn a_configured_lane_is_idle_and_healthy_until_a_bind_asks_for_it() {
+    single_blocking_thread_runtime().block_on(async {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let gone = dir.path().join("never-created");
+        let component = LocalEmbeddingsComponent::new(Some(config_for(&gone, &pre_ort_identity())));
+        component.initialize().await.expect("initialize");
+        SecondaryComponent::activate(&component)
+            .await
+            .expect("activation has nothing to do");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(matches!(component.status(), LocalEmbeddingsStatus::Idle));
+        let health = component.health().await;
+        assert_eq!(health.status, host_runtime::HealthStatus::Ok);
+        assert_eq!(
+            health.metrics.expect("metrics")["local_embeddings_state"],
+            "idle"
+        );
+
+        let bind = || {
+            component.bind(
+                host_runtime::RouteHandle {
+                    channel: 1,
+                    epoch: 1,
+                },
+                identity(),
+            )
+        };
+        let code = |outcome: host_runtime::BindOutcome| match outcome {
+            host_runtime::BindOutcome::Reject { code, .. } => code,
+            host_runtime::BindOutcome::Accept => panic!("no bind can be served"),
+        };
+        let (gate_tx, gate) = blocking_pool_gate();
+        assert_eq!(code(bind().await), "module_reloading");
+        assert!(
+            matches!(component.status(), LocalEmbeddingsStatus::Starting),
+            "the refused bind has begun the load"
+        );
+        drop(gate_tx);
+        gate.await.expect("gate closure joins");
+        component.load_for_test().await;
+        assert!(disabled_reason(&component).contains("missing"));
+        assert_eq!(code(bind().await), "artifact_invalid");
+        // A lane that has settled is not loaded a second time.
+        component.require();
+        assert!(disabled_reason(&component).contains("missing"));
     });
 }
 
@@ -886,7 +1149,7 @@ fn probe_composite()
 }
 
 #[test]
-fn an_abandoned_activation_holds_the_instance_lock_until_the_blocking_load_stops() {
+fn a_required_load_holds_the_instance_lock_until_it_stops() {
     single_blocking_thread_runtime().block_on(async {
         let bundle_dir = tempfile::tempdir().expect("temp bundle dir");
         copy_fixture_to(bundle_dir.path());
@@ -897,7 +1160,7 @@ fn an_abandoned_activation_holds_the_instance_lock_until_the_blocking_load_stops
             LocalEmbeddingsComponent::new(Some(config_for(bundle_dir.path(), &pre_ort_identity())));
         let composite = StaticComposite::new(
             EchoPrimary,
-            local_embeddings,
+            local_embeddings.clone(),
             support::StubComponent::new("model_execution", "management_surface"),
         )
         .expect("distinct component ids");
@@ -910,18 +1173,20 @@ fn an_abandoned_activation_holds_the_instance_lock_until_the_blocking_load_stops
             .join(host_runtime::CONNECTION_FILE_NAME);
         let host = tokio::spawn(async move { host_runtime::run(composite, config, run_shutdown).await });
 
-        // Transport publishes while the gated blocking load remains queued.
-        // activation never delays publication.
         let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
         while std::fs::read(&publication).is_err() {
             assert!(
                 tokio::time::Instant::now() < deadline,
-                "host must publish while activation is still blocked"
+                "the host must publish"
             );
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
+        local_embeddings.require();
+        assert!(matches!(
+            local_embeddings.status(),
+            LocalEmbeddingsStatus::Starting
+        ));
 
-        // Shutdown abandons the activation future.
         // The lock refuses a successor until the queued load stops.
         shutdown.cancel();
         let refused = host_runtime::run(

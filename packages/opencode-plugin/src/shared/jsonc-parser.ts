@@ -118,15 +118,22 @@ function assertScalarsWellFormed(node: Node): void {
 
 /**
  * Isolated modules cannot reference jsonc-parser's const-enum SyntaxKind.
- * These are the `SyntaxKind` values for the comment trivia and end of file.
+ * These are the `SyntaxKind` values for the closing brackets, the comma, the first and the last of the
+ * literals (`null`, `true`, `false`, a string, a number), the comment trivia and end of file.
  */
+const TOKEN_CLOSE_BRACE = 2;
+const TOKEN_CLOSE_BRACKET = 4;
+const TOKEN_COMMA = 5;
+const TOKEN_FIRST_LITERAL = 7;
+const TOKEN_LAST_LITERAL = 11;
 const TOKEN_LINE_COMMENT = 12;
 const TOKEN_BLOCK_COMMENT = 13;
 const TOKEN_EOF = 17;
 
 /**
  * Removes JSONC comments with the package scanner, preserving comment markers inside strings.
- * Replaces a block comment with a space to prevent `1/*c*&#47;2` becoming `12`.
+ * Replaces a block comment with a space to prevent `1/*c*&#47;2` becoming `12`. One that nothing closes is no JSONC, as for
+ * the daemon, and what stands behind it can be a setting.
  */
 export function stripJsoncComments(content: string): string {
     const scanner = createScanner(content, false);
@@ -136,6 +143,8 @@ export function stripJsoncComments(content: string): string {
         if (kind === TOKEN_EOF) return result;
         if (kind === TOKEN_LINE_COMMENT) continue;
         if (kind === TOKEN_BLOCK_COMMENT) {
+            // The `ScanError` of a comment that nothing closes.
+            if (scanner.getTokenError() === 1) throw new SyntaxError("Invalid JSONC");
             result += " ";
             continue;
         }
@@ -143,6 +152,37 @@ export function stripJsoncComments(content: string): string {
             scanner.getTokenOffset(),
             scanner.getTokenOffset() + scanner.getTokenLength(),
         );
+    }
+}
+
+/**
+ * `text` with a space in place of each comma that only comments and white space part from a closing bracket.
+ * comment-json keeps one list of comments behind the last value of an object or an array: where a comma
+ * follows that value, the comment on the comma's line is lost to the lines below it. The text keeps its
+ * length, so each offset and each line stays where it was. A comma behind no value, as in `{,}`, stays, so
+ * that a syntax error names its place.
+ *
+ * A text that holds U+2028 or U+2029 is returned as it is, and can still lose such a comment: comment-json
+ * ends a line comment at these two and this scanner does not, so a comma that is the last one here can part
+ * two values there.
+ */
+export function blankTrailingCommas(text: string): string {
+    if (/[\u2028\u2029]/.test(text)) return text;
+    const scanner = createScanner(text, true);
+    let result = "";
+    let copied = 0;
+    let comma: number | undefined;
+    let behindValue = false;
+    for (;;) {
+        const kind = scanner.scan();
+        if (kind === TOKEN_EOF) return result + text.slice(copied);
+        const closes = kind === TOKEN_CLOSE_BRACE || kind === TOKEN_CLOSE_BRACKET;
+        if (closes && comma !== undefined) {
+            result += `${text.slice(copied, comma)} `;
+            copied = comma + 1;
+        }
+        comma = kind === TOKEN_COMMA && behindValue ? scanner.getTokenOffset() : undefined;
+        behindValue = closes || (kind >= TOKEN_FIRST_LITERAL && kind <= TOKEN_LAST_LITERAL);
     }
 }
 
@@ -184,6 +224,34 @@ function nodeToJsonValue(node: Node): unknown {
         default:
             return getNodeValue(node);
     }
+}
+
+/**
+ * The path of each key that an object of `node` holds more than once, one path for each. The last of them is the value
+ * that {@link parseConfigJsonc} gives and that the daemon reads, whole, and the others are lost. Below the eighth level,
+ * where no setting stands, none is looked for: each step down copies the path, and a file can nest to any depth.
+ */
+export function repeatedKeyPaths(
+    node: Node,
+    path: readonly (string | number)[] = [],
+): (string | number)[][] {
+    if (path.length >= 8) return [];
+    if (node.type === "array")
+        return (node.children ?? []).flatMap((child, index) =>
+            repeatedKeyPaths(child, [...path, index]),
+        );
+    if (node.type !== "object") return [];
+    const last = new Map<string, Node>();
+    const repeated = new Set<string>();
+    for (const { children: [key, value] = [] } of node.children ?? []) {
+        if (!value || typeof key?.value !== "string") continue;
+        if (last.has(key.value)) repeated.add(key.value);
+        last.set(key.value, value);
+    }
+    return [
+        ...[...repeated].map((key) => [...path, key]),
+        ...[...last].flatMap(([key, value]) => repeatedKeyPaths(value, [...path, key])),
+    ];
 }
 
 /** Sanitizes parsed JSONC to reject prototype-pollution keys. */

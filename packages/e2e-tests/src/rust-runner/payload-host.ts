@@ -1,15 +1,15 @@
-import { spawnSync } from "node:child_process";
+import { type ChildProcessWithoutNullStreams, spawn, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { HostClient } from "@eidnara/opencode/shared/host-client";
 import {
     connectionFilePath,
     coordinationDirPath,
 } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import type { HarnessHost } from "../rust-harness";
 import { SEARCH_ADMISSION_RECORDS } from "./daemon-examples";
+import { dialDaemon } from "./dial";
 import { buildDaemonExample } from "./hermetic-host";
 
 export const PAYLOAD_DIR_ENV = "EIDNARA_E2E_PAYLOAD_DIR";
@@ -18,6 +18,10 @@ const LAUNCHER = "payload/bin/eidnara-host";
 const BUNDLE_MANIFEST = "payload/model/gte-modernbert-base-f32/manifest.json";
 const PAYLOAD_MANIFEST = "payload-manifest.json";
 const MAX_LOG_BYTES = 16 * 1024;
+/** Longer than a start may take that copies the payload. */
+const LAUNCHER_MS = 300_000;
+/** For how long a stop that found a start under way is begun again. */
+const STOP_BUSY_MS = 60_000;
 
 export function missingPayloadFiles(payloadDir: string): string[] {
     return [LAUNCHER, BUNDLE_MANIFEST, PAYLOAD_MANIFEST].filter(
@@ -50,7 +54,7 @@ async function contextRequest(
         harness: "opencode",
         session: sessionId,
     };
-    const client = await HostClient.connect({
+    const client = await dialDaemon({
         connectionFile,
         identity,
         targetKind: "tool_provider",
@@ -207,6 +211,11 @@ export class PayloadHost implements HarnessHost {
         return host;
     }
 
+    /** The host of a data root on which a harness starts the daemon itself, from its own install. */
+    static startedByHarness(dataDir: string, payloadDir: string): PayloadHost {
+        return new PayloadHost(resolve(dataDir), resolve(payloadDir));
+    }
+
     async installSearchAdmission(): Promise<void> {
         const generator = await buildDaemonExample(SEARCH_ADMISSION_RECORDS);
         const out = mkdtempSync(join(tmpdir(), "eidnara-admission-"));
@@ -238,6 +247,19 @@ export class PayloadHost implements HarnessHost {
         await waitForSearchAdmitted(this, projectRoot, sessionId, timeoutMs);
     }
 
+    /** `eidnara-host gateway` of the payload's launcher under this host's data root, its standard streams piped. */
+    gateway(): ChildProcessWithoutNullStreams {
+        return spawn(this.launcher, ["gateway"], { env: this.env() });
+    }
+
+    /**
+     * Runs the launcher's seeding mode with `statement` to its end. The mode writes only where the marker file
+     * stands in this host's managed directory, and prints the written memory's object id and revision.
+     */
+    seed(statement: unknown): CommandResult {
+        return this.lifecycle(["gateway", "--seed", JSON.stringify(statement)]);
+    }
+
     hostLog(): string {
         try {
             return readFileSync(
@@ -250,7 +272,13 @@ export class PayloadHost implements HarnessHost {
     }
 
     async stop(): Promise<void> {
-        const stopped = this.lifecycle(["stop"]);
+        const deadline = Date.now() + STOP_BUSY_MS;
+        let stopped = this.lifecycle(["stop"]);
+        // A start holds the lifecycle lock to its end, and it can outlive the harness that asked for it.
+        while (stopped.stdout.includes('"reason":"lifecycle_busy"') && Date.now() < deadline) {
+            await Bun.sleep(500);
+            stopped = this.lifecycle(["stop"]);
+        }
         if (stopped.status !== 0) {
             throw new Error(`payload host did not stop: ${describe(stopped)}`);
         }
@@ -260,12 +288,17 @@ export class PayloadHost implements HarnessHost {
     private lifecycle(args: string[]): CommandResult {
         return spawnSync(this.launcher, args, {
             encoding: "utf8",
-            env: {
-                PATH: process.env.PATH ?? "/usr/bin:/bin",
-                XDG_DATA_HOME: this.dataDir,
-                EIDNARA_HOST_TEST_PHASE_CAP_MS: "30000",
-            },
+            env: this.env(),
+            timeout: LAUNCHER_MS,
         });
+    }
+
+    private env(): Record<string, string> {
+        return {
+            PATH: process.env.PATH ?? "/usr/bin:/bin",
+            XDG_DATA_HOME: this.dataDir,
+            EIDNARA_HOST_TEST_PHASE_CAP_MS: "30000",
+        };
     }
 }
 

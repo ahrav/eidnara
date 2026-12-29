@@ -418,6 +418,23 @@ impl PreparedOutcome {
         }
     }
 
+    /// Adds what `member` gives as the member `name` of a JSON object that is answered. `member`
+    /// is asked for no other outcome, so what it takes from elsewhere is not lost to an error.
+    pub(crate) fn with_member(
+        mut self,
+        name: &str,
+        member: impl FnOnce() -> Option<Value>,
+    ) -> Self {
+        if let Self::Response(output) = &mut self
+            && let PreparedSource::Json(value) = &mut output.source
+            && let Some(object) = Arc::get_mut(value).and_then(Value::as_object_mut)
+            && let Some(member) = member()
+        {
+            object.insert(name.to_owned(), member);
+        }
+        self
+    }
+
     /// Attaches `after` to a response; any other outcome drops it unrun.
     pub fn after_response(self, after: Option<AfterResponse>) -> Self {
         match (self, after) {

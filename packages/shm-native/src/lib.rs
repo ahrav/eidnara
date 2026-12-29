@@ -862,6 +862,8 @@ pub fn attach(env: &Env, descriptor: Unknown<'_>) -> Result<u32> {
 fn setup_error(failure: std::io::Error) -> Error {
     if setup::is_identity_mismatch(&failure) {
         error("shared-memory identity mismatch")
+    } else if setup::is_host_full(&failure) {
+        error("shared-memory setup failed: the daemon serves as many connections as it can")
     } else {
         error("shared-memory setup failed")
     }

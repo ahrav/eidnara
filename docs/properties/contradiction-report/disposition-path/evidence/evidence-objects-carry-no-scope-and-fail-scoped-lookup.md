@@ -16,8 +16,8 @@ states what it answers for evidence.
 
 - `object_state_sql` selects `COALESCE(dec.scope_id, obs.scope_id)` with
   `LEFT JOIN decisions` and `LEFT JOIN observations`
-  (`crates/kernel/src/envelope.rs:1899-1913`); `object_state_from` reads it
-  into `ObjectState.scope_id` (`:1915-1922`). The doc comment: "Decisions
+  (`crates/kernel/src/envelope.rs:1885-1899`); `object_state_from` reads it
+  into `ObjectState.scope_id` (`:1901-1908`). The doc comment: "Decisions
   and observations are the object kinds that carry a scope and an evidence
   citation; every other kind reads `None` for both" (`:1924-1925`).
 - `evidence_meta` has no `scope_id` column (`crates/kernel/src/schema.rs:
@@ -55,7 +55,7 @@ only`).
 
 None in time. Structural: the schema has no project binding for evidence.
 Evidence enters through `kernel.artifact.ingest.*` routes, which are
-project-bound at the route level (`kernel_route_scope`, `mod.rs:422-448`)
+project-bound at the route level (`kernel_route_scope`, `mod.rs:441-467`)
 but store no scope on the row.
 
 ## What a test must construct
@@ -73,7 +73,7 @@ but store no scope on the row.
 
 ### Q: What does "visible to the caller's project scope" mean for a scope-less evidence object?
 
-- Sources examined: P4 R2 and U1 Approach step 2; `envelope.rs:1899-1925`;
+- Sources examined: P4 R2 and U1 Approach step 2; `envelope.rs:1885-1911`;
   `project.rs:199-206`; `schema.rs:94`, `:139`; `kernel_routes/mod.rs:
   422-448`; `docs/host-wire-protocol.md:26` (bearer key, no per-actor
   principal).

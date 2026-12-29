@@ -204,7 +204,8 @@ impl KernelStore {
     /// # Errors
     ///
     /// Returns [`KernelError::InvalidInput`] when `now` is negative. Any maintenance, writer,
-    /// lease-fence, SQLite, or artifact-GC failure propagates.
+    /// lease-fence, SQLite, or artifact-GC failure propagates, but for the failure of one artifact candidate, which
+    /// `failed_candidates` counts; a lost fence at a candidate propagates.
     pub fn run_staging_maintenance(
         &self,
         now: i64,

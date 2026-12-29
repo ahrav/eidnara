@@ -105,7 +105,10 @@ function fakeAddonModule(
 async function fixtureRoot(dir: string): Promise<string> {
     mkdirSync(join(dir, "packages"), { recursive: true });
     mkdirSync(join(dir, "fixture-inputs"), { recursive: true });
-    cpSync(join(rootDir, "release"), join(dir, "release"), { recursive: true });
+    mkdirSync(join(dir, "release"));
+    for (const file of ["host-release.json", "production-inputs.lock.json"]) {
+        cpSync(join(rootDir, "release", file), join(dir, "release", file));
+    }
     cpSync(join(rootDir, PAYLOAD_TARGET.dir), join(dir, PAYLOAD_TARGET.dir), {
         recursive: true,
     });

@@ -207,7 +207,9 @@ impl HandlerCore {
         request: Value,
     ) -> PreparedOutcome {
         let consented = match self.management_binding(channel, &request, CANDIDATES) {
-            Ok((_, binding)) => binding.config.contradiction_candidates_enabled,
+            Ok((_, binding)) => {
+                binding.memory_on() && binding.config.contradiction_candidates_enabled
+            }
             Err(outcome) => return outcome,
         };
         let (scope, parsed) =

@@ -1,16 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { disposeAll } from "../src/harness-primitives";
+import { createdId, rowFor } from "../src/memory-tool-results";
 import { PiTestHarness } from "../src/pi-harness";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
 import { RustTestHarness } from "../src/rust-harness";
 import { missingPayloadFiles, PAYLOAD_DIR_ENV, PayloadHost } from "../src/rust-runner/payload-host";
 import { rustPrereqs } from "../src/rust-scenario-support";
-import {
-    DEFAULT_SCRIPTED_TOOL_USAGE,
-    findToolResultText,
-    publishedToolName,
-    runScriptedToolCall,
-} from "../src/scripted-tool-call";
+import { runScriptedPiToolCall } from "../src/scripted-pi-tool-call";
+import { runScriptedToolCall } from "../src/scripted-tool-call";
 
 const PAYLOAD_DIR = process.env[PAYLOAD_DIR_ENV];
 const SUITE_TIMEOUT_MS = 900_000;
@@ -30,18 +27,6 @@ const AFTER = {
 
 function words(text: string): Set<string> {
     return new Set(text.toLowerCase().match(/[a-z0-9]+/g) ?? []);
-}
-
-function createdId(resultText: string): string {
-    const id = /"objectId":"(mem_[0-9a-f]{32})"/.exec(resultText)?.[1];
-    if (!id) throw new Error(`memory create returned no object: ${resultText}`);
-    return id;
-}
-
-function rowFor(result: string, objectId: string): { header: string; body: string } | null {
-    const lines = result.split("\n");
-    const at = lines.findIndex((line) => line.includes(` id=${objectId} `));
-    return at < 0 ? null : { header: lines[at] ?? "", body: lines[at + 1] ?? "" };
 }
 
 function expectDenseOnly(result: string, objectId: string, content: string): void {
@@ -66,35 +51,6 @@ function expectExactRow(result: string, objectId: string, content: string, menti
             : /^\[1\] \[memory\] .* match=fused lanes=exact provenance=unknown(?:\s|$)/,
     );
     expect(row?.body).toBe(content);
-}
-
-let piCallCounter = 0;
-
-async function piToolCall(
-    pi: PiTestHarness,
-    tool: string,
-    input: Record<string, unknown>,
-): Promise<string> {
-    const callId = `toolu_payload_pi_${++piCallCounter}`;
-    let published = false;
-    pi.mock.reset();
-    pi.mock.addMatcher((body) => {
-        if (published) return null;
-        const name = publishedToolName(body, tool);
-        if (!name) return null;
-        published = true;
-        return {
-            content: [{ type: "tool_use", id: callId, name, input }],
-            stop_reason: "tool_use" as const,
-            usage: DEFAULT_SCRIPTED_TOOL_USAGE,
-        };
-    });
-    pi.mock.setDefault({ text: "scripted tool follow-up", usage: DEFAULT_SCRIPTED_TOOL_USAGE });
-    await pi.sendPrompt(`Run ${tool}.`);
-    if (!published) throw new Error(`Pi never published ${tool}`);
-    const result = findToolResultText(pi, callId);
-    if (result === null) throw new Error(`Pi returned no tool_result for ${tool}`);
-    return result;
 }
 
 async function searchUntilRanked(
@@ -152,7 +108,11 @@ describe.skipIf(!PAYLOAD_DIR)("fused search through a built payload", () => {
                     })
                 ).resultText;
             const piSearch = (query: string, sources?: string[]) =>
-                piToolCall(pi, "eidnara_search", sources ? { query, sources } : { query });
+                runScriptedPiToolCall(
+                    pi,
+                    "eidnara_search",
+                    sources ? { query, sources } : { query },
+                );
             const create = (content: string) => ({
                 action: "create",
                 content,
@@ -169,7 +129,7 @@ describe.skipIf(!PAYLOAD_DIR)("fused search through a built payload", () => {
                 ).resultText,
             );
             const piBefore = createdId(
-                await piToolCall(pi, "eidnara_memory", create(BEFORE.content)),
+                await runScriptedPiToolCall(pi, "eidnara_memory", create(BEFORE.content)),
             );
 
             expect(await ocSearch(BEFORE.query, ["memory"])).toContain(FALLBACK);
@@ -188,7 +148,7 @@ describe.skipIf(!PAYLOAD_DIR)("fused search through a built payload", () => {
                 ).resultText,
             );
             const piAfter = createdId(
-                await piToolCall(pi, "eidnara_memory", create(AFTER.content)),
+                await runScriptedPiToolCall(pi, "eidnara_memory", create(AFTER.content)),
             );
 
             for (const [search, before, after] of [

@@ -1,6 +1,10 @@
 import type { PluginContext } from "../../plugin/types";
 import { HOST_SDK_READ_TIMEOUT_MS, withTimeout } from "../../shared/with-timeout";
-import { recordChildSession, type SessionMetadataReadState } from "./live-session-state";
+import {
+    type LiveSessionState,
+    recordSession,
+    type SessionMetadataReadState,
+} from "./live-session-state";
 
 const MAX_SESSION_METADATA_READ_ATTEMPTS = 2;
 const SESSION_METADATA_RETRY_DELAY_MS = 1_000;
@@ -21,12 +25,18 @@ export interface SessionDirectoryDeps {
     directory?: string;
     /** Caches each session's first resolved route root so later daemon calls use the same root. */
     sessionDirectoryBySession?: Map<string, string>;
+    /** The directory that a record of OpenCode's named; see `recordSession`. */
+    namedDirectoryBySession?: Map<string, string>;
     /** The maximum attempt count denotes a completed read; failures carry the earliest retry time. */
     sessionMetadataReadStateBySession?: Map<string, SessionMetadataReadState>;
     /** Tracks sessions whose directory response has a non-empty string `parentID`. */
     subagentSessions?: Set<string>;
     /** Tracks child sessions whose directory response carries the internal `eidnara-` title prefix. */
     internalChildSessions?: Set<string>;
+    /** What OpenCode's record says of each session; see `recordSession`. */
+    sessionOrigins?: LiveSessionState["sessionOrigins"];
+    /** A session whose deletion is remembered is read no more and gets nothing installed. */
+    deletedSessions?: LiveSessionState["deletedSessions"];
 }
 
 export type SessionDirectoryResolver = (
@@ -41,8 +51,12 @@ export function knownSessionDirectory(deps: SessionDirectoryDeps, sessionId: str
 /**
  * The daemon keys session state by `(session, project_root)`, so all calls for one session use one
  * directory. A missing, failed, or slow read pins the fallback directory so later successful reads
- * cannot change the daemon route. Child classification is independent of routing and gets one
- * retry after a failed first read.
+ * cannot change the daemon route. The record's word on the session, its parent for one, is independent
+ * of routing and gets one retry after a first read that failed or, where the caller keeps
+ * `sessionOrigins`, did not name the session. A record of another session is a failed read. A
+ * deletion drops the read's state, and an answer that comes behind it installs nothing; while the
+ * deletion is remembered, no read begins. `recordSession` drops it too for a session whose word is
+ * forgotten behind a thousand others, and the next caller reads its record again.
  */
 export async function resolveSessionDirectory(
     deps: SessionDirectoryDeps,
@@ -66,6 +80,7 @@ export async function resolveSessionDirectory(
         (fallbackDirectory && fallbackDirectory.length > 0
             ? fallbackDirectory
             : knownSessionDirectory(deps, sessionId));
+    if (deps.deletedSessions?.has(sessionId)) return fallback;
     const sessionClient = deps.client?.session;
     if (!sessionClient?.get) return pin(deps, sessionId, fallback);
     const attempts = metadataState?.inFlight
@@ -79,13 +94,9 @@ export async function resolveSessionDirectory(
             "session directory read timed out",
         ).then((response) => {
             const value = (response as { data?: unknown } | null)?.data;
-            return value && typeof value === "object"
-                ? (value as {
-                      directory?: unknown;
-                      parentID?: unknown;
-                      title?: unknown;
-                  })
-                : null;
+            if (!value || typeof value !== "object") return null;
+            const session = value as Record<string, unknown>;
+            return session.id === undefined || session.id === sessionId ? session : null;
         });
     if (metadataState?.inFlight === undefined) {
         metadataStates?.set(sessionId, {
@@ -94,32 +105,42 @@ export async function resolveSessionDirectory(
             inFlight,
         });
     }
-    try {
-        const session = await inFlight;
-        if (session) {
-            recordChildSession(deps, sessionId, session);
-            metadataStates?.set(sessionId, {
-                attempts: MAX_SESSION_METADATA_READ_ATTEMPTS,
-                retryAfterMs: Number.POSITIVE_INFINITY,
-            });
-        } else {
+    // Not so behind a deletion, nor once another caller of the same read has installed its answer.
+    const isLive = (): boolean =>
+        metadataStates === undefined || metadataStates.get(sessionId)?.inFlight === inFlight;
+    const installed = (directory: string): string =>
+        deps.sessionDirectoryBySession?.get(sessionId) ?? directory;
+    const settleWithoutWord = (): void => {
+        if (metadataStates?.get(sessionId)?.isForgotten) metadataStates.delete(sessionId);
+        else
             metadataStates?.set(sessionId, {
                 attempts,
                 retryAfterMs: Date.now() + sessionMetadataRetryDelayMs,
             });
-        }
-        const directory = session?.directory;
-        if (typeof directory === "string" && directory.length > 0) {
-            return pin(deps, sessionId, directory);
-        }
+    };
+    try {
+        const session = await inFlight;
+        const directory = nonEmptyDirectory(session?.directory) ?? fallback;
+        if (!isLive()) return installed(directory);
+        if (session) recordSession(deps, sessionId, session);
+        const complete = session !== null && (deps.sessionOrigins?.has(sessionId) ?? true);
+        if (complete)
+            metadataStates?.set(sessionId, {
+                attempts: MAX_SESSION_METADATA_READ_ATTEMPTS,
+                retryAfterMs: Number.POSITIVE_INFINITY,
+            });
+        else settleWithoutWord();
+        return pin(deps, sessionId, directory);
     } catch {
-        metadataStates?.set(sessionId, {
-            attempts,
-            retryAfterMs: Date.now() + sessionMetadataRetryDelayMs,
-        });
+        if (!isLive()) return installed(fallback);
+        settleWithoutWord();
         // Routing falls back to the launch directory without failing the caller.
     }
     return pin(deps, sessionId, fallback);
+}
+
+function nonEmptyDirectory(value: unknown): string | undefined {
+    return typeof value === "string" && value.length > 0 ? value : undefined;
 }
 
 /** The first resolution to reach `pin` wins; later resolutions return its cached directory. */

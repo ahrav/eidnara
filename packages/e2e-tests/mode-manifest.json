@@ -1,6 +1,6 @@
 {
     "schema": 1,
-    "header": "Every entry runs under `--mode rust`. Tier `rust-only` runs through the rust-mode direct-host fixture and skips itself when Cargo or the fixture is unavailable; tier `pi-rust` runs Pi against the rust-mode direct-host fixture, in process under `createAgentSession` and as the Pi RPC process under Node, and skips itself when the fixture, Pi, node, or the built extension is unavailable, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure. An entry whose every test is skipped carries `quarantined` with the reason; `validate-mode-manifest` refuses a fully skipped file without it and a marked file with live tests, and lists the quarantines it validated.",
+    "header": "Every entry runs under `--mode rust`. Tier `rust-only` runs through the rust-mode direct-host fixture and skips itself when Cargo or the fixture is unavailable; tier `pi-rust` runs Pi against the rust-mode direct-host fixture, in process under `createAgentSession` and as the Pi RPC process under Node, and skips itself when the fixture, Pi, node, or the built extension is unavailable, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure; `pi-rust-eviction` reads no such variable and skips with it set too. The `pi-rust` payload suites (`installed-start`, `payload-fused-search`, `payload-gateway-memory`) run Pi against the built payload instead and skip when `EIDNARA_E2E_PAYLOAD_DIR` is unset or empty, whatever `EIDNARA_E2E_REQUIRE_PI` says, and fail on a missing payload, Rust prerequisite, OpenCode or Pi once it names a directory; the `rust-only` `fixture-production-search` is gated on that variable alone as well and then fails on a missing payload or Rust prerequisite. The `rust-only` `opencode-sidebar-proxy` runs no daemon: it needs the pinned OpenCode on PATH alone and skips itself without it. The keyed arms run no daemon either: `keyed-arm-opencode` needs the pinned OpenCode on PATH and skips itself without it, and `keyed-arm-pi` needs the pinned Node on PATH and skips itself without it, unless `EIDNARA_E2E_REQUIRE_PI=1` turns that skip into a failure. An entry whose every test is skipped carries `quarantined` with the reason; `validate-mode-manifest` refuses a fully skipped file without it and a marked file with live tests, and lists the quarantines it validated.",
     "entries": [
         {
             "path": "tests/bedrock-only-opencode.test.ts",
@@ -94,6 +94,14 @@
             ]
         },
         {
+            "path": "tests/daemon-restart-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a Pi session that outlives its daemon (outside seat h107): with the daemon ended by SIGKILL, away for a turn and started again under the same data root, each statement the user typed is queued for capture once, the queue holds them in the order they were typed, and the next session of the project is given the last of three statements that each correct the one before, as it is where the daemon ran throughout",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/fixture-production-search.test.ts",
             "tier": "rust-only",
             "rationale": "the direct-host fixture started with `--query-route production --local-embeddings-manifest` over the built payload package that EIDNARA_E2E_PAYLOAD_DIR names logs the route at startup, admits its projection from the fixture admission records, and serves eidnara_search through the fused route while the default fixture answers from the labeled snapshot fallback; the recall run starts once search.lifecycle.status reports the projection Current at the kernel tip with one completed build; over sixty generic project memories, twenty-four human-written paraphrase questions report recall@5 and recall@10 for both, the route must reach the snapshot scan's recall at both depths, and the embedding lane must rank at least one target; the suite skips when EIDNARA_E2E_PAYLOAD_DIR is unset",
@@ -103,9 +111,105 @@
             ]
         },
         {
+            "path": "tests/gateway-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a provider that the user's OpenCode calls at a gateway: at a daemon with the session's own key and the product's answer to a claim, no summary leaves for the provider's address, nothing typed is queued, and /eidnara-status names the gateway, beside a session at the provider's own address whose summary the same daemon makes, and beside the same session at a daemon that takes its claim, where what is typed is queued and read at the gateway",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/incident-pool-green.test.ts",
             "tier": "rust-only",
             "rationale": "baseline-green incident variants executed in isolation through the incident-pool runner",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/installed-start.test.ts",
+            "tier": "pi-rust",
+            "rationale": "OpenCode and the Pi RPC process load their plugins from an install of the built packages, registered as setup registers them, and name no connection file: OpenCode's first message starts the daemon of the payload package that EIDNARA_E2E_PAYLOAD_DIR names, with the closure of the pinned OpenCode as its selection, and Pi and a second OpenCode join that daemon, each writing a memory and finding the others', and Pi's start brings it the closure of the pinned Pi; on a second data root Pi's first message starts it with that closure, and OpenCode joins and brings its own; the suite skips when EIDNARA_E2E_PAYLOAD_DIR is unset and fails when the payload, the pinned OpenCode, Node or Pi, or npm is missing",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/keyed-arm-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "the keyed arm of OpenCode in eval:ab: through the arm's own configuration and with no plugin loaded, the first call of the agent offers the lookup and the search over the log of the turns the arm lived, under the names OpenCode gives them, and the title call is the only one the gateway forwards",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/keyed-arm-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "the keyed arm of Pi in eval:ab: Pi's own process with every other extension off connects the log's tool server through its built-in client, and its first model call offers the lookup and the search under the names Pi gives them, with nothing forwarded and nothing of Eidnara offered",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/memory-epoch-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "OpenCode under native authority: a control tool call shows OpenCode replaying a tool-use turn's signed thinking; a project memory admitted while the next tool call runs leaves the follow-up's m0 unchanged, so a mock provider that binds signed thinking to its prefix with the error behavior accepts the follow-up, which replays the in-flight signed block and the issued call byte for byte with its exact result, and the next turn, which keeps every signed block and an m0 without the memory",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/memory-epoch-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "Pi under native authority: a control tool call shows Pi replaying a tool-use turn's signed thinking; a project memory admitted while the next tool call runs leaves the follow-up's m0 unchanged, so a mock provider that binds signed thinking to its prefix with the error behavior accepts the follow-up, which replays the in-flight signed block and the issued call byte for byte with its exact result, and the next turn, which keeps every signed block and an m0 without the memory",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/opencode-another-plugin.test.ts",
+            "tier": "rust-only",
+            "rationale": "another plugin of OpenCode's that puts its instructions ahead of the first prompt, as Superpowers does, over OpenCode, both plugins and the daemon in both orders of the plugin list: the model gets that text once in each request, also once a summary stands for the first prompt, and neither the summarizer nor the memory takes it for words of the user's",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/opencode-emptied-project-file.test.ts",
+            "tier": "rust-only",
+            "rationale": "an OpenCode session started beside the project config file against the direct-host fixture, behind a restart of opencode serve: with no file the stored project memory is in the request, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, it is not; with that whole file held aside by a save while the first prompt runs, the memory tool refuses and no request of the session carries it",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/opencode-own-compaction.test.ts",
+            "tier": "rust-only",
+            "rationale": "OpenCode's own compaction (`POST /session/:id/summarize`) inside a session Eidnara serves: with Eidnara folding and with its compaction off, also where OpenCode starts the compaction itself at a refusal for length, the requests behind the compaction hold what the user typed ahead of OpenCode's tail, in the fold or in OpenCode's summary; with Eidnara disabled OpenCode's requests hold its summary (the control); the summary tests are repeated with the setting given to the daemon and the plugin alike; the request behind a compaction OpenCode starts at a full window ends with OpenCode's own message to go on where the two agree and with Eidnara disabled",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/opencode-sidebar-proxy.test.ts",
+            "tier": "rust-only",
+            "rationale": "the TUI part of the plugin finds the plugin's server on loopback where HTTP_PROXY is set and NO_PROXY names no loopback address, in the Bun that the pinned OpenCode embeds, which a plain request to the same address shows to use the proxy",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/other-root-reads-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "two project roots of one daemon, against the direct-host fixture: a route at a root without a session's transform lineage is refused by session.status and session.delete as by the facade tools, so it is served no history segment and deletes no row, while the session's own root is served; a route at another root that sends mirror.pull is given no note, while the root that wrote the note reads it",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/pair-memory.test.ts",
+            "tier": "pi-rust",
+            "rationale": "two open Pi sessions of one project on one daemon, by `scripts/pair-memory.ts`, while B stores, corrects and retires rules, A stores one and A folds: the other session's next typed turn holds a stored rule, no later request of it holds a corrected or retired one, and none holds a rule twice",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -120,9 +224,43 @@
             ]
         },
         {
+            "path": "tests/payload-gateway-memory.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a daemon of the built payload package that EIDNARA_E2E_PAYLOAD_DIR names, first started with no harness, serves an OpenCode session at a Git repository's root and a Pi RPC session in a directory under it through an explicit connection file; each writes one memory with its eidnara_memory tool and finds it with eidnara_search; then a gateway process of the payload's launcher binds a workspace mapped from Pi's directory, Find returns exactly the two memories, beside a memory of another workspace that holds the query's word and was seeded through the launcher, and Read serves each one's text, the active selection file and the connection file keep their bytes, inode and modification time, and each plugin's search still finds its memory and each plugin writes and finds one more afterwards; the suite skips when EIDNARA_E2E_PAYLOAD_DIR is unset and fails when the payload, OpenCode, or Pi is missing",
+            "contract_refs": [
+                "ID5",
+                "C4",
+                "C8"
+            ]
+        },
+        {
+            "path": "tests/pi-capture-emptied-project-file.test.ts",
+            "tier": "pi-rust",
+            "rationale": "what the daemon queues for capture from a Pi RPC session started beside the project config file against the direct-host fixture: with no file the typed message and the answer are queued, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, nothing is",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/pi-emptied-project-file.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a Pi session started beside the project config file against the direct-host fixture: with no file the stored project memory is in the request, and with a whole file that sets memory.enabled to false, or with that file left at 0 bytes by a refused write, it is not; beside the 0-byte file the memory tool stores nothing and the search renders no memory; with that whole file held aside by a save while the first prompt runs, the memory tool refuses and no request of the session carries it",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/pi-evicted-text.test.ts",
+            "tier": "pi-rust",
+            "rationale": "the text of a compaction that Eidnara has Pi write, against the direct-host fixture: behind a request that had summaries of its own beside the history, a pass that the plugin declines and a session file opened over a daemon with a fresh store each tell the model every message, itself or under a summary",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/pi-rust-delivery.test.ts",
             "tier": "pi-rust",
-            "rationale": "Pi knowledge delivery under native authority against the direct-host fixture: a compaction-off Pi session with a stored project memory gets it in m0 exactly once per request across turns and one Pi compaction, a memory written mid-session reaches the next pass, Pi's compaction requests carry no project-memory block or session-history shell, the provider sees one request per completed turn, and the fixture reports no summarizer firing",
+            "rationale": "Pi knowledge delivery under native authority against the direct-host fixture: a compaction-off Pi session with a stored project memory gets it in m0 exactly once per request across turns and one Pi compaction, a memory written mid-session waits for the session's next HARD and stays out of m0 across turns and Pi's compaction, Pi's compaction requests carry no project-memory block or session-history shell, the provider sees one request per completed turn, and the fixture reports no summarizer firing",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -152,17 +290,17 @@
             ]
         },
         {
-            "path": "tests/rust-eidnara-reduce-roundtrip.test.ts",
-            "tier": "rust-only",
-            "rationale": "an agent eidnara_reduce drop enters the daemon queued-drop ledger and is consumed on the next producer-backed bust",
+            "path": "tests/pi-todowrite-name.test.ts",
+            "tier": "pi-rust",
+            "rationale": "Pi's own process, started as the user starts it, beside another extension that brings a tool named todowrite: Pi starts in either order, each session of the process, also a new one, has that tool alone, Eidnara says once that it adds none and which key ends the notice, and with the key or without the other extension it says nothing",
             "contract_refs": [
                 "U5-PORT"
             ]
         },
         {
-            "path": "tests/rust-duplicate-tool-use-id.test.ts",
+            "path": "tests/rust-eidnara-reduce-roundtrip.test.ts",
             "tier": "rust-only",
-            "rationale": "served messages arrays keep tool_use ids unique when a queued drop is consumed",
+            "rationale": "an agent eidnara_reduce drop enters the daemon queued-drop ledger and is consumed on the next producer-backed bust",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -186,7 +324,7 @@
         {
             "path": "tests/rust-fm-oc-5.test.ts",
             "tier": "rust-only",
-            "rationale": "failure-mode drill 5: a paused host produces a transport timeout served raw, and passes recover after SIGCONT",
+            "rationale": "failure-mode drill 5: a paused host produces a transport timeout served raw, and passes recover after SIGCONT; a boundary look that runs out of its second costs its own pass alone, and the next pass and a memory write begun beside it are served on the same connection",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -194,7 +332,7 @@
         {
             "path": "tests/rust-fold-under-pressure.test.ts",
             "tier": "rust-only",
-            "rationale": "content pressure past the execute threshold lands a fold whose m0 shrinks the provider wire",
+            "rationale": "content pressure past the execute threshold lands a fold whose m0 shrinks the provider wire; a session that the provider refuses under a wrong context limit folds once OpenCode starts with the right one; a session whose request the model refused as too long is answered within two further prompts, once where the named limit is twice what the model takes and once with no named limit",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -218,7 +356,7 @@
         {
             "path": "tests/rust-multi-frame-delta.test.ts",
             "tier": "rust-only",
-            "rationale": "with no coverage every pass sends the whole captured array as one unpaged request, and a large provider-visible tail under the store's durable text limit stays intact",
+            "rationale": "with no coverage every pass sends the whole captured array as one unpaged request, and a large provider-visible tail over the store's durable text limit stays intact and refuses no pass",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -226,7 +364,7 @@
         {
             "path": "tests/rust-native-delivery.test.ts",
             "tier": "rust-only",
-            "rationale": "OpenCode knowledge delivery under native authority against the direct-host fixture: with an empty summarizer chain and OpenCode's own compaction on, a stored project memory reaches m0 exactly once per request over three turns, the provider sees one main request per turn, and the fixture reports no summarizer firing",
+            "rationale": "OpenCode knowledge delivery under native authority against the direct-host fixture: with an empty summarizer chain and OpenCode's own compaction on, a stored project memory reaches m0 exactly once per request over three turns, the provider sees one main request per turn, and the fixture reports no summarizer firing. Under Eidnara's fold authority a subagent has that memory ahead of its task and no history, and OpenCode's summary of its session does not have it",
             "contract_refs": [
                 "U5-PORT"
             ]
@@ -299,9 +437,121 @@
             ]
         },
         {
+            "path": "tests/start-directory-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "an OpenCode session in a subdirectory of a checkout goes by the project's `.eidnara/eidnara.jsonc` at the checkout's root, as Pi does and as the memory tools bind it: with the opt-out at the root the memory tool answers that memory is disabled; a file in the subdirectory alone is not the project's to the plugin, and the tool writes",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/start-directory-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "Pi started in a subdirectory of a checkout goes by the project's `.eidnara/eidnara.jsonc` at the checkout's root: with the opt-out at the root the memory tool answers that memory is disabled; a file in the subdirectory alone is not the project's to the plugin, and the tool writes",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/stored-credential-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "what the plugin takes from the pinned OpenCode of the credential of its calls (#1973): its own answer to `config/providers`, unedited, has OpenAI stated as not moved with the key of the environment alone, and as well with a stored key, a ChatGPT login, such a login beneath a configured key, or a configured header with a credential beside it",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/typed-capture-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "capture offers what the user typed (#1379): the Pi RPC process, with the project's prompt templates on and the project trusted, offers the typed line of a template and not its body, before the first model call and at the run's end, and stores the product's record of the typed line beside the user entry in its session file",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/command-run-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "a command of Eidnara ends a script that asks for it (owner-queue row 310): `opencode run --command` of the installed OpenCode with the built plugin and the real daemon prints the answer of the status, the flush and the memory list, exits by itself, and sends no model a request; a mark typed in the form that its answer prints reaches the daemon with each of its flags",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/drop-waiting-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "what waits for memory in a session of the installed OpenCode with the built plugin and no summarizer model: the status counts it, the question names the row up to which its yes holds and says where the review of sessions is on, the yes drops those rows alone, and the first turn behind a restart of OpenCode, which offers the whole session anew, queues none of them again",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/drop-waiting-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "what waits for memory from a session of the Pi process with the built extension: `pi -p` asks and drops on standard error, sends nothing to a model, exits, and leaves what came behind the question to the next question",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/untyped-prompt-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "capture offers only what a person typed (#1425): an `opencode run` of the installed OpenCode with the built plugin yields no user capture source for its prompt and a file piped on standard input beside it, which OpenCode joins in one text part that is neither synthetic nor ignored, and the stored part carries the not-typed mark for a later process",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/untyped-prompt-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "capture offers only what a person typed (#1379): a print-mode run of the Pi process with the built extension yields no user capture source for its prompt, the brief a subagent runner passes on the command line, nor for a file piped on standard input beside the prompt; Pi hands both to its input handlers with the source interactive",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/thinking-block-safety.test.ts",
             "tier": "rust-only",
-            "rationale": "thinking-block wire safety: no nudge text in a signed assistant, dropped text shells, and image parts under whole-arc history",
+            "rationale": "thinking-block wire safety: no nudge text in a signed assistant",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/standing-rules-pi.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a rule that the user stated once holds in a later Pi session: typed over the RPC process, read for memory by a scripted extractor behind Pi's own Bedrock sign-in, approved, and shown in the <project-memory> block of the first request and of two requests behind a published fold; so does a Japanese rule with its exception, and a sentence behind a question stays for the search",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/standing-rules-opencode.test.ts",
+            "tier": "rust-only",
+            "rationale": "the same rule typed in OpenCode's own server and carried by its own plugin: in the first request of a later session and in two behind a published fold",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/standing-rules-older-store.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a store that an earlier release filled, opened by this build: the release's daemon and Pi plugin read a rule of the user, and the first request behind the update shows it without anybody saying it again; needs EIDNARA_E2E_RELEASE_FIXTURE and EIDNARA_E2E_RELEASE_PI_PLUGIN and says NOT READ without them",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/summary-behind-a-lost-answer.test.ts",
+            "tier": "rust-only",
+            "rationale": "a pass whose answer was lost is sent again while the daemon writes a summary: over a real daemon with every call of the summarizer's model written down, the run keeps its summary and no second one begins for the same messages; where the daemon was started anew in between, the run is gone with it and is begun once more, once alone, behind the pause of a minute",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
+            "path": "tests/whole-history.test.ts",
+            "tier": "pi-rust",
+            "rationale": "a message that the model had before is in the request behind it or under a summary: every request of long OpenCode and Pi conversations is searched for messages that it tells neither themselves nor under a summary, while they grow to a thousand messages over restarts, where Eidnara meets them in the middle, and behind a recomp, an undo, an edit of the first prompt, a compaction of the harness's own and a change of hands",
             "contract_refs": [
                 "U5-PORT"
             ]

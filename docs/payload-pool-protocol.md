@@ -269,21 +269,29 @@ returns and both handles drop, or moves to the quarantined bucket.
 The host treats end-of-file on both data doorbells as proof that the peer
 dropped its rings and every lease. If the peer still holds either two seconds
 after the host endpoint retires, the backing charge moves to the quarantined
-bucket. If quarantine accounting fails, the charge stays active for the
+bucket. When the host later reads end-of-file on both data doorbells, the
+charge becomes active again and refunds after the host's last lease returns.
+If quarantine accounting fails, the charge stays active for the
 process lifetime. Storage whose release is unproved is never refunded.
 
 One connection commits 191,668,296 bytes: two mappings of 95,825,920 bytes and
 two ledgers of 8,228 bytes (187 blocks at 44 bytes). The host uses a fixed
-1 GiB ceiling (`MAX_RING_RESIDENT_BYTES` in
-`crates/host-runtime/src/ring_transport.rs`). The default and maximum
-`max_connections` is therefore 5. The replaced FIFO ring charged 64 MiB per
-direction and fitted 8.
+ceiling of 3,136 MiB (`MAX_RING_COMMITTED_BYTES` in
+`crates/host-runtime/src/ring_transport.rs`), which affords 17. One of them is
+for clients in the host's own process (`own_connections`), so the default and
+maximum `max_connections` is 16. All 17 commit 3,258,361,032 bytes.
 
 Blocks are backed on first touch. Pages are never returned to the kernel, so
-resident bytes grow toward the connection's charge over its lifetime.
-The ceiling bounds resident bytes, not only virtual commitment. Quarantined
-charges count against the same ceiling. Five quarantined connections exhaust
-the process until it restarts.
+resident bytes grow toward the connection's charge over its lifetime. The free
+list of a class is last in, first out, in the order in which the producer takes
+returned blocks back. One reclaim pass (Section 5) can take back several, and it
+visits them by ascending block id. What a connection holds therefore depends on
+how many blocks of a class were in use at once, in each direction, as well as on
+the size of their bodies. The ceiling is the most that could become resident,
+not what is. Quarantined charges count against the same ceiling. Sixteen
+quarantined connections leave no room for another client until one of their
+charges refunds or the process restarts. The room of the host's own process is
+counted apart, so none of them takes it.
 
 ## 10. Source-access contract
 
@@ -363,6 +371,8 @@ Each connection holds 63 terminal credits. A request takes one before dispatch.
 The credit returns when the terminal's block physically returns. Admitted
 requests cannot exceed the terminal inventory, and one block stays free for
 a pre-admission rejection.
+A `host.status` answer takes one too, before its task is spawned, and returns it
+with its block; with none left the request receives `server_busy`.
 
 The managed Rust client (`crates/host-runtime/src/client.rs`) and the native
 addon behind the TypeScript client (`packages/shm-native`) use the same rule.

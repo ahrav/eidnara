@@ -46,6 +46,11 @@ Do not turn a PR review into a repository-wide redesign.
   another component also implements, such as a dependency, another crate, or the
   TypeScript side, compare the two predicate by predicate. Report each other copy
   of a fixed defect as fixed, unaffected with the reason, or a finding.
+- **Where changes meet:** Ask who else uses the name, the word, the list, or the state
+  whose meaning this change moves, also where no line of theirs changed. Search for
+  each such name and read every use. In a stack of December 2026, two changes met in 36
+  places, and git joined 29 of them without a conflict. Of these a compiler or type
+  check named nine, a test run ten, and a reader alone the other ten.
 - **Security:** Check runtime validation at trust boundaries, credential handling,
   file ownership and symlink safety, unsafe Rust, FFI, and shared-memory lifetimes.
   Host bearer-key possession grants authority; caller identity fields do not.
@@ -82,7 +87,28 @@ Do not turn a PR review into a repository-wide redesign.
   depends on.
 - Changed property, contract, or test-evidence claims in Markdown are review
   scope. After the last commit and after each merge of `main`, re-resolve every
-  `path:line` and `path#Lnnn` anchor that points into a changed file.
+  `path:line` and `path#Lnnn` anchor that points into a changed file. A new citation
+  that stands beside a defined name takes the form `path#name`, which stays right
+  while lines move. A document with
+  the line `<!-- line anchors: pinned -->` directly below its title, after one blank
+  line, records lines and names of the trees that its text names: keep its `path:line`
+  and `path#name` citations in running text as they are, and resolve its links and each
+  citation you add.
+- A change that takes standing, approval, or delivery from a class of the user's
+  messages states how many real messages with a rule fall in that class, and how many
+  of their rules reach the project's next session with the change and without it. The
+  count starts at the harness and ends at the memory block of that session. Without
+  the message count and both rule counts the change does not merge. Tests of the new
+  rule pass while the user's rules stop arriving: #1526 landed in #1531 with its tests
+  green. In the replay that #1725 reports, 1,677 of all 2,788 conventions reached a
+  session on the build before #1531, and 719 on it.
+- A change that can move where a user's text is sent names the place before and after an
+  update alone, with every setting as the user left it. An update sends nobody's text to a
+  place where it did not go before without an act of the user. Walk each fallback, retry,
+  and default as a user with a gateway, with a second account, and with another region, and
+  name the test that holds the text back. A second model in the user's list, a notice that
+  suggests another provider, and a page of a release each sent text past a gateway in a
+  draft of 27 December 2026.
 - Request the smallest test that distinguishes the bug from correct behavior.
   Do not demand a framework, one test per input, or coverage for its own sake.
 - Suggest test deletion only when a named surviving test covers the same inputs,

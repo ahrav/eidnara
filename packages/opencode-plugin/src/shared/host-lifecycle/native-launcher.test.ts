@@ -6,12 +6,20 @@ import {
     existsSync,
     mkdtempSync,
     openSync,
+    readFileSync,
     rmSync,
     writeFileSync,
 } from "node:fs";
 import * as os from "node:os";
 import * as path from "node:path";
-import { NativeLaunchError, runNativeLifecycle } from "./native-launcher";
+import {
+    NativeLaunchError,
+    type NativeNetworkSettings,
+    type NativeStartupEnvelope,
+    runNativeLifecycle,
+    withNetworkSettings,
+} from "./native-launcher";
+import { networkSettings } from "./network-settings";
 
 const SECRET = "hunter2-credential-canary";
 
@@ -23,6 +31,12 @@ function scriptBinary(dir: string, body: string): string {
     writeFileSync(file, `#!/bin/sh\n${body}\n`);
     chmodSync(file, 0o700);
     return file;
+}
+
+/** The line of a script that waits until the command `until` is true and asks each `pause` seconds. It gives up by
+ * itself behind 1,800 turns, so that no script runs on where its test has failed or was stopped. */
+function shellWait(until: string, pause = 0.05): string {
+    return `n=0; until ${until}; do n=$((n + 1)); [ $n -lt 1800 ] || exit 1; sleep ${pause}; done`;
 }
 
 function probeResultJson(ok: boolean): string {
@@ -241,6 +255,162 @@ describe("native launcher output handling (U3 scenario 17)", () => {
         expect(error?.childMayHaveActed).toBe(true);
         // An uncapped 250ms stdio grace after the kill would land near 750ms.
         expect(performance.now() - started).toBeLessThan(deadlineMs + 150);
+    }, 10_000);
+
+    test("a child that may run late is answered for at the deadline, goes on, and is killed at its own time", async () => {
+        const [pid, told, done] = ["pid", "told", "done"].map((name) =>
+            path.join(dir, `late.${name}`),
+        ) as [string, string, string];
+        const binary = scriptBinary(
+            dir,
+            `trap '' PIPE\ntrap 'touch ${told}' USR1\necho $$ > ${pid}\nsleep 0.5\necho late\ntouch ${done}\nexec sleep 30`,
+        );
+        const isAlive = () => {
+            try {
+                return process.kill(Number(readFileSync(pid, "utf8")), 0);
+            } catch {
+                return false;
+            }
+        };
+        const until = async (reached: () => boolean) => {
+            while (!reached()) await Bun.sleep(10);
+        };
+        const started = performance.now();
+        const answered = runNativeLifecycle(
+            { kind: "test-binary", path: binary },
+            { command: "start", dataRoot: dir, deadlineMs: 250, killAfterMs: 1_500 },
+        );
+        await expect(answered).rejects.toMatchObject({ code: "timeout", childMayHaveActed: true });
+        expect(performance.now() - started).toBeLessThan(450);
+        expect(existsSync(done)).toBe(false);
+        await until(() => existsSync(done));
+        expect(existsSync(told)).toBe(true);
+        expect(isAlive()).toBe(true);
+        await until(() => !isAlive());
+        expect(performance.now() - started).toBeGreaterThan(1_450);
+    }, 10_000);
+
+    test("a start has a session of its own, and what stops with its caller has none", async () => {
+        // The sixth field of its line in /proc, behind a name that holds no blank.
+        const binary = scriptBinary(
+            dir,
+            `cut -d' ' -f1,6 /proc/$$/stat > ${path.join(dir, "session")}-$1; exit 3`,
+        );
+        for (const command of ["start", "stop", "restart", "probe"] as const) {
+            const late = command === "start" ? { killAfterMs: 10_000 } : {};
+            await expect(
+                runNativeLifecycle(
+                    { kind: "test-binary", path: binary },
+                    { command, dataRoot: dir, deadlineMs: 10_000, ...late },
+                ),
+            ).rejects.toMatchObject({ code: "malformed_output" });
+            const [pid, session] = readFileSync(path.join(dir, `session-${command}`), "utf8")
+                .trim()
+                .split(" ");
+            expect([command, session === pid]).toEqual([command, command === "start"]);
+        }
+    }, 60_000);
+
+    // `script` holds the other end of a terminal, which goes with it.
+    test.skipIf(Bun.which("script") === null)(
+        "a late start goes on when the terminal of its harness is closed",
+        async () => {
+            const at = (name: string) => path.join(dir, `hangup-${name}`);
+            const start = scriptBinary(
+                dir,
+                `trap '' USR1\ntouch ${at("copies")}\n${shellWait(`[ -e ${at("closed")} ]`)}\nsleep 0.2\ntouch ${at("copied")}`,
+            );
+            // It stands beside the start in the terminal, and shows that the end of that was heard there.
+            const beside = scriptBinary(
+                dir,
+                `trap 'touch ${at("heard")}; exit' HUP\ntouch ${at("listens")}\n${shellWait("false")}`,
+            );
+            const harness = path.join(dir, "hangup-harness.ts");
+            writeFileSync(
+                harness,
+                `import { spawn } from "node:child_process";
+            import { writeFileSync } from "node:fs";
+            import { runNativeLifecycle } from ${JSON.stringify(path.join(import.meta.dir, "native-launcher.ts"))};
+            spawn(${JSON.stringify(beside)}, { stdio: "ignore" });
+            const options = { command: "start", dataRoot: ${JSON.stringify(dir)}, deadlineMs: 1_000, killAfterMs: 60_000 } as const;
+            await runNativeLifecycle({ kind: "test-binary", path: ${JSON.stringify(start)} }, options).catch(() => undefined);
+            writeFileSync(${JSON.stringify(at("answered"))}, "");
+            setTimeout(() => undefined, 90_000);`,
+            );
+            const until = async (...names: string[]) => {
+                const end = performance.now() + 30_000;
+                while (!names.every((name) => existsSync(at(name)))) {
+                    if (performance.now() > end) throw new Error(`no ${names.join(", ")}`);
+                    await Bun.sleep(20);
+                }
+            };
+            const terminal = Bun.spawn(
+                ["script", "-qfc", `'${process.execPath}' '${harness}'`, "/dev/null"],
+                { stdin: "ignore", stdout: "ignore", stderr: "ignore" },
+            );
+            try {
+                await until("copies", "listens", "answered");
+                terminal.kill("SIGKILL");
+                await terminal.exited;
+                await until("heard");
+            } finally {
+                terminal.kill("SIGKILL");
+                // Behind a wait that failed as well, or the start would stand until it gives up.
+                writeFileSync(at("closed"), "");
+            }
+            await until("copied");
+        },
+        90_000,
+    );
+
+    test("a time for a late child is a start's alone and no less than its deadline, or no child is spawned", async () => {
+        const sentinel = path.join(dir, "late-budget-ran");
+        const target = {
+            kind: "test-binary",
+            path: scriptBinary(dir, `touch ${sentinel}`),
+        } as const;
+        const asked = [
+            ...(["stop", "restart", "probe"] as const).map((command) => ({ command, late: 2_000 })),
+            ...[Number.NaN, Number.POSITIVE_INFINITY, 2 ** 31, 999, -1].map((late) => ({
+                command: "start" as const,
+                late,
+            })),
+        ];
+        for (const { command, late } of asked) {
+            const options = { command, dataRoot: dir, deadlineMs: 1_000, killAfterMs: late };
+            await expect(runNativeLifecycle(target, options)).rejects.toMatchObject({
+                code: "usage_error",
+            });
+        }
+        await Bun.sleep(300);
+        expect(existsSync(sentinel)).toBe(false);
+    }, 10_000);
+
+    test("a start hears a moment ahead of the deadline that it is answered for, and can still say that its daemon stands", async () => {
+        const start = (onTold: string) => {
+            const marker = path.join(dir, "told-ahead");
+            rmSync(marker, { force: true });
+            const binary = scriptBinary(
+                dir,
+                `${onTold}\ntouch ${marker}\n${shellWait("false", 0.01)}`,
+            );
+            const answered = runNativeLifecycle(
+                { kind: "test-binary", path: binary },
+                { command: "start", dataRoot: dir, deadlineMs: 2_000, killAfterMs: 4_000 },
+            );
+            return { answered, ran: () => existsSync(marker) };
+        };
+        const stands = start(
+            `trap "echo '${successfulResultJson("start").replaceAll('"', '\\"')}'; exit 0" USR1`,
+        );
+        expect((await stands.answered).reason).toBe("started");
+        // One that has no ear for it yet ends by it, and that is no other failure than the deadline's.
+        const deaf = start("trap - USR1");
+        await expect(deaf.answered).rejects.toMatchObject({
+            code: "timeout",
+            childMayHaveActed: true,
+        });
+        expect(deaf.ran()).toBe(true);
     }, 10_000);
 
     test("the deadline clock starts at entry, so slow pre-spawn work spawns no child", async () => {
@@ -508,6 +678,103 @@ describe("native launcher output handling (U3 scenario 17)", () => {
         }
         expect(error).toBeInstanceOf(NativeLaunchError);
         expect(error?.code).toBe("usage_error");
+    });
+
+    test("network settings that do not fit beside the rest are left out by name", () => {
+        const network: NativeNetworkSettings = {
+            variables: { HTTPS_PROXY: "http://proxy.corp", NO_PROXY: "x".repeat(4_096) },
+            extra_ca_file: "/etc/corp.pem",
+            left_out: { ALL_PROXY: "value_too_long" },
+        };
+        const withKey = (length: number): NativeStartupEnvelope => {
+            const key = "k".repeat(length);
+            return { schema: 2, credentials: { OPENAI_API_KEY: key } };
+        };
+        const cap = 64 * 1024;
+        const size = (envelope: object) => Buffer.byteLength(JSON.stringify(envelope));
+        // The longest key beside which `added` still fits.
+        const longest = (added: NativeNetworkSettings) =>
+            cap - size({ ...withKey(0), network: added });
+        const named: NativeNetworkSettings = {
+            left_out: {
+                ALL_PROXY: "value_too_long",
+                HTTPS_PROXY: "no_room",
+                NO_PROXY: "no_room",
+                NODE_EXTRA_CA_CERTS: "no_room",
+            },
+        };
+
+        expect(withNetworkSettings(withKey(1), undefined)).toEqual(withKey(1));
+        for (const [length, expected] of [
+            [longest(network), network],
+            [longest(network) + 1, named],
+            [longest(named), named],
+        ] as const) {
+            const envelope = withNetworkSettings(withKey(length), network);
+            expect(envelope).toEqual({ ...withKey(length), network: expected });
+            expect(size(envelope)).toBeLessThanOrEqual(cap);
+        }
+        // Where the names alone do not fit, the start goes as it would without them.
+        expect(withNetworkSettings(withKey(longest(named) + 1), network)).toEqual(
+            withKey(longest(named) + 1),
+        );
+    });
+
+    test("maximum-size bypass lists reach the launcher or are left out by name", async () => {
+        const variables = {
+            NO_PROXY: "é".repeat(8_192),
+            no_proxy: "x".repeat(16_384),
+            HTTPS_PROXY: "http://one.proxy.invalid:3128",
+            http_proxy: "http://two.proxy.invalid:3128",
+        };
+        const extra_ca_file = "/fixtures/extra-ca.pem";
+        const network = networkSettings({ ...variables, NODE_EXTRA_CA_CERTS: extra_ca_file });
+        expect(network).toEqual({ variables, extra_ca_file });
+        if (!network) throw new Error("the fixture must have network settings");
+        const withPadding = (length: number): NativeStartupEnvelope => ({
+            schema: 2,
+            credentials: {
+                OPENAI_API_KEY: "a".repeat(16_384),
+                ANTHROPIC_API_KEY: "b".repeat(length),
+            },
+        });
+        const cap = 64 * 1024;
+        const room = cap - Buffer.byteLength(JSON.stringify({ ...withPadding(0), network }));
+        expect(room).toBeGreaterThan(0);
+        expect(room + 1).toBeLessThanOrEqual(16_384);
+
+        const input = path.join(dir, "network-envelope-input");
+        const binary = scriptBinary(
+            dir,
+            `cat > '${input}'\necho '${successfulResultJson("start")}'`,
+        );
+        const named: NativeNetworkSettings = {
+            left_out: {
+                NO_PROXY: "no_room",
+                no_proxy: "no_room",
+                HTTPS_PROXY: "no_room",
+                http_proxy: "no_room",
+                NODE_EXTRA_CA_CERTS: "no_room",
+            },
+        };
+        for (const [length, expected] of [
+            [room, network],
+            [room + 1, named],
+        ] as const) {
+            const envelope = withNetworkSettings(withPadding(length), network);
+            const result = await runNativeLifecycle(
+                { kind: "test-binary", path: binary },
+                { command: "start", dataRoot: dir, deadlineMs: 10_000, envelope },
+            );
+            expect(result.ok).toBe(true);
+            const bytes = readFileSync(input);
+            if (length === room) expect(bytes.byteLength).toBe(cap);
+            else expect(bytes.byteLength).toBeLessThan(cap);
+            expect(JSON.parse(bytes.toString("utf8"))).toEqual({
+                ...withPadding(length),
+                network: expected,
+            });
+        }
     });
 
     test("an envelope over the native 64 KiB cap is rejected before a child is spawned", async () => {

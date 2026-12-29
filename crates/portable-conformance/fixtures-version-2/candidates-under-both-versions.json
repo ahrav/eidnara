@@ -1,0 +1,21 @@
+{
+  "name": "the same sources take candidates on a binding of version 1 and on one of version 2 of one build: host_records does and memory does not",
+  "capability": {"source": "host_records", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory", "host_records"], "operations": ["find"], "expect": {"bound": {"version": 1}}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory", "host_records"], "operations": ["find"], "expect": {"bound": {"version": 2}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "memory", "key": "k", "revision": 1, "fields": ["delta"]}
+    ], "expect": {"refused": "malformed_request"}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "memory", "key": "k", "revision": 1, "fields": ["delta"]}
+    ], "expect": {"refused": "malformed_request"}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "k", "revision": 1, "fields": ["delta"]}
+    ], "expect": {"count": 1, "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [
+      {"source": "host_records", "key": "k", "revision": 1, "fields": ["delta"]}
+    ], "expect": {"count": 1, "sources": [{"source": "host_records", "outcome": "complete", "freshness": "current"}]}}}
+  ]
+}

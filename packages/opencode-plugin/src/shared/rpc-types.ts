@@ -6,6 +6,7 @@
 import type { FoldAuthorityStatus } from "./fold-authority-status";
 import { leavesCanonicalRows } from "./kernel-client/state";
 import type { LoggerDiagnostics } from "./logger";
+import type { SummarizerNotice } from "./summarizer-failure";
 
 export interface TailHygieneStatus {
     /** Tokens in active, non-protected tail content that the agent can reclaim. */
@@ -43,24 +44,29 @@ export interface SidebarSnapshot {
     fold_authority?: FoldAuthorityStatus;
     systemPromptTokens: number;
     history_segmentCount: number;
-    /** Historical history_segment rows retained while native compaction owns the window. */
-    archivedHistorySegmentCount?: number;
     /** Rows the kernel serves this project on the `explicit_search` surface. */
     memoryCount: number;
     /** True when the read behind `memoryCount` was truncated by the daemon's per-read bounds, making the count a lower bound. */
     memoryTruncated?: boolean;
+    /** How many of `memoryCount` cannot enter a block and are not known to be marked stale: the agent finds them by a search. The room of a block can leave out more. */
+    memoryBySearchAlone?: number;
+    /** How many of `memoryCount` the user marked stale, `atLeast` where the daemon was not asked about every row that can be. `null` where it did not say; absent where no row can be. */
+    memoryMarkedStale?: { count: number; atLeast: boolean } | null;
     /** The kernel's state key for that read, such as `available` or `unavailable:daemon_absent`. */
     memoryState: string | null;
-    memoryBlockCount: number;
+    /** The end of the root that the read behind `memoryCount` goes by, as a row shows it; absent where memory is off. */
+    memoryRoot?: string;
+    /** When `memoryRoots` returns a checkout and the block root is known, `blockRoot` shows the session path suffix and `memoryRoot` shows the checkout path suffix. */
+    blockRoot?: string;
     pendingOpsCount: number;
-    history_summarizerRunning: boolean;
+    /** Every answer of the server says it. It is absent where the terminal shows an earlier answer in place of a failed read. */
+    history_summarizerRunning?: boolean;
+    /** Why the summarizer's last run gave the session nothing; absent where it works, waits for its turn, or is off. */
+    summarizerNotice?: SummarizerNotice;
     history_segmentInProgress: boolean;
-    sessionNoteCount: number;
-    readyConditionalNoteCount: number;
     cacheTtl: string;
     /** Persistent runtime failure shown directly in the sidebar when non-null. */
     lastTransformError: string | null;
-    lastMemoryClassifierRunAt: number | null;
     projectIdentity: string | null;
     history_segmentTokens: number;
     factTokens: number;
@@ -74,7 +80,7 @@ export interface SidebarSnapshot {
      */
     profileTokens: number;
     /**
-     * conversationTokens estimates user and assistant text, reasoning, and image content excluding injected session-history, project-docs, and user-profile blocks.
+     * conversationTokens is what the other counts leave of the input. The plugin measures the history alone, so the system prompt, tools, and injected blocks are in it.
      */
     conversationTokens: number;
     /**
@@ -108,22 +114,6 @@ export interface SidebarSnapshot {
     coverageOrdinal?: number | null;
     newWorkTokens?: number | null;
     totalInputTokens?: number | null;
-    /**
-     * The session reports live recomp or session-upgrade progress; otherwise it reports null.
-     */
-    recompProgress?: {
-        /* */
-        kind?: "recomp" | "upgrade" | "embed" | "wrapup";
-        phase: "recomp" | "migration" | "done" | "failed" | "skipped";
-        processedMessages: number;
-        totalMessages: number;
-        passCount: number;
-        history_segmentsCreated: number;
-        message?: string;
-        note?: string;
-    } | null;
-    memory_classifierProgress?: { task: string; processed: number; total: number } | null;
-    memory_classifierBacklog?: Record<string, { pending: number; total: number }>;
 }
 
 /** A `+` suffix marks a truncated read; the count is a lower bound. */
@@ -133,26 +123,54 @@ export function formatMemoryCount(
     return `${snapshot.memoryCount}${snapshot.memoryTruncated ? "+" : ""}`;
 }
 
-/** When a state prevents reading canonical rows, displaying the state alone distinguishes a missing count from a measured zero. */
+/**
+ * A state that keeps the canonical rows back stands alone, and a snapshot without one says `unknown`: a zero means that a
+ * read counted none. A rule that came as a list or as a question is stored for the search alone. The user who sees the
+ * number go up would take it for one that each new session begins with. A rule marked stale is counted apart from those, since
+ * the ranked search does not find it. Where not every rule that can be stale was asked about, those for the search alone
+ * are not counted: some of them can be stale. Of a truncated read each count is a lower bound.
+ */
 export function formatMemoryStatus(
-    snapshot: Pick<SidebarSnapshot, "memoryCount" | "memoryTruncated" | "memoryState">,
+    snapshot: Pick<
+        SidebarSnapshot,
+        | "memoryCount"
+        | "memoryBySearchAlone"
+        | "memoryMarkedStale"
+        | "memoryTruncated"
+        | "memoryState"
+    >,
 ): string {
-    const state = snapshot.memoryState;
-    if (!state || state === "available") return formatMemoryCount(snapshot);
-    return leavesCanonicalRows(state) ? `${formatMemoryCount(snapshot)} (${state})` : state;
+    const { memoryState: state, memoryCount, memoryMarkedStale, memoryTruncated } = snapshot;
+    if (!state) return "unknown";
+    const count = formatMemoryCount(snapshot);
+    const isUnsettled = memoryMarkedStale === null || memoryMarkedStale?.atLeast === true;
+    const memoryBySearchAlone = isUnsettled ? 0 : (snapshot.memoryBySearchAlone ?? 0);
+    const part =
+        memoryBySearchAlone < memoryCount
+            ? `${count}, ${memoryBySearchAlone}${memoryTruncated ? "+" : ""}`
+            : count;
+    const served = memoryBySearchAlone > 0 ? `${part} by search alone` : count;
+    const counted = `${served}${markedStale(snapshot)}`;
+    if (state === "available") return counted;
+    return leavesCanonicalRows(state) ? `${counted} (${state})` : state;
+}
+
+function markedStale(
+    snapshot: Pick<SidebarSnapshot, "memoryMarkedStale" | "memoryTruncated">,
+): string {
+    const { memoryMarkedStale: marked, memoryTruncated } = snapshot;
+    if (marked === undefined) return "";
+    if (marked === null) return " (marked stale unknown)";
+    const { count, atLeast } = marked;
+    if (count === 0 && !atLeast) return "";
+    return ` (${atLeast || memoryTruncated ? "at least " : ""}${count} marked stale)`;
 }
 
 export interface StatusDetail extends SidebarSnapshot {
-    tagCounter: number;
-    activeTags: number;
-    droppedTags: number;
     totalTags: number;
-    activeBytes: number;
     lastResponseTime: number;
-    lastNudgeTokens: number;
     lastTransformError: string | null;
     isSubagent: boolean;
-    pendingOps: Array<{ tagId: number; operation: string }>;
     contextLimit: number;
     windowGeometry?: {
         usableSoft: number;
@@ -206,9 +224,16 @@ export interface StatusDetail extends SidebarSnapshot {
     /** The compaction-timing lines `/eidnara-status` prints, heading first; absent when the daemon reported no summarizer timeline. */
     compactionTiming?: string[];
     foldAuthorityLines?: string[];
+    /** What the model calls of Eidnara's daemon took, as `/eidnara-status` prints it, heading first; absent where the daemon counts none. */
+    modelUsage?: string[];
     awsCredentials: string;
     /** The daemon's search admission line; absent when the status carries no search admission block. */
     searchAdmission?: string;
+    memoryNotice?: string;
+    /** That capture is on, or that nobody could tell; {@link memoryNotice} says where it is off. */
+    captureStatus?: string;
+    /** What `youngCheckoutNotice` says of the session's checkout. Absent where it says nothing, for a session of two roots, and where OpenCode has not named the session's directory. */
+    checkoutNotice?: string;
 }
 
 export interface RpcNotificationMessage {

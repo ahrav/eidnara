@@ -1,5 +1,10 @@
 # facade-a-claim-intent-digest-conflict-is-indistinguishable-from-a-store-fault
 
+<!-- line anchors: pinned -->
+
+Line numbers are those of the source tree that this record was copied from, the host repository at
+`eb6da6109`. Names are those of this workspace.
+
 ## Discovery trigger
 
 Task 3 asked what the claim intent ledger's request-digest conflict check does on

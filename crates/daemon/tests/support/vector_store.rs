@@ -408,13 +408,21 @@ impl Fixture {
     }
 
     pub fn recover(&self) -> Result<(String, SelectorState), Unavailable> {
+        self.recover_within(NonZeroUsize::new(8).unwrap())
+    }
+
+    /// Recovers with at most `bound` candidates beside the selected composition.
+    pub fn recover_within(
+        &self,
+        bound: NonZeroUsize,
+    ) -> Result<(String, SelectorState), Unavailable> {
         recover(
             &self.store,
             self.transaction(),
             &self.expected(),
             NonZeroUsize::new(4).unwrap(),
             u64::MAX,
-            NonZeroUsize::new(8).unwrap(),
+            bound,
         )
         .map(|recovered| (recovered.composition.digest, recovered.selector))
     }

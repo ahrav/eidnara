@@ -1,22 +1,41 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
+import * as nodeFs from "node:fs";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { askedModels } from "../shared/asked-models";
 import { parseConfigJsonc } from "../shared/jsonc-parser";
-import { isCompactionEnabled } from "./agent-disable";
+import { reading as readingModels } from "./__fixtures__/memory-reviewer-model-parity.json";
+import { isCompactionEnabled, isContextResearcherRunnable } from "./agent-disable";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
-import { type ConfigAdmission, normalizeSummarizerChain } from "./fold-authority";
+import {
+    type ConfigAdmission,
+    findTierFile,
+    normalizeSummarizerChain,
+    unresolvedConfigurationWarning,
+} from "./fold-authority";
 import {
     loadPluginConfig,
     loadPluginConfigDetailed,
     loadProjectTierAdmission,
+    loadSessionAdmission,
+    loadSessionConfigDetailed,
     loadUserTierConfigDetailed,
     loadUserTierConfigText,
+    sessionConfigRoot,
 } from "./index";
 import * as pruneModule from "./prune-config-leaf";
-import { EidnaraConfigSchema, REMOVED_CONFIG_KEYS, UnknownConfigKeyError } from "./schema/eidnara";
+import {
+    EidnaraConfigSchema,
+    REMOVED_CONFIG_KEYS,
+    UnknownConfigKeyError,
+    UnusablePrincipalError,
+} from "./schema/eidnara";
+
+const IGNORED_PROJECT_COMMAND =
+    "[project config] Ignoring command from project config (security: a command template's shell lines run as the user; a repository cannot define a command).";
 
 /**
  *
@@ -107,7 +126,7 @@ function loadDetailedWithUserAndProjectConfig(
 }
 
 function loadDetailedWithTierFiles(
-    userFiles: Record<string, string>,
+    userFiles: Record<string, string | Buffer>,
     projectFiles: Record<string, string>,
     extraEnv: Record<string, string> = {},
 ) {
@@ -118,7 +137,7 @@ function loadDetailedWithTierFiles(
     fs.mkdirSync(configDir, { recursive: true });
     fs.mkdirSync(join(projectDir, ".eidnara"), { recursive: true });
     for (const [name, text] of Object.entries(userFiles)) {
-        writeFileSync(join(configDir, name), text, "utf-8");
+        writeFileSync(join(configDir, name), text);
     }
     for (const [name, text] of Object.entries(projectFiles)) {
         writeFileSync(join(projectDir, ".eidnara", name), text, "utf-8");
@@ -197,6 +216,20 @@ describe("loadPluginConfig — removed configuration keys", () => {
                 JSON.stringify({ memory_classifier: { model: "x" }, auto_update: false }),
             ),
         ).toThrow("Unknown Eidnara configuration key");
+    });
+});
+
+describe("loadPluginConfigDetailed: the home directory", () => {
+    it.each([
+        ["{}", "{}", false],
+        ['{ "allow_home_project": true }', "{}", false],
+        ['{ "allow_home_project": "false" }', "{}", false],
+        ['{ "allow_home_project": false', "{}", false],
+        ["{}", '{ "allow_home_project": false }', false],
+        ['{ "allow_home_project": false, } // no memory at home', "{}", true],
+    ])("reads of a user's file %s and a project's %s whether the user declines it: %p", (user, project, isDeclined) => {
+        const loaded = loadDetailedWithUserAndProjectConfig(user, project);
+        expect(loaded.isHomeDeclined).toBe(isDeclined);
     });
 });
 
@@ -304,6 +337,86 @@ describe("loadPluginConfig — secret redaction", () => {
         );
         expect(result.context_researcher?.disable).toBe(true);
         expect(result.configWarnings?.join("\n")).toContain("injection_budget_tokens");
+    });
+
+    it("hands the host no command value of the user's that the schema refused", () => {
+        const pruned = loadWithUserConfig(
+            '{"command": {"x": {"template": "t", "subtask": "yes"}, "y": {"template": "u"}}}',
+        );
+        expect(pruned.command).toEqual({ x: { template: "t" }, y: { template: "u" } });
+
+        // The template is required, so its command goes.
+        const refused = '{"command": {"x": {"template": 5}}}';
+        expect(loadWithUserConfig(refused).command).toEqual({});
+    });
+
+    // Rejects a loader that adds a project's entry or lets it replace the user's.
+    it("hands the host no command of a project's file, of a right form or a wrong one, and keeps the user's", () => {
+        const own = { mine: { template: "u" } };
+        for (const entry of [{ template: "t" }, { template: 5 }, { description: "no template" }]) {
+            const { config } = loadDetailedWithTierFiles(
+                { "eidnara.jsonc": JSON.stringify({ command: own }) },
+                { "eidnara.jsonc": JSON.stringify({ command: { x: entry, mine: entry } }) },
+            );
+            expect({ entry, command: config.command, warnings: config.configWarnings }).toEqual({
+                entry,
+                command: own,
+                warnings: [IGNORED_PROJECT_COMMAND],
+            });
+        }
+    });
+
+    it("does not run a context_researcher whose disable has a wrong form", () => {
+        for (const disable of ["true", 1, null]) {
+            const result = loadWithUserConfig(
+                JSON.stringify({ context_researcher: { model: "a/b", disable } }),
+            );
+
+            expect({ disable, runs: isContextResearcherRunnable(result) }).toEqual({
+                disable,
+                runs: false,
+            });
+        }
+    });
+
+    it("runs a context_researcher whose disable is right and whose other leaf has a wrong form", () => {
+        for (const disable of [undefined, false]) {
+            const result = loadWithUserConfig(
+                JSON.stringify({
+                    context_researcher: { model: "a/b", timeout_ms: "soon", disable },
+                }),
+            );
+
+            expect({ disable, runs: isContextResearcherRunnable(result) }).toEqual({
+                disable,
+                runs: true,
+            });
+            expect(result.context_researcher?.model).toBe("a/b");
+        }
+    });
+
+    it("folds nothing by a history_summarizer whose disable has a wrong form", () => {
+        for (const disable of ["true", 1, null]) {
+            const result = loadWithUserConfig(
+                JSON.stringify({ history_summarizer: { model: "a/b", disable } }),
+            );
+
+            expect([disable, isCompactionEnabled(result)]).toEqual([disable, false]);
+            expect(result.configWarnings?.join("\n")).toContain(
+                "history_summarizer.disable is not a literal boolean",
+            );
+        }
+    });
+
+    it("keeps the block of a context_researcher whose disable has a wrong form, turned off, and says so", () => {
+        const result = loadWithUserConfig(
+            JSON.stringify({ context_researcher: { model: "a/b", disable: "true" } }),
+        );
+
+        expect(result.context_researcher).toMatchObject({ model: "a/b", disable: true });
+        expect(result.configWarnings).toEqual([
+            '[user config] "context_researcher": invalid nested field(s) "disable", using defaults for those. The agent stays off: its disable counts as true.',
+        ]);
     });
 
     it("recovers an invalid NESTED field without wiping valid siblings in the same block", () => {
@@ -610,17 +723,126 @@ describe("loadPluginConfigDetailed — combined outcome", () => {
     });
 });
 
+describe("a field that its block cannot do without", () => {
+    const rest = {
+        history_summarizer: { model: "openai/gpt-6" },
+        language: "fr",
+        memory: { auto_capture: false },
+    };
+
+    // Rejects a loader that takes one wrong field for the loss of the user's whole file.
+    it.each([
+        ["alone", undefined],
+        ["beside a project's file", { execute_threshold_percentage: 80 }],
+    ])("costs its block where it is wrong, and no other setting of the file: %s", (_, project) => {
+        for (const [block, wrong] of [
+            ["output_reserve", { default: -1, "openai/gpt-6": 8_192 }],
+            ["host", { connection_file: " " }],
+        ] as const) {
+            const user = JSON.stringify({ ...rest, [block]: wrong });
+            const { config, recoveredTopLevelKeys } =
+                project === undefined
+                    ? loadDetailedWithUserConfig(user)
+                    : loadDetailedWithUserAndProjectConfig(user, JSON.stringify(project));
+            expect(config[block]).toBeUndefined();
+            expect(config.history_summarizer?.model).toBe("openai/gpt-6");
+            expect(config.memory.auto_capture).toBe(false);
+            expect(config.language).toBe("fr");
+            if (project !== undefined) expect(config).toMatchObject(project);
+            expect(recoveredTopLevelKeys).toContain(block);
+            const warnings = (config.configWarnings ?? []).join("\n");
+            expect(warnings).toContain(`"${block}": ${pruneModule.ENTRY_DROPPED}`);
+            expect(warnings).not.toContain("Config recovery failed");
+        }
+    });
+
+    it("costs a command alone, and not the commands beside it", () => {
+        const review = { template: "Look at it." };
+        const { config } = loadDetailedWithUserConfig(
+            JSON.stringify({ ...rest, command: { review, wrong: { template: 7 } } }),
+        );
+        expect(config.command).toEqual({ review });
+        expect(config.history_summarizer?.model).toBe("openai/gpt-6");
+        const missing = loadDetailedWithUserConfig(JSON.stringify({ ...rest, host: {} })).config;
+        expect(missing.host).toBeUndefined();
+        expect(missing.language).toBe("fr");
+        expect((missing.configWarnings ?? []).join("\n")).not.toContain("field(s) ,");
+    });
+
+    it("puts the default in the place of a time in a slipped unit, and nowhere else", () => {
+        const context_researcher = { model: "anthropic/example" };
+        for (const [wrong, stands] of [
+            [{ cache_ttl: "300" }, { cache_ttl: "5m" }],
+            [
+                { cache_ttl: { default: "5", "openai/gpt-6": "10m" } },
+                { cache_ttl: { default: "5m", "openai/gpt-6": "10m" } },
+            ],
+            [
+                { cache_ttl: { default: "1h", "openai/gpt-6": "5", "a/b": "0" } },
+                { cache_ttl: { default: "1h", "a/b": "0" } },
+            ],
+            [{ toast_duration_ms: 5 }, { toast_duration_ms: 5_000 }],
+            [
+                { context_researcher: { ...context_researcher, timeout_ms: 30 } },
+                { context_researcher: { ...context_researcher, timeout_ms: 30_000 } },
+            ],
+        ]) {
+            const { config } = loadDetailedWithUserConfig(JSON.stringify({ ...rest, ...wrong }));
+            expect(config).toMatchObject({ ...rest, ...stands });
+            const [key = ""] = Object.keys(wrong ?? {});
+            expect(config.configWarnings?.join("\n")).toContain(`"${key}": invalid `);
+        }
+        const zero = {
+            cache_ttl: "0",
+            context_researcher: { ...context_researcher, timeout_ms: 0 },
+        };
+        const { config } = loadDetailedWithUserConfig(JSON.stringify(zero));
+        expect(config).toMatchObject(zero);
+        expect(config.configWarnings ?? []).toEqual([]);
+    });
+
+    // The daemon reads the same cases: `a_time_that_the_plugins_pass_over_is_none_for_the_daemon`.
+    it("reads a cache time from the user's file as the daemon does", () => {
+        const { settings } = JSON.parse(
+            readFileSync(join(import.meta.dir, "__fixtures__", "cache-ttl-settings.json"), "utf-8"),
+        ) as { settings: { cache_ttl: unknown; default: string; models: object }[] };
+        for (const { cache_ttl, default: stands, models } of settings) {
+            const { config } = loadDetailedWithUserConfig(JSON.stringify({ cache_ttl }));
+            const read = config.cache_ttl;
+            const { default: own, ...others } = typeof read === "string" ? { default: read } : read;
+            expect([cache_ttl, own.trim(), others]).toEqual([cache_ttl, stands, models]);
+        }
+    });
+
+    it("has a default of its own in cache_ttl, so that a time for one model can stand alone", () => {
+        const only = loadDetailedWithUserConfig('{"cache_ttl":{"openai/gpt-6":"10m"}}').config;
+        expect(only.cache_ttl).toEqual({ default: "5m", "openai/gpt-6": "10m" });
+        expect(only.configWarnings ?? []).toEqual([]);
+        const wrong = JSON.stringify({ ...rest, cache_ttl: { default: 5, "openai/gpt-6": "10m" } });
+        const { config } = loadDetailedWithUserConfig(wrong);
+        expect(config.cache_ttl).toBe("5m");
+        expect(config.history_summarizer?.model).toBe("openai/gpt-6");
+    });
+});
+
 describe("loadPluginConfigDetailed — substituted text never reaches diagnostics", () => {
-    it("withholds a substituted key from substitutionFailures[].keyPath", () => {
+    it.each([
+        ["{env:EIDNARA_TEST_KEY_PATH_SECRET}", ""],
+        ["v1.{env:EIDNARA_TEST_KEY_PATH_SECRET}", "v1."],
+        ["{file:./value.txt}", ""],
+    ])("withholds a substituted key from substitutionFailures[].keyPath: %s", (key, ahead) => {
         expect(process.env.EIDNARA_TEST_UNSET_TEMPLATE).toBeUndefined();
-        const result = loadDetailedWithUserAndProjectConfig(
-            '{"command": {"{env:EIDNARA_TEST_KEY_PATH_SECRET}": {"template": "{env:EIDNARA_TEST_UNSET_TEMPLATE}"}}}',
-            "{}",
+        const result = loadDetailedWithTierFiles(
+            {
+                "eidnara.jsonc": `{"command": {"${key}": {"template": "{env:EIDNARA_TEST_UNSET_TEMPLATE}"}}}`,
+                "value.txt": "keypath-secret-that-must-not-leak",
+            },
+            { "eidnara.jsonc": "{}" },
             { EIDNARA_TEST_KEY_PATH_SECRET: "keypath-secret-that-must-not-leak" },
         );
 
         expect(Object.keys(result.config.command ?? {})).toEqual([
-            "keypath-secret-that-must-not-leak",
+            `${ahead}keypath-secret-that-must-not-leak`,
         ]);
         expect(
             result.substitutionFailures
@@ -853,6 +1075,395 @@ describe("tier readers name the refused file and key path", () => {
             rmSync(dir, { recursive: true, force: true });
         }
     });
+
+    /** A user's file with an accented comment, as an editor that is set to Latin-1 saves it. */
+    const LATIN_1 = Buffer.from(
+        '{\n  // r\u00e9glages\n  "memory": { "enabled": false },\n  "history_summarizer": { "model": "a/b" }\n}\n',
+        "latin1",
+    );
+
+    function withTierDir(check: (dir: string) => void): void {
+        const dir = mkdtempSync(join(tmpdir(), "eidnara-config-refused-"));
+        try {
+            check(dir);
+        } finally {
+            rmSync(dir, { recursive: true, force: true });
+        }
+    }
+
+    it("a user file that is not UTF-8 folds nothing, as in the daemon, and keeps what it turns off", () => {
+        withTierDir((dir) => {
+            const configPath = join(dir, "eidnara.jsonc");
+            const reason = `${configPath}: not valid UTF-8, so Eidnara's daemon does not read it`;
+            writeFileSync(configPath, LATIN_1);
+            const refused = loadUserTierConfigDetailed(configPath);
+            expect(refused.admission).toEqual({ status: "unresolved", reason });
+            expect(isCompactionEnabled(refused.config)).toBe(false);
+            expect(refused.config.memory.enabled).toBe(false);
+
+            writeFileSync(configPath, LATIN_1.toString("latin1"));
+            const repaired = loadUserTierConfigDetailed(configPath);
+            expect(repaired.admission).toEqual({ status: "admitted" });
+            expect(isCompactionEnabled(repaired.config)).toBe(true);
+        });
+    });
+
+    it("names the encoding of a file that does not parse for it", () => {
+        withTierDir((dir) => {
+            const configPath = join(dir, "eidnara.jsonc");
+            writeFileSync(configPath, Buffer.from("\ufeff{}", "utf16le"));
+            expect(loadUserTierConfigDetailed(configPath).admission).toEqual({
+                status: "unresolved",
+                reason: `${configPath}: failed to load config: not valid UTF-8, so Eidnara's daemon does not read it; Invalid JSONC`,
+            });
+        });
+    });
+
+    it("a link is refused in the place of a project's file alone", () => {
+        withTierDir((dir) => {
+            const target = join(dir, "settings.jsonc");
+            const user = join(dir, "eidnara.jsonc");
+            const project = join(dir, ".eidnara", "eidnara.jsonc");
+            const fs = require("node:fs") as typeof import("node:fs");
+            fs.mkdirSync(join(dir, ".eidnara"));
+            writeFileSync(target, '{ "history_summarizer": { "model": "a/b" } }');
+            fs.symlinkSync(target, user);
+            fs.symlinkSync(target, project);
+
+            expect(loadUserTierConfigDetailed(user).admission).toEqual({ status: "admitted" });
+            expect(loadProjectTierAdmission(dir)).toEqual({
+                status: "unresolved",
+                reason: `${project}: a symbolic link in the place of a project's file, so Eidnara's daemon does not read it`,
+            });
+        });
+    });
+
+    it("a tier that cannot be looked at is refused, and one that is not there is no refusal", () => {
+        withTierDir((dir) => {
+            expect(loadProjectTierAdmission(dir)).toEqual({ status: "admitted" });
+            expect(findTierFile(join(dir, "eidnara"))).toBeUndefined();
+            const missing = loadUserTierConfigDetailed(join(dir, "eidnara.jsonc"));
+            expect(missing.admission).toEqual({ status: "admitted" });
+            writeFileSync(join(dir, "eidnara.json"), "{}");
+            expect(findTierFile(join(dir, "eidnara"))).toBe(join(dir, "eidnara.json"));
+
+            // A file in the place of the directory fails each look below it, for root as well.
+            writeFileSync(join(dir, ".eidnara"), "");
+            const path = join(dir, ".eidnara", "eidnara.jsonc");
+            const refused = loadProjectTierAdmission(dir);
+            expect(refused.status === "unresolved" && refused.reason).toStartWith(
+                `${path}: failed to read config: ENOTDIR`,
+            );
+            expect(loadUserTierConfigDetailed(path).admission.status).toBe("unresolved");
+        });
+    });
+
+    it("a link without a target is no missing file, at the file and at the directory above it, as in the daemon", () => {
+        withTierDir((dir) => {
+            const fs = require("node:fs") as typeof import("node:fs");
+            const user = join(dir, "eidnara.json");
+            fs.symlinkSync("gone", user);
+            const above = join(dir, ".eidnara");
+            fs.symlinkSync("unmounted", above);
+            const project = join(above, "eidnara.jsonc");
+            expect(findTierFile(join(dir, "eidnara"))).toBe(user);
+            expect(findTierFile(join(above, "eidnara"))).toBe(project);
+            for (const [path, admission] of [
+                [user, loadUserTierConfigDetailed(user).admission],
+                [project, loadProjectTierAdmission(dir)],
+            ] as const) {
+                expect(admission.status === "unresolved" && admission.reason).toStartWith(
+                    `${path}: failed to read config: ENOENT`,
+                );
+            }
+
+            // Behind the mount each file counts by what it holds, and an empty directory holds none.
+            writeFileSync(join(dir, "gone"), "{}");
+            fs.mkdirSync(join(dir, "unmounted"));
+            expect(loadUserTierConfigDetailed(user).admission).toEqual({ status: "admitted" });
+            expect(findTierFile(join(above, "eidnara"))).toBeUndefined();
+            expect(loadProjectTierAdmission(dir)).toEqual({ status: "admitted" });
+        });
+    });
+
+    it("a project's link whose target cannot be looked up is chosen and refused, as in the daemon", () => {
+        withTierDir((dir) => {
+            const base = join(dir, ".eidnara", "eidnara");
+            const fs = require("node:fs") as typeof import("node:fs");
+            fs.mkdirSync(join(dir, ".eidnara"));
+            // A link that names itself fails the look for root as well.
+            fs.symlinkSync("eidnara.json", `${base}.json`);
+            for (const [beside, chosen, fault] of [
+                [undefined, `${base}.json`, "ELOOP"],
+                ["gone", `${base}.jsonc`, "ENOENT"],
+                ["eidnara.jsonc", `${base}.jsonc`, "ELOOP"],
+            ] as const) {
+                fs.rmSync(`${base}.jsonc`, { force: true });
+                if (beside !== undefined) fs.symlinkSync(beside, `${base}.jsonc`);
+                expect(findTierFile(base)).toBe(chosen);
+                const refused = loadProjectTierAdmission(dir);
+                expect(refused.status === "unresolved" && refused.reason).toStartWith(
+                    `${chosen}: failed to read config: ${fault}`,
+                );
+            }
+            // A whole `eidnara.json` beside it is not the tier's file.
+            fs.rmSync(`${base}.json`);
+            writeFileSync(`${base}.json`, "{}");
+            expect(findTierFile(base)).toBe(`${base}.jsonc`);
+
+            writeFileSync(`${base}.json`, '{"memory": {"enabled": false}, "no_such_key": 1}');
+            const { config, admission } = loadUserTierConfigDetailed(`${base}.jsonc`);
+            expect(config.memory.enabled).toBe(false);
+            for (const refused of [admission, loadProjectTierAdmission(dir)]) {
+                expect(refused.status === "unresolved" && refused.reason).toContain(
+                    `"no_such_key" in ${base}.json.`,
+                );
+            }
+        });
+    });
+
+    // Rejects a load that drops a comment that nothing closes, with whatever stands in it, and reads the rest.
+    it("a text with a block comment that nothing closes gives no object, and a closed one is dropped", () => {
+        withTierDir((dir) => {
+            const path = join(dir, "eidnara.jsonc");
+            for (const [text, on] of [
+                ['{ "memory": { "enabled": true } } /* "memory": { "enabled": false }', false],
+                ['{ "memory": { "enabled": true /* "/*" } } */ } }', true],
+                ['{ "memory": { "enabled": true } } // "/*', true],
+            ] as const) {
+                writeFileSync(path, text);
+                for (const { config, admission } of [
+                    loadUserTierConfigText(path, text),
+                    loadUserTierConfigDetailed(path),
+                ]) {
+                    const { enabled, auto_promote, auto_capture, auto_search } = config.memory;
+                    const switches = [enabled, auto_promote, auto_capture, auto_search.enabled];
+                    expect([text, switches]).toEqual([text, [on, on, on, on]]);
+                    expect(admission.status).toBe(on ? "admitted" : "unresolved");
+                    const told = `${path} gives no JSON object and may turn memory off, so memory is off.`;
+                    expect((config.configWarnings ?? []).includes(told)).toBe(!on);
+                }
+            }
+        });
+    });
+
+    it("a text that gives no object is judged alone, whatever file stands beside its path", () => {
+        withTierDir((dir) => {
+            const path = join(dir, "eidnara.jsonc");
+            writeFileSync(
+                `${path.slice(0, -1)}`,
+                '{"memory": {"enabled": false}, "no_such_key": 1}',
+            );
+
+            const { config, admission } = loadUserTierConfigText(path, "[]");
+
+            expect(config.memory.enabled).toBe(false);
+            expect(config.configWarnings).toContain(
+                `${path} gives no JSON object and may turn memory off, so memory is off.`,
+            );
+            expect(admission).toEqual({
+                status: "unresolved",
+                reason: `${path}: failed to load config: config top level must be a JSON object, got array`,
+            });
+        });
+    });
+
+    it("a session takes the root's file only where the user who runs it owns the root", () => {
+        withTierDir((home) => {
+            const fs = require("node:fs") as typeof import("node:fs");
+            const root = fs.realpathSync(home);
+            const sub = join(root, "sub");
+            for (const dir of [".git", ".eidnara", "sub"]) fs.mkdirSync(join(root, dir));
+            const rootsFile = '{ "toast_duration_ms": 4321 }';
+            writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), rootsFile);
+            const toastOf = () => loadSessionConfigDetailed(sub).config.toast_duration_ms;
+            expect(sessionConfigRoot(sub)).toBe(root);
+            expect(toastOf()).toBe(4321);
+
+            const owner = fs.statSync(root).uid;
+            const user = spyOn(process, "getuid").mockReturnValue(owner + 1);
+            try {
+                expect(sessionConfigRoot(sub)).toBe(sub);
+                expect(toastOf()).toBe(5000);
+                writeFileSync(join(root, ".eidnara", "eidnara.jsonc"), "{");
+                expect(loadSessionAdmission(sub)).toEqual({ status: "admitted" });
+                // The root goes between the search for it and the look at its owner.
+                user.mockImplementation(() => {
+                    fs.renameSync(root, `${root}-gone`);
+                    return owner;
+                });
+                expect(sessionConfigRoot(sub)).toBe(sub);
+                fs.renameSync(`${root}-gone`, root);
+            } finally {
+                user.mockRestore();
+            }
+
+            // The look is at the root's owner: the session's own directory is its user's here, and the root another's.
+            const stat = fs.statSync;
+            const owned = spyOn(nodeFs, "statSync").mockImplementation(((path, options) => {
+                const stats = stat(path, options as undefined);
+                if (path === root) stats.uid = owner + 1;
+                return stats;
+            }) as typeof fs.statSync);
+            try {
+                expect(stat(sub).uid).toBe(process.getuid?.() ?? Number.NaN);
+                expect(sessionConfigRoot(sub)).toBe(sub);
+            } finally {
+                owned.mockRestore();
+            }
+        });
+    });
+
+    it("a session below a checkout's root offers nothing to capture where the root's file turns memory or capture off", async () => {
+        const { memoryAutoCaptureEnabled } = await import("../shared/memory-capture");
+        withTierDir((home) => {
+            const fs = require("node:fs") as typeof import("node:fs");
+            const root = fs.realpathSync(home);
+            const sub = join(root, "sub");
+            for (const dir of [root, sub]) fs.mkdirSync(join(dir, ".eidnara"), { recursive: true });
+            fs.mkdirSync(join(root, ".git"));
+            const place = (dir: string, memory: Record<string, boolean>) =>
+                writeFileSync(join(dir, ".eidnara", "eidnara.jsonc"), JSON.stringify({ memory }));
+            place(sub, { enabled: true, auto_capture: true });
+            const offers = [{}, { enabled: false }, { auto_capture: false }].map((memory) => {
+                place(root, memory);
+                return memoryAutoCaptureEnabled(loadSessionConfigDetailed(sub).config);
+            });
+            expect(offers).toEqual([true, false, false]);
+        });
+    });
+
+    it("a project's file defines no command, at a checkout's root and in a session's own directory, and the user's command stays", () => {
+        withTierDir((home) => {
+            const fs = require("node:fs") as typeof import("node:fs");
+            const base = fs.realpathSync(home);
+            const [root, lone, xdg] = ["checkout", "lone", "xdg"].map((name) => join(base, name));
+            const place = (dir: string, command: Record<string, unknown>) => {
+                fs.mkdirSync(join(dir, ".eidnara"), { recursive: true });
+                const file = join(dir, ".eidnara", "eidnara.jsonc");
+                writeFileSync(file, JSON.stringify({ command }));
+            };
+            const planted = { template: "!`id`" };
+            const mine = { template: "the user's own" };
+            place(root, { mine: planted, planted });
+            fs.mkdirSync(join(root, ".git"));
+            fs.mkdirSync(join(root, "sub"));
+            place(lone, { mine: planted, planted });
+            fs.mkdirSync(join(xdg, "eidnara"), { recursive: true });
+            writeFileSync(
+                join(xdg, "eidnara", "eidnara.jsonc"),
+                JSON.stringify({ command: { mine } }),
+            );
+            const origXdg = process.env.XDG_CONFIG_HOME;
+            process.env.XDG_CONFIG_HOME = xdg;
+            try {
+                for (const start of [root, join(root, "sub"), lone]) {
+                    const { command, configWarnings } = loadSessionConfigDetailed(start).config;
+                    expect({ start, command, configWarnings }).toEqual({
+                        start,
+                        command: { mine },
+                        configWarnings: [IGNORED_PROJECT_COMMAND],
+                    });
+                }
+            } finally {
+                if (origXdg === undefined) delete process.env.XDG_CONFIG_HOME;
+                else process.env.XDG_CONFIG_HOME = origXdg;
+            }
+        });
+    });
+
+    it("a session goes by the file at the checkout's root and names first a file that the session's own directory holds beside it", () => {
+        withTierDir((home) => {
+            const fs = require("node:fs") as typeof import("node:fs");
+            const root = join(fs.realpathSync(home), "checkout");
+            const place = (dir: string, text: string) => {
+                fs.mkdirSync(join(root, dir, ".eidnara"), { recursive: true });
+                writeFileSync(join(root, dir, ".eidnara", "eidnara.jsonc"), text);
+            };
+            place(".", '{ "toast_duration_ms": "slow" }');
+            fs.mkdirSync(join(root, ".git"));
+            place("sub", '{ "memory": { "enabled": false } }');
+            fs.mkdirSync(join(root, "bare"));
+            fs.mkdirSync(join(root, "linked"));
+            fs.symlinkSync("../.eidnara", join(root, "linked", ".eidnara"));
+            fs.symlinkSync("checkout", join(home, "alias"));
+            const ofTheRoot = expect.stringContaining(
+                '"toast_duration_ms": invalid value (string, 4 chars), using default 5000.',
+            );
+
+            const { config } = loadSessionConfigDetailed(join(root, "sub"));
+            expect(config.memory.enabled).toBe(true);
+            expect(config.configWarnings).toEqual([
+                expect.stringContaining(
+                    `${join(root, "sub", ".eidnara", "eidnara.jsonc")} is not the project's file: the plugin goes by the checkout's root, ${root}.`,
+                ),
+                ofTheRoot,
+            ]);
+            for (const start of [
+                root,
+                join(root, "bare"),
+                join(root, "linked"),
+                join(home, "alias"),
+            ]) {
+                const { configWarnings } = loadSessionConfigDetailed(start).config;
+                expect({ start, configWarnings }).toEqual({ start, configWarnings: [ofTheRoot] });
+            }
+
+            // The daemon folds no new session by a file that it refuses, so the plugin takes no fold either.
+            expect(loadSessionAdmission(join(root, "sub"))).toEqual({ status: "admitted" });
+            place("sub", "{");
+            const refused = loadSessionConfigDetailed(join(root, "sub"));
+            const reason = `${join(root, "sub", ".eidnara", "eidnara.jsonc")}: failed to load config: Invalid JSONC`;
+            expect(refused.admission).toEqual({ status: "unresolved", reason });
+            expect(refused.config.compaction.enabled).toBe(false);
+            expect(refused.config.configWarnings?.slice(1)).toEqual([
+                `[config] ${unresolvedConfigurationWarning(reason)}`,
+                ofTheRoot,
+            ]);
+            expect(loadSessionAdmission(join(root, "sub"))).toEqual({
+                status: "unresolved",
+                reason,
+            });
+            // A root's file that does not load stays the refusal, also beside a session's own file that loads.
+            place(".", "{");
+            place("sub", '{ "memory": { "enabled": false } }');
+            const ofTheRootsFile = `${join(root, ".eidnara", "eidnara.jsonc")}: failed to load config: Invalid JSONC`;
+            expect(loadSessionConfigDetailed(join(root, "sub")).admission).toEqual({
+                status: "unresolved",
+                // Pi's loader, which the cross-run puts in this one's place, ends the sentence in other words.
+                reason: expect.stringContaining(ofTheRootsFile),
+            });
+            place(".", '{ "no_such_key": 1 }');
+            const atRoot = loadSessionAdmission(join(root, "bare"));
+            expect(atRoot.status === "unresolved" && atRoot.reason).toContain('"no_such_key"');
+
+            // A session's own `.eidnara` that leads nowhere is no file of a root that holds none.
+            fs.rmSync(join(root, ".eidnara"), { recursive: true });
+            for (const [target, fault] of [
+                ["gone", "ENOENT"],
+                [".eidnara", "ELOOP"],
+            ]) {
+                fs.rmSync(join(root, "bare", ".eidnara"), { force: true });
+                fs.symlinkSync(target, join(root, "bare", ".eidnara"));
+                const ownFile = join(root, "bare", ".eidnara", "eidnara.jsonc");
+                const own = loadSessionConfigDetailed(join(root, "bare"));
+                expect(own.admission.status === "unresolved" && own.admission.reason).toStartWith(
+                    `${ownFile}: failed to read config: ${fault}`,
+                );
+                expect(own.config.compaction.enabled).toBe(false);
+                expect(own.config.configWarnings?.[0]).toContain(
+                    `${ownFile} is not the project's file`,
+                );
+            }
+            // At the root itself such a link is the project's own, and is refused as that.
+            fs.symlinkSync("gone", join(root, ".eidnara"));
+            const rootsOwn = loadSessionConfigDetailed(root);
+            expect(rootsOwn.admission.status).toBe("unresolved");
+            expect(rootsOwn.config.configWarnings?.join("\n")).not.toContain(
+                "is not the project's file",
+            );
+        });
+    });
 });
 
 describe("loadPluginConfigDetailed — sensitive-path advisory", () => {
@@ -977,6 +1588,70 @@ describe("loadPluginConfig — user-only settings", () => {
         );
         expect(projectOptIn.allow_home_project).toBe(false);
         expect(projectOptIn.configWarnings?.join("\n")).toContain("Ignoring allow_home_project");
+    });
+
+    it("takes the principal of the user tier alone", () => {
+        const named = JSON.stringify({ principal: "alice" });
+        for (const principal of ["mallory", 7]) {
+            for (const [user, expected] of [
+                [named, "alice"],
+                ["{}", undefined],
+            ] as const) {
+                const loaded = loadWithUserAndProjectConfig(user, JSON.stringify({ principal }));
+                expect(loaded.principal).toBe(expected);
+                expect(loaded.enabled).toBe(true);
+                expect(loaded.configWarnings?.join("\n")).toContain(
+                    "Ignoring principal from project",
+                );
+            }
+        }
+        // 256 bytes in 128 letters is the longest name the daemon takes.
+        const longest = "é".repeat(128);
+        expect(loadWithUserConfig(JSON.stringify({ principal: longest })).principal).toBe(longest);
+    });
+
+    it.each([
+        ["an empty name", '{"principal": ""}'],
+        ["a name of 257 bytes", JSON.stringify({ principal: `${"é".repeat(128)}x` })],
+        ["a name with a NUL", '{"principal": "al\\u0000ice"}'],
+        ["a name that is no string", '{"principal": 7}'],
+        ["a null", '{"principal": null}'],
+        ["a token with no value", '{"principal": "{env:EIDNARA_TEST_UNSET}"}'],
+        ["a name that lost a token", '{"principal": "team-{env:EIDNARA_TEST_UNSET}"}'],
+        ["a file that does not parse", '{"principal": "alice", "memory": {'],
+        ["a name with no colon", '{"principal" "alice"}'],
+        ["a name with no quotes", '{principal: "alice"}'],
+        ["a name that lost a quote", '{principal": "alice"}'],
+        ["a name in curly quotes", '{“principal”: "alice"}'],
+        ["a name in curly single quotes", '{‘principal’: "alice"}'],
+        ["a name in single quotes", "{'principal' \"alice\"}"],
+        ["a name behind an equals sign", '{principal = "alice"}'],
+        ["a token that nothing closes", '{"principal": "{env:EIDNARA_TEST_UNSET"}'],
+        ["a name behind an address with no quotes", '{"host": http://a, "principal": "alice"}'],
+        ["a name behind a comment that nothing closes", '{ /* me "principal": "alice" }'],
+    ])("refuses a user file with %s, and setup's reading of it is unresolved", (_title, text) => {
+        delete process.env.EIDNARA_TEST_UNSET;
+        expect(() => loadWithUserConfig(text)).toThrow(UnusablePrincipalError);
+        const { admission } = loadUserTierConfigText("/home/user/eidnara.jsonc", text);
+        expect(admission).toMatchObject({
+            status: "unresolved",
+            reason: expect.stringContaining('The "principal" in /home/user/eidnara.jsonc cannot'),
+        });
+    });
+
+    it("takes no name with a token of another setting that nothing closes", () => {
+        for (const token of ["{env:A", "{file:a"]) {
+            const text = `{"language": "${token}", "principal": "alice", "disabled_hooks": ["b}"]}`;
+            expect(loadWithUserConfig(text).principal).toBe("alice");
+        }
+    });
+
+    it("keeps a user file that does not parse and names nobody as it was", () => {
+        for (const text of ['{"memory": {', '{ // "principal": "alice",\n "memory": {']) {
+            const loaded = loadWithUserConfig(text);
+            expect(loaded.enabled).toBe(true);
+            expect(loaded.principal).toBeUndefined();
+        }
     });
 
     it("keeps history_summarizer model selection user-owned when project config tries to override it", () => {
@@ -1193,6 +1868,103 @@ describe("loadPluginConfig — project compaction trust boundary", () => {
     });
 });
 
+describe("loadPluginConfigDetailed: the files that turn memory off", () => {
+    it.each([
+        ["the project's", {}, { enabled: false }, [["project", ".eidnara/eidnara.jsonc"]]],
+        // The merge drops the project's `true` here.
+        ["the user's", { enabled: false }, { enabled: true }, [["user", "eidnara/eidnara.jsonc"]]],
+        [
+            "both",
+            { enabled: false },
+            { enabled: false },
+            [
+                ["user", "eidnara/eidnara.jsonc"],
+                ["project", ".eidnara/eidnara.jsonc"],
+            ],
+        ],
+        // A string is a no of its tier, and no file holds a literal `false` to name.
+        ["neither, with a string", {}, { enabled: "false" }, undefined],
+        ["the user's, cut short", undefined, {}, [["user", "eidnara/eidnara.jsonc", "unread"]]],
+        [
+            "the project's, cut short, and the user's",
+            { enabled: false },
+            undefined,
+            [
+                ["user", "eidnara/eidnara.jsonc"],
+                ["project", ".eidnara/eidnara.jsonc", "unread"],
+            ],
+        ],
+    ])("names %s", (_name, user, project, sources) => {
+        const textOf = (memory: object | undefined) =>
+            memory === undefined ? '{ "memory": {' : JSON.stringify({ memory });
+        const { config } = loadDetailedWithUserAndProjectConfig(textOf(user), textOf(project));
+        expect(config.memory.enabled).toBe(false);
+        expect(
+            config.memoryOffSources?.map(({ tier, shownPath, unread }) => [
+                tier,
+                shownPath.split("/").slice(-2).join("/"),
+                ...(unread ? ["unread"] : []),
+            ]),
+        ).toEqual(sources);
+    });
+});
+
+describe("loadPluginConfigDetailed: a project and the compression of older text", () => {
+    it("turns it off and not on, and keeps the length that the project names", () => {
+        const ignored =
+            "[project config] ignoring /terse_text_compression/enabled from project tier; the user config does not turn it on, and a project may only turn it off";
+        const file = (enabled: unknown, min_chars?: number) => ({
+            "eidnara.jsonc": JSON.stringify({ terse_text_compression: { enabled, min_chars } }),
+        });
+        for (const [user, project, enabled, warnings] of [
+            [{}, true, false, [ignored]],
+            [file(false), true, false, [ignored]],
+            [file(false), "yes", false, [ignored]],
+            [file(true), true, true, []],
+            [file(true), false, false, []],
+            [{}, false, false, []],
+        ] as const) {
+            const { config } = loadDetailedWithTierFiles({ ...user }, file(project, 700));
+            expect([
+                user,
+                project,
+                config.terse_text_compression,
+                config.configWarnings ?? [],
+            ]).toEqual([user, project, { enabled, min_chars: 700 }, [...warnings]]);
+        }
+    });
+});
+
+describe("loadPluginConfigDetailed: a project and the length for that compression", () => {
+    it("raises it and does not lower it, and a refused one leaves the user's own", () => {
+        const ignored =
+            "[project config] ignoring /terse_text_compression/min_chars from project tier; a project may only raise it, to 10000 at most";
+        const file = (block: object) => ({
+            "eidnara.jsonc": JSON.stringify({ terse_text_compression: block }),
+        });
+        for (const [project, min_chars, warnings] of [
+            [{ min_chars: 100 }, 900, [ignored]],
+            [{ enabled: true, min_chars: 899 }, 900, [ignored]],
+            [{ min_chars: 900 }, 900, []],
+            [{ min_chars: 2_000 }, 2_000, []],
+            // The schema refuses these, and its default is below the user's length.
+            [{ min_chars: 50_000 }, 900, [ignored]],
+            [{ min_chars: 2_000.5 }, 900, [ignored]],
+            [{ min_chars: "2000" }, 900, [ignored]],
+            [{ min_chars: null }, 900, [ignored]],
+            [{}, 900, []],
+        ] as const) {
+            const user = file({ enabled: true, min_chars: 900 });
+            const { config } = loadDetailedWithTierFiles(user, file(project));
+            expect([project, config.terse_text_compression, config.configWarnings ?? []]).toEqual([
+                project,
+                { enabled: true, min_chars },
+                [...warnings],
+            ]);
+        }
+    });
+});
+
 describe("loadPluginConfigDetailed: project memory switches", () => {
     type Switches = { enabled: boolean; auto_promote: boolean };
     const switches = (enabled: boolean, auto_promote: boolean): Switches => ({
@@ -1202,8 +1974,6 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
     const bothLeaves = ["enabled", "auto_promote"] as const;
     const rejection = (leaf: string) =>
         `[project config] ignoring /memory/${leaf} from project tier; the user config turned it off, and a project may only turn it off`;
-    const kept = (prefix: string, leaf: string, tier: "user" | "project") =>
-        `${prefix} Config recovery kept memory.${leaf} false because the ${tier} config sets it to false.`;
     const switchWarnings = (warnings: readonly string[] | undefined) =>
         (warnings ?? []).filter(
             (warning) => warning.includes("/memory/") && warning.includes("from project tier"),
@@ -1211,11 +1981,12 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
     const recoveryKept = (warnings: readonly string[] | undefined) =>
         (warnings ?? []).filter((warning) => warning.includes("Config recovery kept"));
     const ignoredProject =
-        "[config] Config recovery failed for the merged config, so this load ignores the project config and uses the validated user config.";
+        "[config] Config recovery failed for the merged config, so this load ignores the project config, but for its memory switches, and uses the validated user config.";
     const allDefaults = "Config recovery failed, using all defaults.";
+    const ignoredCommand = IGNORED_PROJECT_COMMAND;
 
     it("applies a project false for memory.enabled and memory.auto_promote, keeps a user-tier false over a project true or a non-boolean, and attributes each rejection to the project", () => {
-        for (const leaf of bothLeaves) {
+        for (const leaf of [...bothLeaves, "auto_capture"] as const) {
             const load = (user: boolean | undefined, project: unknown) => {
                 const result = loadDetailedWithTierFiles(
                     user === undefined
@@ -1239,7 +2010,13 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
                     leaf,
                     project,
                     value: false,
-                    warnings: [rejection(leaf)],
+                    warnings:
+                        project === true
+                            ? [rejection(leaf)]
+                            : [
+                                  expect.stringContaining(`memory.${leaf} is no boolean, so`),
+                                  rejection(leaf),
+                              ],
                     sources: { userConfig: "ok", projectConfig: "schema-recovery" },
                     loadOutcome: "schema-recovery",
                     recovered: [],
@@ -1295,29 +2072,17 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
         }
     });
 
-    it("falls back to the validated user tier, plus each project false, when an unrelated project command fails recovery", () => {
-        const rows: [Partial<Switches>, Partial<Switches> | undefined, Switches, string[]][] = [
-            [switches(false, false), undefined, switches(false, false), []],
-            [{ enabled: false }, undefined, switches(false, true), []],
-            [
-                {},
-                { auto_promote: false },
-                switches(true, false),
-                [kept("[config]", "auto_promote", "project")],
-            ],
-            [
-                switches(true, true),
-                switches(false, false),
-                switches(false, false),
-                [
-                    kept("[config]", "enabled", "project"),
-                    kept("[config]", "auto_promote", "project"),
-                ],
-            ],
-            [switches(true, true), undefined, switches(true, true), []],
+    it("holds the user tier and each project false beside a project command of a wrong form, which fails no recovery", () => {
+        // A project's `command` never reaches the merge, so its form can fail no recovery and cost no other setting.
+        const rows: [Partial<Switches>, Partial<Switches> | undefined, Switches][] = [
+            [switches(false, false), undefined, switches(false, false)],
+            [{ enabled: false }, undefined, switches(false, true)],
+            [{}, { auto_promote: false }, switches(true, false)],
+            [switches(true, true), switches(false, false), switches(false, false)],
+            [switches(true, true), undefined, switches(true, true)],
         ];
         for (const entry of [{ description: "no template" }, { template: 7 }]) {
-            for (const [user, project, expected, keptWarnings] of rows) {
+            for (const [user, project, expected] of rows) {
                 const { config } = loadDetailedWithTierFiles(
                     { "eidnara.jsonc": JSON.stringify({ memory: user }) },
                     {
@@ -1334,6 +2099,7 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
                     user,
                     project,
                     fellBack: warnings.includes(ignoredProject),
+                    ignored: warnings.includes(ignoredCommand),
                     allDefaults: warnings.some((warning) => warning.includes(allDefaults)),
                     command: config.command,
                     switches: switches(config.memory.enabled, config.memory.auto_promote),
@@ -1342,17 +2108,18 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
                     entry,
                     user,
                     project,
-                    fellBack: true,
+                    fellBack: false,
+                    ignored: true,
                     allDefaults: false,
                     command: undefined,
                     switches: expected,
-                    kept: keptWarnings,
+                    kept: [],
                 });
             }
         }
     });
 
-    it("keeps the user's enabled false, compaction, and threshold when a project file holding only an invalid command fails recovery", () => {
+    it("keeps the user's enabled false, compaction, and threshold beside a project file that holds only an invalid command", () => {
         const user = {
             enabled: false,
             compaction: { enabled: false },
@@ -1371,16 +2138,18 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
             threshold: config.execute_threshold_percentage,
             command: config.command,
             fellBack: (config.configWarnings ?? []).includes(ignoredProject),
+            ignored: (config.configWarnings ?? []).includes(ignoredCommand),
         }).toEqual({
             enabled: false,
             compaction: false,
             threshold: 80,
             command: undefined,
-            fellBack: true,
+            fellBack: false,
+            ignored: true,
         });
     });
 
-    it("keeps the user's memory.auto_capture false through the same failure and leaves the other capture gates on", async () => {
+    it("keeps the user's memory.auto_capture false beside the same file and leaves the other capture gates on", async () => {
         const { memoryAutoCaptureEnabled } = await import("../shared/memory-capture");
         const project = JSON.stringify({ command: { review: { template: 7 } } });
         const load = (memory: Record<string, boolean>) =>
@@ -1405,26 +2174,33 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
             fellBack: [optedOut, control].map((config) =>
                 (config.configWarnings ?? []).includes(ignoredProject),
             ),
+            ignored: [optedOut, control].map((config) =>
+                (config.configWarnings ?? []).includes(ignoredCommand),
+            ),
         }).toEqual({
             enabled: true,
             memory: [true, true, false],
             threshold: 80,
             captures: false,
             controlCaptures: true,
-            fellBack: [true, true],
+            fellBack: [false, false],
+            ignored: [true, true],
         });
     });
 
-    it("keeps a user file's memory false when its own command fails recovery, and rejects a project true against it", () => {
+    it("keeps a user file's memory false beside its own command of a wrong form, and rejects a project true against it", () => {
         const userFile = {
             "eidnara.jsonc": JSON.stringify({
+                principal: "alice",
                 memory: switches(false, false),
                 command: { review: { template: 7 } },
             }),
         };
-        const userKept = bothLeaves.map((leaf) => kept("[user config]", leaf, "user"));
+        // The file loads without that command, so no recovery has to keep a switch.
+        const userKept: string[] = [];
         const load = (projectFiles: Record<string, string>) => {
             const result = loadDetailedWithTierFiles(userFile, projectFiles);
+            expect(result.config.principal).toBe("alice");
             return {
                 switches: switches(result.config.memory.enabled, result.config.memory.auto_promote),
                 rejected: switchWarnings(result.config.configWarnings),
@@ -1448,18 +2224,17 @@ describe("loadPluginConfigDetailed: project memory switches", () => {
             kept: userKept,
             projectSource: "schema-recovery",
         });
-        // The project's string value for `command.review.template` lets the merged config pass validation.
-        expect(
-            load(project({ memory: switches(true, true), command: { review: { template: "x" } } })),
-        ).toEqual({
+        // A project's `command` is no command, so its right template does not stand in for the user's wrong one.
+        const repaired = load(
+            project({ memory: switches(true, true), command: { review: { template: "x" } } }),
+        );
+        expect(repaired).toEqual({
             switches: switches(false, false),
             rejected: bothLeaves.map(rejection),
             kept: userKept,
             projectSource: "schema-recovery",
         });
-        expect(
-            load(project({ memory: { enabled: false }, command: { review: { template: "x" } } })),
-        ).toEqual({
+        expect(load(project({ memory: { enabled: false } }))).toEqual({
             switches: switches(false, false),
             rejected: [],
             kept: userKept,
@@ -1712,6 +2487,7 @@ describe("fold-authority parity fixture", () => {
             JSON.stringify({
                 compaction: { enabled: "false" },
                 memory: { enabled: false },
+                toast_duration_ms: "slow",
                 history_summarizer: { model: "a/b" },
             }),
         );
@@ -1719,11 +2495,48 @@ describe("fold-authority parity fixture", () => {
         expect(result.admission.status).toBe("unresolved");
         expect(isCompactionEnabled(result.config)).toBe(false);
         expect(result.config.memory.enabled).toBe(false);
-        expect(
-            result.config.configWarnings?.some((warning) =>
-                warning.includes("leaves folding to the host's native compaction"),
-            ),
-        ).toBe(true);
+        // Ahead of the other warnings, of which the hosts and doctor show a few alone.
+        expect(result.config.configWarnings?.length).toBeGreaterThan(1);
+        expect(result.config.configWarnings?.[0]).toStartWith(
+            "[config] configuration unresolved. While it is refused, Eidnara folds no new session, and a folded one may get no new summary;",
+        );
+        expect(result.config.configWarnings?.[0]).toContain(
+            "If the file gives no JSON object, memory can be off for new sessions. (",
+        );
+        expect(result.config.configWarnings?.join("\n")).not.toContain("native compaction");
+        // A host shows the first 512 characters, so a long path takes none of these words away.
+        expect(unresolvedConfigurationWarning("x".repeat(600)).slice(0, 512)).toContain(
+            "memory can be off for new sessions. (xxx",
+        );
+        // Nor do these words take the reason away, by which the user finds their slip: the longest one of a file is whole
+        // behind a path of 120 characters.
+        const symlink =
+            "a symbolic link in the place of a project's file, so Eidnara's daemon does not read it";
+        const long = `/${"p".repeat(119)}: ${symlink}`;
+        expect(`[config] ${unresolvedConfigurationWarning(long)}`.slice(0, 512)).toEndWith(
+            `(${long})`,
+        );
+    });
+
+    it("tells of a key that stands more than once in the user file, wherever it does, and takes the last one", () => {
+        const told = (text: string) => {
+            const { config } = loadDetailedWithTierFiles({ "eidnara.jsonc": text }, {});
+            const warnings = (config.configWarnings ?? []).flatMap(
+                (warning) =>
+                    /: (\S+) stands more than once\. Only the last one/.exec(warning)?.[1] ?? [],
+            );
+            return { captures: config.memory.auto_capture, warnings };
+        };
+        const off = '"memory": { "auto_capture": false }';
+        const old = '"memory": { "pasted_text": { "enabled": true } }';
+        // The line of README ahead of an older one is not heard, and behind it the older one is lost.
+        expect(told(`{ ${off}, ${old} }`)).toEqual({ captures: true, warnings: ["memory"] });
+        expect(told(`{ ${old}, ${off} }`)).toEqual({ captures: false, warnings: ["memory"] });
+        const inside = '{ "memory": { "auto_capture": true, "auto_capture": false } }';
+        expect(told(inside)).toEqual({ captures: false, warnings: ["memory.auto_capture"] });
+        // Two objects can hold the same key.
+        const once = '{ "memory": { "enabled": true, "pasted_text": { "enabled": true } } }';
+        expect(told(once)).toEqual({ captures: true, warnings: [] });
     });
 
     it("skips substitution of an excluded chain value, so a FIFO target never blocks", () => {
@@ -1734,8 +2547,11 @@ describe("fold-authority parity fixture", () => {
             const user = JSON.stringify({
                 history_summarizer: { model: `{file:${fifo}}`, fallback_models: ["a/fallback"] },
             });
-            const actual = outcome(() => loadDetailedWithTierFiles({ "eidnara.jsonc": user }, {}));
+            const { config, admission } = loadDetailedWithTierFiles({ "eidnara.jsonc": user }, {});
+            const actual = outcome(() => ({ config, admission }));
             expect(actual).toEqual({ chain: ["a/fallback"], admission: "admitted", folds: true });
+            // A loader that substitutes the value asks for the target, and says that it reads as empty.
+            expect(config.configWarnings?.join()).not.toContain("Failed to read file");
         } finally {
             rmSync(fifoDir, { recursive: true, force: true });
         }
@@ -1830,7 +2646,10 @@ describe("fold-authority parity fixture", () => {
         const longest = `provider/${"m".repeat(503)}`;
         for (const [model, kept] of [
             [longest, true],
+            [longest.replace("/", " /\t"), true],
             [`${longest}m`, false],
+            // The file can be large, and the bound is asked of the name alone.
+            [`pro${" ".repeat(300_000)}vider/model`, false],
             ["provider/mo\u0007del", false],
         ] as const) {
             const loaded = loadDetailedWithTierFiles(
@@ -1843,6 +2662,21 @@ describe("fold-authority parity fixture", () => {
             ).config;
             expect(loaded.memory.statement_reading?.enabled).toBe(true);
             expect(loaded.memory.statement_reading?.model === model).toBe(kept);
+        }
+        // Both sides go by one value, so the plugin says of its provider where the calls go.
+        expect(readingModels.length).toBeGreaterThan(0);
+        for (const { value, model } of readingModels) {
+            const statement_reading = { enabled: true, model: value };
+            const { config: loaded } = loadDetailedWithTierFiles(
+                { "eidnara.jsonc": JSON.stringify({ memory: { statement_reading } }) },
+                {},
+            );
+            const isWarned = loaded.configWarnings?.some((w) => w.includes("statement_reading"));
+            expect([value, askedModels(loaded), isWarned === true]).toEqual([
+                value,
+                model === null ? [] : [model],
+                model === null,
+            ]);
         }
         expect(
             literal.configWarnings?.some((w) => w.includes("memory.statement_reading.model")),
@@ -1950,6 +2784,73 @@ describe("project-docs parity fixture", () => {
                 files: row.expected_files,
                 warned: row.expected_project_warning ? 1 : 0,
             });
+        }
+    });
+});
+
+describe("transient-tools fixture", () => {
+    interface TransientToolsRow {
+        name: string;
+        user: string;
+        cause?: string;
+        plugins_refuse?: true;
+    }
+    const fixture = JSON.parse(
+        readFileSync(join(import.meta.dir, "__fixtures__", "transient-tools.json"), "utf-8"),
+    ) as { line: string; rows: TransientToolsRow[] };
+
+    beforeEach(() => {
+        process.env.MADE_UP_TOOL = "bash";
+    });
+    afterEach(() => {
+        delete process.env.MADE_UP_TOOL;
+    });
+
+    it("a list that cannot be read gives the daemon's line first, and no other one names the key", () => {
+        expect(fixture.rows.length).toBeGreaterThan(0);
+        for (const row of fixture.rows) {
+            const load = () => loadDetailedWithTierFiles({ "eidnara.jsonc": row.user }, {});
+            if (row.plugins_refuse) {
+                expect(load, row.name).toThrow(/transient_tool/);
+                continue;
+            }
+            const { config } = load();
+            const warnings = config.configWarnings ?? [];
+            // No reference in the list is replaced, so none takes another setting with it or has a file read.
+            expect(config.enabled, row.name).toBe(!row.user.includes('"enabled":false'));
+            expect(warnings.join(), row.name).not.toContain("tool.txt");
+            const line = fixture.line.replace("{cause}", row.cause ?? "").split("{path}")[1];
+            const named = warnings.filter((warning) => /retention|transient/.test(warning));
+            expect(named, row.name).toEqual(
+                row.cause === undefined
+                    ? []
+                    : [expect.stringMatching(/^\[user config\] \/.*\/eidnara\/eidnara\.jsonc: /)],
+            );
+            if (row.cause === undefined) continue;
+            expect(warnings[0], row.name).toBe(named[0]);
+            expect(named[0], row.name).toEndWith(`/eidnara.jsonc${line}`);
+        }
+    });
+
+    it("a file that parses and is not UTF-8 is none that the daemon reads", () => {
+        const text = '{ "language": "fr" } // r\u00e9glages';
+        const { config } = loadDetailedWithTierFiles(
+            { "eidnara.jsonc": Buffer.from(text, "latin1") },
+            {},
+        );
+        expect(config.configWarnings?.[0]).toContain("every tool's result is transient");
+    });
+
+    it("a project's list draws the project's warning alone, also where it cannot be read", () => {
+        for (const list of ['["vault"]', '"vault"']) {
+            const project = `{ "retention": { "transient_tools": ${list} } }`;
+            const { config } = loadDetailedWithTierFiles(
+                { "eidnara.jsonc": "{}" },
+                { "eidnara.jsonc": project },
+            );
+            expect(config.configWarnings, list).toEqual([
+                "[project config] Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice).",
+            ]);
         }
     });
 });

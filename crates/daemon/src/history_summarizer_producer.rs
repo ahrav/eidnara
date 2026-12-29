@@ -4,33 +4,39 @@
 //! This module interprets only ModelExecution request and stream payloads.
 
 use std::{
+    borrow::Cow,
     collections::{BTreeMap, HashMap},
     path::PathBuf,
     sync::{
-        Arc, Mutex, OnceLock,
+        Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak,
         atomic::{AtomicU64, Ordering},
     },
     time::Duration,
 };
 
 use async_trait::async_trait;
+use host_runtime::model_execution::backend::Harness;
+use host_runtime::model_execution::config::MAX_SEND_BODY_BYTES;
 use host_runtime::model_execution::protocol::{
     ErrorScope, STATUS_CANCELLED, STATUS_COMPLETED, STATUS_FAILED, STATUS_MISSING, STATUS_QUEUED,
     STATUS_RUNNING,
 };
+use host_runtime::model_execution::supervisor::{SessionKey, Supervisor};
+use host_runtime::model_execution::usage::UsageReceipt;
 use host_runtime::{
-    CallError, Client, ClientError, ClientRoute, EIDNARA_LAUNCH_NONCE_ENV, EIDNARA_MODULE_ID_ENV,
+    CLIENT_CANCEL_QUEUE_FRAMES, CLIENT_CLEANUP_QUEUE_FRAMES, CLIENT_HANDSHAKE_TIMEOUT, CallError,
+    Client, ClientError, ClientRoute, EIDNARA_LAUNCH_NONCE_ENV, EIDNARA_MODULE_ID_ENV,
     RequestOptions, ResponseStream, RouteHandle, RouteIdentity, RouteTarget, SendOutcome,
     StreamItem, TargetKind,
 };
 use serde_json::{Value, json};
+use tokio::{runtime::Handle, task::JoinHandle};
 use tokio_util::sync::CancellationToken;
 
 use crate::json_string::push_json_string;
 
 const DEFAULT_RUNNER_MODULE_ID: &str = "model_execution";
 pub(crate) const HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS: u32 = 32_000;
-pub(crate) const HISTORY_SUMMARIZER_TEMPERATURE: f64 = 0.1;
 const DEFAULT_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 const DEFAULT_AWAIT_TIMEOUT: Duration = Duration::from_secs(600);
 const RECOVERY_REDRAIN_TIMEOUT: Duration = Duration::from_secs(60);
@@ -163,6 +169,12 @@ impl From<CallError> for HistorySummarizerCallFailure {
     }
 }
 
+/// The code of a send refused here because its request is over the host's bound in bytes.
+pub(crate) const OVER_HOST_BOUND_CODE: &str = "request_over_host_bound";
+
+/// The code of a send refused here because its model is not in `provider/model` form.
+pub(crate) const INVALID_MODEL_CODE: &str = "invalid_model";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HistorySummarizerClientFailure {
     pub code: String,
@@ -214,9 +226,25 @@ pub enum RunState {
     Missing { detail: Option<String> },
 }
 
+/// [`RouteIdentity::provider_addresses`] as the daemon holds it for its own calls. An address can hold a secret, so it prints
+/// their number alone.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct StatedAddresses(pub BTreeMap<String, String>);
+
+/// What a route showed of its harness, its claims or its addresses, for a call of another route: none of it where that one
+/// is of another harness (`is_own` is false), of which it would say something untrue.
+pub(crate) fn shown_by<Shown: Clone + Default>(is_own: bool, shown: &Shown) -> Shown {
+    is_own.then_some(shown).cloned().unwrap_or_default()
+}
+
+impl std::fmt::Debug for StatedAddresses {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        self.0.len().fmt(f)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct HistorySummarizerProducerConfig {
-    pub connection_file: PathBuf,
     pub project_root: PathBuf,
     pub harness: String,
     pub module_id: String,
@@ -224,16 +252,12 @@ pub struct HistorySummarizerProducerConfig {
     pub await_timeout: Duration,
     pub cancellation: Option<CancellationToken>,
     pub credential_fingerprints: BTreeMap<String, String>,
+    pub provider_addresses: StatedAddresses,
 }
 
 impl HistorySummarizerProducerConfig {
-    pub fn new(
-        connection_file: impl Into<PathBuf>,
-        project_root: impl Into<PathBuf>,
-        harness: impl Into<String>,
-    ) -> Self {
+    pub fn new(project_root: impl Into<PathBuf>, harness: impl Into<String>) -> Self {
         Self {
-            connection_file: connection_file.into(),
             project_root: project_root.into(),
             harness: harness.into(),
             module_id: DEFAULT_RUNNER_MODULE_ID.to_owned(),
@@ -241,6 +265,7 @@ impl HistorySummarizerProducerConfig {
             await_timeout: DEFAULT_AWAIT_TIMEOUT,
             cancellation: None,
             credential_fingerprints: BTreeMap::new(),
+            provider_addresses: StatedAddresses::default(),
         }
     }
 }
@@ -300,10 +325,11 @@ pub enum HistorySummarizerProducerError {
 
 impl HistorySummarizerProducerError {
     /// `host_runtime::Client` prefixes every host-supplied terminal code with `host.`;
-    /// these are the two the daemon branches on.
+    /// these are the three the daemon branches on.
     pub(crate) const HOST_CODE_PREFIX: &'static str = "host.";
     pub(crate) const UNKNOWN_MODULE_CODE: &'static str = "host.unknown_module";
     pub(crate) const IDEMPOTENCY_CONFLICT_CODE: &'static str = "host.idempotency_conflict";
+    pub(crate) const CREDENTIAL_UNAVAILABLE_CODE: &'static str = "host.credential_unavailable";
 
     pub fn context_overflow(message: impl Into<String>) -> Self {
         Self::Call(HistorySummarizerCallFailure::untagged(
@@ -311,6 +337,19 @@ impl HistorySummarizerProducerError {
             "context_overflow",
             message,
         ))
+    }
+
+    /// A request of `bytes` that was not sent, since the host takes none of more than [`MAX_SEND_BODY_BYTES`].
+    pub(crate) fn over_host_bound(bytes: usize) -> Self {
+        Self::Call(HistorySummarizerCallFailure {
+            outcome: HistorySummarizerSendOutcome::NotSent,
+            ..HistorySummarizerCallFailure::tagged(
+                OVER_HOST_BOUND_CODE,
+                format!("the request takes {bytes} bytes, over the host's {MAX_SEND_BODY_BYTES}"),
+                ErrorClass::ContextOverflow,
+                None,
+            )
+        })
     }
 
     pub fn aborted(message: impl Into<String>) -> Self {
@@ -405,6 +444,27 @@ impl HistorySummarizerProducerError {
                 .is_some_and(|code| code.starts_with(Self::HOST_CODE_PREFIX))
     }
 
+    /// The client ended the request at the limit that the caller gave it. An answer of the host is terminal, whatever its
+    /// code.
+    fn is_own_deadline(&self) -> bool {
+        self.code() == Some("deadline_expired")
+            && self.send_outcome() != Some(HistorySummarizerSendOutcome::Terminal)
+    }
+
+    /// The host refused the send for the credential of the provider it names, or for where the session calls it. No model ran, and a chain ends here: the text
+    /// goes to no other provider for it, since the user has not asked for that.
+    pub(crate) fn is_credential_refusal(&self) -> bool {
+        self.is_host_terminal() && self.code() == Some(Self::CREDENTIAL_UNAVAILABLE_CODE)
+    }
+
+    /// No model saw the request: it was not sent, or the host refused it ahead of a run, as [`Self::is_credential_refusal`]
+    /// says or because it cannot run the harness. It asks that of a new run alone, so a first try made none either.
+    pub(crate) fn is_unsent(&self) -> bool {
+        self.send_outcome() == Some(HistorySummarizerSendOutcome::NotSent)
+            || self.is_credential_refusal()
+            || (self.is_host_terminal() && self.code() == Some("host.harness_unavailable"))
+    }
+
     pub fn is_idempotency_conflict(&self) -> bool {
         self.code() == Some(Self::IDEMPOTENCY_CONFLICT_CODE)
     }
@@ -463,7 +523,7 @@ impl HistorySummarizerProducerError {
 
 fn record_deprecated_heuristic_use(code: &str) {
     DEPRECATED_HEURISTIC_USES.fetch_add(1, Ordering::Relaxed);
-    eprintln!("[daemon] untagged producer error (deprecated heuristic used): code={code}");
+    reportln!("[daemon] untagged producer error (deprecated heuristic used): code={code}");
 }
 
 fn retryable_code(s: &str) -> bool {
@@ -588,22 +648,149 @@ trait ProducerConnection: Send + Sync {
 /// route from another generation: a `route_not_live` call error whose outcome
 /// is `NotSent`.
 struct ManagedConnection {
-    client: Client,
+    daemon_id: [u8; 16],
+    /// This run's part in the connection, until it lets go of it.
+    client: Mutex<Option<Arc<Client>>>,
+    shared: OwnConnection,
+    /// Where the tasks of the connection run.
+    runtime: Handle,
     routes: Mutex<HashMap<RouteHandle, ClientRoute>>,
 }
 
-impl ManagedConnection {
-    fn new(client: Client) -> Self {
-        Self {
-            client,
-            routes: Mutex::new(HashMap::new()),
-        }
+fn lock<T>(held: &Mutex<T>) -> MutexGuard<'_, T> {
+    held.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The one connection of all the runs of this daemon, each with routes of its own on it. The host keeps a place for it
+/// (`HostLimits::own_connections`), so a run finds one while each terminal has its own, and takes none from them. The
+/// first run dials it, and the last one closes it. A connection that has ended is dialed anew by the next run, so a
+/// fault of it ends the runs that are on it and no others.
+#[derive(Clone)]
+pub struct OwnConnection(Arc<Shared>);
+
+struct Shared {
+    connection_file: PathBuf,
+    /// The connection that stands, with the runtime that dialed it.
+    standing: tokio::sync::Mutex<Option<(Weak<Client>, Handle)>>,
+    closing: tokio::sync::Semaphore,
+}
+
+/// The routes of the connection that are closed at once. The `Goodbye` of each stands in one of the client's places for
+/// cleanup until it is out, and one that finds no place ends the connection under every run. The cancels of the runs can
+/// hold sixteen of those places. Four are left for the routes that the host opens for a run that has gone by then.
+const ROUTES_CLOSED_AT_ONCE: usize = 8;
+const _: () =
+    assert!(ROUTES_CLOSED_AT_ONCE + 4 <= CLIENT_CLEANUP_QUEUE_FRAMES - CLIENT_CANCEL_QUEUE_FRAMES);
+
+impl OwnConnection {
+    pub fn new(connection_file: impl Into<PathBuf>) -> Self {
+        Self(Arc::new(Shared {
+            connection_file: connection_file.into(),
+            standing: tokio::sync::Mutex::new(None),
+            closing: tokio::sync::Semaphore::new(ROUTES_CLOSED_AT_ONCE),
+        }))
     }
 
-    fn routes(&self) -> std::sync::MutexGuard<'_, HashMap<RouteHandle, ClientRoute>> {
-        self.routes
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    /// Gives one run its part in the connection. All that can stand in its way spends the two seconds of one connect:
+    /// another run that dials, the last one's close, and its own dial. A run that has no part by then has sent nothing.
+    async fn take_part(&self) -> Result<ManagedConnection, HistorySummarizerProducerError> {
+        let found = tokio::time::timeout(CLIENT_HANDSHAKE_TIMEOUT, self.find_or_dial()).await;
+        let (client, runtime) = match found {
+            Ok(Ok(found)) => found,
+            // A dial that began at once can meet its own deadline of two seconds first.
+            Ok(Err(error)) if error.code() != "handshake_timeout" => {
+                return Err(map_client_error(error));
+            }
+            Ok(Err(_)) | Err(_) => {
+                return Err(HistorySummarizerProducerError::Call(
+                    HistorySummarizerCallFailure::untagged(
+                        HistorySummarizerSendOutcome::NotSent,
+                        "connect_timeout",
+                        "the daemon's own connection did not come in time",
+                    ),
+                ));
+            }
+        };
+        Ok(ManagedConnection {
+            daemon_id: client.daemon_id(),
+            client: Mutex::new(Some(client)),
+            shared: self.clone(),
+            runtime,
+            routes: Mutex::new(HashMap::new()),
+        })
+    }
+
+    async fn find_or_dial(&self) -> Result<(Arc<Client>, Handle), ClientError> {
+        let mut standing = self.0.standing.lock().await;
+        let found = standing
+            .as_ref()
+            .and_then(|(client, runtime)| Some((client.upgrade()?, runtime.clone())));
+        if let Some(found) = found.filter(|(client, _)| client.is_live()) {
+            return Ok(found);
+        }
+        let client = Arc::new(Client::connect_own(&self.0.connection_file).await?);
+        let runtime = Handle::current();
+        *standing = Some((Arc::downgrade(&client), runtime.clone()));
+        Ok((client, runtime))
+    }
+
+    async fn close_route(&self, client: &Client, route: ClientRoute) -> Result<(), ClientError> {
+        let _turn = self.0.closing.acquire().await.expect("it is never closed");
+        client.close_route(route).await
+    }
+
+    /// Ends one run's part in the connection: closes its `routes`, and the connection where no other run has a part in it.
+    async fn let_go(
+        &self,
+        client: Arc<Client>,
+        routes: HashMap<RouteHandle, ClientRoute>,
+    ) -> Result<(), ClientError> {
+        let mut result = Ok(());
+        for route in routes.into_values() {
+            result = result.and(self.close_route(&client, route).await);
+        }
+        // Under the lock no run takes part, and each that lets go drops its part before the next one counts. The wait for
+        // it has no deadline of its own: whoever holds the lock dials for two seconds or closes for five at the most.
+        let standing = self.0.standing.lock().await;
+        if Arc::strong_count(&client) == 1 {
+            result = result.and(client.close().await);
+        }
+        drop(client);
+        drop(standing);
+        result
+    }
+}
+
+/// A run that is dropped, as a cancelled one is, leaves routes that nobody else closes.
+impl Drop for ManagedConnection {
+    fn drop(&mut self) {
+        drop(self.let_go());
+    }
+}
+
+impl ManagedConnection {
+    /// Lets go of the connection in a task of its own, so a run that is cancelled in the middle of that leaves no route
+    /// behind. The task runs where the connection does, wherever the run is dropped. `None` where it has let go before.
+    fn let_go(&self) -> Option<JoinHandle<Result<(), ClientError>>> {
+        let client = lock(&self.client).take()?;
+        let routes = std::mem::take(&mut *self.routes());
+        let shared = self.shared.clone();
+        let ended = async move { shared.let_go(client, routes).await };
+        Some(self.runtime.spawn(ended))
+    }
+
+    fn client(&self) -> Result<Arc<Client>, HistorySummarizerProducerError> {
+        lock(&self.client).clone().ok_or_else(|| {
+            HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
+                HistorySummarizerSendOutcome::NotSent,
+                "client_closed",
+                "the run has let go of its connection",
+            ))
+        })
+    }
+
+    fn routes(&self) -> MutexGuard<'_, HashMap<RouteHandle, ClientRoute>> {
+        lock(&self.routes)
     }
 
     fn fenced_route(
@@ -623,7 +810,7 @@ impl ManagedConnection {
 #[async_trait]
 impl ProducerConnection for ManagedConnection {
     fn daemon_id(&self) -> [u8; 16] {
-        self.client.daemon_id()
+        self.daemon_id
     }
 
     async fn open_route(
@@ -632,7 +819,7 @@ impl ProducerConnection for ManagedConnection {
         identity: RouteIdentity,
     ) -> Result<RouteHandle, HistorySummarizerProducerError> {
         let route = self
-            .client
+            .client()?
             .open_route(target, identity)
             .await
             .map_err(map_call_error)?;
@@ -647,7 +834,7 @@ impl ProducerConnection for ManagedConnection {
         options: RequestOptions,
     ) -> Result<Vec<u8>, HistorySummarizerProducerError> {
         let route = self.fenced_route(route)?;
-        self.client
+        self.client()?
             .request(route, body, options)
             .await
             .map(|response| response.body)
@@ -661,7 +848,7 @@ impl ProducerConnection for ManagedConnection {
         options: RequestOptions,
     ) -> Result<Box<dyn ProducerStream>, HistorySummarizerProducerError> {
         let route = self.fenced_route(route)?;
-        self.client
+        self.client()?
             .request_stream(route, body, options)
             .await
             .map(|stream| Box::new(ManagedStream(stream)) as Box<dyn ProducerStream>)
@@ -676,8 +863,9 @@ impl ProducerConnection for ManagedConnection {
         let Some(fenced) = self.routes().get(&route).copied() else {
             return Ok(());
         };
-        self.client
-            .close_route(fenced)
+        let client = self.client()?;
+        self.shared
+            .close_route(&client, fenced)
             .await
             .map_err(map_client_error)?;
         // Forgotten only once the client has closed it, so a failed close stays retryable.
@@ -686,8 +874,17 @@ impl ProducerConnection for ManagedConnection {
     }
 
     async fn close(&self) -> Result<(), HistorySummarizerProducerError> {
-        self.routes().clear();
-        self.client.close().await.map_err(map_client_error)
+        let Some(ended) = self.let_go() else {
+            return Ok(());
+        };
+        match ended.await {
+            Ok(result) => result.map_err(map_client_error),
+            Err(ended) => match ended.try_into_panic() {
+                Ok(panic) => std::panic::resume_unwind(panic),
+                // The runtime has ended, and the connection with it.
+                Err(_) => Ok(()),
+            },
+        }
     }
 }
 
@@ -698,39 +895,30 @@ struct Reconnected {
 
 #[async_trait]
 trait ProducerConnector: Send + Sync {
-    async fn connect(
-        &self,
-        config: &HistorySummarizerProducerConfig,
-    ) -> Result<Box<dyn ProducerConnection>, HistorySummarizerProducerError>;
+    async fn connect(&self) -> Result<Box<dyn ProducerConnection>, HistorySummarizerProducerError>;
 
     async fn reconnect(
         &self,
-        config: &HistorySummarizerProducerConfig,
         identity: &SemanticIdentity,
     ) -> Result<Reconnected, HistorySummarizerProducerError>;
 }
 
-struct ManagedConnector;
+struct ManagedConnector {
+    own: OwnConnection,
+}
 
 #[async_trait]
 impl ProducerConnector for ManagedConnector {
-    async fn connect(
-        &self,
-        config: &HistorySummarizerProducerConfig,
-    ) -> Result<Box<dyn ProducerConnection>, HistorySummarizerProducerError> {
-        Client::connect(&config.connection_file)
-            .await
-            .map(|client| Box::new(ManagedConnection::new(client)) as Box<dyn ProducerConnection>)
-            .map_err(map_client_error)
+    async fn connect(&self) -> Result<Box<dyn ProducerConnection>, HistorySummarizerProducerError> {
+        Ok(Box::new(self.own.take_part().await?))
     }
 
     async fn reconnect(
         &self,
-        config: &HistorySummarizerProducerConfig,
         identity: &SemanticIdentity,
     ) -> Result<Reconnected, HistorySummarizerProducerError> {
         Ok(Reconnected {
-            connection: self.connect(config).await?,
+            connection: self.connect().await?,
             identity: identity.clone(),
         })
     }
@@ -738,6 +926,14 @@ impl ProducerConnector for ManagedConnector {
 
 fn map_call_error(error: CallError) -> HistorySummarizerProducerError {
     HistorySummarizerProducerError::Call(error.into())
+}
+
+/// The failure a connection reports for the host's terminal error `code`, by the conversion a real
+/// connection's failures take.
+#[cfg(test)]
+pub(crate) fn host_terminal_for_test(code: &str) -> HistorySummarizerProducerError {
+    let body = json!({ "code": code, "message": "for the host's own log" }).to_string();
+    map_call_error(CallError::host_terminal_for_test(body.as_bytes()).expect("a host error body"))
 }
 
 fn map_client_error(error: ClientError) -> HistorySummarizerProducerError {
@@ -761,6 +957,18 @@ pub struct HistorySummarizerProducer {
     session_id: Option<String>,
     command_route: Option<BoundRoute>,
     subscribe_route: Option<BoundRoute>,
+    usage_supervisor: Option<Arc<Supervisor>>,
+}
+
+/// `text` with a space in the place of each NUL. What a tool printed can hold one, and a chunk shows it. The host refuses
+/// a prompt that holds a NUL, and says nothing of the chunk by that, so the same one would be refused at each firing.
+/// Every other character goes out as it is, since the answer is held against the text that the chunk was made of.
+fn without_nul(text: &str) -> Cow<'_, str> {
+    if text.contains('\0') {
+        Cow::Owned(text.replace('\0', " "))
+    } else {
+        Cow::Borrowed(text)
+    }
 }
 
 /// Appends `system` as a JSON string. Every firing sends the same summarizer system prompt, so
@@ -789,7 +997,6 @@ pub(crate) fn session_send_frame(
     provider: &str,
     model_name: &str,
     max_output_tokens: u32,
-    temperature: f64,
 ) -> Result<Vec<u8>, serde_json::Error> {
     let text_len = system.len() + prompt.len() + provider.len() + model_name.len();
     let mut frame = Vec::with_capacity(text_len + text_len / 8 + 256);
@@ -797,8 +1004,6 @@ pub(crate) fn session_send_frame(
         br#"{"method":"session.send","params":{"generation":{"max_output_tokens":"#,
     );
     serde_json::to_writer(&mut frame, &max_output_tokens)?;
-    frame.extend_from_slice(br#","temperature":"#);
-    serde_json::to_writer(&mut frame, &temperature)?;
     frame.extend_from_slice(br#"},"model":{"model":"#);
     push_json_string(&mut frame, model_name);
     frame.extend_from_slice(br#","provider":"#);
@@ -814,17 +1019,19 @@ pub(crate) fn session_send_frame(
 }
 
 impl HistorySummarizerProducer {
-    pub async fn connect(
+    /// Connects over `own`, on which the other runs of this daemon are.
+    pub async fn connect_over(
         config: HistorySummarizerProducerConfig,
+        own: OwnConnection,
     ) -> Result<Self, HistorySummarizerProducerError> {
-        Self::connect_with(config, Arc::new(ManagedConnector)).await
+        Self::connect_with(config, Arc::new(ManagedConnector { own })).await
     }
 
     async fn connect_with(
         config: HistorySummarizerProducerConfig,
         connector: Arc<dyn ProducerConnector>,
     ) -> Result<Self, HistorySummarizerProducerError> {
-        let connection = connector.connect(&config).await?;
+        let connection = connector.connect().await?;
         Ok(Self {
             config,
             connector,
@@ -832,7 +1039,26 @@ impl HistorySummarizerProducer {
             session_id: None,
             command_route: None,
             subscribe_route: None,
+            usage_supervisor: None,
         })
+    }
+
+    pub(crate) fn with_usage_supervisor(mut self, supervisor: Option<Arc<Supervisor>>) -> Self {
+        self.usage_supervisor = supervisor;
+        self
+    }
+
+    /// Adopts an acknowledged run from the same supervisor this daemon serves. The key is
+    /// the producer's actual route identity, not an accounting field in a request.
+    pub(crate) fn claim_usage_receipt(&self, run_id: &str) -> Option<UsageReceipt> {
+        let supervisor = self.usage_supervisor.as_ref()?;
+        let identity = self.semantic_identity().ok()?;
+        let key = SessionKey {
+            project_root: identity.project_root,
+            harness: Harness::parse(&identity.harness)?,
+            session: identity.session,
+        };
+        supervisor.claim_usage(&key, run_id)
     }
 
     pub fn bind_session(&mut self, session_id: impl Into<String>) {
@@ -852,7 +1078,6 @@ impl HistorySummarizerProducer {
             prompt,
             model,
             HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS,
-            HISTORY_SUMMARIZER_TEMPERATURE,
         )
         .await
     }
@@ -864,7 +1089,6 @@ impl HistorySummarizerProducer {
         prompt: &str,
         model: &str,
         max_output_tokens: u32,
-        temperature: f64,
     ) -> Result<RunHandle, HistorySummarizerProducerError> {
         self.start_with_generation_gated(
             session_id,
@@ -872,14 +1096,12 @@ impl HistorySummarizerProducer {
             prompt,
             model,
             max_output_tokens,
-            temperature,
             &|| true,
         )
         .await
     }
 
     /// [`Self::start_with_generation`] under a send gate. `gate` is asked once the command route is open, just before each send of the request's bytes: the first send and the replay of a send whose outcome is unknown. A refused first send queues nothing and fails as `NotSent`. A refused replay resends nothing and returns the first send's unknown outcome, since that send may have reached the host.
-    #[allow(clippy::too_many_arguments)]
     pub async fn start_with_generation_gated(
         &mut self,
         session_id: &str,
@@ -887,7 +1109,6 @@ impl HistorySummarizerProducer {
         prompt: &str,
         model: &str,
         max_output_tokens: u32,
-        temperature: f64,
         gate: &(dyn Fn() -> bool + Sync),
     ) -> Result<RunHandle, HistorySummarizerProducerError> {
         // Route admission does not observe cancellation, so check before opening a route.
@@ -902,21 +1123,25 @@ impl HistorySummarizerProducer {
             ));
         }
         self.bind_session(session_id.to_owned());
-        let (provider, model_name) = model.split_once('/').ok_or_else(|| {
-            HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
-                HistorySummarizerSendOutcome::NotSent,
-                "invalid_model",
-                format!("model '{model}' is not in canonical provider/model form"),
-            ))
-        })?;
-        let frozen = session_send_frame(
-            system,
-            prompt,
-            provider,
-            model_name,
-            max_output_tokens,
-            temperature,
-        )?;
+        let (provider, model_name) = model
+            .split_once('/')
+            .filter(|(provider, name)| !provider.is_empty() && !name.is_empty())
+            .ok_or_else(|| {
+                HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
+                    HistorySummarizerSendOutcome::NotSent,
+                    INVALID_MODEL_CODE,
+                    format!("model '{model}' is not in canonical provider/model form"),
+                ))
+            })?;
+        let (system, prompt) = (without_nul(system), without_nul(prompt));
+        let frozen = session_send_frame(&system, &prompt, provider, model_name, max_output_tokens)?;
+        // A piece is measured in tokens, and one of ruled lines or of tables can hold 25 bytes in each. The host
+        // refuses such a request for every model alike, so a shorter piece is needed.
+        if frozen.len() > MAX_SEND_BODY_BYTES {
+            return Err(HistorySummarizerProducerError::over_host_bound(
+                frozen.len(),
+            ));
+        }
         let frozen_identity = self.semantic_identity()?;
         let frozen_daemon = self.connection.daemon_id();
         let response = match self.send_frozen_once(&frozen, gate).await {
@@ -1064,10 +1289,11 @@ impl HistorySummarizerProducer {
         ambiguous: HistorySummarizerProducerError,
         gate: &(dyn Fn() -> bool + Sync),
     ) -> Result<Value, HistorySummarizerProducerError> {
-        // Release the old generation before reconnecting because both connections consume
-        // a host permit. This ordering also completes cleanup if reconnecting fails.
+        // Let go of the connection before reconnecting, since the host keeps one place for all runs of this daemon.
+        // Where another run is on it still and it counts as live, the reconnect gets that same connection. This
+        // ordering also completes cleanup if reconnecting fails.
         if let Err(error) = self.close_routes_and_connection().await {
-            eprintln!("daemon: history_summarizer replay cleanup failed: {error}");
+            reportln!("daemon: history_summarizer replay cleanup failed: {error}");
         }
 
         // Cleanup, reconnect, and route opening do not observe cancellation.
@@ -1076,15 +1302,11 @@ impl HistorySummarizerProducer {
             return Err(ambiguous);
         }
 
-        let reconnected = match self
-            .connector
-            .reconnect(&self.config, &frozen_identity)
-            .await
-        {
+        let reconnected = match self.connector.reconnect(&frozen_identity).await {
             Ok(reconnected) => reconnected,
             Err(error) => {
                 // Preserve the original `OutcomeUnknown`; the frozen request may have committed.
-                eprintln!("daemon: history_summarizer replay reconnect failed: {error}");
+                reportln!("daemon: history_summarizer replay reconnect failed: {error}");
                 return Err(ambiguous);
             }
         };
@@ -1162,7 +1384,7 @@ impl HistorySummarizerProducer {
         Ok(handle)
     }
 
-    /// Cancellation closes the connection, invalidating handles cached in
+    /// Cancellation ends this run's part in the connection, invalidating handles cached in
     /// `command_route` and `subscribe_route`; stale handles fail with
     /// `route_not_live` on the next call, not with a cancellation error.
     async fn open_bound_route(&self) -> Result<BoundRoute, HistorySummarizerProducerError> {
@@ -1177,11 +1399,13 @@ impl HistorySummarizerProducer {
                 project_root: semantic.project_root,
                 harness: semantic.harness,
                 session: semantic.session,
+                principal: None,
                 consumer_module_id: nonempty_env(EIDNARA_MODULE_ID_ENV),
                 consumer_launch_nonce: nonempty_env(EIDNARA_LAUNCH_NONCE_ENV),
                 consumer_capabilities: Vec::new(),
                 admission_facts: None,
                 credential_fingerprints: self.config.credential_fingerprints.clone(),
+                provider_addresses: self.config.provider_addresses.0.clone(),
             },
         );
         let handle = match self.config.cancellation.clone() {
@@ -1191,7 +1415,7 @@ impl HistorySummarizerProducer {
                     biased;
                     () = cancellation.cancelled() => {
                         if let Err(error) = self.connection.close().await {
-                            eprintln!("daemon: history_summarizer cancelled route-open cleanup failed: {error}");
+                            reportln!("daemon: history_summarizer cancelled route-open cleanup failed: {error}");
                         }
                         return Err(HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
                             HistorySummarizerSendOutcome::NotSent,
@@ -1244,11 +1468,22 @@ impl HistorySummarizerProducer {
             "method": "session.subscribe",
             "params": { "from": "start" },
         }))?;
-        let mut stream = self
-            .connection
-            .request_stream(route, body, self.request_options(timeout))
-            .await?;
-        drain_subscribe(&mut *stream, run_id).await
+        let drained = async {
+            let mut stream = self
+                .connection
+                .request_stream(route, body, self.request_options(timeout))
+                .await?;
+            drain_subscribe(&mut *stream, run_id).await
+        }
+        .await;
+        // The request has the same limit as the wait around it, and either can end first.
+        drained.map_err(|error| {
+            if error.is_own_deadline() {
+                HistorySummarizerProducerError::TimedOut
+            } else {
+                error
+            }
+        })
     }
 
     /// Closes the cached routes without closing the connection.
@@ -1272,7 +1507,7 @@ impl HistorySummarizerProducer {
         first_error.map_or(Ok(()), Err)
     }
 
-    /// Closing the connection retires every route it held, so the cached handles are
+    /// The close ends every route that this run opened, so the cached handles are
     /// cleared even when a route close or the connection close reports an error.
     async fn close_routes_and_connection(&mut self) -> Result<(), HistorySummarizerProducerError> {
         let mut result = self.close_routes().await;
@@ -1614,6 +1849,9 @@ fn retry_after_secs_from_value(value: &Value) -> Option<u64> {
 }
 
 #[cfg(test)]
+pub(crate) mod host_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::collections::{HashSet, VecDeque};
@@ -1627,7 +1865,6 @@ mod tests {
         provider: &str,
         model_name: &str,
         max_output_tokens: u32,
-        temperature: f64,
     ) -> Vec<u8> {
         let mut params = serde_json::Map::new();
         params.insert("prompt".into(), json!(prompt));
@@ -1638,10 +1875,7 @@ mod tests {
         params.insert("tools".into(), json!([]));
         params.insert(
             "generation".into(),
-            json!({
-                "max_output_tokens": max_output_tokens,
-                "temperature": temperature,
-            }),
+            json!({ "max_output_tokens": max_output_tokens }),
         );
         if !system.is_empty() {
             params.insert("system".into(), json!(system));
@@ -1674,32 +1908,17 @@ mod tests {
             // content comparison instead of the pointer check.
             SYSTEM.to_owned(),
         ];
-        let temperatures = [
-            HISTORY_SUMMARIZER_TEMPERATURE,
-            0.0,
-            -0.0,
-            1.0,
-            1e-7,
-            123_456_789.125,
-            f64::NAN,
-            f64::INFINITY,
-            f64::NEG_INFINITY,
-            f64::MIN_POSITIVE,
-            5e-324,
-        ];
         let limits = [0, 1, HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS, u32::MAX];
         let names = ["", "provider", "pro\"vider\\\n", "\u{65e5}\u{672c}"];
         let systems = texts.iter().map(String::as_str).chain([SYSTEM]);
         for (i, system) in systems.enumerate() {
             for (j, prompt) in texts.iter().enumerate() {
-                let temperature = temperatures[(i * 5 + j) % temperatures.len()];
                 let limit = limits[(i + j) % limits.len()];
                 let provider = names[i % names.len()];
                 let model = names[(j + 1) % names.len()];
                 assert_eq!(
-                    session_send_frame(system, prompt, provider, model, limit, temperature)
-                        .unwrap(),
-                    value_tree_frame(system, prompt, provider, model, limit, temperature),
+                    session_send_frame(system, prompt, provider, model, limit).unwrap(),
+                    value_tree_frame(system, prompt, provider, model, limit),
                     "system #{i}, prompt #{j}"
                 );
             }
@@ -1722,8 +1941,8 @@ mod tests {
                 .collect();
             let system = if round % 3 == 0 { "" } else { text.as_str() };
             assert_eq!(
-                session_send_frame(system, &text, "p", "m", 7, 0.25).unwrap(),
-                value_tree_frame(system, &text, "p", "m", 7, 0.25),
+                session_send_frame(system, &text, "p", "m", 7).unwrap(),
+                value_tree_frame(system, &text, "p", "m", 7),
                 "{text:?}"
             );
         }
@@ -1750,6 +1969,7 @@ mod tests {
         close_calls: usize,
         next_channel: u16,
         stall_stream: bool,
+        stream_error: Option<HistorySummarizerProducerError>,
         cancel_on_close: Option<CancellationToken>,
         cancel_on_open_route: Option<CancellationToken>,
     }
@@ -1802,10 +2022,12 @@ mod tests {
             _body: Vec<u8>,
             _options: RequestOptions,
         ) -> Result<Box<dyn ProducerStream>, HistorySummarizerProducerError> {
-            if self.state.lock().unwrap().stall_stream {
+            let mut state = self.state.lock().unwrap();
+            if state.stall_stream {
                 return Ok(Box::new(StallingStream));
             }
-            Ok(Box::new(FakeStream(VecDeque::new())))
+            let ends = state.stream_error.take().map(Err);
+            Ok(Box::new(FakeStream(ends.into_iter().collect())))
         }
 
         async fn close_route(
@@ -1869,14 +2091,12 @@ mod tests {
     impl ProducerConnector for FakeConnector {
         async fn connect(
             &self,
-            _config: &HistorySummarizerProducerConfig,
         ) -> Result<Box<dyn ProducerConnection>, HistorySummarizerProducerError> {
             Ok(Box::new(self.initial.clone()))
         }
 
         async fn reconnect(
             &self,
-            _config: &HistorySummarizerProducerConfig,
             identity: &SemanticIdentity,
         ) -> Result<Reconnected, HistorySummarizerProducerError> {
             self.reconnect_calls.fetch_add(1, Ordering::SeqCst);
@@ -1945,12 +2165,42 @@ mod tests {
         let config = HistorySummarizerProducerConfig {
             request_timeout: Duration::from_secs(1),
             await_timeout: Duration::from_secs(1),
-            ..HistorySummarizerProducerConfig::new("/unused", "/project", "opencode")
+            ..HistorySummarizerProducerConfig::new("/project", "opencode")
         };
         let connected = HistorySummarizerProducer::connect_with(config, connector.clone())
             .await
             .unwrap();
         (connected, connector)
+    }
+
+    #[tokio::test]
+    async fn a_model_without_a_provider_or_a_name_is_refused_unsent() {
+        let first = connection(1, [Ok(br#"{"run_id":"run-1"}"#.to_vec())]);
+        let state = Arc::clone(&first.state);
+        let (mut producer, _) = producer(first, None).await;
+        for model in ["gpt-6", "/gpt-6", "openai/", "/"] {
+            let error = producer
+                .start("session", "", "prompt", model)
+                .await
+                .expect_err("it is no provider/model");
+            assert_eq!(error.code(), Some(INVALID_MODEL_CODE), "{model}");
+            assert_eq!(
+                error.send_outcome(),
+                Some(HistorySummarizerSendOutcome::NotSent),
+                "{model}"
+            );
+        }
+        assert!(state.lock().unwrap().requests.is_empty());
+
+        producer
+            .start("session", "", "prompt", "openrouter/a/b")
+            .await
+            .unwrap();
+        let sent: Value = serde_json::from_slice(&state.lock().unwrap().requests[0]).unwrap();
+        assert_eq!(
+            sent["params"]["model"],
+            json!({"provider": "openrouter", "model": "a/b"})
+        );
     }
 
     #[tokio::test]
@@ -1973,6 +2223,88 @@ mod tests {
         let body: Value = serde_json::from_slice(&state.requests[0]).unwrap();
         assert_eq!(body["method"], "session.send");
         assert_eq!(body["params"]["prompt"], "prompt");
+    }
+
+    /// Every run of the daemon's goes through here: a summary, a sorting, a review. The host's own check says whether
+    /// it takes the request. A terminal's colours, a backspace and DEL go out with it.
+    #[tokio::test]
+    async fn a_prompt_goes_out_with_a_space_for_each_nul_that_a_tool_printed() {
+        use host_runtime::model_execution::protocol::{Request, parse_request};
+        let every: String = (0u8..=0x1f).map(char::from).collect();
+        let texts = [
+            ("", "a\0b"),
+            ("s\0", "\u{1b}[31mred\0\0\u{8}\u{7f}"),
+            (every.as_str(), every.as_str()),
+        ];
+        for (system, prompt) in texts {
+            let first = connection(1, [Ok(br#"{"run_id":"run-1"}"#.to_vec())]);
+            let state = Arc::clone(&first.state);
+            let (mut producer, _) = producer(first, None).await;
+            producer
+                .start("session-1", system, prompt, "provider/model")
+                .await
+                .unwrap();
+            let body = state.lock().unwrap().requests[0].clone();
+            let Ok(Request::Send(sent)) = parse_request(&body, false) else {
+                panic!("the host refuses {prompt:?}");
+            };
+            assert_eq!(sent.prompt, prompt.replace('\0', " "));
+            assert_eq!(sent.system.unwrap_or_default(), system.replace('\0', " "));
+        }
+    }
+
+    /// All but a NUL goes out by the byte: tabs and each end of a line, letters and signs of two, three and four bytes,
+    /// a zero width joiner, and the control characters that a terminal acts on, which the host takes.
+    #[tokio::test]
+    async fn a_prompt_without_a_nul_goes_out_as_it_is() {
+        let prompt = concat!(
+            "\t- Straße, naïve\r\n\tκόσμος 日本語\n\u{1b}[31mred\u{1b}[0m\u{8}\u{1}\u{1f}",
+            "\u{1f469}\u{200d}\u{1f4bb} \u{1f642} \u{7f}\u{85}\u{a0}\u{2028}<&>\"\\ §7§\n"
+        );
+        assert!(matches!(without_nul(prompt), Cow::Borrowed(text) if text == prompt));
+        let first = connection(1, [Ok(br#"{"run_id":"run-1"}"#.to_vec())]);
+        let state = Arc::clone(&first.state);
+        let (mut producer, _) = producer(first, None).await;
+        producer
+            .start("session-1", prompt, prompt, "provider/model")
+            .await
+            .unwrap();
+        let sent = state.lock().unwrap().requests[0].clone();
+        let limit = HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS;
+        assert!(sent == value_tree_frame(prompt, prompt, "provider", "model", limit));
+    }
+
+    /// A request of more bytes than the host takes never goes out, and says so. One of just as many goes out, and the host
+    /// takes it.
+    #[tokio::test]
+    async fn a_request_over_the_hosts_bound_is_not_sent_and_asks_for_a_shorter_one() {
+        use host_runtime::model_execution::protocol::parse_request;
+        let beside = value_tree_frame("", "", "provider", "model", 64).len();
+        for over in [0, 1] {
+            let prompt = "=".repeat(MAX_SEND_BODY_BYTES - beside + over);
+            let first = connection(1, [Ok(br#"{"run_id":"run-1"}"#.to_vec())]);
+            let state = Arc::clone(&first.state);
+            let (mut producer, _) = producer(first, None).await;
+            let started = producer
+                .start_with_generation("session", "", &prompt, "provider/model", 64)
+                .await;
+            let sent = state.lock().unwrap().requests.clone();
+            if over == 0 {
+                assert_eq!(started.unwrap().run_id, "run-1");
+                assert_eq!(sent[0].len(), MAX_SEND_BODY_BYTES);
+                assert!(parse_request(&sent[0], false).is_ok());
+            } else {
+                let refused = started.unwrap_err();
+                assert_eq!(refused.code(), Some(OVER_HOST_BOUND_CODE));
+                let class = refused.classification().unwrap().class;
+                assert_eq!(class, ErrorClass::ContextOverflow);
+                assert_eq!(
+                    refused.send_outcome(),
+                    Some(HistorySummarizerSendOutcome::NotSent)
+                );
+                assert!(sent.is_empty());
+            }
+        }
     }
 
     #[tokio::test]
@@ -2116,7 +2448,7 @@ mod tests {
                 request_timeout: Duration::from_secs(1),
                 await_timeout: Duration::from_secs(1),
                 cancellation: token,
-                ..HistorySummarizerProducerConfig::new("/unused", "/project", "opencode")
+                ..HistorySummarizerProducerConfig::new("/project", "opencode")
             };
             let mut producer = HistorySummarizerProducer::connect_with(config, connector.clone())
                 .await
@@ -2211,7 +2543,7 @@ mod tests {
             request_timeout: Duration::from_secs(1),
             await_timeout: Duration::from_secs(1),
             cancellation: Some(cancelled),
-            ..HistorySummarizerProducerConfig::new("/unused", "/project", "opencode")
+            ..HistorySummarizerProducerConfig::new("/project", "opencode")
         };
         let mut producer = HistorySummarizerProducer::connect_with(config, connector.clone())
             .await
@@ -2248,7 +2580,7 @@ mod tests {
         let config = HistorySummarizerProducerConfig {
             request_timeout: Duration::from_secs(1),
             await_timeout: Duration::from_secs(1),
-            ..HistorySummarizerProducerConfig::new("/unused", "/project", "opencode")
+            ..HistorySummarizerProducerConfig::new("/project", "opencode")
         };
         let mut producer = HistorySummarizerProducer::connect_with(config, connector.clone())
             .await
@@ -2281,15 +2613,7 @@ mod tests {
         let state = Arc::clone(&first.state);
         let (mut refused, _connector) = producer(first, None).await;
         let error = refused
-            .start_with_generation_gated(
-                "session",
-                "",
-                "prompt",
-                "provider/model",
-                64,
-                0.0,
-                &|| false,
-            )
+            .start_with_generation_gated("session", "", "prompt", "provider/model", 64, &|| false)
             .await
             .expect_err("a refused send does not start a run");
         assert_eq!(
@@ -2307,7 +2631,7 @@ mod tests {
         let asked = AtomicU64::new(0);
         let gate = || asked.fetch_add(1, Ordering::SeqCst) == 0;
         let error = replaying
-            .start_with_generation_gated("session", "", "prompt", "provider/model", 64, 0.0, &gate)
+            .start_with_generation_gated("session", "", "prompt", "provider/model", 64, &gate)
             .await
             .expect_err("a refused replay does not start a run");
         assert!(
@@ -2342,7 +2666,7 @@ mod tests {
             request_timeout: Duration::from_secs(1),
             await_timeout: Duration::from_secs(1),
             cancellation: Some(cancelled),
-            ..HistorySummarizerProducerConfig::new("/unused", "/project", "opencode")
+            ..HistorySummarizerProducerConfig::new("/project", "opencode")
         };
         let mut producer = HistorySummarizerProducer::connect_with(config, connector.clone())
             .await
@@ -2383,7 +2707,7 @@ mod tests {
             request_timeout: Duration::from_secs(1),
             await_timeout: Duration::from_secs(1),
             cancellation: Some(cancelled.clone()),
-            ..HistorySummarizerProducerConfig::new("/unused", "/project", "opencode")
+            ..HistorySummarizerProducerConfig::new("/project", "opencode")
         };
         let mut producer = HistorySummarizerProducer::connect_with(config, connector.clone())
             .await
@@ -2391,7 +2715,7 @@ mod tests {
         producer.bind_session("session");
         producer.ensure_command_route().await.unwrap();
 
-        // The cancelled subscribe open closes the connection, which retires
+        // The cancelled subscribe open ends the run's part in the connection, which retires
         // the command route the producer still holds a handle to.
         state.lock().unwrap().cancel_on_open_route = Some(cancelled);
         producer
@@ -2706,6 +3030,76 @@ mod tests {
             matches!(error, HistorySummarizerProducerError::TimedOut),
             "expected TimedOut, got {error:?}"
         );
+    }
+
+    /// The timer of the request and that of the wait around it have one length. Where the request's ends first, the run
+    /// has met its limit all the same. An answer of the host is none, whatever its code.
+    #[tokio::test]
+    async fn an_attempt_whose_own_request_expires_first_reports_timed_out() {
+        use HistorySummarizerSendOutcome::{NotSent, OutcomeUnknown, Terminal};
+        for (outcome, code, timed_out) in [
+            (OutcomeUnknown, "deadline_expired", true),
+            (NotSent, "deadline_expired", true),
+            (Terminal, "deadline_expired", false),
+            (OutcomeUnknown, "cancelled", false),
+        ] {
+            let connection = connection(1, []);
+            connection.state.lock().unwrap().stream_error =
+                Some(HistorySummarizerProducerError::Call(
+                    HistorySummarizerCallFailure::untagged(outcome, code, "request stopped"),
+                ));
+            let (mut producer, _) = producer(connection, None).await;
+            producer.bind_session("session");
+            let error = producer
+                .await_output("run")
+                .await
+                .expect_err("the subscription ends with an error");
+            assert_eq!(
+                matches!(error, HistorySummarizerProducerError::TimedOut),
+                timed_out,
+                "{outcome:?} {code}: {error:?}"
+            );
+        }
+    }
+
+    /// Only the host's own terminal answer says that no model ran. The same code on a send whose end nobody knows does not.
+    #[test]
+    fn a_send_is_refused_for_its_credential_by_the_hosts_answer_alone() {
+        use HistorySummarizerSendOutcome::{NotSent, OutcomeUnknown, Terminal};
+        let code = host_runtime::model_execution::protocol::CREDENTIAL_UNAVAILABLE_CODE;
+        let refused = host_terminal_for_test(code);
+        assert!(refused.is_credential_refusal());
+        let wrapped = attach_cleanup(refused, Err(terminal("closed")), "close");
+        assert!(wrapped.is_credential_refusal(), "{wrapped:?}");
+        let of_call = |outcome, code: &str| {
+            HistorySummarizerProducerError::Call(HistorySummarizerCallFailure::untagged(
+                outcome,
+                code,
+                "no host answer",
+            ))
+        };
+        let code_here = HistorySummarizerProducerError::CREDENTIAL_UNAVAILABLE_CODE;
+        for unsent in [
+            wrapped,
+            host_terminal_for_test("harness_unavailable"),
+            of_call(NotSent, "any"),
+        ] {
+            assert!(unsent.is_unsent(), "{unsent:?}");
+        }
+        for sent in [
+            of_call(OutcomeUnknown, "host.harness_unavailable"),
+            host_terminal_for_test("internal_error"),
+        ] {
+            assert!(!sent.is_unsent(), "{sent:?}");
+        }
+        for other in [
+            host_terminal_for_test("harness_unavailable"),
+            of_call(Terminal, code),
+            of_call(OutcomeUnknown, code_here),
+            of_call(NotSent, code_here),
+        ] {
+            assert!(!other.is_credential_refusal(), "{other:?}");
+        }
     }
 
     #[test]

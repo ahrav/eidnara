@@ -11,7 +11,7 @@
 //! ONLY when durable state actually changed (a pure SoftPlus replay mutates
 //! nothing and writes nothing), so the no-write-on-defer guarantee holds.
 
-#![forbid(unsafe_code)]
+#![forbid(unsafe_code, clippy::print_stderr, clippy::print_stdout)]
 
 pub mod contradiction_candidates;
 pub mod memory_capture;
@@ -25,8 +25,9 @@ use cache_stability::{DurabilityClass, FrozenUnit};
 use context_core::canonical_json::canonical_json_encode;
 use context_core::redaction::{
     DETECTOR_ID, Detection, Redaction, detector_revision, detector_semantic_digest,
-    protected_json_key_label, qualified_secret_key_label, redact_durable_text,
-    redact_transaction_durable_text, reject_secret_text, reject_transaction_secret_text,
+    protected_json_key_label, qualified_secret_key_label, redact_durable_fragment,
+    redact_durable_text, redact_transaction_durable_text, reject_secret_text,
+    reject_transaction_secret_text,
 };
 use flate2::{Compression, read::DeflateDecoder, write::DeflateEncoder};
 use rusqlite::{OptionalExtension, functions::FunctionFlags, params, types::Value as SqlValue};
@@ -35,7 +36,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::io::{Cursor, Error, ErrorKind, Read, Write};
+use std::io::{Error, ErrorKind, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{
     Arc, Mutex,
@@ -43,7 +44,7 @@ use std::sync::{
 };
 use std::time::Instant;
 use storage::GuardedConn;
-use storage::{SqliteStore, open_sqlite};
+use storage::{SqliteStore, open_sqlite_by_header};
 pub use task_lease::TaskLeaseKind;
 use task_lease::{LeaseCompletion, LeaseSelected};
 
@@ -72,7 +73,49 @@ static NEXT_TAG_CACHE_NAMESPACE: AtomicU64 = AtomicU64::new(1);
 /// instead of turning canonicalization into a request failure.
 pub fn canonical_root(path: impl AsRef<Path>) -> PathBuf {
     let path = path.as_ref();
+    #[cfg(test)]
+    BEFORE_ROOT_RESOLUTION.with_borrow_mut(|observer| {
+        if let Some(observe) = observer {
+            observe(path);
+        }
+    });
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+}
+
+/// What a bound root names: [`canonical_root`], and for a root whose directory is gone the name that the directory had,
+/// so that a spelling through a link above it still names it. That root's own identity stays its spelling, as
+/// `canonical_root` gives it. A root whose own entry is a link to what is gone keeps its spelling here as well: the link
+/// can have taken the place of a directory of its own, and then it names another project. The daemon notes the name at the
+/// bind, and a root that has come to name another proves no session's lineage.
+pub fn lineage_root(root: impl AsRef<Path>) -> PathBuf {
+    let root = canonical_root(root);
+    beneath_what_stands(&root, 40).unwrap_or(root)
+}
+
+/// The deepest ancestor of `root` that stands, resolved, with the names beneath it kept. A link there whose target is
+/// gone is followed to the name it gives, `links` times at the most. `None` for a root that stands, that is such a link
+/// itself or that has no answer.
+fn beneath_what_stands(root: &Path, links: u32) -> Option<PathBuf> {
+    let stands = |above: &Path| Some((above.to_owned(), std::fs::canonicalize(above).ok()?));
+    let (above, real) = root.ancestors().find_map(stands)?;
+    let mut names = root.strip_prefix(above).ok()?.components();
+    let first = real.join(names.next()?);
+    match std::fs::read_link(&first) {
+        Ok(_) if names.clone().next().is_none() => None,
+        Ok(target) => beneath_what_stands(&real.join(target).join(names), links.checked_sub(1)?),
+        // Collected by its components: a digest of the name tells a trailing slash apart.
+        Err(_) => Some(first.join(names).components().collect()),
+    }
+}
+
+#[cfg(test)]
+type RootResolutionObserver = Box<dyn FnMut(&Path)>;
+
+#[cfg(test)]
+thread_local! {
+    /// A test's observer of this thread's root resolutions, called with each path ahead of its file-system call.
+    static BEFORE_ROOT_RESOLUTION: std::cell::RefCell<Option<RootResolutionObserver>> =
+        const { std::cell::RefCell::new(None) };
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,7 +146,8 @@ pub struct MessageOrigin {
 }
 
 /// One conversation message in CK wire form. Serialization walks the typed fields, so
-/// unknown envelope fields are discarded on decode and every edit reaches the wire.
+/// unknown envelope fields are discarded on decode and every edit but one of
+/// [`WireBlock::not_typed`] or [`WireBlock::typed_line_bytes`] reaches the wire.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WireMessage {
     pub role: String,
@@ -161,21 +205,36 @@ impl WireMessage {
 }
 
 /// One content block. Equality covers the typed payload and provider extras.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Eq, Serialize, Deserialize)]
 pub struct WireBlock {
     /// Private so every block is built through [`WireBlock::bare`], [`WireBlock::with_provider_extras`], or decoded.
     kind: BlockKind,
     #[serde(default, skip_serializing_if = "ProviderExtras::is_empty")]
     pub provider_extras: ProviderExtras,
+    /// The adapter's native row carries a mark that keeps this block's text from being read as words the user typed. The codec that decodes the row sets it. It is never serialized and takes no part in equality, so a block built or decoded from JSON is unmarked, and its text can be read as the user's.
+    #[serde(skip)]
+    pub not_typed: bool,
+    /// The one part of a [`WireBlock::not_typed`] block's text that can be read as the user's: the length in bytes of the typed line its text begins with, zero where the native row names none. It holds for the text the codec decoded, so [`WireBlock::kind_mut`] sets it to zero. Like the mark, it is never serialized and takes no part in equality.
+    #[serde(skip)]
+    pub typed_line_bytes: usize,
+}
+
+impl PartialEq for WireBlock {
+    fn eq(&self, other: &Self) -> bool {
+        let Self {
+            kind,
+            provider_extras,
+            not_typed: _,
+            typed_line_bytes: _,
+        } = self;
+        *kind == other.kind && *provider_extras == other.provider_extras
+    }
 }
 
 impl WireBlock {
     /// Builds a typed block without provider extras.
     pub fn bare(kind: BlockKind) -> Self {
-        Self {
-            kind,
-            provider_extras: ProviderExtras::new(),
-        }
+        Self::with_provider_extras(kind, ProviderExtras::new())
     }
 
     /// Builds a typed block with provider extras.
@@ -183,6 +242,8 @@ impl WireBlock {
         Self {
             kind,
             provider_extras,
+            not_typed: false,
+            typed_line_bytes: 0,
         }
     }
 
@@ -191,7 +252,9 @@ impl WireBlock {
         &self.kind
     }
 
+    /// The payload to change. The block then names no typed line, whose length is of the decoded text.
     pub fn kind_mut(&mut self) -> &mut BlockKind {
+        self.typed_line_bytes = 0;
         &mut self.kind
     }
 }
@@ -378,7 +441,11 @@ impl ConnectionProfile {
     /// derived from them, and reads back what took effect. A library without the
     /// `MAX_MMAP_SIZE` option is refused rather than silently left unmapped. `temp_store`
     /// stays at its default: SQLite spills a sorter past `cache_size` only to a file-backed
-    /// temp store.
+    /// temp store. `secure_delete` has SQLite zero every page and cell it frees; `FAST` would
+    /// leave a deleted row's text in freed leaf pages. The write-ahead log keeps that text until
+    /// [`MemoryStore::truncate_write_ahead_log`]. Two kinds of copy can outlast both: one in the
+    /// gap a row left when balancing moved it to another page, which a later write of that page
+    /// carries into the log again, and one in a page that a build without this setting freed.
     fn apply(conn: &storage::MaintenanceConn<'_>) -> rusqlite::Result<Self> {
         let page_size: i64 = conn.query_row("PRAGMA page_size", [], |row| row.get(0))?;
         if !(512..=65_536).contains(&page_size) || page_size.count_ones() != 1 {
@@ -402,6 +469,7 @@ impl ConnectionProfile {
                         .into(),
                 )
             })?;
+        conn.pragma_update(None, "secure_delete", "ON")?;
         conn.pragma_update(None, "cache_size", PAGE_CACHE_BUDGET_BYTES / page_size)?;
         conn.pragma_update(
             None,
@@ -427,16 +495,11 @@ fn parse_compile_option_int(text: &str) -> Option<i64> {
 
 /// Sentinel row_version meaning "no row present" (COALESCE default inside the txn).
 const NO_ROW: i64 = -1;
-/// Bytes one durable string field may hold; a longer field fails its commit with `InputLimit`.
+/// Bytes one durable string field may hold; a longer field fails its commit with `InputLimit`. The text of a tagged block is
+/// the exception: its row is written without it, and the commit goes on (`PreparedWrite::tag_source`).
 pub const MAX_DURABLE_TEXT_BYTES: usize = 512 * 1024;
-const MAX_CHUNK_TRANSCRIPT_COMPRESSED_BYTES: usize = 256 * 1024;
-/// Cap decompression so a small compressed row cannot allocate an unbounded transcript.
-const MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES: usize = 512 * 1024;
-const CHUNK_TRANSCRIPT_TRUNCATION_MARKER: &str =
-    "\n[truncated: transcript exceeded the inflated-byte limit]";
-/// `evict_chunk_transcripts_tx` deletes a session's oldest transcripts until their compressed
-/// total is at most this many bytes.
-pub const MAX_SESSION_TRANSCRIPT_COMPRESSED_BYTES: i64 = 8 * 1024 * 1024;
+/// How many of the texts that an earlier release stored beside its summaries [`MemoryStore::delete_some_old_texts`] deletes at a time. SQLite zeroes each page that it frees, and such a text has up to 256 KiB, so this bounds what is written while the store's one connection is held.
+const OLD_TEXTS_AT_A_TIME: i64 = 8;
 const PASS_SCHEDULER_HISTORY_CAP: usize = 256;
 const PASS_SCHEDULER_INTERESTING_HISTORY_CAP: usize = 256;
 /// The recency entry is at most 352 bytes: the longest decision, action, and reason, and every
@@ -491,15 +554,15 @@ fn log_transform_root_prune(prune: TransformRootPrune) {
     match prune {
         TransformRootPrune::Pruned(0) => {}
         TransformRootPrune::Pruned(rows) => {
-            eprintln!("memory-store: pruned {rows} idle transform session roots at open");
+            reportln!("memory-store: pruned {rows} idle transform session roots at open");
         }
         TransformRootPrune::ClockUnreadable => {
-            eprintln!(
+            reportln!(
                 "memory-store: kept every transform session root at open: the clock read is unusable"
             );
         }
         TransformRootPrune::ClockDisagrees { now_ms, newest_ms } => {
-            eprintln!(
+            reportln!(
                 "memory-store: kept every transform session root at open: the clock reads {now_ms} ms and the newest recorded write {newest_ms} ms"
             );
         }
@@ -593,11 +656,24 @@ pub struct HistorySummarizerChunkRetry {
     /// The last ordinal the counted firing sent; a re-adoption past it leaves the count alone.
     #[serde(default)]
     pub chunk_end: u64,
+    /// The message that the counted firing began with. Another one can come to its place, as on another branch of the session, and has no such count. `None` in a count of an older build.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chunk_head: Option<String>,
     pub failures: u32,
+    /// The firings that ran into their time limit. They say that the chunk is too long for the model, or that the provider hangs, so they shorten the chunk and stand for no fault in its text.
+    #[serde(default)]
+    pub overruns: u32,
     #[serde(default)]
     pub model_chain_digest: String,
     /// The configured chunk token budget the failures were counted under; a lowered budget presents a smaller chunk, so the count starts over.
     #[serde(default)]
+    pub token_budget: usize,
+}
+
+/// What the faults of a chunk are counted under: the model chain and the configured chunk token budget. A firing under other ones asks another question of the same chunk.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HistorySummarizerRetryKey {
+    pub model_chain_digest: String,
     pub token_budget: usize,
 }
 
@@ -989,9 +1065,8 @@ impl MemoryStore {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PendingPublication {
     pub validated_json: String,
-    /// The frozen alias table the accepted facts cite, as the daemon serializes it; the reservation's subject is rebuilt from it.
+    /// The frozen alias table the accepted facts cite, as the daemon serializes it with every `user_text` empty; the reservation's subject is rebuilt from it.
     pub aliases_json: String,
-    pub chunk_transcript: String,
     pub boundary_dates: BTreeMap<String, String>,
     pub publication_floor_ordinal: u64,
     pub collect_user_memory_candidates: bool,
@@ -1047,9 +1122,12 @@ pub struct HistorySummarizerDurableState {
     pub selected_range_identities: Vec<HistorySummarizerSelectedMessageIdentity>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub withdrawn_selected_mid: Option<String>,
-    /// The token budget the fired prompt was presented under, after any retry shrink; a reattachment presents the frozen range under it rather than under the current configuration.
+    /// The token budget the fired prompt was presented under, after any retry shrink, or twice the configured one for a chunk that holds a host summary message; a reattachment presents the frozen range under it rather than under the current configuration.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub presented_token_budget: Option<usize>,
+    /// What a fault of the firing in flight is counted under: the configuration that it was started with, whatever the pass that takes the run up again is configured with. `None` in a firing that an older build started, and in one that asks a further model once a model ahead of it has counted; no fault of it is counted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub retry_key: Option<HistorySummarizerRetryKey>,
     #[serde(default)]
     pub producer_session_id: Option<String>,
     #[serde(default)]
@@ -1098,7 +1176,10 @@ pub struct HistorySummarizerDurableState {
     /// state: it makes repeated fence/outbox failures visible without affecting bytes.
     #[serde(default)]
     pub consecutive_publish_failures: u32,
-    /// Consecutive producer or validation failures on one chunk. Abandonment carries it; a publish clears it.
+    /// The refused ones among them since the last stored summary ([`PublishEnd::Refused`]), which set how long the next firing waits.
+    #[serde(default)]
+    pub consecutive_refusals: u32,
+    /// Consecutive producer or validation failures on one chunk, written by the commit that ends the firing. Abandonment carries it; a publish clears it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub chunk_retry: Option<HistorySummarizerChunkRetry>,
     /// Q31 nonadmission count and latest reason. Unlike the fields above, these are not cleared by any transition: every constructor carries them from the prior state.
@@ -1119,6 +1200,9 @@ pub struct HistorySummarizerDurableState {
     /// The newest firing an archive ended in flight, and why. Survives every transition.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_abandon: Option<HistorySummarizerAbandon>,
+    /// The models that the last firing without a summary tried, each with why it gave none. A firing of a model that ends without a summary replaces it, and one that publishes or fails to publish the daemon's own placeholder leaves it. A model's answer that passes validation clears it, and so does a pass whose configuration names another chain. It survives every transition.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_failures: Option<summarizer_timeline::ModelFailures>,
 }
 
 /// A firing an archive ended before it published. The archive commits in the same
@@ -1148,6 +1232,7 @@ impl Default for HistorySummarizerDurableState {
             selected_range_identities: Vec::new(),
             withdrawn_selected_mid: None,
             presented_token_budget: None,
+            retry_key: None,
             producer_session_id: None,
             producer_run_id: None,
             producer_harness: None,
@@ -1159,6 +1244,7 @@ impl Default for HistorySummarizerDurableState {
             last_failure: None,
             last_no_fire: None,
             consecutive_publish_failures: 0,
+            consecutive_refusals: 0,
             chunk_retry: None,
             memory_reviewer_nonadmission: MemoryReviewerNonadmission::default(),
             memory_reviewer_reservation: None,
@@ -1166,12 +1252,13 @@ impl Default for HistorySummarizerDurableState {
             counters: summarizer_timeline::FiringCounters::default(),
             pending_eligibility: None,
             last_abandon: None,
+            model_failures: None,
         }
     }
 }
 
 impl HistorySummarizerDurableState {
-    /// The default state holding only what every reset, fire, and abandon keeps: the timeline, the counters, the pending eligibility, the nonadmission facts, and the last archive abandon. Each constructor sets its own other fields over it. The destructuring names every field, so a new one must be placed on one side.
+    /// The default state holding only what every reset, fire, and abandon keeps: the timeline, the counters, the pending eligibility, the nonadmission facts, the last archive abandon, and the model failures. Each constructor sets its own other fields over it. The destructuring names every field, so a new one must be placed on one side.
     pub fn carried_forward(&self) -> Self {
         let HistorySummarizerDurableState {
             state: _,
@@ -1181,6 +1268,7 @@ impl HistorySummarizerDurableState {
             selected_range_identities: _,
             withdrawn_selected_mid: _,
             presented_token_budget: _,
+            retry_key: _,
             producer_session_id: _,
             producer_run_id: _,
             producer_harness: _,
@@ -1192,6 +1280,7 @@ impl HistorySummarizerDurableState {
             last_failure: _,
             last_no_fire: _,
             consecutive_publish_failures: _,
+            consecutive_refusals: _,
             chunk_retry: _,
             memory_reviewer_nonadmission,
             memory_reviewer_reservation: _,
@@ -1199,6 +1288,7 @@ impl HistorySummarizerDurableState {
             counters,
             pending_eligibility,
             last_abandon,
+            model_failures,
         } = self;
         HistorySummarizerDurableState {
             memory_reviewer_nonadmission: *memory_reviewer_nonadmission,
@@ -1206,8 +1296,19 @@ impl HistorySummarizerDurableState {
             counters: *counters,
             pending_eligibility: pending_eligibility.clone(),
             last_abandon: last_abandon.clone(),
+            model_failures: model_failures.clone(),
             ..HistorySummarizerDurableState::default()
         }
+    }
+
+    /// The state as an answer to a client carries it: how a refused answer began stays in the store,
+    /// since it can hold words of the conversation.
+    pub fn without_refused_answers(&self) -> Self {
+        let mut shown = self.clone();
+        for firing in &mut shown.recent_firings {
+            firing.refused_answer = None;
+        }
+        shown
     }
 
     /// The idle state with everything in flight cleared; the sequence and the carried facts survive.
@@ -1642,7 +1743,6 @@ pub struct HistorySummarizerPublishRequest<'a> {
     pub primer_candidates: &'a [HistorySummarizerPrimerCandidate],
     pub user_memory_candidates: &'a [HistorySummarizerUserMemoryCandidate],
     pub publication_floor_ordinal: u64,
-    pub chunk_transcript: Option<&'a str>,
     /// Q31: the reason this firing's fact candidates were not admitted to MemoryReviewer review, recorded in the same transaction that advances history. `None` for an intentional no-fact or extraction-free run.
     pub memory_reviewer_nonadmission: Option<MemoryReviewerNonadmissionCode>,
     /// KTD3: the reserved MemoryReviewer job this publication activates with its reference-only input, in the same transaction as the history. A reservation past its queue deadline is finished as expired instead, and the publication still commits.
@@ -1668,6 +1768,17 @@ pub enum MemoryReviewerActivationOutcome {
     Expired,
 }
 
+/// How the publication of an abandoned run ended, for the counts in a row that the durable state keeps.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublishEnd {
+    /// The run ended before it.
+    NotTried,
+    /// Another writer, a newer pass of the caller or an error of the store was in the way.
+    Failed,
+    /// The summary itself was refused, since what it was made of has changed.
+    Refused,
+}
+
 /// Typed publish failures. CAS and state mismatches are deliberately separate so a
 /// caller can tell "another writer already committed" from "this producer is stale."
 #[derive(Debug, thiserror::Error)]
@@ -1680,7 +1791,7 @@ pub enum HistorySummarizerPublishError {
         found: u64,
         reason: Option<String>,
     },
-    /// The store's own fence refused the publish before any write: the selected input or the segment set no longer matches the firing's snapshot, or the appended rows would carry the session's `legacy = 1` rows past [`MAX_LEGACY_HISTORY_SEGMENTS`]. Distinct from CasConflict so callers can abandon the run WITHOUT arming a model-failure cooldown.
+    /// The store's own fence refused the publish before any write: the selected input or the segment set no longer matches the firing's snapshot, or the appended rows would carry the session's `legacy = 1` rows past [`MAX_LEGACY_HISTORY_SEGMENTS`]. Distinct from CasConflict so callers can abandon the run without the cooldown of a failed model; only refusals in a row leave a rest.
     #[error("publication fence rejected: {reason}")]
     FenceRejected { reason: String },
     /// A caller-supplied publication fence refused before the store was reached: a fast local race, not a property of the stored history, so a retry with a fresh snapshot is valid.
@@ -1688,7 +1799,7 @@ pub enum HistorySummarizerPublishError {
     CallerFenceRejected { reason: String },
     /// An appended history_summarizer history_segment intersects an already durable range. This
     /// is a publish rejection rather than a SQLite failure so callers can abandon the
-    /// stale firing and leave the session immediately reusable.
+    /// stale firing and leave the session reusable, at once behind a first refusal.
     #[error(
         "history_summarizer history_segment {incoming_start_message}..={incoming_end_message} overlaps existing sequence {existing_sequence}"
     )]
@@ -1823,6 +1934,13 @@ pub struct LineageDescentRequest<'a> {
     pub compaction_observed: bool,
     pub anchor: Option<&'a LineageAnchor>,
     pub now_ms: i64,
+    /// Whether the caller's build knows the shape of a conversation's stored frozen set. Where it
+    /// answers `false` for the conversation that the descent would copy, or for the one that it
+    /// would fence, or where such a row does not decode, neither happens: the descent ends as
+    /// [`LineageDescentDisposition::PendingBuildSkew`] and a build that knows the shape can still
+    /// take it. It is called inside the write transaction and holds the store's connection, so it
+    /// decides from its argument alone and calls no store.
+    pub knows_shape: &'a dyn Fn(&FrozenSetOutline) -> bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1957,7 +2075,7 @@ pub struct PendingRewriteState {
 
 /// The durable identity fingerprint for one block of a message. The transform records
 /// the ordered vector per `mid` and rejects later drift instead of silently applying
-/// frozen reductions to a different block list.
+/// frozen reductions to a different block list. The word `transient` stands for the fingerprint of the result of a tool that the user lists as transient, and says nothing of its content.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct BlockIdentity {
     pub kind_tag: String,
@@ -1998,6 +2116,27 @@ impl BlockIdentityBasis {
     }
 }
 
+/// Where the message that wrote a to-do list stood in the array, and what stood around its turn. The array of a later pass
+/// tells by these whether that turn was taken back. Each message stands here by a digest of its id: the ids are only
+/// compared, and four of them at their longest would take 6 KiB of the row.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct TodoPlace {
+    pub mid: String,
+    /// A fold that covers this number has taken the message out of the window, and no undo.
+    pub ordinal: u64,
+    /// The prompt of its turn.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prompt: Option<String>,
+    #[serde(default)]
+    pub prompt_ordinal: u64,
+    /// The message right ahead of that prompt.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ahead_of_prompt: Option<String>,
+    /// The prompt of the turn behind it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next_prompt: Option<String>,
+}
+
 /// Frozen harness-native synthetic todowrite pair persisted in module metadata.
 ///
 /// The pair is replayed exactly at its stored anchor until the todo content changes.
@@ -2024,7 +2163,7 @@ pub struct NoteNudgeAnchorSeed {
 }
 
 /// One entry per served block. `content_hash` is the first 128 bits of the block's SHA-256 in
-/// lowercase hex, which is enough to detect a changed block and keeps the O(W) list small.
+/// lowercase hex, which is enough to detect a changed block and keeps the O(W) list small. A result of a tool that the user lists as transient has the word `transient` there and the length 0.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServedBlockFingerprint {
     pub block_id: String,
@@ -2109,7 +2248,7 @@ pub enum TailHygienePartKind {
 /// passes record newly appended content and update which content is considered recent without
 /// tokenizing the historical prefix again. One entry is stored per live-tail part, so an absent
 /// tag is omitted; a reader without `skip_serializing_if` still reads a missing `Option` as
-/// `None`. `content_hash` is the first 128 bits of the part's SHA-256 in lowercase hex.
+/// `None`. `content_hash` is the first 128 bits of the part's SHA-256 in lowercase hex, or the word `transient` for a result of a tool that the user lists as transient.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TailHygienePartMeasurement {
     pub key: String,
@@ -2232,6 +2371,9 @@ pub struct ModuleMeta {
     /// this to make retries of one tool result harmless without suppressing newer states.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_todo_state_owner_message_id: Option<String>,
+    /// Where the message that owns the state stood when a pass last saw it. Absent while no pass has.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_todo_state_place: Option<TodoPlace>,
     /// SHA-256 of the normalized todo state, used with the owner id for replay detection.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_todo_state_hash: Option<String>,
@@ -2290,12 +2432,13 @@ pub struct ModuleMeta {
     /// pre-field metadata and fresh default state compatible with the historical enabled mode.
     #[serde(default)]
     pub memory_disabled: bool,
-    /// External render lane fingerprint applied by the last HARD fold. Workspace changes
-    /// remain eager-HARD and are kept separate from the deferred in-session lane.
+    /// External render lane fingerprint the last HARD fold applied, or the last additive Pi or
+    /// OpenCode pass observed when it held a project-memory epoch; kept apart from the m1 lane.
     #[serde(default)]
     pub m1_external_revision: u64,
-    /// Latest project memory epoch received from TypeScript state-sync. A changed epoch
-    /// arms an eager HARD on the next transform instead of silently becoming an m1 delta.
+    /// Latest project memory epoch received from TypeScript state-sync. A changed epoch arms a
+    /// HARD on the next transform; an additive Pi or OpenCode pass whose m0 inventory is still
+    /// served holds it and answers `held`, as for a moved revision.
     #[serde(default)]
     pub project_memory_epoch: u64,
     #[serde(default)]
@@ -2339,6 +2482,15 @@ pub struct ModuleMeta {
     /// see [`MemoryStore::history_segment_order_violation`].
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub history_segments_ordered: bool,
+    /// Disjoint inclusive runs of segment sequences published with all their member identities
+    /// fenced. Adjacent publications share a run. At most [`MAX_HISTORY_IDENTITY_RUNS`] of the
+    /// newest runs stay here; imports, archives and evicted runs are unproven.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub history_identity_runs: Vec<(i64, i64)>,
+    /// Bounds the next declaration while a disproved rendered fold cannot yet be cut. This is
+    /// an observation to revalidate, not authority to remove a segment.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deferred_coverage_cut: Option<DeferredCoverageCut>,
     /// The first ordinal covered by the history_segment span reflected in `coverage_ordinal`.
     /// Leading system messages below this start are not summarized by history_segments and
     /// must remain pass-through on full-array profiles.
@@ -2355,11 +2507,15 @@ pub struct ModuleMeta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub additive_served_history_segment_seq: Option<i64>,
     /// `Some` records either a pinned canonical snapshot or a withheld composition.
-    /// `None` occurs before the first HARD, or when memory was disabled at the
-    /// HARD and no canonical read was taken.
+    /// `None` can occur before any freeze, at a freeze with automatic delivery off,
+    /// or when a folding subagent has no block and no withheld verdict.
     /// A withheld composition differs from an empty canonical snapshot.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub project_memory: Option<ProjectMemoryComposition>,
+    /// The `entity` term of the principal whose read the last HARD composed m0 from; `None` where the route named none,
+    /// as in all metadata written before the member.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub project_memory_reader: Option<String>,
     /// The expiry cutoff FROZEN at the last HARD (the module clock at materialization). A
     /// memory's expiry is judged against THIS, not a live clock, so every later SOFT/defer
     /// compose sees the SAME memory set the m0 baseline was built against — a memory
@@ -2393,6 +2549,11 @@ pub struct ModuleMeta {
     /// of the conversation that the note refers to.
     #[serde(default)]
     pub newest_live_block_id: Option<String>,
+    /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
+    /// compaction of the host takes that message away, and an undo leaves it. The id is only compared, as those of a
+    /// [`TodoPlace`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_message_digest: Option<String>,
     /// Last non-zero provider usage reported by the caller. Used when a retry or restart
     /// sends absent/zero usage, but overwritten by any later non-zero usage even when it
     /// decreases after reclaim.
@@ -2451,6 +2612,10 @@ pub struct ModuleMeta {
     /// Provider input-token sample from the prior emergency drop-producing pass.
     #[serde(default)]
     pub last_emergency_input_sample: f64,
+    /// The lowest ceiling that `last_emergency_input_sample` was handled against. A row from before
+    /// this field and a sample that a state sync brings have none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_emergency_ceiling_tokens: Option<f64>,
     /// Whether the emergency idempotence sample is valid.
     #[serde(default)]
     pub has_prior_emergency_drop: bool,
@@ -2544,9 +2709,80 @@ pub struct ModuleMeta {
     /// native compaction does. Only the epoch-fenced authority reset changes an adopted value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub eidnara_folds: Option<bool>,
+    /// The user's switch of capture, in the one row that is no session's ([`MemoryStore::capture_mark`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub capture_mark: Option<CaptureMark>,
 }
 
+/// What the store remembers of the user's switch of capture, once for every session. The times are those of the clock,
+/// in milliseconds.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CaptureMark {
+    /// When capture was last seen off, where it was not seen on since.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub off_ms: Option<i64>,
+    /// Whether that was by `eidnara.jsonc`, beside which nobody reads an `eidnara.json`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub off_by_jsonc: bool,
+    /// When it came on again behind the last time that it was off. What was said up to then is passed over.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_since_ms: Option<i64>,
+    /// It came on again at `on_since_ms`, and no harness has said yet that it told its user so.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub is_untold: bool,
+}
+
+/// The row of [`CaptureMark`]. The baseline has no table for it, and a build that knows nothing of it reads each
+/// session's row as before. No session has this key: the host refuses an identity that holds a NUL.
+const CAPTURE_MARK_ROW: &str = "eidnara\0capture-mark";
+const CAPTURE_MARK_SELECT: &str =
+    "SELECT json_extract(meta, '$.capture_mark') FROM cache_state WHERE session_id = ?1";
+
+/// Maximum disjoint runs of certified history identities kept in one session's metadata.
+pub const MAX_HISTORY_IDENTITY_RUNS: usize = 128;
+
 impl ModuleMeta {
+    fn record_history_identity_run(&mut self, first: i64, last: i64) {
+        if let Some(tail) = self.history_identity_runs.last_mut()
+            && tail.1.checked_add(1) == Some(first)
+        {
+            tail.1 = last;
+        } else {
+            self.history_identity_runs.push((first, last));
+        }
+        self.bound_history_identity_runs();
+    }
+
+    /// Trim the proof alongside a suffix cut, including in a caller's copy of pre-cut metadata.
+    pub fn trim_history_identity_runs(&mut self, keep_through_seq: i64) {
+        if let Some(first_removed) = keep_through_seq.checked_add(1) {
+            self.forget_history_identity_run(first_removed, i64::MAX);
+        }
+    }
+
+    fn forget_history_identity_run(&mut self, first: i64, last: i64) {
+        let runs = &mut self.history_identity_runs;
+        let start = runs.partition_point(|&(_, end)| end < first);
+        let stop = runs.partition_point(|&(start, _)| start <= last);
+        if start >= stop {
+            return;
+        }
+        let left = runs[start];
+        let right = runs[stop - 1];
+        let before = (left.0 < first).then(|| (left.0, first - 1));
+        let after = (right.1 > last).then(|| (last + 1, right.1));
+        drop(runs.splice(start..stop, before.into_iter().chain(after)));
+        self.bound_history_identity_runs();
+    }
+
+    fn bound_history_identity_runs(&mut self) {
+        let runs = &mut self.history_identity_runs;
+        let excess = runs.len().saturating_sub(MAX_HISTORY_IDENTITY_RUNS);
+        if excess != 0 {
+            drop(runs.drain(..excess));
+        }
+    }
+
     /// The highest history_segment sequence the m0 and m1 watermarks record.
     pub fn rendered_history_segment_seq(&self) -> i64 {
         self.m1_history_segment_seq
@@ -2789,7 +3025,7 @@ pub struct Claim {
 }
 
 /// The range and anchors of one stored history_segment, without its text.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HistorySegmentEdge {
     pub sequence: i64,
     pub start_message: i64,
@@ -2798,10 +3034,151 @@ pub struct HistorySegmentEdge {
     pub end_message_id: String,
 }
 
+/// What tells the shape of a session's stored frozen set, without the bytes of its units. A
+/// session with no row has the default one. It does not show that the row decodes.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FrozenSetOutline {
+    pub initialized: bool,
+    pub bootstrap_seed_fold_pending: bool,
+    /// The key of each frozen unit; empty for one that is no object or has no text for a key. Units
+    /// that are absent or stand in no array read as one such unit, and so does a flag above that is
+    /// no boolean or an absent `initialized`, which no build of this shape writes.
+    pub unit_keys: Vec<String>,
+    /// The same of the queued units, whose absence reads as none.
+    pub pending_keys: Vec<String>,
+}
+
+/// The keys of the units under a member of `core_state`, as a JSON array of texts.
+macro_rules! unit_keys_sql {
+    ($member:literal, $absent:literal) => {
+        concat!(
+            "CASE WHEN json_type(core_state, '$.",
+            $member,
+            "') = 'array' THEN
+               (SELECT json_group_array(
+                         CASE WHEN type = 'object' AND json_type(value, '$.key') = 'text'
+                              THEN value ->> '$.key' ELSE '' END)
+                  FROM jsonb_each(core_state, '$.",
+            $member,
+            "'))
+             WHEN json_type(core_state, '$.",
+            $member,
+            "') IS NULL THEN '",
+            $absent,
+            "'
+             ELSE '[\"\"]' END"
+        )
+    };
+}
+
+/// The columns that [`frozen_set_outline_from_row`] reads.
+macro_rules! frozen_set_outline_sql {
+    () => {
+        concat!(
+            "coalesce(json_type(meta, '$.initialized'), ''),
+             coalesce(json_type(meta, '$.bootstrap_seed_fold_pending'), 'false'), ",
+            unit_keys_sql!("frozen_units", "[\"\"]"),
+            ", ",
+            unit_keys_sql!("pending_changes", "[]")
+        )
+    };
+}
+
+fn frozen_set_outline_from_row(
+    row: &rusqlite::Row<'_>,
+    first: usize,
+) -> rusqlite::Result<FrozenSetOutline> {
+    let keys = |at: usize| {
+        serde_json::from_str(&row.get::<_, String>(at)?).map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(
+                at,
+                rusqlite::types::Type::Text,
+                Box::new(error),
+            )
+        })
+    };
+    let mut unit_keys: Vec<String> = keys(first + 2)?;
+    let mut flag = |at: usize| {
+        let kind: String = row.get(at)?;
+        if !matches!(kind.as_str(), "true" | "false") {
+            unit_keys.push(String::new());
+        }
+        Ok::<_, rusqlite::Error>(kind == "true")
+    };
+    Ok(FrozenSetOutline {
+        initialized: flag(first)?,
+        bootstrap_seed_fold_pending: flag(first + 1)?,
+        unit_keys,
+        pending_keys: keys(first + 3)?,
+    })
+}
+
+type Conversation = (i64, CoreState, ModuleMeta);
+
+/// The stored row of a conversation that a descent copies or fences: `None` where it has none, and
+/// `Some(None)` where `knows_shape` refuses it or it does not decode.
+fn known_conversation_tx(
+    tx: &GuardedConn<'_>,
+    session_id: &str,
+    knows_shape: &dyn Fn(&FrozenSetOutline) -> bool,
+) -> rusqlite::Result<Option<Option<Conversation>>> {
+    let is_json = tx
+        .query_row(
+            "SELECT json_valid(core_state) AND json_valid(meta) FROM cache_state WHERE session_id = ?1",
+            params![session_id],
+            |row| row.get::<_, bool>(0),
+        )
+        .optional()?;
+    match is_json {
+        None => return Ok(None),
+        Some(false) => return Ok(Some(None)),
+        Some(true) => {}
+    }
+    tx.query_row(
+        concat!(
+            "SELECT row_version, core_state, meta, ",
+            frozen_set_outline_sql!(),
+            " FROM cache_state WHERE session_id = ?1"
+        ),
+        params![session_id],
+        |row| {
+            if !knows_shape(&frozen_set_outline_from_row(row, 3)?) {
+                return Ok(None);
+            }
+            let core = serde_json::from_slice(row.get_ref(1)?.as_bytes()?);
+            let meta = serde_json::from_slice(row.get_ref(2)?.as_bytes()?);
+            Ok(match (core, meta) {
+                (Ok(core), Ok(meta)) => Some((row.get(0)?, core, meta)),
+                _ => None,
+            })
+        },
+    )
+    .optional()
+}
+
+/// A proved older starting point while the actual rendered fold has not been removed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DeferredCoverageCut {
+    pub revert_epoch: u64,
+    /// `None` requires a null boundary. A surviving row must still match this exact edge.
+    pub survivor: Option<HistorySegmentEdge>,
+}
+
+/// A message of a numbered window, as [`MemoryStore::coverage_snapshot`] takes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WindowMid<'a> {
+    pub mid: &'a str,
+    /// Whether the message has a block that the model sees. One without, such as the row that marks a
+    /// compaction of the host, has no stored identity and is never taken for unknown.
+    pub has_block: bool,
+}
+
 /// What anchor resolution reads for one pass, in one read transaction, by
 /// [`MemoryStore::coverage_snapshot`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CoverageSnapshot {
+    /// Read with [`Self::row_version`], for the refusal of a set that the caller's build does not know.
+    pub frozen_set: std::sync::Arc<FrozenSetOutline>,
     /// The session row's CAS version; `None` when the session has no row.
     pub row_version: Option<u64>,
     /// `meta.ordinal_continuation_base`.
@@ -2811,11 +3188,20 @@ pub struct CoverageSnapshot {
     /// `core.boundary_id`, or the newest row after an interrupted revert truncate (spec D10).
     /// `None` when the daemon holds no coverage.
     pub rendered: Option<HistorySegmentEdge>,
+    /// The declaration cap for a deferred cut. `Some(None)` requires a null boundary.
+    /// The actual rendered row above stays separate for revalidation.
+    pub deferred_boundary: Option<Option<HistorySegmentEdge>>,
     /// The row at the declared sequence, when one was declared.
     pub declared: Option<HistorySegmentEdge>,
-    /// With no declared sequence and a rendered boundary: the newest row at or below the rendered
-    /// one ending at one of the window's messages (see [`MemoryStore::coverage_snapshot`]).
-    pub newest_window_end: Option<HistorySegmentEdge>,
+    /// The newest row at or below the rendered one that stands in the window (see
+    /// [`MemoryStore::coverage_snapshot`]). Read with no declared sequence, or one below the rendered row.
+    pub newest_standing: Option<HistorySegmentEdge>,
+    /// How many of the window's messages stand ahead of the first one that the session has never held:
+    /// all of them where there is none. Read with `newest_standing`.
+    pub known_messages: usize,
+    /// The first numbered slot with a visible block in no rendered range. Unlike a missing
+    /// identity, this slot cannot even be used as a candidate end.
+    pub first_visible_gap: Option<usize>,
 }
 
 /// The rows a decay fold renders plus the set's two ends, read in one snapshot by
@@ -2824,10 +3210,22 @@ pub struct CoverageSnapshot {
 pub struct HistorySegmentFold {
     /// The newest non-legacy rows the caller asked for and every legacy row, oldest first.
     pub history_segments: Vec<StoredHistorySegment>,
-    /// The sequences of the legacy rows read, ascending: the session's exact legacy list.
+    /// The sequences of the legacy rows read, ascending: all of the session's up to the bound of the read.
     pub legacy_seqs: Vec<i64>,
+    /// The stored rows that are not among `history_segments`, oldest first: archives, and those older than the rows
+    /// asked for. A row above the bound of a read is not named.
+    pub unread: Vec<HistorySegmentRun>,
     pub newest: Option<HistorySegmentEdge>,
     pub oldest: Option<HistorySegmentEdge>,
+}
+
+/// Stored rows of a session with no other one between them, from the first message of the first to the last of the last.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HistorySegmentRun {
+    /// The sequence of the first.
+    pub sequence: i64,
+    pub start_message: i64,
+    pub end_message: i64,
 }
 
 /// Rows above a folded sequence, read newest first under a cap by
@@ -2850,6 +3248,8 @@ pub struct M1RevisionSnapshot {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct StoredHistorySegmentSearchRow {
     pub sequence: i64,
+    pub start_message: i64,
+    pub end_message: i64,
     pub title: String,
     pub content: String,
     pub p1: Option<String>,
@@ -2857,17 +3257,33 @@ pub struct StoredHistorySegmentSearchRow {
     pub p3: Option<String>,
     pub p4: Option<String>,
     pub created_at: i64,
+    /// As [`StoredHistorySegment::is_archive`] says it. A row that came from another store can have tiers all the same.
+    pub is_archive: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct StoredChunkTranscript {
-    pub history_segment_seq: i64,
-    pub start_ordinal: i64,
-    pub end_ordinal: i64,
-    pub transcript: Option<String>,
-    /// JSON-encoded original CK messages for this compacted range. Old transcript rows do not
-    /// have this migration-era payload, so callers retain the condensed transcript fallback.
-    pub created_at_ms: i64,
+impl StoredHistorySegmentSearchRow {
+    fn columns() -> String {
+        format!(
+            "sequence, start_message, end_message, title, content, p1, p2, p3, p4, created_at,
+             NOT ({NOT_ARCHIVE_SQL})"
+        )
+    }
+
+    fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            sequence: row.get(0)?,
+            start_message: row.get(1)?,
+            end_message: row.get(2)?,
+            title: row.get(3)?,
+            content: row.get(4)?,
+            p1: row.get(5)?,
+            p2: row.get(6)?,
+            p3: row.get(7)?,
+            p4: row.get(8)?,
+            created_at: row.get(9)?,
+            is_archive: row.get(10)?,
+        })
+    }
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -3131,6 +3547,18 @@ impl PreparedWrite {
         )
     }
 
+    /// [`Self::content`] of a fragment of a longer text, scanned with the text beside it.
+    fn content_fragment(
+        &mut self,
+        field_id: &'static str,
+        input: &str,
+        beside: memory_capture::BesideFragment<'_>,
+    ) -> Result<String, MemoryStoreError> {
+        ensure_durable_text_bound(input)?;
+        let redaction = redact_durable_fragment(beside.lead, input, beside.tail);
+        self.keep_scan(field_id, input, redaction, PreparedFieldPolicy::Content)
+    }
+
     fn bytes(&mut self, field_id: &'static str, input: &[u8]) -> Result<Vec<u8>, MemoryStoreError> {
         if input.len() > MAX_DURABLE_TEXT_BYTES {
             return Err(MemoryStoreError::Redaction(RedactionErrorKind::InputLimit));
@@ -3138,6 +3566,16 @@ impl PreparedWrite {
         let text = std::str::from_utf8(input)
             .map_err(|_| MemoryStoreError::Serde("durable text bytes are not UTF-8".to_string()))?;
         Ok(self.content(field_id, text)?.into_bytes())
+    }
+
+    /// The text of a tagged block as its row keeps it. A text past the bound of one durable text leaves its row without
+    /// one, as does a text that its placeholders carry past it: the block gets its number all the same, and no scan of its
+    /// text is recorded. A refusal here would come back at each pass for as long as the block stands in the window.
+    fn tag_source(&mut self, input: &[u8]) -> Result<Vec<u8>, MemoryStoreError> {
+        match self.bytes("tag_source_bytes", input) {
+            Err(MemoryStoreError::Redaction(RedactionErrorKind::InputLimit)) => Ok(Vec::new()),
+            prepared => prepared,
+        }
     }
 
     fn identity(
@@ -3261,10 +3699,22 @@ impl PreparedWrite {
         policy: PreparedFieldPolicy,
     ) -> Result<String, MemoryStoreError> {
         ensure_durable_text_bound(input)?;
-        let Redaction { text, detections } = match layer {
+        let redaction = match layer {
             PreparedScanLayer::Durable => redact_durable_text(input),
             PreparedScanLayer::Transaction => redact_transaction_durable_text(input),
         };
+        self.keep_scan(field_id, input, redaction, policy)
+    }
+
+    /// Records the scan of `input` for its audit and returns the text to store.
+    fn keep_scan(
+        &mut self,
+        field_id: &'static str,
+        input: &str,
+        redaction: Redaction,
+        policy: PreparedFieldPolicy,
+    ) -> Result<String, MemoryStoreError> {
+        let Redaction { text, detections } = redaction;
         if matches!(policy, PreparedFieldPolicy::NewIdentity) && !detections.is_empty() {
             return Err(MemoryStoreError::Redaction(
                 RedactionErrorKind::SecretDetected,
@@ -4232,7 +4682,6 @@ pub enum DurableWriteFamily {
     Notes,
     NoteEvaluationLedgers,
     HistorySegments,
-    ChunkTranscripts,
     Tags,
     HistorySummarizerSideChannels,
     WorkspaceProfileMemory,
@@ -4255,7 +4704,7 @@ pub enum DurableWriteFamily {
 impl DurableWriteFamily {
     /// Every variant, so a test can enumerate the families instead of restating the list.
     #[cfg(any(test, feature = "test-support"))]
-    pub const ALL: &'static [Self] = &[
+    pub const ALL: &'static [Self] = row_ends::every_family![
         Self::CacheState,
         Self::TransformDiagnostics,
         Self::TransformOverlays,
@@ -4263,7 +4712,6 @@ impl DurableWriteFamily {
         Self::Notes,
         Self::NoteEvaluationLedgers,
         Self::HistorySegments,
-        Self::ChunkTranscripts,
         Self::Tags,
         Self::HistorySummarizerSideChannels,
         Self::WorkspaceProfileMemory,
@@ -4292,7 +4740,6 @@ impl DurableWriteFamily {
             Self::Notes => "notes",
             Self::NoteEvaluationLedgers => "note_evaluation_ledgers",
             Self::HistorySegments => "history_segments",
-            Self::ChunkTranscripts => "chunk_transcripts",
             Self::Tags => "tags",
             Self::HistorySummarizerSideChannels => "history_summarizer_side_channels",
             Self::WorkspaceProfileMemory => "workspace_profile_memory",
@@ -4380,12 +4827,6 @@ pub const DURABLE_WRITE_REGISTRY: &[DurableWriteRegistration] = &[
         policy: DurableFieldPolicy::Mixed,
         preparation: "prepare_history_segment",
         test: "production_redaction::history_segment_content_redacts_and_new_message_identities_reject",
-    },
-    DurableWriteRegistration {
-        family: DurableWriteFamily::ChunkTranscripts,
-        policy: DurableFieldPolicy::Redact,
-        preparation: "prepare_content / prepare_json_content before compression",
-        test: "lib::publish_history_summarizer_chunk_cas_conflict_leaves_no_transcript_row",
     },
     DurableWriteRegistration {
         family: DurableWriteFamily::Tags,
@@ -5539,7 +5980,7 @@ fn claims_from_cell(cell: Option<&str>) -> Vec<Claim> {
         Some(Err(error)) => error.to_string(),
         None => "not a text cell".to_string(),
     };
-    eprintln!("memory-store: history_segment claims unreadable, read as none: {reason}");
+    reportln!("memory-store: history_segment claims unreadable, read as none: {reason}");
     Vec::new()
 }
 
@@ -5637,6 +6078,10 @@ pub struct NoteConditionCompile<'a> {
     pub compile_status: Option<&'a str>,
 }
 
+/// What [`StoredNote::anchor_block_id`] holds once the user has taken back the turn that the note was written in. The
+/// id of a block has a `#`, so none reads so.
+const UNDONE_NOTE_ANCHOR: &str = "undone";
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredNote {
     pub id: i64,
@@ -5681,6 +6126,13 @@ pub struct StoredNote {
     pub updated_at_ms: i64,
     pub context_store_uuid: Option<String>,
     pub context_row_id: Option<i64>,
+}
+
+impl StoredNote {
+    /// Whether the user has taken back the turn that the note was written in.
+    pub fn is_undone(&self) -> bool {
+        self.anchor_block_id.as_deref() == Some(UNDONE_NOTE_ANCHOR)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -6014,8 +6466,18 @@ pub struct StoredNoteSearchRow {
     pub content: String,
     pub status: String,
     pub surface_condition: Option<String>,
+}
+
+/// The place of a note among the notes of its project, the latest updated first and of one time the lowest id.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NotePlace {
+    pub id: i64,
     pub updated_at_ms: i64,
 }
+
+/// The most rows that a search takes from the store at once: one call of
+/// [`MemoryStore::history_segments_newest_first`] answers no more, and [`MemoryStore::notes_by_id`] is asked for no more.
+pub const SEARCH_PAGE_ROWS: usize = 100;
 
 /// Durable authority state for one context store, project, and owned domain.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -6045,7 +6507,7 @@ pub struct AuthorityRow {
     pub checksum_ok: Option<bool>,
 }
 
-/// One append-only row returned by `mirror.pull`. The snapshot is the complete row
+/// One append-only row of the notes changefeed. The snapshot is the complete row
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ChangefeedRow {
     pub feed_seq: i64,
@@ -6431,6 +6893,14 @@ fn shape_stored_meta<'a>(
         {
             no_fire.detail = value;
         }
+        if let Some(value) = shaped_meta_text(
+            write,
+            "refused_answer",
+            firing.refused_answer.as_deref(),
+            summarizer_timeline::REFUSED_ANSWER_MAX_BYTES,
+        )? {
+            shaped.to_mut().history_summarizer.recent_firings[index].refused_answer = Some(value);
+        }
     }
     if let Some(value) = shaped_meta_text(
         write,
@@ -6480,6 +6950,20 @@ pub fn synthetic_todo_pair_within_bounds(pair: &FrozenSyntheticTodoPair) -> bool
         .ok()
         .and_then(|json| stored_json_len(&json).ok())
         .is_some_and(|stored| stored <= MAX_SYNTHETIC_TODO_PAIR_BYTES)
+}
+
+/// `pair` with its messages in the redacted form the metadata scan stores them in, or `None` when
+/// that scan refuses it. The anchor stays as composed, for the request holds that message under the
+/// id it was sent with.
+pub fn stored_synthetic_todo_pair(
+    pair: &FrozenSyntheticTodoPair,
+) -> Option<FrozenSyntheticTodoPair> {
+    let json = serde_json::to_string(pair).ok()?;
+    let stored =
+        prepare_json_content_with(&json, JsonScanPolicy::DurablePreserveIdentities).ok()?;
+    let mut stored: FrozenSyntheticTodoPair = serde_json::from_str(&stored).ok()?;
+    stored.anchor_mid.clone_from(&pair.anchor_mid);
+    Some(stored)
 }
 
 /// The longer of the forms the durable and transaction metadata scans store `json` as.
@@ -7207,13 +7691,19 @@ struct RowMemo {
     fold: Option<FoldMetaScalars>,
 }
 
-/// The `cache_state` fields [`rendered_coverage_tx`] reads.
+/// The `cache_state` fields [`rendered_coverage_tx`] and [`unknown_messages_tx`] read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CoverageScalars {
     boundary_id: Option<String>,
     coverage: Option<i64>,
     continuation_base: Option<u64>,
+    revert_epoch: u64,
+    /// The message of `meta.anchor_block_id`, the anchor of a lineage.
+    anchor_mid: Option<String>,
+    history_identity_runs: Vec<(i64, i64)>,
+    deferred_coverage_cut: Option<DeferredCoverageCut>,
     reconcile_pending: bool,
+    frozen_set: std::sync::Arc<FrozenSetOutline>,
 }
 
 enum SessionCore {
@@ -7248,11 +7738,25 @@ impl RowMemo {
     /// Heap and inline bytes the memo holds; strings and vectors count their capacity.
     fn retained_bytes(&self) -> usize {
         let core = self.core.as_ref().map_or(0, Self::core_bytes);
-        let coverage = self
-            .coverage
-            .as_ref()
-            .and_then(|coverage| coverage.boundary_id.as_ref())
-            .map_or(0, String::capacity);
+        let coverage = self.coverage.as_ref().map_or(0, |coverage| {
+            let keys_bytes = |keys: &Vec<String>| {
+                keys.capacity() * std::mem::size_of::<String>()
+                    + keys.iter().map(String::capacity).sum::<usize>()
+            };
+            coverage.boundary_id.as_ref().map_or(0, String::capacity)
+                + coverage.anchor_mid.as_ref().map_or(0, String::capacity)
+                + coverage.history_identity_runs.capacity() * std::mem::size_of::<(i64, i64)>()
+                + coverage
+                    .deferred_coverage_cut
+                    .as_ref()
+                    .and_then(|cut| cut.survivor.as_ref())
+                    .map_or(0, |edge| {
+                        edge.start_message_id.capacity() + edge.end_message_id.capacity()
+                    })
+                + std::mem::size_of::<FrozenSetOutline>()
+                + keys_bytes(&coverage.frozen_set.unit_keys)
+                + keys_bytes(&coverage.frozen_set.pending_keys)
+        });
         let meta = self.meta.as_ref().map_or(0, String::capacity);
         let fold = self.fold.as_ref().map_or(0, |fold| {
             fold.eidnara_folds.as_ref().map_or(0, String::capacity)
@@ -7845,9 +8349,23 @@ pub struct MemoryStore {
     facade_mutation_lock: Mutex<()>,
     /// See [`RowMemo`].
     row_memo: Mutex<RowMemo>,
-    /// Caller-clock instant at or after which the next capture enqueue prunes expired
-    /// terminal identities; starts at zero so the first enqueue after open prunes.
-    pub(crate) memory_capture_prune_due_ms: std::sync::atomic::AtomicI64,
+    /// The highest rowid that the capture queue had when the store was opened: each source above it was queued since.
+    pub(crate) memory_capture_rowid_at_open: std::sync::atomic::AtomicI64,
+    /// The caller's clock at the last capture prune; `None` until the first prune after open.
+    pub(crate) memory_capture_last_prune_ms: Mutex<Option<i64>>,
+    /// Which capture queues a harness reads now, and since when.
+    pub(crate) memory_capture_asks: Mutex<memory_capture::CaptureAsks>,
+    /// The highest rowid a capture job has had since the store opened. A deletion lowers the
+    /// table's own highest and not this one, so no rowid names two rows.
+    pub(crate) memory_capture_highest_rowid: std::sync::atomic::AtomicI64,
+    /// See [`MemoryStore::hold_unread_captures`].
+    pub(crate) memory_capture_unread: Mutex<()>,
+    /// The captured messages given up that no answer has named yet.
+    pub(crate) memory_capture_given_up: Mutex<memory_capture::GivenUpCaptures>,
+    /// See [`memory_capture::PlanCounts`].
+    pub(crate) memory_capture_plan_counts: Mutex<memory_capture::PlanCounts>,
+    /// What left the capture queue, and what it refused, since the store opened.
+    pub(crate) memory_capture_since_open: memory_capture::CaptureSinceOpen,
     transform_root_prune: TransformRootPrune,
     #[cfg(any(test, feature = "test-support"))]
     abandon_history_summarizer_hook: AbandonHistorySummarizerHook,
@@ -7949,7 +8467,7 @@ fn materialize_drop_seed_units(
             false,
         ) else {
             skipped = skipped.saturating_add(1);
-            eprintln!(
+            reportln!(
                 "memory-store: skipped invalid drop seed for session {session_id}: {}",
                 seed.block_id
             );
@@ -7963,7 +8481,7 @@ fn materialize_drop_seed_units(
                 if primary_order < existing_order {
                     candidates.insert(primary_key.clone(), primary);
                 }
-                eprintln!(
+                reportln!(
                     "memory-store: resolved conflicting drop seed deterministically for session {session_id}: {}",
                     primary_key
                 );
@@ -7977,14 +8495,14 @@ fn materialize_drop_seed_units(
         for block_id in related {
             let Some(unit) = seeded_drop_unit(&block_id, "full", None, true) else {
                 skipped = skipped.saturating_add(1);
-                eprintln!(
+                reportln!(
                     "memory-store: skipped invalid related drop seed for session {session_id}: {block_id}"
                 );
                 continue;
             };
             if let Some(existing) = candidates.get(&unit.key) {
                 if existing != &unit {
-                    eprintln!(
+                    reportln!(
                         "memory-store: ignored conflicting related drop seed for session {session_id}: {}",
                         unit.key
                     );
@@ -8002,7 +8520,7 @@ fn materialize_drop_seed_units(
             .find(|existing| existing.key == key)
         {
             if existing != &unit {
-                eprintln!(
+                reportln!(
                     "memory-store: retained existing frozen drop unit for session {session_id}: {key}"
                 );
             }
@@ -8037,10 +8555,10 @@ fn materialize_strip_seed_units(
             || !valid_strip_seed_kind(&seed.strip_kind)
         {
             skipped = skipped.saturating_add(1);
-            eprintln!(
+            reportln! {
                 "memory-store: skipped invalid strip seed for session {session_id}: {}:{}",
                 seed.strip_kind, seed.message_id
-            );
+            }
             continue;
         }
         let key = format!("strip:{}:{}", seed.strip_kind, seed.message_id);
@@ -8059,7 +8577,7 @@ fn materialize_strip_seed_units(
             .find(|existing| existing.key == key)
         {
             if existing != &unit {
-                eprintln!(
+                reportln!(
                     "memory-store: retained existing frozen strip unit for session {session_id}: {key}"
                 );
             }
@@ -8210,8 +8728,12 @@ impl MemoryStore {
             .unwrap_or(0)
     }
 
+    /// Opens the store that `descriptor` names. A nonempty file that is no database is refused as
+    /// [`StoreError::Baseline`] ahead of the engine, so a caller can tell it from an error of the engine's; one beside a
+    /// log or a journal is left to the engine. A file that the engine then calls damaged or no database is refused as
+    /// [`StoreError::Damaged`], also where a statement of this function is the first to meet it.
     pub fn open(descriptor: &StorageDescriptor) -> Result<Self, MemoryStoreError> {
-        let inner = open_sqlite(descriptor, BASELINE)?;
+        let inner = open_sqlite_by_header(descriptor, BASELINE)?;
         let note_caller_project = Arc::new(Mutex::new(None::<NoteCallerScope>));
         let facade_authority_scope = Arc::new(Mutex::new(None::<FacadeAuthorityScope>));
         let note_udf_scope = Arc::clone(&note_caller_project);
@@ -8263,15 +8785,6 @@ impl MemoryStore {
                         .unwrap_or_default())
                 },
             )?;
-            // SQLite's built-in LOWER() folds ASCII only; the search prefilters use this so a
-            // stored `ÄPFEL` is a candidate for the query `äpfel`, matching the Unicode-aware
-            // verifier that ranks the rows afterwards.
-            conn.create_scalar_function(
-                "unicode_lower",
-                1,
-                FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-                |context| Ok(context.get::<String>(0)?.to_lowercase()),
-            )?;
             conn.create_scalar_function(
                 "redact_transaction_text",
                 1,
@@ -8305,21 +8818,6 @@ impl MemoryStore {
                     Ok(input)
                 },
             )?;
-            conn.create_scalar_function(
-                "redact_transaction_transcript",
-                1,
-                FunctionFlags::SQLITE_UTF8 | FunctionFlags::SQLITE_DETERMINISTIC,
-                |context| {
-                    let blob = context.get::<Vec<u8>>(0)?;
-                    let input =
-                        decompress_durable_text_exact(&blob, MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES)
-                            .map_err(|error| rusqlite::Error::UserFunctionError(Box::new(error)))?;
-                    let prepared = prepare_transaction_content(&input)
-                        .map_err(|error| rusqlite::Error::UserFunctionError(Box::new(error)))?;
-                    compress_transcript(&prepared)
-                        .map_err(|error| rusqlite::Error::UserFunctionError(Box::new(error)))
-                },
-            )?;
             conn.set_prepared_statement_cache_capacity(STATEMENT_CACHE_CAPACITY);
             ConnectionProfile::apply(conn)
         })?;
@@ -8331,7 +8829,14 @@ impl MemoryStore {
             facade_authority_scope,
             facade_mutation_lock: Mutex::new(()),
             row_memo: Mutex::new(RowMemo::default()),
-            memory_capture_prune_due_ms: std::sync::atomic::AtomicI64::new(0),
+            memory_capture_rowid_at_open: std::sync::atomic::AtomicI64::new(0),
+            memory_capture_last_prune_ms: Mutex::new(None),
+            memory_capture_asks: Mutex::default(),
+            memory_capture_highest_rowid: std::sync::atomic::AtomicI64::new(0),
+            memory_capture_unread: Mutex::default(),
+            memory_capture_given_up: Mutex::default(),
+            memory_capture_plan_counts: Mutex::default(),
+            memory_capture_since_open: memory_capture::CaptureSinceOpen::default(),
             transform_root_prune: TransformRootPrune::Pruned(0),
             #[cfg(any(test, feature = "test-support"))]
             abandon_history_summarizer_hook: std::sync::Arc::new(std::sync::Mutex::new(None)),
@@ -8416,7 +8921,9 @@ impl MemoryStore {
         project_root: &str,
     ) -> Result<bool, MemoryStoreError> {
         let candidate = canonical_root(project_root);
-        self.any_committed_transform_session_root(session_id, |root| root == candidate)
+        self.any_committed_transform_session_root(session_id, |root| {
+            canonical_root(root) == candidate
+        })
     }
 
     pub fn knows_transform_session_root_other_than(
@@ -8425,34 +8932,36 @@ impl MemoryStore {
         project_root: &Path,
     ) -> Result<bool, MemoryStoreError> {
         let candidate = canonical_root(project_root);
-        self.any_committed_transform_session_root(session_id, |root| root != candidate)
+        self.any_committed_transform_session_root(session_id, |root| {
+            canonical_root(root) != candidate
+        })
     }
 
     fn any_committed_transform_session_root(
         &self,
         session_id: &str,
-        mut accept: impl FnMut(&Path) -> bool,
+        mut accept: impl FnMut(&str) -> bool,
     ) -> Result<bool, MemoryStoreError> {
-        self.inner
-            .with_conn(|conn| {
-                // Older stores may contain symlink spellings. Load the tiny per-session set and
-                // canonicalize both sides in Rust rather than relying on SQL string equality;
-                // this keeps migration compatibility without changing the durable schema.
-                let mut statement = conn.prepare_cached(
+        let stored: Vec<rusqlite::Result<String>> = self.inner.with_conn(|conn| {
+            Ok(conn
+                .prepare_cached(
                     "SELECT project_root
                        FROM transform_session_roots
                       WHERE session_id = ?1",
-                )?;
-                let rows =
-                    statement.query_map(params![session_id], |row| row.get::<_, String>(0))?;
-                for row in rows {
-                    if accept(&canonical_root(row?)) {
-                        return Ok(true);
-                    }
-                }
-                Ok(false)
-            })
-            .map_err(Into::into)
+                )?
+                .query_map(params![session_id], |row| row.get(0))?
+                .collect())
+        })?;
+        // Older stores may contain symlink spellings. A caller can invoke `canonical_root` on a
+        // stored root in `accept`, which can block on that root's file system. The loop therefore
+        // runs outside `with_conn`, where the connection is free for other callers of the store.
+        for root in stored {
+            // The first match ends root resolution and takes precedence over later row errors.
+            if accept(&root.map_err(|error| StoreError::Backend(error.to_string()))?) {
+                return Ok(true);
+            }
+        }
+        Ok(false)
     }
 
     /// Execute a command-aware facade mutation in one fenced transaction. The operation callback
@@ -8843,6 +9352,19 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
+    /// Each route root that is bound to `project`, as it was spelled. What the project's authority is, each root's own
+    /// reader says ([`Self::module_authority_for_route`]).
+    pub fn authority_route_roots(&self, project: &str) -> Result<Vec<String>, MemoryStoreError> {
+        let sql = "SELECT route_project_root FROM authority_route_bindings WHERE project = ?1";
+        self.inner
+            .with_conn(|conn| {
+                let mut roots = conn.prepare_cached(sql)?;
+                let roots = roots.query_map(params![project], |row| row.get(0))?;
+                roots.collect()
+            })
+            .map_err(Into::into)
+    }
+
     /// Return the authority identity bound to this daemon route only while ownership is active
     /// or draining. PREPARING remains route-keyed so transforms cannot observe a partial seed;
     /// the verified MODULE acknowledgement publishes the identity-key flip.
@@ -9137,12 +9659,16 @@ impl MemoryStore {
     /// Delete every row whose ownership is expressed by an exact `session_id` column.
     /// Project memories and conditional notes survive because their ownership is project-scoped;
     /// session notes and every cache/overlay/producer ledger row are removed atomically.
+    /// The rows' text stands in the write-ahead log until [`Self::truncate_write_ahead_log`], and
+    /// a note's text also in rows of `changefeed`, `facade_mutation_ledger` and, for a note that an
+    /// authority seed carried, `authority_seed_rows`, which stay.
     pub fn delete_session(
         &self,
         session_id: &str,
         project_path: &str,
     ) -> Result<usize, MemoryStoreError> {
-        self.with_note_conn_fenced(project_path, |tx| {
+        let _unread = self.hold_unread_captures();
+        let (deleted, pending_sources) = self.with_note_conn_fenced(project_path, |tx| {
             // A recreated row restarts at version 1; clearing the memo keeps a deleted row's
             // state from answering for it.
             *self.lock_row_memo() = RowMemo::default();
@@ -9166,7 +9692,8 @@ impl MemoryStore {
                 )?;
             }
             retire_active_scan_scope(tx, "session", session_id)?;
-            crate::memory_capture::retire_capture_scans_for_session(tx, session_id)?;
+            let pending_sources =
+                crate::memory_capture::retire_capture_scans_for_session(tx, session_id)?;
             let tables = {
                 // Backend infrastructure tables belong to the store crate; the callback scope
                 // refuses to touch them and they hold no session rows.
@@ -9212,8 +9739,35 @@ impl MemoryStore {
                     });
                 }
             }
-            Ok(deleted)
-        })
+            Ok((deleted, pending_sources))
+        })?;
+        self.memory_capture_since_open
+            .ended_with_session(pending_sources);
+        Ok(deleted)
+    }
+
+    /// Moves the write-ahead log's frames into the database file and truncates the log, which
+    /// keeps the frames a deleted row was written with until then. SQLite does not sync the
+    /// truncation, so a power cut can bring the frames back. The call drops the connection's cached
+    /// statements, as each maintenance call does: it belongs behind a deletion, not in a pass.
+    ///
+    /// # Errors
+    ///
+    /// Fails when another connection's open read or write holds the truncation off past the
+    /// store's busy timeout, during which every other call of this store waits, when another
+    /// connection runs a checkpoint of its own, and when the checkpoint itself fails. The log then
+    /// keeps its frames until a later call that nothing holds off.
+    pub fn truncate_write_ahead_log(&self) -> Result<(), MemoryStoreError> {
+        let held_off: bool = self.inner.with_conn_unfenced(|conn| {
+            conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |row| row.get(0))
+        })?;
+        if held_off {
+            return Err(StoreError::Backend(
+                "another connection held off the write-ahead log's truncation".to_owned(),
+            )
+            .into());
+        }
+        Ok(())
     }
 
     /// Returns an empty core and default metadata when the session has never been
@@ -11161,14 +11715,23 @@ impl MemoryStore {
         let mut last_conflict = None;
         for _ in 0..8 {
             let loaded = self.load(session_id)?;
-            if loaded.meta.last_todo_state_owner_message_id.as_deref() == Some(owner_message_id)
-                && loaded.meta.last_todo_state_hash.as_deref() == Some(state_hash)
+            // The same list again can come from a late or repeated hook of a call that a pass has placed already, under
+            // its message's id, or has found to be lost. That finding is worth more than the call's bare id.
+            let is_placed = loaded.meta.last_todo_state_place.is_some()
+                || loaded.meta.last_todo_state_owner_message_id.is_none();
+            if loaded.meta.last_todo_state_hash.as_deref() == Some(state_hash)
+                && (is_placed
+                    || loaded.meta.last_todo_state_owner_message_id.as_deref()
+                        == Some(owner_message_id))
             {
                 return Ok(TodoStateSetOutcome::Noop);
             }
             let mut meta = loaded.meta;
             meta.last_todo_state = Some(state_json.to_string());
-            meta.last_todo_state_owner_message_id = Some(owner_message_id.to_string());
+            // A plugin that was told neither a message nor a call gives the session's own id, which names no message.
+            meta.last_todo_state_owner_message_id =
+                (owner_message_id != session_id).then(|| owner_message_id.to_string());
+            meta.last_todo_state_place = None;
             meta.last_todo_state_hash = Some(state_hash.to_string());
             match self.commit(session_id, loaded.row_version, &loaded.core, &meta) {
                 Ok(row_version) => {
@@ -11202,6 +11765,45 @@ impl MemoryStore {
         Err(last_conflict.unwrap_or_else(|| {
             MemoryStoreError::Serde("soft refresh arm exceeded CAS retry limit".to_string())
         }))
+    }
+
+    /// The mark that stands. The read leaves the memo of the last session's row as it is.
+    pub fn capture_mark(&self) -> Result<CaptureMark, MemoryStoreError> {
+        let mark: Option<String> = self
+            .inner
+            .with_conn(|conn| {
+                conn.prepare_cached(CAPTURE_MARK_SELECT)?
+                    .query_row(params![CAPTURE_MARK_ROW], |row| row.get(0))
+                    .optional()
+            })?
+            .flatten();
+        match mark {
+            None => Ok(CaptureMark::default()),
+            Some(mark) => serde_json::from_str(&mark)
+                .map_err(|error| MemoryStoreError::Serde(error.to_string())),
+        }
+    }
+
+    /// Puts `mark` in the place of the one that stands. The row names no activity: an open checks its clock by the newest
+    /// one of all rows, and this row never goes.
+    pub fn keep_capture_mark(&self, mark: CaptureMark) -> Result<(), MemoryStoreError> {
+        let serde = |error: serde_json::Error| MemoryStoreError::Serde(error.to_string());
+        let core = serde_json::to_string(&CoreState::empty()).map_err(serde)?;
+        let meta = ModuleMeta {
+            capture_mark: Some(mark),
+            ..ModuleMeta::default()
+        };
+        let meta = serde_json::to_string(&meta).map_err(serde)?;
+        self.inner.with_conn_fenced(|tx| {
+            tx.execute(
+                "INSERT INTO cache_state (session_id, row_version, core_state, meta)
+                 VALUES (?1, 1, ?2, ?3)
+                 ON CONFLICT(session_id) DO UPDATE SET
+                     row_version = row_version + 1, meta = excluded.meta",
+                params![CAPTURE_MARK_ROW, core, meta],
+            )
+        })?;
+        Ok(())
     }
 
     pub fn load_recomp_command(
@@ -11373,11 +11975,7 @@ impl MemoryStore {
         })
     }
 
-    /// Apply classifier metadata under the memories authority, updating each row only when its
-    /// content hash still matches the supplied hash. Importance and classification writes that
-    /// keep foreign visibility unchanged remain mutation-neutral. A visibility grant/revocation
-    /// appends an internal correction marker in this same transaction so m1 can reconcile the row
-    /// without waiting for a HARD fold.
+    /// Records a wrapup's terminal result only while the session's row still has the expected version and revert epoch. Answers `Stale` and writes nothing where another writer moved them, or where no row stands, whatever the caller expected.
     pub fn record_wrapup_command_if_current(
         &self,
         record: WrapupCommandRecord<'_>,
@@ -11433,7 +12031,9 @@ impl MemoryStore {
                 }
                 None => (None, 0),
             };
-            if found_row_version != record.expected_row_version
+            // An absent row matches an absent expectation, and a result recorded then would stand without a session row, as behind the session's delete.
+            if found_row_version.is_none()
+                || found_row_version != record.expected_row_version
                 || found_revert_epoch != record.expected_revert_epoch
             {
                 return Ok(WriteDisposition::Replay(
@@ -11762,7 +12362,7 @@ impl MemoryStore {
                     block_id: input.block_id.clone(),
                     kind: input.kind.clone(),
                     token_count: input.token_count,
-                    source_bytes: write.bytes("tag_source_bytes", &input.source_bytes)?,
+                    source_bytes: write.tag_source(&input.source_bytes)?,
                 })
             })
             .collect::<Result<Vec<_>, MemoryStoreError>>()?;
@@ -12331,7 +12931,7 @@ impl MemoryStore {
                     // durable. Re-adopting a lagging TypeScript mirror would move only the trim
                     // cursor while retaining the module's newer m0/m1 bytes, so the next defer
                     // would silently re-emit the already-folded interval as raw tail messages.
-                    eprintln!(
+                    reportln!(
                         "memory-store: retained materialized boundary {:?} over state-sync seed {:?} for session {}",
                         core.boundary_id, adoption.boundary_id, request.session_id
                     );
@@ -12393,7 +12993,7 @@ impl MemoryStore {
             for seed in &pending_agent_drops {
                 if !valid_drop_seed_block_id(&seed.block_id) {
                     pending_agent_drops_skipped = pending_agent_drops_skipped.saturating_add(1);
-                    eprintln!(
+                    reportln!(
                         "memory-store: skipped invalid pending drop seed for session {}: {}",
                         request.session_id, seed.block_id
                     );
@@ -12467,6 +13067,7 @@ impl MemoryStore {
             };
             let emergency_latches_seeded = if let Some((sample, has_prior, watermark)) = request.emergency_latches {
                 meta.last_emergency_input_sample = sample.max(0.0);
+                meta.last_emergency_ceiling_tokens = None;
                 meta.has_prior_emergency_drop = has_prior;
                 meta.last_execute_ordinal = watermark;
                 true
@@ -12499,10 +13100,12 @@ impl MemoryStore {
             let history_segment_overwrites_skipped =
                 history_segments.len() - written_history_segments.len();
             for history_segment in written_history_segments {
+                let sequence = history_segment.sequence;
+                meta.forget_history_identity_run(sequence, sequence);
                 write_seed_history_segment_tx(tx, request.session_id, history_segment)?;
             }
             if history_segment_overwrites_skipped > 0 {
-                eprintln!(
+                reportln!(
                     "memory-store: skipped {} state-sync history_segment overwrite(s) while retaining folded sequence {} for session {}",
                     history_segment_overwrites_skipped,
                     meta.folded_history_segment_seq,
@@ -12517,6 +13120,12 @@ impl MemoryStore {
             }
 
             let in_session_watermark_changed = meta.shadow_acked_watermarks != request.acked_watermarks;
+            if last_todo_state.is_some() && meta.last_todo_state != last_todo_state {
+                // The request names no message for its list, and the one of the list before it did not write this one.
+                meta.last_todo_state_owner_message_id = None;
+                meta.last_todo_state_place = None;
+                meta.last_todo_state_hash = None;
+            }
             meta.last_todo_state = last_todo_state.clone();
             if in_session_watermark_changed && meta.m1_pending_since_ms.is_none() {
                 meta.m1_pending_since_ms = Some(current_time_ms());
@@ -12689,13 +13298,15 @@ impl MemoryStore {
         })
     }
 
-    /// The sequence, importance and claims of a non-legacy, non-archive row that renders
-    /// empty: the fields a decay render reads from it. The rest keep their defaults.
+    /// The sequence, message range, importance and claims of a non-legacy, non-archive row that
+    /// renders empty: the fields a decay render reads from it. The rest keep their defaults.
     fn textless_history_segment_from_row(
         r: &rusqlite::Row<'_>,
     ) -> rusqlite::Result<StoredHistorySegment> {
         Ok(StoredHistorySegment {
             sequence: r.get(0)?,
+            start_message: r.get(1)?,
+            end_message: r.get(2)?,
             importance: r.get::<_, Option<i64>>(13)?.unwrap_or(50) as i32,
             claims: claims_from_cell(r.get_ref(17)?.as_str().ok()),
             ..StoredHistorySegment::default()
@@ -12782,6 +13393,32 @@ impl MemoryStore {
         })?)
     }
 
+    /// The ranges and anchors of a session's `history_segment` rows that end at `from` or behind it,
+    /// by their ends and at most `limit` of them, in one range of the end-message index and without
+    /// their text.
+    pub fn history_segment_edges(
+        &self,
+        session_id: &str,
+        from: i64,
+        limit: usize,
+    ) -> Result<Vec<HistorySegmentEdge>, MemoryStoreError> {
+        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
+        Ok(self.inner.with_conn(|conn| {
+            let mut statement = conn.prepare_cached(
+                "SELECT sequence, start_message, end_message, start_message_id, end_message_id
+                   FROM history_segments WHERE session_id = ?1 AND end_message >= ?2
+                  ORDER BY end_message ASC LIMIT ?3",
+            )?;
+            let edges = statement
+                .query_map(
+                    params![session_id, from, limit],
+                    history_segment_edge_from_row,
+                )?
+                .collect::<rusqlite::Result<Vec<_>>>()?;
+            Ok(edges)
+        })?)
+    }
+
     /// Reads the oldest and newest `history_segment` rows by sequence with two primary-key
     /// seeks in one snapshot. They bound the whole set's coverage only for a set in strict
     /// order.
@@ -12844,23 +13481,36 @@ impl MemoryStore {
     }
 
     /// Reads the rows anchor resolution needs in one read transaction: the session row's
-    /// version and coverage, the newest and rendered rows, the row at `declared_sequence`, and,
-    /// when nothing is declared and a rendered row exists, the newest row at or below it whose end block
-    /// belongs to one of `live_mids` and whose end id is an anchor as
-    /// [`Self::coverage_anchor_page`] defines it. `live_mids` are the window's non-synthetic message ids
-    /// in order; the k-th (0-based) is matched at ordinal continuation base + k + 1, the
-    /// ordinal it receives with no anchor, through one end-message index seek per mid.
+    /// version, coverage and outline of its frozen set, the newest and rendered rows, the row at
+    /// `declared_sequence`, and the newest row at or below the rendered one that stands in the window.
+    /// `window` holds the window's messages that are not synthetic, in order.
+    ///
+    /// A row stands where its end block belongs to a message of the window under the row's own number,
+    /// and no message ahead of that one is unknown to the session. The k-th message (0-based) has the
+    /// number of the declared row's end plus k, or, with none declared, continuation base + k + 1. A
+    /// message with a block and no stored identity disproves coverage only where the segment's own
+    /// publication fenced all member identities. The lineage anchor has none by design. A row can
+    /// prove its own end by ID and number, including at the first missing identity; no candidate
+    /// beyond that slot is checked. Only end ids that are an anchor as [`Self::coverage_anchor_page`]
+    /// defines it count, through one end-message index seek per candidate.
+    ///
+    /// With no rendered row, or with that row declared, the window is not asked.
     pub fn coverage_snapshot(
         &self,
         session_id: &str,
         declared_sequence: Option<i64>,
-        live_mids: &[&str],
+        window: &[WindowMid<'_>],
     ) -> Result<CoverageSnapshot, MemoryStoreError> {
         Ok(self.inner.with_conn(|conn| {
             let RenderedCoverage {
                 row_version,
                 continuation_base,
+                anchor_mid,
+                history_identity_runs,
                 rendered,
+                frozen_set,
+                deferred_boundary,
+                ..
             } = rendered_coverage_tx(conn, session_id, &self.row_memo)?;
             let newest = history_segment_edge_tx(conn, session_id, EdgeAt::Newest)?;
             #[cfg(any(test, feature = "test-support"))]
@@ -12873,21 +13523,66 @@ impl MemoryStore {
                 hook();
             }
             let declared = match declared_sequence {
-                Some(sequence) => {
+                Some(sequence)
+                    if deferred_boundary.as_ref().is_none_or(|cap| {
+                        cap.as_ref().is_some_and(|row| sequence <= row.sequence)
+                    }) =>
+                {
                     history_segment_edge_tx(conn, session_id, EdgeAt::Sequence(sequence))?
                 }
-                None => None,
+                _ => None,
             };
-            // Only rows the rendered boundary covers can be a stale slice: a newer row was published
-            // after the host's view, and cutting at it would drop the messages it summarizes. The
-            // unary `+` keeps the planner on the end-message seek, so the work stays independent of H.
-            let newest_window_end = match (declared_sequence, &rendered) {
-                (None, Some(rendered)) => conn
+            // The number of the window's first message where the window has to show which row stands.
+            let first_number = if window.is_empty() {
+                None
+            } else {
+                match (&rendered, declared_sequence, &declared) {
+                    (Some(_), None, _) => {
+                        Some((continuation_base.unwrap_or(0) as i64).saturating_add(1))
+                    }
+                    (Some(rendered), Some(_), Some(declared))
+                        if declared.sequence < rendered.sequence =>
+                    {
+                        Some(declared.end_message)
+                    }
+                    _ => None,
+                }
+            };
+            let known_messages = match first_number {
+                Some(first_number) => unknown_messages_tx(
+                    conn,
+                    session_id,
+                    anchor_mid.as_deref(),
+                    &history_identity_runs,
+                    window
+                        .iter()
+                        .enumerate()
+                        .map(|(at, message)| (first_number.saturating_add(at as i64), *message)),
+                )?
+                .into_iter()
+                .find(|&at| at > 0 || declared.is_none())
+                .unwrap_or(window.len()),
+                None => window.len(),
+            };
+            let first_visible_gap = match (first_number, &rendered) {
+                (Some(first), Some(rendered)) => {
+                    first_visible_gap_tx(conn, session_id, first, rendered, window)?
+                }
+                _ => None,
+            };
+            let candidate_end = known_messages
+                .saturating_add(1)
+                .min(first_visible_gap.unwrap_or(window.len()));
+            // Only rows that the rendered boundary covers are asked: a newer row was published after the
+            // host's view, and cutting at it would drop the messages it summarizes. The unary `+` keeps
+            // the planner on the end-message seek, so the work stays independent of H.
+            let newest_standing = match (first_number, &rendered) {
+                (Some(first_number), Some(rendered)) => conn
                     .prepare_cached(
                         "SELECT h.sequence, h.start_message, h.end_message, h.start_message_id,
                                 h.end_message_id
                            FROM json_each(?2) AS j CROSS JOIN history_segments AS h
-                          WHERE h.session_id = ?1 AND h.end_message = ?3 + j.key + 1
+                          WHERE h.session_id = ?1 AND h.end_message = ?3 + j.key
                             AND substr(h.end_message_id, 1, length(j.value) + 1) = j.value || '#'
                             AND h.end_message_id GLOB '?*#[0-9]*'
                             AND h.end_message_id NOT GLOB '*#*[^0-9]*'
@@ -12897,8 +13592,14 @@ impl MemoryStore {
                     .query_row(
                         params![
                             session_id,
-                            serde_json::to_string(live_mids).expect("strings serialize"),
-                            continuation_base.unwrap_or(0) as i64,
+                            serde_json::to_string(
+                                &window[..candidate_end]
+                                    .iter()
+                                    .map(|message| message.mid)
+                                    .collect::<Vec<_>>()
+                            )
+                            .expect("strings serialize"),
+                            first_number,
                             rendered.sequence
                         ],
                         history_segment_edge_from_row,
@@ -12907,13 +13608,38 @@ impl MemoryStore {
                 _ => None,
             };
             Ok(CoverageSnapshot {
+                frozen_set,
                 row_version,
                 continuation_base,
                 newest,
                 rendered,
+                deferred_boundary,
                 declared,
-                newest_window_end,
+                newest_standing,
+                known_messages,
+                first_visible_gap,
             })
+        })?)
+    }
+
+    /// The places in a numbered window where a visible message lacks an identity despite its
+    /// containing segment's publication proof, ascending, as [`Self::coverage_snapshot`] asks it.
+    pub fn unknown_messages(
+        &self,
+        session_id: &str,
+        window: &[(i64, WindowMid<'_>)],
+    ) -> Result<Vec<usize>, MemoryStoreError> {
+        Ok(self.inner.with_conn(|conn| {
+            let Some((_, scalars)) = coverage_scalars_tx(conn, session_id, &self.row_memo)? else {
+                return Ok(Vec::new());
+            };
+            unknown_messages_tx(
+                conn,
+                session_id,
+                scalars.anchor_mid.as_deref(),
+                &scalars.history_identity_runs,
+                window.iter().copied(),
+            )
         })?)
     }
 
@@ -12928,8 +13654,12 @@ impl MemoryStore {
         limit: usize,
     ) -> Result<Vec<(i64, String)>, MemoryStoreError> {
         Ok(self.inner.with_conn(|conn| {
-            let Some(rendered) = rendered_coverage_tx(conn, session_id, &self.row_memo)?.rendered
-            else {
+            let RenderedCoverage {
+                rendered,
+                deferred_boundary,
+                ..
+            } = rendered_coverage_tx(conn, session_id, &self.row_memo)?;
+            let Some(rendered) = deferred_boundary.unwrap_or(rendered) else {
                 return Ok(Vec::new());
             };
             let through = rendered.sequence.min(*sequences.end());
@@ -12962,20 +13692,21 @@ impl MemoryStore {
         pressure_window: usize,
         horizon: impl FnOnce(&[StoredHistorySegment]) -> usize,
     ) -> Result<HistorySegmentFold, MemoryStoreError> {
-        self.load_history_segment_fold_planned(session_id, legacy_seqs, pressure_window, |newest| {
-            (horizon(newest), |_: usize, _: i32| true)
-        })
+        let plan = |newest: &[_]| (horizon(newest), |_: usize, _: i32| true);
+        self.load_history_segment_fold_planned(session_id, legacy_seqs, None, pressure_window, plan)
     }
 
     /// [`Self::load_history_segment_fold`] whose `plan` also says which rows past the window
     /// keep their text. `plan` gets the window and returns the row count `horizon` would,
     /// with a predicate over a row's 1-based index from the newest non-legacy row and its
     /// importance. A row past the window the predicate rejects comes back with only its
-    /// sequence, importance and claims.
+    /// sequence, message range, importance and claims. `through` leaves out every row of a higher
+    /// sequence: `newest` and `unread` end at it too. `oldest` and the order scan read the whole session.
     pub fn load_history_segment_fold_planned<R: Fn(usize, i32) -> bool>(
         &self,
         session_id: &str,
         legacy_seqs: Option<&[i64]>,
+        through: Option<i64>,
         pressure_window: usize,
         plan: impl FnOnce(&[StoredHistorySegment]) -> (usize, R),
     ) -> Result<HistorySegmentFold, MemoryStoreError> {
@@ -12987,16 +13718,19 @@ impl MemoryStore {
                     Err(error) => return Ok(Err(error)),
                 },
             };
-            let newest = history_segment_edge_tx(conn, session_id, EdgeAt::Newest)?;
+            let through = through.unwrap_or(i64::MAX);
+            let end = (through.checked_add(1)).map_or(EdgeAt::Newest, EdgeAt::Before);
+            let newest = history_segment_edge_tx(conn, session_id, end)?;
             let oldest = history_segment_edge_tx(conn, session_id, EdgeAt::Oldest)?;
             let mut rows = conn
                 .prepare_cached(&format!(
                     "SELECT {HISTORY_SEGMENT_SELECT_COLUMNS} FROM history_segments
                       WHERE session_id = ?1 AND legacy <> 1 AND {NOT_ARCHIVE_SQL}
+                        AND sequence <= ?3
                       ORDER BY sequence DESC LIMIT ?2"
                 ))?
                 .query_map(
-                    params![session_id, sql_limit(pressure_window)],
+                    params![session_id, sql_limit(pressure_window), through],
                     Self::rendered_history_segment_from_row,
                 )?
                 .collect::<rusqlite::Result<Vec<_>>>()?;
@@ -13032,18 +13766,28 @@ impl MemoryStore {
                 conn,
                 "WHERE session_id = ?1 AND legacy = 1
                    AND sequence IN (SELECT value FROM json_each(?2))
+                   AND sequence <= ?3
                  ORDER BY sequence",
                 params![
                     session_id,
-                    serde_json::to_string(&*legacy_seqs).expect("an integer array serializes")
+                    serde_json::to_string(&*legacy_seqs).expect("an integer array serializes"),
+                    through
                 ],
             )?;
             let legacy_seqs: Vec<i64> = legacy.iter().map(|row| row.sequence).collect();
             rows.extend(legacy);
             rows.sort_by_key(|row| row.sequence);
+            let unread = match (&oldest, &newest) {
+                (Some(oldest), Some(newest)) => {
+                    let read = rows.iter().map(|row| row.sequence);
+                    unread_history_segments_tx(conn, session_id, oldest, read, newest)?
+                }
+                _ => Vec::new(),
+            };
             Ok(Ok(HistorySegmentFold {
                 history_segments: rows,
                 legacy_seqs,
+                unread,
                 newest,
                 oldest,
             }))
@@ -13107,11 +13851,6 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
-    /// Return the newest ordinal covered by a persisted compacted history_segment.
-    pub fn last_compacted_ordinal(&self, session_id: &str) -> Result<i64, MemoryStoreError> {
-        self.max_history_segment_end_ordinal(session_id)
-    }
-
     /// The `ordinals` no history_segment covers, one row per uncovered input ordinal, in input
     /// order (duplicates kept). The store
     /// guarantees at write time that ranges are strictly increasing, so the row with the
@@ -13128,42 +13867,6 @@ impl MemoryStore {
                 .query_map(params![session_id, ordinals], |row| row.get(0))?
                 .collect::<Result<Vec<_>, _>>()
         })?)
-    }
-
-    /// Read only the compacted rows intersecting a range. The SQL limit is intentional: facade
-    /// expansion must not materialize every historical history_segment before applying its response
-    /// budget.
-    pub fn load_history_segments_for_range(
-        &self,
-        session_id: &str,
-        start: i64,
-        end: i64,
-        limit: usize,
-    ) -> Result<Vec<StoredHistorySegment>, MemoryStoreError> {
-        if limit == 0 || start > end {
-            return Ok(Vec::new());
-        }
-        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-        self.inner
-            .with_conn(|conn| {
-                let mut stmt = conn.prepare_cached(&format!(
-                    "SELECT {HISTORY_SEGMENT_SELECT_COLUMNS}
-                       FROM history_segments
-                      WHERE session_id = ?1
-                        AND end_message >= ?2
-                        AND start_message <= ?3
-                      ORDER BY sequence ASC
-                      LIMIT ?4"
-                ))?;
-                let mapped = stmt
-                    .query_map(
-                        params![session_id, start, end, limit],
-                        Self::stored_history_segment_from_row,
-                    )?
-                    .collect::<Result<Vec<_>, _>>()?;
-                Ok(mapped)
-            })
-            .map_err(Into::into)
     }
 
     /// Read the newest `reference_rows` history_segments, covered end, set generation, and revert
@@ -13465,23 +14168,20 @@ impl MemoryStore {
             let mut source_key = None;
             for hop in request.constituents.iter().rev() {
                 let candidate = hop.prior_key.as_str();
-                let candidate_meta = tx
+                let is_source = tx
                     .query_row(
                         "SELECT meta FROM cache_state WHERE session_id = ?1",
                         params![candidate],
-                        |row| row.get::<_, String>(0),
+                        |row| {
+                            let meta = row.get_ref(0)?.as_bytes()?;
+                            Ok(serde_json::from_slice::<ModuleMeta>(meta)
+                                .map_or(true, |meta| meta.descent_completed))
+                        },
                     )
                     .optional()?;
-                let Some(candidate_meta) = candidate_meta else {
-                    continue;
-                };
-                let candidate_meta: ModuleMeta = match serde_json::from_str(&candidate_meta) {
-                    Ok(meta) => meta,
-                    Err(error) => {
-                        return Ok(LineageDescentTxnOutcome::Serde(error.to_string()))
-                    }
-                };
-                if candidate_meta.descent_completed {
+                // A row that does not decode ends the search, and the descent stays pending on it: what
+                // stands behind it can be older than what it holds.
+                if is_source == Some(true) {
                     source_key = Some(candidate.to_string());
                     break;
                 }
@@ -13523,28 +14223,24 @@ impl MemoryStore {
                 );
             };
 
-            let source_row = tx
-                .query_row(
-                    "SELECT core_state, meta FROM cache_state WHERE session_id = ?1",
-                    params![source_key],
-                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
-                )
-                .optional()?;
-            let Some((source_core_json, source_meta_json)) = source_row else {
+            let Some(source) = known_conversation_tx(tx, &source_key, request.knows_shape)? else {
                 return Ok(LineageDescentTxnOutcome::Invalid(
                     "selected lineage source disappeared inside the fenced transaction".to_string(),
                 ));
             };
-            let source_core: CoreState = match serde_json::from_str(&source_core_json) {
-                Ok(core) => core,
-                Err(error) => return Ok(LineageDescentTxnOutcome::Serde(error.to_string())),
+            // A source with no newest ordinal is a row of an earlier build. Behind two edges the row
+            // that the descent fences is another than the source.
+            let source = source.filter(|(_, _, meta)| meta.newest_live_ordinal != 0);
+            let fenced = match &source {
+                Some((version, _, meta)) if source_key == request.prior_key => {
+                    Some(Some((*version, meta.clone())))
+                }
+                Some(_) => known_conversation_tx(tx, request.prior_key, request.knows_shape)?
+                    .map(|known| known.map(|(version, _, meta)| (version, meta))),
+                None => None,
             };
-            let source_meta: ModuleMeta = match serde_json::from_str(&source_meta_json) {
-                Ok(meta) => meta,
-                Err(error) => return Ok(LineageDescentTxnOutcome::Serde(error.to_string())),
-            };
-            let prior_last = source_meta.newest_live_ordinal;
-            if prior_last == 0 {
+            let (Some((_, source_core, source_meta)), None | Some(Some(_))) = (source, &fenced)
+            else {
                 target_meta.lineage_descent_target_key = request.target_key.to_string();
                 target_meta.lineage_descent_edge_id = request.edge_id;
                 target_meta.lineage_descent_counters.compaction_seen = target_meta
@@ -13568,7 +14264,8 @@ impl MemoryStore {
                     Some(source_key),
                     false,
                 );
-            }
+            };
+            let prior_last = source_meta.newest_live_ordinal;
 
             let mut statement = tx.prepare_cached(
                 "SELECT sequence, start_message, end_message
@@ -13641,21 +14338,10 @@ impl MemoryStore {
             // Prepare every fallible blob mutation before the first row copy. From this point
             // onward any SQL failure unwinds the fenced transaction instead of returning a
             // success-shaped validation outcome that could commit a partial adoption.
-            let prior_row = tx
-                .query_row(
-                    CACHE_STATE_META_SELECT,
-                    params![request.prior_key],
-                    |row| Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?)),
-                )
-                .optional()?;
-            let Some((prior_version, prior_meta_json)) = prior_row else {
+            let Some((prior_version, mut prior_meta)) = fenced.flatten() else {
                 return Ok(LineageDescentTxnOutcome::Invalid(
                     "root prior lineage has no cache state for the publish fence".to_string(),
                 ));
-            };
-            let mut prior_meta: ModuleMeta = match serde_json::from_str(&prior_meta_json) {
-                Ok(meta) => meta,
-                Err(error) => return Ok(LineageDescentTxnOutcome::Serde(error.to_string())),
             };
             prior_meta.revert_epoch = prior_meta.revert_epoch.saturating_add(1);
             prior_meta.last_recut = Some(redacted_prefix_within_serialized_bytes(
@@ -13687,6 +14373,9 @@ impl MemoryStore {
             target_core.boundary_id = anchor.block_id.clone();
             target_core.reconcile_pending = false;
             target_meta = source_meta;
+            // A descent imports the folds, not a complete identity inventory for their members.
+            target_meta.history_identity_runs.clear();
+            target_meta.deferred_coverage_cut = None;
             target_meta.legacy_history_segment_seqs = None;
             target_meta.coverage_ordinal = Some(placeholder_ordinal);
             target_meta.coverage_history_segment_seq = Some(placeholder_sequence);
@@ -13898,17 +14587,6 @@ impl MemoryStore {
                               ELSE reject_transaction_text(episode_type) END,
                          legacy, created_at, redact_transaction_claims(claims, p1)
                    FROM history_segments WHERE session_id = ?2",
-                params![request.target_key, source_key],
-            )?;
-            tx.execute(
-                "INSERT INTO chunk_transcripts (
-                     session_id, history_segment_seq, start_ordinal, end_ordinal,
-                     transcript_deflate, created_at_ms
-                 )
-                  SELECT ?1, history_segment_seq, start_ordinal, end_ordinal,
-                         redact_transaction_transcript(transcript_deflate),
-                         created_at_ms
-                   FROM chunk_transcripts WHERE session_id = ?2",
                 params![request.target_key, source_key],
             )?;
             // The target adopts the source metadata whole, and the identities belong to it.
@@ -14128,7 +14806,7 @@ impl MemoryStore {
         Ok(())
     }
 
-    /// The full-session form of the revert re-cut: history_segments and their recoverable transcripts are removed, while the cache row is replaced with an empty core and default meta carrying a bumped revert epoch. The row itself survives, so the producer's sequence and nonadmission facts are carried over with in-flight firing state cleared. The epoch and row-version update share one fenced transaction, so an in-flight history_summarizer cannot publish against the retired history_segment set.
+    /// The full-session form of the revert re-cut: history_segments and the texts that an earlier release stored beside them are removed, while the cache row is replaced with an empty core and default meta carrying a bumped revert epoch. The row itself survives, so the producer's sequence and nonadmission facts are carried over with in-flight firing state cleared. The epoch and row-version update share one fenced transaction, so an in-flight history_summarizer cannot publish against the retired history_segment set.
     pub fn reset_session_for_recomp(
         &self,
         session_id: &str,
@@ -14388,7 +15066,8 @@ impl MemoryStore {
     }
 
     /// Delete every history_segment after `keep_through_seq` and bump the session revert
-    /// epoch under the same row-version CAS. A no-op truncation returns the current
+    /// epoch under the same row-version CAS. Where the rendered row is among them, the same write
+    /// sets `core.reconcile_pending`. A no-op truncation returns the current
     /// epoch/version without rewriting the meta blob.
     pub fn truncate_history_segments_for_revert(
         &self,
@@ -14439,6 +15118,18 @@ impl MemoryStore {
                 })));
             }
 
+            // The core keeps the text and the boundary of the row that it was folded from until the next fold.
+            // Where that row goes, the flag that makes the next pass fold goes into the same write.
+            let removes_rendered: bool = tx.query_row(
+                "SELECT EXISTS(
+                     SELECT 1 FROM cache_state AS c JOIN history_segments AS h
+                         ON h.session_id = c.session_id
+                        AND h.end_message = json_extract(c.meta, '$.coverage_ordinal')
+                        AND h.end_message_id = json_extract(c.core_state, '$.boundary_id')
+                      WHERE c.session_id = ?1 AND h.sequence > ?2)",
+                params![session_id, keep_through_seq],
+                |r| r.get(0),
+            )?;
             let surviving_tail = tx
                 .query_row(
                     "SELECT sequence, end_message_id FROM history_segments
@@ -14496,6 +15187,8 @@ impl MemoryStore {
             ));
             meta.revert_epoch = next_epoch;
             meta.last_recut = last_recut.clone();
+            meta.deferred_coverage_cut = None;
+            meta.trim_history_identity_runs(keep_through_seq);
             if let Some(seqs) = meta.legacy_history_segment_seqs.as_mut() {
                 seqs.retain(|sequence| *sequence <= keep_through_seq);
             }
@@ -14557,9 +15250,11 @@ impl MemoryStore {
             )?;
             let next = next_row_version(current)?;
             tx.execute(
-                "UPDATE cache_state SET row_version = ?2, meta = ?3
+                "UPDATE cache_state SET row_version = ?2, meta = ?3,
+                        core_state = CASE WHEN ?5 THEN json_set(core_state, '$.reconcile_pending', json('true'))
+                                          ELSE core_state END
                  WHERE session_id = ?1 AND row_version = ?4",
-                params![session_id, next as i64, meta_json, current],
+                params![session_id, next as i64, meta_json, current, removes_rendered],
             )?;
 
             Ok(TruncateTxnOutcome::Committed(Box::new(TruncateOutcome {
@@ -14639,7 +15334,7 @@ impl MemoryStore {
             predicate,
             failure_backoff_at_ms,
             detail,
-            false,
+            PublishEnd::NotTried,
             class,
         )
     }
@@ -14653,7 +15348,7 @@ impl MemoryStore {
         predicate: &HistorySummarizerPublishPredicate,
         failure_backoff_at_ms: Option<i64>,
         detail: Option<&str>,
-        count_publish_failure: bool,
+        publish_end: PublishEnd,
         class: summarizer_timeline::AbandonClass,
     ) -> Result<Option<u64>, MemoryStoreError> {
         let mut write = PreparedWrite::new(DurableWriteFamily::HistorySummarizerSideChannels);
@@ -14722,13 +15417,12 @@ impl MemoryStore {
                 firing_seq: history_summarizer.firing_seq,
                 failure_backoff_at_ms,
                 last_failure,
-                consecutive_publish_failures: if count_publish_failure {
-                    history_summarizer
-                        .consecutive_publish_failures
-                        .saturating_add(1)
-                } else {
-                    history_summarizer.consecutive_publish_failures
-                },
+                consecutive_publish_failures: history_summarizer
+                    .consecutive_publish_failures
+                    .saturating_add(u32::from(publish_end != PublishEnd::NotTried)),
+                consecutive_refusals: history_summarizer
+                    .consecutive_refusals
+                    .saturating_add(u32::from(publish_end == PublishEnd::Refused)),
                 chunk_retry: history_summarizer.chunk_retry.clone(),
                 memory_reviewer_reservation: history_summarizer.memory_reviewer_reservation.clone(),
                 ..history_summarizer.carried_forward()
@@ -15032,10 +15726,6 @@ impl MemoryStore {
         write.domain_owner("session", session_id, "history_summarizer");
         write.existing_identity("session_id", session_id)?;
         let history_segments = prepare_history_segments(&mut write, request.history_segments)?;
-        let chunk_transcript = request
-            .chunk_transcript
-            .map(|value| write.content("chunk_transcript", value))
-            .transpose()?;
         let mut side_channel_items = history_summarizer_side_channel_pending_items(&request)
             .map_err(HistorySummarizerPublishError::Serde)?;
         for item in &mut side_channel_items {
@@ -15045,12 +15735,6 @@ impl MemoryStore {
                 JsonScanPolicy::DurableRejectProtected,
             )?;
         }
-        // Deflate runs here, before the fenced callback takes the store's connection lock;
-        // the redacted inputs are final, so the callback only binds the blobs.
-        let chunk_transcript_blobs = prepare_chunk_transcript_blobs(chunk_transcript.as_deref())
-            .map_err(|error| {
-                MemoryStoreError::Serde(format!("chunk transcript compression failed: {error}"))
-            })?;
         let activation_refusal = std::cell::Cell::new(None);
         let outcome = write.execute(&self.inner, |coordinated| {
             let tx = coordinated.tx;
@@ -15092,7 +15776,7 @@ impl MemoryStore {
                 }
                 if let Some(mid) = &meta.history_summarizer.withdrawn_selected_mid {
                     return Ok(PublishTxnOutcome::FenceRejected(format!(
-                        "selected history_summarizer message {mid} left the window after firing"
+                        "selected history_summarizer message {mid} left its place in the window after firing"
                     )));
                 }
                 {
@@ -15176,6 +15860,9 @@ impl MemoryStore {
                 let first_appended_sequence = next_history_segment_sequence_tx(tx, session_id)?;
                 let published_sequence = (!history_segments.is_empty())
                     .then(|| first_appended_sequence - 1 + history_segments.len() as i64);
+                if let Some(last) = published_sequence {
+                    meta.record_history_identity_run(first_appended_sequence, last);
+                }
                 meta.history_summarizer.current_firing_mut().published_at_ms =
                     Some(request.published_at_ms);
                 meta.history_summarizer.record_outcome(
@@ -15213,15 +15900,6 @@ impl MemoryStore {
                             incoming_end_message,
                         });
                     }
-                }
-                if let Some(blobs) = &chunk_transcript_blobs {
-                    insert_chunk_transcripts_tx(
-                        tx,
-                        session_id,
-                        first_appended_sequence,
-                        &history_segments,
-                        blobs,
-                    )?;
                 }
                 enqueue_history_summarizer_side_channels_tx(tx, session_id, &side_channel_items)?;
                 // The publication ends the firing and clears its reservation, so no reservation names a retained publication after it: the row this firing retained, or one a dropped reservation left behind, goes with it.
@@ -15864,128 +16542,86 @@ impl MemoryStore {
         }
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
         let rows = self.inner.with_conn(|conn| {
-            let mut statement = conn.prepare_cached(
-                "SELECT sequence, title, content, p1, p2, p3, p4, created_at
-                   FROM history_segments
+            let mut statement = conn.prepare_cached(&format!(
+                "SELECT {} FROM history_segments
                   WHERE session_id = ?1
                   ORDER BY sequence DESC
                   LIMIT ?2",
-            )?;
+                StoredHistorySegmentSearchRow::columns()
+            ))?;
             let rows = statement
-                .query_map(params![session_id, limit], |row| {
-                    Ok(StoredHistorySegmentSearchRow {
-                        sequence: row.get(0)?,
-                        title: row.get(1)?,
-                        content: row.get(2)?,
-                        p1: row.get(3)?,
-                        p2: row.get(4)?,
-                        p3: row.get(5)?,
-                        p4: row.get(6)?,
-                        created_at: row.get(7)?,
-                    })
-                })?
+                .query_map(
+                    params![session_id, limit],
+                    StoredHistorySegmentSearchRow::from_row,
+                )?
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(rows)
         })?;
         Ok(rows)
     }
 
-    /// Search active/permanent memory content visible to `project_path` with a literal,
-    /// case-insensitive SQL LIKE. Workspace visibility is built by the same helper used by
-    /// Search a session's history_segment title and tier text with a literal, case-insensitive
-    /// SQL LIKE. The caller supplies the already-resolved session id; no routing is done in
-    /// this store layer.
-    pub fn search_history_segments_like(
+    /// At most [`SEARCH_PAGE_ROWS`] history_segments of a session older than `before`, the newest first. The store
+    /// looks for no word in them: a stored text can hold a secret that the running build masks, and only the caller
+    /// has the masked text.
+    pub fn history_segments_newest_first(
         &self,
         session_id: &str,
-        query: &str,
+        before: Option<i64>,
     ) -> Result<Vec<StoredHistorySegmentSearchRow>, MemoryStoreError> {
-        if query.trim().is_empty() {
+        // The bound is inclusive, so the first page leaves out no sequence. No row stands behind the lowest one.
+        let Some(last) = before.map_or(Some(i64::MAX), |before| before.checked_sub(1)) else {
             return Ok(Vec::new());
-        }
-        let pattern = sql_like_pattern(query);
+        };
+        let most = SEARCH_PAGE_ROWS as i64;
         let rows = self.inner.with_conn(|conn| {
-            let mut stmt = conn.prepare_cached(
-                "SELECT sequence, title, content, p1, p2, p3, p4, created_at
-                   FROM history_segments
-                  WHERE session_id = ?1
-                    AND (unicode_lower(title) LIKE ?2 ESCAPE '\\'
-                      OR unicode_lower(content) LIKE ?2 ESCAPE '\\'
-                      OR unicode_lower(COALESCE(p1, '')) LIKE ?2 ESCAPE '\\'
-                      OR unicode_lower(COALESCE(p2, '')) LIKE ?2 ESCAPE '\\'
-                      OR unicode_lower(COALESCE(p3, '')) LIKE ?2 ESCAPE '\\'
-                      OR unicode_lower(COALESCE(p4, '')) LIKE ?2 ESCAPE '\\')
-                  ORDER BY (unicode_lower(title) LIKE ?2 ESCAPE '\\') DESC, sequence DESC
-                  LIMIT 100",
-            )?;
+            let mut stmt = conn.prepare_cached(&format!(
+                "SELECT {} FROM history_segments
+                  WHERE session_id = ?1 AND sequence <= ?2
+                  ORDER BY sequence DESC
+                  LIMIT ?3",
+                StoredHistorySegmentSearchRow::columns()
+            ))?;
             let mapped = stmt
-                .query_map(params![session_id, pattern], |r| {
-                    Ok(StoredHistorySegmentSearchRow {
-                        sequence: r.get(0)?,
-                        title: r.get(1)?,
-                        content: r.get(2)?,
-                        p1: r.get(3)?,
-                        p2: r.get(4)?,
-                        p3: r.get(5)?,
-                        p4: r.get(6)?,
-                        created_at: r.get(7)?,
-                    })
-                })?
+                .query_map(
+                    params![session_id, last, most],
+                    StoredHistorySegmentSearchRow::from_row,
+                )?
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(mapped)
         })?;
         Ok(rows)
     }
 
-    pub fn load_chunk_transcripts_for_range(
+    /// The history_segment of a session at `sequence`, as [`Self::history_segments_newest_first`] gives it.
+    pub fn history_segment_at(
         &self,
         session_id: &str,
-        start: i64,
-        end: i64,
-    ) -> Result<Vec<StoredChunkTranscript>, MemoryStoreError> {
-        self.load_chunk_transcripts_for_range_bounded(session_id, start, end, usize::MAX)
+        sequence: i64,
+    ) -> Result<Option<StoredHistorySegmentSearchRow>, MemoryStoreError> {
+        Ok(self.inner.with_conn(|conn| {
+            conn.prepare_cached(&format!(
+                "SELECT {} FROM history_segments WHERE session_id = ?1 AND sequence = ?2",
+                StoredHistorySegmentSearchRow::columns()
+            ))?
+            .query_row(
+                params![session_id, sequence],
+                StoredHistorySegmentSearchRow::from_row,
+            )
+            .optional()
+        })?)
     }
 
-    /// Read and decompress at most `limit` transcript rows. Callers serving bounded responses
-    /// should use this variant so the database query and decompression work are bounded before
-    /// rendering starts.
-    pub fn load_chunk_transcripts_for_range_bounded(
-        &self,
-        session_id: &str,
-        start: i64,
-        end: i64,
-        limit: usize,
-    ) -> Result<Vec<StoredChunkTranscript>, MemoryStoreError> {
-        if limit == 0 || start > end {
-            return Ok(Vec::new());
-        }
-        let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-        let rows = self.inner.with_conn(|conn| {
-            let mut stmt = conn.prepare_cached(
-                "SELECT history_segment_seq, start_ordinal, end_ordinal, transcript_deflate,
-                        created_at_ms
-                   FROM chunk_transcripts
-                   WHERE session_id = ?1
-                     AND end_ordinal >= ?2
-                     AND start_ordinal <= ?3
-                   ORDER BY history_segment_seq ASC
-                   LIMIT ?4",
-            )?;
-            let mapped = stmt
-                .query_map(params![session_id, start, end, limit], |r| {
-                    let transcript_blob: Vec<u8> = r.get(3)?;
-                    Ok(StoredChunkTranscript {
-                        history_segment_seq: r.get(0)?,
-                        start_ordinal: r.get(1)?,
-                        end_ordinal: r.get(2)?,
-                        transcript: decompress_transcript(&transcript_blob).ok(),
-                        created_at_ms: r.get(4)?,
-                    })
-                })?
-                .collect::<Result<Vec<_>, _>>()?;
-            Ok(mapped)
-        })?;
-        Ok(rows)
+    /// Deletes some of the texts that an earlier release stored beside its summaries, of whatever session, and returns their number, zero once none is left. Nothing reads them.
+    pub fn delete_some_old_texts(&self) -> Result<usize, MemoryStoreError> {
+        self.inner
+            .with_conn_fenced(|tx| {
+                tx.execute(
+                    "DELETE FROM chunk_transcripts
+                      WHERE rowid IN (SELECT rowid FROM chunk_transcripts LIMIT ?1)",
+                    params![OLD_TEXTS_AT_A_TIME],
+                )
+            })
+            .map_err(Into::into)
     }
 
     fn note_by_id(&self, note_id: i64) -> Result<Option<StoredNote>, MemoryStoreError> {
@@ -16901,41 +17537,177 @@ impl MemoryStore {
         })
     }
 
-    pub fn search_notes_like(
+    /// The notes of a session that name the block they were written behind, each with that block, without those that
+    /// were dismissed or are known to be of a turn that was taken back.
+    pub fn anchored_notes(
         &self,
         project_path: &str,
         session_id: &str,
-        query: &str,
-    ) -> Result<Vec<StoredNoteSearchRow>, MemoryStoreError> {
-        if query.trim().is_empty() {
-            return Ok(Vec::new());
-        }
-        let pattern = sql_like_pattern(query);
-        let rows = self.inner.with_conn(|conn| {
+    ) -> Result<Vec<(i64, String)>, MemoryStoreError> {
+        let notes = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "SELECT id, anchor_block_id FROM notes
+                  WHERE project_path = ?1 AND session_id = ?2 AND status <> 'dismissed'
+                    AND anchor_block_id <> ?3",
+            )?
+            .query_map(params![project_path, session_id, UNDONE_NOTE_ANCHOR], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?
+            .collect()
+        })?;
+        Ok(notes)
+    }
+
+    /// Marks a note as of a turn that the user took back, where the message `gone`, behind which it was written, stood
+    /// behind `last_known`, the last message that the undo left. One that stood ahead of that is folded, or an edit
+    /// took it. The order is that of the passes that stored the two. A message that no pass has stored was the newest
+    /// of its own, and one that came with the history of a parent is the oldest. Without `last_known` the undo left
+    /// nothing.
+    ///
+    /// The versions of the note stay as they are: no render and no evaluation depends on the mark, and what a session
+    /// was shown already stays.
+    pub fn mark_undone_note(
+        &self,
+        project_path: &str,
+        session_id: &str,
+        note_id: i64,
+        gone: &str,
+        last_known: Option<&str>,
+    ) -> Result<bool, MemoryStoreError> {
+        let mut write = PreparedWrite::new(DurableWriteFamily::Notes);
+        write.domain_owner("project", project_path, note_id.to_string());
+        write.existing_identity("project_path", project_path)?;
+        write.existing_identity("session_id", session_id)?;
+        self.with_prepared_note_conn_fenced(project_path, write, |coordinated| {
+            let changed = coordinated.tx.execute(
+                "UPDATE notes SET anchor_block_id = ?1
+                  WHERE id = ?2 AND project_path = ?3 AND session_id = ?4
+                    AND NOT EXISTS (
+                        SELECT 1 FROM block_identities gone JOIN block_identities last
+                          ON last.session_id = gone.session_id AND last.mid = ?6
+                         WHERE gone.session_id = ?4 AND gone.mid = ?5
+                           AND coalesce(gone.scan_version, 0) < coalesce(last.scan_version, 0))",
+                params![
+                    UNDONE_NOTE_ANCHOR,
+                    note_id,
+                    project_path,
+                    session_id,
+                    gone,
+                    last_known
+                ],
+            )?;
+            Ok(if changed == 0 {
+                WriteDisposition::Replay(false)
+            } else {
+                WriteDisposition::Applied(true)
+            })
+        })
+    }
+
+    /// Whether the note deliveries of the session show the notes of its stored m1 to be of the project `project_path`. The
+    /// session has recorded deliveries, each of them, whatever its disposition, names that project, and one is of
+    /// `first_note`, the first note of m1. A delivery recorded with no project names none. The query seeks once for each
+    /// notes project of the store, once for the session in it and once for the note, however many deliveries there are.
+    pub fn note_deliveries_show_notes_of(
+        &self,
+        project_path: &str,
+        session_id: &str,
+        first_note: Option<i64>,
+    ) -> Result<bool, MemoryStoreError> {
+        let all = self.inner.with_conn(|conn| {
+            conn.prepare_cached(
+                "WITH RECURSIVE projects(path) AS (
+                   SELECT min(project_path) FROM note_deliveries
+                   UNION ALL
+                   SELECT (SELECT min(project_path) FROM note_deliveries WHERE project_path > path)
+                     FROM projects WHERE path IS NOT NULL)
+                 SELECT coalesce(min(path <> '' AND path = ?1), 0) AND EXISTS (
+                          SELECT 1 FROM note_deliveries
+                           WHERE note_id = ?3 AND session_id = ?2 AND +project_path = ?1)
+                   FROM projects
+                  WHERE EXISTS (SELECT 1 FROM note_deliveries
+                                 WHERE project_path = path AND session_id = ?2)",
+            )?
+            .query_row(params![project_path, session_id, first_note], |r| r.get(0))
+        })?;
+        Ok(all)
+    }
+
+    /// The places of all notes of a session and of its whole project, in order. A caller that walks the notes reads this
+    /// once and the texts with [`Self::notes_by_id`]: an update gives a note another place, so a walk that asked for the
+    /// order again on its way could meet a note twice or never.
+    pub fn note_places(
+        &self,
+        project_path: &str,
+        session_id: &str,
+    ) -> Result<Vec<NotePlace>, MemoryStoreError> {
+        let places = self.inner.with_conn(|conn| {
             let mut stmt = conn.prepare_cached(
-                "SELECT id, content, status, surface_condition, updated_at_ms
+                "SELECT id, updated_at_ms
                    FROM notes
                   WHERE project_path = ?1
-                    AND (type = 'smart' OR session_id = ?3)
-                    AND (unicode_lower(content) LIKE ?2 ESCAPE '\\'
-                      OR unicode_lower(COALESCE(surface_condition, '')) LIKE ?2 ESCAPE '\\')
-                  ORDER BY updated_at_ms DESC, id DESC
-                  LIMIT 100",
+                    AND (type = 'smart' OR session_id = ?2)
+                  ORDER BY updated_at_ms DESC, id",
             )?;
             let mapped = stmt
-                .query_map(params![project_path, pattern, session_id], |r| {
-                    Ok(StoredNoteSearchRow {
+                .query_map(params![project_path, session_id], |r| {
+                    Ok(NotePlace {
                         id: r.get(0)?,
-                        content: r.get(1)?,
-                        status: r.get(2)?,
-                        surface_condition: r.get(3)?,
-                        updated_at_ms: r.get(4)?,
+                        updated_at_ms: r.get(1)?,
                     })
                 })?
                 .collect::<Result<Vec<_>, _>>()?;
             Ok(mapped)
         })?;
+        Ok(places)
+    }
+
+    /// The notes with the ids of `places` that are still notes of the session or of its whole project, by id. As with
+    /// [`Self::history_segments_newest_first`], the caller looks for a word in them.
+    pub fn notes_by_id(
+        &self,
+        project_path: &str,
+        session_id: &str,
+        places: &[NotePlace],
+    ) -> Result<BTreeMap<i64, StoredNoteSearchRow>, MemoryStoreError> {
+        let ids: Vec<i64> = places.iter().map(|place| place.id).collect();
+        let ids = serde_json::to_string(&ids)
+            .map_err(|error| MemoryStoreError::Serde(error.to_string()))?;
+        let rows = self.inner.with_conn(|conn| {
+            let mut stmt = conn.prepare_cached(
+                "SELECT id, content, status, surface_condition
+                   FROM notes
+                  WHERE id IN (SELECT value FROM json_each(?3))
+                    AND project_path = ?1
+                    AND (type = 'smart' OR session_id = ?2)",
+            )?;
+            let mapped = stmt
+                .query_map(params![project_path, session_id, ids], |r| {
+                    let id = r.get(0)?;
+                    let row = StoredNoteSearchRow {
+                        id,
+                        content: r.get(1)?,
+                        status: r.get(2)?,
+                        surface_condition: r.get(3)?,
+                    };
+                    Ok((id, row))
+                })?
+                .collect::<Result<BTreeMap<_, _>, _>>()?;
+            Ok(mapped)
+        })?;
         Ok(rows)
+    }
+
+    /// All notes that a search of the session looks through, in no order.
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn notes_for_test(
+        &self,
+        project_path: &str,
+        session_id: &str,
+    ) -> Result<Vec<StoredNoteSearchRow>, MemoryStoreError> {
+        let places = self.note_places(project_path, session_id)?;
+        let notes = self.notes_by_id(project_path, session_id, &places)?;
+        Ok(notes.into_values().collect())
     }
 
     /// Load active user-memory contents (the `<user-profile>` baseline source), ordered
@@ -18663,6 +19435,65 @@ fn capture_legacy_seqs_verifying_order_tx(
     Ok(Ok(legacy_seqs))
 }
 
+/// The nearest stored row on each side of a sequence, by its key. The fold has statements of its own for that: the
+/// inventory of a pass's reads (`transform_read_bound.rs` in the daemon) tells them by their text.
+const RANGE_AFTER_SQL: &str = "SELECT sequence, start_message, end_message FROM history_segments
+      WHERE session_id = ?1 AND sequence > ?2 ORDER BY sequence ASC LIMIT 1";
+const RANGE_BEFORE_SQL: &str = "SELECT sequence, start_message, end_message FROM history_segments
+      WHERE session_id = ?1 AND sequence < ?2 ORDER BY sequence DESC LIMIT 1";
+
+/// The stored rows of a session that are not among `read`, whose sequences ascend. A set that a client has seeded can
+/// skip a number, so where one is missing the store is asked for a row: at most two key seeks for each such place, and one
+/// at each end of the set. That is two for each row read at the most, however many are left out.
+fn unread_history_segments_tx(
+    conn: &GuardedConn<'_>,
+    session_id: &str,
+    oldest: &HistorySegmentEdge,
+    read: impl Iterator<Item = i64>,
+    newest: &HistorySegmentEdge,
+) -> rusqlite::Result<Vec<HistorySegmentRun>> {
+    let nearest = |sql: &str, sequence: i64| -> rusqlite::Result<Option<HistorySegmentRun>> {
+        let mut statement = conn.prepare_cached(sql)?;
+        statement
+            .query_row(params![session_id, sequence], |row| {
+                Ok(HistorySegmentRun {
+                    sequence: row.get(0)?,
+                    start_message: row.get(1)?,
+                    end_message: row.get(2)?,
+                })
+            })
+            .optional()
+    };
+    let mut unread = Vec::new();
+    let mut last: Option<i64> = None;
+    for next in read.map(Some).chain([None]) {
+        let first = match last {
+            None => Some(HistorySegmentRun {
+                sequence: oldest.sequence,
+                start_message: oldest.start_message,
+                end_message: oldest.end_message,
+            }),
+            Some(last) if last == newest.sequence || next == last.checked_add(1) => None,
+            Some(last) => nearest(RANGE_AFTER_SQL, last)?,
+        };
+        if let Some(first) = first
+            && next.is_none_or(|next| first.sequence < next)
+        {
+            let end_message = match next {
+                None => newest.end_message,
+                Some(next) => nearest(RANGE_BEFORE_SQL, next)?
+                    .map_or(first.end_message, |end| end.end_message),
+            };
+            unread.push(HistorySegmentRun {
+                end_message,
+                ..first
+            });
+        }
+        last = next;
+    }
+    Ok(unread)
+}
+
 fn history_segment_edge_tx(
     conn: &GuardedConn<'_>,
     session_id: &str,
@@ -18711,7 +19542,11 @@ fn history_segment_edge_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Hi
 struct RenderedCoverage {
     row_version: Option<u64>,
     continuation_base: Option<u64>,
+    anchor_mid: Option<String>,
+    history_identity_runs: Vec<(i64, i64)>,
     rendered: Option<HistorySegmentEdge>,
+    frozen_set: std::sync::Arc<FrozenSetOutline>,
+    deferred_boundary: Option<Option<HistorySegmentEdge>>,
 }
 
 fn coverage_scalars_tx(
@@ -18744,13 +19579,18 @@ fn coverage_scalars_tx(
         }
     }
     let row = conn
-        .prepare_cached(
+        .prepare_cached(concat!(
             "SELECT row_version, json_extract(core_state, '$.boundary_id'),
                     json_extract(meta, '$.coverage_ordinal'),
                     json_extract(meta, '$.ordinal_continuation_base'),
-                    json_extract(core_state, '$.reconcile_pending')
-               FROM cache_state WHERE session_id = ?1",
-        )?
+                    json_extract(core_state, '$.reconcile_pending'),
+                    json_extract(meta, '$.revert_epoch'),
+                    json_extract(meta, '$.anchor_block_id'),
+                    json_extract(meta, '$.history_identity_runs'),
+                    json_extract(meta, '$.deferred_coverage_cut'), ",
+            frozen_set_outline_sql!(),
+            " FROM cache_state WHERE session_id = ?1"
+        ))?
         .query_row(params![session_id], |row| {
             let unsigned = |column: usize, value: i64| {
                 u64::try_from(value)
@@ -18766,6 +19606,28 @@ fn coverage_scalars_tx(
                         .map(|base| unsigned(3, base))
                         .transpose()?,
                     reconcile_pending: row.get::<_, Option<bool>>(4)?.unwrap_or(false),
+                    frozen_set: std::sync::Arc::new(frozen_set_outline_from_row(row, 9)?),
+                    revert_epoch: unsigned(5, row.get::<_, Option<i64>>(5)?.unwrap_or(0))?,
+                    anchor_mid: row.get::<_, Option<String>>(6)?.and_then(|block| {
+                        let (mid, _) = block.rsplit_once('#')?;
+                        Some(mid.to_string())
+                    }),
+                    history_identity_runs: row
+                        .get::<_, Option<String>>(7)?
+                        .and_then(|json| serde_json::from_str(&json).ok())
+                        .unwrap_or_default(),
+                    deferred_coverage_cut: row
+                        .get::<_, Option<String>>(8)?
+                        .map(|json| {
+                            serde_json::from_str(&json).map_err(|error| {
+                                rusqlite::Error::FromSqlConversionFailure(
+                                    8,
+                                    rusqlite::types::Type::Text,
+                                    Box::new(error),
+                                )
+                            })
+                        })
+                        .transpose()?,
                 },
             ))
         })
@@ -18790,7 +19652,12 @@ fn rendered_coverage_tx(
         boundary_id,
         coverage,
         continuation_base: base,
+        revert_epoch,
+        anchor_mid,
+        history_identity_runs,
+        deferred_coverage_cut,
         reconcile_pending,
+        frozen_set,
     } = scalars;
     let rendered = match (boundary_id, coverage) {
         (Some(boundary_id), Some(coverage)) if !boundary_id.is_empty() => {
@@ -18798,8 +19665,8 @@ fn rendered_coverage_tx(
                 .filter(|row| row.end_message_id == boundary_id)
             {
                 // Only `truncate_history_segments_for_revert` removes the `core.boundary_id`
-                // row while the flag is set; `lineage_anchor_failure` also sets the flag but
-                // leaves the row. The truncate bumps `revert_epoch`, which rejects every
+                // row, and it sets the flag in the same write; `lineage_anchor_failure` also sets
+                // the flag but leaves the row. The truncate bumps `revert_epoch`, which rejects every
                 // publication fired before it, and the next committing pass is the fold itself,
                 // so no row lands above the kept anchor before the fold.
                 None if reconcile_pending => {
@@ -18810,11 +19677,128 @@ fn rendered_coverage_tx(
         }
         _ => None,
     };
+    let deferred_boundary = match deferred_coverage_cut {
+        Some(cut) => {
+            let survivor = match (cut.survivor, &rendered) {
+                (Some(edge), Some(rendered))
+                    if cut.revert_epoch == revert_epoch && edge.sequence <= rendered.sequence =>
+                {
+                    history_segment_edge_tx(conn, session_id, EdgeAt::Sequence(edge.sequence))?
+                        .filter(|stored| *stored == edge)
+                }
+                _ => None,
+            };
+            Some(survivor)
+        }
+        _ => None,
+    };
     Ok(RenderedCoverage {
         row_version: Some(row_version),
         continuation_base: base,
+        anchor_mid,
+        history_identity_runs,
         rendered,
+        frozen_set,
+        deferred_boundary,
     })
+}
+
+/// The first numbered slot with a visible block and no range at or below `rendered`.
+/// The nearest end-message probe is bounded even when the ordinal is in a gap.
+fn first_visible_gap_tx(
+    conn: &GuardedConn<'_>,
+    session_id: &str,
+    first_number: i64,
+    rendered: &HistorySegmentEdge,
+    window: &[WindowMid<'_>],
+) -> rusqlite::Result<Option<usize>> {
+    let asked: Vec<Option<i64>> = window
+        .iter()
+        .enumerate()
+        .map(|(at, message)| {
+            let number = first_number.saturating_add(at as i64);
+            (message.has_block && number <= rendered.end_message).then_some(number)
+        })
+        .collect();
+    conn.prepare_cached(
+        "SELECT j.key FROM json_each(?2) AS j
+          WHERE j.type = 'integer' AND NOT COALESCE(
+                (SELECT h.start_message <= j.value AND h.sequence <= ?3
+                   FROM history_segments AS h
+                  WHERE h.session_id = ?1 AND h.end_message >= j.value
+                  ORDER BY h.end_message LIMIT 1), 0)
+          ORDER BY j.key LIMIT 1",
+    )?
+    .query_row(
+        params![
+            session_id,
+            serde_json::to_string(&asked).expect("window numbers serialize"),
+            rendered.sequence
+        ],
+        |row| Ok(row.get::<_, i64>(0)? as usize),
+    )
+    .optional()
+}
+
+/// Each missing mid needs at most one seek to its possible containing segment. Keep the
+/// containment test inside the projection so a gap does not walk the remaining segments.
+fn unknown_messages_tx<'a>(
+    conn: &GuardedConn<'_>,
+    session_id: &str,
+    anchor_mid: Option<&str>,
+    history_identity_runs: &[(i64, i64)],
+    window: impl Iterator<Item = (i64, WindowMid<'a>)>,
+) -> rusqlite::Result<Vec<usize>> {
+    if history_identity_runs.is_empty() {
+        return Ok(Vec::new());
+    }
+    let asked: Vec<(i64, Option<&str>)> = window
+        .map(|(ordinal, message)| {
+            (
+                ordinal,
+                (message.has_block && Some(message.mid) != anchor_mid).then_some(message.mid),
+            )
+        })
+        .collect();
+    let mut statement = conn.prepare_cached(
+        "SELECT j.key,
+                (SELECT CASE WHEN h.start_message <= json_extract(j.value, '$[0]')
+                             THEN h.sequence END
+                   FROM history_segments AS h
+                  WHERE h.session_id = ?1 AND h.end_message >= json_extract(j.value, '$[0]')
+                  ORDER BY h.end_message LIMIT 1)
+           FROM json_each(?2) AS j
+          WHERE json_type(j.value, '$[1]') = 'text'
+            AND NOT EXISTS (SELECT 1 FROM block_identities AS b WHERE b.session_id = ?1
+                            AND b.mid = json_extract(j.value, '$[1]'))
+          ORDER BY j.key",
+    )?;
+    let rows = statement.query_map(
+        params![
+            session_id,
+            serde_json::to_string(&asked).expect("window serializes")
+        ],
+        |row| {
+            Ok((
+                row.get::<_, i64>(0)? as usize,
+                row.get::<_, Option<i64>>(1)?,
+            ))
+        },
+    )?;
+    let mut unknown = Vec::new();
+    for row in rows {
+        let (at, sequence) = row?;
+        if let Some(sequence) = sequence {
+            let next = history_identity_runs.partition_point(|&(_, last)| last < sequence);
+            if history_identity_runs
+                .get(next)
+                .is_some_and(|&(first, _)| first <= sequence)
+            {
+                unknown.push(at);
+            }
+        }
+    }
+    Ok(unknown)
 }
 
 /// The ordinals of the JSON array `?2` no history_segment of session `?1` covers.
@@ -18862,94 +19846,16 @@ fn next_history_segment_sequence_tx(
     )
 }
 
-/// Deflated `chunk_transcripts` payloads.
-struct ChunkTranscriptBlobs {
-    transcript_deflate: Vec<u8>,
-}
+/// Compressed bound of one retained publication: its validated output and its alias table, whose size the text of the chunk sets, and what stands beside them.
+const MAX_PENDING_PUBLICATION_COMPRESSED_BYTES: usize = 1024 * 1024;
 
-/// Returns `None` when neither payload is storable: nothing was supplied, or the only
-/// transcript deflates past `MAX_CHUNK_TRANSCRIPT_COMPRESSED_BYTES`.
-fn prepare_chunk_transcript_blobs(
-    transcript: Option<&str>,
-) -> std::io::Result<Option<ChunkTranscriptBlobs>> {
-    let Some(transcript) = transcript else {
-        return Ok(None);
-    };
-    let transcript_deflate = compress_transcript(transcript)?;
-    Ok(
-        (transcript_deflate.len() <= MAX_CHUNK_TRANSCRIPT_COMPRESSED_BYTES)
-            .then_some(ChunkTranscriptBlobs { transcript_deflate }),
-    )
+/// A retained publication as its row holds it. An earlier release cannot read the row without `chunk_transcript`, the text of the chunk that it stored beside a summary, so the member stays and is empty.
+#[derive(Serialize)]
+struct PendingPublicationRow<'a> {
+    #[serde(flatten)]
+    publication: &'a PendingPublication,
+    chunk_transcript: &'static str,
 }
-
-fn insert_chunk_transcripts_tx(
-    tx: &GuardedConn<'_>,
-    session_id: &str,
-    first_sequence: i64,
-    history_segments: &[StoredHistorySegment],
-    blobs: &ChunkTranscriptBlobs,
-) -> rusqlite::Result<()> {
-    if history_segments.is_empty() {
-        return Ok(());
-    }
-    let mut insert = tx.prepare_cached(
-        "INSERT INTO chunk_transcripts
-           (session_id, history_segment_seq, start_ordinal, end_ordinal,
-            transcript_deflate, created_at_ms)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6)
-         ON CONFLICT(session_id, history_segment_seq) DO UPDATE SET
-            start_ordinal = excluded.start_ordinal,
-            end_ordinal = excluded.end_ordinal,
-            transcript_deflate = excluded.transcript_deflate,
-            created_at_ms = excluded.created_at_ms",
-    )?;
-    for (idx, history_segment) in history_segments.iter().enumerate() {
-        insert.execute(params![
-            session_id,
-            first_sequence + idx as i64,
-            history_segment.start_message,
-            history_segment.end_message,
-            &blobs.transcript_deflate,
-            history_segment.created_at,
-        ])?;
-    }
-    drop(insert);
-    evict_chunk_transcripts_tx(tx, session_id)
-}
-
-fn evict_chunk_transcripts_tx(tx: &GuardedConn<'_>, session_id: &str) -> rusqlite::Result<()> {
-    loop {
-        let total: i64 = tx
-            .query_row(
-                "SELECT compressed_bytes FROM chunk_transcript_totals WHERE session_id = ?1",
-                params![session_id],
-                |r| r.get(0),
-            )
-            .optional()?
-            .unwrap_or(0);
-        if total <= MAX_SESSION_TRANSCRIPT_COMPRESSED_BYTES {
-            return Ok(());
-        }
-        let deleted = tx.execute(
-            "DELETE FROM chunk_transcripts WHERE session_id = ?1 AND history_segment_seq = (
-                SELECT history_segment_seq FROM chunk_transcripts WHERE session_id = ?1
-                ORDER BY created_at_ms ASC, history_segment_seq ASC LIMIT 1)",
-            params![session_id],
-        )?;
-        // The victim query finds a row while the session holds one, so a pass that deletes
-        // nothing means the session is empty and its true total is zero.
-        if deleted == 0 {
-            tx.execute(
-                "UPDATE chunk_transcript_totals SET compressed_bytes = 0 WHERE session_id = ?1",
-                params![session_id],
-            )?;
-            return Ok(());
-        }
-    }
-}
-
-/// Compressed bound of one retained publication: the chunk transcript envelope for the transcript and its serialized siblings (the validated output and the alias table, which presents the same text again), the same multiple `decompress_bytes` allows inflated.
-const MAX_PENDING_PUBLICATION_COMPRESSED_BYTES: usize = MAX_CHUNK_TRANSCRIPT_COMPRESSED_BYTES * 4;
 
 /// Scans, serializes, and compresses a retained publication as `record_memory_reviewer_reservation` stores it. A field the durable scan rejects or would rewrite in the subject-bearing fields, or a payload past `MAX_PENDING_PUBLICATION_INFLATED_BYTES` serialized or `MAX_PENDING_PUBLICATION_COMPRESSED_BYTES` deflated, is `MemoryStoreError::Redaction`: the store refuses to retain it.
 fn prepare_pending_publication(
@@ -18970,20 +19876,22 @@ fn prepare_pending_publication(
             &pending.aliases_json,
             JsonScanPolicy::DurableRejectProtected,
         )?,
-        chunk_transcript: write.content("pending_transcript", &pending.chunk_transcript)?,
         boundary_dates: pending.boundary_dates.clone(),
         publication_floor_ordinal: pending.publication_floor_ordinal,
         collect_user_memory_candidates: pending.collect_user_memory_candidates,
         created_at_ms: pending.created_at_ms,
     };
-    // The reserved subject is rebuilt from the retained facts and alias table, so a substitution in either would retain bytes the reservation does not name; the transcript is not part of the subject and is stored as the scan leaves it, as the publication stores it.
+    // The reserved subject is rebuilt from the retained facts and alias table, so a substitution in either would retain bytes the reservation does not name.
     if write.recorded_detections(&["pending_validated", "pending_aliases"]) {
         return Err(MemoryStoreError::Redaction(
             RedactionErrorKind::SecretDetected,
         ));
     }
-    let payload =
-        serde_json::to_vec(&scanned).map_err(|error| MemoryStoreError::Serde(error.to_string()))?;
+    let payload = serde_json::to_vec(&PendingPublicationRow {
+        publication: &scanned,
+        chunk_transcript: "",
+    })
+    .map_err(|error| MemoryStoreError::Serde(error.to_string()))?;
     // JSON encoding can more than double a field, so the serialized payload is bounded by what the reader inflates, not only by the fields.
     if payload.len() > MAX_PENDING_PUBLICATION_INFLATED_BYTES {
         return Err(MemoryStoreError::Redaction(RedactionErrorKind::InputLimit));
@@ -19044,18 +19952,14 @@ fn delete_pending_publication_tx(tx: &GuardedConn<'_>, session_id: &str) -> rusq
     Ok(())
 }
 
-fn compress_transcript(transcript: &str) -> std::io::Result<Vec<u8>> {
-    compress_bytes(transcript.as_bytes())
-}
-
 fn compress_bytes(bytes: &[u8]) -> std::io::Result<Vec<u8>> {
     let mut encoder = DeflateEncoder::new(Vec::new(), Compression::fast());
     encoder.write_all(bytes)?;
     encoder.finish()
 }
 
-/// Inflated bound of one retained publication: the inflated transcript envelope and its serialized siblings. `prepare_pending_publication` refuses a serialized payload past it, so a row that does not inflate inside it was not written by this store.
-const MAX_PENDING_PUBLICATION_INFLATED_BYTES: usize = MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES * 4;
+/// Inflated bound of one retained publication. `prepare_pending_publication` refuses a serialized payload past it, so a row that does not inflate inside it was not written by this store.
+const MAX_PENDING_PUBLICATION_INFLATED_BYTES: usize = 2 * 1024 * 1024;
 
 /// Inflates a retained publication, bounded by `MAX_PENDING_PUBLICATION_INFLATED_BYTES`; a payload that would grow past it is refused rather than read.
 fn decompress_bytes(blob: &[u8]) -> std::io::Result<Vec<u8>> {
@@ -19070,67 +19974,6 @@ fn decompress_bytes(blob: &[u8]) -> std::io::Result<Vec<u8>> {
             "pending publication inflates past its bound",
         ));
     }
-    Ok(out)
-}
-
-fn decompress_durable_text_exact(blob: &[u8], limit: usize) -> std::io::Result<String> {
-    let decoder = DeflateDecoder::new(blob);
-    let mut limited = decoder.take((limit + 1) as u64);
-    let mut bytes = Vec::new();
-    limited.read_to_end(&mut bytes)?;
-    if bytes.len() > limit {
-        return Err(Error::new(
-            ErrorKind::InvalidData,
-            "durable compressed text exceeds the scan limit",
-        ));
-    }
-    String::from_utf8(bytes).map_err(|_| {
-        Error::new(
-            ErrorKind::InvalidData,
-            "durable compressed text is not UTF-8",
-        )
-    })
-}
-
-fn decompress_transcript(blob: &[u8]) -> std::io::Result<String> {
-    let decoder = DeflateDecoder::new(blob);
-    // Read only a small suffix beyond the output cap so a UTF-8 code point split at the cap can
-    // be discarded cleanly without allowing the decompressor to grow an unbounded buffer.
-    let mut limited = decoder.take((MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES + 4) as u64);
-    let mut inflated_prefix = Vec::new();
-    limited.read_to_end(&mut inflated_prefix)?;
-    let valid_len = match std::str::from_utf8(&inflated_prefix) {
-        Ok(_) => inflated_prefix.len(),
-        Err(error)
-            if error.valid_up_to() >= MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES.saturating_sub(4) =>
-        {
-            error.valid_up_to()
-        }
-        Err(error) => {
-            return Err(Error::new(
-                ErrorKind::InvalidData,
-                format!(
-                    "transcript is not valid UTF-8 at byte {}",
-                    error.valid_up_to()
-                ),
-            ));
-        }
-    };
-    let mut output_len = valid_len.min(MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES);
-    while std::str::from_utf8(&inflated_prefix[..output_len]).is_err() {
-        output_len -= 1;
-    }
-    let truncated = output_len < inflated_prefix.len()
-        || inflated_prefix.len() > MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES;
-    let mut reader = Cursor::new(&inflated_prefix[..output_len])
-        .take(MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES as u64);
-    let mut out = String::new();
-    reader.read_to_string(&mut out)?;
-    if !truncated {
-        return Ok(out);
-    }
-
-    out.push_str(CHUNK_TRANSCRIPT_TRUNCATION_MARKER);
     Ok(out)
 }
 
@@ -19156,13 +19999,15 @@ const NOTE_INSERT_COLUMNS: &str = note_columns!();
 const NOTE_SELECT_COLUMNS: &str = concat!("id, ", note_columns!());
 
 // ?2 = condition changed, ?5 = compiler-input edit (content or condition). A compiler-input
-// edit advances source_revision and resets compiled evaluation state; ?7..?10 replace the
-// compile authoring metadata only when the condition changed.
+// edit advances source_revision and resets compiled evaluation state, and takes the mark of an
+// undone turn off, since the turn of the edit stands; ?7..?10 replace the compile authoring
+// metadata only when the condition changed.
 const NOTE_CAS_UPDATE_SQL: &str = "UPDATE notes SET content = ?1,
     surface_condition = CASE WHEN ?2 THEN ?3 ELSE surface_condition END,
     status = ?4, status_version = status_version + 1, state_version = state_version + 1,
     source_revision = source_revision + CASE WHEN ?5 THEN 1 ELSE 0 END,
     updated_at_ms = ?6,
+    anchor_block_id = CASE WHEN ?5 THEN nullif(anchor_block_id, 'undone') ELSE anchor_block_id END,
     last_checked_at = CASE WHEN ?5 THEN NULL ELSE last_checked_at END,
     ready_at = CASE WHEN ?5 THEN NULL ELSE ready_at END,
     ready_reason = CASE WHEN ?5 THEN NULL ELSE ready_reason END,
@@ -19965,22 +20810,6 @@ fn verify_seeded_compiled_checks_tx(
     Ok((processed, next_cursor))
 }
 
-/// The pattern folds with Rust's `to_lowercase()` because the columns fold through the
-/// `unicode_lower` function registered at open, not SQLite's ASCII-only `LOWER()`.
-fn sql_like_pattern(query: &str) -> String {
-    let mut escaped = String::new();
-    for ch in query.trim().to_lowercase().chars() {
-        match ch {
-            '\\' | '%' | '_' => {
-                escaped.push('\\');
-                escaped.push(ch);
-            }
-            _ => escaped.push(ch),
-        }
-    }
-    format!("%{escaped}%")
-}
-
 /// Compute the eidnara_memory normalized hash used for duplicate detection. This mirrors the
 /// plugin path: lowercase, collapse whitespace runs to one space, trim, then MD5 hex.
 fn canonical_authority_value(value: &Value) -> String {
@@ -20489,8 +21318,39 @@ mod tests {
             boundary_id: Some("m2#0".to_string()),
             coverage: Some(2),
             continuation_base: None,
+            revert_epoch: 0,
+            anchor_mid: None,
+            history_identity_runs: Vec::new(),
+            deferred_coverage_cut: None,
             reconcile_pending: false,
+            frozen_set: Default::default(),
         };
+        let retained = |coverage: Option<CoverageScalars>| {
+            let memo = RowMemo {
+                coverage,
+                ..Default::default()
+            };
+            memo.retained_bytes()
+        };
+        let bare = CoverageScalars {
+            boundary_id: None,
+            ..scalars.clone()
+        };
+        let keyed = CoverageScalars {
+            frozen_set: std::sync::Arc::new(FrozenSetOutline {
+                unit_keys: vec!["m0".to_string(), "red:a".to_string()],
+                pending_keys: vec!["cav:b".to_string()],
+                ..Default::default()
+            }),
+            ..bare.clone()
+        };
+        let outline = std::mem::size_of::<FrozenSetOutline>();
+        assert_eq!(retained(Some(bare)) - retained(None), outline);
+        assert_eq!(
+            retained(Some(keyed)) - retained(None),
+            outline + 3 * std::mem::size_of::<String>() + 12,
+            "the keys count against the bound"
+        );
         let mut memo = RowMemo::default();
         memo.record("ses", 3, |memo| memo.coverage = Some(scalars.clone()));
         memo.record("ses", 3, |memo| {
@@ -21318,7 +22178,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -23586,6 +24445,43 @@ mod tests {
         assert_eq!(stored, 0, "a refused root must leave no row");
     }
 
+    /// A session's lineage names a root whose directory is gone as it did while the directory stood, through a link above it and through links that lead to one. A root that is itself a link to what is gone keeps its spelling, also through a link above it. A spelling with no such answer comes back as it is, and `canonical_root` keeps the spelling of each root that is gone, which is that project's own identity.
+    #[cfg(unix)]
+    #[test]
+    fn a_root_that_is_gone_is_compared_by_the_name_its_directory_had() {
+        use std::os::unix::fs::symlink;
+
+        let dir = tempfile::tempdir().unwrap();
+        let real = std::fs::canonicalize(dir.path()).unwrap();
+        let at = |end: &str| real.join(end);
+        std::fs::create_dir_all(at("local/home/u/wt")).unwrap();
+        symlink(at("local/home"), at("home")).unwrap();
+        symlink("../home/u", at("local/near")).unwrap();
+        symlink(at("local/near"), at("far")).unwrap();
+        symlink(at("loop-b"), at("loop-a")).unwrap();
+        symlink(at("loop-a"), at("loop-b")).unwrap();
+        let project = at("local/home/u/wt");
+        for removed in ["", "local/home/u/wt", "local/home/u"] {
+            if !removed.is_empty() {
+                std::fs::remove_dir(at(removed)).unwrap();
+            }
+            for spelled in ["local/home/u/wt", "home/u/wt", "local/near/wt", "far/wt"] {
+                let root = lineage_root(at(spelled));
+                assert_eq!(root, project, "{spelled}, {removed:?} gone");
+            }
+        }
+        symlink(&project, at("local/home/own")).unwrap();
+        for own in ["local/home/own", "home/own", "home/own/"] {
+            assert_eq!(lineage_root(at(own)), at(own));
+        }
+        assert_eq!(lineage_root(at("home/u/other")), at("local/home/u/other"));
+        for kept in ["loop-a", "loop-a/wt", "gone/.."] {
+            assert_eq!(lineage_root(at(kept)), at(kept));
+        }
+        assert_eq!(lineage_root("relative"), Path::new("relative"));
+        assert_eq!(canonical_root(at("home/u/wt")), at("home/u/wt"));
+    }
+
     #[cfg(unix)]
     #[test]
     fn transform_session_roots_canonicalize_writes_and_match_legacy_symlink_rows() {
@@ -23655,6 +24551,13 @@ mod tests {
                 Ok(())
             })
             .unwrap();
+        let changed = || {
+            store
+                .inner
+                .with_conn(|conn| Ok(conn.total_changes()))
+                .unwrap()
+        };
+        let written = changed();
         assert!(
             store
                 .knows_transform_session_root("legacy-row", target_text)
@@ -23665,6 +24568,17 @@ mod tests {
                 .knows_transform_session_root("legacy-row", link_text)
                 .unwrap()
         );
+        assert!(
+            !store
+                .knows_transform_session_root_other_than("legacy-row", Path::new(target_text))
+                .unwrap()
+        );
+        assert!(
+            store
+                .knows_transform_session_root_other_than("legacy-row", dir.path())
+                .unwrap()
+        );
+        assert_eq!(changed(), written, "a lookup writes nothing");
 
         let missing = dir.path().join("gone");
         assert_eq!(canonical_root(&missing), missing);
@@ -23693,6 +24607,86 @@ mod tests {
                 .knows_transform_session_root("missing-root", "/another/gone")
                 .unwrap()
         );
+    }
+
+    fn insert_stored_roots(store: &MemoryStore, roots: &[&dyn rusqlite::ToSql]) {
+        store
+            .inner
+            .with_conn_unfenced(|conn| {
+                for root in roots {
+                    conn.execute(
+                        "INSERT INTO transform_session_roots
+                             (session_id, project_root, observed_at)
+                         VALUES ('ses', ?1, 1)",
+                        params![root],
+                    )?;
+                }
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    /// `has_cache_state` fails when the calling thread holds the connection. The distinct spellings `.` and `./.` test whether the closure receives each root exactly as stored.
+    #[test]
+    fn a_sessions_stored_roots_are_compared_with_the_connection_released() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let [first, second] = [".", "./."].map(|end| format!("{}/{end}", dir.path().display()));
+        insert_stored_roots(&store, &[&first, &second]);
+        let ask = |accepts: bool| {
+            let (mut answers, mut given) = (Vec::new(), Vec::new());
+            let known = store.any_committed_transform_session_root("ses", |root| {
+                answers.push(store.has_cache_state("ses").is_ok());
+                given.push(std::ffi::OsString::from(root));
+                accepts
+            });
+            assert_eq!(known.unwrap(), accepts);
+            (answers, given)
+        };
+        let (answers, _) = ask(true);
+        assert_eq!(answers, [true], "the store answers beside the one match");
+        let (answers, given) = ask(false);
+        assert_eq!(answers, [true, true], "the store answers beside each root");
+        assert_eq!(given, [first.as_str(), second.as_str()]);
+    }
+
+    /// Each lookup resolves the root it is asked about and every stored root it compares with the connection released: ahead of each resolution the store answers `has_cache_state`, which fails on a thread that holds the connection, as the last resolution shows, which this test makes under the connection. The first lookup is asked about a directory beneath a stored root, which that root does not prove, so it resolves both stored roots; the second stops at the first stored root, which is another.
+    #[test]
+    fn each_lookup_resolves_every_root_with_the_connection_released() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = std::rc::Rc::new(MemoryStore::open(&descriptor(dir.path())).unwrap());
+        let [a, b, beneath_a] =
+            ["a", "b", "a/beneath"].map(|end| format!("{}/{end}", dir.path().display()));
+        insert_stored_roots(&store, &[&a, &b]);
+        let resolved = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let (asked, seen) = (store.clone(), resolved.clone());
+        BEFORE_ROOT_RESOLUTION.set(Some(Box::new(move |root: &Path| {
+            let free = asked.has_cache_state("ses").is_ok();
+            seen.borrow_mut().push((root.to_owned(), free));
+        })));
+        let proven = store.knows_transform_session_root("ses", &beneath_a);
+        let other = store.knows_transform_session_root_other_than("ses", Path::new(&b));
+        let held = store.inner.with_conn(|_| Ok(canonical_root(&a)));
+        BEFORE_ROOT_RESOLUTION.set(None);
+        assert_eq!((proven.unwrap(), other.unwrap()), (false, true));
+        assert!(held.is_ok());
+        let released = [&beneath_a, &a, &b, &b, &a].map(|root| (PathBuf::from(root), true));
+        let expected = [&released[..], &[(PathBuf::from(&a), false)]].concat();
+        assert_eq!(*resolved.borrow(), expected);
+    }
+
+    #[test]
+    fn an_unreadable_stored_root_fails_only_a_lookup_with_no_match_ahead_of_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        // SQLite stores a blob unconverted in a TEXT column and sorts it after every text value.
+        insert_stored_roots(&store, &[&"/readable", &b"/a-blob".as_slice()]);
+        let known = |root| store.knows_transform_session_root("ses", root);
+        let other = |root| store.knows_transform_session_root_other_than("ses", Path::new(root));
+        assert!(known("/readable").unwrap());
+        assert!(other("/another").unwrap());
+        assert!(known("/another").is_err());
+        assert!(other("/readable").is_err());
     }
 
     #[test]
@@ -24274,6 +25268,78 @@ mod tests {
         assert_eq!(rows[0].tag_number, 1);
     }
 
+    /// The second text meets the bound and does not meet it with the placeholder in it.
+    #[test]
+    fn a_tagged_text_past_the_bound_gets_its_number_and_its_row_no_text() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let filler = "a ".repeat(MAX_DURABLE_TEXT_BYTES / 2);
+        let mut grows = format!("password=hunter-two {filler}");
+        grows.truncate(MAX_DURABLE_TEXT_BYTES);
+        let mints = [
+            ("long#0", format!("{filler}a")),
+            ("grows#0", grows),
+            ("fits#0", filler.clone()),
+        ]
+        .map(|(block_id, text)| TagMintInput {
+            block_id: block_id.to_string(),
+            kind: "message".to_string(),
+            token_count: 7,
+            source_bytes: text.into_bytes(),
+        });
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        let commit = TransformCommit {
+            overlays: TransformOverlayBatch {
+                tag_mints: &mints,
+                created_at_ms: 1,
+                ..TransformOverlayBatch::default()
+            },
+            ..base_commit(None, &core, &meta)
+        };
+        store.commit_transform("ses", commit).unwrap();
+        let rows = store.load_tags_for_session("ses").unwrap();
+        let kept = rows.iter().map(|row| {
+            let text = String::from_utf8(row.source_bytes.clone()).unwrap();
+            (row.block_id.as_str(), row.tag_number, row.token_count, text)
+        });
+        assert!(kept.eq([
+            ("long#0", 1, 7, String::new()),
+            ("grows#0", 2, 7, String::new()),
+            ("fits#0", 3, 7, filler),
+        ]));
+        let scans = field_scan_ids(&store, "ses", &["tag_source_bytes"]);
+        assert_eq!(scans.len(), 1, "of the text that the store has: {scans:?}");
+    }
+
+    /// The bound has an exception for a tagged text, and nothing else that is wrong with one has.
+    #[test]
+    fn a_tagged_text_that_is_no_utf_8_fails_its_commit_with_its_own_error() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let mints = [TagMintInput {
+            block_id: "m1#0".to_string(),
+            kind: "message".to_string(),
+            token_count: 1,
+            source_bytes: b"\xff".to_vec(),
+        }];
+        let (core, meta) = (CoreState::empty(), ModuleMeta::default());
+        let commit = TransformCommit {
+            overlays: TransformOverlayBatch {
+                tag_mints: &mints,
+                created_at_ms: 1,
+                ..TransformOverlayBatch::default()
+            },
+            ..base_commit(None, &core, &meta)
+        };
+        let error = store.commit_transform("ses", commit).unwrap_err();
+        assert!(
+            matches!(&error, MemoryStoreError::Serde(text) if text.contains("not UTF-8")),
+            "{error:?}"
+        );
+        assert!(store.load_tags_for_session("ses").unwrap().is_empty());
+        assert_eq!(store.load("ses").unwrap().row_version, None);
+    }
+
     #[test]
     fn tags_mint_monotonically_and_channel1_appends_are_idempotent() {
         let dir = tempfile::tempdir().unwrap();
@@ -24611,6 +25677,77 @@ mod tests {
             store.load_recomp_command("session", "recomp-1").unwrap(),
             Some(first_recomp)
         );
+    }
+
+    /// A pass that has found a list's message, or that it is lost, knows more than a hook that comes late or again with the
+    /// same list. A new list has its own owner, and an owner that is the session's id names no message.
+    #[test]
+    fn a_hook_of_a_list_that_a_pass_has_placed_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let owner = || {
+            let meta = store.load("session").unwrap().meta;
+            (
+                meta.last_todo_state_owner_message_id,
+                meta.last_todo_state_place,
+            )
+        };
+        let state = r#"[{"content":"one","status":"pending","priority":"medium"}]"#;
+        let place = TodoPlace {
+            mid: "m1".to_owned(),
+            ordinal: 4,
+            ..TodoPlace::default()
+        };
+        for placed in [(Some("m1".to_owned()), Some(place)), (None, None)] {
+            store
+                .set_todo_state("session", state, "call-1", "hash-1")
+                .unwrap();
+            assert_eq!(owner(), (Some("call-1".to_owned()), None));
+            let mut loaded = store.load("session").unwrap();
+            loaded.meta.last_todo_state_owner_message_id = placed.0.clone();
+            loaded.meta.last_todo_state_place = placed.1.clone();
+            store
+                .commit("session", loaded.row_version, &loaded.core, &loaded.meta)
+                .unwrap();
+            let again = store.set_todo_state("session", state, "call-1", "hash-1");
+            assert!(matches!(again, Ok(TodoStateSetOutcome::Noop)), "{placed:?}");
+            assert_eq!(owner(), placed);
+
+            store
+                .set_todo_state("session", "[]", "session", "hash-2")
+                .unwrap();
+            assert_eq!(owner(), (None, None));
+        }
+    }
+
+    /// A state sync that brings another list names no message for it, so the owner of the list before goes. The same list,
+    /// and a sync without one, leave the owner as it is.
+    #[test]
+    fn a_synced_list_has_no_owner_and_the_same_one_keeps_its_own() {
+        let list = |task: &str| format!(r#"[{{"content":"{task}","status":"pending"}}]"#);
+        for (synced, keeps_owner) in [
+            (Some(list("two")), false),
+            (Some(list("one")), true),
+            (None, true),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+            store
+                .set_todo_state("ses", &list("one"), "call-1", "hash-1")
+                .unwrap();
+            let seq = store.load("ses").unwrap().meta.shadow_seq;
+            store
+                .apply_authority_state_sync(ModuleStateSyncRequest {
+                    last_todo_state: synced.clone(),
+                    ..history_segment_sync(seq, &[])
+                })
+                .unwrap();
+            let meta = store.load("ses").unwrap().meta;
+            assert_eq!(meta.last_todo_state, synced);
+            let owner = meta.last_todo_state_owner_message_id.is_some();
+            let hash = meta.last_todo_state_hash.is_some();
+            assert_eq!((owner, hash), (keeps_owner, keeps_owner), "{synced:?}");
+        }
     }
 
     #[test]
@@ -25935,6 +27072,12 @@ mod tests {
             vec![2, 30, 33, 34, 35, 36, 37, 38, 39, 40]
         );
         assert_eq!(fold.legacy_seqs, vec![2, 30]);
+        let run = |first: i64, last: i64| HistorySegmentRun {
+            sequence: first,
+            start_message: 2 * first - 1,
+            end_message: 2 * last,
+        };
+        assert_eq!(fold.unread, vec![run(1, 1), run(3, 29), run(31, 32)]);
         assert_eq!(fold.newest.as_ref().map(|edge| edge.sequence), Some(40));
         assert_eq!(fold.oldest.as_ref().map(|edge| edge.start_message), Some(1));
 
@@ -25954,6 +27097,135 @@ mod tests {
             })
             .unwrap();
         assert!(fold.history_segments.is_empty() && fold.newest.is_none() && fold.oldest.is_none());
+        assert!(fold.unread.is_empty());
+    }
+
+    /// A number that no row has is no unread row, and an archive is one: between two rows, ahead of the first, behind the
+    /// last and alone, up to the ends of what a sequence can be.
+    #[test]
+    fn fold_read_names_the_stored_rows_that_it_leaves_out_and_no_number() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        // The row at each place covers two messages, the first one 1 and 2.
+        let unread = |rows: &[(i64, bool)]| {
+            let rows: Vec<_> = (1i64..)
+                .zip(rows)
+                .map(|(place, &(sequence, is_archive))| {
+                    let mut row = StoredHistorySegment {
+                        sequence,
+                        ..bounded_read_segment(place, 0)
+                    };
+                    if is_archive {
+                        row.episode_type = Some(ARCHIVE_EPISODE_TYPE.to_owned());
+                        row.content = String::new();
+                        row.p1 = None;
+                    }
+                    row
+                })
+                .collect();
+            store.replace_history_segments("ses", &rows).unwrap();
+            let fold = store
+                .load_history_segment_fold("ses", None, 50, |newest| newest.len())
+                .unwrap();
+            fold.unread
+                .into_iter()
+                .map(|run| (run.sequence, run.start_message, run.end_message))
+                .collect::<Vec<_>>()
+        };
+        let (row, archive) = (|sequence| (sequence, false), |sequence| (sequence, true));
+        assert_eq!(unread(&[row(1), row(3), row(7)]), vec![]);
+        assert_eq!(
+            unread(&[row(1), row(3), archive(4), archive(5), row(7)]),
+            vec![(4, 5, 8)]
+        );
+        assert_eq!(
+            unread(&[archive(1), row(3), archive(7)]),
+            vec![(1, 1, 2), (7, 5, 6)]
+        );
+        assert_eq!(unread(&[archive(2), archive(9)]), vec![(2, 1, 4)]);
+        assert_eq!(
+            unread(&[archive(i64::MIN), row(1), archive(i64::MAX)]),
+            vec![(i64::MIN, 1, 2), (i64::MAX, 5, 6)]
+        );
+    }
+
+    /// `through` is the last sequence a fold read takes, for ordinary and for legacy rows.
+    #[test]
+    fn a_fold_read_through_a_sequence_leaves_out_every_row_above_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = bounded_read_store(dir.path(), 40, &[2, 30, 38]);
+        // Each read has a window of five rows and a horizon of eight.
+        let read = |through: Option<i64>| {
+            let plan = |_: &[_]| (8, |_: usize, _: i32| true);
+            let fold = store
+                .load_history_segment_fold_planned("ses", None, through, 5, plan)
+                .unwrap();
+            assert_eq!(fold.oldest.as_ref().map(|edge| edge.start_message), Some(1));
+            let rows = fold.history_segments.iter().map(|row| row.sequence);
+            let unread = fold.unread.iter();
+            let unread = unread.map(|run| (run.start_message, run.end_message));
+            (
+                rows.collect::<Vec<_>>(),
+                fold.legacy_seqs,
+                unread.collect::<Vec<_>>(),
+                fold.newest.map(|edge| edge.sequence),
+            )
+        };
+        // A row above the bound is neither read nor named as unread.
+        for (through, rows, legacy, unread, newest) in [
+            (
+                None,
+                vec![2, 30, 32, 33, 34, 35, 36, 37, 38, 39, 40],
+                vec![2, 30, 38],
+                vec![(1, 2), (5, 58), (61, 62)],
+                Some(40),
+            ),
+            // The bound keeps a row of its own sequence, legacy or not.
+            (
+                Some(38),
+                vec![2, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38],
+                vec![2, 30, 38],
+                vec![(1, 2), (5, 56)],
+                Some(38),
+            ),
+            (
+                Some(37),
+                vec![2, 29, 30, 31, 32, 33, 34, 35, 36, 37],
+                vec![2, 30],
+                vec![(1, 2), (5, 56)],
+                Some(37),
+            ),
+            (
+                Some(36),
+                vec![2, 28, 29, 30, 31, 32, 33, 34, 35, 36],
+                vec![2, 30],
+                vec![(1, 2), (5, 54)],
+                Some(36),
+            ),
+            (Some(0), vec![], vec![], vec![], None),
+        ] {
+            let expected = (rows, legacy, unread, newest);
+            assert_eq!(read(through), expected, "through {through:?}");
+        }
+
+        // The bound can be the sequence of an archive, or one that no row has behind a removal.
+        let archive = StoredHistorySegment {
+            episode_type: Some(ARCHIVE_EPISODE_TYPE.to_owned()),
+            content: String::new(),
+            p1: None,
+            ..bounded_read_segment(2, 0)
+        };
+        let above = StoredHistorySegment {
+            sequence: 5,
+            ..bounded_read_segment(3, 0)
+        };
+        store
+            .replace_history_segments("ses", &[bounded_read_segment(1, 0), archive, above])
+            .unwrap();
+        for through in [2, 3] {
+            let expected = (vec![1], vec![], vec![(3, 4)], Some(2));
+            assert_eq!(read(Some(through)), expected, "through {through}");
+        }
     }
 
     #[test]
@@ -25974,7 +27246,7 @@ mod tests {
             .unwrap();
         let asked = std::cell::RefCell::new(Vec::new());
         let planned = store
-            .load_history_segment_fold_planned("ses", None, 5, |newest| {
+            .load_history_segment_fold_planned("ses", None, None, 5, |newest| {
                 assert_eq!(newest.len(), 5);
                 (8, |index: usize, importance: i32| {
                     asked.borrow_mut().push((index, importance));
@@ -25996,6 +27268,8 @@ mod tests {
             }
             let textless = StoredHistorySegment {
                 sequence: full.sequence,
+                start_message: full.start_message,
+                end_message: full.end_message,
                 importance: full.importance,
                 claims: full.claims.clone(),
                 ..StoredHistorySegment::default()
@@ -26281,6 +27555,15 @@ mod tests {
                 .unwrap();
             let assembly = work_on(&store, "history_segments");
             store.start_statement_work_ledger();
+            let ends: Vec<_> = store
+                .history_segment_edges("ses", 2 * rows - 7, 3)
+                .unwrap()
+                .iter()
+                .map(|edge| edge.end_message)
+                .collect();
+            assert_eq!(ends, [2 * rows - 6, 2 * rows - 4, 2 * rows - 2]);
+            let edges = work_on(&store, "history_segments");
+            store.start_statement_work_ledger();
             let error = store
                 .append_history_segments("ses", &[bounded_read_segment(1, 0)])
                 .unwrap_err();
@@ -26300,7 +27583,19 @@ mod tests {
                 .load_history_segment_fold("ses", Some(&[rows - 3]), 4, |_| 6)
                 .unwrap();
             let fold = work_on(&store, "history_segments");
-            (assembly, rejected_append, append, fold)
+            store.start_statement_work_ledger();
+            let parted = store
+                .load_history_segment_fold("ses", Some(&[rows - 3]), 2, |_| 2)
+                .unwrap();
+            let read: Vec<_> = parted
+                .history_segments
+                .iter()
+                .map(|row| row.sequence)
+                .collect();
+            assert_eq!(read, [rows - 3, rows, rows + 1]);
+            assert_eq!(parted.unread.len(), 2);
+            let parted = work_on(&store, "history_segments");
+            (assembly, rejected_append, append, fold, edges, parted)
         };
         let small = measure(30);
         let large = measure(3_000);
@@ -26308,8 +27603,14 @@ mod tests {
         assert_eq!(small.0.0, 6 + 2, "six reference rows plus two aggregates");
         assert_eq!(
             small.3.0,
-            2 + 4 + 2 + 1,
-            "two ends, the window, its extension, one legacy row"
+            2 + 4 + 2 + 1 + 1,
+            "two ends, the window, its extension, one legacy row, the end of the rows ahead of them"
+        );
+        assert_eq!(small.4.0, 3, "no more edges than were asked for");
+        assert_eq!(
+            small.5.0,
+            2 + 2 + 1 + 1 + 2,
+            "two ends, the window, one legacy row, the end of the rows ahead of it, both ends of those behind it"
         );
     }
 
@@ -26411,6 +27712,30 @@ mod tests {
             user_profile_version: None,
             acked_watermarks: serde_json::json!({}),
         }
+    }
+
+    #[test]
+    fn a_state_sync_of_an_emergency_sample_clears_the_ceiling_of_the_one_before() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let saved = ModuleMeta {
+            last_emergency_input_sample: 2_400.0,
+            last_emergency_ceiling_tokens: Some(1_040.0),
+            has_prior_emergency_drop: true,
+            ..ModuleMeta::default()
+        };
+        store
+            .commit("ses", None, &CoreState::empty(), &saved)
+            .unwrap();
+        store
+            .apply_authority_state_sync(ModuleStateSyncRequest {
+                emergency_latches: Some((2_400.0, true, 0)),
+                ..history_segment_sync(0, &[])
+            })
+            .unwrap();
+        let meta = store.load("ses").unwrap().meta;
+        assert_eq!(meta.last_emergency_input_sample, 2_400.0);
+        assert_eq!(meta.last_emergency_ceiling_tokens, None);
     }
 
     #[test]
@@ -27019,7 +28344,7 @@ mod tests {
                 &publish_predicate(),
                 None,
                 Some(&detail),
-                true,
+                PublishEnd::Refused,
                 summarizer_timeline::AbandonClass::Invalidated,
             )
             .unwrap()
@@ -27180,7 +28505,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -27211,6 +28535,101 @@ mod tests {
         );
         assert_eq!(snapshot(), before, "a refused publication writes nothing");
         publish(published(0)).expect("a non-legacy row leaves the legacy count at its cap");
+    }
+
+    #[test]
+    fn a_session_at_the_identity_run_cap_commits_and_forgets_only_its_oldest_proof() {
+        let dir = tempfile::tempdir().unwrap();
+        let last = 2 * MAX_HISTORY_IDENTITY_RUNS as i64 + 2;
+        let store = bounded_read_store(dir.path(), last, &[]);
+        let mut row = bounded_read_segment(last + 1, 0);
+        row.end_message = row.start_message;
+        row.end_message_id.clone_from(&row.start_message_id);
+        let mut predicate = publish_predicate();
+        predicate.history_segment_set_generation.max_sequence = last;
+        predicate.selected_range_identities[0].mid = format!("m{}", row.start_message);
+        let mut meta = publishing_meta();
+        meta.history_identity_runs = [(1, 1), (3, 5)]
+            .into_iter()
+            .chain((7..last).step_by(2).map(|seq| (seq, seq)))
+            .collect();
+        meta.history_summarizer.history_segment_set_generation =
+            predicate.history_segment_set_generation;
+        meta.history_summarizer.chunk_range = Some(HistorySummarizerChunkRange {
+            from_ordinal: row.start_message as u64,
+            to_ordinal: row.end_message as u64,
+        });
+        meta.history_summarizer
+            .selected_range_identities
+            .clone_from(&predicate.selected_range_identities);
+        let selected = &predicate.selected_range_identities[0];
+        let identities = BlockIdentityDelta {
+            upserts: BTreeMap::from([(selected.mid.clone(), selected.block_identities.clone())]),
+            ..BlockIdentityDelta::default()
+        };
+        let version = store
+            .commit_with_block_identities_for_test(
+                "ses",
+                None,
+                &CoreState::empty(),
+                &meta,
+                &identities,
+            )
+            .unwrap();
+        assert_eq!(meta.history_identity_runs.len(), MAX_HISTORY_IDENTITY_RUNS);
+        let unknown = || {
+            let window = [
+                (1, "at-oldest"),
+                (5, "before-import"),
+                (7, "at-import"),
+                (9, "after-import"),
+                (row.start_message, "at-publication"),
+            ]
+            .map(|(ordinal, mid)| {
+                (
+                    ordinal,
+                    WindowMid {
+                        mid,
+                        has_block: true,
+                    },
+                )
+            });
+            store.unknown_messages("ses", &window).unwrap()
+        };
+        assert_eq!(unknown(), [0, 1, 2, 3]);
+        store
+            .publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
+                session_id: "ses",
+                expected_row_version: Some(version),
+                expected_revert_epoch: 0,
+                predicate: &predicate,
+                project_path: "git:proj",
+                history_segments: std::slice::from_ref(&row),
+                events: &[],
+                primer_candidates: &[],
+                user_memory_candidates: &[],
+                publication_floor_ordinal: row.end_message as u64,
+                memory_reviewer_nonadmission: None,
+                memory_reviewer_activation: None,
+                published_at_ms: 0,
+            })
+            .expect("publishing past the run cap still commits");
+        assert_eq!(unknown(), [1, 2, 3, 4]);
+        assert_eq!(
+            store.load("ses").unwrap().meta.history_identity_runs.len(),
+            MAX_HISTORY_IDENTITY_RUNS
+        );
+        // A sync replacing the middle of a run splits it; this cannot grow the list either.
+        sync_history_segments(&store, 0, &[bounded_read_segment(4, 0)]).unwrap();
+        assert_eq!(unknown(), [3, 4]);
+        assert_eq!(
+            store.load("ses").unwrap().meta.history_identity_runs.len(),
+            MAX_HISTORY_IDENTITY_RUNS
+        );
+        assert_eq!(
+            store.load_history_segments("ses").unwrap().len() as i64,
+            last + 1
+        );
     }
 
     #[test]
@@ -27567,7 +28986,6 @@ mod tests {
                         primer_candidates: &[],
                         user_memory_candidates: &[],
                         publication_floor_ordinal: 21,
-                        chunk_transcript: None,
                         memory_reviewer_nonadmission: None,
                         memory_reviewer_activation: None,
                         published_at_ms: 0,
@@ -27611,6 +29029,7 @@ mod tests {
                         compaction_observed: true,
                         anchor: Some(&anchor),
                         now_ms: 10,
+                        knows_shape: &|_| true,
                     })
                     .unwrap();
                 assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -27694,7 +29113,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -27810,6 +29228,7 @@ mod tests {
                 selected_range_identities,
                 withdrawn_selected_mid: None,
                 presented_token_budget: None,
+                retry_key: None,
                 producer_session_id: Some("producer-session".into()),
                 producer_run_id: Some("run-1".into()),
                 producer_harness: None,
@@ -27821,10 +29240,13 @@ mod tests {
                 last_failure: None,
                 last_no_fire: None,
                 consecutive_publish_failures: 0,
+                consecutive_refusals: 0,
                 chunk_retry: Some(HistorySummarizerChunkRetry {
                     chunk_start: 10,
                     chunk_end: 12,
+                    chunk_head: None,
                     failures: 3,
+                    overruns: 0,
                     model_chain_digest: "chain".to_string(),
                     token_budget: 8_000,
                 }),
@@ -27834,6 +29256,7 @@ mod tests {
                 counters: Default::default(),
                 pending_eligibility: None,
                 last_abandon: None,
+                model_failures: None,
             },
             ..Default::default()
         }
@@ -27859,7 +29282,7 @@ mod tests {
                 &publish_predicate(),
                 None,
                 Some(&detail),
-                true,
+                PublishEnd::Refused,
                 summarizer_timeline::AbandonClass::Invalidated,
             )
             .unwrap()
@@ -27896,7 +29319,7 @@ mod tests {
                 &publish_predicate(),
                 None,
                 Some(&detail),
-                true,
+                PublishEnd::Refused,
                 summarizer_timeline::AbandonClass::Invalidated,
             )
             .unwrap()
@@ -27929,6 +29352,9 @@ mod tests {
             meta = publishing_meta();
             meta.history_summarizer.consecutive_publish_failures =
                 loaded.meta.history_summarizer.consecutive_publish_failures;
+            meta.history_summarizer.consecutive_refusals =
+                loaded.meta.history_summarizer.consecutive_refusals;
+            let refused = expected_failures == 2;
             store
                 .commit("publish-health", loaded.row_version, &loaded.core, &meta)
                 .unwrap();
@@ -27938,7 +29364,11 @@ mod tests {
                     &predicate,
                     None,
                     Some("publication failed"),
-                    true,
+                    if refused {
+                        PublishEnd::Refused
+                    } else {
+                        PublishEnd::Failed
+                    },
                     summarizer_timeline::AbandonClass::Invalidated,
                 )
                 .unwrap();
@@ -27962,7 +29392,9 @@ mod tests {
             Some(HistorySummarizerChunkRetry {
                 chunk_start: 10,
                 chunk_end: 12,
+                chunk_head: None,
                 failures: 3,
+                overruns: 0,
                 model_chain_digest: "chain".to_string(),
                 token_budget: 8_000,
             }),
@@ -27976,6 +29408,8 @@ mod tests {
             .history_summarizer
             .cleared_of_in_flight_firing();
         assert_eq!(successful.consecutive_publish_failures, 0);
+        assert_eq!(abandoned.consecutive_refusals, 1);
+        assert_eq!(successful.consecutive_refusals, 0);
         assert_eq!(successful.firing_seq, predicate.firing_seq);
         assert_eq!(successful.chunk_retry, None);
     }
@@ -28027,7 +29461,6 @@ mod tests {
             primer_candidates: &[],
             user_memory_candidates: &[],
             publication_floor_ordinal: 21,
-            chunk_transcript: None,
             memory_reviewer_nonadmission: None,
             memory_reviewer_activation: None,
             published_at_ms: 0,
@@ -28072,7 +29505,6 @@ mod tests {
             primer_candidates: &[],
             user_memory_candidates: &[],
             publication_floor_ordinal: 21,
-            chunk_transcript: None,
             memory_reviewer_nonadmission: None,
             memory_reviewer_activation: None,
             published_at_ms: 0,
@@ -28309,7 +29741,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -28381,7 +29812,6 @@ mod tests {
                     primer_candidates: std::slice::from_ref(&primer),
                     user_memory_candidates: std::slice::from_ref(&observation),
                     publication_floor_ordinal: 21,
-                    chunk_transcript: None,
                     memory_reviewer_nonadmission: None,
                     memory_reviewer_activation: None,
                     published_at_ms: 0,
@@ -28526,7 +29956,6 @@ mod tests {
                     primer_candidates: primers,
                     user_memory_candidates: observations,
                     publication_floor_ordinal: 21,
-                    chunk_transcript: None,
                     memory_reviewer_nonadmission: None,
                     memory_reviewer_activation: None,
                     published_at_ms: 0,
@@ -28610,7 +30039,6 @@ mod tests {
                 primer_candidates: std::slice::from_ref(&primer),
                 user_memory_candidates: std::slice::from_ref(&observation),
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -28766,7 +30194,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -28847,7 +30274,6 @@ mod tests {
         let pending = PendingPublication {
             validated_json: "{}".to_string(),
             aliases_json: "{}".to_string(),
-            chunk_transcript: "U: retained".to_string(),
             boundary_dates: BTreeMap::new(),
             publication_floor_ordinal: 3,
             collect_user_memory_candidates: false,
@@ -28926,7 +30352,6 @@ mod tests {
                 &PendingPublication {
                     validated_json: "{}".to_string(),
                     aliases_json: "{}".to_string(),
-                    chunk_transcript: "U: retained".to_string(),
                     boundary_dates: BTreeMap::new(),
                     publication_floor_ordinal: 3,
                     collect_user_memory_candidates: false,
@@ -29007,7 +30432,6 @@ mod tests {
                 &PendingPublication {
                     validated_json: "{}".to_string(),
                     aliases_json: "{}".to_string(),
-                    chunk_transcript: "U: retained".to_string(),
                     boundary_dates: BTreeMap::new(),
                     publication_floor_ordinal: 3,
                     collect_user_memory_candidates: false,
@@ -29028,7 +30452,7 @@ mod tests {
         );
     }
 
-    /// JSON encoding of the retained fields can more than double them (a `"` becomes `\"`, and again when the JSON text is embedded as a string), so three fields inside the durable text limit can serialize past what the reader inflates. The writer refuses the serialized payload, not only its fields.
+    /// JSON encoding of the retained fields can more than double them (a `"` becomes `\"`, and again when the JSON text is embedded as a string), so two fields inside the durable text limit can serialize past what the reader inflates. The writer refuses the serialized payload, not only its fields.
     #[test]
     fn a_retained_publication_whose_encoding_exceeds_the_inflated_bound_is_not_retainable() {
         let dir = tempfile::tempdir().unwrap();
@@ -29036,13 +30460,12 @@ mod tests {
         store
             .commit("ses", None, &CoreState::empty(), &ModuleMeta::default())
             .unwrap();
-        // A JSON string of 250 K quotes: 500 KiB as JSON text, inside the field bound; 1 MiB once embedded.
-        let quotes = serde_json::to_string(&"\"".repeat(250 * 1024)).unwrap();
-        assert!(quotes.len() <= MAX_DURABLE_TEXT_BYTES);
+        // A JSON string of quotes that fills the field bound, and takes twice as much once it is embedded.
+        let quotes = serde_json::to_string(&"\"".repeat(MAX_DURABLE_TEXT_BYTES / 2 - 1)).unwrap();
+        assert_eq!(quotes.len(), MAX_DURABLE_TEXT_BYTES);
         let pending = PendingPublication {
             validated_json: quotes.clone(),
             aliases_json: quotes.clone(),
-            chunk_transcript: "\"".repeat(500 * 1024),
             boundary_dates: BTreeMap::new(),
             publication_floor_ordinal: 3,
             collect_user_memory_candidates: false,
@@ -29056,6 +30479,72 @@ mod tests {
                 .pending_publication_retainable("ses", &pending)
                 .unwrap()
         );
+    }
+
+    /// The row goes both ways between this release and an earlier one, which kept the text of the chunk in it and reads no row without that member.
+    #[test]
+    fn a_retained_publication_can_be_read_by_an_earlier_release_and_be_one_of_its_own() {
+        let pending = PendingPublication {
+            validated_json: "{}".to_string(),
+            aliases_json: "{}".to_string(),
+            boundary_dates: BTreeMap::from([("m1".to_string(), "2026-12-27".to_string())]),
+            publication_floor_ordinal: 3,
+            collect_user_memory_candidates: true,
+            created_at_ms: 1,
+        };
+        let (_, stored) = prepare_pending_publication("ses", &pending).unwrap();
+        let mut row: serde_json::Value =
+            serde_json::from_slice(&decompress_bytes(&stored).unwrap()).unwrap();
+        assert_eq!(row["chunk_transcript"], "");
+        assert_eq!(row["publication_floor_ordinal"], 3);
+        row["chunk_transcript"] = "U: what an earlier release kept".into();
+        assert_eq!(
+            serde_json::from_value::<PendingPublication>(row).unwrap(),
+            pending
+        );
+    }
+
+    /// Text in no order hardly compresses, so a payload that the reader could inflate can be over the bound of its row.
+    #[test]
+    fn a_retained_publication_past_the_compressed_bound_alone_is_not_retainable() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        store
+            .commit("ses", None, &CoreState::empty(), &ModuleMeta::default())
+            .unwrap();
+        for (length, is_retainable) in [(500_000, true), (1_700_000, false)] {
+            let mut state = 0x9e37_79b9_7f4a_7c15_u64;
+            let noise = (0..length).map(|_| {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                // Any printable sign but those that JSON escapes.
+                let sign = b'#' + ((state >> 32) % 91) as u8;
+                char::from(if sign < b'\\' { sign } else { sign + 1 })
+            });
+            let pending = PendingPublication {
+                validated_json: "{}".to_string(),
+                aliases_json: "{}".to_string(),
+                boundary_dates: BTreeMap::from([("m1".to_string(), noise.collect())]),
+                publication_floor_ordinal: 3,
+                collect_user_memory_candidates: false,
+                created_at_ms: 1,
+            };
+            let payload = serde_json::to_vec(&pending).unwrap();
+            assert!(payload.len() < MAX_PENDING_PUBLICATION_INFLATED_BYTES);
+            let compressed = compress_bytes(&payload).unwrap().len();
+            assert_eq!(
+                compressed <= MAX_PENDING_PUBLICATION_COMPRESSED_BYTES,
+                is_retainable,
+                "{compressed}"
+            );
+            assert_eq!(
+                store
+                    .pending_publication_retainable("ses", &pending)
+                    .unwrap(),
+                is_retainable
+            );
+        }
     }
 
     /// A field past the durable text limit is refused before the payload is serialized, so recovery never finds a row it must settle as unreadable.
@@ -29073,7 +30562,6 @@ mod tests {
         let pending = PendingPublication {
             validated_json: "{}".to_string(),
             aliases_json: serde_json::to_string(&aliases).unwrap(),
-            chunk_transcript: "U: retained".to_string(),
             boundary_dates: BTreeMap::new(),
             publication_floor_ordinal: 3,
             collect_user_memory_candidates: false,
@@ -29118,7 +30606,6 @@ mod tests {
                     primer_candidates: &[],
                     user_memory_candidates: &[],
                     publication_floor_ordinal: 21,
-                    chunk_transcript: None,
                     memory_reviewer_nonadmission: code,
                     memory_reviewer_activation: None,
                     published_at_ms: 0,
@@ -29259,7 +30746,7 @@ mod tests {
                 &predicate,
                 Some(5),
                 Some("fence"),
-                true,
+                PublishEnd::Refused,
                 summarizer_timeline::AbandonClass::Invalidated,
             )
             .unwrap()
@@ -29533,7 +31020,6 @@ mod tests {
             primer_candidates: &[],
             user_memory_candidates: &[],
             publication_floor_ordinal: 21,
-            chunk_transcript: None,
             memory_reviewer_nonadmission: None,
             memory_reviewer_activation: None,
             published_at_ms: 0,
@@ -29568,7 +31054,7 @@ mod tests {
     }
 
     #[test]
-    fn publish_history_summarizer_chunk_cas_conflict_leaves_no_transcript_row() {
+    fn publish_history_summarizer_chunk_cas_conflict_leaves_nothing_behind() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
         store
@@ -29597,7 +31083,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: Some("U: orphan"),
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -29607,12 +31092,7 @@ mod tests {
             err,
             HistorySummarizerPublishError::CasConflict { .. }
         ));
-        assert!(
-            store
-                .load_chunk_transcripts_for_range("ses", 10, 21)
-                .unwrap()
-                .is_empty()
-        );
+        assert!(store.load_history_segments("ses").unwrap().is_empty());
         assert!(store.load_history_segment_events("ses").unwrap().is_empty());
         assert_eq!(
             store
@@ -29624,174 +31104,72 @@ mod tests {
         );
     }
 
-    /// One transcript row as eviction orders it: `(created_at_ms, history_segment_seq, bytes)`.
-    type TranscriptRow = (i64, i64, i64);
-
-    /// The per-session transcript cap the eviction contract names, written out as a literal.
-    const TRANSCRIPT_CAP: i64 = 8_388_608;
-
-    fn transcript_rows(store: &MemoryStore, session_id: &str) -> Vec<TranscriptRow> {
+    #[test]
+    fn the_texts_that_an_earlier_release_stored_go_eight_at_a_time_and_with_no_publication() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
         store
-            .inner
-            .with_conn(|conn| {
-                conn.prepare(
-                    "SELECT created_at_ms, history_segment_seq, LENGTH(transcript_deflate)
-                       FROM chunk_transcripts WHERE session_id = ?1
-                      ORDER BY created_at_ms, history_segment_seq",
-                )?
-                .query_map(params![session_id], |r| {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?))
-                })?
-                .collect()
-            })
-            .unwrap()
-    }
-
-    fn transcript_total(store: &MemoryStore, session_id: &str) -> Option<i64> {
-        store
-            .inner
-            .with_conn(|conn| {
-                conn.query_row(
-                    "SELECT compressed_bytes FROM chunk_transcript_totals WHERE session_id = ?1",
-                    params![session_id],
-                    |r| r.get(0),
-                )
-                .optional()
-            })
-            .unwrap()
-    }
-
-    fn assert_transcripts(store: &MemoryStore, session_id: &str, expected: &[TranscriptRow]) {
-        let rows = transcript_rows(store, session_id);
-        assert_eq!(rows, expected, "{session_id} rows");
-        let sum: i64 = rows.iter().map(|row| row.2).sum();
-        assert_eq!(
-            transcript_total(store, session_id).unwrap_or(0),
-            sum,
-            "{session_id} total"
-        );
-        assert!(sum <= TRANSCRIPT_CAP, "{session_id}");
-    }
-
-    fn model_publish(model: &mut Vec<TranscriptRow>, written: &[TranscriptRow]) {
-        for row in written {
-            model.retain(|kept| kept.1 != row.1);
-            model.push(*row);
-        }
-        model.sort_unstable();
-        while model.iter().map(|row| row.2).sum::<i64>() > TRANSCRIPT_CAP {
-            model.remove(0);
-        }
-    }
-
-    /// Writes one publication's transcript rows through the publisher's writer and returns
-    /// them as the model records them.
-    fn publish_transcripts(
-        store: &MemoryStore,
-        session_id: &str,
-        first_sequence: i64,
-        count: i64,
-        created_at: i64,
-        bytes: usize,
-    ) -> Vec<TranscriptRow> {
-        let segments: Vec<StoredHistorySegment> = (0..count)
-            .map(|idx| StoredHistorySegment {
-                start_message: first_sequence + idx,
-                end_message: first_sequence + idx,
-                created_at,
-                ..Default::default()
-            })
-            .collect();
-        let blobs = ChunkTranscriptBlobs {
-            transcript_deflate: vec![0; bytes],
-        };
+            .commit_with_block_identities_for_test(
+                "ses",
+                None,
+                &CoreState::empty(),
+                &publishing_meta(),
+                &selected_identity_delta(),
+            )
+            .unwrap();
         store
             .inner
             .with_conn_fenced(|tx| {
-                insert_chunk_transcripts_tx(tx, session_id, first_sequence, &segments, &blobs)
+                tx.execute(
+                    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 19)
+                     INSERT INTO chunk_transcripts(
+                         session_id, history_segment_seq, start_ordinal, end_ordinal,
+                         transcript_deflate, created_at_ms
+                     )
+                     SELECT CASE i % 2 WHEN 0 THEN 'a' ELSE 'b' END, i, i, i, x'0102', 1 FROM n",
+                    [],
+                )
             })
             .unwrap();
-        let len = i64::try_from(bytes).unwrap();
-        (0..count)
-            .map(|idx| (created_at, first_sequence + idx, len))
-            .collect()
-    }
-
-    #[test]
-    fn transcript_total_equals_the_stored_sum_after_every_writer_and_eviction() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        let publish = |session_id, first_sequence, count, created_at, bytes| {
-            publish_transcripts(&store, session_id, first_sequence, count, created_at, bytes)
-        };
-        let run = |sql: &str| {
+        let left = || -> (i64, i64) {
             store
                 .inner
-                .with_conn_fenced(|tx| tx.execute(sql, []))
+                .with_conn(|conn| {
+                    conn.query_row(
+                        "SELECT (SELECT COUNT(*) FROM chunk_transcripts),
+                                (SELECT SUM(compressed_bytes) FROM chunk_transcript_totals)",
+                        [],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                })
                 .unwrap()
         };
-        const LARGE: usize = 200 * 1024;
-        let mut a = Vec::new();
-        let mut b = Vec::new();
-
-        model_publish(&mut a, &publish("A", 1, 20, 5_000, LARGE));
-        assert_transcripts(&store, "A", &a);
-        assert_eq!(a.len(), 20, "4000 KiB stays under the cap");
-        // B holds a sequence that A's eviction removes, so a victim query that drops its
-        // session predicate deletes B's row.
-        model_publish(&mut b, &publish("B", 21, 1, 1_000, 10));
-        assert_transcripts(&store, "B", &b);
-
-        // A 28-segment batch past 8 MiB whose clock reads older than the rows before it:
-        // the victims are the oldest by `created_at_ms`, then by sequence, so the batch's
-        // own first rows go first.
-        model_publish(&mut a, &publish("A", 21, 28, 4_000, LARGE));
-        assert_transcripts(&store, "A", &a);
-        assert_eq!(a.first().map(|row| row.1), Some(29));
-        assert_eq!(a.len(), 40);
-        assert_transcripts(&store, "B", &b);
-
-        // A republished sequence takes the conflict path of the insert.
-        model_publish(&mut a, &publish("A", 10, 1, 6_000, 50 * 1024));
-        assert_transcripts(&store, "A", &a);
-
-        run("UPDATE chunk_transcripts SET session_id = 'B'
-              WHERE session_id = 'A' AND history_segment_seq = 40");
-        let moved = a.iter().position(|row| row.1 == 40).unwrap();
-        b.push(a.remove(moved));
-        b.sort_unstable();
-        assert_transcripts(&store, "A", &a);
-        assert_transcripts(&store, "B", &b);
-
-        run("DELETE FROM chunk_transcripts WHERE session_id = 'A' AND history_segment_seq > 30");
-        a.retain(|row| row.1 <= 30);
-        assert_transcripts(&store, "A", &a);
-
-        run("INSERT INTO chunk_transcripts (
-                 session_id, history_segment_seq, start_ordinal, end_ordinal,
-                 transcript_deflate, created_at_ms
-             )
-             SELECT 'C', history_segment_seq, start_ordinal, end_ordinal,
-                    transcript_deflate, created_at_ms
-               FROM chunk_transcripts WHERE session_id = 'A'");
-        assert_transcripts(&store, "C", &a);
-
-        run("DELETE FROM chunk_transcripts WHERE session_id = 'C'");
-        assert_transcripts(&store, "C", &[]);
-
-        store.delete_session("A", "/project").unwrap();
-        assert_transcripts(&store, "A", &[]);
-        assert_eq!(transcript_total(&store, "A"), None);
-        assert_transcripts(&store, "B", &b);
-
-        // Exactly the cap stays; one byte past it evicts the oldest row.
-        let mut d = Vec::new();
-        model_publish(&mut d, &publish("D", 1, 32, 1_000, 256 * 1024));
-        assert_transcripts(&store, "D", &d);
-        assert_eq!(transcript_total(&store, "D"), Some(TRANSCRIPT_CAP));
-        model_publish(&mut d, &publish("D", 33, 1, 2_000, 1));
-        assert_transcripts(&store, "D", &d);
-        assert_eq!(d.first().map(|row| row.1), Some(2));
+        let publish = |expected_row_version| {
+            store.publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
+                session_id: "ses",
+                expected_row_version,
+                expected_revert_epoch: 0,
+                predicate: &publish_predicate(),
+                project_path: "git:proj",
+                history_segments: &[publish_history_segment()],
+                events: &[],
+                primer_candidates: &[],
+                user_memory_candidates: &[],
+                publication_floor_ordinal: 21,
+                memory_reviewer_nonadmission: None,
+                memory_reviewer_activation: None,
+                published_at_ms: 0,
+            })
+        };
+        assert!(publish(Some(99)).is_err());
+        publish(store.load("ses").unwrap().row_version).unwrap();
+        assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
+        assert_eq!(left(), (19, 38));
+        for (deleted, rows) in [(8, 11), (8, 3), (3, 0), (0, 0)] {
+            assert_eq!(store.delete_some_old_texts().unwrap(), deleted);
+            assert_eq!(left(), (rows, 2 * rows));
+        }
+        assert_eq!(store.load_history_segments("ses").unwrap().len(), 1);
     }
 
     #[test]
@@ -29851,33 +31229,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn eviction_against_a_total_above_its_rows_terminates() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        publish_transcripts(&store, "A", 1, 4, 1_000, 1024);
-        store
-            .inner
-            .with_conn_fenced(|tx| {
-                tx.execute(
-                    "UPDATE chunk_transcript_totals SET compressed_bytes = compressed_bytes + ?1
-                      WHERE session_id = 'A'",
-                    params![2 * TRANSCRIPT_CAP],
-                )
-            })
-            .unwrap();
-        let (done, finished) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            publish_transcripts(&store, "A", 5, 1, 2_000, 1024);
-            let _ = done.send(store);
-        });
-        let store = finished
-            .recv_timeout(std::time::Duration::from_secs(30))
-            .expect("eviction returns once the session's rows are exhausted");
-        assert_transcripts(&store, "A", &[]);
-        assert_eq!(transcript_total(&store, "A"), Some(0));
-    }
-
     fn seed_tags(store: &MemoryStore, session_id: &str, count: i64) {
         store
             .inner
@@ -29934,175 +31285,6 @@ mod tests {
     }
 
     #[test]
-    fn oversized_chunk_transcript_is_rejected_before_publish() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        store
-            .commit_with_block_identities_for_test(
-                "ses",
-                None,
-                &CoreState::empty(),
-                &publishing_meta(),
-                &selected_identity_delta(),
-            )
-            .unwrap();
-        let transcript = (0..50_000)
-            .map(|i| format!("{:x}", md5::compute(i.to_string())))
-            .collect::<String>();
-        assert!(
-            compress_transcript(&transcript).unwrap().len() > MAX_CHUNK_TRANSCRIPT_COMPRESSED_BYTES
-        );
-        let expected = store.load("ses").unwrap().row_version;
-        let error = store
-            .publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
-                session_id: "ses",
-                expected_row_version: expected,
-                expected_revert_epoch: 0,
-                predicate: &publish_predicate(),
-                project_path: "git:proj",
-                history_segments: &[publish_history_segment()],
-                events: &[],
-                primer_candidates: &[],
-                user_memory_candidates: &[],
-                publication_floor_ordinal: 21,
-                chunk_transcript: Some(&transcript),
-                memory_reviewer_nonadmission: None,
-                memory_reviewer_activation: None,
-                published_at_ms: 0,
-            })
-            .unwrap_err();
-        assert!(matches!(
-            error,
-            HistorySummarizerPublishError::Store(MemoryStoreError::Redaction(
-                RedactionErrorKind::InputLimit
-            ))
-        ));
-        assert!(
-            store
-                .load_chunk_transcripts_for_range("ses", 10, 21)
-                .unwrap()
-                .is_empty()
-        );
-    }
-
-    #[test]
-    fn bounded_transcript_reads_limit_rows_and_inflated_bytes() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
-        store
-            .commit_with_block_identities_for_test(
-                "ses",
-                None,
-                &CoreState::empty(),
-                &publishing_meta(),
-                &selected_identity_delta(),
-            )
-            .unwrap();
-        let history_segments = (0..8)
-            .map(|index| StoredHistorySegment {
-                start_message: 10 + index * 2,
-                end_message: 11 + index * 2,
-                end_message_id: format!("m{}", 11 + index * 2),
-                title: format!("bounded {index}"),
-                content: "summary".to_string(),
-                ..Default::default()
-            })
-            .collect::<Vec<_>>();
-        let expected = store.load("ses").unwrap().row_version;
-        store
-            .publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
-                session_id: "ses",
-                expected_row_version: expected,
-                expected_revert_epoch: 0,
-                predicate: &publish_predicate(),
-                project_path: "git:proj",
-                history_segments: &history_segments,
-                events: &[],
-                primer_candidates: &[],
-                user_memory_candidates: &[],
-                publication_floor_ordinal: 25,
-                chunk_transcript: Some("U: bounded row"),
-                memory_reviewer_nonadmission: None,
-                memory_reviewer_activation: None,
-                published_at_ms: 0,
-            })
-            .unwrap();
-
-        assert_eq!(store.last_compacted_ordinal("ses").unwrap(), 25);
-        assert_eq!(
-            store
-                .load_history_segments_for_range("ses", 1, 100, 3)
-                .unwrap()
-                .len(),
-            3
-        );
-        assert_eq!(
-            store
-                .load_chunk_transcripts_for_range_bounded("ses", 1, 100, 3)
-                .unwrap()
-                .len(),
-            3
-        );
-
-        let oversized = "a🙂".repeat(MAX_CHUNK_TRANSCRIPT_INFLATED_BYTES / 5 + 100_000);
-        assert!(
-            compress_transcript(&oversized).unwrap().len() < MAX_CHUNK_TRANSCRIPT_COMPRESSED_BYTES
-        );
-        let loaded = store.load("ses").unwrap();
-        let mut replay_meta = publishing_meta();
-        replay_meta
-            .history_summarizer
-            .history_segment_set_generation = HistorySegmentSetGeneration::new(8);
-        store
-            .commit("ses", loaded.row_version, &loaded.core, &replay_meta)
-            .unwrap();
-        let expected = store.load("ses").unwrap().row_version;
-        let replay_predicate = HistorySummarizerPublishPredicate {
-            history_segment_set_generation: replay_meta
-                .history_summarizer
-                .history_segment_set_generation,
-            ..publish_predicate()
-        };
-        let error = store
-            .publish_history_summarizer_chunk(HistorySummarizerPublishRequest {
-                session_id: "ses",
-                expected_row_version: expected,
-                expected_revert_epoch: 0,
-                predicate: &replay_predicate,
-                project_path: "git:proj",
-                history_segments: &[StoredHistorySegment {
-                    start_message: 100,
-                    end_message: 101,
-                    end_message_id: "m101".to_string(),
-                    title: "inflated".to_string(),
-                    content: "summary".to_string(),
-                    ..Default::default()
-                }],
-                events: &[],
-                primer_candidates: &[],
-                user_memory_candidates: &[],
-                publication_floor_ordinal: 101,
-                chunk_transcript: Some(&oversized),
-                memory_reviewer_nonadmission: None,
-                memory_reviewer_activation: None,
-                published_at_ms: 0,
-            })
-            .unwrap_err();
-        assert!(matches!(
-            error,
-            HistorySummarizerPublishError::Store(MemoryStoreError::Redaction(
-                RedactionErrorKind::InputLimit
-            ))
-        ));
-        assert!(
-            store
-                .load_chunk_transcripts_for_range("ses", 100, 101)
-                .unwrap()
-                .is_empty()
-        );
-    }
-
-    #[test]
     fn note_search_is_scoped_to_the_requested_composite_session_and_conditional_notes() {
         let dir = tempfile::tempdir().unwrap();
         let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
@@ -30149,30 +31331,34 @@ mod tests {
             .unwrap();
 
         let ids_a = store
-            .search_notes_like(project, session_a, "detail")
+            .notes_for_test(project, session_a)
             .unwrap()
             .into_iter()
+            .filter(|note| note.content.contains("detail"))
             .map(|row| row.id)
             .collect::<BTreeSet<_>>();
         assert_eq!(ids_a, BTreeSet::from([note_a.id]));
         let ids_b = store
-            .search_notes_like(project, session_b, "detail")
+            .notes_for_test(project, session_b)
             .unwrap()
             .into_iter()
+            .filter(|note| note.content.contains("detail"))
             .map(|row| row.id)
             .collect::<BTreeSet<_>>();
         assert_eq!(ids_b, BTreeSet::from([note_b.id]));
 
         let ids_a = store
-            .search_notes_like(project, session_a, "shared")
+            .notes_for_test(project, session_a)
             .unwrap()
             .into_iter()
+            .filter(|note| note.content.contains("shared"))
             .map(|row| row.id)
             .collect::<BTreeSet<_>>();
         let ids_b = store
-            .search_notes_like(project, session_b, "shared")
+            .notes_for_test(project, session_b)
             .unwrap()
             .into_iter()
+            .filter(|note| note.content.contains("shared"))
             .map(|row| row.id)
             .collect::<BTreeSet<_>>();
         assert_eq!(ids_a, BTreeSet::from([smart.id]));
@@ -30225,8 +31411,11 @@ mod tests {
             .unwrap();
         assert_eq!(
             store
-                .search_notes_like("git:proj", "ses", "updated")
-                .unwrap()[0]
+                .notes_for_test("git:proj", "ses")
+                .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("updated"))
+                .collect::<Vec<_>>()[0]
                 .id,
             first.id
         );
@@ -30257,8 +31446,11 @@ mod tests {
         assert_eq!(store.read_notes("git:proj", "ses", 25, 0).unwrap().len(), 1);
         assert!(
             store
-                .search_notes_like("git:other", "ses", "pagination")
+                .notes_for_test("git:other", "ses")
                 .unwrap()
+                .into_iter()
+                .filter(|note| note.content.contains("pagination"))
+                .collect::<Vec<_>>()
                 .is_empty()
         );
     }
@@ -31306,7 +32498,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -31497,7 +32688,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms,
@@ -32242,7 +33432,6 @@ mod tests {
                 primer_candidates: &[],
                 user_memory_candidates: &[],
                 publication_floor_ordinal: 21,
-                chunk_transcript: None,
                 memory_reviewer_nonadmission: None,
                 memory_reviewer_activation: None,
                 published_at_ms: 0,
@@ -34839,6 +36028,30 @@ mod shadow_tests {
         );
     }
 
+    /// The listing has each spelling that is bound to the project, one whose directory is gone among them, and none of
+    /// another project.
+    #[test]
+    fn the_roots_of_a_project_are_listed_as_they_were_spelled() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let gone = dir.path().join("gone/");
+        let mut roots = ["/repo/", "/link/repo", gone.to_str().unwrap()].map(str::to_owned);
+        for root in &roots {
+            store
+                .bind_authority_route("store-uuid", "project", root)
+                .unwrap();
+        }
+        store
+            .bind_authority_route("store-uuid", "another", "/elsewhere")
+            .unwrap();
+        let mut listed = store.authority_route_roots("project").unwrap();
+        listed.sort();
+        roots.sort();
+        assert_eq!(listed, roots);
+        let none = store.authority_route_roots("nobody").unwrap();
+        assert_eq!(none, Vec::<String>::new());
+    }
+
     #[test]
     fn authority_state_machine_persists_generations_and_drain_journal() {
         let dir = tempfile::tempdir().unwrap();
@@ -35484,100 +36697,50 @@ mod shadow_tests {
         );
     }
 
-    /// The query caps its rows at 100, so a title hit older than 100 body-only
-    /// hits has to rank ahead of them inside the query or the cap drops it.
+    /// The page behind the last row of a full one goes on where that one ended.
     #[test]
-    fn like_search_keeps_an_old_title_hit_ahead_of_newer_body_hits_under_the_cap() {
+    fn the_pages_of_the_history_segments_hold_each_row_once() {
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path());
         store
             .commit("ses", None, &CoreState::empty(), &ModuleMeta::default())
             .unwrap();
-        let mut history_segments = vec![StoredHistorySegment {
-            sequence: 1,
-            start_message: 0,
-            end_message: 1,
-            start_message_id: "a#0".to_string(),
-            end_message_id: "b#0".to_string(),
-            title: "needle in the title".to_string(),
-            content: "unrelated".to_string(),
-            importance: 50,
-            ..Default::default()
-        }];
-        for sequence in 2..=120 {
-            history_segments.push(StoredHistorySegment {
+        let history_segments: Vec<_> = (1..=120)
+            .map(|sequence| StoredHistorySegment {
                 sequence,
                 start_message: sequence * 2,
                 end_message: sequence * 2 + 1,
                 start_message_id: format!("m{sequence}#0"),
                 end_message_id: format!("m{}#0", sequence + 1),
                 title: "plain".to_string(),
-                content: "body mentions needle".to_string(),
+                content: "a body".to_string(),
                 importance: 50,
                 ..Default::default()
-            });
-        }
+            })
+            .collect();
         store
             .replace_history_segments("ses", &history_segments)
             .unwrap();
 
-        let rows = store.search_history_segments_like("ses", "needle").unwrap();
-        assert_eq!(rows.len(), 100);
-        assert_eq!(rows[0].sequence, 1, "the title hit ranks first");
-        assert!(
-            rows[1..]
-                .windows(2)
-                .all(|pair| pair[0].sequence > pair[1].sequence)
-        );
-    }
+        let page = |before: Option<i64>| {
+            let rows = store.history_segments_newest_first("ses", before);
+            let rows = rows.unwrap().into_iter();
+            rows.map(|row| row.sequence).collect::<Vec<_>>()
+        };
+        assert_eq!(page(None), (21..=120).rev().collect::<Vec<_>>());
+        assert_eq!(page(Some(21)), (1..=20).rev().collect::<Vec<_>>());
+        assert_eq!(page(Some(1)), Vec::<i64>::new());
 
-    /// Column and query fold through the same Unicode-aware function, so a stored non-ASCII
-    /// capital matches its lowercase query and its own spelling.
-    #[test]
-    fn like_search_folds_the_query_the_way_sqlite_folds_the_column() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = store(dir.path());
-        store
-            .commit("ses", None, &CoreState::empty(), &ModuleMeta::default())
-            .unwrap();
-        store
-            .replace_history_segments(
-                "ses",
-                &[StoredHistorySegment {
-                    sequence: 1,
-                    start_message: 0,
-                    end_message: 1,
-                    start_message_id: "a#0".to_string(),
-                    end_message_id: "b#0".to_string(),
-                    title: "CAFÉ Notes".to_string(),
-                    content: "Visited the CAFÉ".to_string(),
-                    importance: 50,
-                    ..Default::default()
-                }],
-            )
-            .unwrap();
-        assert_eq!(
+        for (sequence, now) in [(120, i64::MAX), (1, i64::MIN)] {
             store
-                .search_history_segments_like("ses", "CAFÉ")
-                .unwrap()
-                .len(),
-            1
-        );
-        assert_eq!(
-            store
-                .search_history_segments_like("ses", "café")
-                .unwrap()
-                .len(),
-            1,
-            "a lowercase non-ASCII query must reach a stored uppercase spelling"
-        );
-        assert_eq!(
-            store
-                .search_history_segments_like("ses", "visited")
-                .unwrap()
-                .len(),
-            1
-        );
+                .execute_tag_sql_for_test(&format!(
+                    "UPDATE history_segments SET sequence={now} WHERE sequence={sequence}"
+                ))
+                .unwrap();
+        }
+        assert_eq!(page(None)[..2], [i64::MAX, 119]);
+        assert_eq!(page(Some(3)), [2, i64::MIN]);
+        assert_eq!(page(Some(i64::MIN)), Vec::<i64>::new());
     }
 
     #[test]
@@ -35895,6 +37058,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -35942,6 +37106,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         let target = store.load("B").unwrap().meta.history_summarizer;
@@ -36255,6 +37420,7 @@ mod lineage_descent_tests {
                     compaction_observed: true,
                     anchor: Some(&anchor),
                     now_ms: 10,
+                    knows_shape: &|_| true,
                 })
                 .unwrap();
             report("lineage descent copy", started);
@@ -36462,6 +37628,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         let owners = |session: &str| {
@@ -36621,6 +37788,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         let expected = store.all_block_identities_for_test("A");
@@ -36961,6 +38129,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -37011,6 +38180,51 @@ mod lineage_descent_tests {
         );
     }
 
+    /// The mark has a row of its own and no table, so a build of before opens the store, and reads the row of each session
+    /// as it stood. The last assertion is what such a build meets where it reads a row with a member that it does not know.
+    #[test]
+    fn the_mark_of_the_capture_switch_changes_no_row_of_a_session() {
+        let dir = tempfile::tempdir().unwrap();
+        let first = store(dir.path());
+        seed_lineage(&first, "A", 10);
+        let before = first.load("A").unwrap();
+        assert_eq!(first.capture_mark().unwrap(), CaptureMark::default());
+        for at in [7, 9] {
+            let mark = CaptureMark {
+                off_ms: Some(at),
+                ..CaptureMark::default()
+            };
+            first.keep_capture_mark(mark).unwrap();
+            first.load_meta("A").unwrap();
+            assert_eq!(first.capture_mark().unwrap(), mark);
+            assert_eq!(first.lock_row_memo().session_id, "A");
+        }
+        let on = CaptureMark {
+            on_since_ms: Some(11),
+            ..CaptureMark::default()
+        };
+        first.keep_capture_mark(on).unwrap();
+        drop(first);
+
+        let again = store(dir.path());
+        assert_eq!(again.capture_mark().unwrap(), on);
+        let after = again.load("A").unwrap();
+        assert_eq!(after.row_version, before.row_version);
+        assert_eq!((after.core, after.meta), (before.core, before.meta));
+        let active = again.with_conn_for_test(|conn| {
+            conn.query_row(
+                "SELECT last_activity_at FROM cache_state WHERE session_id = ?1",
+                params![CAPTURE_MARK_ROW],
+                |row| row.get::<_, i64>(0),
+            )
+        });
+        assert_eq!(active.unwrap(), 0, "an open would check its clock by it");
+        let mut unknown = serde_json::to_value(ModuleMeta::default()).unwrap();
+        unknown["a_later_member"] = serde_json::json!({ "off_ms": 7 });
+        let read: ModuleMeta = serde_json::from_value(unknown).unwrap();
+        assert_eq!(read, ModuleMeta::default());
+    }
+
     #[test]
     fn descent_cas_rejects_an_expected_version_outside_i64_for_an_absent_target() {
         let dir = tempfile::tempdir().unwrap();
@@ -37035,6 +38249,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap_err();
         assert!(
@@ -37073,6 +38288,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap_err();
         assert!(
@@ -37152,7 +38368,7 @@ mod lineage_descent_tests {
                          session_id, history_segment_seq, start_ordinal, end_ordinal,
                          transcript_deflate, created_at_ms
                      ) VALUES ('A', 1, 1, 3, ?1, 1)",
-                    params![compress_transcript("U: password=legacy-transcript-secret").unwrap()],
+                    params![compress_bytes(b"U: what an earlier release stored").unwrap()],
                 )?;
                 Ok(())
             })
@@ -37172,6 +38388,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 10,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(outcome.disposition, LineageDescentDisposition::Descended);
@@ -37259,16 +38476,20 @@ mod lineage_descent_tests {
             1,
             "session notes of every project under the prior key are inherited"
         );
-        let transcript = store.load_chunk_transcripts_for_range("B", 1, 3).unwrap();
-        assert_eq!(transcript.len(), 1);
-        assert_eq!(
-            transcript[0].transcript.as_deref(),
-            Some("U: password=<REDACTED:password>")
-        );
-        assert_eq!(
-            (transcript[0].start_ordinal, transcript[0].end_ordinal),
-            (1, 3)
-        );
+        let texts = |session: &str| -> i64 {
+            store
+                .inner
+                .with_conn(|conn| {
+                    conn.query_row(
+                        "SELECT COUNT(*) FROM chunk_transcripts WHERE session_id = ?1",
+                        params![session],
+                        |r| r.get(0),
+                    )
+                })
+                .unwrap()
+        };
+        // The source keeps what an earlier release stored, and the target gets no copy of it.
+        assert_eq!((texts("A"), texts("B")), (1, 0));
 
         let replay = store
             .descend_lineage(LineageDescentRequest {
@@ -37282,6 +38503,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 11,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(replay.disposition, LineageDescentDisposition::Replay);
@@ -37318,6 +38540,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_| true,
             })
             .unwrap();
         store
@@ -37350,6 +38573,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 2,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(c.source_key.as_deref(), Some("B"));
@@ -37400,6 +38624,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 3,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(e.source_key.as_deref(), Some("A"));
@@ -37431,6 +38656,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -37468,6 +38694,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -37499,6 +38726,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: None,
                 now_ms: 2,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -37520,6 +38748,7 @@ mod lineage_descent_tests {
                 compaction_observed: false,
                 anchor: Some(&anchor),
                 now_ms: 3,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -37547,6 +38776,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 4,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -37579,6 +38809,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 5,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(
@@ -37612,6 +38843,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_| true,
             })
             .unwrap_err();
         assert!(matches!(
@@ -37641,6 +38873,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 2,
+                knows_shape: &|_| true,
             })
             .unwrap();
         assert_eq!(retry.disposition, LineageDescentDisposition::Descended);
@@ -37680,6 +38913,7 @@ mod lineage_descent_tests {
                 compaction_observed: true,
                 anchor: Some(&anchor),
                 now_ms: 1,
+                knows_shape: &|_| true,
             })
             .unwrap_err();
         assert!(
@@ -37697,3 +38931,8 @@ mod lineage_descent_tests {
         );
     }
 }
+
+mod report;
+use report::reportln;
+mod row_ends;
+pub use row_ends::{FamilyRows, RowEnd, RowHolds};

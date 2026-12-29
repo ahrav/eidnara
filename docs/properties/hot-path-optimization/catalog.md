@@ -90,7 +90,10 @@ this seam.
 
 History records cover HARD/refold rendering. Ordinary SOFT keeps existing m0
 but can replace m1 and other rendered units; pressure refold can rematerialize
-m0. Pure Defer/SoftPlus replays its retained prefix unchanged. The
+m0. Pure Defer/SoftPlus replays its retained prefix unchanged, except for a
+folding route whose memory is off while the m0 rebuild is owed
+(`crates/daemon/src/transform.rs#memory_disable_due`): that answer serves an m0
+composed for it, and the retained prefix stays stored. The
 [core transitions][soft-core] and [daemon SOFT inputs][soft-inputs] establish
 these distinct boundaries. The tokenizer catalog's blanket test-only label is stale:
 [daemon/Cargo.toml:21-32][tokenizer-dependency] declares a normal dependency.
@@ -413,7 +416,8 @@ and runs route-gone once the tokens drop. A real held-worker test checks that
 forced shutdown with held work retains the handler and instance lock until
 release. The panic and stderr tests cover
 redaction, internal-error settlement, and charge release on unwind. Work the
-daemon submits through `kernel_routes::blocking` runs through none of this.
+daemon submits through `kernel_routes::blocking` runs through none of this; the
+daemon's own shutdown waits for it on the process tracker `STORE_JOBS`.
 The [real-transform host tests](evidence/route-cleanup-waits-for-request-owned-physical-work.md#implementation-evidence-2026-09-13)
 add post-commit request-cancel, route-close, and panic coverage. They check
 retained bindings, unit permits, exact ingress-pool return, scratch reacquisition,
@@ -444,18 +448,25 @@ Confidence: medium - [Evidence](evidence/route-cleanup-waits-for-request-owned-p
 The handler completion fence, the request ledger the cancel arm waits on, the
 physical-work and observer tracker tokens, and the route drain's fallback settlement
 are source-verified and exercised for work submitted through
-`RequestCtx::run_blocking`. The daemon's `kernel_routes::blocking` still
-submits request-owned store work at ten call sites outside these ledgers and
-outside the redaction guard, so the `always` check does not hold for kernel
-routes today; see the open question.
+`RequestCtx::run_blocking`. `kernel.read` and `kernel.chain` run their store
+work as one unit through the request's unit runner, so it is in these ledgers.
+The daemon's `kernel_routes::blocking` still submits blocking work at 24 call
+sites in 11 files on the tree of pull request #1376, outside these ledgers and outside the
+redaction guard. Some run in background tasks no handler awaits; for the ones
+a request handler awaits, the `always` check does not hold on that tree; see the open
+question.
 Existing check: [Lifecycle checks](existing-checks.md#execution-lifecycle) cover
-settlement and cleanup cases; their status is unaudited.
+settlement and cleanup cases; their status is unaudited. For `kernel.read` and
+`kernel.chain`, that table's two rows on `crates/daemon/tests/kernel_read_lifetime.rs`
+cancel each read while every pooled reader is held and check that its work ended
+before its one terminal, an error the host's cancel arm sends as `cancelled`, and
+that each route submits its work as one unit (unaudited).
 Impact: Cleanup can race live work or permit stale work to affect reused state.
 Open questions:
 
 - What owns and joins any proposed off-worker transform work? The host does:
   `RequestCtx::run_blocking` enters the work in request, route, and host
-  ledgers, and the daemon keeps no drain of its own. (answered)
+  ledgers, and the daemon keeps no per-route drain of its own. (answered)
 - May work exceed the close budget or commit before cancellation settles? The
   owner explicitly approves both on 2026-09-13. Route close defers route-gone
   until unquiesced work stops; fatal shutdown remains the outcome on forced
@@ -463,11 +474,15 @@ Open questions:
   paged and slow-disk durations are unmeasured. Later Emergency95 units may skip
   on cancellation, with derived state recomputed or superseded. (answered)
 - `kernel_routes::blocking`
-  ([mod.rs:501-509](../../../crates/daemon/src/kernel_routes/mod.rs#L501-L509))
-  is a bare `spawn_blocking` whose result an aborted handler drops unread, so
-  route-gone can run while a kernel-route worker is still live and its panics
-  reach the default hook. Does it move onto `RequestCtx::run_blocking`, or is
-  the unjoined path accepted for kernel routes? (needs human input)
+  ([mod.rs:613-624](../../../crates/daemon/src/kernel_routes/mod.rs#L613-L624))
+  spawns on the process tracker `STORE_JOBS`, which the daemon's shutdown waits
+  for. Request cancel and route close do not join it: an aborted handler drops
+  its result unread, so
+  route-gone can run while a worker of one of its call sites that a request
+  handler awaits is still live, and its panics reach the default hook.
+  `kernel.read` and `kernel.chain` no longer call it. Does it move onto
+  `RequestCtx::run_blocking` for the other call sites, or is a path that request
+  cancel and route close leave unjoined accepted for them? (needs human input)
 
 ### request-work-accounting-covers-retained-resources
 
@@ -645,7 +660,8 @@ sizes, finite positive inner budgets produce bodies whose cost fits; direct-API
 nonpositive budgets disable that guard. Outer results match the reference's
 wrapped-slice 105% threshold and at-most-three rerenders, even if still over
 budget. Ordinary SOFT preserves m0 but may replace m1/rendered units; pressure
-refold may rematerialize m0. Pure Defer/SoftPlus preserves the retained prefix.
+refold may rematerialize m0. Pure Defer/SoftPlus preserves the retained prefix
+in the store, and serves it unless a memory-off m0 rebuild is owed.
 These checks do not impose a whole-prompt token limit.
 Fault/timing angle: A shared budget helper conflates body, wrapper, request
 validation, or replay semantics.
@@ -876,27 +892,27 @@ them without creating implementation tickets.
 [r1]: #prepared-field-output-and-audit-policy-agree
 [r2]: #preparation-refusal-does-not-append-audit-state
 [r3]: #redaction-audit-does-not-depend-on-retained-payload
-[pass-read]: ../../../crates/daemon/src/lib.rs#L9819-L9828
+[pass-read]: ../../../crates/daemon/src/lib.rs#project_memory_read
 [memory-read]: ../../../crates/daemon/src/canonical_memory.rs#L235-L584
-[memory-default]: ../../../crates/daemon/src/config.rs#L304
+[memory-default]: ../../../crates/daemon/src/config.rs#L312
 [dispatch]: ../../../crates/host-runtime/src/dispatch.rs#L910-L1270
 [close]: ../../../crates/host-runtime/src/dispatch.rs#L1466-L1522
-[read-callback]: ../../../crates/storage/src/lib.rs#L346
-[write-callback]: ../../../crates/storage/src/lib.rs#L439
+[read-callback]: ../../../crates/storage/src/lib.rs#L355
+[write-callback]: ../../../crates/storage/src/lib.rs#L448
 [prepared-execute]: ../../../crates/memory-store/src/lib.rs#L2380
-[hard-compose]: ../../../crates/daemon/src/transform.rs#L4530-L4563
+[hard-compose]: ../../../crates/daemon/src/transform.rs#compose_m0_for_context
 [history-render]: ../../../crates/daemon/src/decay_render.rs#L296-L338
 [core-prep]: ../../../crates/memory-store/src/lib.rs#L3745-L3777
 [transaction-prep]: ../../../crates/memory-store/src/lib.rs#L3779-L3811
 [prepare-field]: ../../../crates/memory-store/src/lib.rs#L2339-L2377
 [tokenizer-dependency]: ../../../crates/daemon/Cargo.toml#L36
-[read-visible]: ../../../crates/daemon/src/kernel_routes/read.rs#L383
-[admission-reference]: ../../../crates/kernel/src/admission.rs#L3818-L4078
-[outer-retry]: ../../../crates/daemon/src/m0_compose.rs#L230-L269
+[read-visible]: ../../../crates/daemon/src/kernel_routes/read.rs#L702
+[admission-reference]: ../../../crates/kernel/src/admission.rs#L4669-L5287
+[outer-retry]: ../../../crates/daemon/src/m0_compose.rs#render_m0_with_decay_pressure_retry
 [tokenizer-reference]: ../../../crates/tokenizer/src/lib.rs#L123-L155
 [cache-reference]: ../../../crates/daemon/src/token_cache.rs#L165-L180
 [soft-core]: ../../../crates/cache-stability/src/lib.rs#L221-L287
-[soft-inputs]: ../../../crates/daemon/src/transform.rs#L4948-L4991
+[soft-inputs]: ../../../crates/daemon/src/transform.rs#apply_once
 [render-json]: ../../../crates/daemon/testdata/render-golden.json
 [tight-json]: ../../../crates/daemon/testdata/render-tight-golden.json
 [shape-json]: ../../../crates/daemon/testdata/decay-store-shape.json

@@ -232,6 +232,24 @@ impl Fixture {
         request: AdmissionRequest,
         source_revision: i64,
     ) -> (String, String) {
+        self.decision_on(
+            object,
+            kind,
+            request,
+            source_revision,
+            &format!("src/{object}"),
+        )
+    }
+
+    /// [`Self::decision_admitted`] with `source_id` as its lineage.
+    fn decision_on(
+        &self,
+        object: &str,
+        kind: &str,
+        request: AdmissionRequest,
+        source_revision: i64,
+        source_id: &str,
+    ) -> (String, String) {
         let (evidence, digest) = self.ingest(object);
         let mut descriptor = None;
         self.store
@@ -250,7 +268,7 @@ impl Fixture {
                         rationale: format!("rationale {object}"),
                     },
                     source_kind: "repo".to_string(),
-                    source_id: format!("src/{object}"),
+                    source_id: source_id.to_string(),
                     source_revision,
                     sensitivity: Sensitivity::Normal,
                 })?;
@@ -686,6 +704,58 @@ fn retain_settles_once_without_a_canonical_change_and_replays_across_keys_and_af
     assert_eq!(fixture.store.tip().unwrap(), tip);
 }
 
+/// A settlement that is durable and whose commit record's write failed is acknowledged by no answer: not by the
+/// acceptance, by a replay under the same key or under another, which reads the settlement in a transaction of its
+/// own, or by the settlement's read. Each answers once the write passes, and the proposal is settled once. The read of
+/// a proposal that was not settled proves no commit: it answers throughout and writes no record.
+#[test]
+fn a_settlement_whose_commit_record_was_not_written_is_acknowledged_by_no_answer_until_it_is() {
+    let fixture = Fixture::open();
+    let descriptor = fixture.decision("decision-a");
+    let retain = ProposalAction::Retain;
+    let staged = fixture.propose_over("job-1", retain, "decision-a", &descriptor, None);
+    let tip = fixture.store.tip().unwrap();
+    let settlement = || {
+        let store = &fixture.store;
+        store.review_settlement(&staged.run, &staged.reference)
+    };
+    fixture.store.fail_commit_record_writes_for_test(true);
+    let failed = AcceptanceError::Store(kernel::KernelError::Io);
+    for key in ["caller-1", "caller-1", "caller-2"] {
+        assert_eq!(fixture.accept(key, &staged), Err(failed), "{key}");
+        assert_eq!(fixture.store.tip().unwrap(), tip + 1, "{key}: one commit");
+    }
+    assert_eq!(settlement(), Err(failed));
+    // The read of a proposal that no acceptance settled proves no commit: it answers while the record takes no write.
+    let reference = ReviewStagedReference {
+        payload_digest: "0".repeat(64),
+        ..staged.reference.clone()
+    };
+    let unsettled = || fixture.store.review_settlement(&staged.run, &reference);
+    assert_eq!(unsettled(), Ok(None));
+    // A refusal that rests on the settlement waits for its record too.
+    let other = ProposalTarget::StagedCandidate {
+        candidate_id: "another".to_string(),
+    };
+    let changed = || fixture.accept_as("caller-3", &staged, staged.run.clone(), other.clone());
+    assert_eq!(changed(), Err(failed));
+
+    fixture.store.fail_commit_record_writes_for_test(false);
+    // Nor does that read raise the record once it takes writes: it stands at the commit ahead of the settlement's.
+    assert_eq!(unsettled(), Ok(None));
+    let record = std::fs::read(fixture._directory.path().join("acknowledged-commits")).unwrap();
+    let slot = |at: usize| i64::from_le_bytes(record[at..at + 8].try_into().unwrap());
+    assert_eq!(slot(0).max(slot(16)), tip);
+    let refused = AcceptanceError::Refused(AcceptanceRefusal::Changed);
+    assert_eq!(changed(), Err(refused));
+    let read = settlement().unwrap().expect("the settlement");
+    assert_eq!(read.commit_seq, tip + 1);
+    let replayed = fixture.accept("caller-2", &staged).unwrap();
+    assert!(replayed.replayed);
+    assert_eq!(settlement().unwrap(), Some(replayed.settlement));
+    assert_eq!(fixture.store.tip().unwrap(), tip + 1);
+}
+
 #[test]
 fn create_inserts_one_decision_admitted_as_model_inference_with_durable_support() {
     let fixture = Fixture::open();
@@ -1016,11 +1086,39 @@ fn an_accepted_decision_serves_no_lower_than_the_support_it_cites_reads_today() 
         panic!("{:?}", outcome.settlement.effect)
     };
     assert!(fixture.served(object_id, Surface::ExplicitSearch));
+    // The support events stand in the settlement's own commit, the store's first with a decision event, so a
+    // read at that snapshot counts them: it serves the decision while its support reads normal and withholds it
+    // once a support row reads secret, as a read at the tip does.
+    let settled = outcome.settlement.commit_seq;
+    // The fixture's first decision events are this settlement's: none stands in an earlier commit.
+    let first_event: i64 =
+        rusqlite::Connection::open(fixture._directory.path().join("kernel.sqlite"))
+            .unwrap()
+            .query_row("SELECT MIN(commit_seq) FROM decision_events", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+    assert_eq!(first_event, settled);
+    let rows_at_settlement = || {
+        fixture
+            .store
+            .visible_as_of_in_scope(
+                Surface::ExplicitSearch,
+                settled,
+                Some(std::slice::from_ref(object_id)),
+                None,
+            )
+            .unwrap()
+            .rows
+            .len()
+    };
+    assert_eq!(rows_at_settlement(), 1);
     fixture.tighten("support-b");
     assert!(
         !fixture.served(object_id, Surface::ExplicitSearch),
         "a created decision is withheld once its second support row reads secret"
     );
+    assert_eq!(rows_at_settlement(), 0);
 
     let descriptor = fixture.decision("decision-a");
     let staged = fixture.propose_over(
@@ -1252,6 +1350,59 @@ fn a_revise_of_a_target_at_the_last_source_revision_refuses_and_writes_nothing()
             .review_settlement(&staged.run, &staged.reference)
             .unwrap()
             .is_none()
+    );
+}
+
+/// A revise of a fact an earlier build stored past the commit's lineage bound of 8,192 bytes refuses as changed and
+/// writes nothing: its successor would carry that lineage, which the commit refuses, and a store failure in its
+/// place would have the caller retry a revise that can never apply. The lineage is 8,193 bytes in 4,097 characters,
+/// so a guard that counted characters would let it through.
+#[test]
+fn a_revise_of_a_target_past_the_lineage_bound_refuses_and_writes_nothing() {
+    let fixture = Fixture::open();
+    let lineage = format!("{}l", "é".repeat(4096));
+    assert_eq!((lineage.len(), lineage.chars().count()), (8193, 4097));
+    let request = admission("decision-long");
+    let descriptor = kernel::earlier_build_ids::admit(|| {
+        fixture.decision_on("decision-long", "architecture", request, 1, &lineage)
+    });
+    let staged = fixture.propose_over(
+        "job-1",
+        ProposalAction::Revise,
+        "decision-long",
+        &descriptor,
+        Some("rewritten"),
+    );
+    let tip = fixture.store.tip().unwrap();
+    assert_eq!(
+        fixture.accept("caller", &staged),
+        Err(AcceptanceError::Refused(AcceptanceRefusal::Changed))
+    );
+    assert_eq!(fixture.store.tip().unwrap(), tip);
+    let state = fixture.state("decision-long");
+    assert!(state.object.invalidated_commit_seq.is_none());
+}
+
+/// A revise of a fact whose lineage is exactly the bound, 8,192 bytes, applies: its successor carries a lineage the
+/// commit admits, so a guard that refused at the bound would turn it away.
+#[test]
+fn a_revise_of_a_target_at_the_lineage_bound_applies() {
+    let fixture = Fixture::open();
+    let lineage = "é".repeat(4096);
+    assert_eq!(lineage.len(), 8192);
+    let request = admission("decision-long");
+    let descriptor = fixture.decision_on("decision-long", "architecture", request, 1, &lineage);
+    let staged = fixture.propose_over(
+        "job-1",
+        ProposalAction::Revise,
+        "decision-long",
+        &descriptor,
+        Some("rewritten"),
+    );
+    let outcome = fixture.accept("caller", &staged).unwrap();
+    assert_eq!(
+        fixture.state("decision-long").object.invalidated_commit_seq,
+        Some(outcome.settlement.commit_seq)
     );
 }
 
@@ -1826,6 +1977,134 @@ fn cleanup_and_purge_after_acceptance_keep_the_settlement_and_the_originals() {
         vec![(descriptor.1.as_str(), false)],
         "the citation stays, naming purged evidence"
     );
+}
+
+/// The erase of a decision that an accepted revise or an accepted create wrote takes the proposal's copy of the text
+/// with it. A second acceptance replays the settlement as before, and a read of the settled proposal is refused as
+/// changed. A proposal over the same memory that no acceptance took keeps its text.
+#[test]
+fn an_erased_decision_takes_the_text_of_the_proposal_that_wrote_it() {
+    let fixture = Fixture::open();
+    let descriptor = fixture.decision("decision-a");
+    let revise = |job: &str, text: &str| {
+        let action = ProposalAction::Revise;
+        fixture.propose_over(job, action, "decision-a", &descriptor, Some(text))
+    };
+    let left = revise("job-left", "text of a proposal left alone");
+    let revised = revise("job-revise", "text of an accepted revise");
+    let target = ProposalTarget::StagedCandidate {
+        candidate_id: fixture.subject("job-create"),
+    };
+    let support = fixture.capture("support");
+    let created = fixture.propose(
+        "job-create",
+        ProposalAction::Create,
+        target,
+        Some("text of an accepted create"),
+        std::slice::from_ref(&support.0),
+        vec![capture_member(&support)],
+    );
+    let settled = [("revise", &revised), ("create", &created)].map(|(key, staged)| {
+        let outcome = fixture.accept(key, staged).unwrap();
+        let object_id = match &outcome.settlement.effect {
+            SettlementEffect::Revised { object_id, .. }
+            | SettlementEffect::Created { object_id, .. } => object_id.clone(),
+            effect => panic!("{effect:?}"),
+        };
+        (staged, outcome.settlement, object_id)
+    });
+    let holds = |text: &str| -> i64 {
+        rusqlite::Connection::open(fixture._directory.path().join("kernel.sqlite"))
+            .unwrap()
+            .query_row(
+                "SELECT (SELECT COUNT(*) FROM candidates WHERE instr(CAST(payload AS TEXT),?1))
+                      + (SELECT COUNT(*) FROM decisions WHERE instr(CAST(decision_payload AS TEXT),?1))",
+                [text],
+                |row| row.get(0),
+            )
+            .unwrap()
+    };
+    assert_eq!(holds("text of an accepted"), 4, "each text stands twice");
+    let read = |staged: &Staged| {
+        let row = fixture
+            .store
+            .read_selected_review_input(&staged.reference, fixture.now);
+        row.map(drop)
+    };
+    assert_eq!(read(&revised), Ok(()));
+    fixture
+        .store
+        .commit(intent("erase"), |envelope| {
+            for (_, _, object_id) in &settled {
+                let object_id = object_id.clone();
+                let target = kernel::RemediationTarget::DecisionPayload { object_id };
+                envelope.remediate_text(target, "operator", 1)?;
+            }
+            Ok(String::new())
+        })
+        .unwrap();
+
+    assert_eq!(holds("text of an accepted"), 0);
+    let soon = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    assert_eq!(fixture.store.checkpoint_truncate(soon), Ok(true));
+    let file = std::fs::read(fixture._directory.path().join("kernel.sqlite")).unwrap();
+    let file = String::from_utf8_lossy(&file);
+    assert!(!file.contains("text of an accepted") && file.contains("left alone"));
+    assert_eq!(holds("text of a proposal left alone"), 1);
+    let tip = fixture.store.tip();
+    for (staged, settlement, _) in &settled {
+        let again = fixture.accept("again", staged);
+        let again = again.unwrap_or_else(|error| panic!("{error:?}"));
+        assert_eq!((again.replayed, &again.settlement), (true, settlement));
+        let changed = kernel::ReviewReadError::Refused(kernel::ReviewReadRefusal::Changed);
+        assert_eq!(read(staged), Err(changed));
+    }
+    assert_eq!(fixture.store.tip(), tip);
+    assert_eq!(read(&left), Ok(()));
+}
+
+/// An erase takes the row of the proposal's id only while it holds the payload that was settled: the id can come again
+/// behind the cleanup, and such a row wrote no decision. A settlement that names another decision, or does not decode,
+/// refuses the erase.
+#[test]
+fn an_erase_takes_only_the_payload_that_its_settlement_names() {
+    let fixture = Fixture::open();
+    let descriptor = fixture.decision("decision-a");
+    let action = ProposalAction::Revise;
+    let staged = fixture.propose_over("job", action, "decision-a", &descriptor, Some("settled"));
+    let outcome = fixture.accept("accept", &staged).unwrap();
+    let SettlementEffect::Revised { object_id, .. } = outcome.settlement.effect else {
+        panic!("{:?}", outcome.settlement.effect)
+    };
+    let erase = |key: &str| {
+        let object_id = object_id.clone();
+        fixture.store.commit(intent(key), |envelope| {
+            let target = kernel::RemediationTarget::DecisionPayload { object_id };
+            envelope.remediate_text(target, "operator", 1)?;
+            Ok(String::new())
+        })
+    };
+    let path = fixture._directory.path().join("kernel.sqlite");
+    let store = rusqlite::Connection::open(path).unwrap();
+    let id = [&staged.reference.candidate_id];
+    let another =
+        "UPDATE candidates SET payload=CAST('another proposal' AS BLOB) WHERE candidate_id=?1";
+    assert_eq!(store.execute(another, id), Ok(1));
+    erase("erase").unwrap();
+    let left = "SELECT CAST(payload AS TEXT) FROM candidates WHERE candidate_id=?1";
+    let left: String = store.query_row(left, id, |row| row.get(0)).unwrap();
+    assert_eq!(left, "another proposal");
+
+    for torn in [
+        "json_set(CAST(result_payload AS TEXT),'$.effect.object_id','another')",
+        "'{}'",
+    ] {
+        let torn = format!(
+            "UPDATE operation_receipts SET result_payload=CAST({torn} AS BLOB) WHERE producer=?1"
+        );
+        assert_eq!(store.execute(&torn, [kernel::SETTLEMENT_PRODUCER]), Ok(1));
+        assert_eq!(erase("again").map(drop), Err(kernel::KernelError::Io));
+    }
 }
 
 /// Two callers accepting one proposal at once settle it once: one applies, the other replays the same settlement.

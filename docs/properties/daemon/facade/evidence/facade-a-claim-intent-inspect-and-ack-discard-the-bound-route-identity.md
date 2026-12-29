@@ -1,5 +1,10 @@
 # facade-a-claim-intent-inspect-and-ack-discard-the-bound-route-identity
 
+<!-- line anchors: pinned -->
+
+Line numbers are those of the source tree that this record was copied from, the host repository at
+`eb6da6109`. Names are those of this workspace.
+
 ## Discovery trigger
 
 The task handed me the claim intent ledger at `lib.rs:10082-10182` with Part 3's
@@ -12,7 +17,7 @@ guarantee that three of the four do not implement.
 
 ### The stated contract
 
-`crates/daemon/src/lib.rs:10087-10092`
+`crates/daemon/src/lib.rs:10062-10067`
 
     /// Resolve the daemon-bound route root for a claim facade request.
     ///

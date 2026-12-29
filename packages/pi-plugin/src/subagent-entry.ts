@@ -5,7 +5,8 @@
  * The subagent entry registers only Eidnara tools intended for subagents.
  *
  * `EIDNARA_PI_SUBAGENT=1` makes `./index.ts` return before registering its handlers.
- * Child Pi processes keep extension discovery enabled for provider models and AFT tools.
+ * Child Pi processes keep extension discovery enabled for provider models and AFT tools, but for one with a configured
+ * allowlist and for the isolated retry, which run with `--no-extensions` and state no provider's address.
  * `EIDNARA_PI_SUBAGENT=1` prevents recursion by making the full entry return before registration.
  * The subagent entry is unguarded because child Pi processes must load its scoped tools.
  *
@@ -20,25 +21,33 @@
  * `PiSubagentRunner` starts child Pi processes with `EIDNARA_PI_SUBAGENT=1` and this entry's `--extension` path.
  *
  * Pi applies the per-agent `--tools` list to the complete registry.
- * OMP applies `--tools` only to built-ins and appends discovered extension tools afterward.
- * OMP's `--tools` list budgets tools but does not sandbox extension tools.
  */
 
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { resolveProjectIdentityForSession } from "@eidnara/opencode/features/context/project-identity";
+import {
+    resolveProjectIdentityForSession,
+    resolveProjectRootDirectory,
+} from "@eidnara/opencode/features/context/project-identity";
 import {
     configureManagedDemandStart,
+    configurePrincipal,
     createLazyManagedDemandStart,
 } from "@eidnara/opencode/hooks/context/module-transport";
 import { setHarness } from "@eidnara/opencode/shared/harness";
 import { log } from "@eidnara/opencode/shared/logger";
+import { piAddresses, watchAddresses } from "@eidnara/opencode/shared/provider-address";
+import { calledModels, listedForSession } from "./called-models";
 import { loadPiConfig } from "./config";
 import { createPiKernelClientResolver } from "./kernel-client-pi";
+import { subagentNetworkEnvironment } from "./network-environment";
 import { registerEidnaraTools } from "./tools";
 
+// Taken as this module loads, before a tool of the subagent can run.
+const started = subagentNetworkEnvironment();
 const managedDemandStart = createLazyManagedDemandStart({
     declaringModuleUrl: import.meta.url,
     parentPackageName: "@eidnara/pi",
+    startedEnvironment: () => started,
 });
 
 export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
@@ -46,11 +55,18 @@ export default function eidnaraSubagentExtension(pi: ExtensionAPI): void {
     // Shared-core session writes tag rows with `harness='pi'`.
     setHarness("pi");
 
-    pi.on("session_start", async () => {
+    pi.on("session_start", async (_event, ctx) => {
+        // The child is a process of its own, and its route counts for the project as any other.
+        watchAddresses(resolveProjectRootDirectory(process.cwd()), {
+            current: () => piAddresses(calledModels(ctx), started),
+            listed: () => listedForSession(ctx),
+            environment: started,
+        });
         try {
             const { config: cfg, registrationPromptSurface } = loadPiConfig({
-                cwd: process.cwd(),
+                cwd: resolveProjectRootDirectory(process.cwd()),
             });
+            configurePrincipal(cfg.principal);
 
             registerEidnaraTools(pi, {
                 kernelClient: createPiKernelClientResolver(

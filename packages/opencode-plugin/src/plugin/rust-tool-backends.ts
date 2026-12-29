@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { SummarySearch } from "../tools/eidnara-search/session-summaries";
 
 export interface RustNoteToolRequest {
     /** The host assigns this MCP tool-use ID. */
@@ -50,6 +51,7 @@ export interface RustToolBackends {
         commandId: string;
     }) => Promise<unknown>;
     note?: (args: RustNoteToolRequest) => Promise<unknown>;
+    summaries?: SummarySearch;
 }
 
 export class RustToolSessionDeletedError extends Error {

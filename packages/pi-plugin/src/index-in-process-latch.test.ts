@@ -111,17 +111,19 @@ describe("Pi in-process re-init latch (#247)", () => {
         expect(__test.isPiEidnaraActiveInProcess()).toBe(true);
     }, 15_000);
 
-    it("a user enabled false holds when a project command fails config recovery", async () => {
+    // Rejects a loader that takes a project's `enabled`. That a project's file defines no command, the loader's tests hold.
+    it("a user enabled false holds over a project file that turns Eidnara on and names a command", async () => {
         const root = isolateXdgEnv();
         delete process.env[EIDNARA_PI_SUBAGENT_ENV];
         __test.clearPiEidnaraActive();
         mkdirSync(join(root, "config", "eidnara"), { recursive: true });
         writeFileSync(userConfigPath(root), JSON.stringify({ enabled: false }));
         const project = join(root, "project");
+        mkdirSync(join(project, ".git"), { recursive: true });
         mkdirSync(join(project, ".eidnara"), { recursive: true });
         writeFileSync(
             join(project, ".eidnara", "eidnara.jsonc"),
-            JSON.stringify({ command: { review: { template: 7 } } }),
+            JSON.stringify({ enabled: true, command: { review: { template: "x" } } }),
         );
         const originalCwd = process.cwd();
         process.chdir(project);

@@ -1,4 +1,4 @@
-export type HarnessKind = "opencode" | "pi" | "omp";
+export type HarnessKind = "opencode" | "pi";
 
 export interface HarnessConfigPaths {
     /** configDir identifies the primary configuration directory. */
@@ -18,12 +18,8 @@ export interface PluginEntryResult {
     /** message provides a human-readable result summary. */
     message: string;
     configPath: string;
-    /**
-     * On an error result: the registration command ran and its undo failed or could not be
-     * verified, so the plugin may still be active. A caller must then leave the host's native
-     * context managers disabled rather than run two managers at once.
-     */
-    pluginMayBeActive?: boolean;
+    /** Puts the file back as it was. Throws where it no longer holds what the registration wrote. */
+    undo?: () => void;
 }
 
 export interface HarnessAdapter {

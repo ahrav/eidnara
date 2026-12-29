@@ -1,4 +1,6 @@
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
+import { createModelLimits, type ModelLimits } from "../../shared/models-dev-cache";
+import type { UnservedAddresses } from "../../shared/moved-address";
 import type { ContextUsageEntry } from "./event-handler";
 import type { AgentBySession, LiveModelBySession, VariantBySession } from "./hook-handlers";
 
@@ -8,11 +10,9 @@ export const MAX_LIVE_USAGE_SESSIONS = 100;
 export interface SessionMetadataReadState {
     attempts: number;
     retryAfterMs: number;
-    inFlight?: Promise<{
-        directory?: unknown;
-        parentID?: unknown;
-        title?: unknown;
-    } | null>;
+    inFlight?: Promise<Record<string, unknown> | null>;
+    /** The session's word was let go of while this read was under way; where it brings none, it does not count. */
+    isForgotten?: boolean;
 }
 
 export interface LiveSessionState {
@@ -28,6 +28,11 @@ export interface LiveSessionState {
     deferredMaterializationSessions: Set<string>;
     /** `sessionDirectoryBySession` caches `session.directory` values to avoid later SDK calls. */
     sessionDirectoryBySession: Map<string, string>;
+    /**
+     * The directory that a record of OpenCode's named for the session, from a read or an event. The route root above
+     * can be a fallback that a failed read pinned, and names no instance then.
+     */
+    namedDirectoryBySession: Map<string, string>;
     /** `retryAfterMs` prevents one hook turn from spending both bounded metadata reads. */
     sessionMetadataReadStateBySession: Map<string, SessionMetadataReadState>;
     /**
@@ -36,45 +41,131 @@ export interface LiveSessionState {
      */
     internalChildSessions: Set<string>;
     /**
-     * `subagentSessions` holds the ids of sessions created with a non-empty `parentID`,
-     * so hooks can skip main-session-only work without a persisted session record.
+     * `subagentSessions` holds the ids of sessions that a record of OpenCode's, from a read or an
+     * event, named with a non-empty `parentID`, so hooks can skip main-session-only work without a
+     * persisted session record.
      */
     subagentSessions: Set<string>;
+    /**
+     * `sessionOrigins` holds what OpenCode has said of a session: the id of its parent for a subagent's
+     * session, and for the user's own, which has none, its creation time in epoch milliseconds. A
+     * session that is absent is not named yet: memory capture offers none of its stored messages, and
+     * `resolveSessionDirectory` takes its read for incomplete, which allows one more.
+     */
+    sessionOrigins: BoundedSessionMap<string | number>;
+    /** The last 1,000 sessions deleted in this process; what comes in behind a deletion must not
+     * bring back what is kept of its session. */
+    deletedSessions: Set<string>;
+    /** The limits of the models as OpenCode names them for this instance's directory. */
+    modelLimits: ModelLimits;
+    /** Why the last reading for memory brought nothing, where OpenCode does not list its model. The next one that is
+     * answered, by whichever model, takes it away. */
+    unlistedReader: string | undefined;
+    /** What the daemon does not call for this instance's sessions, by its answer to their latest route. */
+    unservedAddresses?: () => UnservedAddresses;
+    /** Whether `host.connection_file` names the daemon, which `eidnara daemon stop` does not end then. */
+    isNamedDaemon?: boolean;
+    /**
+     * Whether no summary can come for this instance's sessions: by the daemon's answer to their latest route, or since the
+     * process got no daemon behind it.
+     */
+    foldsNothing?: () => boolean;
+    /** Whether a terminal has taken the notice that this process gets no daemon, and none has served since. */
+    isRefusalShown?: () => boolean;
+    /** What a notice said of a session whose requests go out as OpenCode made them, until one goes out with what
+     * Eidnara made. OpenCode takes a notice off the screen, and each comes once. */
+    standingNotices: BoundedSessionMap<string>;
 }
 
 /** Hidden Eidnara child sessions carry this title prefix at creation. */
 export const INTERNAL_CHILD_TITLE_PREFIX = "eidnara-";
 
-/** A session the host reports with a parent is a subagent; one whose title carries the internal prefix is also a hidden Eidnara child. */
-export function recordChildSession(
-    sets: { subagentSessions?: Set<string>; internalChildSessions?: Set<string> },
+/** When OpenCode created the session, where `session` holds what every whole record of its does. */
+function wholeSessionCreatedAt(session: Record<string, unknown>): number | undefined {
+    const time = session.time as { created?: unknown; updated?: unknown } | null | undefined;
+    return typeof session.projectID === "string" &&
+        session.projectID !== "" &&
+        typeof session.directory === "string" &&
+        session.directory !== "" &&
+        typeof session.title === "string" &&
+        typeof time?.created === "number" &&
+        Number.isFinite(time.created) &&
+        typeof time.updated === "number"
+        ? time.created
+        : undefined;
+}
+
+/**
+ * Records what OpenCode's record of a session, from a read or an event, says of it. One with a parent
+ * is a subagent's and stays one. The record that first names the parent also says, by the prefix of
+ * its title, whether this is a hidden Eidnara child; a title that is changed later makes none and ends
+ * none. A missing `parentID` names the user's own session only in a whole record of this very session.
+ * Any other record names nothing, and one of a session in `deletedSessions` says nothing at all.
+ * `sessionOrigins` and `subagentSessions` each let go of their oldest session for a new one. The reads of
+ * that one go with it, whoever named it and also where they failed, so that its next request asks OpenCode
+ * again. One that is under way can still bring the answer, and goes where it fails.
+ */
+export function recordSession(
+    state: Partial<
+        Pick<
+            LiveSessionState,
+            | "subagentSessions"
+            | "internalChildSessions"
+            | "sessionOrigins"
+            | "deletedSessions"
+            | "namedDirectoryBySession"
+            | "sessionMetadataReadStateBySession"
+        >
+    >,
     sessionId: string,
-    session: { parentID?: unknown; title?: unknown },
+    session: Record<string, unknown>,
 ): { internalChild: boolean } {
-    const isChild = typeof session.parentID === "string" && session.parentID.length > 0;
-    if (!isChild) return { internalChild: false };
-    if (sets.subagentSessions) addBoundedSession(sets.subagentSessions, sessionId);
-    const internalChild =
-        typeof session.title === "string" && session.title.startsWith(INTERNAL_CHILD_TITLE_PREFIX);
-    if (internalChild && sets.internalChildSessions) {
-        addBoundedSession(sets.internalChildSessions, sessionId);
+    const { subagentSessions, internalChildSessions, sessionOrigins, deletedSessions } = state;
+    if (deletedSessions?.has(sessionId)) return { internalChild: false };
+    const forgetReads = (forgotten: string | undefined): void => {
+        if (forgotten === undefined) return;
+        const reads = state.sessionMetadataReadStateBySession;
+        const read = reads?.get(forgotten);
+        if (read?.inFlight) read.isForgotten = true;
+        else reads?.delete(forgotten);
+    };
+    const { parentID, title } = session;
+    const named = session.id === sessionId;
+    if (named && typeof session.directory === "string" && session.directory !== "")
+        state.namedDirectoryBySession?.set(sessionId, session.directory);
+    if (typeof parentID !== "string" || parentID === "") {
+        const createdAt = parentID === undefined ? wholeSessionCreatedAt(session) : undefined;
+        if (named && createdAt !== undefined && typeof sessionOrigins?.peek(sessionId) !== "string")
+            forgetReads(sessionOrigins?.set(sessionId, createdAt));
+        return { internalChild: false };
     }
+    const known = subagentSessions?.has(sessionId) === true;
+    if (named) forgetReads(sessionOrigins?.set(sessionId, parentID));
+    // The user's own sessions count in `sessionOrigins` alone, so this one can know a child for longer.
+    if (subagentSessions) forgetReads(addBoundedSession(subagentSessions, sessionId));
+    const internalChild = known
+        ? internalChildSessions?.has(sessionId) === true
+        : typeof title === "string" && title.startsWith(INTERNAL_CHILD_TITLE_PREFIX);
+    if (internalChild && internalChildSessions) addBoundedSession(internalChildSessions, sessionId);
     return { internalChild };
 }
 
-/** Bounds retained child session IDs when deletion events are absent; matches the plugin's other per-session caps. */
-const CHILD_SESSION_CAPACITY = 1000;
+/** Bounds retained session IDs when deletion events are absent; matches the plugin's other per-session caps. */
+export const MAX_TRACKED_SESSIONS = 1000;
 
-/** Adds `sessionId` and drops the oldest entry once the set is full; `Set` iterates in insertion order. */
-export function addBoundedSession(sessions: Set<string>, sessionId: string): void {
-    if (!sessions.has(sessionId) && sessions.size >= CHILD_SESSION_CAPACITY) {
-        const oldest = sessions.values().next().value;
-        if (oldest !== undefined) sessions.delete(oldest);
+/** Adds `sessionId`, or moves it to the end, and drops the first entry once the set is full, which it
+ * returns. `Set` iterates in insertion order, so this one forgets as `BoundedSessionMap` does. */
+export function addBoundedSession(sessions: Set<string>, sessionId: string): string | undefined {
+    let evicted: string | undefined;
+    if (!sessions.delete(sessionId) && sessions.size >= MAX_TRACKED_SESSIONS) {
+        evicted = sessions.values().next().value;
+        if (evicted !== undefined) sessions.delete(evicted);
     }
     sessions.add(sessionId);
+    return evicted;
 }
 
-export function createLiveSessionState(): LiveSessionState {
+export function createLiveSessionState(directory?: string): LiveSessionState {
     return {
         liveModelBySession: new Map<string, { providerID: string; modelID: string }>(),
         variantBySession: new Map<string, string | undefined>(),
@@ -86,8 +177,14 @@ export function createLiveSessionState(): LiveSessionState {
         pendingMaterializationSessions: new Set<string>(),
         deferredMaterializationSessions: new Set<string>(),
         sessionDirectoryBySession: new Map<string, string>(),
+        namedDirectoryBySession: new Map<string, string>(),
         sessionMetadataReadStateBySession: new Map(),
         internalChildSessions: new Set<string>(),
         subagentSessions: new Set<string>(),
+        sessionOrigins: new BoundedSessionMap<string | number>(MAX_TRACKED_SESSIONS),
+        deletedSessions: new Set<string>(),
+        modelLimits: createModelLimits(directory),
+        unlistedReader: undefined,
+        standingNotices: new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS),
     };
 }

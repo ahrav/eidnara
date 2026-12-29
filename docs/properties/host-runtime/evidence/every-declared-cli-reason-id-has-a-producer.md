@@ -1,45 +1,74 @@
 # every-declared-cli-reason-id-has-a-producer
 
+<!-- line anchors: pinned -->
+
 Scope note: the reason ids are the CLI's closed failure vocabulary. Where the
 generation store appears below, "generation" is the on-disk content-addressed
 payload generation, not the connection generation of `connection.rs`.
 
 ## Discovery trigger
 
-`remediation_for` (`crates/daemon/src/bin/eidnara-host.rs:86-118`) is pinned to
-the release contract by a test, so every declared id has a remediation. Reading
-the table for what emits each id, rather than what maps it, separates the two
+`remediation_for` (`crates/daemon/src/bin/eidnara-host.rs:155-195`) is pinned by
+a test to the release contract's reason-level remediations: each declared failing
+id has one but `harness_unavailable`, which the contract leaves to its subreason.
+Reading the table for what emits each id, rather than what maps it, separates the two
 questions.
 
 ## Evidence trail
 
 The declared list is `cli.reasons.failing_by_precedence` in
-`release/host-release.json:71`, 31 entries. Surveying `crates/` for a Rust site
+`release/host-release.json:94`, 31 entries at the survey. Surveying `crates/` for a Rust site
 that emits each, excluding test code and excluding the `remediation_for` table
 itself, splits them cleanly.
 
-Seventeen have a Rust producer. `internal_error`, `no_data_dir`,
-`unsupported_platform`, `unsupported_state_schema`, `lifecycle_busy`, and `wedged`
-come from `instance_failure` (`eidnara-host.rs:330-342`), with
-`unsupported_platform` also at `:823` and `:962`. `insufficient_storage`,
+Nineteen have a Rust producer. `internal_error`, `no_data_dir`,
+`unsupported_platform`, `lifecycle_busy`, and `wedged` come from
+`instance_failure` (`eidnara-host.rs:865-885`), with
+`unsupported_platform` also at `:1557`. `insufficient_storage`,
 `native_payload_invalid`, and `unsupported_state_schema` come from
-`generation_failure` (`:344-350`), with `native_payload_invalid` also at `:899`
-and `:902`. `native_payload_missing` is at `:1003` and `:1024`;
-`startup_timeout` at `:714` and `:793`; `incompatible_daemon` at `:764` and
-`:1309`; `not_running` at `:602`; `authentication_failed` at `:500`, `:1303`,
-`:1404` and in `crates/host-runtime/src/client.rs:383`; `shutdown_timeout` in
-`client.rs:683-722` and `:1389`; `harness_unavailable` in
+`generation_failure` (`eidnara-host.rs:887-894`), with `native_payload_invalid` also at
+`:1613`, `:1616` and `:1628`. `native_payload_missing` is at `crates/daemon/src/bin/eidnara-host.rs:1733` and
+`:1751`; `startup_timeout` at `eidnara-host.rs:1308` and `:1445`;
+`incompatible_daemon` at `eidnara-host.rs:1164`, `:1377` and `:2145`;
+`not_running` at `eidnara-host.rs:1168`; `authentication_failed` at
+`crates/daemon/src/bin/eidnara-host.rs:2139`, `:2165`, `:2251`, `:2440`, `:2455` and in
+`crates/host-runtime/src/client.rs:4002`; `shutdown_timeout` in
+`client.rs:874-918` and `eidnara-host.rs:2292`; `harness_unavailable` in
 `crates/host-runtime/src/model_execution/mod.rs:262` and `:274`; `starting` and `stopping` are
 phase strings from `crates/host-runtime/src/lifecycle.rs:299` and `:307`.
+`storage_unavailable` and `storage_starting` had no producer at the survey; since
+issue #1674 `crates/daemon/src/bin/eidnara-host.rs#cmd_status` emits both from the
+`storage_state` of the running daemon's reply: the first as the reason of its
+result and of the failing check `readiness.storage`, the second as that check's
+warning.
 
-Fourteen appear in `crates/` only as their arm of `remediation_for` and nowhere
-else: `unsupported_filesystem` (`:89`), `unsupported_install_layout` (`:91`),
-`native_probe_unavailable` (`:96`), `publication_invalid` (`:98`),
-`publication_stale` (`:99`), `publication_missing` (`:100`),
-`unsupported_proof_version` (`:104`), `incompatible_control` (`:105`),
-`incompatible_module` (`:107`), `incompatible_epochs` (`:108`),
-`storage_starting` and `local_embeddings_starting` (`:109`), `storage_unavailable`
-(`:112`), and `local_embeddings_degraded` (`:113`).
+Twelve appear in `crates/` only as their arm of `remediation_for` and nowhere
+else: `unsupported_filesystem` (`crates/daemon/src/bin/eidnara-host.rs:158`),
+`unsupported_install_layout` (`:162`),
+`native_probe_unavailable` (`crates/daemon/src/bin/eidnara-host.rs:167`), `publication_invalid` (`:169`),
+`publication_stale` (`eidnara-host.rs:170`), `publication_missing` (`:171`),
+`unsupported_proof_version` (`crates/daemon/src/bin/eidnara-host.rs:175`), `incompatible_control` (`:176`),
+`incompatible_module` (`crates/daemon/src/bin/eidnara-host.rs:178`), `incompatible_epochs` (`:179`),
+`local_embeddings_starting` (`crates/daemon/src/bin/eidnara-host.rs:202`), and
+`local_embeddings_degraded` (`:206`).
+
+The list held 31 entries at that survey and holds 37 today. The six that came
+later were surveyed on their own, by name. `connections_full` comes from
+`cmd_start`, `stop_phase` and `cmd_restart` in
+`crates/daemon/src/bin/eidnara-host.rs`, where the daemon answered an
+authenticated connect that each of its connections is taken. `data_dir_too_long` and
+`data_dir_insecure` come from `instance_failure`
+(`crates/daemon/src/bin/eidnara-host.rs`): the first for a data root whose setup
+socket path fits no Unix socket address, the second for a root, or a directory on
+the way to it, that the rule of owner, mode and link refuses or whose open the
+system denies.
+`kernel_ingestion_fail_closed` comes from `cmd_status` in the same file, and so
+does `kernel_unavailable`, where the running daemon reports an open first store
+beside a Kernel store that this build cannot use. `kernel_starting` has no Rust site
+that emits it as a lifecycle reason: `kernelReadiness`
+(`packages/opencode-plugin/src/shared/host-lifecycle/managed-policy.ts`) emits it
+and `kernel_unavailable`, and the other uses of the word `kernel_unavailable` in
+`crates/` are error codes and counters of other vocabularies.
 
 For `unsupported_filesystem` the survey was completed outside `crates/`, and it
 corrects the catalog. A producer does exist, in TypeScript:
@@ -49,9 +78,9 @@ corrects the catalog. A producer does exist, in TypeScript:
 `:386-390`, for a non-absolute root, an unresolvable root, a mount in
 `UNSUPPORTED_FS_TYPES` (`:183` onward) or matching the `nfs`/`fuse` prefix tests
 (`:424-430`), a non-local non-APFS mount on darwin (`:433`), or a `noexec` mount
-(`:435-436`). `managed-policy.ts:189-202` runs it before anything is prepared, and
-its comment says `preflight()` re-runs admission so "the caller still sees
-`unsupported_filesystem` rather than a substitute". So the accurate statement is
+(`:435-436`). `managed-policy.ts:658-664` runs it before anything is prepared, and
+its comment names `preflight()` the sole authority for the outcome, which runs
+admission again and answers with its reason (`policy.ts:845-851`). So the accurate statement is
 that no *Rust* site produces the id, not that nothing in the workspace does.
 
 ## Failure scenario
@@ -82,14 +111,14 @@ raw (`:77`), and the caller at `generation.rs:1320-1321` maps it through
 preceding `statat` failure at `store_fs.rs:72` takes the same path.
 
 All of these capability failures are `GenerationError::NativePayloadInvalid`, which
-`generation_failure` maps at `eidnara-host.rs:347` to
+`generation_failure` maps at `eidnara-host.rs:890` to
 `("stopped", "native_payload_invalid")`. Its remediation, per both the contract
-and `remediation_for` at `:93`, is **`reinstall_eidnara`**. A user whose
+and `remediation_for` at `eidnara-host.rs:164`, is **`reinstall_eidnara`**. A user whose
 payload bytes are entirely intact, and whose only problem is a data root on a
 filesystem that cannot perform an atomic same-directory exchange or a same-device
 rename, is told to reinstall Eidnara. The precedence table makes the
-substitution worse rather than neutral: `unsupported_filesystem` sits at index 2
-and `native_payload_invalid` at index 6, so the correct diagnosis is also the
+substitution worse rather than neutral: `unsupported_filesystem` sits at index 4
+and `native_payload_invalid` at index 8, so the correct diagnosis is also the
 higher-precedence one.
 
 ## Timing windows and dependencies
@@ -109,34 +138,34 @@ A data root on a filesystem without `RENAME_EXCHANGE` - or an injected
 `EOPNOTSUPP` at `exchange_dirs` - plus a corrupt unprotected occupant at the
 digest name, asserting the emitted reason is not `native_payload_invalid`. Nothing
 constructs it. The one adjacent test,
-`remediation_mapping_matches_release_contract` (`eidnara-host.rs:1753-1785`), pins
-reason to remediation in both directions and skips `harness_unavailable`
-explicitly; it proves the table matches the contract and says nothing about
+`remediation_mapping_matches_release_contract` (`eidnara-host.rs:2988-3089`), compares
+the table with the contract for each id the contract declares, and for the arms its
+own list names, and holds `harness_unavailable` to none; it says nothing about
 whether any id can be emitted.
 
 ## Investigation log
 
 ### Q: None recorded in the catalog. Verified here instead: does every declared id have a producer, and what do the conditions for `unsupported_filesystem` actually map to?
 
-- Sources examined: `release/host-release.json:71` onward, all 31 entries;
-  a per-id grep of `crates/` for each; `eidnara-host.rs:86-118`, `:330-350`,
-  `:1753-1785`; `store_fs.rs:112-120`, `:53-79`; `generation.rs:111-116`, `:1307-1374`,
+- Sources examined: `release/host-release.json:94` onward, all 31 entries;
+  a per-id grep of `crates/`; `eidnara-host.rs:155-195`, `:865-894`,
+  `:2988-3089`; `store_fs.rs:112-120`, `:53-79`; `generation.rs:111-116`, `:1307-1374`,
   `:1897-1900`;
   `packages/plugin/src/shared/host-lifecycle/paths.ts:178-196`, `:355-438`;
-  `managed-policy.ts:185-202`.
-- Findings: 17 ids have Rust producers, 14 do not. `unsupported_filesystem` has a
+  `managed-policy.ts:658-664`; `policy.ts:845-851`.
+- Findings: 19 ids have Rust producers, 12 do not. `unsupported_filesystem` has a
   TypeScript producer at `paths.ts:388`, so the catalog's "nothing in the
   workspace produces it" is an overstatement of a true narrower claim. The
   mis-mapping is confirmed at three sites, all landing on `native_payload_invalid`
   and therefore on `reinstall_eidnara`.
-- Missing evidence: the other 13 ids with no Rust producer were surveyed only
+- Missing evidence: the other 11 ids with no Rust producer were surveyed only
   within `crates/`. A partial sweep showed `unsupported_install_layout` and
   `native_probe_unavailable` referenced from plugin and CLI TypeScript, and the
   three `publication_*` ids appearing only in the contract, the generator script
   `scripts/generate-host-release-manifest.ts:325-329`, and the generated
   `release/generated/host-release-contract.rs`. I did not complete that sweep,
-  so I cannot say whether those 13 are producible.
+  so I cannot say whether those 11 are producible.
 - Conclusion: partially resolved. The property is false for at least one id on
   the Rust side and the misdiagnosis is verified end to end. Whether it is false
-  for the other 13, and in which language each is meant to be produced, needs the
+  for the other 11, and in which language each is meant to be produced, needs the
   TypeScript half of the survey finished before any count is asserted.

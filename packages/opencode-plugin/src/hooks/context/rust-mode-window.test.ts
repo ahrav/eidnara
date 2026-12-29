@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, mock, spyOn } from "bun:test";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { BoundedSessionMap } from "../../shared/bounded-session-map";
+import { HostCallError } from "../../shared/host-client";
 import * as logger from "../../shared/logger";
 import { Database } from "../../shared/sqlite";
 import { closeQuietly } from "../../shared/sqlite-helpers";
@@ -86,6 +87,8 @@ function keepAll(body: Body, boundary: Anchor | null, extra: Body = {}): Body {
 function fakeDaemon(args: {
     pages?: (before: number | undefined, index: number) => unknown;
     transform?: (body: Body, index: number) => unknown;
+    /** Answers `session.status`. */
+    status?: () => unknown;
 }): {
     client: RustModeModuleClient;
     bodies: Body[];
@@ -109,6 +112,7 @@ function fakeDaemon(args: {
                 timeouts.push(timeoutMs);
                 return (args.pages ?? (() => ({ anchors: [] })))(before, cursors.length - 1);
             }
+            if (method === "session.status" && args.status) return args.status();
             if (method !== "transform") return { ok: true };
             bodies.push(request);
             return (args.transform ?? ((b) => keepAll(b, null)))(request, bodies.length - 1);
@@ -364,8 +368,8 @@ describe("boundary discovery", () => {
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
         await transform.run(sessionId, { messages: [...host] });
         expect(cursors).toEqual([undefined, 80]);
-        // Discovery carries the transform deadline class, within its share of the pass.
-        for (const timeout of timeouts) expect(timeout).toBeLessThanOrEqual(1_000);
+        // Discovery carries the transform deadline class, within its share of a first pass.
+        for (const timeout of timeouts) expect(timeout).toBeLessThanOrEqual(3_000);
         expect(bodies[0]?.boundary).toEqual({ mid: "m-3", sequence: 12 });
         expect(bodies[0]?.native_messages).toEqual(host.slice(3));
     });
@@ -591,21 +595,68 @@ describe("boundary discovery", () => {
         });
     }
 
+    it("gives the first walk of a session three seconds and a later one a single second", async () => {
+        const sessionId = `discovery-first-${Date.now()}`;
+        const { client, bodies, timeouts } = fakeDaemon({
+            pages: (_before, index) => {
+                if (index === 0) throw new Error("managed startup waiter detached: deadline");
+                return { anchors: [] };
+            },
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        await transform.run(sessionId, { messages: hostArray(sessionId, 3) });
+        expect(bodies).toHaveLength(0);
+        await transform.run(sessionId, { messages: hostArray(sessionId, 3) });
+        expect(bodies).toHaveLength(1);
+
+        expect(timeouts).toHaveLength(2);
+        expect(timeouts[0]).toBeGreaterThan(2_000);
+        expect(timeouts[0]).toBeLessThanOrEqual(3_000);
+        expect(timeouts[1]).toBeLessThanOrEqual(1_000);
+    });
+
+    it("gives a walk behind a request that did not fit three seconds until an answer comes", async () => {
+        const sessionId = `discovery-lost-${Date.now()}`;
+        const { client, bodies, timeouts } = fakeDaemon({
+            pages: (_before, index) => {
+                if (index === 1) throw new Error("the daemon is slow");
+                return { anchors: [] };
+            },
+            transform: (body, index) => {
+                if (index === 1)
+                    throw new HostCallError("not_sent", "too long", "frame_body_too_large");
+                return keepAll(body, index === 2 ? { mid: "m-3", sequence: 1 } : null);
+            },
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        for (const count of [3, 3, 3, 3, 2])
+            await transform.run(sessionId, { messages: hostArray(sessionId, count) });
+        // The first pass is answered and the second does not fit. The walk of the third fails, so nothing goes out. The
+        // fourth is answered. The fifth lacks the message of that boundary, and its walk has a second again.
+        expect(bodies).toHaveLength(4);
+        expect(timeouts).toHaveLength(4);
+        for (const timeout of timeouts.slice(0, 3)) expect(timeout).toBeGreaterThan(2_000);
+        expect(timeouts[3]).toBeLessThanOrEqual(1_000);
+    });
+
     it("declines when the time budget fires with no null submission", async () => {
         const sessionId = `discovery-budget-${Date.now()}`;
         let sequence = 1_000_000;
         const { client, bodies, cursors } = fakeDaemon({
-            pages: async () => {
+            pages: async (_before, index) => {
+                // The first pass of the session ends here, so the walk under test has a later pass's second.
+                if (index === 0) throw new Error("no daemon yet");
                 await Bun.sleep(300);
                 sequence -= 1;
                 return { anchors: [{ mid: `gone-${sequence}`, sequence }] };
             },
         });
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        await transform.run(sessionId, { messages: hostArray(sessionId, 3) });
         const output = { messages: hostArray(sessionId, 3) as unknown[] };
         await transform.run(sessionId, output);
         // Enabling state: the walk passed page one before the budget fired.
-        expect(cursors.length).toBeGreaterThan(1);
+        expect(cursors.length).toBeGreaterThan(2);
         expect(bodies).toHaveLength(0);
     });
 
@@ -894,9 +945,10 @@ describe("boundary discovery", () => {
         const sessionId = `callid-position-${Date.now()}`;
         const host: MessageLike[] = [
             message(sessionId, "m-0"),
+            message(sessionId, "m-1"),
             {
                 info: {
-                    id: "m-1",
+                    id: "m-2",
                     role: "assistant",
                     sessionID: sessionId,
                     summary: true,
@@ -905,7 +957,7 @@ describe("boundary discovery", () => {
                 parts: [{ type: "text", text: "summary" }],
             },
             {
-                info: { id: "m-2", role: "assistant", sessionID: sessionId },
+                info: { id: "m-3", role: "assistant", sessionID: sessionId },
                 parts: [{ type: "tool", tool: "read", state: { status: "pending", input: {} } }],
             },
         ];
@@ -915,9 +967,17 @@ describe("boundary discovery", () => {
         expect(bodies[0]?.native_messages).toEqual(host);
         // The daemon derives this CK from the native window (opencode-codec-parity.json).
         const ck = encodeOpenCodeWindowToCk(host);
-        expect(ck.map((entry) => entry.mid)).toEqual(["m-0", "m-2"]);
-        // The native decoder numbers the tool part's message 3, counting the summary.
-        expect(JSON.stringify(ck[1]?.ck.content)).toContain('"id":"synth-tool-3-0-read-');
+        expect(ck.map((entry) => entry.mid)).toEqual(["m-0", "m-1", "m-3"]);
+        const headed = encodeOpenCodeWindowToCk(host.slice(2));
+        expect(headed.map((entry) => entry.mid)).toEqual(["m-2", "m-3"]);
+        for (const role of [undefined, 7, "user", "assistant"]) {
+            const summary = { info: { id: "s", role, summary: true, finish: "stop" }, parts: [] };
+            const unnamed = { info: { id: "u" }, parts: [] };
+            const roles = encodeOpenCodeWindowToCk([summary, unnamed]).map((e) => e.ck.role);
+            expect(roles).toEqual(["assistant", "user"]);
+        }
+        // The native decoder numbers the tool part's message 4, counting the summary.
+        expect(JSON.stringify(ck[2]?.ck.content)).toContain('"id":"synth-tool-4-0-read-');
     });
 
     it("keeps a later tool call whose callID a dropped compaction summary also carries", async () => {
@@ -929,9 +989,11 @@ describe("boundary discovery", () => {
             state: { status: "pending", input: {} },
         };
         const host: MessageLike[] = [
+            message(sessionId, "m-0"),
+            message(sessionId, "m-1"),
             {
                 info: {
-                    id: "m-0",
+                    id: "m-2",
                     role: "assistant",
                     sessionID: sessionId,
                     summary: true,
@@ -939,15 +1001,15 @@ describe("boundary discovery", () => {
                 },
                 parts: [tool],
             },
-            { info: { id: "m-1", role: "assistant", sessionID: sessionId }, parts: [tool] },
+            { info: { id: "m-3", role: "assistant", sessionID: sessionId }, parts: [tool] },
         ];
         const { client, bodies } = fakeDaemon({});
         const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
         await transform.run(sessionId, { messages: [...host] });
         expect(bodies[0]?.native_messages).toEqual(host);
         const ck = encodeOpenCodeWindowToCk(host);
-        expect(ck.map((entry) => entry.mid)).toEqual(["m-1"]);
-        expect(JSON.stringify(ck[0]?.ck.content)).toContain('"type":"tool_call","id":"call-1"');
+        expect(ck.map((entry) => entry.mid)).toEqual(["m-0", "m-1", "m-3"]);
+        expect(JSON.stringify(ck[2]?.ck.content)).toContain('"type":"tool_call","id":"call-1"');
     });
 
     it("serves raw when the daemon refuses the pass", async () => {
@@ -1279,6 +1341,251 @@ describe("window-scoped fail-open", () => {
         }
     });
 
+    it.each([
+        "counted",
+        "placeholder",
+    ] as const)("checks the capture before reading a window changed during the %s pass", async (mode) => {
+        const sessionId = `read-capture-${mode}`;
+        const limit = 10_000;
+        const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(limit);
+        const debug = spyOn(logger.sessionLog, "debug");
+        try {
+            const host = hostArray(sessionId, 5);
+            const [first, , , answer, prompt] = host;
+            if (!first || !answer || !prompt) throw new Error("fixture has no prompt or answer");
+            Object.assign(first.info, { model: GATED_MODEL });
+            Object.assign(prompt.info, { model: GATED_MODEL });
+            Object.assign(answer.info, {
+                role: "assistant",
+                ...GATED_MODEL,
+                time: { created: 1, completed: 2 },
+                finish: "stop",
+                tokens: { input: 9_500 },
+            });
+            const parts = prompt.parts;
+            const readParts = mock(() => parts);
+            const { client, bodies } = fakeDaemon({
+                transform: async (body, index) => {
+                    if (index === 0) return keepAll(body, null);
+                    await Promise.resolve();
+                    Object.defineProperty(prompt, "parts", { get: readParts, enumerable: true });
+                    if (mode === "counted") return keepAll(body, null);
+                    const placeholder = { parts: [{ type: "text", text: "<REDACTED:scan>" }] };
+                    return keepAll(
+                        body,
+                        { mid: "m-2", sequence: 1 },
+                        {
+                            operations: [{ op: "insert", values: [placeholder] }],
+                        },
+                    );
+                },
+            });
+            const waits: string[] = [];
+            const transform = createRustModeTransform(
+                { ...makeDeps(), onSummaryWait: (_, wait) => void waits.push(wait) },
+                { moduleClient: client },
+            );
+            expect((await transform.run(sessionId, { messages: host.slice(0, 3) }))?.kind).toBe(
+                "applied",
+            );
+            expect(transform.getState(sessionId).requests[0]?.window?.endId).toBe("m-2");
+            const output = { messages: [...host] };
+            expect(await transform.run(sessionId, output)).toEqual({
+                kind: "declined",
+                servedLastApplied: false,
+            });
+            expect(bodies).toHaveLength(2);
+            expect(output.messages.at(-1)).toBe(prompt);
+            expect(readParts).not.toHaveBeenCalled();
+            expect(waits).toEqual([]);
+            expect(
+                logsOf(debug, sessionId).find(
+                    (line) =>
+                        line.startsWith("rust pass:") && line.includes("declined:source_changed"),
+                ),
+            ).toBeDefined();
+        } finally {
+            limitSpy.mockRestore();
+            debug.mockRestore();
+        }
+    });
+
+    it("does not wait on a provider count paired with a stopped turn's shorter output", async () => {
+        const limit = 10_000;
+        const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(limit);
+        try {
+            for (const mode of ["stopped", "matched", "raw"] as const) {
+                const sessionId = `sent-window-${mode}`;
+                const before = { mid: "m-0", sequence: 1 };
+                const after = { mid: "m-4", sequence: 2 };
+                const row = (index: number, text: string, input?: number): MessageLike => ({
+                    info: {
+                        id: `m-${index}`,
+                        sessionID: sessionId,
+                        ...(input === undefined
+                            ? { role: "user", model: GATED_MODEL }
+                            : {
+                                  role: "assistant",
+                                  ...GATED_MODEL,
+                                  time: { created: 1, completed: 2 },
+                                  finish: "stop",
+                                  tokens: { input },
+                              }),
+                    },
+                    parts: [{ type: "text", text }],
+                });
+                const first = [row(0, "begin"), row(1, "word ".repeat(1_500)), row(2, "ask")];
+                const next = [...first, row(3, "answer", 9_500), row(4, "stop")];
+                const inFlight = Promise.withResolvers<void>();
+                const release = Promise.withResolvers<void>();
+                const { client, bodies } = fakeDaemon({
+                    transform: async (body, index) => {
+                        if (index === 0) {
+                            return keepAll(body, before, {
+                                operations: [
+                                    { op: "insert", values: [folded(sessionId)] },
+                                    { op: "keep", source: "input", start: 1, count: 2 },
+                                ],
+                            });
+                        }
+                        if (index === 1 && mode !== "matched") {
+                            inFlight.resolve();
+                            await release.promise;
+                            return keepAll(body, after, {
+                                operations: [{ op: "insert", values: [folded(sessionId)] }],
+                            });
+                        }
+                        throw Object.assign(new Error("connect"), { code: "ECONNREFUSED" });
+                    },
+                });
+                const told: string[] = [];
+                const transform = createRustModeTransform(
+                    {
+                        ...makeDeps(),
+                        onSummaryWait: (_, wait) => {
+                            told.push(wait);
+                            // Stop a control's wait as soon as it is observed.
+                            if (wait === "absent") transform.turnOver(sessionId);
+                        },
+                    },
+                    { moduleClient: client },
+                );
+                const output = { messages: [...first] };
+                expect((await transform.run(sessionId, output))?.kind).toBe("applied");
+                expect(output.messages).toEqual([folded(sessionId), ...first.slice(1)]);
+                if (mode !== "matched") {
+                    const stopped = { messages: [...next] };
+                    const pending = transform.run(sessionId, stopped);
+                    await inFlight.promise;
+                    transform.turnOver(sessionId);
+                    release.resolve();
+                    // The turn is over, so its pass has no outcome, and what it applied counts all the same.
+                    expect(await pending).toBeUndefined();
+                    expect(stopped.messages).toEqual([folded(sessionId)]);
+                    expect(transform.getState(sessionId).boundary).toEqual(after);
+                    expect(
+                        transform.getState(sessionId).requests.map((request) => request.newestId),
+                    ).toEqual(["m-2"]);
+                }
+                // With the first kept output, 9,500 plus a few words fits. Its 1,500 words would
+                // be counted anew against the shorter output. The controls add 750 words against
+                // the matching output or make the raw transcript alone longer than the limit.
+                const words = mode === "raw" ? 10_500 : mode === "matched" ? 750 : 1;
+                const raw = [...next, row(5, "word ".repeat(words))];
+                const final = { messages: [...raw] };
+                const outcome = await transform.run(sessionId, final);
+                // The wait of a control ended with its turn.
+                if (mode === "stopped")
+                    expect(outcome).toMatchObject({ kind: "declined", servedLastApplied: false });
+                else expect(outcome).toBeUndefined();
+                expect(final.messages).toEqual(raw);
+                expect(bodies).toHaveLength(mode === "matched" ? 2 : 3);
+                expect(bodies.at(-1)?.boundary).toEqual(mode === "matched" ? before : after);
+                expect(told).toEqual(mode === "stopped" ? [] : ["absent"]);
+            }
+        } finally {
+            limitSpy.mockRestore();
+        }
+    });
+
+    it("waits for a daemon that does not answer where OpenCode's own array is longer than the model takes, but not in a subagent's session", async () => {
+        const limit = 1_000;
+        const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(limit);
+        try {
+            for (const [name, words, isSubagent, waits] of [
+                ["long", 1_100, false, ["absent"]],
+                ["fits", 900, false, []],
+                ["subagent", 1_100, true, []],
+            ] as const) {
+                const sessionId = `absent-${name}-${Date.now()}`;
+                let looks = 0;
+                const { client, bodies } = fakeDaemon({
+                    pages: () => {
+                        looks += 1;
+                        if (looks > 1) return { anchors: [] };
+                        throw Object.assign(new Error("connect"), { code: "ECONNREFUSED" });
+                    },
+                });
+                const told: string[] = [];
+                const transform = createRustModeTransform(
+                    {
+                        ...makeDeps(),
+                        isSubagentSession: () => isSubagent,
+                        onSummaryWait: (_, wait) => void told.push(wait),
+                    },
+                    { moduleClient: client },
+                );
+                const host = hostArray(sessionId, 4);
+                Object.assign(host[3]?.info ?? {}, { model: GATED_MODEL });
+                (host[1]?.parts[0] as { text: string }).text = "word ".repeat(words);
+                await transform.run(sessionId, { messages: host });
+                expect([name, told, bodies.length]).toEqual([name, [...waits], waits.length]);
+            }
+        } finally {
+            limitSpy.mockRestore();
+        }
+    });
+
+    it("ends the wait for a daemon with the instance, and leaves the session's place to the next one", async () => {
+        const limitSpy = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(1_000);
+        try {
+            const sessionId = `disposed-${Date.now()}`;
+            let looks = 0;
+            const { client, bodies } = fakeDaemon({
+                pages: () => {
+                    looks += 1;
+                    throw Object.assign(new Error("connect"), { code: "ECONNREFUSED" });
+                },
+            });
+            const waits = Promise.withResolvers<void>();
+            const lifetime = new AbortController();
+            const captureAdmission = new TransformCaptureAdmission();
+            const transform = createRustModeTransform(
+                {
+                    ...makeDeps(),
+                    lifetime: lifetime.signal,
+                    onSummaryWait: () => waits.resolve(),
+                },
+                { moduleClient: client, captureAdmission },
+            );
+            const host = hostArray(sessionId, 4);
+            Object.assign(host[3]?.info ?? {}, { model: GATED_MODEL });
+            (host[1]?.parts[0] as { text: string }).text = "word ".repeat(1_100);
+            const waiting = transform.run(sessionId, { messages: host });
+            await waits.promise;
+            expect(captureAdmission.activePasses).toBe(1);
+            const disposedAt = performance.now();
+            lifetime.abort();
+            expect(await waiting).toBeUndefined();
+            // Well ahead of the end of the pause, which is a second.
+            expect(performance.now() - disposedAt).toBeLessThan(500);
+            expect(captureAdmission.activePasses).toBe(0);
+            expect([looks, bodies.length]).toEqual([1, 0]);
+        } finally {
+            limitSpy.mockRestore();
+        }
+    });
+
     it("serves raw against a mismatched basis anchor or a changed terminal message", async () => {
         const moved = `fail-open-moved-${Date.now()}`;
         const movedDaemon = failAfterFold(moved, { mid: "m-3", sequence: 6 });
@@ -1308,7 +1615,7 @@ describe("window-scoped fail-open", () => {
     });
 });
 
-describe("cold import by fold authority", () => {
+describe("a host longer than the window cap by fold authority", () => {
     const deps = (compactionOff: boolean): RustModeTransformDeps => ({
         ...makeDeps(),
         compactionOff,
@@ -1331,7 +1638,8 @@ describe("cold import by fold authority", () => {
             },
         ],
     });
-    const beyondHalfCap = (sessionId: string) => hostArray(sessionId, HALF_CAP_BLOCKS + 1);
+    const CAP_BLOCKS = 2 * HALF_CAP_BLOCKS;
+    const beyondCap = (sessionId: string) => hostArray(sessionId, CAP_BLOCKS + 1);
     const nativeAuthority = {
         fired: false,
         state: "disabled",
@@ -1339,54 +1647,293 @@ describe("cold import by fold authority", () => {
         no_fire: "native_authority",
     };
 
-    it("declines a cold suffix the daemon serves under native authority and submits the whole array next", async () => {
+    it("publishes the whole array where the daemon serves its window under native authority, and submits it whole next", async () => {
         const sessionId = `pending-native-${Date.now()}`;
         const { client, bodies } = fakeDaemon({
             transform: (body) => ({
                 ...additive(sessionId, body),
                 history_summarizer: nativeAuthority,
-                note_deliveries: [{ transform_pass_id: "pass-native" }],
             }),
         });
-        const dispositions: Array<{ method: string; passId: unknown }> = [];
-        const recording: RustModeModuleClient = {
-            call: async (args) => {
-                if (args.method === "transform.ack" || args.method === "transform.nack")
-                    dispositions.push({
-                        method: args.method,
-                        passId: (args.body as Body).transform_pass_id,
-                    });
-                return client.call(args);
-            },
-        };
-        const debug = spyOn(logger.sessionLog, "debug");
-        try {
-            const transform = createRustModeTransform(deps(false), { moduleClient: recording });
-            const host = beyondHalfCap(sessionId);
+        const transform = createRustModeTransform(deps(false), { moduleClient: client });
+        for (const [count, submitted] of [
+            [CAP_BLOCKS + 1, CAP_BLOCKS],
+            [CAP_BLOCKS + 3, CAP_BLOCKS + 3],
+        ] as const) {
+            const host = hostArray(sessionId, count);
             const output = { messages: [...host] as unknown[] };
             await transform.run(sessionId, output);
-
-            expect(bodies[0]?.native_messages).toEqual(host.slice(1));
-            expect(output.messages).toHaveLength(host.length);
+            expect(bodies.at(-1)?.native_messages).toEqual(host.slice(0, submitted));
+            expect(bodies.at(-1)?.suffix_follows).toBe(submitted < count ? true : undefined);
+            expect(output.messages).toHaveLength(count + 2);
             for (const [index, member] of host.entries())
-                expect(output.messages[index]).toBe(member);
-            const passLine = logsOf(debug, sessionId).find((line) => line.startsWith("rust pass:"));
-            expect(passLine).toContain("decision=declined:native_authority");
-            expect(dispositions).toEqual([{ method: "transform.nack", passId: "pass-native" }]);
-
-            const grown = hostArray(sessionId, HALF_CAP_BLOCKS + 3);
-            const again = { messages: [...grown] as unknown[] };
-            await transform.run(sessionId, again);
-            expect(bodies[1]?.native_messages).toEqual(grown);
-            expect(again.messages).toHaveLength(grown.length + 2);
-            for (const [index, member] of grown.entries())
-                expect(again.messages[index + 2]).toBe(member);
-        } finally {
-            debug.mockRestore();
+                expect(output.messages[index + 2]).toBe(member);
         }
     });
 
-    it("returns to the pinned suffix once the daemon no longer reports native authority", async () => {
+    const longTurn = (sessionId: string) => {
+        const answers = Array.from({ length: 40 }, (_, index) => ({
+            info: { id: `a-${index}`, role: "assistant", sessionID: sessionId },
+            parts: [{ type: "text", text: `step ${index}` }],
+        }));
+        const goOn = {
+            info: {
+                id: "go-on",
+                role: "user",
+                sessionID: sessionId,
+                model: { providerID: "eidnara-test", modelID: "long-turn" },
+            },
+            parts: [{ type: "text", text: "Continue", synthetic: true }],
+        };
+        return { goOn, messages: [...beyondCap(sessionId), goOn, ...answers] };
+    };
+
+    it("takes the newest message of the user for the turn, however many rows stand behind it and the window", async () => {
+        const sessionId = `long-turn-${Date.now()}`;
+        const { client, bodies } = fakeDaemon({});
+        const transform = createRustModeTransform(deps(false), { moduleClient: client });
+        await transform.run(sessionId, longTurn(sessionId));
+        expect(bodies[0]?.suffix_follows).toBe(true);
+        expect(transform.getState(sessionId).syntheticTurnCount).toBe(1);
+    });
+
+    it.each([
+        "parts",
+        "model",
+    ] as const)("declines an unreadable distant prompt before reading its %s", async (field) => {
+        const sessionId = `unreadable-long-turn-${field}`;
+        const { client, bodies } = fakeDaemon({});
+        const transform = createRustModeTransform(deps(false), { moduleClient: client });
+        const { goOn, messages } = longTurn(sessionId);
+        const value = field === "parts" ? goOn.parts : goOn.info.model;
+        const getter = mock(() => value);
+        Object.defineProperty(field === "parts" ? goOn : goOn.info, field, {
+            get: getter,
+            enumerable: true,
+        });
+        const limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(
+            field === "parts" ? undefined : 20_000,
+        );
+        const debug = spyOn(logger.sessionLog, "debug");
+        try {
+            const outcome = await transform.run(sessionId, { messages });
+            expect(getter).not.toHaveBeenCalled();
+            expect(outcome).toEqual({ kind: "declined", servedLastApplied: false });
+            expect(bodies).toEqual([]);
+            expect(messages[CAP_BLOCKS + 1]).toBe(goOn);
+            expect(transform.getState(sessionId).syntheticTurnCount).toBe(0);
+            const passLine = logsOf(debug, sessionId).find((line) => line.startsWith("rust pass:"));
+            expect(passLine).toContain("decision=declined:unsupported_source");
+        } finally {
+            debug.mockRestore();
+            limit.mockRestore();
+        }
+    });
+
+    it("sends no boundary again behind a lost answer while other sessions leave a distant prompt no room", async () => {
+        const sessionId = `crowded-long-turn-${Date.now()}`;
+        const { client, bodies, cursors } = fakeDaemon({
+            transform: (body, index) => {
+                if (index === 0) throw new Error("the connection is lost");
+                return keepAll(body, null);
+            },
+        });
+        const captureAdmission = new TransformCaptureAdmission();
+        const transform = createRustModeTransform(deps(false), {
+            moduleClient: client,
+            captureAdmission,
+        });
+        const { goOn, messages } = longTurn(sessionId);
+        goOn.parts[0]!.text = "word ".repeat(1_000_000);
+        const send = () => transform.run(sessionId, { messages: [...messages] });
+        expect((await send())?.kind).toBe("declined");
+
+        const other = captureAdmission.admit("other");
+        if (!("lease" in other)) throw new Error("admission declined");
+        other.lease.reserve(captureAdmission.remainingBytes - 4_000_000);
+        expect((await send())?.kind).toBe("declined");
+        expect(bodies).toHaveLength(1);
+        other.lease.release();
+
+        expect((await send())?.kind).toBe("applied");
+        expect(bodies.map((body) => body.boundary)).toEqual([null, null]);
+        expect(cursors).toHaveLength(1);
+    });
+
+    for (const [when, learned, first] of [
+        ["ahead of the window of its first pass", "in preflight", CAP_BLOCKS + 1],
+        ["behind a window that ended at the cap", "later", CAP_BLOCKS],
+    ] as const) {
+        it(`submits a subagent's array to its newest message, since no fold moves its window on: known ${when}`, async () => {
+            const sessionId = `subagent-${learned}-${Date.now()}`;
+            const { client, bodies } = fakeDaemon({});
+            let isSubagent = false;
+            const transform = createRustModeTransform(
+                {
+                    ...deps(false),
+                    client: {
+                        app: { agents: async () => ({ data: [] }) },
+                        session: {
+                            // The read of the directory brings the parent with it.
+                            get: async () => {
+                                isSubagent = learned === "in preflight";
+                                return { data: { directory: "/tmp/project" } };
+                            },
+                        },
+                    } as never,
+                    isSubagentSession: () => isSubagent,
+                },
+                { moduleClient: client },
+            );
+            const host = beyondCap(sessionId);
+            await transform.run(sessionId, { messages: [...host] });
+            expect(bodies[0]?.native_messages).toEqual(host.slice(0, first));
+            expect(bodies[0]?.suffix_follows).toBe(first < host.length ? true : undefined);
+
+            isSubagent = true;
+            host.push(
+                {
+                    info: { id: "m-tool", role: "assistant", sessionID: sessionId },
+                    parts: [
+                        {
+                            type: "tool",
+                            tool: "read",
+                            callID: "call-1",
+                            state: {
+                                status: "completed",
+                                input: {},
+                                output: "read behind the cap",
+                            },
+                        },
+                    ],
+                },
+                message(sessionId, "m-newest"),
+            );
+            await transform.run(sessionId, { messages: [...host] });
+            expect(bodies).toHaveLength(2);
+            expect(bodies[1]?.native_messages).toEqual(host);
+            expect(bodies[1]).not.toHaveProperty("suffix_follows");
+        });
+    }
+
+    // The next pass asks once more by the count, but where a wait for the same prompt was in vain.
+    for (const [when, learned, asks] of [
+        ["behind the first answer", "answer", 2],
+        ["while it waits for a run", "wait", 1],
+    ] as const) {
+        it(`gives up a pass whose session is known as a subagent's ${when}, and says so of the whole array next`, async () => {
+            const trusted = spyOn(eventResolvers, "resolveTrustedContextLimit");
+            trusted.mockReturnValue(100_000);
+            const geometry = spyOn(eventResolvers, "resolveContextWindowGeometry");
+            geometry.mockReturnValue(undefined);
+            const sessionId = `subagent-retry-${learned}-${Date.now()}`;
+            let isSubagent = false;
+            const { client, bodies } = fakeDaemon({
+                transform: (body, index) => {
+                    if (learned === "answer") isSubagent = true;
+                    const waits = learned === "wait" && index === 0;
+                    return keepAll(
+                        body,
+                        null,
+                        waits ? { history_summarizer: { fired: false, no_fire: "busy" } } : {},
+                    );
+                },
+                status: () => {
+                    isSubagent = true;
+                    return { ok: true, history_summarizer: { run_alive: false } };
+                },
+            });
+            const transform = createRustModeTransform(
+                {
+                    ...deps(false),
+                    isSubagentSession: () => isSubagent,
+                    terse_text_compressionTextCompression: { enabled: true, minChars: 500 },
+                },
+                { moduleClient: client },
+            );
+            const model = { providerID: "eidnara-test", modelID: "model-a" };
+            const host = beyondCap(sessionId);
+            const answer = {
+                ...model,
+                time: { created: 1, completed: 2 },
+                finish: "stop",
+                tokens: { input: 99_900 },
+            };
+            Object.assign(host.at(-3)?.info ?? {}, { role: "assistant", ...answer });
+            Object.assign(host.at(-1)?.info ?? {}, { model });
+            host.at(-1)?.parts.push({ type: "text", text: "x y ".repeat(875) });
+            const output = { messages: [...host] as unknown[] };
+            const sent: number[] = [];
+            try {
+                for (const kind of ["declined", "applied"]) {
+                    expect((await transform.run(sessionId, output))?.kind).toBe(kind);
+                    expect(output.messages).toEqual(host);
+                    sent.push(bodies.length);
+                }
+            } finally {
+                trusted.mockRestore();
+                geometry.mockRestore();
+            }
+
+            expect(sent).toEqual([1, 1 + asks]);
+            const [first, ...later] = bodies as [Body, ...Body[]];
+            expect(first).toMatchObject({
+                suffix_follows: true,
+                is_subagent: false,
+                terse_text_compression_enabled: true,
+            });
+            expect(first.native_messages).toEqual(host.slice(0, CAP_BLOCKS));
+            for (const body of later) {
+                expect(body).toMatchObject({
+                    is_subagent: true,
+                    terse_text_compression_enabled: false,
+                });
+                expect(body).not.toHaveProperty("suffix_follows");
+                expect(body.native_messages).toEqual(host);
+            }
+            const usage = later[1]?.usage as Record<string, number> | undefined;
+            if (asks === 2) expect(usage?.current_total_input_tokens).toBeGreaterThan(100_000);
+        });
+    }
+
+    it.each([
+        ["the newest row", "last", 0],
+        ["a row behind the window, with the answers of a sub-task since", "behind", 0],
+        ["a row ahead of the window", "ahead", 1],
+        ["the first of the slots that are read from the end", "farthest", 0],
+        ["no row, where it stands one slot further from the end", "beyond", 0],
+    ] as const)("names the model of the user row that asks: %s", async (_, place, first) => {
+        const sessionId = `asking-model-${place}-${Date.now()}`;
+        // More rows follow the window than are read ahead of it, and more than its pass reads whole.
+        const isLong = place === "farthest" || place === "beyond";
+        const host = hostArray(sessionId, CAP_BLOCKS + (isLong ? 4200 : 71));
+        const asks = {
+            last: host.length - 1,
+            behind: CAP_BLOCKS + 1,
+            ahead: 0,
+            farthest: host.length - 4096,
+            beyond: host.length - 4097,
+        }[place];
+        host.forEach(({ info }, index) => {
+            const model = (modelID: string) => ({ providerID: "eidnara-test", modelID });
+            Object.assign(info, { time: { created: index + 1 } });
+            if (index === asks) Object.assign(info, { model: model("asked") });
+            else if (index > asks) Object.assign(info, { role: "assistant", ...model("sub-task") });
+            else Object.assign(info, { model: model("older") });
+        });
+        const { client, bodies } = fakeDaemon({
+            pages: () => ({ anchors: first > 0 ? [{ mid: `m-${first}`, sequence: 1 }] : [] }),
+        });
+        const transform = createRustModeTransform(deps(false), { moduleClient: client });
+        await transform.run(sessionId, { messages: [...host] });
+        expect((bodies[0]?.native_messages as unknown[])[0]).toEqual(host[first]);
+        expect(bodies[0]).toMatchObject({
+            suffix_follows: true,
+            model_key: `eidnara-test/${place === "beyond" ? "sub-task" : "asked"}`,
+        });
+    });
+
+    it("ends its window at the cap again once the daemon no longer reports native authority", async () => {
         const sessionId = `authority-settled-${Date.now()}`;
         const { client, bodies } = fakeDaemon({
             transform: (body, index) =>
@@ -1402,19 +1949,17 @@ describe("cold import by fold authority", () => {
                       },
         });
         const transform = createRustModeTransform(deps(false), { moduleClient: client });
-        await transform.run(sessionId, { messages: beyondHalfCap(sessionId) });
-        const whole = hostArray(sessionId, HALF_CAP_BLOCKS + 2);
+        await transform.run(sessionId, { messages: beyondCap(sessionId) });
+        const whole = hostArray(sessionId, CAP_BLOCKS + 2);
         await transform.run(sessionId, { messages: [...whole] });
-        const grown = hostArray(sessionId, HALF_CAP_BLOCKS + 3);
+        const grown = hostArray(sessionId, CAP_BLOCKS + 3);
         await transform.run(sessionId, { messages: [...grown] });
 
         expect(bodies[1]?.native_messages).toEqual(whole);
-        const sent = bodies[2]?.native_messages as MessageLike[];
-        expect(sent).toHaveLength(HALF_CAP_BLOCKS);
-        expect(sent).toEqual(grown.slice(3));
+        expect(bodies[2]?.native_messages).toEqual(grown.slice(0, CAP_BLOCKS));
     });
 
-    it("submits and publishes the whole array past half the cap under native authority", async () => {
+    it("submits and publishes the whole array past the cap under native authority", async () => {
         const sessionId = `native-whole-${Date.now()}`;
         const { client, bodies } = fakeDaemon({
             transform: (body) => ({
@@ -1423,7 +1968,7 @@ describe("cold import by fold authority", () => {
             }),
         });
         const transform = createRustModeTransform(deps(true), { moduleClient: client });
-        const host = beyondHalfCap(sessionId);
+        const host = beyondCap(sessionId);
         const output = { messages: [...host] as unknown[] };
 
         await transform.run(sessionId, output);
@@ -1434,34 +1979,30 @@ describe("cold import by fold authority", () => {
         for (const [index, member] of host.entries())
             expect(output.messages[index + 2]).toBe(member);
 
-        const grown = hostArray(sessionId, HALF_CAP_BLOCKS + 3);
+        const grown = hostArray(sessionId, CAP_BLOCKS + 3);
         const again = { messages: [...grown] as unknown[] };
         await transform.run(sessionId, again);
         expect(bodies[1]?.native_messages).toEqual(grown);
         expect(again.messages.slice(2)).toEqual(grown);
     });
 
-    it("sends the half-cap suffix and keeps its head pinned while Eidnara folds", async () => {
-        const sessionId = `folding-suffix-${Date.now()}`;
+    it("sends the array from its first message to the cap while Eidnara folds, and publishes the rest behind it", async () => {
+        const sessionId = `folding-front-${Date.now()}`;
         const { client, bodies } = fakeDaemon({});
         const transform = createRustModeTransform(deps(false), { moduleClient: client });
-        const host = beyondHalfCap(sessionId);
-
-        await transform.run(sessionId, { messages: [...host] });
-        await transform.run(sessionId, {
-            messages: [...hostArray(sessionId, HALF_CAP_BLOCKS + 3)],
-        });
-
-        const sent = bodies.map((body) => body.native_messages as MessageLike[]);
-        expect(sent[0]).toEqual(host.slice(1));
-        expect(sent[1]?.[0]).toEqual(host[1]);
-        expect(sent[1]).toHaveLength(HALF_CAP_BLOCKS + 2);
+        for (const count of [CAP_BLOCKS + 1, CAP_BLOCKS + 3]) {
+            const host = hostArray(sessionId, count);
+            const output = { messages: [...host] as unknown[] };
+            await transform.run(sessionId, output);
+            expect(bodies.at(-1)?.native_messages).toEqual(host.slice(0, CAP_BLOCKS));
+            expect(output.messages.slice(-(count - CAP_BLOCKS))).toEqual(host.slice(CAP_BLOCKS));
+        }
     });
 
     it("declines a candidate over the invocation budget and leaves the host array unchanged", async () => {
         const sessionId = `native-invocation-${Date.now()}`;
         const model = { providerID: "eidnara-test", modelID: "native-window" };
-        const host = beyondHalfCap(sessionId);
+        const host = beyondCap(sessionId);
         for (const member of host) (member.info as Record<string, unknown>).model = model;
         const limit = chargeInvocation(host.map(canonicalJsonLength), {
             headroomPermille: 250,
@@ -1505,10 +2046,10 @@ describe("cold import by fold authority", () => {
             },
         });
         const transform = createRustModeTransform(deps(true), { moduleClient: client });
-        const host = beyondHalfCap(sessionId);
+        const host = beyondCap(sessionId);
         await transform.run(sessionId, { messages: [...host] });
 
-        const grown = hostArray(sessionId, HALF_CAP_BLOCKS + 3);
+        const grown = hostArray(sessionId, CAP_BLOCKS + 3);
         const output = { messages: [...grown] as unknown[] };
         await transform.run(sessionId, output);
 
@@ -1521,6 +2062,300 @@ describe("cold import by fold authority", () => {
         expect(output.messages.slice(2)).toEqual(grown);
     });
 
+    describe("small additions over the limit", () => {
+        const model = { providerID: "eidnara-test", modelID: "long-window" };
+        const FRONT = "m".repeat(10_000);
+        let limit: ReturnType<typeof spyOn>;
+        let info: ReturnType<typeof spyOn>;
+        beforeEach(() => {
+            limit = spyOn(eventResolvers, "resolveTrustedContextLimit").mockReturnValue(50_000);
+            info = spyOn(logger.sessionLog, "info");
+        });
+        afterEach(() => {
+            limit.mockRestore();
+            info.mockRestore();
+        });
+
+        const text = (bytes: number) => [{ type: "text", text: "x".repeat(bytes) }];
+        const row = (id: string, role: string, parts: unknown[]): MessageLike => ({
+            info: { id, role, sessionID: "ses", model } as MessageLike["info"],
+            parts,
+        });
+        /** Four answers, each charged about 14,000 tokens. */
+        const LONG = [0, 1, 2, 3].map((index) => row(`a-${index}`, "assistant", text(40_000)));
+        const OVER = [row("ask", "user", text(1_000)), ...LONG];
+        const FITS = OVER.slice(0, 2);
+        /** The same rows as OpenCode gives them behind a compaction of its own. */
+        const compacted = (rows: MessageLike[]) => [
+            row("cut", "user", [{ type: "compaction", auto: true }]),
+            row("summary", "assistant", text(100)),
+            ...rows,
+        ];
+
+        /** `reply` adds to the daemon's answer to pass `index`, or throws in its place. */
+        function session(
+            args: { off?: boolean; front?: string; reply?: (index: number) => Body } = {},
+        ) {
+            let output: { messages: unknown[] } = { messages: [] };
+            let locked = false;
+            const { client } = fakeDaemon({
+                transform: (body, index) => {
+                    // The host can lock its array while a request is under way.
+                    if (locked) Object.freeze(output.messages);
+                    return {
+                        ...additive("ses", body, args.front ?? FRONT),
+                        ...args.reply?.(index),
+                    };
+                },
+            });
+            const methods: string[] = [];
+            const transform = createRustModeTransform(deps(args.off ?? true), {
+                moduleClient: {
+                    call: (call) => {
+                        methods.push(call.method);
+                        return client.call(call);
+                    },
+                },
+            });
+            const outcomes: unknown[] = [];
+            /** Whether the request goes out with the block. */
+            const serve = async (rows: MessageLike[], lock = false): Promise<boolean> => {
+                output = { messages: [...rows] };
+                locked = lock;
+                outcomes.push(await transform.run("ses", output));
+                return output.messages[0] !== rows[0];
+            };
+            return {
+                serve,
+                outcomes,
+                methods,
+                unanswered: () => transform.settle("ses", false),
+                ends: (answered: boolean, rowId: string) =>
+                    transform.settle("ses", answered, rowId),
+            };
+        }
+
+        const image = `data:image/png;base64,${"A".repeat(200_000)}`;
+        for (const [name, latest, grows] of [
+            ["70,000 bytes of text", [row("u", "user", text(70_000))], true],
+            ["more text than that", [row("u", "user", text(70_001))], false],
+            [
+                "an image of 200 KB",
+                [row("u", "user", [...text(9), { type: "file", mime: "image/png", url: image }])],
+                true,
+            ],
+            [
+                "two messages that hold more together",
+                [row("u", "user", text(40_000)), row("v", "user", text(30_001))],
+                false,
+            ],
+            [
+                "a short message after a longer one that was answered",
+                [
+                    row("u", "user", text(70_001)),
+                    row("a", "assistant", text(2)),
+                    row("v", "user", text(9)),
+                ],
+                true,
+            ],
+            [
+                "more text than that and has come to its tool calls",
+                [row("u", "user", text(70_001)), row("a", "assistant", text(2))],
+                false,
+            ],
+            [
+                "more text than that and that OpenCode carries on with a row of its own",
+                [
+                    row("u", "user", text(70_001)),
+                    row("a", "assistant", text(2)),
+                    row("v", "user", [{ type: "text", text: "Continue", synthetic: true }]),
+                ],
+                false,
+            ],
+            [
+                "nothing the user wrote",
+                [row("v", "user", [{ type: "text", text: "Continue", synthetic: true }])],
+                false,
+            ],
+        ] as const) {
+            it(`${grows ? "go" : "do not go"} into a turn that begins with ${name}`, async () => {
+                expect(await session().serve([...LONG, ...latest])).toBe(grows);
+            });
+        }
+
+        for (const [bytes, grows] of [
+            [1_000, true],
+            [70_001, false],
+        ] as const) {
+            it(`count the ${bytes} bytes the user sent where the window begins behind them`, async () => {
+                const head = [row("ask", "user", text(bytes)), row("a", "assistant", text(2))];
+                const { serve } = session({
+                    off: false,
+                    front: "m".repeat(bytes + 10_000),
+                    reply: (index) =>
+                        index === 0
+                            ? {
+                                  boundary: { mid: "a", sequence: 1 },
+                                  operations: [{ op: "keep", source: "input", start: 0, count: 2 }],
+                              }
+                            : {},
+                });
+                await serve(head);
+                expect(await serve([...head, ...LONG])).toBe(grows);
+            });
+        }
+
+        for (const name of ["text", "parts"] as const) {
+            it(`stay out where the ${name} of the message ahead of the window cannot be read`, async () => {
+                const read = mock();
+                // An older message that is short is not to stand in for the one that is not read.
+                const older = [row("old", "user", text(9)), row("b", "assistant", text(2))];
+                const plain = row("ask", "user", text(9));
+                const hidden = row("ask", "user", text(9));
+                const holder = name === "parts" ? hidden : (hidden.parts[0] as object);
+                Object.defineProperty(holder, name, { get: read });
+                const answer = row("a", "assistant", text(2));
+                const { serve } = session({
+                    off: false,
+                    reply: (index) =>
+                        index === 0
+                            ? {
+                                  boundary: { mid: "a", sequence: 1 },
+                                  operations: [{ op: "keep", source: "input", start: 0, count: 4 }],
+                              }
+                            : { boundary: { mid: "a", sequence: 1 } },
+                });
+                await serve([...older, plain, answer]);
+                expect(await serve([...older, hidden, answer, ...LONG])).toBe(false);
+                expect(await serve([...older, plain, answer, ...LONG])).toBe(true);
+                expect(read).not.toHaveBeenCalled();
+            });
+        }
+
+        const goesOn = row("go-on", "user", [{ type: "text", text: "Continue", synthetic: true }]);
+        for (const [name, last, grows] of [
+            ["no message of the user", goesOn, false],
+            ["a short one", row("go-on", "user", text(9)), true],
+        ] as const) {
+            it(`${grows ? "go" : "do not go"} into a run behind a compaction with ${name} left in it`, async () => {
+                expect(await session().serve(compacted([...LONG, last]))).toBe(grows);
+            });
+        }
+
+        it("count what OpenCode adds to a message of the user, and not what it leaves out of the request", async () => {
+            const beside = (mark: object) =>
+                row("u", "user", [...text(9), { ...text(70_001)[0], ...mark }]);
+            expect(await session().serve([...LONG, beside({ ignored: true })])).toBe(true);
+            expect(await session().serve([...LONG, beside({ synthetic: true })])).toBe(false);
+        });
+
+        it("stay out after a request that was not answered until one fits behind another fold", async () => {
+            const boundary = { mid: "a-0", sequence: 1 };
+            const { serve, unanswered } = session({
+                off: false,
+                reply: (index) => (index < 4 ? {} : { boundary }),
+            });
+            expect(await serve(OVER)).toBe(true);
+            unanswered();
+            expect(await serve(OVER)).toBe(false);
+            // A request that fits behind the same history shows no new room.
+            expect(await serve(FITS)).toBe(true);
+            expect(await serve(OVER)).toBe(false);
+            // Behind the fold the first request is still over the limit.
+            expect(await serve(OVER)).toBe(false);
+            expect(await serve(FITS)).toBe(true);
+            expect(await serve(OVER)).toBe(true);
+            expect(logsOf(info, "ses")).toEqual([
+                "additions over the limit are held back: a request that had one was not answered",
+                "additions over the limit are allowed again: a request fitted behind another fold or compaction",
+            ]);
+        });
+
+        it("ask where a request that fits stands now, and not what an earlier one stood behind", async () => {
+            const { serve, unanswered } = session();
+            expect(await serve(OVER)).toBe(true);
+            unanswered();
+            expect(await serve(compacted(OVER))).toBe(false);
+            // Back ahead of the compaction, as after a revert.
+            expect(await serve(FITS)).toBe(true);
+            expect(await serve(OVER)).toBe(false);
+            expect(await serve(compacted(FITS))).toBe(true);
+            expect(await serve(compacted(OVER))).toBe(true);
+        });
+
+        const nameless = {
+            info: { role: "user", sessionID: "ses", model } as MessageLike["info"],
+            parts: text(9),
+        };
+        it("do not go behind a newest message that has no id", async () => {
+            expect(await session().serve([...LONG, nameless])).toBe(false);
+        });
+
+        it("stay out where a request that fits begins with a message that has no id", async () => {
+            const { serve, unanswered } = session({
+                off: false,
+                reply: () => ({ boundary: { mid: "a-0", sequence: 1 } }),
+            });
+            expect(await serve(OVER)).toBe(true);
+            unanswered();
+            expect(await serve([nameless, ...LONG.slice(0, 1)])).toBe(true);
+            expect(await serve(OVER)).toBe(false);
+            expect(await serve(compacted(LONG.slice(0, 1)))).toBe(true);
+            expect(await serve(OVER)).toBe(true);
+        });
+
+        it("know the answer's row where a client gave the user's message a later id", async () => {
+            const { serve, ends } = session();
+            const asked = [...LONG, row("z-ask", "user", text(9))];
+            expect(await serve(asked)).toBe(true);
+            ends(true, "b-answer");
+            expect(await serve(asked)).toBe(true);
+            ends(false, "b-later");
+            expect(await serve(asked)).toBe(false);
+        });
+
+        it("take nothing from a request that was judged and then not published", async () => {
+            const { serve, unanswered } = session();
+            expect(await serve(OVER, true)).toBe(false);
+            unanswered();
+            expect(await serve(OVER)).toBe(true);
+            unanswered();
+            expect(await serve(compacted(FITS), true)).toBe(false);
+            expect(await serve(compacted(OVER))).toBe(false);
+            expect(await serve(compacted(FITS))).toBe(true);
+            expect(await serve(compacted(OVER))).toBe(true);
+        });
+
+        it("are judged on the retained output too, which says so when it is too large", async () => {
+            const { serve, unanswered, outcomes } = session({
+                reply: (index) => {
+                    if (index > 0)
+                        throw new Error("request deadline expired after a possible send");
+                    return {};
+                },
+            });
+            expect(await serve(FITS)).toBe(true);
+            expect(await serve(OVER)).toBe(true);
+            unanswered();
+            expect(await serve([...OVER, row("next", "user", text(9))])).toBe(false);
+            expect(outcomes.slice(1)).toEqual([
+                { kind: "declined", servedLastApplied: true },
+                { kind: "declined", servedLastApplied: false, overLimit: true },
+            ]);
+        });
+
+        it("wait one request where a note is to be delivered", async () => {
+            const { serve, outcomes, methods } = session({
+                reply: (index) =>
+                    index === 0 ? { note_deliveries: [{ transform_pass_id: "pass-1" }] } : {},
+            });
+            expect(await serve(OVER)).toBe(false);
+            expect(outcomes).toEqual([{ kind: "declined", servedLastApplied: false }]);
+            expect(methods.slice(-2)).toEqual(["transform", "transform.nack"]);
+            expect(await serve(OVER)).toBe(true);
+        });
+    });
+
     it("sends the same pass fields under either authority", async () => {
         const sent: Body[] = [];
         for (const compactionOff of [false, true]) {
@@ -1529,7 +2364,7 @@ describe("cold import by fold authority", () => {
             const transform = createRustModeTransform(deps(compactionOff), {
                 moduleClient: client,
             });
-            await transform.run(sessionId, { messages: beyondHalfCap(sessionId) });
+            await transform.run(sessionId, { messages: beyondCap(sessionId) });
             sent.push(bodies[0] ?? {});
         }
         // Capability fields follow the adapter's registration rules for each mode.
@@ -1543,8 +2378,11 @@ describe("cold import by fold authority", () => {
         ]);
         const shared = (body: Body) =>
             Object.fromEntries(Object.entries(body).filter(([key]) => !perSession.has(key)));
-        expect(Object.keys(sent[1] ?? {}).sort()).toEqual(Object.keys(sent[0] ?? {}).sort());
-        expect(shared(sent[1] ?? {})).toEqual(shared(sent[0] ?? {}));
+        // Only where Eidnara folds does the window end at the cap, and the request says so.
+        const { suffix_follows: follows, ...folding } = sent[0] ?? {};
+        expect(follows).toBe(true);
+        expect(Object.keys(sent[1] ?? {}).sort()).toEqual(Object.keys(folding).sort());
+        expect(shared(sent[1] ?? {})).toEqual(shared(folding));
     });
 });
 

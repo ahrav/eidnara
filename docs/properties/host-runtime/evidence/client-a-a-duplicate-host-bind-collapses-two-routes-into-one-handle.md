@@ -79,7 +79,7 @@ The late-bind reclaimer cannot help either:
 ```
 
 The early return at `:1576` is correct for the case §8.2 describes, and the doc says
-so at `docs/host-wire-protocol.md:650`: "A bind already present in the client
+so at `docs/host-wire-protocol.md:660`: "A bind already present in the client
 route cache belongs to a caller that received it and MUST NOT be released this way."
 The consequence here is that a genuine duplicate bind, which is present in the
 cache, is never released.
@@ -149,7 +149,7 @@ unusable host response and not the other.
 
 - Sources examined: `client.rs:483-509` (the success path including the existing
   retire-on-malformed at `:486`), the   reasoning comment at `:475-482`,
-  `docs/host-wire-protocol.md:650`.
+  `docs/host-wire-protocol.md:660`.
 - Findings: the two cases are structurally the same. A body naming no route and a
   body naming an already-owned route are both host responses the client cannot turn
   into a usable, releasable handle. The existing remedy for the first is to retire,

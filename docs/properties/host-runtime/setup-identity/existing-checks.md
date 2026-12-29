@@ -177,7 +177,7 @@ workflow files returns nothing.
 - `tests/activation.rs` holds the startup-order claim, four tests at `:144`,
   `:236`, `:274`, and `:378`
   `bootstrap_precedes_publication_and_activation_follows_it`, against the
-  normative seven-step order at `docs/host-wire-protocol.md:586-593`.
+  normative seven-step order at `docs/host-wire-protocol.md:595-602`.
 
 Three further binaries touch the setup socket without asserting its contract:
 `tests/perf_measurement.rs` (23), `tests/ipc_budget_evidence.rs` (14), and the
@@ -280,7 +280,7 @@ rather than unreachable by construction.
 **`.unwrap()`: none found** in any production half.
 
 **`catch_unwind`: none found.** This sub-part has no panic boundary of its own.
-`connection.rs:942` wraps `activation_token_with` under `catch_unwind` in a test,
+`connection.rs:985` wraps `activation_token_with` under `catch_unwind` in a test,
 which is Part 2a scope.
 
 **Constant-time comparisons: five, and they are the sub-part's real guards.**
@@ -435,39 +435,40 @@ true.
 
 Three, ranked by the gap between what the code decides and what any check proves.
 
-### 1. The occupant gate is a three-clause conjunction with one clause tested
+### 1. The occupant gate has two clauses, and one of them is tested
 
-`setup_socket.rs:30-32` admits removal of an existing path entry only when the
-entry is a socket, owned by the effective uid, and at mode exactly `0o600`:
+`setup_socket.rs:35-36` admits removal of an existing path entry only when the
+entry is a socket owned by the effective uid:
 
 ```
-let secure_stale_socket = metadata.file_type().is_socket()
-    && metadata.uid() == rustix::process::geteuid().as_raw()
-    && metadata.mode() & 0o777 == 0o600;
+let own_stale_socket = metadata.file_type().is_socket()
+    && metadata.uid() == rustix::process::geteuid().as_raw();
 ```
 
 This is the decision about whether the host binds over a hostile object, and it is
-also the decision about whether it *unlinks* one. The refusal at `:33-38` precedes
-the unlink at `:39`, and `symlink_metadata` at `:28` rather than `metadata` means a
+also the decision about whether it *unlinks* one. The refusal at `:37-42` precedes
+the unlink at `:43`, and `symlink_metadata` at `:33` rather than `metadata` means a
 symlink is classified as a symlink and fails the `is_socket()` clause rather than
-being followed.
+being followed. The occupant's mode is not consulted: a crash between `bind` and the
+chmod leaves the host's own socket at a loose mode, and the host unlinks it without
+connecting to it.
 
-The sole test, `insecure_stale_occupant_is_not_replaced` (`:494-501`), plants a
-**regular file** (`:497`). So `is_socket()` is the only clause exercised. The uid
-clause and the mode clause are both unexercised, and **the mode clause is the
-interesting one**: a same-uid socket at mode `0o666` is exactly the residue a
-previous incarnation running under a permissive umask leaves behind, which is the
-untested residue this area is really about. Nothing plants a `0o666` socket, a
-symlink, a dangling symlink, a directory, or a FIFO.
+Two tests stand on this gate.
+`crates/host-runtime/src/setup_socket.rs#insecure_stale_occupant_is_not_replaced`
+plants a **regular file** and asserts that it stays, and
+`crates/host-runtime/src/setup_socket.rs#own_stale_socket_with_loose_mode_is_replaced`
+replaces a same-uid socket at mode `0o755`. So `is_socket()` is the only clause whose
+refusal is exercised, and with one shape. The uid clause is unexercised. Nothing
+plants a symlink, a dangling symlink, a directory, or a FIFO.
 
 The reason the gap is tolerable is real and is in another file:
-`instance.rs:571-572` narrows the parent directory to `0o700` unconditionally,
+`instance.rs:717-718` sets the parent directory to `0o700` when it has another mode,
 making the whole cross-uid class unreachable. **Nothing states that argument in
 either file, and nothing tests the composition.** Two further windows in the same
-function have no test either: `symlink_metadata` at `:28` to `remove_file` at `:39`,
-and `remove_file` at `:39` to `bind` at `:44`, the second of which lets a same-uid
-process take the name and force `EADDRINUSE`, failing the host's start with no
-connection file published.
+function have no test either: `symlink_metadata` at `setup_socket.rs:33` to
+`remove_file` at `:43`, and `remove_file` at `:43` to `bind` at `:48`, the second of
+which lets a same-uid process take the name and force `EADDRINUSE`, failing the
+host's start with no connection file published.
 
 ### 2. The CI-enforced authority for the proof construction is the peer, not the host
 
@@ -555,7 +556,7 @@ claim. Each is `unaudited`.
   `auth.rs` or `setup_socket.rs` narrows a key holder's authority, which is what
   makes it true. **None found, and none is possible as written**; it is a
   documentation-only obligation on deployers.
-- **Host-side profile acceptance.** `docs/host-wire-protocol.md:563` says
+- **Host-side profile acceptance.** `docs/host-wire-protocol.md:572` says
   "Setup accepts only the release's current wire version, descriptor schema, and
   ring profile." `activate_server` (`setup_socket.rs:261-284`) validates wire
   version, schema, and the token, and **never the profile**. The profile is
@@ -570,7 +571,7 @@ claim. Each is `unaudited`.
   `client_nonce` (`auth.rs:244-252`), so the peer's half is unenforceable by the
   host.
 - **The two-second budgets stated as coupled.**
-  `docs/host-wire-protocol.md:776` states the client's whole-handshake deadline
+  `docs/host-wire-protocol.md:786` states the client's whole-handshake deadline
   and the host's authentication deadline are "not independent". In code they are
   two separate fields with the same default, `auth_deadline` (`config.rs:223`) and
   `transport_setup_deadline` (`:227`), consumed in sequence, so a peer's single

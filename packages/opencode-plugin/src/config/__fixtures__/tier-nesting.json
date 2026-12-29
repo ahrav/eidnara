@@ -1,0 +1,19 @@
+{
+    "description": "Configuration tiers by their open containers. The daemon's JSON reader takes 127 and refuses the 128th, and the plugins' loaders are held to that. A tier's text is `head`, the row's `open` `levels` minus one times, a 1, its `close` as often, and `tail`: `head` opens the first container and holds two closed ones, which count for nothing. A tier that is read sets temporal_awareness to false, which no default does.",
+    "head": "{\"temporal_awareness\":false,\"disabled_hooks\":[],\"memory\":{},\"protected_tags\":",
+    "tail": "}",
+    "rows": [
+        { "name": "objects at the bound", "open": "{\"a\":", "close": "}", "levels": 127, "read": true },
+        { "name": "arrays at the bound", "open": "[", "close": "]", "levels": 127, "read": true },
+        {
+            "name": "arrays at the bound beside brackets in strings and comments",
+            "open": "[\"[{\",/*[{*/",
+            "close": "]",
+            "levels": 127,
+            "read": true
+        },
+        { "name": "objects past the bound", "open": "{\"a\":", "close": "}", "levels": 128, "read": false },
+        { "name": "arrays past the bound", "open": "[", "close": "]", "levels": 128, "read": false },
+        { "name": "arrays past any stack", "open": "[", "close": "]", "levels": 100000, "read": false }
+    ]
+}

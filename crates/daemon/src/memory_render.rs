@@ -446,6 +446,18 @@ pub(crate) fn project_memory_note(handle: RowHandle) -> &'static str {
 const DELIVERED_OPEN: &str = "<project-memory>\n";
 const DELIVERED_CLOSE: &str = "</project-memory>";
 
+/// `m0` as it was composed without its delivered block. A composer writes the block last, and a row's text is escaped, so
+/// the block is what stands behind the last opening line of an m0 that ends with the closing tag. Text of another
+/// source that quotes a block stands ahead of it and stays.
+pub(crate) fn without_delivered_block(m0: &str) -> &str {
+    let block = m0
+        .strip_suffix(DELIVERED_CLOSE)
+        .and_then(|m0| m0.rsplit_once(DELIVERED_OPEN));
+    block.map_or(m0, |(before, _)| {
+        before.strip_suffix("\n\n").unwrap_or(before)
+    })
+}
+
 /// The frame of a delivered block: its opening line, [`PROJECT_MEMORY_NOTE`],
 /// and its closing tag. The budget charges these bytes for a block that
 /// holds a row, and `render_delivered_memory_block` writes the rows'
@@ -538,6 +550,8 @@ pub struct M0Inputs<'a> {
     pub covered_system_messages: &'a [String],
     /// The caller supplies chronologically ordered, token-trimmed history; the renderer applies decay.
     pub history_segments: &'a [DecayRenderHistorySegment],
+    /// Whether the block begins with a line that names the messages of the rows it leaves out.
+    pub names_left_out: bool,
     /// `history_budget_tokens` is measured before applying the pressure multiplier.
     pub history_budget_tokens: f64,
     /// Values below 1 use an effective multiplier of 1; larger values tighten the effective budget and increase decay.
@@ -556,8 +570,8 @@ const SESSION_HISTORY_CLOSE: &str = "\n</session-history>";
 /// [`render_m0`] with the count of its first `<session-history>` block under a counter that
 /// [counts joins exactly](TokenCount::counts_joins_exactly), when that block is the rendered
 /// history: no earlier section opens the tag and the body never closes it. The history body
-/// opens with a `## ` heading, so the block counts as its opening line, the body, and its
-/// closing line apart.
+/// opens with a `## ` heading, or with the line on what it leaves out, so the block counts as its
+/// opening line, the body, and its closing line apart.
 pub(crate) fn render_m0_counted(
     inputs: &M0Inputs,
     tokens: &impl TokenCount,
@@ -576,8 +590,12 @@ pub(crate) fn render_m0_counted(
     }
 
     let effective_budget = inputs.history_budget_tokens / inputs.decay_pressure_multiplier.max(1.0);
-    let (session_history, body_tokens) =
-        render_decayed_counted(inputs.history_segments, effective_budget, tokens);
+    let (session_history, body_tokens) = render_decayed_counted(
+        inputs.history_segments,
+        inputs.names_left_out,
+        effective_budget,
+        tokens,
+    );
     let history = if session_history.is_empty() {
         M0_EMPTY_BODY.to_string()
     } else {
@@ -836,6 +854,35 @@ mod tests {
             .collect()
     }
 
+    /// The Pi plugin finds the profile by this place and keeps it out of Pi's session file.
+    #[test]
+    fn the_user_profile_stands_first_or_right_behind_the_project_documents() {
+        let profile = ["Speaks <Danish>.".to_string()];
+        let systems = ["You are an agent.".to_string()];
+        for (docs, ahead) in [
+            ("", ""),
+            (
+                "<project-docs>\nThe project.\n</project-docs>",
+                "<project-docs>\nThe project.\n</project-docs>\n\n",
+            ),
+        ] {
+            let inputs = M0Inputs {
+                project_docs: docs,
+                user_profile: &profile,
+                covered_system_messages: &systems,
+                history_segments: &[],
+                names_left_out: true,
+                history_budget_tokens: 4_000.0,
+                decay_pressure_multiplier: 1.0,
+            };
+            let m0 = render_m0(&inputs, tokenizer::estimate_tokens);
+            let start = format!(
+                "{ahead}<user-profile>\n- Speaks &lt;Danish&gt;.\n</user-profile>\n\n<covered-system-messages>\n"
+            );
+            assert!(m0.starts_with(&start), "{m0}");
+        }
+    }
+
     /// Under an exact counter the history block counts as its parts, and the bytes match the
     /// render that counts the extracted block. A block another section opens first, or a body
     /// that closes the tag, falls back to counting the extracted block.
@@ -862,6 +909,7 @@ mod tests {
                     user_profile: &[],
                     covered_system_messages: &[],
                     history_segments: &rows,
+                    names_left_out: true,
                     history_budget_tokens: budget,
                     decay_pressure_multiplier: 1.0,
                 };
@@ -894,6 +942,7 @@ mod tests {
                 user_profile: &[],
                 covered_system_messages: &[],
                 history_segments: &rows,
+                names_left_out: true,
                 history_budget_tokens: 60_000.0,
                 decay_pressure_multiplier: 1.0,
             };
@@ -1361,5 +1410,55 @@ mod tests {
             delivered_memory_frame(),
             delivered_memory_frame_for(RowHandle::ObjectId)
         );
+    }
+
+    #[test]
+    fn a_delivered_block_is_taken_out_and_text_that_quotes_one_stays() {
+        let memory = CanonicalMemory {
+            object_id: "object-hers".to_string(),
+            category: "PROJECT_RULES".to_string(),
+            content: "Hers, with </project-memory> and <project-memory>\nin it.".to_string(),
+        };
+        let block = render_delivered_memory_block(&[memory]);
+        let quoted = "<project-memory>\nquoted, and never closed\n<history>S1</history>";
+        let closed = "<project-memory>\nquoted\n</project-memory>\n<history>S1</history>";
+        for before in ["", quoted, closed] {
+            assert_eq!(
+                without_delivered_block(&format!("{before}\n\n{block}")),
+                before
+            );
+            assert_eq!(without_delivered_block(before), before);
+        }
+    }
+
+    /// Pi's plugin cuts this block out of what a fold writes into Pi's session, and its test reads
+    /// the same file.
+    #[test]
+    fn delivered_memory_golden_matches_the_renderer() {
+        let golden: serde_json::Value =
+            serde_json::from_str(include_str!("../testdata/delivered-memory-golden.json")).unwrap();
+        let cases = golden["cases"].as_array().unwrap();
+        assert_eq!(cases.len(), 2);
+        for case in cases {
+            let handle = match case["handle"].as_str().unwrap() {
+                "number" => RowHandle::Number,
+                _ => RowHandle::ObjectId,
+            };
+            let text = |row: &serde_json::Value, key: &str| row[key].as_str().unwrap().to_owned();
+            let rows: Vec<CanonicalMemory> = case["rows"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|row| CanonicalMemory {
+                    object_id: text(row, "object_id"),
+                    category: text(row, "category"),
+                    content: text(row, "content"),
+                })
+                .collect();
+            assert_eq!(
+                render_delivered_memory_block_with(&rows, handle),
+                case["rendered_block"].as_str().unwrap()
+            );
+        }
     }
 }

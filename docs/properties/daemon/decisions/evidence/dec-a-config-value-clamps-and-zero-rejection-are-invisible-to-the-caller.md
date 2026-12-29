@@ -19,7 +19,12 @@ The effective threshold is clamped to `[1, 90]` after merging
 The standard memory budget, its legacy fallback, and the user-profile budget
 apply only `.max(1.0)` (`config.rs:847-869`). The legacy spelling emits a
 deprecation warning, not a range warning. Use the standard spelling to prevent
-that unrelated warning from satisfying a range-reporting check.
+that unrelated warning from satisfying a range-reporting check. In the current
+tree the standard memory budget and its legacy fallback go through
+`apply_memory_budget` (`crates/daemon/src/config.rs`), which keeps the default
+outside `500` through `20000` and adds a range warning naming the key, so this
+record's budget case is `memory.user_profile_budget_tokens` alone, which still
+applies `.max(1.0)`.
 
 `positive_usize_at` rejects zero (`config.rs:955-961`). This leaves the earlier
 effective value unchanged for minimum prompt characters, terse_text_compression minimum

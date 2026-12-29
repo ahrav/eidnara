@@ -58,6 +58,15 @@ group liveness by leader PID and start time or by surviving members
 (`:1508-1518`), sends `KILL` to the group (`:1521`), and waits for the group to
 empty before removing the record (`:1530-1536`).
 
+Later than that revision: `GroupRecord::record`
+(`crates/host-runtime/src/model_execution/subprocess.rs:2688-2725`) syncs a record under its temporary name before the
+rename, and `sweep_record` (`crates/host-runtime/src/model_execution/subprocess.rs:2814-2896`) removes a published record of
+zero bytes with no signal, as it removes a record whose checksum holds and whose second line is not this boot's id.
+Another record that does not parse is kept, and the sweep fails behind its other entries. The tests
+(`crates/host-runtime/tests/group_record_power_cut.rs`) write records of no bytes and, each alone beside them
+with one of them listed behind it, four damaged records (text that is no record, one byte, NUL bytes, bytes that are
+no text) and a link to an empty file, and trace or fail the sync with `strace`; none cuts the power.
+
 Existing checks, verified, all in the `harness = false` binary
 (`Cargo.toml:36-38`) which CI runs via `cargo test --workspace --all-targets`
 (`.github/workflows/ci.yml:118`):

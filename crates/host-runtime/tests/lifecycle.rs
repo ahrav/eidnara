@@ -3,7 +3,7 @@
 mod support;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, PoisonError};
 use std::time::Duration;
 
 use host_runtime::{HostError, HostHandler};
@@ -23,6 +23,23 @@ struct DelayedRouteGoneHandler {
     route_gone_started: Arc<AtomicBool>,
     route_gone_release: Arc<(Mutex<bool>, Condvar)>,
     shutdown_calls: Arc<AtomicUsize>,
+}
+
+/// Lets the `route_gone` callback go, at the latest where the test ends: the drop of its runtime waits for the callback, so a failed assertion would not end the test.
+struct RouteGoneRelease(Arc<(Mutex<bool>, Condvar)>);
+
+impl RouteGoneRelease {
+    fn open(&self) {
+        let (released, ready) = &*self.0;
+        *released.lock().unwrap_or_else(PoisonError::into_inner) = true;
+        ready.notify_all();
+    }
+}
+
+impl Drop for RouteGoneRelease {
+    fn drop(&mut self) {
+        self.open();
+    }
 }
 
 impl HostHandler for DelayedRouteGoneHandler {
@@ -278,9 +295,11 @@ async fn saturated_connection_capacity_closes_after_authentication() {
     let mut second = raw_client::RawClient::connect_setup_only(&host.info)
         .await
         .expect("the proof exchange completes before promotion is refused");
-    assert!(
-        second.closed_within(Duration::from_secs(3)).await,
-        "a connection beyond capacity must be closed"
+    let said = second.bytes_until_close(Duration::from_secs(3)).await;
+    assert_eq!(
+        said.expect("a connection beyond capacity must be closed"),
+        b"\x0f\0\0\0{\"type\":\"full\"}",
+        "the host says why, in one setup message"
     );
 
     // Releasing the first connection frees its capacity class.
@@ -1026,18 +1045,161 @@ async fn shutdown_callback_deadline_expiry_retains_the_handler_until_it_stops() 
     assert!(handler.events().contains(&Event::Shutdown));
 }
 
+/// Before and during runtime drop, `probe_lifecycle` reports the instance lock as held while each blocking job runs.
+#[test]
+fn a_runtime_dropped_under_a_blocking_job_keeps_the_instance_lock() {
+    const LATE_JOB: &str = "a job that starts once run has returned";
+    const CALLBACK: &str = "the shutdown callback";
+    const PANICKED: &str = "a job beside a shutdown callback that panicked";
+    const ABANDONED: &str = "a job beside an abandoned run whose shutdown callback panicked";
+    const STARTUP: &str = "a job beside an initialization that missed its deadline";
+    const MISSED_START: &str = "a job beside a missed start whose shutdown callback panicked";
+    const FAILED_START: &str = "a job beside a failed start whose shutdown callback panicked";
+    const DROPPED_RUN: &str = "a job under a run that the runtime drops";
+    const DROPPED_OUTSIDE: &str = "a job under a run dropped outside a runtime";
+    const DROPPED_STARTING: &str = "a job under a starting run dropped outside a runtime";
+    for case in [
+        LATE_JOB,
+        CALLBACK,
+        PANICKED,
+        ABANDONED,
+        STARTUP,
+        MISSED_START,
+        FAILED_START,
+        DROPPED_RUN,
+        DROPPED_OUTSIDE,
+        DROPPED_STARTING,
+    ] {
+        let data_root = tempfile::tempdir().expect("temp root");
+        let state = || {
+            host_runtime::probe_lifecycle(
+                Some(data_root.path()),
+                &host_runtime::ProbeFreshness::default(),
+            )
+            .expect("probe")
+            .state
+        };
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .enable_all()
+            .build()
+            .expect("runtime");
+        let (entered, running) = std::sync::mpsc::channel();
+        let (release, held) = std::sync::mpsc::channel::<()>();
+        let mut job = Some(move || {
+            entered.send(()).expect("the test waits for the job");
+            let _ = held.recv();
+        });
+        let handler = TestHandler::new();
+        handler.block_shutdown();
+        let (panicking, panicked) = std::sync::mpsc::channel();
+        match case {
+            CALLBACK => handler.hold_shutdown(job.take().expect("the job")),
+            PANICKED | ABANDONED | MISSED_START | FAILED_START => {
+                handler.hold_shutdown(move || {
+                    let _ = panicking.send(());
+                    panic!("the callback fails");
+                });
+            }
+            _ => {}
+        }
+        match case {
+            STARTUP | MISSED_START | DROPPED_STARTING => handler.block_init(),
+            FAILED_START => handler.fail_init("the start fails"),
+            _ => {}
+        }
+        let config = host_runtime::HostConfig {
+            data_dir: Some(data_root.path().to_path_buf()),
+            timing: host_runtime::HostTiming {
+                lifecycle_callback_deadline: Duration::from_millis(500),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        let shutdown = host_runtime::CancellationToken::new();
+        let mut host = Box::pin(host_runtime::run(handler, config, shutdown.clone()));
+        // The state that the run is polled to ahead of its end; a start that fails reaches none.
+        let polled_to = match case {
+            STARTUP | MISSED_START | FAILED_START => None,
+            DROPPED_STARTING => Some(host_runtime::LifecycleState::Starting),
+            _ => Some(host_runtime::LifecycleState::Running),
+        };
+        if let Some(polled_to) = polled_to {
+            runtime.block_on(async {
+                let runs = tokio::time::timeout(BUDGET, async {
+                    while state() != polled_to {
+                        tokio::time::sleep(Duration::from_millis(10)).await;
+                    }
+                });
+                tokio::select! {
+                    result = &mut host => panic!("{case}: the host ended with {result:?}"),
+                    runs = runs => runs.expect(case),
+                }
+            });
+        }
+        let failure = match case {
+            ABANDONED | DROPPED_RUN | DROPPED_OUTSIDE | DROPPED_STARTING => None,
+            PANICKED => Some("shutdown callback panicked"),
+            STARTUP | MISSED_START => Some("initialize deadline expired"),
+            FAILED_START => Some("bytes of detail redacted"),
+            _ => Some("shutdown callback deadline expired"),
+        };
+        if let Some(failure) = failure {
+            if polled_to.is_some() {
+                shutdown.cancel();
+            }
+            let result = runtime.block_on(&mut host).expect_err(case).to_string();
+            assert!(result.contains(failure), "{case}: {result}");
+        }
+        if let Some(job) = job {
+            runtime.spawn_blocking(job);
+        }
+        running.recv_timeout(BUDGET).expect(case);
+        if case == DROPPED_RUN || case == ABANDONED {
+            let run = runtime.spawn(host);
+            if case == ABANDONED {
+                run.abort();
+            }
+        } else {
+            drop(host);
+        }
+        if case == MISSED_START {
+            // The cleanup task runs the callback behind the end of `run`; the watches follow its panic.
+            panicked.recv_timeout(BUDGET).expect(case);
+        }
+
+        let watch = |when: &str| {
+            let watched = std::time::Instant::now();
+            while watched.elapsed() < Duration::from_millis(500) {
+                assert_ne!(
+                    state(),
+                    host_runtime::LifecycleState::Stopped,
+                    "{case} is still held {when}"
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+        };
+        watch("ahead of the runtime drop");
+        let dropping = std::thread::spawn(move || drop(runtime));
+        watch("during the runtime drop");
+        release.send(()).expect(case);
+        dropping.join().expect("the runtime's drop ends");
+        assert_eq!(state(), host_runtime::LifecycleState::Stopping, "{case}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn delayed_lifecycle_callback_runs_shutdown_once_before_successor_starts() {
     let data_root = tempfile::tempdir().expect("temp root");
     let handler = TestHandler::new();
     handler.block_shutdown();
     let route_gone_started = Arc::new(AtomicBool::new(false));
-    let route_gone_release = Arc::new((Mutex::new(false), Condvar::new()));
+    let route_gone_release = RouteGoneRelease(Arc::new((Mutex::new(false), Condvar::new())));
     let shutdown_calls = Arc::new(AtomicUsize::new(0));
     let runtime_handler = DelayedRouteGoneHandler {
         inner: handler.clone(),
         route_gone_started: Arc::clone(&route_gone_started),
-        route_gone_release: Arc::clone(&route_gone_release),
+        route_gone_release: Arc::clone(&route_gone_release.0),
         shutdown_calls: Arc::clone(&shutdown_calls),
     };
     let shutdown = host_runtime::CancellationToken::new();
@@ -1085,9 +1247,11 @@ async fn delayed_lifecycle_callback_runs_shutdown_once_before_successor_starts()
         .await
         .expect("run returns after the lifecycle-chain wait")
         .expect("run task joins");
+    // Two watches end at about the same time, that of the callback and that of the shutdown, which waits for it. Under load either is the first, and its words stand.
     assert!(
         matches!(result, Err(HostError::LifecycleFatal(ref message))
-            if message.contains("route_gone")),
+            if message.contains("route_gone callback deadline expired")
+                || message.contains("lifecycle callback did not stop before handler shutdown")),
         "the delayed callback must fail shutdown, got {result:?}"
     );
     assert!(
@@ -1110,11 +1274,7 @@ async fn delayed_lifecycle_callback_runs_shutdown_once_before_successor_starts()
         "the reaper must retain the lock after run returns"
     );
 
-    {
-        let (lock, ready) = &*route_gone_release;
-        *lock.lock().expect("route-gone release lock") = true;
-        ready.notify_all();
-    }
+    route_gone_release.open();
     let deadline = tokio::time::Instant::now() + BUDGET;
     while shutdown_calls.load(Ordering::SeqCst) == 0 {
         assert!(
@@ -1450,6 +1610,200 @@ async fn aborting_failed_initialization_cleanup_retains_lock_until_shutdown_stop
     successor.shutdown_gracefully().await;
 }
 
+/// A run dropped while its failed start waits for the shutdown callback hands that wait to the startup cleanup's task.
+/// The instance lock stands once that callback panics.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_abandoned_failed_start_keeps_the_lock_behind_a_shutdown_callback_that_panics() {
+    let data_root = tempfile::tempdir().expect("temp root");
+    let handler = TestHandler::new();
+    handler.fail_init("secondary component failed to initialize");
+    let (entered, running) = std::sync::mpsc::channel();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    handler.hold_shutdown(move || {
+        let _ = entered.send(());
+        let _ = held.recv();
+        panic!("the callback fails");
+    });
+    let config = host_runtime::HostConfig {
+        data_dir: Some(data_root.path().to_path_buf()),
+        ..Default::default()
+    };
+    let task = tokio::spawn(host_runtime::run(
+        handler,
+        config,
+        host_runtime::CancellationToken::new(),
+    ));
+
+    // The failed start waits for the callback, so the abort hands that wait over.
+    running
+        .recv_timeout(BUDGET)
+        .expect("the failed start runs the shutdown callback");
+    task.abort();
+    assert!(task.await.is_err(), "the run task was aborted");
+
+    drop(release);
+    let watched = tokio::time::Instant::now();
+    while watched.elapsed() < Duration::from_millis(500) {
+        let state = host_runtime::probe_lifecycle(
+            Some(data_root.path()),
+            &host_runtime::ProbeFreshness::default(),
+        )
+        .expect("probe")
+        .state;
+        assert_eq!(state, host_runtime::LifecycleState::Stopping);
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
+/// A run dropped while it waits to write the running record again hands its initialized handler to the startup cleanup's task.
+/// That task runs the shutdown callback once and then releases the lock, so a successor starts on the same root.
+#[tokio::test]
+async fn a_run_dropped_at_the_running_records_retry_runs_the_shutdown_callback_and_frees_the_lock()
+{
+    let data_root = tempfile::tempdir().expect("temp root");
+    let handler = TestHandler::new();
+    let record = data_root
+        .path()
+        .join("eidnara/run")
+        .join(host_runtime::LIFECYCLE_RECORD_NAME);
+    // The starting record stands before the initialization starts. A directory under its name then fails each write of the running record.
+    let record_in_init = record.clone();
+    handler.hold_init(move || {
+        std::fs::remove_file(&record_in_init).expect("remove the starting record");
+        std::fs::create_dir(&record_in_init).expect("a directory at the record's name");
+    });
+    handler.block_shutdown();
+    let (entered, running) = tokio::sync::oneshot::channel();
+    handler.hold_shutdown(move || entered.send(()).expect("the test waits for the callback"));
+    let config = host_runtime::HostConfig {
+        data_dir: Some(data_root.path().to_path_buf()),
+        ..Default::default()
+    };
+    let shutdown_calls = Arc::new(AtomicUsize::new(0));
+    let runtime_handler = DelayedRouteGoneHandler {
+        inner: handler.clone(),
+        route_gone_started: Arc::default(),
+        route_gone_release: Arc::default(),
+        shutdown_calls: Arc::clone(&shutdown_calls),
+    };
+    let task = tokio::spawn(host_runtime::run(
+        runtime_handler,
+        config,
+        host_runtime::CancellationToken::new(),
+    ));
+    let publication = support::connection_file(data_root.path());
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    while !publication.exists() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the run publishes ahead of the running record"
+        );
+        tokio::time::sleep(Duration::from_millis(1)).await;
+    }
+    task.abort();
+    assert!(
+        task.await.is_err_and(|end| end.is_cancelled()),
+        "the run was dropped while it waited to write the running record"
+    );
+    std::fs::remove_dir(&record).expect("remove the directory");
+
+    assert!(
+        tokio::time::timeout(BUDGET, running).await.is_ok(),
+        "the cleanup of the dropped run never ran the shutdown callback: {:?}",
+        handler.events()
+    );
+    let successor =
+        assert_lock_released_only_after_shutdown_callback(&handler, data_root.path()).await;
+    let events = handler.events();
+    let shutdowns = events.iter().filter(|event| **event == Event::Shutdown);
+    assert_eq!(shutdowns.count(), 1, "the callback completes once");
+    assert_eq!(
+        shutdown_calls.load(Ordering::SeqCst),
+        1,
+        "the callback is entered once"
+    );
+    successor.shutdown_gracefully().await;
+}
+
+/// The startup's cleanup joins an initialization that missed its deadline ahead of the shutdown callback.
+/// The instance lock stands while that initialization is still in a poll, though the callback returns at once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_missed_start_keeps_the_lock_until_its_initialization_has_ended() {
+    let data_root = tempfile::tempdir().expect("temp root");
+    let state = || {
+        host_runtime::probe_lifecycle(
+            Some(data_root.path()),
+            &host_runtime::ProbeFreshness::default(),
+        )
+        .expect("probe")
+        .state
+    };
+    let handler = TestHandler::new();
+    let (entered, running) = std::sync::mpsc::channel();
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    handler.hold_init(move || {
+        let _ = entered.send(());
+        let _ = held.recv();
+    });
+    // The deadline is also the time the initialization has to enter its poll ahead of the cleanup's abort.
+    let init_deadline = Duration::from_millis(250);
+    let config = host_runtime::HostConfig {
+        data_dir: Some(data_root.path().to_path_buf()),
+        timing: host_runtime::HostTiming {
+            lifecycle_callback_deadline: init_deadline,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    let run = host_runtime::run(
+        handler.clone(),
+        config,
+        host_runtime::CancellationToken::new(),
+    );
+    let result = tokio::time::timeout(BUDGET, run)
+        .await
+        .expect("run returns at the initialization's deadline");
+    assert!(
+        matches!(result, Err(HostError::InitFailed(ref message))
+            if message.contains("initialize deadline expired")),
+        "the held initialization must miss its deadline, got {result:?}"
+    );
+    running
+        .recv_timeout(BUDGET)
+        .expect("the initialization is in its poll");
+
+    // The watch outlasts the deadline and its double, the host's two bounds on a lifecycle callback, so a join that
+    // gives up at either one fails here.
+    let watched = tokio::time::Instant::now();
+    while watched.elapsed() < init_deadline * 3 {
+        assert_eq!(
+            state(),
+            host_runtime::LifecycleState::Stopping,
+            "the lock must stand while the initialization still runs"
+        );
+        assert!(
+            !handler.events().contains(&Event::Shutdown),
+            "the shutdown callback must not run beside the initialization"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+
+    // Behind the initialization's end the callback returns at once, and the cleanup frees the lock.
+    release.send(()).expect("the initialization still runs");
+    let deadline = tokio::time::Instant::now() + BUDGET;
+    while state() != host_runtime::LifecycleState::Stopped {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the lock must release once the initialization and the callback have ended"
+        );
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(
+        handler.events().contains(&Event::Shutdown),
+        "the shutdown callback runs behind the initialization's end"
+    );
+}
+
 /// A setup failure after successful initialization invokes the handler shutdown callback.
 /// After publication succeeds, later setup failures invoke the handler shutdown callback.
 /// An initialized handler can hold stores or background work that only its shutdown callback stops.
@@ -1540,7 +1894,7 @@ async fn concurrent_shutdown_requests_each_settle_exactly_once() {
     // hook so both requests reach the shutdown latch before it commits.
     let response_release = Arc::new((Mutex::new(false), Condvar::new()));
     let hook_release = Arc::clone(&response_release);
-    let host = TestHost::start_with_publish_hook(Arc::new(move |ty, channel| {
+    let host = TestHost::start_with_publish_hook(Arc::new(move |ty, channel, _, _| {
         if ty as u8 == TY_RESPONSE && channel == 0 {
             let (released, changed) = &*hook_release;
             let mut released = released.lock().expect("response gate lock");

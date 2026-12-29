@@ -1,5 +1,7 @@
 # traceability-pointers-resolve
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 `docs/evidence/shm-traceability-v1.json` carries `current_verdict:

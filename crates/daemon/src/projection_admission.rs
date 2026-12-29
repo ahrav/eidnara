@@ -1,11 +1,14 @@
 //! The daemon reads `runtime-manifest.json` and `campaign-evidence.json` from `<home>/search-admission/` to renew one [`HookGate`] for the selected projection. Coverage is not a record: the daemon observes it on that projection and supplies it at every refresh. No selected projection, a missing or refused record, or a closed owner leaves the gate closed. A refresh keeps the grants the new evidence still admits and cancels the hooks it withdraws; neither record enables a hook by itself. Both records are read anew at every refresh, so a writer publishes each by rename, and a pair whose identities disagree is denied by the evaluator rather than installed as approval.
 
 use std::collections::BTreeMap;
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+use std::os::fd::OwnedFd;
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use host_runtime::InstanceError;
 use retrieval::ProjectionIdentity;
+use rustix::fs::{AtFlags, FlockOperation, Mode, OFlags, flock, openat, renameat, unlinkat};
 use serde::Deserialize;
 
 use crate::coverage::ProjectionCoverage;
@@ -14,7 +17,7 @@ use crate::projection_gates::{
     HarnessRun, HookGate, InvalidationIdentity, ManifestRefusal, Renewal, ResourceEvidence,
     RuntimeManifest,
 };
-use crate::projection_lifecycle::{RecordRead, read_owner_only_record};
+use crate::projection_lifecycle::{RecordRead, read_owner_only_record_at};
 
 pub const ADMISSION_DIR: &str = "search-admission";
 pub const MANIFEST_RECORD: &str = "runtime-manifest.json";
@@ -109,7 +112,16 @@ impl AdmissionInputs {
     ///
     /// Returns the first [`InputRefusal`]: a missing, unreadable, refused, or malformed record; a [`ManifestRefusal`]; or an unknown harness or capability name.
     pub fn read(home: &Path) -> Result<Self, InputRefusal> {
-        let dir = home.join(ADMISSION_DIR);
+        let dir = host_runtime::lifecycle::open_owner_only_dir(&home.join(ADMISSION_DIR))
+            .map_err(|error| InputRefusal::Unreadable {
+                record: MANIFEST_RECORD,
+                reason: match error {
+                    InstanceError::Insecure { what, .. } => what.to_owned(),
+                    InstanceError::Io { op, source, .. } => format!("{op}: {:?}", source.kind()),
+                    _ => "admission directory could not be opened safely".to_owned(),
+                },
+            })?
+            .ok_or(InputRefusal::Missing(MANIFEST_RECORD))?;
         Self::parse(
             &read_record(&dir, MANIFEST_RECORD)?,
             read_record(&dir, EVIDENCE_RECORD)?,
@@ -201,7 +213,7 @@ pub enum InstallRefusal {
     #[error("{record} exceeds {limit} bytes")]
     TooLarge { record: &'static str, limit: u64 },
     #[error("the admission directory is refused: {0}")]
-    Directory(&'static str),
+    Directory(String),
     /// `replaced` names the records already renamed into place before the failure.
     #[error(
         "the admission directory could not be written ({replaced:?} already replaced): {reason}"
@@ -212,12 +224,33 @@ pub enum InstallRefusal {
     },
 }
 
-/// Installs an owner's runtime manifest and campaign evidence under `<home>/search-admission/` using the daemon's refresh parser and requiring matching invalidation identities. The directory's exclusive `flock` serializes pair publication across installers. Each record is written owner-only to a temporary file, synced, and renamed into place before the directory is synced; readers see either the prior record or its replacement. The daemon still binds both records to the running projection identity, coverage, and lane before any hook opens.
+/// Installs an owner's runtime manifest and campaign evidence under `<home>/search-admission/` using the daemon's refresh parser and requiring matching invalidation identities.
+/// `home` is the already resolved data root; the destination walk follows no links. The directory's exclusive `flock` serializes pair publication across installers. Each record is written owner-only to a temporary file, synced, and renamed into place before the directory is synced; readers see either the prior record or its replacement. The daemon still binds both records to the running projection identity, coverage, and lane before any hook opens.
 ///
 /// # Errors
 ///
-/// Returns [`InstallRefusal`] for a record the daemon would refuse, a mismatched pair, an oversized record, or a failed write.
+/// Returns [`InstallRefusal`] for a refused directory or record, a mismatched pair, an oversized record, or a failed write.
 pub fn install(home: &Path, manifest: &[u8], campaign: &[u8]) -> Result<(), InstallRefusal> {
+    install_into(home, manifest, campaign, || {})
+}
+
+/// Installs the records, running `admitted` with the destination descriptor held before writing.
+#[cfg(feature = "test-support")]
+pub fn install_with_admitted_directory_for_test(
+    home: &Path,
+    manifest: &[u8],
+    campaign: &[u8],
+    admitted: impl FnOnce(),
+) -> Result<(), InstallRefusal> {
+    install_into(home, manifest, campaign, admitted)
+}
+
+fn install_into(
+    home: &Path,
+    manifest: &[u8],
+    campaign: &[u8],
+    admitted: impl FnOnce(),
+) -> Result<(), InstallRefusal> {
     let limit = crate::projection_lifecycle::MAX_RECORD_BYTES;
     for (record, bytes) in [(MANIFEST_RECORD, manifest), (EVIDENCE_RECORD, campaign)] {
         if bytes.len() as u64 > limit {
@@ -237,51 +270,42 @@ pub fn install(home: &Path, manifest: &[u8], campaign: &[u8]) -> Result<(), Inst
         replaced: replaced.to_vec(),
         reason: error.kind().to_string(),
     };
-    std::fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&dir)
-        .map_err(|error| write(&[], error))?;
-    // Syncing `home` makes a new `search-admission` entry durable before the records inside it are.
-    std::fs::File::open(home)
-        .and_then(|parent| parent.sync_all())
-        .map_err(|error| write(&[], error))?;
-    // The daemon reads the directory without following links and refuses one that is not the caller's own and owner-only, so the installer refuses the same directory before writing into it.
     let directory =
-        crate::projection_lifecycle::open_directory(&dir).map_err(|error| write(&[], error))?;
-    let metadata = directory.metadata().map_err(|error| write(&[], error))?;
-    crate::projection_lifecycle::owner_only_directory(&metadata)
-        .map_err(InstallRefusal::Directory)?;
-    // Explicit descriptor permissions restore owner access when the umask narrows creation modes: 0o700 for the directory and 0o600 for each record.
-    directory
-        .set_permissions(std::fs::Permissions::from_mode(0o700))
-        .map_err(|error| write(&[], error))?;
-    rustix::fs::flock(&directory, rustix::fs::FlockOperation::LockExclusive)
-        .map_err(|error| write(&[], error.into()))?;
+        host_runtime::open_or_create_owner_only_dir(&dir).map_err(|error| match error {
+            error @ InstanceError::Io { .. } => InstallRefusal::Write {
+                replaced: Vec::new(),
+                reason: error.to_string(),
+            },
+            other => InstallRefusal::Directory(other.to_string()),
+        })?;
+    admitted();
+    flock(&directory, FlockOperation::LockExclusive).map_err(|error| write(&[], error.into()))?;
     let unique = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| since.as_nanos());
     for (record, bytes) in [(MANIFEST_RECORD, manifest), (EVIDENCE_RECORD, campaign)] {
-        let temp = dir.join(format!(".{record}.{}-{unique}", std::process::id()));
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&temp)
-            .map_err(|error| write(&replaced, error))?;
+        let temp = format!(".{record}.{}-{unique}", std::process::id());
+        let output = openat(
+            &directory,
+            temp.as_str(),
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            Mode::from_raw_mode(0o600),
+        )
+        .map_err(|error| write(&replaced, error.into()))?;
+        let mut file = std::fs::File::from(output);
         let written = file
             .set_permissions(std::fs::Permissions::from_mode(0o600))
             .and_then(|()| std::io::Write::write_all(&mut file, bytes))
             .and_then(|()| file.sync_all());
-        if let Err(error) = written.and_then(|()| std::fs::rename(&temp, dir.join(record))) {
-            let _ = std::fs::remove_file(&temp);
+        if let Err(error) = written.and_then(|()| {
+            renameat(&directory, temp.as_str(), &directory, record).map_err(std::io::Error::from)
+        }) {
+            let _ = unlinkat(&directory, temp.as_str(), AtFlags::empty());
             return Err(write(&replaced, error));
         }
         replaced.push(record);
     }
-    directory
-        .sync_all()
-        .map_err(|error| write(&replaced, error))
+    rustix::fs::fsync(&directory).map_err(|error| write(&replaced, error.into()))
 }
 
 fn bounded_name(name: &str) -> String {
@@ -315,8 +339,8 @@ fn bounded_manifest_refusal(refusal: ManifestRefusal) -> ManifestRefusal {
     }
 }
 
-fn read_record(dir: &Path, record: &'static str) -> Result<serde_json::Value, InputRefusal> {
-    let bytes = match read_owner_only_record(dir, record) {
+fn read_record(dir: &OwnedFd, record: &'static str) -> Result<serde_json::Value, InputRefusal> {
+    let bytes = match read_owner_only_record_at(dir, record) {
         Ok(RecordRead::Bytes(bytes)) => bytes,
         Ok(RecordRead::Absent) => return Err(InputRefusal::Missing(record)),
         Ok(RecordRead::Refused(reason)) => return Err(InputRefusal::Refused { record, reason }),

@@ -115,7 +115,9 @@ struct Inner {
     events: Mutex<Vec<Event>>,
     identities: Mutex<Vec<(RouteHandle, RouteIdentity)>>,
     dispatches: AtomicUsize,
+    output_asks: AtomicUsize,
     output_reservations: AtomicUsize,
+    output_fills: AtomicUsize,
     bind_policy: Mutex<BindPolicy>,
     bind_gate: tokio::sync::Semaphore,
     binds_in_flight: AtomicUsize,
@@ -125,16 +127,18 @@ struct Inner {
     init_result: Mutex<Result<(), String>>,
     block_init: Mutex<bool>,
     init_gate: tokio::sync::Semaphore,
+    init_hold: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     hang_route_gone: Mutex<bool>,
     block_route_gone: Mutex<bool>,
     route_gone_gate: tokio::sync::Semaphore,
     panic_route_gone: Mutex<bool>,
     block_shutdown: Mutex<bool>,
     shutdown_gate: tokio::sync::Semaphore,
+    shutdown_hold: Mutex<Option<Box<dyn FnOnce() + Send>>>,
     block_runtime_drop: AtomicBool,
     runtime_drop_started: AtomicBool,
     runtime_drop_gate: (Mutex<bool>, Condvar),
-    /// The `blocking_hold` closure waits on this gate from its blocking thread.
+    /// The closures of the `blocking_hold` family wait on this gate from their blocking thread.
     blocking_gate: Arc<(Mutex<bool>, Condvar)>,
     blocking_started: Arc<AtomicUsize>,
     /// Incremented when the `blocking_hold` closure's captured charge is dropped.
@@ -179,7 +183,9 @@ impl TestHandler {
                 events: Mutex::new(Vec::new()),
                 identities: Mutex::new(Vec::new()),
                 dispatches: AtomicUsize::new(0),
+                output_asks: AtomicUsize::new(0),
                 output_reservations: AtomicUsize::new(0),
+                output_fills: AtomicUsize::new(0),
                 bind_policy: Mutex::new(BindPolicy::AcceptAll),
                 bind_gate: tokio::sync::Semaphore::new(0),
                 binds_in_flight: AtomicUsize::new(0),
@@ -189,12 +195,14 @@ impl TestHandler {
                 init_result: Mutex::new(Ok(())),
                 block_init: Mutex::new(false),
                 init_gate: tokio::sync::Semaphore::new(0),
+                init_hold: Mutex::new(None),
                 hang_route_gone: Mutex::new(false),
                 block_route_gone: Mutex::new(false),
                 route_gone_gate: tokio::sync::Semaphore::new(0),
                 panic_route_gone: Mutex::new(false),
                 block_shutdown: Mutex::new(false),
                 shutdown_gate: tokio::sync::Semaphore::new(0),
+                shutdown_hold: Mutex::new(None),
                 block_runtime_drop: AtomicBool::new(false),
                 runtime_drop_started: AtomicBool::new(false),
                 runtime_drop_gate: (Mutex::new(false), Condvar::new()),
@@ -209,7 +217,7 @@ impl TestHandler {
         }
     }
 
-    /// How many `blocking_hold` closures have started on their thread.
+    /// How many closures of the `blocking_hold` family have started on their thread.
     pub fn blocking_started(&self) -> usize {
         self.inner.blocking_started.load(Ordering::SeqCst)
     }
@@ -229,7 +237,7 @@ impl TestHandler {
         self.inner.blocking_refused.load(Ordering::SeqCst)
     }
 
-    /// Lets every held `blocking_hold` closure finish.
+    /// Lets every held closure of the `blocking_hold` family finish.
     pub fn release_blocking(&self) {
         let (lock, ready) = &*self.inner.blocking_gate;
         *lock.lock().expect("blocking gate lock") = true;
@@ -256,8 +264,18 @@ impl TestHandler {
         self.inner.direct_outlived_handler.load(Ordering::SeqCst)
     }
 
+    /// How many `reserve_then_await_completion` handlers have asked for their reservation.
+    pub fn output_ask_count(&self) -> usize {
+        self.inner.output_asks.load(Ordering::SeqCst)
+    }
+
     pub fn output_reservation_count(&self) -> usize {
         self.inner.output_reservations.load(Ordering::SeqCst)
+    }
+
+    /// How many `reserve_then_await_completion` handlers have filled their answer.
+    pub fn output_fill_count(&self) -> usize {
+        self.inner.output_fills.load(Ordering::SeqCst)
     }
 
     pub fn binds(&self) -> Vec<RouteHandle> {
@@ -338,6 +356,11 @@ impl TestHandler {
         self.inner.init_gate.add_permits(1);
     }
 
+    /// `initialize` runs `hold` synchronously on the thread polling the initialization future.
+    pub fn hold_init(&self, hold: impl FnOnce() + Send + 'static) {
+        *self.inner.init_hold.lock().expect("init hold lock") = Some(Box::new(hold));
+    }
+
     pub fn hang_route_gone(&self) {
         *self.inner.hang_route_gone.lock().expect("hang lock") = true;
     }
@@ -369,6 +392,11 @@ impl TestHandler {
 
     pub fn release_shutdown(&self) {
         self.inner.shutdown_gate.add_permits(1);
+    }
+
+    /// `shutdown` runs `hold` synchronously on the thread polling the shutdown future.
+    pub fn hold_shutdown(&self, hold: impl FnOnce() + Send + 'static) {
+        *self.inner.shutdown_hold.lock().expect("shutdown hold lock") = Some(Box::new(hold));
     }
 
     fn push(&self, event: Event) {
@@ -423,6 +451,10 @@ impl HostHandler for TestHandler {
     }
 
     async fn initialize(&self, _init: host_runtime::HostInit) -> Result<(), InitError> {
+        let hold = self.inner.init_hold.lock().expect("init hold lock").take();
+        if let Some(hold) = hold {
+            hold();
+        }
         if *self.inner.block_init.lock().expect("init block lock") {
             let _permit = self
                 .inner
@@ -544,6 +576,7 @@ impl HostHandler for TestHandler {
             }
             "reserve_then_await_completion" => {
                 let len = request["bytes"].as_u64().unwrap_or(1) as usize;
+                self.inner.output_asks.fetch_add(1, Ordering::SeqCst);
                 let Ok(mut body) = ctx.reserve_output(len).await else {
                     return output_error();
                 };
@@ -558,6 +591,7 @@ impl HostHandler for TestHandler {
                     .forget();
                 body.resize(len, 0)
                     .expect("reservation matches response length");
+                self.inner.output_fills.fetch_add(1, Ordering::SeqCst);
                 RequestOutcome::Response {
                     body,
                     binary: false,
@@ -650,7 +684,22 @@ impl HostHandler for TestHandler {
                 });
                 response
             }
-            "blocking_hold" | "blocking_detached" | "blocking_panic" | "blocking_cooperative" => {
+            "blocking_hold"
+            | "blocking_hold_egress"
+            | "blocking_detached"
+            | "blocking_panic"
+            | "blocking_cooperative" => {
+                // `blocking_hold_egress` also carries a reservation of every ordinary egress byte
+                // (`EGRESS_RESERVED_BYTES` with the header) into its closure, where a cancellation
+                // does not end it as it ends a handler's wait.
+                let reserved = if mode == "blocking_hold_egress" {
+                    let Ok(reserved) = ctx.reserve_output(64 * 1024 * 1024).await else {
+                        return output_error();
+                    };
+                    Some(reserved)
+                } else {
+                    None
+                };
                 let Some(charge) = ctx.try_reserve_resident(1024) else {
                     return RequestOutcome::error(
                         "scratch_exhausted",
@@ -688,6 +737,7 @@ impl HostHandler for TestHandler {
                             .0;
                     }
                     drop(charge);
+                    drop(reserved);
                     b"held-done".to_vec()
                 });
                 if mode == "blocking_detached" || cooperative {
@@ -738,6 +788,15 @@ impl HostHandler for TestHandler {
     }
 
     async fn shutdown(&self) {
+        let hold = self
+            .inner
+            .shutdown_hold
+            .lock()
+            .expect("shutdown hold lock")
+            .take();
+        if let Some(hold) = hold {
+            hold();
+        }
         if *self
             .inner
             .block_shutdown
@@ -753,6 +812,12 @@ impl HostHandler for TestHandler {
         }
         self.push(Event::Shutdown);
     }
+}
+
+/// An empty data root by its real path: the temporary directory can lie behind a link, which the host follows.
+pub fn temp_data_root() -> tempfile::TempDir {
+    let real = std::fs::canonicalize(std::env::temp_dir()).expect("the temporary directory");
+    tempfile::tempdir_in(real).expect("temp data root")
 }
 
 pub struct TestHost {
@@ -791,18 +856,20 @@ impl TestHost {
         Self::try_start_with_publish_hook(handler, tweak, None).await
     }
 
-    async fn try_start_with_publish_hook(
+    pub async fn try_start_with_publish_hook(
         handler: TestHandler,
         tweak: impl FnOnce(&mut HostConfig),
         publish_hook: Option<host_runtime::ring_transport::PublishHook>,
     ) -> Result<Self, HostError> {
-        let data_root = tempfile::tempdir().expect("temp data root");
+        let data_root = temp_data_root();
         let mut config = HostConfig {
             data_dir: Some(data_root.path().to_path_buf()),
             daemon_ver: "eidnara-host/test".to_owned(),
             limits: HostLimits {
                 // The limit must accommodate one 64 MiB frame.
                 max_resident_bytes: host_runtime::config::MIN_RESIDENT_BYTES * 2,
+                // The tests count the capacity of `max_connections` exactly.
+                own_connections: 0,
                 ..Default::default()
             },
             ..Default::default()
@@ -882,8 +949,13 @@ impl TestHost {
             .expect("negotiated connection")
     }
 
-    pub async fn shutdown(mut self) -> Result<(), HostError> {
+    pub async fn shutdown(self) -> Result<(), HostError> {
         self.shutdown.cancel();
+        self.ended().await
+    }
+
+    /// Joins a host that something else has stopped, such as a client's `host.shutdown`, and signals nothing itself.
+    pub async fn ended(mut self) -> Result<(), HostError> {
         let join = self.join.take().expect("host runs once");
         tokio::time::timeout(Duration::from_secs(20), join)
             .await
@@ -1031,7 +1103,7 @@ impl CompositeTestHost {
         handler: H,
         tweak: impl FnOnce(&mut HostConfig),
     ) -> Result<Self, HostError> {
-        let data_root = tempfile::tempdir().expect("temp data root");
+        let data_root = temp_data_root();
         let mut config = HostConfig {
             data_dir: Some(data_root.path().to_path_buf()),
             daemon_ver: "eidnara-host/test".to_owned(),

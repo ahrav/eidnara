@@ -6,6 +6,7 @@ import {
     mkdtempSync,
     readdirSync,
     readFileSync,
+    realpathSync,
     rmSync,
     symlinkSync,
     writeFileSync,
@@ -79,8 +80,8 @@ describe("data-path", () => {
         expect(getCacheDir()).toBe(path.join(os.homedir(), ".cache"));
     });
 
-    test("getDataDir falls back to <homedir>/.local/share for an unset, empty, or relative XDG_DATA_HOME like the daemon does", () => {
-        // The daemon's `default_data_root` treats an empty or relative value as absent; a
+    test("getDataDir falls back to <homedir>/.local/share for an unset, empty, or relative XDG_DATA_HOME", () => {
+        // The fallback is the plugin's own: the daemon refuses an empty or relative value. A
         // verbatim "" would join into a cwd-relative tree the daemon never writes.
         for (const value of [undefined, "", "relative/data"]) {
             if (value === undefined) delete process.env.XDG_DATA_HOME;
@@ -143,6 +144,39 @@ describe("data-path", () => {
             }
         },
     );
+
+    test("getOpenCodeDbPath anchors relative paths before the project changes cwd", () => {
+        const scratch = mkdtempSync(path.join(os.tmpdir(), "eidnara-opencode-db-cwd-"));
+        try {
+            const startup = realpathSync(scratch);
+            mkdirSync(path.join(startup, "project"));
+            const moduleUrl = new URL("./data-path.ts", import.meta.url).href;
+            const script = `
+                const { getOpenCodeDbPath } = await import(${JSON.stringify(moduleUrl)});
+                process.chdir("project");
+                const paths = ["first", "second"].map((name) => {
+                    process.env.XDG_DATA_HOME = name;
+                    process.env.OPENCODE_DB = "nested/" + name + ".db";
+                    return getOpenCodeDbPath();
+                });
+                console.log(JSON.stringify(paths));
+            `;
+            const child = Bun.spawnSync({
+                cmd: [process.execPath, "--eval", script],
+                cwd: startup,
+                stdout: "pipe",
+                stderr: "pipe",
+            });
+            expect(child.exitCode, child.stderr.toString()).toBe(0);
+            expect(JSON.parse(child.stdout.toString())).toEqual(
+                ["first", "second"].map((name) =>
+                    path.join(startup, name, "opencode", "nested", `${name}.db`),
+                ),
+            );
+        } finally {
+            rmSync(scratch, { recursive: true, force: true });
+        }
+    });
 
     test("getEidnaraStorageDir honors EIDNARA_TEST_DATA_DIR when XDG_DATA_HOME is unset or relative", () => {
         // When XDG_DATA_HOME is unset, test fallbacks must not resolve to shared storage.

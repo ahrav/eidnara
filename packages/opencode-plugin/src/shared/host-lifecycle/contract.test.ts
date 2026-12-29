@@ -66,6 +66,16 @@ describe("parseDaemonResult", () => {
         expect(parsed.versions.daemon).toBe("eidnara-host/0.1.0");
     });
 
+    test("takes the versions with and without the daemon's wire word", () => {
+        const { versions } = validResult() as { versions: Record<string, unknown> };
+        const parsed = (wire: unknown) =>
+            parseDaemonResult(JSON.stringify(validResult({ versions: { ...versions, wire } })));
+        expect(parsed(undefined).versions).toEqual(versions as never);
+        for (const wire of [null, "ab".repeat(32)]) expect(parsed(wire).versions.wire).toBe(wire);
+        for (const wire of [7, "", "unknown", "AB".repeat(32), "zz".repeat(32)])
+            expect(() => parsed(wire)).toThrow(ContractViolation);
+    });
+
     test("accepts a closed aws_credentials observation and refuses any other shape", () => {
         const block = {
             kind: "profile",
@@ -87,6 +97,91 @@ describe("parseDaemonResult", () => {
             expect(() =>
                 parseDaemonResult(JSON.stringify(validResult({ aws_credentials: bad }))),
             ).toThrow(ContractViolation);
+        }
+    });
+
+    test("accepts the daemon's summarizer failures and refuses any other shape", () => {
+        const failures = {
+            pi: {
+                model_chain_digest: "0a".repeat(32),
+                models: [{ position: 1, cause: "refused" }],
+            },
+        };
+        expect(
+            parseDaemonResult(JSON.stringify(validResult({ summarizer_failures: failures })))
+                .summarizer_failures,
+        ).toEqual(failures);
+        expect(
+            parseDaemonResult(JSON.stringify(validResult())).summarizer_failures,
+        ).toBeUndefined();
+        for (const bad of [null, {}, [failures.pi], { pi: { models: failures.pi.models } }]) {
+            expect(() =>
+                parseDaemonResult(JSON.stringify(validResult({ summarizer_failures: bad }))),
+            ).toThrow(ContractViolation);
+        }
+    });
+
+    test("accepts the daemon's capture queue and refuses a part of it", () => {
+        const queue = {
+            waiting: 3,
+            leased: 1,
+            retrying: 2,
+            paused: 1,
+            prepared: 0,
+            oldest_pending_age_ms: 93_600_000,
+            next_pause_end_in_ms: 1_767_000,
+            stored: 12,
+            given_up: 1,
+            ended: 0,
+            refused: 16,
+            sampled_at_ms: 1_798_337_218_984,
+        };
+        const parsed = (memory_capture: unknown) =>
+            parseDaemonResult(JSON.stringify(validResult({ memory_capture }))).memory_capture;
+        expect(parsed(queue)).toEqual(queue);
+        expect(parseDaemonResult(JSON.stringify(validResult())).memory_capture).toBeUndefined();
+        for (const bad of [null, {}, [queue], { ...queue, waiting: "3" }]) {
+            expect(() => parsed(bad)).toThrow(ContractViolation);
+        }
+    });
+
+    test("accepts a limit on open files that is too low and refuses any other shape", () => {
+        const files = { limit: 700, needed: 864 };
+        const parsed = (open_files: unknown) =>
+            parseDaemonResult(JSON.stringify(validResult({ open_files }))).open_files;
+        expect(parsed(files)).toEqual(files);
+        expect(parseDaemonResult(JSON.stringify(validResult())).open_files).toBeUndefined();
+        for (const bad of [
+            null,
+            {},
+            { limit: 864, needed: 864 },
+            { limit: -1, needed: 864 },
+            { limit: "700", needed: 864 },
+            { ...files, pid: 1 },
+        ])
+            expect(() => parsed(bad)).toThrow(ContractViolation);
+    });
+
+    test("accepts the shown form of the Bedrock address and refuses one that can hold a key", () => {
+        const parse = (value: unknown) =>
+            parseDaemonResult(JSON.stringify(validResult({ bedrock_endpoint: value })));
+        for (const told of ["https://gw.corp:8443", null]) {
+            expect(parse(told).bedrock_endpoint).toBe(told);
+        }
+        expect("bedrock_endpoint" in parseDaemonResult(JSON.stringify(validResult()))).toBe(false);
+        for (const bad of ["https://user:canary@gw.corp", { address: "https://gw.corp" }]) {
+            expect(() => parse(bad)).toThrow(ContractViolation);
+        }
+    });
+
+    test("accepts the names of the daemon's network settings and refuses anything beside them", () => {
+        const network = { taken: ["HTTPS_PROXY"], left_out: { NO_PROXY: "value_too_long" } };
+        const parse = (value: unknown) =>
+            parseDaemonResult(JSON.stringify(validResult({ network: value }))).network;
+        expect(parse(network)).toEqual(network as never);
+        expect(parseDaemonResult(JSON.stringify(validResult())).network).toBeUndefined();
+        for (const bad of [null, { ...network, taken: ["http://user:canary@proxy"] }]) {
+            expect(() => parse(bad)).toThrow(ContractViolation);
         }
     });
 
@@ -195,6 +290,24 @@ describe("parseDaemonResult", () => {
         expect(legal.readiness?.local_embeddings?.reason).toBe("local_embeddings_unsupported");
     });
 
+    test("an idle embedding lane is healthy, and no other component is idle", () => {
+        const withReadiness = (readiness: Record<string, unknown>) =>
+            JSON.stringify(validResult({ readiness }));
+        const idle = { state: "idle", reason: "healthy" };
+        const parsed = parseDaemonResult(withReadiness({ local_embeddings: idle }));
+        expect(parsed.readiness?.local_embeddings?.state).toBe("idle");
+        expect(() =>
+            parseDaemonResult(
+                withReadiness({
+                    local_embeddings: { state: "idle", reason: "local_embeddings_starting" },
+                }),
+            ),
+        ).toThrow(/readiness\.local_embeddings/);
+        expect(() => parseDaemonResult(withReadiness({ storage: idle }))).toThrow(
+            /readiness\.storage\.state is outside its closed set/,
+        );
+    });
+
     test("kernel readiness admits its warn-class ready reasons and rejects contradictions", () => {
         const withKernel = (kernel: unknown) =>
             JSON.stringify(
@@ -207,6 +320,7 @@ describe("parseDaemonResult", () => {
             );
         for (const [state, reason] of [
             ["ready", "healthy"],
+            ["ready", "kernel_commit_refused_for_storage"],
             ["ready", "kernel_lagging"],
             ["ready", "kernel_capacity_warn"],
             ["ready", "no_required_consumer"],
@@ -233,6 +347,7 @@ describe("parseDaemonResult", () => {
         for (const [reason, remediation] of [
             ["kernel_lagging", "inspect_kernel_projector"],
             ["kernel_capacity_warn", "inspect_storage"],
+            ["kernel_commit_refused_for_storage", "inspect_storage"],
             ["no_required_consumer", null],
             ["local_embeddings_unsupported", null],
         ] as const) {
@@ -622,12 +737,12 @@ describe("parseDaemonResult", () => {
     });
 
     test("unavailable admits the reasons the binary pairs with an unresolved data root", () => {
-        const withReason = (reason: string, remediation: string | null) =>
+        const withReason = (reason: string, remediation: string | null, state = "unavailable") =>
             JSON.stringify(
                 validResult({
                     command: "start",
                     ok: false,
-                    state: "unavailable",
+                    state,
                     reason,
                     remediation,
                     readiness: null,
@@ -636,6 +751,8 @@ describe("parseDaemonResult", () => {
             );
         for (const [reason, remediation] of [
             ["no_data_dir", "set_data_directory"],
+            ["data_dir_too_long", "set_data_directory"],
+            ["data_dir_insecure", "secure_data_directory"],
             ["harness_unavailable", "restart_with_supported_harness"],
             ["harness_unavailable", null],
             ["internal_error", "report_bug"],
@@ -643,10 +760,23 @@ describe("parseDaemonResult", () => {
             const parsed = parseDaemonResult(withReason(reason, remediation));
             expect(parsed.state).toBe("unavailable");
             expect(parsed.reason).toBe(reason);
+            expect(parsed.remediation).toBe(remediation);
+        }
+        for (const [reason, remediation] of [
+            ["data_dir_too_long", "set_data_directory"],
+            ["data_dir_insecure", "secure_data_directory"],
+        ] as const) {
+            expect(() => parseDaemonResult(withReason(reason, remediation, "stopped"))).toThrow(
+                /state contradicts the selected reason/,
+            );
         }
         expect(() => parseDaemonResult(withReason("not_running", "run_daemon_start"))).toThrow(
             ContractViolation,
         );
+        // This reason pins no state of its own, so the list of `unavailable` alone refuses it.
+        expect(() =>
+            parseDaemonResult(withReason("native_payload_missing", "install_native_payload")),
+        ).toThrow(/unavailable is legal only with/);
     });
 
     test("a successful verdict must be one its command can produce", () => {
@@ -855,9 +985,8 @@ describe("reason vocabulary pins", () => {
         expect(harnessRemediationFor("provider_unsupported")).toBeNull();
         expect(harnessRemediationFor("auth_mechanism_unsupported")).toBeNull();
         expect(harnessRemediationFor("descriptor_absent")).toBe("restart_with_supported_harness");
-        expect(harnessRemediationFor("credential_snapshot_mismatch")).toBe(
-            "restart_with_supported_harness",
-        );
+        // No harness is at fault here, and the notice of a route's differences has the steps.
+        expect(harnessRemediationFor("credential_snapshot_mismatch")).toBeNull();
         expect(() => harnessRemediationFor("novel_reason")).toThrow(ContractViolation);
     });
 });
@@ -1036,6 +1165,27 @@ describe("pre-native root classifier", () => {
             });
             chmodSync(path.join(dataRoot, "eidnara"), 0o755);
             expect(classifyPreNativeRoots(dataRoot)).toEqual({ kind: "absent" });
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+
+    test("a group-writable data root is a hazard but for a user with a private group", () => {
+        const root = tempRoot();
+        try {
+            const dataRoot = path.join(root, "data-root");
+            mkdirSync(dataRoot);
+            chmodSync(dataRoot, 0o775);
+            // The ids of the account that runs the test decide which answer is right.
+            const uid = process.geteuid?.();
+            const privateGroup =
+                uid !== 0 &&
+                uid !== 65_534 &&
+                uid === process.getegid?.() &&
+                uid === lstatSync(dataRoot).gid;
+            expect(classifyPreNativeRoots(dataRoot)).toEqual(
+                privateGroup ? { kind: "absent" } : { kind: "hazard", hazard: "unsafe_ancestor" },
+            );
         } finally {
             rmSync(root, { recursive: true, force: true });
         }

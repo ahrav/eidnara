@@ -195,6 +195,15 @@ impl Rig {
     }
 
     fn republish(&self, target: Option<&HandoffTarget>, now_ms: i64) -> RepublishOutcome {
+        self.republish_for(target, now_ms, None)
+    }
+
+    fn republish_for(
+        &self,
+        target: Option<&HandoffTarget>,
+        now_ms: i64,
+        summarizer_run: Option<&crate::summarizer_failures::AdmittedRun>,
+    ) -> RepublishOutcome {
         republish_reserved(RepublishRequest {
             store: &self.store,
             session_id: SESSION,
@@ -205,6 +214,7 @@ impl Rig {
             publication_fence: None,
             collect_user_memory_candidates: false,
             memory_enabled: true,
+            summarizer_run,
         })
         .unwrap()
     }
@@ -275,7 +285,6 @@ impl Rig {
                 validated: &validated,
                 collect_user_memory_candidates: false,
                 publication_floor_ordinal: end + 1,
-                chunk_transcript: "U: transcript",
                 boundary_dates: &BTreeMap::new(),
                 created_at_ms: now_ms,
                 now_ms,
@@ -408,7 +417,6 @@ fn pending_publication(validated: &ValidatedChunk) -> memory_store::PendingPubli
     memory_store::PendingPublication {
         validated_json: serde_json::to_string(validated).unwrap(),
         aliases_json: serde_json::to_string(&aliases()).unwrap(),
-        chunk_transcript: "U: transcript".to_string(),
         boundary_dates: BTreeMap::new(),
         publication_floor_ordinal: 5,
         collect_user_memory_candidates: false,
@@ -869,6 +877,38 @@ fn a_fence_refusal_after_the_reservation_settles_the_job_without_progress() {
     assert_eq!(rig.state().memory_reviewer_reservation, None);
 }
 
+/// The deadline of a credential's source that the firing held is the floor of the rest behind a republication too.
+#[test]
+fn a_refused_republication_rests_no_shorter_than_the_source_that_the_firing_held() {
+    let rig = Rig::open();
+    let _ = activation(rig.handoff(t0()).unwrap());
+    let held_until = t0() + 3_600_000;
+    rig.persist(HistorySummarizerDurableState {
+        consecutive_refusals: 1,
+        source_retry_at_ms: Some(held_until),
+        ..rig.state()
+    });
+    rig.store.upsert_block_identities_for_test(
+        SESSION,
+        [(
+            "m2".to_string(),
+            vec![memory_store::BlockIdentity {
+                kind_tag: "text".to_string(),
+                byte_fingerprint: "content-b".to_string(),
+            }],
+        )],
+    );
+    let target = rig.target();
+    assert_eq!(
+        rig.republish(Some(&target), t0() + 1),
+        RepublishOutcome::Settled
+    );
+    let after = rig.state();
+    assert_eq!(after.state, HistorySummarizerPhase::Idle);
+    assert_eq!(after.consecutive_refusals, 2);
+    assert_eq!(after.failure_backoff_at_ms, Some(held_until));
+}
+
 #[test]
 fn a_late_publication_records_expiry_and_never_resurrects_the_reservation() {
     let rig = Rig::open();
@@ -1009,6 +1049,7 @@ fn chunk_from(
             .collect(),
         present_ordinals: (start..=end).collect(),
         tool_only_ranges: vec![],
+        tool_only_ordinals: vec![],
         completed_tool_arcs: vec![],
     }
 }
@@ -1019,11 +1060,21 @@ fn publish_accepted_chunk(
     target: &HandoffTarget,
     start: u64,
 ) -> Result<(), HistorySummarizerDriveError> {
+    publish_accepted_chunk_over(rig, target, start, aliases_from(start))
+}
+
+/// As [`publish_accepted_chunk`], with `aliases` as the chunk's alias table.
+fn publish_accepted_chunk_over(
+    rig: &Rig,
+    target: &HandoffTarget,
+    start: u64,
+    aliases: FrozenAliasTable,
+) -> Result<(), HistorySummarizerDriveError> {
     use crate::history_summarizer_producer::ProducerOutput;
     use crate::history_summarizer_validate::ValidateOptions;
 
     let end = start + 2;
-    let chunk = chunk_from(start, aliases_from(start));
+    let chunk = chunk_from(start, aliases);
     let text = format!(
         r#"<output><history_segments><history_segment start="{start}" end="{}" title="arc" episode_type="feature" importance="60"><p1>arc</p1><p2>arc</p2><p3>arc</p3><p4 /></history_segment></history_segments><facts><PROJECT_RULES>
 * [s1:0-11] [s2:0-22] Run bun install before building.
@@ -1035,6 +1086,8 @@ fn publish_accepted_chunk(
         session_id: SESSION,
         project_path: PROJECT,
         awaiting: rig.state(),
+        failures_if_refused: None,
+        falls_back: false,
         output: ProducerOutput {
             text,
             length_capped: false,
@@ -1042,7 +1095,6 @@ fn publish_accepted_chunk(
         },
         observed_chunk_fingerprint: "fp",
         validation_chunk: &chunk,
-        chunk_transcript: "U: transcript",
         boundary_dates: &BTreeMap::new(),
         prior_history_segments: &[],
         validate_options: ValidateOptions {
@@ -1193,6 +1245,35 @@ fn every_accepted_chunk_published_while_the_gate_is_not_open_records_the_nonadmi
     );
 }
 
+/// A block that alternates short prose and tag lines has a range for each line of prose. The
+/// retained publication holds no range, so their count takes no accepted fact set past the
+/// store's text bound.
+#[test]
+fn a_chunk_with_many_user_text_ranges_reserves_its_accepted_facts() {
+    use crate::chunk_text::{normalize_text, user_text_ranges};
+    let rig = Rig::open();
+    let mut awaiting = publishing_state(3);
+    awaiting.state = HistorySummarizerPhase::AwaitingProducer;
+    awaiting.chunk_range = Some(HistorySummarizerChunkRange {
+        from_ordinal: 2,
+        to_ordinal: 4,
+    });
+    rig.persist(awaiting);
+    let mut aliases = aliases_from(2);
+    let cited = &mut aliases.aliases[0];
+    let native = format!("{}\n{}", cited.presented, "<b>c</b>\na\n".repeat(25_000));
+    cited.presented = normalize_text(&native);
+    let part = (cited.presented.clone(), Some((&*native, native.len())));
+    cited.user_text = user_text_ranges("user", "m2", &[part]);
+    assert_eq!(cited.user_text.len(), 25_001);
+    let bytes = serde_json::to_string(&aliases).unwrap().len();
+    assert!(bytes > memory_store::MAX_DURABLE_TEXT_BYTES, "{bytes}");
+    publish_accepted_chunk_over(&rig, &rig.target(), 2, aliases).unwrap();
+    assert_eq!(rig.state().memory_reviewer_nonadmission.latest, None);
+    let ready = rig.store.ready_memory_reviewer_jobs(PROJECT, 8, t0());
+    assert_eq!(ready.unwrap().len(), 1);
+}
+
 /// A job an abandoned firing left reserved is not adopted while the gate is closed: the next firing with identical facts records `memory_reviewer_unavailable` and the job keeps its binding.
 #[test]
 fn a_closed_gate_adopts_no_orphaned_reservation() {
@@ -1239,10 +1320,22 @@ fn a_reservation_held_when_the_gate_closes_still_republishes_and_settles() {
         RestartAction::RepublishReserved { firing_seq: 3 }
     );
     let target = rig.target();
+    // The firing began behind another session's failure in the same daemon.
+    let reported = crate::summarizer_failures::SummarizerFailures::default();
+    let failed = [(
+        1,
+        memory_store::summarizer_timeline::ModelFailureCause::Refused,
+    )];
+    reported
+        .admit("pi", "another session")
+        .failed("chain", failed.into_iter());
+    reported.admit("pi", SESSION).started();
+    let run = reported.resume("pi", SESSION);
     assert_eq!(
-        rig.republish(Some(&target), t0() + 2),
+        rig.republish_for(Some(&target), t0() + 2, Some(&run)),
         RepublishOutcome::Published
     );
+    assert_eq!(reported.to_json(), None, "the session has its summary");
     assert!(matches!(
         rig.job(&reservation.causal_identity).state,
         MemoryReviewerJobState::Ready(_)
@@ -1408,10 +1501,11 @@ fn the_publication_path_hands_accepted_facts_off_and_records_rejected_ones() {
             session_id: SESSION,
             project_path: PROJECT,
             awaiting,
+            failures_if_refused: None,
+            falls_back: false,
             output,
             observed_chunk_fingerprint: "fp",
             validation_chunk: chunk,
-            chunk_transcript: "U: transcript",
             boundary_dates: &BTreeMap::new(),
             prior_history_segments: prior,
             validate_options: ValidateOptions {
@@ -1652,7 +1746,22 @@ fn restart_republishes_a_reserved_firing_without_a_model_run() {
     );
     assert_eq!(rig.state().state, HistorySummarizerPhase::Publishing);
     // Without the Kernel the staged subject cannot be verified; nothing moves.
-    assert_eq!(rig.republish(None, t0() + 1), RepublishOutcome::Retained);
+    let reported = crate::summarizer_failures::SummarizerFailures::default();
+    let failed = [(
+        1,
+        memory_store::summarizer_timeline::ModelFailureCause::Refused,
+    )];
+    reported
+        .admit("pi", "another session")
+        .failed("chain", failed.into_iter());
+    let warned = reported.to_json();
+    assert!(warned.is_some());
+    let run = reported.resume("pi", SESSION);
+    assert_eq!(
+        rig.republish_for(None, t0() + 1, Some(&run)),
+        RepublishOutcome::Retained
+    );
+    assert_eq!(reported.to_json(), warned, "nothing is published yet");
     assert_eq!(
         rig.state().memory_reviewer_reservation,
         Some(reservation.clone())
@@ -1660,8 +1769,13 @@ fn restart_republishes_a_reserved_firing_without_a_model_run() {
     assert!(rig.store.load_history_segments(SESSION).unwrap().is_empty());
     // With it, the retained publication commits and activates the same job.
     let target = rig.target();
-    let outcome = rig.republish(Some(&target), t0() + 2);
+    let outcome = rig.republish_for(Some(&target), t0() + 2, Some(&run));
     assert_eq!(outcome, RepublishOutcome::Published);
+    assert_eq!(
+        reported.to_json(),
+        warned,
+        "the other session failed in this daemon, and the summary is of a run before it"
+    );
     let job = rig.job(&reservation.causal_identity);
     assert!(
         matches!(job.state, MemoryReviewerJobState::Ready(_)),
@@ -1795,6 +1909,8 @@ fn a_production_reservation_republishes_after_a_restart_and_a_stale_one_is_not_c
         session_id: SESSION,
         project_path: PROJECT,
         awaiting: rig.state(),
+        failures_if_refused: None,
+        falls_back: false,
         output: ProducerOutput {
             text: r#"<output><history_segments><history_segment start="2" end="3" title="arc" episode_type="feature" importance="60"><p1>arc</p1><p2>arc</p2><p3>arc</p3><p4 /></history_segment></history_segments><facts><PROJECT_RULES>
 * [s1:0-11] [s2:0-22] Run bun install before building.
@@ -1805,7 +1921,6 @@ fn a_production_reservation_republishes_after_a_restart_and_a_stale_one_is_not_c
         },
         observed_chunk_fingerprint: "fp",
         validation_chunk: &chunk,
-        chunk_transcript: "U: the transcript the recovery republishes",
         boundary_dates: &BTreeMap::new(),
         prior_history_segments: &[],
         validate_options: ValidateOptions {
@@ -1840,10 +1955,6 @@ fn a_production_reservation_republishes_after_a_restart_and_a_stale_one_is_not_c
     assert_eq!(retained.consecutive_publish_failures, 1);
     let (firing_seq, pending) = rig.pending().expect("the retained publication is stored");
     assert_eq!(firing_seq, 3);
-    assert_eq!(
-        pending.chunk_transcript,
-        "U: the transcript the recovery republishes"
-    );
     assert_eq!(pending.publication_floor_ordinal, 4);
     assert!(rig.store.load_history_segments(SESSION).unwrap().is_empty());
     assert_eq!(
@@ -1880,14 +1991,6 @@ fn a_production_reservation_republishes_after_a_restart_and_a_stale_one_is_not_c
         rig.job(&reservation.causal_identity).state,
         MemoryReviewerJobState::Ready(_)
     ));
-    assert_eq!(
-        rig.store
-            .load_chunk_transcripts_for_range(SESSION, 2, 3)
-            .unwrap()
-            .len(),
-        1,
-        "the retained transcript published with the segment"
-    );
 
     // A reservation left by an earlier firing is not carried into the next one.
     let mut stale = after.meta.history_summarizer.clone();
@@ -2007,6 +2110,7 @@ fn an_unreadable_retained_publication_settles_the_reservation_instead_of_strandi
         publication_fence: None,
         collect_user_memory_candidates: false,
         memory_enabled: true,
+        summarizer_run: None,
     });
     assert!(
         matches!(outcome, Ok(RepublishOutcome::Settled)),
@@ -2106,6 +2210,7 @@ fn every_retained_republish_arms_the_backoff() {
         publication_fence: Some(&fence),
         collect_user_memory_candidates: false,
         memory_enabled: true,
+        summarizer_run: None,
     })
     .unwrap();
     assert_eq!(outcome, RepublishOutcome::Retained);
@@ -2156,6 +2261,7 @@ fn a_settle_from_a_stale_snapshot_spares_a_later_firing_and_the_job_the_publicat
         publication_fence: Some(&fence),
         collect_user_memory_candidates: false,
         memory_enabled: true,
+        summarizer_run: None,
     })
     .unwrap();
     // The activated job, the later firing, and its retained publication are all someone else's now.
@@ -2208,10 +2314,9 @@ fn a_retained_publication_the_store_refuses_is_a_nonadmission_before_any_reserva
             completion_now_ms: t0,
         })
     };
-    // A chunk transcript inside its own envelope, retained beside the alias table that presents the same text again, exceeds the transcript envelope alone but fits the publication's.
+    // An alias table near the longest text that a field takes.
     let mut pending = pending_publication(&validated_range(2, 4));
-    pending.chunk_transcript = incompressible_text(400 * 1024, 1);
-    pending.aliases_json = serde_json::to_string(&incompressible_text(400 * 1024, 2)).unwrap();
+    pending.aliases_json = serde_json::to_string(&incompressible_text(500 * 1024, 2)).unwrap();
     let decision = decide(pending).unwrap();
     assert!(decision.memory_reviewer_activation.is_some());
     assert_eq!(rig.pending().map(|(firing_seq, _)| firing_seq), Some(3));
@@ -2219,9 +2324,9 @@ fn a_retained_publication_the_store_refuses_is_a_nonadmission_before_any_reserva
     let rig = Rig::open();
     let target = rig.target();
     let mut pending = pending_publication(&validated_range(2, 4));
-    pending.chunk_transcript = incompressible_text(500 * 1024, 3);
-    pending.aliases_json = serde_json::to_string(&incompressible_text(500 * 1024, 4)).unwrap();
-    pending.validated_json = serde_json::to_string(&incompressible_text(500 * 1024, 5)).unwrap();
+    let quotes = "\"".repeat(memory_store::MAX_DURABLE_TEXT_BYTES / 2 - 1);
+    pending.aliases_json = serde_json::to_string(&quotes).unwrap();
+    pending.validated_json = pending.aliases_json.clone();
     let headroom_before = rig.store.memory_reviewer_headroom(PROJECT).unwrap();
     let loaded = rig.store.load(SESSION).unwrap();
     let decision = memory_reviewer_decision_before_publish(MemoryReviewerDecisionRequest {
@@ -2405,7 +2510,7 @@ fn a_retained_publication_the_scanner_would_rewrite_is_a_nonadmission_before_any
 
 #[test]
 fn a_reservation_made_under_an_earlier_memories_authority_settles_instead_of_migrating() {
-    // The route was rebound between the reservation and recovery: the job was reserved under "git:other", recovery runs under PROJECT. Recovery republishes only under the job the reservation names; a job it cannot find under the current authority is not replaced, the reservation settles, and the firing refires under the current authority.
+    // The route was rebound between the reservation and recovery: the job was reserved under "git:other", recovery runs under PROJECT. Recovery republishes only under the job the reservation names; a job it cannot find under the current authority is not replaced, the reservation settles, and the run goes idle under a backoff.
     let rig = Rig::open();
     let handoff = reserve_and_stage(
         &rig.target(),
@@ -2454,7 +2559,7 @@ fn a_reservation_made_under_an_earlier_memories_authority_settles_instead_of_mig
 
 #[test]
 fn a_reservation_whose_job_is_no_longer_reserved_for_its_firing_settles() {
-    // The job the reservation names is already terminal under the current project (another firing's publication under the same identity closed it). Recovery cannot activate it and does not wait for the deadline: the reservation settles and the firing refires.
+    // The job the reservation names is already terminal under the current project (another firing's publication under the same identity closed it). Recovery cannot activate it and does not wait for the deadline: the reservation settles and the run goes idle under a backoff.
     let rig = Rig::open();
     let prepared = activation(rig.handoff(t0()).unwrap());
     let reservation = rig.reservation();
@@ -2620,6 +2725,53 @@ fn a_reservation_under_other_policy_versions_is_not_adopted() {
     );
 }
 
+/// A pass can commit between the write of the Publishing state and the two writes behind it, the reservation's and the publication's. Neither costs the summary: the reservation lands on the moved row, and a publication without one is written there too.
+#[test]
+fn a_pass_that_commits_behind_the_publishing_state_costs_no_summary() {
+    let rig = Rig::open();
+    let publishing = rig.state();
+    let before_the_pass = rig.store.load(SESSION).unwrap().row_version.unwrap();
+    let commit_as_a_pass = || {
+        let loaded = rig.store.load(SESSION).unwrap();
+        let mut meta = loaded.meta;
+        meta.tail_identity_re_adopt_count += 1;
+        rig.store
+            .commit(SESSION, loaded.row_version, &loaded.core, &meta)
+            .unwrap();
+    };
+    commit_as_a_pass();
+    let mut validated = validated_range(2, 4);
+    validated.extraction = ExtractionOutcome::Accepted { count: 2 };
+    let target = rig.target();
+    let decision = memory_reviewer_decision_before_publish(MemoryReviewerDecisionRequest {
+        store: &rig.store,
+        session_id: SESSION,
+        project_path: PROJECT,
+        publishing: &publishing,
+        publishing_row_version: before_the_pass,
+        validated: &validated,
+        aliases: &aliases(),
+        pending: pending_publication(&validated),
+        memory_reviewer_handoff: Some(&target),
+        failure_started_at_ms: t0(),
+        failure_backoff_at_ms: 0,
+        completion_now_ms: t0,
+    })
+    .expect("the reservation is written onto the moved row");
+    assert!(decision.publishing_row_version > before_the_pass);
+    assert_eq!(rig.reservation().firing_seq, publishing.firing_seq);
+
+    let rig = Rig::open();
+    let loaded = rig.store.load(SESSION).unwrap();
+    let predicate = publish_predicate(&loaded.meta.history_summarizer).unwrap();
+    rig.store
+        .commit(SESSION, loaded.row_version, &loaded.core, &loaded.meta)
+        .unwrap();
+    rig.publish_at(loaded.row_version, &predicate, None, None, t0() + 1, 2, 4)
+        .expect("the publication is written onto the moved row");
+    assert_eq!(rig.state().state, HistorySummarizerPhase::Idle);
+}
+
 /// A handoff failure abandons the firing that reserved, fenced on its publish predicate; a newer firing that moved the session on is untouched.
 #[test]
 fn a_handoff_failure_abandons_only_the_firing_that_reserved() {
@@ -2783,7 +2935,6 @@ fn a_refused_publication_settles_only_the_reservation_it_attempted() {
             validated: &validated,
             collect_user_memory_candidates: false,
             publication_floor_ordinal: 5,
-            chunk_transcript: "U: transcript",
             boundary_dates: &BTreeMap::new(),
             created_at_ms: t0() + 3,
             now_ms: t0() + 3,
@@ -2896,6 +3047,7 @@ fn an_unpublishable_reservation_settled_past_its_deadline_records_expiry_and_fre
         publication_fence: None,
         collect_user_memory_candidates: false,
         memory_enabled: true,
+        summarizer_run: None,
     });
     assert!(
         matches!(outcome, Ok(RepublishOutcome::Settled)),
@@ -2950,6 +3102,7 @@ fn a_stale_retain_leaves_a_later_firing_untouched() {
         publication_fence: Some(&fence),
         collect_user_memory_candidates: false,
         memory_enabled: true,
+        summarizer_run: None,
     })
     .unwrap();
     assert_eq!(outcome, RepublishOutcome::Retained);
@@ -3103,9 +3256,58 @@ fn a_handoff_failure_retains_only_the_firing_whose_handoff_failed() {
     );
 }
 
+/// The firing starts at `t0`, a credential source fails a second later with a delay of an hour, and the handoff fails a second behind that. Each branch writes the end by itself: a firing that holds its reservation is retained, and one without is abandoned.
+#[test]
+fn a_failed_handoff_behind_a_source_retry_of_an_hour_rests_for_the_hour() {
+    fn failed_at() -> i64 {
+        t0() + 2_000
+    }
+    for (reserved, phase) in [
+        (true, HistorySummarizerPhase::Publishing),
+        (false, HistorySummarizerPhase::Idle),
+    ] {
+        let rig = Rig::open();
+        if reserved {
+            let _ = activation(rig.handoff(t0()).unwrap());
+        }
+        let mut validated = accepted_range(2, 4);
+        validated.facts[0].citations[0].alias = "s-unknown".to_string();
+        let target = rig.target();
+        let result = memory_reviewer_decision_before_publish(MemoryReviewerDecisionRequest {
+            store: &rig.store,
+            session_id: SESSION,
+            project_path: PROJECT,
+            publishing: &rig.state(),
+            publishing_row_version: rig.store.load(SESSION).unwrap().row_version.unwrap(),
+            validated: &validated,
+            aliases: &aliases(),
+            pending: pending_publication(&validated),
+            memory_reviewer_handoff: Some(&target),
+            failure_started_at_ms: t0(),
+            failure_backoff_at_ms: t0() + 1_000 + 3_600_000,
+            completion_now_ms: failed_at,
+        });
+        assert!(
+            matches!(
+                result,
+                Err(HistorySummarizerDriveError::MemoryReviewerHandoff(_))
+            ),
+            "{phase:?}: {:?}",
+            result.err()
+        );
+        let state = rig.state();
+        assert_eq!(state.state, phase);
+        assert_eq!(
+            state.failure_backoff_at_ms,
+            Some(failed_at() + 3_600_000),
+            "{phase:?}"
+        );
+    }
+}
+
 #[test]
 fn a_republication_with_memory_disabled_settles_instead_of_activating() {
-    // Memory was disabled after the firing retained its accepted facts; recovery does not hand them to the MemoryReviewer. The reservation settles and the firing refires under the current configuration.
+    // Memory was disabled after the firing retained its accepted facts; recovery does not hand them to the MemoryReviewer. The reservation settles and the run goes idle under a backoff.
     let rig = Rig::open();
     let _ = activation(rig.handoff(t0()).unwrap());
     let reservation = rig.reservation();
@@ -3120,6 +3322,7 @@ fn a_republication_with_memory_disabled_settles_instead_of_activating() {
         publication_fence: None,
         collect_user_memory_candidates: false,
         memory_enabled: false,
+        summarizer_run: None,
     })
     .unwrap();
     assert_eq!(outcome, RepublishOutcome::Settled);
@@ -3353,6 +3556,7 @@ async fn a_published_conversation_candidate_reaches_owner_sensitive_with_no_send
             .collect::<BTreeMap<_, _>>(),
         ),
         worker_instance: "worker-a".to_string(),
+        names_bedrock_endpoint: false,
     });
     let kernel = Arc::clone(&rig.kernel);
     let route = ProjectRoute {
@@ -3374,6 +3578,10 @@ async fn a_published_conversation_candidate_reaches_owner_sensitive_with_no_send
         store: Arc::clone(&rig.store),
         kernel: Arc::new(move || Some(Arc::clone(&kernel))),
         projects: Arc::new(move || vec![route.clone()]),
+        open_routes: Arc::new(|_| {
+            let stated = [("anthropic".to_string(), "not_moved".to_string())];
+            Some(vec![crate::StatedAddresses(stated.into())])
+        }),
         status: Arc::clone(&status),
         permits: Arc::new(InvestigationPermits::default()),
         providers: providers.clone(),

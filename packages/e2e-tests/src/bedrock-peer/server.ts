@@ -1,7 +1,9 @@
 import {
     createServer as createHttp1Server,
     type IncomingHttpHeaders,
+    type IncomingMessage,
     type Server,
+    type ServerResponse,
 } from "node:http";
 import {
     createServer as createHttp2Server,
@@ -9,8 +11,15 @@ import {
     type Http2Server,
     type ServerHttp2Stream,
 } from "node:http2";
+import { createServer as createHttpsServer } from "node:https";
 import type { AddressInfo } from "node:net";
-import { answer, type Caller, type ConverseRequest, callerOf } from "./answers";
+import {
+    answer,
+    type Caller,
+    type ConverseRequest,
+    callerOf,
+    type ScriptedCapture,
+} from "./answers";
 import { encodeEvent } from "./eventstream";
 import { type BedrockCredentials, parseAuthorization, verifySigned } from "./sigv4";
 
@@ -28,8 +37,10 @@ export interface CapturedBedrockRequest {
     headerNames: string[];
     userAgent: string;
     status: number;
-    systemHead: string;
+    system: string;
+    /** Its first 4,000 characters. `request` has all of it. */
     lastUser: string;
+    request: ConverseRequest | undefined;
 }
 
 interface Received {
@@ -44,6 +55,9 @@ interface Reply {
     headers: Record<string, string>;
     body: Buffer;
 }
+
+/** The peer knows every model id but this one, and refuses it in Bedrock's words. */
+export const UNKNOWN_MODEL = "no-such-model-v1:0";
 
 const ROUTE = /^\/model\/([^/]+)\/converse-stream$/;
 
@@ -85,8 +99,15 @@ export class BedrockPeer {
     readonly requests: CapturedBedrockRequest[] = [];
     /** `conversationInputTokens` is the input usage a conversation answer reports, so a scenario can raise context pressure. */
     conversationInputTokens = 10;
+    /** What a memory capture answers with, in place of `CAPTURED_FACT`. */
+    captures: readonly ScriptedCapture[] | undefined;
+    /** What a test answers in place of the script, or `undefined` where the script holds. */
+    says: ((caller: Caller, request: ConverseRequest) => string | undefined) | undefined;
+    /** Keeps back the answer to a request until what it returns has settled. */
+    holds: ((captured: CapturedBedrockRequest) => Promise<void> | undefined) | undefined;
     private http1: Server | undefined;
     private h2: Http2Server | undefined;
+    private https: Server | undefined;
 
     constructor(readonly credentials: BedrockCredentials) {}
 
@@ -99,33 +120,23 @@ export class BedrockPeer {
     }
 
     async start(): Promise<void> {
-        this.http1 = createHttp1Server((req, res) => {
-            const chunks: Buffer[] = [];
-            req.on("data", (chunk: Buffer) => chunks.push(chunk));
-            req.on("end", () => {
-                const reply = this.handle("http1", {
-                    method: req.method ?? "",
-                    path: req.url ?? "",
-                    headers: flatHeaders(req.headers),
-                    body: Buffer.concat(chunks),
-                });
-                res.writeHead(reply.status, reply.headers);
-                res.end(reply.body);
-            });
-        });
+        this.http1 = createHttp1Server(this.serveHttp1);
         this.h2 = createHttp2Server();
         this.h2.on("stream", (stream: ServerHttp2Stream, headers: Http2Headers) => {
             const chunks: Buffer[] = [];
             stream.on("data", (chunk: Buffer) => chunks.push(chunk));
-            stream.on("end", () => {
+            // A caller that ends while its answer is kept back resets the stream.
+            stream.on("error", () => undefined);
+            stream.on("end", async () => {
                 const flat = flatHeaders(headers);
                 flat.host = flat[":authority"] ?? "";
-                const reply = this.handle("h2", {
+                const reply = await this.reply("h2", {
                     method: flat[":method"] ?? "",
                     path: flat[":path"] ?? "",
                     headers: flat,
                     body: Buffer.concat(chunks),
                 });
+                if (stream.destroyed) return;
                 stream.respond({ ":status": reply.status, ...reply.headers });
                 stream.end(reply.body);
             });
@@ -138,10 +149,35 @@ export class BedrockPeer {
         );
     }
 
+    private readonly serveHttp1 = (req: IncomingMessage, res: ServerResponse): void => {
+        const chunks: Buffer[] = [];
+        req.on("data", (chunk: Buffer) => chunks.push(chunk));
+        req.on("end", async () => {
+            const reply = await this.reply("http1", {
+                method: req.method ?? "",
+                path: req.url ?? "",
+                headers: flatHeaders(req.headers),
+                body: Buffer.concat(chunks),
+            });
+            if (res.destroyed) return;
+            res.writeHead(reply.status, reply.headers);
+            res.end(reply.body);
+        });
+    };
+
+    /** Serves HTTP/1.1 over TLS as well, as the host that `identity` names, and returns the port. */
+    async startTls(identity: { key: string; cert: string }): Promise<number> {
+        const server = createHttpsServer(identity, this.serveHttp1);
+        this.https = server;
+        await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
+        return (server.address() as AddressInfo).port;
+    }
+
     async stop(): Promise<void> {
         this.http1?.closeAllConnections();
+        this.https?.closeAllConnections();
         await Promise.all(
-            [this.http1, this.h2].map(
+            [this.http1, this.h2, this.https].map(
                 (server) =>
                     new Promise<void>((resolve) =>
                         server ? server.close(() => resolve()) : resolve(),
@@ -156,7 +192,16 @@ export class BedrockPeer {
         );
     }
 
-    private handle(transport: "http1" | "h2", received: Received): Reply {
+    private async reply(transport: "http1" | "h2", received: Received): Promise<Reply> {
+        const { reply, capture } = this.handle(transport, received);
+        await this.holds?.(capture);
+        return reply;
+    }
+
+    private handle(
+        transport: "http1" | "h2",
+        received: Received,
+    ): { reply: Reply; capture: CapturedBedrockRequest } {
         const route = ROUTE.exec(received.path.split("?", 1)[0] as string);
         const authorization = parseAuthorization(received.headers.authorization);
         const signatureValid =
@@ -179,8 +224,9 @@ export class BedrockPeer {
             headerNames: Object.keys(received.headers).sort(),
             userAgent: received.headers["user-agent"] ?? "",
             status: 0,
-            systemHead: "",
+            system: "",
             lastUser: "",
+            request: undefined,
         };
         this.requests.push(capture);
         const reply = ((): Reply => {
@@ -190,6 +236,13 @@ export class BedrockPeer {
             if (!signatureValid) {
                 return errorReply(403, "InvalidSignatureException", "signature mismatch");
             }
+            if (modelId === UNKNOWN_MODEL) {
+                return errorReply(
+                    400,
+                    "ValidationException",
+                    "The provided model identifier is invalid.",
+                );
+            }
             let request: ConverseRequest;
             try {
                 request = converseText(JSON.parse(received.body.toString("utf8")));
@@ -197,9 +250,12 @@ export class BedrockPeer {
                 return errorReply(400, "ValidationException", "malformed body");
             }
             capture.caller = callerOf(request);
-            capture.systemHead = request.system.slice(0, 200);
+            capture.system = request.system;
             capture.lastUser = request.lastUser.slice(0, 4_000);
-            const text = answer(capture.caller, request);
+            capture.request = request;
+            const text =
+                this.says?.(capture.caller, request) ??
+                answer(capture.caller, request, this.captures);
             const inputTokens =
                 capture.caller === "conversation" ? this.conversationInputTokens : 10;
             return streamReply(text, {
@@ -209,7 +265,7 @@ export class BedrockPeer {
             });
         })();
         capture.status = reply.status;
-        return reply;
+        return { reply, capture };
     }
 }
 

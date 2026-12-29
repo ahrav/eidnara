@@ -1,5 +1,7 @@
 # Compression fidelity: recovery properties
 
+<!-- line anchors: pinned -->
+
 Repository: `eidnara`.
 Inspected revision: `99f68bd37516ca5351f8aadb8b0b51cb0f13dcc8`.
 Date: 2026-09-19. These are claims to test, not execution or proof results.
@@ -38,9 +40,9 @@ and reachable tools. It does not promise an expansion API or Pi transform.
 | Boundary | Observed mechanism | What this part may claim |
 | --- | --- | --- |
 | Native-source witness | `opencode_units` / `pi_units` produce identity-bound blocks; `SourcePublisher` retains their exact strings; source export verifies artifacts. | A daemon integration witness can compare selected native bytes after clean reopen. It is privileged, not an agent tool. |
-| Summary input and transcript | Chunk assembly cleans, normalizes, joins, and compacts text; publication stores the supplied chunk transcript. | Neither a fuller summary nor a normalized transcript establishes native exactness. |
-| OpenCode recovery | Registry -> search wrapper -> `executeEidnaraSearch` -> kernel client -> `kernel.read` -> memory decision ranking and packing. | A delivered memory can recover a decision or rationale. It is not exact transcript recovery. |
-| Same-name daemon facade | `handle_eidnara_search_facade` searches history segments and notes. | Calling this facade directly does not exercise the registered OpenCode search tool. |
+| Summary input and transcript | Chunk assembly cleans, normalizes, joins, and compacts text; publication stored the supplied chunk transcript at the inspected revision, and stores none since D98 of `docs/DECISIONS.md`. | Neither a fuller summary nor a normalized transcript establishes native exactness. |
+| OpenCode recovery | Registry -> search wrapper -> `executeEidnaraSearch` -> kernel client -> `kernel.read` -> memory decision ranking and packing. Its `session` source sends the same-name daemon facade a request with `match: "words"`. | A delivered memory can recover a decision or rationale, and a delivered summary what a model wrote of earlier messages. Neither is exact transcript recovery. |
+| Same-name daemon facade | `handle_eidnara_search_facade` searches history segments and notes, and with `match: "words"` history segments alone. | Calling this facade directly does not exercise the registered OpenCode search tool. |
 | Pi | `PI_TRANSFORM_AVAILABLE` was false at the inspected revision; since `4ba36413a` (#850) it is true and the Pi `context` handler folds history. | The corpus replays OpenCode only, so this catalog grants no Pi P1-P5 coverage. Native Pi source parsing is a different capability. |
 
 The highest existing witnesses are the daemon native-source integration test,
@@ -75,8 +77,12 @@ identity; valid bytes can belong to the wrong source; refusal is not recovery;
 memory recovery needs visible arguments and delivered results; capability
 reports must match the shipped registry and Pi gate. Wildcard findings add
 two cautions: `None` source text is not `Some("")`, and memory `match=exact`
-means object-id matching, not exact-source fidelity. Repeated discovery is
-not independent corroboration. The non-durable method-note path is
+means object-id matching, not exact-source fidelity. Since #2070, which is
+later than the inspected revision, an earlier version's id matches its memory
+so too. Since #2110, also later, so does a query that equals the session or
+message id that the record of a captured memory names, where the plugin's own
+scan answers. Repeated discovery is not independent corroboration. The
+non-durable method-note path is
 `/tmp/opencode/compression-fidelity-recovery-lenses.md`. The summaries here
 retain the findings without requiring that temporary file.
 
@@ -148,7 +154,7 @@ Confidence: high - [evidence](evidence/cf-native-reopen-bytes.md). Adapter,
 descriptor/evidence succession, historical selection, epoch fencing, artifact
 read, and existing reopen assertions were inspected. This is code-derived
 constructibility, not a passing combined C6 execution.
-Existing check: `crates/daemon/tests/harness_sources.rs:1283-1454` compares
+Existing check: `crates/daemon/tests/harness_sources.rs:1572-1743` compares
 native occurrences and export inventory after reopen; unaudited. See
 [native checks](existing-checks.md#native-source-checks).
 Impact: An exact command, value, or quoted tool output can silently change
@@ -180,7 +186,7 @@ transcript, and a fuller summary; preserve a valid native positive control.
 Confidence: high - [evidence](evidence/cf-exact-source-binding.md). Native
 identity fields, artifact verification, export validation, and normalization
 were inspected; the proposed fidelity predicate is not implemented evidence.
-Existing check: `crates/daemon/tests/harness_sources.rs:1303-1335` checks
+Existing check: `crates/daemon/tests/harness_sources.rs:1592-1624` checks
 distinct occurrences and publication conflict; unaudited. No joined C6
 substitution-credit check was found.
 Impact: A valid artifact can be misattributed to the requested event, and a
@@ -219,7 +225,7 @@ Reuse delivery's pressure setup and evaluate this one disposition predicate.
 Confidence: high - [evidence](evidence/cf-unavailable-evidence-no-credit.md).
 Typed read failures, scanner refusal, and search outcome distinctions were
 inspected; no consumer-safety or fidelity campaign ran.
-Existing check: `crates/daemon/tests/harness_sources.rs:1459-1483` checks
+Existing check: `crates/daemon/tests/harness_sources.rs:1748-1772` checks
 refused bytes; search `tools.test.ts:374-449,497-532` checks unavailable and
 undelivered results; all unaudited. No complete disposition join was found.
 Impact: Safe abstention or a successful internal witness can conceal loss of
@@ -277,7 +283,7 @@ Type: safety
 Reachability: test-only
 Status: active
 Exercised: partial - `packages/e2e-tests/src/compression-fidelity/capabilities.ts`
-pins the four Eidnara tools, `eidnara_search` sources `["memory"]`, no
+pins the four Eidnara tools, `eidnara_search` sources `["memory", "session"]`, no
 exact-expansion tool, and `PI_TRANSFORM_AVAILABLE`; the delivery campaign checks
 each case's captured m1 request against the pin, and its unit test shows drift
 for an added expansion tool, a widened source enum, a missing tool, and a

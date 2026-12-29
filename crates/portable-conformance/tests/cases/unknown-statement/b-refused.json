@@ -1,0 +1,7 @@
+{
+  "name": "a case with a statement the format does not define",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"label": {"memory": "kept", "word": "disputed"}}
+  ]
+}

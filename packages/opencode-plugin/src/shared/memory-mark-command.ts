@@ -11,6 +11,7 @@
  * validates both; the runner forwards them.
  */
 
+import { randomUUID } from "node:crypto";
 import {
     DISPOSITION_EVENTS,
     type DispositionEvent,
@@ -22,6 +23,7 @@ import {
     invalid,
     isAvailable,
     type KernelClient,
+    LONE_SURROGATE,
     type MemoryState,
     OPERATION_KEY_SEPARATOR,
     renderToolStateText,
@@ -32,7 +34,7 @@ import {
 export const MEMORY_MARK_COMMAND = "eidnara-memory-mark";
 
 export const MEMORY_MARK_DESCRIPTION =
-    "Mark a project memory stale, disputed, rejected, contradicted, or quarantined; a dispute or contradiction cites --evidence <id> or --path <path>@<oid>";
+    "List the memories of this project, mark one stale, disputed, rejected, contradicted, or quarantined, or drop the messages that wait to be read for memory; a dispute or contradiction cites --evidence <id> or --path <path>@<oid>";
 
 /** `--yes` skips the confirmation a visibility change would otherwise ask for. */
 export const MEMORY_MARK_CONFIRM_FLAG = "--yes";
@@ -46,13 +48,69 @@ const MEMORY_MARK_PATH_FLAG = "--path";
 /** The events that must cite evidence. */
 const DISPUTE_EVENTS: readonly DispositionEvent[] = ["mark_disputed", "contradict"];
 
+/** What each mark says of a memory and does to it. */
+const MARK_MEANINGS: Record<DispositionEvent, string> = {
+    mark_stale:
+        "it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.",
+    mark_disputed:
+        "evidence speaks against it. It leaves the block and stays listed, and a search can still find it.",
+    explicit_reject:
+        "you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.",
+    contradict: "evidence shows that it is wrong. No list and no search shows it.",
+    quarantine:
+        "it should not be used at all. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.",
+};
+
 export const MEMORY_MARK_USAGE = [
-    `Usage: /${MEMORY_MARK_COMMAND} <${DISPOSITION_EVENTS.join("|")}> <object_id> [${MEMORY_MARK_EVIDENCE_FLAG} <id>] [${MEMORY_MARK_PATH_FLAG} <path>@<oid>] [${MEMORY_MARK_CONFIRM_FLAG}]`,
+    `Usage: /${MEMORY_MARK_COMMAND} list [<page>|<words>], or /${MEMORY_MARK_COMMAND} <${DISPOSITION_EVENTS.join("|")}> <object_id> [${MEMORY_MARK_EVIDENCE_FLAG} <id>] [${MEMORY_MARK_PATH_FLAG} <path>@<oid>] [${MEMORY_MARK_CONFIRM_FLAG}]`,
+    `Or /${MEMORY_MARK_COMMAND} drop-waiting [all] [${MEMORY_MARK_CONFIRM_FLAG}]: it drops the messages of this project, or of all, that no model has read for memory yet.`,
+    ...DISPOSITION_EVENTS.map(markLine),
+    "For a memory that no list shows, mark_stale and mark_disputed need a valid approval. With one, they bring it back to the list without a question, but not into the block. After mark_disputed every search can find it again. After mark_stale the plugin's own scan can, and ranked search cannot.",
     `${DISPUTE_EVENTS.join(" and ")} cite evidence with ${MEMORY_MARK_EVIDENCE_FLAG}, ${MEMORY_MARK_PATH_FLAG}, or both; the other events take neither.`,
     `${MEMORY_MARK_EVIDENCE_FLAG} names a live evidence id of this project; ${MEMORY_MARK_PATH_FLAG} names a relative repository path without spaces and a 40- or 64-character lowercase hex git object id.`,
-    "Refusals: invalid_input (missing or malformed evidence), not_found (unknown, retired, or foreign evidence or object), admission_policy, class_over_declared, operation_key_reused.",
+    "Refusals: invalid_input (missing or malformed evidence), not_found (unknown, retired, or foreign evidence or object), admission_policy (also where the daemon has memory off for this project), class_over_declared, operation_key_reused.",
     "The preview reports the named memory's visibility only; a dispute on an approval also demotes the memories that rest on it in the same commit.",
 ].join("\n");
+
+/** A bare id never begins with a hyphen, so no id a user types as it stands reads as an encoded one. */
+const ENCODED_ID_PREFIX = "--id=";
+
+/**
+ * An object id as this command takes it back from a user: as it stands, or `--id=` and its percent-
+ * encoding where one word of a command line could not hold it, or where `list` would read a page.
+ */
+export function markableId(objectId: string): string {
+    return /^(?!-|\d+$)[!-~]+$/.test(objectId)
+        ? objectId
+        : `${ENCODED_ID_PREFIX}${encodeURIComponent(objectId)}`;
+}
+
+/** The object id a user's word names, `undefined` for one that no id is written as. */
+function markedId(word: string): string | undefined {
+    if (word.includes(OPERATION_KEY_SEPARATOR)) return undefined;
+    let objectId = word;
+    if (word.startsWith(ENCODED_ID_PREFIX)) {
+        try {
+            objectId = decodeURIComponent(word.slice(ENCODED_ID_PREFIX.length));
+        } catch {
+            return undefined;
+        }
+    } else if (word.startsWith("-")) {
+        return undefined;
+    }
+    // No stored id holds half of a surrogate pair, and `encodeURIComponent` throws on one.
+    return objectId === "" || LONE_SURROGATE.test(objectId) ? undefined : objectId;
+}
+
+/**
+ * The answer to an id of a named file among `ids`, `undefined` where there is none. The daemon derives such an id as one
+ * of two prefixes and 32 hex characters (`crates/daemon/src/named_files.rs`). It refuses the prefixes to every other writer
+ * now, but an older store can hold a memory under an id with one and another form, which goes on to the daemon.
+ */
+export function namedFileAnswer(ids: readonly string[]): string | undefined {
+    if (!ids.some((id) => /^(nfu|dnf)_[0-9a-f]{32}$/.test(id))) return undefined;
+    return "An id of the form nfu_ or dnf_ and 32 hex characters is a named file's. No mark and no tool takes a named file out: later sessions can be given its path while the file exists, and again when it is back.";
+}
 
 export interface MemoryMarkArgs {
     event: DispositionEvent;
@@ -60,13 +118,19 @@ export interface MemoryMarkArgs {
     /** A live Kernel evidence id, exactly as typed. */
     evidenceId?: string;
     evidenceRef?: EvidenceRef;
-    /** Whether the user already answered the confirmation, through `--yes` or a dialog. */
+    /** Whether the confirmation is answered ahead, as by `--yes` on the line. An answer in a dialog comes through `confirm`. */
     confirmed: boolean;
 }
 
 export type ParsedMemoryMarkArgs =
     | { ok: true; args: MemoryMarkArgs }
-    | { ok: false; message: string };
+    /** `help` marks the usage that was asked for. */
+    | { ok: false; message: string; help?: true };
+
+/** The answer to a line that names no mark to make. */
+export function formatMemoryMarkUsage({ message, help }: { message: string; help?: true }): string {
+    return `## Eidnara Memory: ${help ? "Help" : "Invalid Arguments"}\n\n${message}`;
+}
 
 function isDispositionEvent(value: string): value is DispositionEvent {
     return (DISPOSITION_EVENTS as readonly string[]).includes(value);
@@ -95,6 +159,10 @@ export function parseMemoryMarkArgs(raw: string): ParsedMemoryMarkArgs {
         .trim()
         .split(/\s+/)
         .filter((word) => word.length > 0);
+    // Only the first word asks for help: `mark_stale help` marks the object `help`.
+    if (words[0]?.toLowerCase() === "help") {
+        return { ok: false, message: MEMORY_MARK_USAGE, help: true };
+    }
     let confirmed = false;
     const valued = new Map<string, string>();
     const positional: string[] = [];
@@ -116,13 +184,16 @@ export function parseMemoryMarkArgs(raw: string): ParsedMemoryMarkArgs {
     const evidenceId = valued.get(MEMORY_MARK_EVIDENCE_FLAG);
     const evidencePath = valued.get(MEMORY_MARK_PATH_FLAG);
     if (positional.length !== 2) return { ok: false, message: MEMORY_MARK_USAGE };
-    const [rawEvent, objectId] = positional as [string, string];
+    const [rawEvent, word] = positional as [string, string];
     const event = rawEvent.replaceAll("-", "_");
     if (!isDispositionEvent(event)) {
         return { ok: false, message: `Unknown event "${rawEvent}". ${MEMORY_MARK_USAGE}` };
     }
-    if (objectId.startsWith("-") || objectId.includes(OPERATION_KEY_SEPARATOR)) {
-        return { ok: false, message: `Invalid object id "${objectId}". ${MEMORY_MARK_USAGE}` };
+    const namedFile = namedFileAnswer([word]);
+    if (namedFile !== undefined) return { ok: false, message: namedFile };
+    const objectId = markedId(word);
+    if (objectId === undefined) {
+        return { ok: false, message: `Invalid object id "${word}". ${MEMORY_MARK_USAGE}` };
     }
     if (evidenceId?.includes(OPERATION_KEY_SEPARATOR)) {
         return { ok: false, message: `Invalid evidence id "${evidenceId}". ${MEMORY_MARK_USAGE}` };
@@ -162,17 +233,20 @@ function evidenceFlags(args: MemoryMarkArgs): string[] {
 }
 
 /** The command line that names `args`, as a user would type it again. */
-function commandLine(args: MemoryMarkArgs): string {
-    return [`/${MEMORY_MARK_COMMAND}`, args.event, args.objectId, ...evidenceFlags(args)].join(" ");
+export function commandLine(args: MemoryMarkArgs): string {
+    const words = [args.event, markableId(args.objectId), ...evidenceFlags(args)];
+    return `/${MEMORY_MARK_COMMAND} ${words.join(" ")}`;
 }
 
 export type MemoryMarkOutcome =
-    /** The preview reported a visibility change and the user has not confirmed. */
-    | { kind: "needs_confirmation"; preview: DispositionPreview }
-    /** The user declined the confirmation; nothing was written. */
-    | { kind: "declined"; preview: DispositionPreview }
+    /** The preview reported a visibility change and the user has not confirmed. `listed` is the memory as the list shows it. */
+    | { kind: "needs_confirmation"; preview: DispositionPreview; listed?: string; open?: "sent" }
+    /** The user declined the confirmation; this command wrote nothing. */
+    | { kind: "declined"; preview: DispositionPreview; open?: "sent" }
+    /** A repeat that would leave the object as it stands; nothing was written. */
+    | { kind: "unchanged"; result: DispositionResult }
     /** A relaxation without a valid approval, refused at the preview or recorded as denied by the commit; the disposition is unchanged. */
-    | { kind: "denied"; result: DispositionResult }
+    | { kind: "denied"; result: DispositionResult; open?: "sent" }
     | {
           kind: "applied";
           result: DispositionResult;
@@ -181,13 +255,28 @@ export type MemoryMarkOutcome =
           /** Whether the preview reported a served surface changing; absent when the identity replayed and no preview was judged. */
           visibilityChanged?: boolean;
       }
-    /** The daemon answered the preview or the commit with a non-available state. */
-    | { kind: "refused"; step: "preview" | "commit"; state: MemoryState };
+    /**
+     * The daemon answered the preview or the commit with a non-available state, or the commit without a
+     * verdict. `open`, here and above, says that a send of the mark can have been applied all the same: `recorded` where the
+     * daemon holds its receipt and still gives no verdict, so that no further send can bring one.
+     */
+    | {
+          kind: "refused";
+          step: "preview" | "commit";
+          state: MemoryState;
+          open?: "sent" | "recorded";
+      };
 
 export interface MemoryMarkInput {
     client: KernelClient;
     /** The operation's stable identity; the command derives it with `memoryMarkOperationId`. */
     operationId: string;
+    /**
+     * Whether a repeat of a recorded operation is a new wish of the user's, as for the command: it
+     * is judged against the object as it stands now, and written only where it changes it. Without
+     * it a recorded identity is a retry and always replays.
+     */
+    repeats?: boolean;
     /** The audit text for `intent.cause`; the command line by default. */
     cause?: string;
     /** The reporter's source kind: `user` for the command by default, `assistant` for the model tool. */
@@ -200,18 +289,26 @@ export interface MemoryMarkInput {
      * `args.confirmed` is false. A surface without a dialog leaves it out, and
      * the decision falls to the user's next invocation (`needs_confirmation`).
      */
-    confirm?: (preview: DispositionPreview) => Promise<boolean>;
+    confirm?: (preview: DispositionPreview, listed?: string) => Promise<boolean>;
+    /** Reads the named memory as the list shows it, ahead of the question alone. `undefined` leaves the question with the id. */
+    readListed?: () => Promise<string | undefined>;
     /** Checked again before the commit, since the preview and any confirmation take time during which the session can end. */
     isCancelled?: () => boolean;
     /** The caller's abort signal, passed to the preview and the commit. */
     signal?: AbortSignal;
 }
 
-/** Repeating the same event on the same object with the same evidence in one session reuses the identity, so the daemon replays the receipt instead of recording twice; other evidence is another dispute. */
+/**
+ * One identity for each event on an object with the same evidence in one session; other evidence is
+ * another dispute. A command given again under it is told apart by `repeats`. The id stands in it as
+ * it is stored, so a receipt is found however the id was typed. One that begins with a hyphen or
+ * holds the separator goes in encoded, since it could read as a flag or as two fields.
+ */
 export function memoryMarkOperationId(sessionId: string, args: MemoryMarkArgs): string {
-    return [sessionId, args.event, args.objectId, ...evidenceFlags(args)].join(
-        OPERATION_KEY_SEPARATOR,
-    );
+    const { event, objectId } = args;
+    const plain = !objectId.startsWith("-") && !objectId.includes(OPERATION_KEY_SEPARATOR);
+    const field = plain ? objectId : markableId(objectId);
+    return [sessionId, event, field, ...evidenceFlags(args)].join(OPERATION_KEY_SEPARATOR);
 }
 
 /** The daemon returns one verdict for the single operation sent; only a verdict for `operation` may decide the confirmation and the reported outcome. */
@@ -242,7 +339,53 @@ function relaxes(result: DispositionResult): boolean {
     return before === undefined || after === undefined || after < before;
 }
 
+/**
+ * The identity of each commit whose outcome is not known, by the project and the identity of the command
+ * line that sent it. The line given again settles that commit under its own identity before it can be a
+ * new wish. An answer with its verdict takes the entry out. A line has one entry: of two repeats that are
+ * both lost, the later one is kept. More lost commits than the bound, and the end of the process, forget it.
+ */
+const unsettledCommits = new Map<string, string>();
+const MAX_UNSETTLED_COMMITS = 100;
+/** The key of each commit that is sent and has no answer yet, once for each send. It settles nothing, and only an answer that is given meanwhile reads it. */
+const commitsUnderWay: string[] = [];
+
+/** A session can change its project, and the same line in another one names another memory. */
+function unsettledKey({ client, operationId }: MemoryMarkInput): string {
+    return JSON.stringify([client.projectRoot, operationId]);
+}
+
+/** Takes out the commit that was answered. A repeat given meanwhile can have left one of its own there. */
+function settle(input: MemoryMarkInput, sentAs: string): void {
+    const key = unsettledKey(input);
+    if (unsettledCommits.get(key) === sentAs) unsettledCommits.delete(key);
+}
+
+function keepUnsettled(input: MemoryMarkInput, sentAs: string): void {
+    if (!input.repeats) return;
+    const key = unsettledKey(input);
+    unsettledCommits.delete(key);
+    unsettledCommits.set(key, sentAs);
+    const [oldest] = unsettledCommits.keys();
+    if (unsettledCommits.size > MAX_UNSETTLED_COMMITS && oldest !== undefined) {
+        unsettledCommits.delete(oldest);
+    }
+}
+
+function outcomeUnknown(state: MemoryState): boolean {
+    return state.kind === "unavailable" && state.reason === "outcome_unknown";
+}
+
+/** `runMemoryMarkCommand` checks `unsettledCommits` and `commitsUnderWay` after `judgeMark` returns because a commit for the same `unsettledKey(input)` can begin or lose its answer during the wait. */
 export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
+    const outcome = await judgeMark(input);
+    const isDone = outcome.kind === "applied" || outcome.kind === "unchanged";
+    const key = unsettledKey(input);
+    const isOpen = unsettledCommits.has(key) || commitsUnderWay.includes(key);
+    return isDone || !isOpen ? outcome : { open: "sent", ...outcome };
+}
+
+async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
     const { client, args } = input;
     const operation: DispositionOperation = {
         op: "disposition",
@@ -252,7 +395,7 @@ export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<Memo
         // A copy, so the commit sends the reference the preview judged even if the caller edits its args during the confirmation wait.
         ...(args.evidenceRef === undefined ? {} : { evidence_ref: { ...args.evidenceRef } }),
     };
-    const operations = [operation];
+    const operations: [DispositionOperation] = [operation];
     const sourceKind = input.sourceKind ?? ("user" as const);
     const intent = {
         actor: input.actor,
@@ -262,16 +405,38 @@ export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<Memo
         requestDigest: deriveRequestDigest({ operations, sourceKind }),
         ...(input.signal ? { signal: input.signal } : {}),
     };
-    const previewed = await client.previewDispositions({ ...intent, operations });
-    if (!isAvailable(previewed))
-        return { kind: "refused", step: "preview", state: previewed.state };
+    const unsettled = input.repeats ? unsettledCommits.get(unsettledKey(input)) : undefined;
+    if (unsettled !== undefined) {
+        // Under its own identity a commit that landed replays, and one that did not is judged and asked about.
+        intent.operationId = unsettled;
+    }
+    let previewed = await client.previewDispositions({ ...intent, operations });
+    const repeated =
+        input.repeats === true && isAvailable(previewed) && previewed.receipt !== undefined;
+    if (repeated && unsettled === undefined) {
+        if (input.isCancelled?.())
+            return { kind: "refused", step: "preview", state: { kind: "cancelled" } };
+        // No receipt can stand under this identity, so the daemon judges the object as it is now.
+        // The client sends it again when a send of the commit below has to be repeated.
+        intent.operationId = [input.operationId, "again", randomUUID()].join(
+            OPERATION_KEY_SEPARATOR,
+        );
+        previewed = await client.previewDispositions({ ...intent, operations });
+    }
+    // An earlier send can still land behind this preview, so nothing but its verdict settles it.
+    const earlier = unsettled === undefined ? undefined : ("sent" as const);
+    const open = earlier === undefined ? {} : { open: earlier };
+    if (!isAvailable(previewed)) return refused("preview", previewed.state, earlier);
     // A recorded identity replays its receipt whatever the object's state is now, so the preview has nothing to judge and asks nothing.
     let visibilityChanged: boolean | undefined;
     if (previewed.receipt === undefined) {
         const preview = verdictFor(previewed.previews, operation);
-        // The reply decoded but does not answer the operation sent: a daemon contract violation, and nothing was written.
-        if (!preview) return { kind: "refused", step: "preview", state: invalid("internal") };
-        if (preview.denied) return { kind: "denied", result: preview };
+        // The reply decoded but does not answer the operation sent: a daemon contract violation.
+        if (!preview) return refused("preview", invalid("internal"), earlier);
+        if (preview.denied) return { kind: "denied", result: preview, ...open };
+        if (repeated && preview.disposition === preview.previous_disposition) {
+            return { kind: "unchanged", result: preview };
+        }
         if (sourceKind === "assistant" && relaxes(preview)) {
             return {
                 kind: "denied",
@@ -287,17 +452,61 @@ export async function runMemoryMarkCommand(input: MemoryMarkInput): Promise<Memo
         }
         visibilityChanged = preview.visibility_changes;
         if (preview.visibility_changes && !args.confirmed) {
-            if (!input.confirm) return { kind: "needs_confirmation", preview };
-            if (!(await input.confirm(preview))) return { kind: "declined", preview };
+            const listed = await input.readListed?.().catch(() => undefined);
+            if (input.isCancelled?.()) return refused("preview", { kind: "cancelled" }, earlier);
+            if (!input.confirm) return { kind: "needs_confirmation", preview, listed, ...open };
+            if (!(await input.confirm(preview, listed)))
+                return { kind: "declined", preview, ...open };
         }
     }
-    if (input.isCancelled?.())
-        return { kind: "refused", step: "commit", state: { kind: "cancelled" } };
-    const committed = await client.commit({ ...intent, operations });
-    if (!isAvailable(committed)) return { kind: "refused", step: "commit", state: committed.state };
-    const result = verdictFor(committed.dispositions, operation);
+    const recorded = earlier !== undefined && previewed.receipt !== undefined;
+    return commitMark(
+        input,
+        // As the reads of the user's command do, its commit keeps no token: the agent's tool would pass with it over a change that the agent has not read.
+        { ...intent, operations, cacheTokens: sourceKind !== "user" },
+        recorded ? "recorded" : earlier,
+        visibilityChanged,
+    );
+}
+
+type MarkCommit = Parameters<KernelClient["commit"]>[0] & { operations: [DispositionOperation] };
+
+function refused(
+    step: "preview" | "commit",
+    state: MemoryState,
+    open?: "sent" | "recorded",
+): MemoryMarkOutcome {
+    return { kind: "refused", step, state, ...(open === undefined ? {} : { open }) };
+}
+
+/** `earlier` is what an earlier send of this commit left without a verdict: `recorded` where the daemon holds its receipt. */
+async function commitMark(
+    input: MemoryMarkInput,
+    commit: MarkCommit,
+    earlier: "sent" | "recorded" | undefined,
+    visibilityChanged?: boolean,
+): Promise<MemoryMarkOutcome> {
+    if (input.isCancelled?.()) return refused("commit", { kind: "cancelled" }, earlier && "sent");
+    const key = unsettledKey(input);
+    commitsUnderWay.push(key);
+    const committed = await input.client.commit(commit).finally(() => {
+        commitsUnderWay.splice(commitsUnderWay.indexOf(key), 1);
+    });
+    if (!isAvailable(committed)) {
+        const lost = outcomeUnknown(committed.state);
+        if (lost) keepUnsettled(input, commit.operationId);
+        return refused("commit", committed.state, lost || earlier ? "sent" : undefined);
+    }
+    const result = verdictFor(committed.dispositions, commit.operations[0]);
     // The receipt exists, so the commit may have been applied; a verdict list that does not answer the operation leaves its effect unknown rather than refused.
-    if (!result) return { kind: "refused", step: "commit", state: unavailable("outcome_unknown") };
+    if (!result) {
+        // A receipt that brings no verdict the second time brings none at all, so this send is given up.
+        const last = earlier === "recorded";
+        if (last) settle(input, commit.operationId);
+        else keepUnsettled(input, commit.operationId);
+        return refused("commit", unavailable("outcome_unknown"), last ? "recorded" : "sent");
+    }
+    settle(input, commit.operationId);
     // The object can move between the preview and the commit; the commit's verdict is the one recorded.
     if (result.denied) return { kind: "denied", result };
     return {
@@ -321,48 +530,151 @@ export function formatVisibilityDelta(preview: DispositionPreview): string {
         .join("\n");
 }
 
-export function formatMemoryMarkConfirmation(preview: DispositionPreview): string {
+/** `listed` is the named memory as the list shows it, where a read serves it. */
+export function formatMemoryMarkConfirmation(preview: DispositionPreview, listed?: string): string {
     return [
-        `${preview.event} on ${preview.object_id} changes what is served (${preview.previous_disposition} -> ${preview.disposition}):`,
+        ...(listed === undefined ? [] : ["The memory, as the list shows it:", listed, ""]),
+        `${preview.event} on ${markableId(preview.object_id)} changes what is served (${preview.previous_disposition} -> ${preview.disposition}):`,
         formatVisibilityDelta(preview),
     ].join("\n");
 }
 
+/** The usage's line for a mark, which the answer to an applied one prints too. */
+function markLine(event: DispositionEvent): string {
+    return `${event}: ${MARK_MEANINGS[event]}`;
+}
+
+/** The dispositions under which no list shows a memory. */
+const UNLISTED: ReadonlySet<string> = new Set(["rejected", "contradicted", "quarantined"]);
+/** Who finds a memory again that a mark brought back to the list, in the usage's words for that case. */
+const FOUND_AGAIN: Partial<Record<DispositionEvent, string>> = {
+    mark_disputed: "Every search can find it again.",
+    mark_stale: "The plugin's own scan can find it again, and ranked search cannot.",
+};
+
+/**
+ * The first line of the answer to an applied mark: what the mark did. A mark that brought back a memory that no list
+ * showed took it out of no block and off no search, so the usage's line for the mark would name what did not happen.
+ */
+function appliedLine(event: DispositionEvent, before: string): string {
+    const found = UNLISTED.has(before) ? FOUND_AGAIN[event] : undefined;
+    if (found === undefined) return markLine(event);
+    return `${event}: no list showed this memory, and the mark brings it back to the list, but not into the block. ${found}`;
+}
+
+/**
+ * The way back for a memory that its user has taken out, and the kept text of a hidden one. Every read hides one that is
+ * rejected or quarantined, and holds its words back when they are stated again, so a reply alone has its id. A command in
+ * a reply has a line to itself, since a comma copied with an id would be read as part of it.
+ */
+function takeBack(disposition: string, objectId: string): string[] {
+    const again = "state the rule again. A rule stored again has a new id.";
+    if (disposition === "stale") return [`To have it back, ${again}`];
+    if (disposition !== "rejected" && disposition !== "quarantined") return [];
+    return [
+        `The memory's text stays in the store and is hidden from every read while the memory is ${disposition}.`,
+        "To take it back, run:",
+        commandLine({ event: "mark_stale", objectId, confirmed: false }),
+        `Once that is applied, ${again}`,
+        "The command is refused when this memory has no valid approval.",
+        "Another copy of the same words that you took out can still hold them back.",
+    ];
+}
+
+/**
+ * Whether the line given again can bring the verdict of an earlier send. It cannot where the same refusal
+ * meets it again: memory that is off, a store that this daemon cannot open, a daemon that is not this
+ * install's, and each `invalid` but `internal`, which can pass.
+ */
+function repeatCanTell(state: MemoryState): boolean {
+    if (state.kind === "invalid") return state.reason === "internal";
+    if (state.kind === "unavailable")
+        return state.reason !== "store_unsupported" && state.reason !== "daemon_unconfirmed";
+    return state.kind !== "disabled";
+}
+
 export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: MemoryMarkArgs): string {
     const title = "## Eidnara Memory";
+    const named = markableId(args.objectId);
+    const earlier =
+        "open" in outcome && outcome.open === "sent"
+            ? "This line wrote nothing, but an earlier send of the mark had no answer and may have been applied. Only this session can settle it. In another session, also one that a shell command starts, and after a restart, the line is a new mark."
+            : undefined;
     switch (outcome.kind) {
         case "needs_confirmation":
-            // The re-run line comes first: OpenCode shows this reply as a toast that keeps only its opening characters, and the surface list below can run past that cut.
             return [
-                `${title} — Confirmation Needed`,
+                `${title}: Confirmation Needed`,
                 "",
-                `Nothing was written. Re-run with ${MEMORY_MARK_CONFIRM_FLAG} to apply: \`${commandLine(args)} ${MEMORY_MARK_CONFIRM_FLAG}\``,
+                `${earlier ?? "Nothing was written."} To apply it, run:`,
+                `${commandLine(args)} ${MEMORY_MARK_CONFIRM_FLAG}`,
                 "",
-                formatMemoryMarkConfirmation(outcome.preview),
+                formatMemoryMarkConfirmation(outcome.preview, outcome.listed),
             ].join("\n");
         case "declined":
-            return `${title} — Not Applied\n\n${args.event} on ${args.objectId} was declined; nothing was written.`;
-        case "denied":
+            return `${title}: Not Applied\n\n${args.event} on ${named} was declined. ${earlier ?? "Nothing was written."}`;
+        case "unchanged": {
+            const { disposition } = outcome.result;
             return [
-                `${title} — Denied`,
+                `${title}: Unchanged`,
                 "",
-                `${args.event} on ${args.objectId} moves toward a less restrictive disposition and needs a valid approval; the disposition stays ${outcome.result.disposition}.`,
-            ].join("\n");
-        case "applied": {
-            const receipt = outcome.replayed
-                ? `replayed receipt #${outcome.commitSeq}`
-                : `receipt #${outcome.commitSeq}`;
-            return [
-                `${title} — Applied`,
-                "",
-                `${outcome.result.event} on ${outcome.result.object_id}: outcome ${outcome.result.outcome}, disposition ${outcome.result.previous_disposition} -> ${outcome.result.disposition} (${receipt}).`,
+                `${named} is ${disposition} already, so ${args.event} changes nothing. Nothing was written.`,
+                ...takeBack(disposition, args.objectId),
             ].join("\n");
         }
-        case "refused":
+        case "denied":
             return [
-                `${title} — ${outcome.step === "preview" ? "Preview" : "Commit"} Refused`,
+                `${title}: Denied`,
                 "",
-                `${renderToolStateText(outcome.state)} (${stateKey(outcome.state)})`,
+                `${args.event} on ${named} moves toward a less restrictive disposition and needs a valid approval; the disposition stays ${outcome.result.disposition}.`,
+                ...(earlier === undefined ? [] : [earlier]),
             ].join("\n");
+        case "applied": {
+            const { event, previous_disposition: before, disposition } = outcome.result;
+            // A replayed receipt is of an earlier command, or of this one's first send, whose reply was lost.
+            const since = outcome.replayed
+                ? " It was recorded before this answer, so the memory may have changed since."
+                : "";
+            return [
+                `${title}: ${outcome.replayed ? "Recorded Before" : "Applied"}`,
+                "",
+                appliedLine(event, before),
+                `Disposition ${before} -> ${disposition}, by ${event} on ${named}`,
+                ...takeBack(disposition, args.objectId),
+                `Receipt #${outcome.commitSeq}.${since}`,
+            ].join("\n");
+        }
+        case "refused": {
+            const needs = outcome.state.kind === "disabled" ? " A mark needs memory on." : "";
+            const recorded = outcome.open === "recorded";
+            if (recorded || (outcome.open === "sent" && !repeatCanTell(outcome.state))) {
+                const what = recorded
+                    ? "The mark is recorded, and the daemon does not say what it did."
+                    : `An earlier send of the mark had no answer and may have been applied. This line was refused, and a repeat cannot tell. ${renderToolStateText(outcome.state)}${needs}`;
+                return [
+                    `${title}: Outcome Unknown`,
+                    "",
+                    `${what} To see how the memory stands, run:`,
+                    `/${MEMORY_MARK_COMMAND} list ${named}`,
+                    "A memory that is rejected, contradicted or quarantined is not listed.",
+                    `(${stateKey(outcome.state)})`,
+                ].join("\n");
+            }
+            if (outcome.open === "sent") {
+                return [
+                    `${title}: Outcome Unknown`,
+                    "",
+                    "The mark was sent, and no answer came back that says what it did. It may have been applied. In another session, also one that a shell command starts, and after a restart, the line is a new mark. The list shows there how a memory stands now, but none that is rejected, contradicted or quarantined, and not whether this mark did it. To settle it, run the same command again in this session:",
+                    args.confirmed
+                        ? `${commandLine(args)} ${MEMORY_MARK_CONFIRM_FLAG}`
+                        : commandLine(args),
+                    `(${stateKey(outcome.state)})`,
+                ].join("\n");
+            }
+            return [
+                `${title}: ${outcome.step === "preview" ? "Preview" : "Commit"} Refused`,
+                "",
+                `${renderToolStateText(outcome.state)}${needs} (${stateKey(outcome.state)})`,
+            ].join("\n");
+        }
     }
 }

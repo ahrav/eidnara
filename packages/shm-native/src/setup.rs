@@ -47,6 +47,13 @@ enum GrantMessage {
     },
 }
 
+/// What a host sends in place of a grant, without a descriptor, where each of its connections is taken.
+#[derive(Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
+enum RefusalMessage {
+    Full {},
+}
+
 struct Grant {
     activation_token: String,
     descriptor: Descriptor,
@@ -333,6 +340,11 @@ fn receive_grant(
             _ => return Err(invalid()),
         }
     }
+    if descriptors.is_empty() {
+        let RefusalMessage::Full {} =
+            read_message_from_prefix(stream, bytes, deadline, MAX_SETUP_MESSAGE_LEN)?;
+        return Err(host_full());
+    }
     if descriptors.len() != SETUP_DESCRIPTOR_COUNT {
         return Err(invalid());
     }
@@ -569,6 +581,28 @@ pub(crate) fn is_identity_mismatch(failure: &io::Error) -> bool {
         .is_some_and(|inner| inner.is::<IdentityMismatch>())
 }
 
+/// Payload that marks the refusal of a host whose connections are all taken.
+#[derive(Debug)]
+pub(crate) struct HostFull;
+
+impl std::fmt::Display for HostFull {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("the daemon serves as many connections as it can")
+    }
+}
+
+impl std::error::Error for HostFull {}
+
+fn host_full() -> io::Error {
+    io::Error::new(io::ErrorKind::ConnectionRefused, HostFull)
+}
+
+pub(crate) fn is_host_full(failure: &io::Error) -> bool {
+    failure
+        .get_ref()
+        .is_some_and(|inner| inner.is::<HostFull>())
+}
+
 fn timed_out() -> io::Error {
     io::Error::new(
         io::ErrorKind::TimedOut,
@@ -733,6 +767,31 @@ mod tests {
         let denied_socket = std::io::Error::from_raw_os_error(libc::EACCES);
         assert_eq!(denied_socket.kind(), std::io::ErrorKind::PermissionDenied);
         assert!(!super::is_identity_mismatch(&denied_socket));
+    }
+
+    /// A host whose connections are all taken is told from every other message that comes without a descriptor.
+    #[test]
+    fn a_full_host_is_told_from_a_grant_without_descriptors() {
+        use std::io::Write;
+        use std::time::{Duration, Instant};
+
+        for (body, full) in [
+            (r#"{"type":"full"}"#, true),
+            (r#"{"type":"full","connections":16}"#, false),
+            (r#"{"type":"activated"}"#, false),
+        ] {
+            let (mut client, mut host) =
+                std::os::unix::net::UnixStream::pair().expect("socket pair");
+            host.write_all(&(body.len() as u32).to_le_bytes())
+                .expect("the length");
+            host.write_all(body.as_bytes()).expect("the message");
+            drop(host);
+            let deadline = Instant::now() + Duration::from_secs(5);
+            let refused = super::receive_grant(&mut client, deadline)
+                .err()
+                .expect("no grant came");
+            assert_eq!(super::is_host_full(&refused), full, "{body}: {refused}");
+        }
     }
 
     #[test]

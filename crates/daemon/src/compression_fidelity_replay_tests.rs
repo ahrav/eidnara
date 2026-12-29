@@ -239,7 +239,7 @@ fn tool_digest(part: &Part) -> Option<String> {
     };
     let output = memory_store::ToolOutput::bare(kind);
     Some(crate::tool_outcome::digest(
-        &crate::history_summarizer_chunk::format_tool_summary(tool, &state.input),
+        &crate::history_summarizer_chunk::format_answered_call(tool, &state.input),
         &crate::tool_outcome::output_outcome(&output),
     ))
 }
@@ -1654,7 +1654,6 @@ struct RecordedAttempt {
     system: String,
     prompt: String,
     max_output_tokens: u32,
-    temperature: f64,
     run_id: Option<String>,
     start_error: Option<String>,
     /// Whether a start error proves the host committed no run; `None` without a start error.
@@ -1704,6 +1703,7 @@ impl HistorySummarizerProducerFactory for RecordingFactory {
         project_root: &Path,
         harness: &str,
         credential_fingerprints: &std::collections::BTreeMap<String, String>,
+        provider_addresses: &StatedAddresses,
     ) -> Result<Box<dyn HistorySummarizerProducerDriver + Send>, HistorySummarizerProducerError>
     {
         *self.connected.lock().unwrap() = Some(ConnectArgs {
@@ -1715,7 +1715,12 @@ impl HistorySummarizerProducerFactory for RecordingFactory {
         self.before_first_start.fetch_add(1, Ordering::SeqCst);
         let inner = match self
             .inner
-            .connect(project_root, harness, credential_fingerprints)
+            .connect(
+                project_root,
+                harness,
+                credential_fingerprints,
+                provider_addresses,
+            )
             .await
         {
             Ok(inner) => inner,
@@ -1817,7 +1822,6 @@ impl HistorySummarizerProducerDriver for RecordingDriver {
             prompt,
             model,
             crate::history_summarizer_producer::HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS,
-            crate::history_summarizer_producer::HISTORY_SUMMARIZER_TEMPERATURE,
         )
         .await
     }
@@ -1829,18 +1833,10 @@ impl HistorySummarizerProducerDriver for RecordingDriver {
         prompt: &str,
         model: &str,
         max_output_tokens: u32,
-        temperature: f64,
     ) -> Result<RunHandle, HistorySummarizerProducerError> {
         let started = self
             .inner
-            .start_with_generation(
-                session_id,
-                system,
-                prompt,
-                model,
-                max_output_tokens,
-                temperature,
-            )
+            .start_with_generation(session_id, system, prompt, model, max_output_tokens)
             .await;
         self.started(
             RecordedAttempt {
@@ -1849,7 +1845,6 @@ impl HistorySummarizerProducerDriver for RecordingDriver {
                 system: system.into(),
                 prompt: prompt.into(),
                 max_output_tokens,
-                temperature,
                 ..RecordedAttempt::default()
             },
             &started,
@@ -2155,6 +2150,7 @@ async fn cancel_and_purge(
             &connect.project_root,
             &connect.harness,
             &connect.credential_fingerprints,
+            &Default::default(),
         )
         .await
     {
@@ -2293,8 +2289,9 @@ async fn real_producer_capture_of_every_corpus_source() {
             .unwrap_or_else(|| panic!("{OBSERVATIONS_DIR} must name a private directory")),
     ));
     let factory = Arc::new(RealHistorySummarizerProducerFactory {
-        connection_file,
         cancellation: CancellationToken::new(),
+        own: crate::history_summarizer_producer::OwnConnection::new(connection_file),
+        usage_supervisor: Arc::default(),
     });
     let records = capture_sources(factory, &model, "real producer through the host", wait).await;
     for record in &records {
@@ -2401,10 +2398,6 @@ async fn a_capture_records_the_model_attempts_usage_and_complete_input() {
         assert_eq!(
             attempt["max_output_tokens"],
             crate::history_summarizer_producer::HISTORY_SUMMARIZER_MAX_OUTPUT_TOKENS
-        );
-        assert_eq!(
-            attempt["temperature"],
-            crate::history_summarizer_producer::HISTORY_SUMMARIZER_TEMPERATURE
         );
         assert_eq!(attempt["outputs"].as_array().unwrap().len(), 1);
         assert_eq!(
@@ -2763,7 +2756,12 @@ async fn the_recorder_keeps_start_errors_and_every_drained_outcome() {
         connects: AtomicUsize::new(0),
     };
     let mut driver = factory
-        .connect(Path::new("/"), "opencode", &Default::default())
+        .connect(
+            Path::new("/"),
+            "opencode",
+            &Default::default(),
+            &Default::default(),
+        )
         .await
         .unwrap();
     assert!(driver.start("s", "sys", "p1", "m").await.is_err());

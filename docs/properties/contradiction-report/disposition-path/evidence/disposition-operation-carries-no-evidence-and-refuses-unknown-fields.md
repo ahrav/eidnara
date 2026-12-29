@@ -33,16 +33,16 @@ the change is measured against.
   composed `reason` (`:738-739`); `admit` sets `None` and the constant
   `"kernel.commit"` for inserts (`:595-600`, constant at `:100`).
 - `write_admission` writes those `None`s into `evidence_id` and
-  `trigger_object_id` (`admission.rs:1850`, `:1855`).
+  `trigger_object_id` (`admission.rs:1854`, `:1859`).
 - Receipt shape: `CommitResult.dispositions` is `#[serde(default,
   skip_serializing_if = "Vec::is_empty")]` (`commit.rs:506-508`), so
   receipts recorded before the field existed still decode; the unit test
   at `:1343` asserts that.
 - TypeScript: `DispositionOperation` has `op, object_id, event,
   approval_object_id?`, and at the PR A tip `evidence_id?` and
-  `evidence_ref?` (`shared/kernel-client/client.ts:101-111`); the command
+  `evidence_ref?` (`shared/kernel-client/client.ts:111-121`); the command
   builds the operation with the evidence it parsed
-  (`memory-mark-command.ts:247-254`).
+  (`memory-mark-command.ts:390-397`).
 
 ## Failure scenario
 
@@ -74,26 +74,26 @@ binary is the enabling condition.
 
 ### Q: How does the TypeScript client surface a `kernel.commit` `invalid_params` transport error to the `/eidnara-memory-mark` user?
 
-- Sources examined: `memory-mark-command.ts:265-267`, `:296-297`
-  (`refused` with the returned state); `client.ts:296-310` (`Invoked`,
+- Sources examined: `memory-mark-command.ts:413-429`, `:495-499`
+  (`refused` with the returned state); `client.ts:332-343` (`Invoked`,
   `InvokeOptions`); `kernel-client/state.ts` was not read.
 - Findings: the command reports `refused` with whatever `state` the
   client returns; the mapping from a host-call `invalid_params` error to a
-  `MemoryState` lives in `client.ts:410-470` and `state.ts`, not read in
+  `MemoryState` lives in `client.ts:445-556` and `state.ts`, not read in
   this pass.
 - Missing evidence: the exact state key for a transport `invalid_params`
   on a mutating call.
-- Conclusion: unresolved, needs a read of `kernel-client/client.ts:410-
-  470` and `kernel-client/state.ts`.
+- Conclusion: unresolved, needs a read of `kernel-client/client.ts:445-
+  556` and `kernel-client/state.ts`.
 
 ### Q: Does the guarantee hold at the PR A tip?
 
 - Sources examined: `commit.rs:155-172`, `:208-236`, `:729-741`; the
-  dispute-evidence route tests (`crates/daemon/tests/kernel_routes.rs:5723`,
-  `:5971`).
+  dispute-evidence route tests (`crates/daemon/tests/kernel_routes.rs:5725`,
+  `:5973`).
 - Findings: no. A dispute row now carries the cited `evidence_id`, and
   the two new keys parse. The other events still write `evidence_id IS
-  NULL` with `reason = "kernel.commit"` (asserted at `kernel_routes.rs:5971`),
+  NULL` with `reason = "kernel.commit"` (asserted at `kernel_routes.rs:5973`),
   `trigger_object_id` stays `None` for every disposition, and any key
   outside the six named fields is still refused by `deny_unknown_fields`.
 - Missing evidence: none.

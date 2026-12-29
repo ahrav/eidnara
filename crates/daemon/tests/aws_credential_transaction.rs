@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use host_runtime::CancellationToken;
-use host_runtime::model_execution::aws_helper::HelperFailure;
+use host_runtime::model_execution::aws_helper::{HelperFailure, HelperReport, Renewal};
 use host_runtime::model_execution::aws_refresh::{
     SourceError, SourceOwner, SystemClock, TransactionRefresh,
 };
@@ -273,18 +273,39 @@ impl Owner {
         predecessor: Option<&PrivateToken>,
         limits: HelperLimits,
     ) -> TransactionOutcome {
+        self.run_helper(Path::new(BIN), slot, fake, predecessor, limits)
+            .await
+    }
+
+    async fn run_helper(
+        &self,
+        executable: &Path,
+        slot: &mut TransactionSlot,
+        fake: &Fake,
+        predecessor: Option<&PrivateToken>,
+        limits: HelperLimits,
+    ) -> TransactionOutcome {
         let input = TransactionInput {
             source: &self.source,
             admitted: None,
             predecessor,
             superseded: None,
-            executable: Path::new(BIN),
+            executable,
             state_root: &self.state,
             budget: Duration::from_secs(30),
             limits,
             test_origin: Some(fake.origin.clone()),
+            network: Default::default(),
         };
         slot.run(input, &CancellationToken::new()).await
+    }
+
+    /// A shell script that runs in the helper's place.
+    fn helper_script(&self, body: &str) -> PathBuf {
+        let helper = self.source.config_file.with_file_name("helper");
+        write_private(&helper, &format!("#!/bin/sh\n{body}\n"));
+        std::fs::set_permissions(&helper, std::fs::Permissions::from_mode(0o700)).unwrap();
+        helper
     }
 
     fn scratch_dirs(&self) -> usize {
@@ -540,6 +561,7 @@ async fn a_superseded_owner_token_needs_a_changed_login_before_any_helper() {
         budget: Duration::from_secs(30),
         limits: HelperLimits::default(),
         test_origin: Some(fake.origin.clone()),
+        network: Default::default(),
     };
     let cancel = CancellationToken::new();
     let refused = slot.run(input(), &cancel).await;
@@ -585,6 +607,63 @@ async fn a_helper_killed_after_saving_has_its_successor_salvaged() {
     assert_no_helper_processes(&owner);
 }
 
+/// The successor is read from the helper's own scratch directory, where no link is followed: the token that a helper
+/// saves behind a linked directory is not taken, and the same token without the link is.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_successor_behind_a_link_in_the_scratch_directory_is_not_taken() {
+    let _serial = SERIAL.lock().await;
+    let report = serde_json::to_string(&HelperReport::Failed {
+        failure: HelperFailure::ProviderError,
+        renewal: Renewal::Started,
+    })
+    .unwrap();
+    let cache = Path::new(".aws/sso/cache");
+    for linked in [None, Some(".aws"), Some(".aws/sso"), Some(".aws/sso/cache")] {
+        let owner = Owner::new(SSO_CONFIG, "dev");
+        owner.write_token(&token_json("r1", Duration::from_secs(3600)));
+        let kept = owner.source.config_file.with_file_name("kept");
+        let link = linked.map(|dir| {
+            let kept = kept.display();
+            format!("mv \"$HOME/{dir}\" '{kept}'\nln -s '{kept}' \"$HOME/{dir}\"\n")
+        });
+        let link = link.unwrap_or_default();
+        let token = token_json("r2", Duration::from_secs(3600));
+        let helper = owner.helper_script(&format!(
+            "set -e\nPATH=/usr/bin:/bin\numask 077\ncat >/dev/null\n{link}\
+             printf %s '{token}' >\"$HOME/.aws/sso/cache/{TOKEN_FILE}\"\nprintf %s '{report}'"
+        ));
+        let input = TransactionInput {
+            source: &owner.source,
+            admitted: None,
+            predecessor: None,
+            superseded: None,
+            executable: &helper,
+            state_root: &owner.state,
+            budget: Duration::from_secs(30),
+            limits: HelperLimits::default(),
+            test_origin: None,
+            network: Default::default(),
+        };
+        let outcome = TransactionSlot::default()
+            .run(input, &CancellationToken::new())
+            .await;
+        // The report is read and the scratch directory is gone, so neither is why there is no successor.
+        assert_eq!(
+            outcome.failure,
+            Some(TransactionFailure::Helper(HelperFailure::ProviderError)),
+            "{linked:?}"
+        );
+        assert_eq!(owner.scratch_dirs(), 0, "{linked:?}");
+        assert_eq!(outcome.successor.is_none(), linked.is_some(), "{linked:?}");
+        assert_eq!(outcome.lost_succession, linked.is_some(), "{linked:?}");
+        if let Some(dir) = linked {
+            let behind = kept.join(cache.strip_prefix(dir).unwrap());
+            let saved = std::fs::read_to_string(behind.join(TOKEN_FILE)).unwrap();
+            assert_eq!(saved, token, "the helper saved it behind the link at {dir}");
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn resource_limits_fail_without_partial_adoption() {
     let _serial = SERIAL.lock().await;
@@ -612,7 +691,14 @@ async fn resource_limits_fail_without_partial_adoption() {
             NotStarted,
             0,
         ),
-        ("cpu", limit(|l| l.cpu_seconds = 0), unreported, Unknown, 0),
+        (
+            "cpu",
+            // A helper under the default CPU limit of ten seconds meets this wall clock first and fails the case.
+            limit(|l| (l.cpu_seconds, l.wall) = (1, Duration::from_secs(9))),
+            unreported,
+            Unknown,
+            0,
+        ),
         (
             "successor save",
             limit(|l| l.file_size_bytes = 256),
@@ -629,12 +715,29 @@ async fn resource_limits_fail_without_partial_adoption() {
         fake.reply(Route::Token, 200, &oidc_ok(&"r2".repeat(200)));
         fake.reply(Route::Portal, 200, &portal_ok());
         let mut slot = TransactionSlot::default();
-        let outcome = owner.run(&mut slot, &fake, None, limits).await;
+        // The kernel acts on the CPU limit at its next clock tick, so a limit that the start of the helper meets ends it
+        // before or behind its `exec`. This helper reports a failure and meets its limit after a second of CPU time.
+        let spinning = (name == "cpu").then(|| {
+            let report = serde_json::to_string(&HelperReport::Failed {
+                failure: HelperFailure::ProviderError,
+                renewal: Renewal::Started,
+            });
+            let report = report.unwrap();
+            owner.helper_script(&format!("printf %s '{report}'\nwhile :; do :; done"))
+        });
+        let helper = spinning.as_deref().unwrap_or(Path::new(BIN));
+        let (wall, started) = (limits.wall, Instant::now());
+        let outcome = owner
+            .run_helper(helper, &mut slot, &fake, None, limits)
+            .await;
         assert_eq!(outcome.failure, failure, "{name}");
-        // SIGXCPU or an address-space refusal at exec can land before or after the
-        // request write reaches the helper's pipe; `prompt_delivered` is true only
-        // when the write completed.
-        if matches!(name, "cpu" | "address space") {
+        assert!(
+            started.elapsed() < wall,
+            "{name}: the helper ended ahead of its wall clock"
+        );
+        // An address-space refusal at exec can land before or after the request write reaches the helper's pipe;
+        // `prompt_delivered` is true only when the write completed.
+        if name == "address space" {
             assert!(matches!(outcome.renewal, NotStarted | Unknown), "{name}");
         } else {
             assert_eq!(outcome.renewal, renewal, "{name}");
@@ -761,6 +864,7 @@ async fn a_deleted_owner_token_after_rotation_reports_lost_succession() {
         budget: Duration::from_secs(30),
         limits: HelperLimits::default(),
         test_origin: Some(fake.origin.clone()),
+        network: Default::default(),
     };
     let seen = fake.seen().len();
     let refused = slot.run(input, &CancellationToken::new()).await;
@@ -853,6 +957,7 @@ async fn cancellation_during_the_helper_run_reports_cancelled() {
         budget: Duration::from_secs(30),
         limits: HelperLimits::default(),
         test_origin: Some(fake.origin.clone()),
+        network: Default::default(),
     };
     let run = slot.run(input, &cancel);
     let cancel_once_running = async {
@@ -892,6 +997,7 @@ async fn spawn_failure_and_cancellation_leave_the_slot_reusable() {
         budget: Duration::from_secs(30),
         limits: HelperLimits::default(),
         test_origin: Some(fake.origin.clone()),
+        network: Default::default(),
     };
     let outcome = slot.run(input, &CancellationToken::new()).await;
     assert_eq!(outcome.failure, Some(TransactionFailure::Spawn));
@@ -910,6 +1016,7 @@ async fn spawn_failure_and_cancellation_leave_the_slot_reusable() {
         budget: Duration::from_secs(30),
         limits: HelperLimits::default(),
         test_origin: Some(fake.origin.clone()),
+        network: Default::default(),
     };
     let outcome = slot.run(input, &cancelled).await;
     assert_eq!(outcome.failure, Some(TransactionFailure::Cancelled));
@@ -1176,15 +1283,16 @@ async fn abandoned_scratch_is_cleanup_debt_never_a_restart_credential() {
     let run_root = owner.state.run_root().unwrap();
     let boot = std::fs::read_to_string("/proc/sys/kernel/random/boot_id")
         .unwrap()
-        .trim()
         .replace('-', "");
+    let tag = &boot[..16];
     let valid = token_json("abandoned", Duration::from_secs(3600));
-    for (name, token) in [
-        ("valid", valid.clone()),
-        ("truncated", valid[..40].to_owned()),
-        ("foreign", "{}".to_owned()),
+    // A valid token, a truncated one, and one of another shape.
+    for (nonce, token) in [
+        ("000000000000000a", valid.clone()),
+        ("000000000000000b", valid[..40].to_owned()),
+        ("000000000000000c", "{}".to_owned()),
     ] {
-        let dead = run_root.join(format!("aws-helper-{boot}-999999999-1-{name}"));
+        let dead = run_root.join(format!("aws-helper-{tag}-999999999-1-{nonce}"));
         let cache = dead.join(".aws/sso/cache");
         std::fs::create_dir_all(&cache).unwrap();
         std::fs::write(cache.join(TOKEN_FILE), token).unwrap();
@@ -1216,6 +1324,7 @@ async fn a_graph_changed_after_admission_is_refused_before_any_helper() {
         owner.state.clone(),
         HelperLimits::default(),
         Some(fake.origin.clone()),
+        Default::default(),
     );
     let health = SourceHealthCell::new(SourceObservation::unknown(SourceKind::Profile));
     let source = SourceOwner::new(refresh, SystemClock, admitted, health);
@@ -1255,6 +1364,7 @@ async fn the_refresh_owner_runs_one_real_transaction_for_concurrent_demand_and_n
         owner.state.clone(),
         HelperLimits::default(),
         Some(fake.origin.clone()),
+        Default::default(),
     );
     let health = SourceHealthCell::new(SourceObservation::unknown(SourceKind::Profile));
     let source = SourceOwner::new(refresh, SystemClock, admitted, health);

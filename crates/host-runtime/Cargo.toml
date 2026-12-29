@@ -26,6 +26,7 @@ tokio-util = { version = "0.7", features = ["rt"] }
 rustix = { workspace = true, features = ["event", "fs", "net", "pipe", "process", "thread", "time"] }
 getrandom = { workspace = true }
 libc = { workspace = true }
+lease = { workspace = true }
 shm-transport = { workspace = true }
 # The pinned AWS profile parser admits captured configuration bytes; no credential provider or process feature.
 aws-runtime = { version = "=1.10.0", default-features = false }

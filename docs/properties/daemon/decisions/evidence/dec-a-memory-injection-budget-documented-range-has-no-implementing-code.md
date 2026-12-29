@@ -1,5 +1,43 @@
 # dec-a-memory-injection-budget-documented-range-has-no-implementing-code
 
+Update: `apply_memory_budget` in `crates/daemon/src/config.rs` holds the
+selected budget key to `500` through `20000` tokens, inclusive. A finite
+`memory.injection_budget_tokens` number is the selected key, even outside the
+range; when that key is absent, null, or not a number, a finite deprecated
+`memory.budget_tokens` is selected. An in-range selected value is stored; an
+out-of-range one leaves the default `4000` and adds a warning beginning
+`ignoring /memory/<key>:`. The deprecation warning for `memory.budget_tokens` is
+a separate warning. `parse_tier` judges each numeric budget leaf of a tier file
+on its literal text: `literal_number` reads the members on the leaf's pointer
+path as `serde_json::value::RawValue` and parses the leaf's text with
+`str::parse::<f64>`, which is correctly rounded and gives the value JavaScript
+`Number` gives. The tier's other numbers keep serde_json's default reading.
+This record is invalidated.
+
+The test `memory_budget_outside_the_schema_range_keeps_the_default_and_warns`
+merges user-only objects with no project tier. For each key alone it keeps
+`500`, `4321.5`, and `20000` with no range warning, and it resolves `1`, `100`,
+`128`, `499.5`, `20000.5`, `20001`, and `100000` to `4000` with exactly one
+range warning naming the key; a standard `100` beside a deprecated `3000`
+resolves to `4000`.
+`a_budget_literal_in_the_tier_file_is_judged_at_its_nearest_binary64_value`
+writes literal JSONC to the user tier file, beside `memory.enabled: false`, and
+reads it through a fresh `ConfigCache` for each key: `500`, `20000`, `4321.5`,
+and `2.0000000000000001e4` are kept; `4.9999999999999997e2`, `2.0000000000000002e4`,
+and `17976931348623157e292` resolve to `4000` with the range warning, and
+`1e400` makes the file invalid JSONC. The short and the 769-digit padded decimal
+spellings of `20000 + 2^-39` are kept, and those of `500 - 3e-14` resolve to
+`4000` with the range warning.
+`memory_budget_range_and_default_match_the_plugin_schema` compares the bounds
+and the default with `assets/eidnara.schema.json`. Project rejection is checked
+separately by
+`memory_injection_budget_uses_standard_key_and_deprecated_user_fallback`, with
+a user `3000` and a project `3500`.
+
+The sections below are historical at their source snapshot. The recipe under
+"What a test must construct" records the snapshot's range-or-warning predicate;
+the catalog record's Check states the current contract.
+
 ## Discovery trigger
 
 The source-catalog contract describes a `500-20000` memory-injection budget,

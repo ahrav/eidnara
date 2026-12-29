@@ -1,10 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { createdId } from "../src/memory-tool-results";
 import {
+    assistantTurn,
     awaitStore,
+    callTool,
     memoryId,
     occurrences,
     pluginModules,
@@ -12,6 +15,7 @@ import {
     userConfig,
 } from "../src/pi-runner/rust-fixture";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
@@ -28,28 +32,8 @@ const PROJECT_MEMORY = "<project-memory>";
 const FIRST = { category: "PROJECT_RULES", text: "Serve every Pi message after m0 and m1." };
 const SECOND = {
     category: "CONSTRAINTS",
-    text: "A memory written mid-session reaches the next pass.",
+    text: "A memory written mid-session waits for the session's next HARD.",
 };
-
-function assistantTurn(content: unknown[], stopReason: "stop" | "toolUse") {
-    return {
-        role: "assistant",
-        content,
-        api: "faux",
-        provider: "faux",
-        model: "faux-model",
-        usage: {
-            input: 0,
-            output: 0,
-            cacheRead: 0,
-            cacheWrite: 0,
-            totalTokens: 0,
-            cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-        },
-        stopReason,
-        timestamp: Date.now(),
-    };
-}
 
 type PiHarness = {
     session: {
@@ -63,37 +47,6 @@ type PiHarness = {
     dispose(): Promise<void>;
 };
 
-async function createdMemory(open: (options: Record<string, unknown>) => Promise<PiHarness>) {
-    const setup = await open({ tools: ["eidnara_memory"] });
-    try {
-        setup.respond([
-            assistantTurn(
-                [
-                    {
-                        type: "toolCall",
-                        id: "call-memory-create",
-                        name: "eidnara_memory",
-                        arguments: {
-                            action: "create",
-                            content: FIRST.text,
-                            category: FIRST.category,
-                        },
-                    },
-                ],
-                "toolUse",
-            ),
-            assistantTurn([{ type: "text", text: "recorded" }], "stop"),
-        ]);
-        await setup.session.prompt("Record this workspace convention as project memory.");
-        const result = setup.session.messages.find((message) => message.role === "toolResult");
-        const objectId = /"objectId":"(mem_[0-9a-f]{32})"/.exec(textOf(result))?.[1];
-        if (!objectId) throw new Error("eidnara_memory create returned no object id");
-        return objectId;
-    } finally {
-        await setup.dispose();
-    }
-}
-
 describe.skipIf(!active)("pi knowledge delivery under native authority", () => {
     let fixtureBin: string;
     const roots: string[] = [];
@@ -103,12 +56,12 @@ describe.skipIf(!active)("pi knowledge delivery under native authority", () => {
     }, 600_000);
 
     afterAll(() => {
-        for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
+        for (const root of roots.splice(0)) removeFixtureRoot(root);
     });
 
     it("serves stored project memory once per request across turns and a Pi compaction", async () => {
         const root = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-delivery-")));
-        roots.push(root);
+        roots.push(noteFixtureRoot(root));
         const dataDir = join(root, "data");
         mkdirSync(dataDir, { recursive: true });
         const { agent, extension } = await pluginModules();
@@ -140,7 +93,13 @@ describe.skipIf(!active)("pi knowledge delivery under native authority", () => {
             };
             await awaitStore(stack, project);
 
-            const anchor = await createdMemory(open);
+            const anchor = createdId(
+                await callTool(open, "eidnara_memory", {
+                    action: "create",
+                    content: FIRST.text,
+                    category: FIRST.category,
+                }),
+            );
             const first = memoryId("pi-delivery-first");
             const admitted = await stack.memorySeed(anchor, first, FIRST.category, FIRST.text);
             expect([admitted.effectiveMaturity, admitted.visibility]).toEqual([
@@ -176,9 +135,10 @@ describe.skipIf(!active)("pi knowledge delivery under native authority", () => {
                 await turn("turn two", [firstLine]);
 
                 const second = memoryId("pi-delivery-second");
-                await stack.memorySeed(anchor, second, SECOND.category, SECOND.text);
-                const secondLine = `${second}: ${SECOND.text}`;
-                const beforeCompaction = await turn("turn three", [firstLine, secondLine]);
+                const mid = await stack.memorySeed(anchor, second, SECOND.category, SECOND.text);
+                expect([mid.effectiveMaturity, mid.visibility]).toEqual(["verified", "automatic"]);
+                const beforeCompaction = await turn("turn three", [firstLine]);
+                expect(beforeCompaction[0]).not.toContain(SECOND.text);
                 for (const prompt of prompts)
                     expect(beforeCompaction.filter((text) => text === prompt)).toHaveLength(1);
 
@@ -201,7 +161,8 @@ describe.skipIf(!active)("pi knowledge delivery under native authority", () => {
                     expect(whole).not.toContain("<session-history>");
                 }
 
-                const afterCompaction = await turn("turn four", [firstLine, secondLine]);
+                const afterCompaction = await turn("turn four", [firstLine]);
+                expect(afterCompaction[0]).not.toContain(SECOND.text);
                 // Pi 1.8 keeps its system messages in session.messages; the conversation the
                 // context event carries starts at the compaction summary.
                 expect(h.session.messages.find((message) => message.role !== "system")?.role).toBe(

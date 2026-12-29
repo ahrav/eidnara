@@ -1,0 +1,8 @@
+{
+  "name": "eidnara-pi-runner",
+  "private": true,
+  "dependencies": {
+    "@earendil-works/pi-coding-agent": "1.12.0",
+    "node-linux-x64": "24.24.0"
+  }
+}

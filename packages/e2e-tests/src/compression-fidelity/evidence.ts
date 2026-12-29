@@ -84,7 +84,10 @@ export function isHintTruncation(e: { owner: string; stage: string; scenario: st
 const VARIANTS: Record<string, ReadonlyArray<{ scenario: string; variant: string }>> = {
     "opencode-delivery": [{ scenario: "C1.S2", variant: "p1-only" }],
 };
-/** The generation settings every real capture attempt records and the arm's `settings` declare. */
+/**
+ * The generation settings that a real capture attempt and the arm's `settings` hold alike. The daemon
+ * asks for no temperature; a record from before that names the one it asked for.
+ */
 const ATTEMPT_SETTINGS = ["temperature", "max_output_tokens"] as const;
 /** The arm fields a comparison holds equal; only the prompt may differ, as the treatment. */
 const HELD_EQUAL = [
@@ -295,7 +298,7 @@ function armConfig(value: unknown): ArmConfig | null {
         return null;
     }
     if (!record(settings) || !(limits === null || record(limits))) return null;
-    if (typeof settings.temperature !== "number" || !Number.isFinite(settings.temperature)) {
+    if (settings.temperature !== undefined && !Number.isFinite(settings.temperature)) {
         return null;
     }
     const tokens = settings.max_output_tokens;

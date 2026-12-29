@@ -4,7 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { setJsoncValue } from "./jsonc-edit";
-import { isJsoncEmpty, parseConfigJsonc, readJsoncFile, sanitizeParsedJson } from "./jsonc-parser";
+import {
+    blankTrailingCommas,
+    isJsoncEmpty,
+    parseConfigJsonc,
+    parseJsoncTree,
+    readJsoncFile,
+    repeatedKeyPaths,
+    sanitizeParsedJson,
+} from "./jsonc-parser";
 
 describe("parseConfigJsonc prototype-pollution hardening", () => {
     it("rejects dangerous keys recursively, including inside arrays", () => {
@@ -225,6 +233,59 @@ describe("isJsoncEmpty", () => {
             "// c\n  garbage",
         ]) {
             expect(isJsoncEmpty(text), JSON.stringify(text)).toBe(false);
+        }
+    });
+});
+
+describe("repeatedKeyPaths", () => {
+    // Rejects a walk that goes to any depth: each of these objects would cost a copy of a path of 4,000 steps.
+    it("tells of the repeated keys down to the eighth level, and looks no deeper", () => {
+        const at = (depth: number, inner: string) =>
+            `${'{"b":'.repeat(depth)}${inner}${"}".repeat(depth)}`;
+        const paths = (text: string) => repeatedKeyPaths(parseJsoncTree(text));
+        const twice = '{"a": 1, "a": 2}';
+        expect(paths(at(7, twice))).toEqual([[..."bbbbbbb", "a"]]);
+        expect(paths(at(8, twice))).toEqual([]);
+        const deep = `{"disabled_hooks": ${"[".repeat(4_000)}${Array(20_000).fill(twice).join(",")}${"]".repeat(4_000)}, ${twice.slice(1)}`;
+        const tree = parseJsoncTree(deep);
+        const began = performance.now();
+        expect(repeatedKeyPaths(tree)).toEqual([["a"]]);
+        expect(performance.now() - began).toBeLessThan(1_000);
+    });
+});
+
+describe("blankTrailingCommas", () => {
+    it("puts a space in place of the comma behind the last value, at any depth, and nothing else", () => {
+        for (const [text, blanked] of [
+            ['{"a":1,}', '{"a":1 }'],
+            ["[1,2,]", "[1,2 ]"],
+            [
+                '{"a":[{"b":null,},[true,],"c",],"d":{"e":-1.5,},}',
+                '{"a":[{"b":null },[true ],"c" ],"d":{"e":-1.5 } }',
+            ],
+            ['{"a":1, // x,}\n\n/* ,] */}', '{"a":1  // x,}\n\n/* ,] */}'],
+            ['{"a":"x,}",\r\n}', '{"a":"x,}" \r\n}'],
+        ]) {
+            expect(blankTrailingCommas(text)).toBe(blanked);
+            expect(blanked).toHaveLength(text.length);
+        }
+    });
+
+    it("leaves a comma that no closing bracket follows", () => {
+        for (const text of ["", "{}", '{"a":1,"b":[2,3]}', '["x,]', "[1, // ,]", "[1,"]) {
+            expect(blankTrailingCommas(text)).toBe(text);
+        }
+    });
+
+    it("leaves a comma behind no value", () => {
+        for (const text of ["{,}", "[,]", "[1,,]", '{"a":,}', '{"a":[,],"b":{}}']) {
+            expect(blankTrailingCommas(text)).toBe(text);
+        }
+    });
+
+    it("leaves a text that holds U+2028 or U+2029", () => {
+        for (const text of ['{"a":1, // x\u2028\n}', '{"a":"\u2029",}']) {
+            expect(blankTrailingCommas(text)).toBe(text);
         }
     });
 });

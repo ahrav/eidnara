@@ -13,11 +13,11 @@ import {
     invalidateToolPermissionDenied,
     peekToolPermissionDeniedForTest,
     permissionDisabled,
-    resetEidnaraReduceRegisteredGloballyForTest,
+    readSubagentReduceAvailability,
     resolveEidnaraReduceAvailability,
     resolveTodowriteAvailability,
     resolveToolPermissionDenied,
-    setEidnaraReduceRegisteredGlobally,
+    subagentReduceAvailability,
 } from "./eidnara-reduce-availability";
 import { closeReadOnlySessionDb } from "./read-session-db";
 
@@ -71,20 +71,20 @@ describe("eidnara_reduce availability (OpenCode DB)", () => {
         const sessionId = "ses-db-missing-then-present";
         clearEidnaraReduceAvailability(sessionId);
 
-        const beforeDb = resolveEidnaraReduceAvailability(sessionId);
+        const beforeDb = resolveEidnaraReduceAvailability(sessionId, true);
         expect(beforeDb).toEqual({ callable: true, frozen: true });
 
         writeOpenCodeDbWithFirstUserTools(sessionId, { eidnara_reduce: false });
 
         // The frozen verdict survives even though the first user message now denies the tool.
-        expect(resolveEidnaraReduceAvailability(sessionId)).toEqual({
+        expect(resolveEidnaraReduceAvailability(sessionId, true)).toEqual({
             callable: true,
             frozen: true,
         });
 
         // Control: a fresh session reads the deny from the database.
         clearEidnaraReduceAvailability(sessionId);
-        expect(resolveEidnaraReduceAvailability(sessionId)).toEqual({
+        expect(resolveEidnaraReduceAvailability(sessionId, true)).toEqual({
             callable: false,
             frozen: true,
         });
@@ -99,7 +99,7 @@ describe("eidnara_reduce availability (OpenCode DB)", () => {
         writeOpenCodeDbWithFirstUserTools(sessionId, { eidnara_reduce: true, todowrite: false });
 
         // The allow resolves first, so a verdict cache shared across tools would allow todowrite too.
-        expect(resolveEidnaraReduceAvailability(sessionId)).toEqual({
+        expect(resolveEidnaraReduceAvailability(sessionId, true)).toEqual({
             callable: true,
             frozen: true,
         });
@@ -118,7 +118,7 @@ describe("eidnara_reduce availability (OpenCode DB)", () => {
             { id: "msg-a", sessionId, timeCreated: 7, tools: { eidnara_reduce: false } },
         ]);
 
-        expect(resolveEidnaraReduceAvailability(sessionId)).toEqual({
+        expect(resolveEidnaraReduceAvailability(sessionId, true)).toEqual({
             callable: false,
             frozen: true,
         });
@@ -142,11 +142,90 @@ describe("eidnara_reduce availability (OpenCode DB)", () => {
             closeQuietly(db);
         }
 
-        expect(resolveEidnaraReduceAvailability(sessionId)).toEqual({
+        expect(resolveEidnaraReduceAvailability(sessionId, true)).toEqual({
             callable: false,
             frozen: true,
         });
     });
+});
+
+describe("eidnara_reduce for a subagent", () => {
+    const none = { callable: false, frozen: false };
+    let permission: unknown;
+    const agents = mock(async (): Promise<unknown> => ({ data: [{ name: "build", permission }] }));
+    const client = {
+        app: { agents },
+        session: { get: async () => ({ data: { id: "ses" } }) },
+    } as never;
+    const read = (sessionId: string, agent: string | null = "build") =>
+        readSubagentReduceAvailability(sessionId, true, client, agent, () => {});
+
+    beforeEach(() => {
+        permission = [];
+        agents.mockClear();
+    });
+
+    it("reads the rules as OpenCode matches them", async () => {
+        for (const [name, callable] of [
+            ["eidnara_reduce", false],
+            ["eidnara_reduc?", false],
+            ["eidnara_*", false],
+            ["eidnara_reduce *", false],
+            ["eidnara_reduce?", true],
+            ["eidnara.reduce", true],
+            ["reduce", true],
+        ] as const) {
+            permission = [{ permission: name, pattern: "*", action: "deny" }];
+            const sessionId = `ses-rule-${name}`;
+            expect([name, await read(sessionId)]).toEqual([name, { callable, frozen: true }]);
+            clearToolPermissionDenied(sessionId);
+        }
+    });
+
+    it("has no word of the tool until one read succeeds, and forgets a deleted session", async () => {
+        const sessionId = "ses-reads-again";
+        expect(subagentReduceAvailability(sessionId, true)).toEqual(none);
+        agents.mockRejectedValueOnce(new Error("no answer"));
+        expect(await read(sessionId)).toEqual(none);
+        agents.mockResolvedValueOnce({ data: [{ name: "another" }] });
+        expect(await read(sessionId)).toEqual(none);
+        expect(await read(sessionId, null)).toEqual(none);
+        expect(
+            await readSubagentReduceAvailability(sessionId, true, undefined, "build", () => {}),
+        ).toEqual(none);
+        expect(agents).toHaveBeenCalledTimes(2);
+
+        const settled = { callable: true, frozen: true };
+        expect(await read(sessionId)).toEqual(settled);
+        permission = "deny";
+        expect(await read(sessionId)).toEqual(settled);
+        expect(subagentReduceAvailability(sessionId, true)).toEqual(settled);
+        expect(subagentReduceAvailability(sessionId, false)).toEqual({
+            callable: false,
+            frozen: true,
+        });
+        expect(agents).toHaveBeenCalledTimes(3);
+        clearToolPermissionDenied(sessionId);
+        expect(subagentReduceAvailability(sessionId, true)).toEqual(none);
+    });
+});
+
+it("a subagent's rules that are read behind the end of their pass are not kept", async () => {
+    const sessionId = "ses-ended-during-the-read";
+    const answer = Promise.withResolvers<unknown>();
+    const client = {
+        app: { agents: () => answer.promise },
+        session: { get: async () => ({ data: { id: sessionId } }) },
+    } as never;
+    let isOver = false;
+    const read = readSubagentReduceAvailability(sessionId, true, client, "build", () => {
+        if (isOver) throw new Error("cleared");
+    });
+    clearToolPermissionDenied(sessionId);
+    isOver = true;
+    answer.resolve({ data: [{ name: "build" }] });
+    await expect(read).rejects.toThrow("cleared");
+    expect(subagentReduceAvailability(sessionId, true).frozen).toBe(false);
 });
 
 describe("OpenCode todowrite permission evaluator", () => {
@@ -597,27 +676,13 @@ describe("permission cache lifetime", () => {
     });
 });
 
-describe("eidnara_reduce process-global registration override (compaction-off #266 S4)", () => {
-    // The override applies process-wide; each test resets it so later tests cannot inherit `false`.
-    it("when eidnara_reduce is not registered globally, every session resolves callable=false frozen=true", () => {
-        setEidnaraReduceRegisteredGlobally(false);
-        try {
-            // The override must force `callable=false` so unregistration reaches guidance, nudges, and `§N§` prefix injection.
-            clearEidnaraReduceAvailability("ses-plain-off");
-            const verdict = resolveEidnaraReduceAvailability("ses-plain-off");
-            expect(verdict).toEqual({ callable: false, frozen: true });
-        } finally {
-            resetEidnaraReduceRegisteredGloballyForTest();
-        }
-    });
-
-    it("the override is specific to eidnara_reduce — todowrite is unaffected", () => {
-        setEidnaraReduceRegisteredGlobally(false);
-        try {
-            clearTodowriteAvailability("ses-td-off");
-            expect(resolveTodowriteAvailability("ses-td-off").callable).toBe(true);
-        } finally {
-            resetEidnaraReduceRegisteredGloballyForTest();
-        }
-    });
+it("an instance that has not registered eidnara_reduce gets a final no, and one that has is not touched by it", () => {
+    const sessionId = "ses-registered-by-one";
+    clearEidnaraReduceAvailability(sessionId);
+    const asked = [false, true, false].map((registered) =>
+        resolveEidnaraReduceAvailability(sessionId, registered),
+    );
+    expect(asked.map(({ callable }) => callable)).toEqual([false, true, false]);
+    expect(asked.map(({ frozen }) => frozen)).toEqual([true, true, true]);
+    expect(resolveTodowriteAvailability(sessionId).callable).toBe(true);
 });

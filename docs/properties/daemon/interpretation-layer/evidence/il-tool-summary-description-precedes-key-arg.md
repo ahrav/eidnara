@@ -1,5 +1,7 @@
 # il-tool-summary-description-precedes-key-arg
 
+<!-- line anchors: pinned -->
+
 ## Discovery trigger
 
 Issue #1105 Part A evaluation (gap): the summary line's precedence and truncation
@@ -8,15 +10,24 @@ are golden-visible and `display_arg` had to reproduce them.
 ## Evidence trail
 
 - `format_tool_summary` (`crates/daemon/src/history_summarizer_chunk.rs:1326-1338`):
-  a non-empty string `description` renders `TC: {description}`; otherwise
+  a string `description` that is not blank renders `TC: {description}`; otherwise
   `extract_key_arg` renders `TC: {name}({key_arg})`; otherwise `TC: {name}`;
   then `normalize_text`.
 - `extract_key_arg` (`crates/daemon/src/chunk_text.rs:122-127`) uses
-  `display_arg`; path-like values pass through `truncate_arg`
-  (`chunk_text.rs:129-137`), 60 scalar values plus `…`.
+  `display_arg`; a path shows its last 60 scalar values behind `…`
+  (`crates/daemon/src/chunk_text.rs#end_of_path`), a pattern or a query its
+  first 60 ahead of `…` (`crates/daemon/src/chunk_text.rs#truncate_arg`). Each
+  ends first at a web address that is not plain
+  (`crates/daemon/src/plain_address.rs#plain_end`).
 - Callers: `history_summarizer_chunk.rs:1290`, `:1295` (through
   `call_summary`), `crates/daemon/src/boundary.rs:1860`, `:1867`,
-  `crates/daemon/src/tool_outcome.rs:437`, `:456`.
+  `crates/daemon/src/tool_outcome.rs:437`, `:456`. The callers through
+  `call_summary` reach `format_answered_call` since D86.
+- `crates/daemon/src/history_summarizer_chunk.rs#format_answered_call` is the
+  call half of a result's digest. Behind the key argument it takes
+  `crates/daemon/src/chunk_text.rs#extract_command`: the redacted `command` up
+  to its first `<<` or to its first web address that is not plain,
+  or else the `url` without its query, cut to 140 scalar values plus `…`.
 - Reachability: the summarizer path needs a model chain (`catalog.md`,
   Reachability classes).
 - Tests: `history_summarizer_chunk.rs:3581` (description and key-argument
@@ -27,8 +38,8 @@ are golden-visible and `display_arg` had to reproduce them.
   `command` (`lib.rs:26936`), the bare-name arm;
   `crates/daemon/src/tool_vocabulary_tests.rs:66` (the cut);
   `crates/daemon/src/boundary.rs:3211`, the only input holding both a
-  description and a key argument, whose differential comparison calls
-  `format_tool_summary` on both sides, so it leaves the precedence unasserted.
+  description and a key argument, whose differential comparison formats both
+  sides through one function, so it leaves the precedence unasserted.
 
 ## Failure scenario
 

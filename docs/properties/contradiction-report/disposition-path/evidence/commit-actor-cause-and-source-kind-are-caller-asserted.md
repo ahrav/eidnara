@@ -21,7 +21,7 @@ which makes the provenance of `source_kind` part of the dispute record.
   the derivation (`commit.rs:413-446`); the handler passes the resolved
   taint to the dispute reason (`commit.rs:1137-1151`).
 - `kernel_route_scope` binds the store, the project, the root, the
-  harness, and the capabilities (`crates/daemon/src/kernel_routes/mod.rs:422-448`;
+  harness, and the capabilities (`crates/daemon/src/kernel_routes/mod.rs:441-467`;
   `RouteScope` at `:412-419`). `handle_kernel_commit` reads
   `scope.project` and `scope.store` (`commit.rs:1152`, `:1175`, `:1178`)
   and, since #1162, `scope.harness` with the bound `session_id` into the
@@ -32,15 +32,15 @@ which makes the provenance of `source_kind` part of the dispute record.
   that differs from the channel's bound session with `session_mismatch`
   (`crates/daemon/src/lib.rs:6641-6676`). `kernel_request` then strips
   `method`, `kind`, `session_id`, and `project_root` before parsing the
-  body (`ENVELOPE_KEYS`, `mod.rs:468`; `parse_request_body`,
+  body (`ENVELOPE_KEYS`, `mod.rs:487`; `parse_request_body`,
   `:470-481`), so the session reaches no Kernel row.
 - The Kernel redacts `actor` and `cause` before the `commit_log` insert
-  (`RedactedIntent`; insert at `crates/kernel/src/envelope.rs:1484-1499`).
-- The commands send `actor = "user:opencode"`
-  (`packages/opencode-plugin/src/hooks/context/command-handler.ts:391`) or
-  `"user:pi"` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:18`)
+  (`RedactedIntent`; insert at `crates/kernel/src/envelope.rs:1617-1633`).
+- The commands send, in the current tree, `actor = "user:opencode"`
+  (`packages/opencode-plugin/src/hooks/context/command-handler.ts#MEMORY_MARK_ACTOR`) or
+  `"user:pi"` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:34`)
   and `sourceKind: "user"`
-  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:256`).
+  (`packages/opencode-plugin/src/shared/memory-mark-command.ts:399`).
 
 ## Failure scenario
 
@@ -61,7 +61,7 @@ runs before body parsing for every `kernel.*` route.
 ## What a test must construct
 
 - An `actor` naming a harness other than the binding's, stored as sent.
-  Constructed: `kernel_routes.rs:5723` sends `user:opencode` and
+  Constructed: `kernel_routes.rs:5725` sends `user:opencode` and
   `agent:opencode` on a `test` binding (`route_identity(&project, "test",
   "session-a")`, `crates/daemon/tests/kernel_routes.rs:70`) and reads them
   back from `commit_log`.

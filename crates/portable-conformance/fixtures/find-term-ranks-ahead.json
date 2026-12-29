@@ -1,0 +1,16 @@
+{
+  "name": "a memory that holds a query term ranks ahead of the older and the newer ones that lack it",
+  "capability": {"source": "memory", "operation": "find"},
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "lacks-one", "workspace": "a", "category": "DECISION", "summary": "kilo", "rationale": "the oldest memory, without the term", "writer": "assistant", "lineage": "lacks-one"}},
+    {"put": {"memory": "holder", "workspace": "a", "category": "DECISION", "summary": "juliett", "rationale": "the one memory that holds the term", "writer": "assistant", "lineage": "holder"}},
+    {"put": {"memory": "lacks-two", "workspace": "a", "category": "DECISION", "summary": "lima", "rationale": "the newest memory, also without the term", "writer": "assistant", "lineage": "lacks-two"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "juliett", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {
+      "count": 1,
+      "includes": ["holder"],
+      "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
+    }}}
+  ]
+}

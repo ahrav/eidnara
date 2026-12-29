@@ -7,14 +7,16 @@
 
 use std::collections::BTreeMap;
 use std::fs::File;
+use std::time::{Duration, Instant};
 
 use rusqlite::{TransactionBehavior, params};
 use rustix::fs::{self as rfs, AtFlags};
 
-use super::ingest::is_dot_entry;
+use super::ingest::{artifact_is_reclaiming, is_dot_entry};
 use super::is_artifact_digest;
-use crate::durable_fs::StorageError;
+use crate::durable_fs::{StorageError, sync_directory};
 use crate::envelope::check_fence;
+use crate::open::AcquireLimit;
 use crate::{KernelError, KernelStore};
 
 const HOUR_MS: i64 = 60 * 60 * 1_000;
@@ -30,6 +32,8 @@ pub(crate) enum ObjectPresence {
 
 pub(crate) const REFERENCED_GRACE_MS: i64 = 14 * 24 * HOUR_MS;
 const ORPHAN_GRACE_MS: i64 = HOUR_MS;
+/// The least time that the look of a named reclaim waits for a reader: a passed deadline hides no absence.
+const LOOK_WAIT: Duration = Duration::from_secs(1);
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ArtifactGcResult {
@@ -94,6 +98,9 @@ impl From<ArtifactGcFault> for GcFaults {
 struct Candidate {
     digest: String,
     modified_at: Option<i64>,
+    /// Set where [`KernelStore::reclaim_artifact`] asked for this one digest: the two grace clocks and the retention
+    /// deadlines of ended rows are waived, and the wait for the writer ends at this instant.
+    asked_until: Option<Instant>,
 }
 
 impl KernelStore {
@@ -207,13 +214,16 @@ impl KernelStore {
     ///
     /// `now` is Unix epoch milliseconds. Fence loss and injected faults stop the
     /// pass. Other candidate failures increment `failed_candidates` and collection
-    /// continues. `reclaimed_bytes` saturates at [`u64::MAX`].
+    /// continues; the refused removal of a reservation that an earlier ingest left is one.
+    /// `reclaimed_bytes` saturates at [`u64::MAX`].
     pub(crate) fn run_artifact_gc(
         &self,
         now: i64,
         hook: Option<&mut dyn FnMut()>,
         faults: GcFaults,
     ) -> Result<ArtifactGcResult, KernelError> {
+        // For a pass that finds no candidate. Each candidate asks again, and a refusal counts there.
+        let _ = self.remove_owed_reservations(&mut *self.lock_writer()?);
         let candidates = self.snapshot_gc_candidates()?;
         if let Some(hook) = hook {
             hook();
@@ -236,13 +246,68 @@ impl KernelStore {
         Ok(result)
     }
 
+    /// Reclaims the artifact `digest` by the collector's own step and returns whether the store holds neither an object
+    /// file nor a temporary entry of it. It writes no tombstone, so the same bytes can be published again. Of what the
+    /// collector asks it waives the clocks alone: the graces behind the last reference, behind the end of a pin and of an
+    /// orphan, and the `retain_until` of a reference that has ended. The artifact stays, as in a collection, under a live
+    /// reference, an active pin, a live reservation, a citing source descriptor that a registered consumer has yet to
+    /// pass or that no consumer is registered to pass, and a lost fence, which answers [`KernelError::FenceLost`]. It
+    /// stays too where the writer was not free by `deadline`, or no reader by then or within a second of the call. A
+    /// temporary entry ends with its ingest or with the next open of the store.
+    ///
+    /// `now` is Unix epoch milliseconds.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KernelError::InvalidInput`] for a malformed digest and [`KernelError::Io`] when the store or a
+    /// directory cannot be read or the removal failed; a removal that failed for another reason than the disk's space
+    /// refuses every later ingest until the store is opened again, as in a collection.
+    pub fn reclaim_artifact(
+        &self,
+        digest: &str,
+        now: i64,
+        deadline: Instant,
+    ) -> Result<bool, KernelError> {
+        if !is_artifact_digest(digest) {
+            return Err(KernelError::InvalidInput);
+        }
+        // A call that failed behind its unlink left the digest `Reclaiming`: the bytes are refused until that ends.
+        // Over the whole pool, so that one long read decides nothing.
+        let look = AcquireLimit::until(deadline.max(Instant::now() + LOOK_WAIT));
+        let owed = match self.lock_reader_within(&look) {
+            Ok(reader) => artifact_is_reclaiming(&reader, digest)?,
+            Err(KernelError::Deadline) => return Ok(false),
+            Err(error) => return Err(error),
+        };
+        if owed || self.artifact_object_is_present(digest) {
+            let candidate = Candidate {
+                digest: digest.to_owned(),
+                modified_at: None,
+                asked_until: Some(deadline),
+            };
+            match self.reclaim_candidate(&candidate, now, GcFaults::default()) {
+                Err(KernelError::Deadline) if owed => return Ok(false),
+                Ok(_) | Err(KernelError::Deadline) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        let staged = self
+            .digests_with_staging_temps()
+            .map_err(|_| KernelError::Io)?;
+        Ok(!staged.contains(digest) && !self.artifact_object_is_present(digest))
+    }
+
     fn reclaim_candidate(
         &self,
         candidate: &Candidate,
         now: i64,
         faults: GcFaults,
     ) -> Result<Reclaim, KernelError> {
-        let mut writer = self.lock_writer()?;
+        let mut writer = match candidate.asked_until {
+            Some(deadline) => self.lock_writer_within(&AcquireLimit::until(deadline))?,
+            None => self.lock_writer()?,
+        };
+        let removed = self.remove_owed_reservations(&mut writer);
         let tx = writer
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| KernelError::Io)?;
@@ -254,6 +319,10 @@ impl KernelStore {
                 |row| row.get(0),
             )
             .map_err(|_| KernelError::Io)?;
+        // The bytes of a committed purge wait for no other artifact's reservation.
+        if !resuming_purge {
+            removed.map_err(|(error, _)| error)?;
+        }
         // Retained bytes cancel reclamation; absent bytes still require metadata cleanup.
         if let Some(withheld) = prepare_reclaim(&tx, candidate, now, self.lease_epoch())?
             && self.artifact_object_presence(&candidate.digest) != ObjectPresence::Absent
@@ -288,6 +357,9 @@ impl KernelStore {
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(|_| KernelError::Io)?;
         check_fence(&tx, self.lease_epoch())?;
+        // The commit that let these bytes go is recorded ahead of the unlink: a store that lost it with its log would
+        // hold a live reference to bytes that are gone.
+        self.record_acknowledged_tip(&tx)?;
         let (removed, bytes) = self.unlink_artifact(&candidate.digest)?;
         if faults.after_unlink {
             return Err(KernelError::Fault);
@@ -359,6 +431,7 @@ impl KernelStore {
             let candidate = Candidate {
                 digest,
                 modified_at: None,
+                asked_until: None,
             };
             match self.reclaim_candidate(&candidate, now, GcFaults::default()) {
                 Ok(_) => {}
@@ -378,18 +451,19 @@ impl KernelStore {
                    WHERE state='Reclaiming'
                  UNION SELECT artifact_digest FROM artifact_pending_unlinks",
             )
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         let digests = statement
             .query_map([], |row| row.get::<_, String>(0))
-            .map_err(|_| KernelError::Io)?
+            .map_err(crate::map_sqlite_to_io)?
             .collect::<rusqlite::Result<Vec<_>>>()
-            .map_err(|_| KernelError::Io)?;
+            .map_err(crate::map_sqlite_to_io)?;
         Ok(digests
             .into_iter()
             .filter(|digest| is_artifact_digest(digest))
             .map(|digest| Candidate {
                 digest,
                 modified_at: None,
+                asked_until: None,
             })
             .collect())
     }
@@ -447,7 +521,11 @@ impl KernelStore {
         };
         let stat = match rfs::statat(&shard, &digest[2..], AtFlags::SYMLINK_NOFOLLOW) {
             Ok(stat) => stat,
-            Err(rustix::io::Errno::NOENT) => return Ok((false, 0)),
+            Err(rustix::io::Errno::NOENT) => {
+                // An earlier call can have failed between the unlink and its sync.
+                sync_directory(&shard).map_err(|error| self.map_gc_storage_error(error))?;
+                return Ok((false, 0));
+            }
             Err(_) => return Err(self.latch_gc_failure()),
         };
         if !rfs::FileType::from_raw_mode(stat.st_mode).is_file() {
@@ -571,7 +649,9 @@ fn prepare_reclaim(
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
         )
         .map_err(|_| KernelError::Io)?;
-    if invalidated_at.is_some() || pin_released_at.is_some() {
+    if candidate.asked_until.is_some() {
+        // No live row, pin or reservation names the digest here, and an artifact that is asked for waits for no clock.
+    } else if invalidated_at.is_some() || pin_released_at.is_some() {
         let mut deadline = retain_until;
         for timestamp in [invalidated_at, pin_released_at].into_iter().flatten() {
             let Some(grace_deadline) = timestamp.checked_add(REFERENCED_GRACE_MS) else {
@@ -629,7 +709,8 @@ fn has_unacknowledged_replay(
     tx: &rusqlite::Transaction<'_>,
     digest: &str,
 ) -> Result<bool, KernelError> {
-    // An absent consumer set gives no replay horizon, so descriptor evidence is kept.
+    // An absent consumer set gives no replay horizon, so descriptor evidence is kept. Neither does one with a checkpoint above
+    // the committed tip, which only a damaged row holds.
     tx.query_row(
         &format!(
             "SELECT EXISTS(
@@ -638,7 +719,8 @@ fn has_unacknowledged_replay(
                  WHERE e.artifact_digest=?1
                    AND b.observation_kind='{}'
                    AND b.created_commit_seq>COALESCE(
-                       (SELECT MIN(checkpoint_commit_seq) FROM outbox_consumers),-1)
+                       (SELECT MIN(checkpoint_commit_seq) FROM outbox_consumers
+                        HAVING MAX(checkpoint_commit_seq)<=(SELECT MAX(commit_seq) FROM commit_log)),-1)
              )",
             crate::source_descriptor::SOURCE_DESCRIPTOR_KIND
         ),
@@ -705,6 +787,7 @@ fn scan_shard(shard: &File, prefix: &str, found: &mut Vec<Candidate>) {
             found.push(Candidate {
                 digest,
                 modified_at: stat_modified_ms(&stat),
+                asked_until: None,
             });
         }
     }

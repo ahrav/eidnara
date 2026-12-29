@@ -1,4 +1,4 @@
-//! Turns native OpenCode and Pi session records into kernel source descriptors: one occurrence per ordered text block of a message, and one per tool output or error string, each bound to the native identity the harness gave it.
+//! Turns native OpenCode and Pi session records into kernel source descriptors: one occurrence per ordered text block of a message, and one per tool output or error string, each bound to the native identity the harness gave it. What an OpenCode user typed in answer to the `question` tool, and their comment on a line in the app, stand in a tool part and in a synthetic text part: each is a user text of its own, under an identity derived from its part's.
 //!
 //! Identity is native or refused. A message occurrence names the project, harness, durable session, native message, and block position; a raw tool occurrence names the parent message, tool call, result revision, and output block. A payload hash never stands in for a missing identity. An OpenCode record names its session and is refused when it names another; Pi entries carry no session, so the caller's binding of the session file is the session identity. Message parts that are not text (reasoning, steps, files, patches, images) are not text sources and contribute nothing; a tool result whose content is not text is refused, because the tool string is the source and a non-text one has no disposition here. Tool strings are retained exactly as the codec received them and are never joined; a tool result is never part of a message's text, and its class creates no dense work downstream.
 //!
@@ -6,6 +6,7 @@
 //!
 //! [`publish_screened`] refuses units larger than [`MAX_SOURCE_UNIT_BYTES`] whole to preserve exact source text. Each batch admits at most [`MAX_SOURCE_BATCH_UNITS`] units, [`MAX_SOURCE_BATCH_BYTES`] of text, and one unit per lineage; excess units wait for a later pass. Publication checks size, identity, revision lead, and scope per unit before the kernel transaction. When the transaction refuses a descriptor, such as a revision that does not advance its lineage, publication removes that unit and retries the remaining units. Each transaction commits its units atomically.
 
+use crate::chunk_text::{has_marker_kind, holds_injected_block, is_editor_attachment};
 use kernel::source_identity::{
     HARNESSES, Occurrence, OccurrenceClass, encode_preserving_span, identity_digest, lower_hex,
     occurrence_id_preserving_span,
@@ -23,6 +24,7 @@ use kernel::{
 };
 use serde_json::Value;
 use sha2::{Digest, Sha256};
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::time::{Duration, Instant};
 
@@ -97,6 +99,8 @@ pub struct SourceUnit {
     pub text: String,
     /// The native role of the message the unit came from (`user`, `assistant`, `toolResult`); provenance, never identity or text.
     pub role: String,
+    /// The harness's record says that its adapter does not offer the message's text as the user's ([`opencode_units`], [`pi_units`]); a Pi row's record says so whether or not the user typed the text. Or an OpenCode part holds a block that a plugin put into it. A `user` unit that carries it is admitted as untrusted repository text. Provenance read by the admission rule and by a batch's evidence sharing ([`publish_batch`]) alone: never identity, role, text, or the request digest, so a unit published before the record was read replays from its receipt.
+    pub not_typed: bool,
     /// How the tool call behind a `raw_tool_spans` unit settled ([`crate::tool_outcome`]); every other class carries `None`.
     pub outcome: Option<ToolOutcome>,
 }
@@ -111,6 +115,7 @@ impl std::fmt::Debug for SourceUnit {
             .field("representation", &self.representation.as_str())
             .field("text_bytes", &self.text.len())
             .field("role", &self.role)
+            .field("not_typed", &self.not_typed)
             .field(
                 "outcome",
                 &self.outcome.as_ref().map(|outcome| outcome.status),
@@ -211,12 +216,14 @@ pub(crate) fn message_identity(
 }
 
 impl SessionIdentity {
+    /// A text unit of one message. `not_typed` is what the adapter read of who wrote it ([`SourceUnit::not_typed`]): each adapter states it, so no unit takes the user's class by leaving it out.
     fn message_unit(
         &self,
         message_id: &str,
         block_index: usize,
         revision: &str,
         role: &str,
+        not_typed: bool,
         text: &str,
     ) -> SourceUnit {
         SourceUnit {
@@ -232,6 +239,7 @@ impl SessionIdentity {
             representation: Representation::Text,
             text: text.to_owned(),
             role: role.to_owned(),
+            not_typed,
             outcome: None,
         }
     }
@@ -262,6 +270,7 @@ impl SessionIdentity {
             },
             text: text.to_owned(),
             role: "toolResult".to_owned(),
+            not_typed: false,
             outcome: Some(outcome),
         }
     }
@@ -274,7 +283,189 @@ struct ToolBlock<'a> {
     is_error: bool,
 }
 
-/// Units of one OpenCode `MessageV2` record: user text at `time.created`, assistant text at `time.completed`, and settled tool parts at `state.time.end`. Text block indices are part positions; a tool's output block index is 0, its one exact output or error string. Ignored text, synthetic text, and other part kinds contribute nothing.
+/// The key of the OpenCode plugin's record on a text part's `metadata`.
+const TYPED_RECORD: &str = "eidnara-typed";
+
+/// The key of the time beside it at which the user typed the prompt that the plugin's `/eidnara-aug` sent as this part later.
+const TYPED_AT: &str = "eidnara-typed-at";
+
+/// `value` as a time of a plugin's: an integer from 0 that JavaScript holds exactly.
+fn plugin_time(value: &Value) -> Option<i64> {
+    let in_range = |at: &i64| (0..=crate::window_coverage::MAX_SAFE_INTEGER).contains(at);
+    value.as_i64().filter(in_range)
+}
+
+/// The revision of a text whose message is of `stamp`: the time at which the user typed it, where that is known and earlier.
+fn typed_revision(stamp: String, typed_at: Option<i64>) -> String {
+    let is_earlier = |typed: &i64| stamp.parse::<i64>().is_ok_and(|made| *typed < made);
+    match typed_at.filter(is_earlier) {
+        Some(typed) => typed.to_string(),
+        None => stamp,
+    }
+}
+
+/// The user's comment, where an OpenCode part is an app's comment on a line: a text part whose `ignored` is absent or `false` and that holds the comment as a string under `metadata.opencodeComment.comment`, whatever its `synthetic` says. The part's text is a sentence of the app's around it.
+fn line_comment(part: &Value) -> Option<&str> {
+    let ignored = part
+        .get("ignored")
+        .is_some_and(|value| *value != Value::Bool(false));
+    if ignored || part.get("type").and_then(Value::as_str) != Some("text") {
+        return None;
+    }
+    part.get("metadata")?
+        .get("opencodeComment")?
+        .get("comment")?
+        .as_str()
+}
+
+/// Whether `text` is white space alone, as the plugin's `blank` reads it: U+FEFF is white space to JavaScript and not to Rust.
+fn is_blank(text: &str) -> bool {
+    text.chars()
+        .all(|character| character.is_whitespace() || character == '\u{feff}')
+}
+
+/// A part's id as a capture id holds it: itself where it is 1 to 128 ASCII letters, digits, `-` or `_`, else the lowercase hex SHA-256 of its bytes. The plugin derives the same key.
+fn part_key(id: &str) -> Cow<'_, str> {
+    let plain = (1..=128).contains(&id.len())
+        && id
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'));
+    if plain {
+        Cow::Borrowed(id)
+    } else {
+        Cow::Owned(format!("{:x}", Sha256::digest(id.as_bytes())))
+    }
+}
+
+/// What the user typed in answer to OpenCode's `question` tool, each with its capture id; a chosen option holds the agent's words and is none. `part` has to be the tool's completed call in the session and message named, with one list of answers per question and the output OpenCode writes for exactly those. Any other part, such as one a plugin changed or one whose output the host cut, is `None` and refuses nothing.
+fn question_answers<'v>(
+    session_id: &str,
+    message_id: &str,
+    part: &'v Value,
+    state: &'v Value,
+) -> Option<Vec<(String, &'v str)>> {
+    let text = |value: &'v Value, name: &str| value.get(name).and_then(Value::as_str);
+    let proven = text(part, "tool")? == "question"
+        && text(state, "status")? == "completed"
+        && text(part, "sessionID")? == session_id
+        && text(part, "messageID")? == message_id;
+    let asked = state.get("input")?.get("questions")?.as_array()?;
+    let answers = state.get("metadata")?.get("answers")?.as_array()?;
+    if !proven || asked.len() != answers.len() {
+        return None;
+    }
+    let key = part_key(text(part, "id")?);
+    let mut typed = Vec::new();
+    let mut pairs = Vec::with_capacity(asked.len());
+    for (index, (asked, given)) in asked.iter().zip(answers).enumerate() {
+        let question = text(asked, "question")?;
+        let labels = asked
+            .get("options")?
+            .as_array()?
+            .iter()
+            .map(|option| text(option, "label"))
+            .collect::<Option<Vec<_>>>()?;
+        let given = given
+            .as_array()?
+            .iter()
+            .map(Value::as_str)
+            .collect::<Option<Vec<_>>>()?;
+        for (place, answer) in given.iter().enumerate() {
+            if !labels.contains(answer) && !is_blank(answer) {
+                let id = format!("opencode-question-answer#{key}#{index}#{place}");
+                typed.push((id, *answer));
+            }
+        }
+        let given = if given.is_empty() {
+            "Unanswered".to_owned()
+        } else {
+            given.join(", ")
+        };
+        pairs.push(format!("\"{question}\"=\"{given}\""));
+    }
+    // The sentence OpenCode 1.19 and 2.5 hand the agent.
+    let output = format!(
+        "User has answered your questions: {}. You can now continue with the user's answers in mind.",
+        pairs.join(", ")
+    );
+    (text(state, "output")? == output).then_some(typed)
+}
+
+/// Whether an OpenCode part is text of the message's own: a text part whose `ignored` and `synthetic` are each absent or `false` and that is no line comment ([`line_comment`]), as the plugin's reader counts it. A flag of any other value marks the part, and a synthetic part is injected context.
+pub(crate) fn own_text(part: &Value) -> bool {
+    let unflagged = |flag| {
+        part.get(flag)
+            .is_none_or(|value| *value == Value::Bool(false))
+    };
+    part.get("type").and_then(Value::as_str) == Some("text")
+        && unflagged("ignored")
+        && unflagged("synthetic")
+        && line_comment(part).is_none()
+}
+
+/// Whether the plugin's record on a text part says nobody typed the message: `false`, or a string of a command line's shape, a slash and then a character that is no white space as JavaScript's `\s` reads it, the plugin's own test. The shape is read and not the name, since the daemon knows no instance's commands; every other value is no record.
+fn untyped_mark(part: &Value) -> bool {
+    match part
+        .get("metadata")
+        .and_then(|metadata| metadata.get(TYPED_RECORD))
+    {
+        Some(Value::Bool(false)) => true,
+        Some(Value::String(line)) => {
+            let mut chars = line.chars();
+            chars.next() == Some('/')
+                && chars
+                    .next()
+                    .is_some_and(|next| !crate::config::is_ecmascript_whitespace(next))
+        }
+        _ => false,
+    }
+}
+
+/// Whether the plugin's record says nobody typed the OpenCode message of `role` that holds `parts`: a user message one of whose own text parts carries it, as the plugin lets one part's mark stand for the whole message.
+pub(crate) fn opencode_not_typed(role: &str, parts: &[Value]) -> bool {
+    let marked = |part| own_text(part) && untyped_mark(part);
+    role == "user" && parts.iter().any(marked)
+}
+
+/// When the user typed the OpenCode message of `role` that holds `parts`, where one of its own text parts says so: the earliest such time. Any client can write the member, so a value of another shape is none.
+fn opencode_typed_at(role: &str, parts: &[Value]) -> Option<i64> {
+    parts
+        .iter()
+        .filter(|part| role == "user" && own_text(part))
+        .filter_map(|part| plugin_time(part.get("metadata")?.get(TYPED_AT)?))
+        .min()
+}
+
+/// When Pi took the input that a user message's row was made from, where the adapter says so in `typedAt`: Pi stamps the message later, behind a compaction too, and `/eidnara-aug` sends one later. Any value but a time, or the member beside another role, is refused.
+pub(crate) fn pi_typed_at(row: &Value, role: &str) -> Result<Option<i64>, AdapterRefusal> {
+    match row.get("typedAt") {
+        None => Ok(None),
+        Some(value) => plugin_time(value)
+            .filter(|_| role == "user")
+            .map(Some)
+            .ok_or(AdapterRefusal::UnsupportedShape("typedAt")),
+    }
+}
+
+/// Whether the adapter's record beside a Pi row's message says the plugin does not offer the text as the user's, whether or not the user typed it: `false` on a user message's row. Absent, the adapter holds no record. Any other value, or the member beside another role, is refused.
+pub(crate) fn pi_not_typed(row: &Value, role: &str) -> Result<bool, AdapterRefusal> {
+    match row.get("userTyped") {
+        None => Ok(false),
+        Some(Value::Bool(false)) if role == "user" => Ok(true),
+        Some(_) => Err(AdapterRefusal::UnsupportedShape("userTyped")),
+    }
+}
+
+/// The typed line a Pi row names beside `"userTyped": false`, given that mark as [`pi_not_typed`] reads it, which the plugin reads at the start of the entry's stored text. Absent, the row names none. Any value but a nonempty string, or the member beside no such mark, is refused.
+pub(crate) fn pi_typed_line(row: &Value, not_typed: bool) -> Result<Option<&str>, AdapterRefusal> {
+    match row.get("typedLine") {
+        None => Ok(None),
+        Some(Value::String(line)) if not_typed && !line.is_empty() => Ok(Some(line)),
+        Some(_) => Err(AdapterRefusal::UnsupportedShape("typedLine")),
+    }
+}
+
+/// Units of one OpenCode `MessageV2` record: user text at `time.created`, or at the earlier time that the plugin's `metadata.eidnara-typed-at` on an own text part names, assistant text at `time.completed`, and settled tool parts at `state.time.end`. Text block indices are part positions; a tool's output block index is 0, its one exact output or error string. Text that is not the message's own, a text part whose `ignored` or `synthetic` is present and not `false`, and other part kinds contribute nothing. Of a user message, a text part that a plugin marked as its own, with a `metadata.marker` that has a `kind`, contributes nothing either, and the unit of a part that holds a block a plugin put into it (`holds_injected_block`), or that an editor attached (`is_editor_attachment`), is [`SourceUnit::not_typed`] with its exact text. Every text unit of a user message one of whose own text parts carries the plugin's record that nobody typed it, `false` or a command line under `metadata.eidnara-typed`, is [`SourceUnit::not_typed`]. A line comment on a user message (`line_comment`) is a user text unit of its own at the message's revision, under `opencode-line-comment#` and its part's key, and carries the message's record; each typed answer of a completed `question` call (`question_answers`) is one at `state.time.end`, under `opencode-question-answer#`, the key, the question's place and the answer's. Both stand at block 0.
 ///
 /// Assistant text without a completion timestamp is deferred. A valid completion timestamp makes non-ignored, non-synthetic text eligible even when `info.error` is present. Settled tools contribute independently, except a call the turn's abort interrupted (`state.metadata.interrupted`), which waits for the completion timestamp so its outcome reads the abort's final error. The adapter uses no separate edit revision for user text or completed assistant text; changing bytes at the same native identity and timestamp conflicts at publication.
 ///
@@ -285,18 +476,20 @@ pub fn opencode_units(
     session: &SessionIdentity,
     message: &Value,
 ) -> Result<Vec<SourceUnit>, AdapterRefusal> {
-    opencode_units_within(session, message, &mut |_| true)
+    opencode_units_within(session, message, i64::MIN, &mut |_| false, &mut |_| true)
         .map(|units| units.expect("an allowance that admits every unit never stops"))
 }
 
-/// `opencode_units_within` follows [`opencode_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`.
+/// `opencode_units_within` follows [`opencode_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. A line comment or a typed answer whose revision lies before `not_before` contributes nothing; every other unit is taken at any age. `leaves_out` is asked once for each settled tool part, with its tool's name and ahead of the checks of its output, its call id and its end time, and where it answers `true` the part gives no unit, neither its output nor an answer that the user typed into it; what the record holds beside the part is taken all the same.
 ///
 /// # Errors
 ///
-/// As [`opencode_units`].
+/// As [`opencode_units`], but for the output, the call id and the end time of a part that `leaves_out` takes.
 pub fn opencode_units_within(
     session: &SessionIdentity,
     message: &Value,
+    not_before: i64,
+    leaves_out: &mut dyn FnMut(&str) -> bool,
     admit: &mut dyn FnMut(usize) -> bool,
 ) -> Result<Option<Vec<SourceUnit>>, AdapterRefusal> {
     if session.harness != Harness::OpenCode {
@@ -325,14 +518,34 @@ pub fn opencode_units_within(
         .get("parts")
         .and_then(Value::as_array)
         .ok_or(AdapterRefusal::UnsupportedShape("parts"))?;
+    let message_revision = typed_revision(message_revision, opencode_typed_at(role, parts));
     let mut kept = Kept::new(admit);
+    let not_typed = opencode_not_typed(role, parts);
+    let is_young = |revision: &str| revision.parse::<i64>().is_ok_and(|at| at >= not_before);
     for (index, part) in parts.iter().enumerate() {
+        if role == "user"
+            && let Some(comment) = line_comment(part)
+        {
+            if let Some(id) = part.get("id").and_then(Value::as_str)
+                && !is_blank(comment)
+                && !has_marker_kind(part.get("metadata"))
+                && is_young(&message_revision)
+                && !kept.keep(session.message_unit(
+                    &format!("opencode-line-comment#{}", part_key(id)),
+                    0,
+                    &message_revision,
+                    role,
+                    not_typed,
+                    comment,
+                ))
+            {
+                return Ok(None);
+            }
+            continue;
+        }
         match part.get("type").and_then(Value::as_str) {
-            // Conversation text is a text part with `ignored` and `synthetic`
-            // both absent or false; a synthetic part is injected context.
-            Some("text")
-                if part.get("ignored").and_then(Value::as_bool) == Some(true)
-                    || part.get("synthetic").and_then(Value::as_bool) == Some(true) => {}
+            Some("text") if !own_text(part) => {}
+            Some("text") if role == "user" && has_marker_kind(part.get("metadata")) => {}
             Some("text") if role == "assistant" && completed.is_none() => {}
             Some("text") => {
                 let text = part
@@ -344,6 +557,10 @@ pub fn opencode_units_within(
                     index,
                     &message_revision,
                     role,
+                    not_typed
+                        || (role == "user"
+                            && (holds_injected_block(text)
+                                || is_editor_attachment(part.get("metadata")))),
                     text,
                 )) {
                     return Ok(None);
@@ -360,6 +577,14 @@ pub fn opencode_units_within(
                 };
                 // A call the turn's abort interrupted is read once the turn completes, when the abort's named error is final; its outcome names that error.
                 if crate::tool_outcome::opencode_interrupted(state) && completed.is_none() {
+                    continue;
+                }
+                // What the user typed into the call stands in its result, so it is left out with that.
+                if part
+                    .get("tool")
+                    .and_then(Value::as_str)
+                    .is_some_and(&mut *leaves_out)
+                {
                     continue;
                 }
                 let output = state
@@ -381,6 +606,16 @@ pub fn opencode_units_within(
                 if !kept.keep(session.tool_unit(&tool, 0, output, outcome)) {
                     return Ok(None);
                 }
+                if role == "assistant" && is_young(&tool.result_revision) {
+                    let answers = question_answers(&session.session_id, message_id, part, state);
+                    for (id, answer) in answers.into_iter().flatten() {
+                        let revision = &tool.result_revision;
+                        if !kept.keep(session.message_unit(&id, 0, revision, "user", false, answer))
+                        {
+                            return Ok(None);
+                        }
+                    }
+                }
             }
             _ => {}
         }
@@ -388,20 +623,20 @@ pub fn opencode_units_within(
     Ok(Some(kept.units))
 }
 
-/// Units of one Pi transform row, which carries its session entry's `type` and `parentId` beside its `id` and `message`: for a user or assistant message, every text content item in position order (a bare string is one block); for a tool result, every text content item as its own block under the call it answers. `tool_call_id` is the entry's `toolCallId` verbatim, including a provider's composite `call|item` spelling; the wire codec's canonical call id is a different value and is not an identity here.
+/// Units of one Pi transform row, which carries its session entry's `type` and `parentId`, and on a user message's row MAY carry the adapter's `userTyped: false`, and beside that a `typedLine`, and a `typedAt`, beside its `id` and `message`: for a user or assistant message, every text content item in position order (a bare string is one block); for a tool result, every text content item as its own block under the call it answers. Every unit of a row with `userTyped: false` is [`SourceUnit::not_typed`], and no unit takes text from its `typedLine`. The units of a user message are of its `timestamp`, or of an earlier `typedAt`. `tool_call_id` is the entry's `toolCallId` verbatim, including a provider's composite `call|item` spelling; the wire codec's canonical call id is a different value and is not an identity here.
 ///
 /// # Errors
 ///
-/// The Pi adapter refuses a non-Pi binding, non-object entries or messages, a row with a missing, null, or empty `type` (`MissingIdentity("type")`) or whose `type` is not `"message"` (`UnsupportedShape("type")`), missing identities or timestamps, invalid timestamps, unsupported roles, malformed content containers or text items, and tool results without a call, parent, boolean `isError`, or string `toolName` (`UnsupportedShape("message.toolName")`), or with non-text content.
+/// The Pi adapter refuses a non-Pi binding, non-object entries or messages, a row with a missing, null, or empty `type` (`MissingIdentity("type")`) or whose `type` is not `"message"` (`UnsupportedShape("type")`), missing identities or timestamps, invalid timestamps, unsupported roles, a `userTyped` that is not `false` or stands beside a message that is not a user message (`UnsupportedShape("userTyped")`), a `typedLine` that is not a nonempty string or stands beside no `userTyped: false` (`UnsupportedShape("typedLine")`), a `typedAt` that is no integer from 0 to 2^53 - 1 or stands beside a message that is not a user message (`UnsupportedShape("typedAt")`), malformed content containers or text items, and tool results without a call, parent, boolean `isError`, or string `toolName` (`UnsupportedShape("message.toolName")`), or with non-text content.
 pub fn pi_units(
     session: &SessionIdentity,
     entry: &Value,
 ) -> Result<Vec<SourceUnit>, AdapterRefusal> {
-    pi_units_within(session, entry, &mut |_| true)
+    pi_units_within(session, entry, &mut |_| false, &mut |_| true)
         .map(|units| units.expect("an allowance that admits every unit never stops"))
 }
 
-/// `pi_units_within` follows [`pi_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`.
+/// `pi_units_within` follows [`pi_units`]'s rules and calls `admit` with each unit's retained byte count as the unit is built. If `admit` returns `false`, the function drops that unit and returns `Ok(None)`. `leaves_out` is asked once for a tool result, with its tool's name, and where it answers `true` the result gives no unit, whatever its content holds.
 ///
 /// # Errors
 ///
@@ -409,6 +644,7 @@ pub fn pi_units(
 pub fn pi_units_within(
     session: &SessionIdentity,
     entry: &Value,
+    leaves_out: &mut dyn FnMut(&str) -> bool,
     admit: &mut dyn FnMut(usize) -> bool,
 ) -> Result<Option<Vec<SourceUnit>>, AdapterRefusal> {
     if session.harness != Harness::Pi {
@@ -439,9 +675,16 @@ pub fn pi_units_within(
     if !matches!(role, "user" | "assistant" | "toolResult") {
         return Err(AdapterRefusal::UnsupportedShape("message.role"));
     }
-    let stamp = revision(message.timestamp, "timestamp")?;
+    let not_typed = pi_not_typed(entry, role)?;
+    pi_typed_line(entry, not_typed)?;
+    let typed_at = pi_typed_at(entry, role)?;
+    let stamp = typed_revision(revision(message.timestamp, "timestamp")?, typed_at);
     let mut kept = Kept::new(admit);
     if role == "toolResult" {
+        let tool_name = message_value.get("toolName").and_then(Value::as_str);
+        if tool_name.is_some_and(leaves_out) {
+            return Ok(Some(kept.units));
+        }
         let tool = ToolBlock {
             parent_message_id: field(entry, "parentId")?,
             tool_call_id: nonempty(message.tool_call_id, "toolCallId")?,
@@ -467,7 +710,7 @@ pub fn pi_units_within(
     }
     match message.content {
         Some(Value::String(text)) => {
-            if !kept.keep(session.message_unit(entry_id, 0, &stamp, role, text)) {
+            if !kept.keep(session.message_unit(entry_id, 0, &stamp, role, not_typed, text)) {
                 return Ok(None);
             }
         }
@@ -478,7 +721,9 @@ pub fn pi_units_within(
                         .get("text")
                         .and_then(Value::as_str)
                         .ok_or(AdapterRefusal::UnsupportedShape("text item"))?;
-                    if !kept.keep(session.message_unit(entry_id, index, &stamp, role, text)) {
+                    if !kept
+                        .keep(session.message_unit(entry_id, index, &stamp, role, not_typed, text))
+                    {
                         return Ok(None);
                     }
                 }
@@ -557,7 +802,7 @@ pub struct Published {
     pub replaced_object_id: Option<String>,
     /// The kernel answered from a stored receipt: the same unit was published before.
     pub replayed: bool,
-    /// The admission classes the unit was recorded under.
+    /// The classes this call's rule resolved: for a new publication, those its commit recorded; on a replay, those the rule names now, while the Kernel's admission row keeps the classes of the commit that first published the unit.
     pub admission: (SourceClass, TaintClass),
 }
 
@@ -648,16 +893,16 @@ pub const MAX_SOURCE_BATCH_BYTES: usize = crate::memory_capture::MAX_CAPTURE_INP
 /// How long `publish` waits for a kernel reader to consult the stored receipt before offering bytes to the store.
 const RECEIPT_WAIT: Duration = Duration::from_secs(30);
 
-/// Runs in [`SourcePublisher::publish_within`] after the artifact is retained and before the descriptor commit, where a test lets another writer commit the descriptor first.
+/// A hook a test installs with [`set_before_descriptor_commit_for_test`].
 #[cfg(feature = "test-support")]
-static BEFORE_DESCRIPTOR_COMMIT: std::sync::Mutex<Option<std::sync::Arc<dyn Fn() + Send + Sync>>> =
-    std::sync::Mutex::new(None);
+type DescriptorCommitHook = std::sync::Arc<dyn Fn() + Send + Sync>;
 
-/// Installs or clears the hook `publish_within` runs before its descriptor commit.
+/// Runs in [`SourcePublisher::publish_within`] after the artifact is retained and before the descriptor commit, where a test lets another writer commit the descriptor first.
+/// Each hook runs only for the kernel it was installed for; its `Weak` keeps that kernel's address from naming a later kernel while the hook is installed.
 #[cfg(feature = "test-support")]
-pub fn set_before_descriptor_commit_for_test(hook: Option<std::sync::Arc<dyn Fn() + Send + Sync>>) {
-    *BEFORE_DESCRIPTOR_COMMIT.lock().expect("hook mutex") = hook;
-}
+static BEFORE_DESCRIPTOR_COMMIT: std::sync::Mutex<
+    Vec<(std::sync::Weak<KernelStore>, DescriptorCommitHook)>,
+> = std::sync::Mutex::new(Vec::new());
 
 /// The deadline a batch's receipt preview waits until: the receipt wait, or `budget`'s deadline when that is sooner.
 fn preview_deadline(budget: Option<&kernel::applicability::EvalBudget>) -> Instant {
@@ -774,7 +1019,7 @@ impl SourcePublisher<'_> {
         };
         #[cfg(feature = "test-support")]
         {
-            let hook = BEFORE_DESCRIPTOR_COMMIT.lock().expect("hook mutex").clone();
+            let hook = before_descriptor_commit_hook(self.kernel);
             if let Some(hook) = hook {
                 hook();
             }
@@ -1102,7 +1347,7 @@ impl SourcePublisher<'_> {
 
     /// An already-invalidated object counts as retired: a replayed artifact receipt for an already-compensated unit names exactly that object.
     fn retire_evidence(&self, key: &str, request_digest: &str, harness: &str) -> RetainedEvidence {
-        let object_id = format!("srcev-object:{key}");
+        let object_id = evidence_object_id(key);
         let retired = self
             .kernel
             .commit(
@@ -1272,6 +1517,13 @@ fn receipt_key(occurrence_id: &str, revision: i64, representation: Representatio
     lower_hex(&hasher.finalize())
 }
 
+pub(crate) const EVIDENCE_ID_PREFIX: &str = "srcev-object:";
+
+/// The object id of the evidence a unit's receipt key retains its bytes under.
+pub(crate) fn evidence_object_id(key: &str) -> String {
+    format!("{EVIDENCE_ID_PREFIX}{key}")
+}
+
 /// Writes inside a commit and returns the result recorded under the write's key.
 pub type EnvelopeWrite<'a> =
     Box<dyn FnOnce(&mut kernel::Envelope<'_>) -> Result<String, KernelError> + 'a>;
@@ -1284,11 +1536,11 @@ pub struct KeyedWrite<'a> {
 
 /// Commits `writes` in order and then publishes every unit of `units` under its publisher, all in one kernel commit, and returns each unit's outcome in order.
 ///
-/// A write or unit whose receipt is already recorded is skipped, and a skipped unit reports a replayed publication. The commit records every other write's and unit's own receipt, and every retained text's evidence receipt, so a later commit of any one of them alone replays. Units of one publisher with equal class and text cite one evidence object, and a unit whose evidence an earlier publication retained cites that evidence. A unit's descriptor carries the class the store recorded for its evidence, and its admission classes are read in the commit.
+/// A write or unit whose receipt is already recorded is skipped, and a skipped unit reports a replayed publication. The commit records every other write's and unit's own receipt, and every retained text's evidence receipt, so a later commit of any one of them alone replays. Units of one publisher with equal class, text, role and typed record ([`SourceUnit::not_typed`]) cite one evidence object, and a unit whose evidence an earlier publication retained cites that evidence. A unit's descriptor carries the class the store recorded for its evidence, and its admission classes are read in the commit.
 ///
 /// # Errors
 ///
-/// Returns the kernel's refusal of the batch, including any unit [`SourcePublisher::publish_within`] would refuse and an exhausted `budget`. Nothing commits. The refusal names the unit whose identity, scope, stored receipt, or descriptor refused it. A receipt stored under another request digest for the unit's key, or an earlier unit of the batch under the same key with another request, is [`KernelError::Conflict`] naming that unit.
+/// Returns the kernel's refusal of the batch, including any unit [`SourcePublisher::publish_within`] would refuse and an exhausted `budget`. The batch is not acknowledged, and nothing commits but behind [`KernelError::Io`], where its commit can be durable: a repeat under the same intents then replays it. The refusal names the unit whose identity, scope, stored receipt, or descriptor refused it. A receipt stored under another request digest for the unit's key, or an earlier unit of the batch under the same key with another request, is [`KernelError::Conflict`] naming that unit.
 pub fn publish_batch(
     kernel: &KernelStore,
     writes: Vec<KeyedWrite<'_>>,
@@ -1424,6 +1676,9 @@ fn publish_prepared(
                     std::ptr::eq(units[owner].0, units[index].0)
                         && units[owner].1.class == units[index].1.class
                         && units[owner].1.text == units[index].1.text
+                        // A reader takes an evidence row's writer from one descriptor that cites it, so a row holds one role and one record.
+                        && units[owner].1.role == units[index].1.role
+                        && units[owner].1.not_typed == units[index].1.not_typed
                 })
                 .expect("a unit owns its own text")
         })
@@ -1541,9 +1796,9 @@ fn publish_prepared(
         .collect())
 }
 
-/// A batch attempt that committed nothing.
+/// A batch attempt that acknowledged nothing. Behind [`KernelError::Io`] its commit can be durable, and a repeat replays it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the batch committed nothing: {error}")]
+#[error("the batch was not acknowledged: {error}")]
 pub struct BatchRefusal {
     /// The cause: [`KernelError::Conflict`] when `unit`'s key already holds a receipt under another request digest.
     pub error: KernelError,
@@ -2060,7 +2315,10 @@ fn plan_reruns(
                             publisher,
                         ) {
                             Ok(Some(_)) => Reconciled::Kept,
-                            Ok(None) => Reconciled::Superseded,
+                            // The newer generation that settles this one can be the caller's own earlier write.
+                            Ok(None) => preview
+                                .record_acknowledged_tip()
+                                .map(|()| Reconciled::Superseded)?,
                             Err(KernelError::Conflict) => Reconciled::Conflicting,
                             Err(error) => return Err(error),
                         }
@@ -2107,6 +2365,20 @@ pub(crate) fn retire_descriptors(
     Ok(String::new())
 }
 
+/// Retires each evidence object of `ids` that is live and that no live row cites. Evidence that another live row cites stays, and its artifact with it.
+pub(crate) fn retire_uncited_evidence<'i>(
+    envelope: &mut kernel::Envelope<'_>,
+    ids: impl IntoIterator<Item = &'i String>,
+) -> Result<(), KernelError> {
+    for id in ids {
+        let standing = envelope.evidence_standing(id)?;
+        if standing.is_some_and(|standing| standing.retirable) {
+            envelope.retire_evidence(id)?;
+        }
+    }
+    Ok(())
+}
+
 struct Prepared<'u> {
     unit: &'u SourceUnit,
     identity: Vec<(&'u str, &'u str)>,
@@ -2131,7 +2403,7 @@ impl Prepared<'_> {
     }
 
     fn evidence_object_id(&self) -> String {
-        format!("srcev-object:{}", self.key)
+        evidence_object_id(&self.key)
     }
 
     fn evidence_id(&self) -> String {
@@ -2205,7 +2477,7 @@ impl ProvenanceRule {
     }
 }
 
-/// Admission provenance follows the class and the native role: a canonical class inherits its decision's classes whatever role the unit carries, every tool string is an untrusted tool result, a commit message or repository document is untrusted repository text, user text is explicit, and other text is model inference. Only a commit carries repository provenance, so working-tree document bytes store `Sensitive`. The caller has encoded the unit, so the class's identity field is present.
+/// Admission provenance follows the class and the native role: a canonical class inherits its decision's classes whatever role the unit carries, every tool string is an untrusted tool result, a commit message or repository document is untrusted repository text, user text is explicit unless the message's record says its adapter does not offer it as the user's, when it is untrusted repository text too, and other text is model inference. Only a commit carries repository provenance, so working-tree document bytes store `Sensitive`. The caller has encoded the unit, so the class's identity field is present.
 fn admission_rule(unit: &SourceUnit) -> ProvenanceRule {
     match (unit.class, unit.role.as_str()) {
         (OccurrenceClass::CanonicalClaims | OccurrenceClass::PromotedMemory, _) => {
@@ -2226,10 +2498,40 @@ fn admission_rule(unit: &SourceUnit) -> ProvenanceRule {
                 TaintClass::RepoUntrustedText,
             )
         }
+        (OccurrenceClass::Messages, "user") if unit.not_typed => ProvenanceRule::Fixed(
+            SourceClass::UntrustedRepoText,
+            TaintClass::RepoUntrustedText,
+        ),
         (_, "user") => ProvenanceRule::Fixed(SourceClass::ExplicitUser, TaintClass::UserExplicit),
         _ => ProvenanceRule::Fixed(SourceClass::ModelInference, TaintClass::AssistantInference),
     }
 }
+
+/// Installs `hook` for the kernel behind `kernel`, in place of the hook installed for that `Arc` allocation, or clears it with `None` through any clone of the `Arc`; a store reopened in another `Arc` is another kernel.
+/// The registry holds the kernel weakly and the hook, with what it captures, until it is cleared or replaced. [`SourcePublisher::publish_within`] on that kernel runs it each time it reaches its descriptor commit, with the registry unlocked, so a hook may call this function; a publication that returns earlier leaves it installed, and a clear does not stop a run already begun.
+#[cfg(feature = "test-support")]
+pub fn set_before_descriptor_commit_for_test(
+    kernel: &std::sync::Arc<KernelStore>,
+    hook: Option<DescriptorCommitHook>,
+) {
+    let kernel = std::sync::Arc::downgrade(kernel);
+    let mut hooks = BEFORE_DESCRIPTOR_COMMIT.lock().expect("hook mutex");
+    hooks.retain(|(installed, _)| !installed.ptr_eq(&kernel));
+    hooks.extend(hook.map(|hook| (kernel, hook)));
+}
+
+/// The hook installed for `kernel`, cloned out of the registry: the lock is released before the hook runs, because a hook may call [`set_before_descriptor_commit_for_test`].
+#[cfg(feature = "test-support")]
+fn before_descriptor_commit_hook(kernel: &KernelStore) -> Option<DescriptorCommitHook> {
+    let hooks = BEFORE_DESCRIPTOR_COMMIT.lock().expect("hook mutex");
+    let mut installed = hooks.iter();
+    let (_, hook) = installed.find(|(installed, _)| std::ptr::eq(installed.as_ptr(), kernel))?;
+    Some(std::sync::Arc::clone(hook))
+}
+
+/// `INVENTORY_PAGE_ROWS`, for tests that span an inventory page.
+#[cfg(feature = "test-support")]
+pub const INVENTORY_PAGE_ROWS_FOR_TEST: usize = INVENTORY_PAGE_ROWS;
 
 #[cfg(test)]
 mod pins {

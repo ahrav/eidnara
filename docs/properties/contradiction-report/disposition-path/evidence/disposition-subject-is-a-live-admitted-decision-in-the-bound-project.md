@@ -20,7 +20,7 @@ and what each failure answers.
      `NotFound`.
   2. `object_kind != "decision" || invalidated_commit_seq.is_some()` is
      `NotFound` (`:714-716`). `load_object_state` has no liveness filter
-     of its own (`envelope.rs:1989-2004`), so this line is the liveness
+     of its own (`envelope.rs:2123-2138`), so this line is the liveness
      check.
   3. `subject_admission(object_id)?.ok_or(AdmissionPolicy)` (`:710-712`):
      a decision with no admission row is `AdmissionPolicy`.
@@ -28,19 +28,19 @@ and what each failure answers.
      `approval_chain_members` entry pass `scoped_object_state`
      (`:713-717`); the chain reader refuses above
      `MAX_AUTHORITY_CHAIN_DEPTH` with `AdmissionPolicy`
-     (`admission.rs:1066-1087`).
+     (`admission.rs:1070-1091`).
 - Mapping: `NotFound -> invalid/not_found`, `AdmissionPolicy ->
   invalid/admission_policy` (`kernel_routes/state.rs:275-276`).
 - Both preview and commit call the same function (`commit.rs:796` in
   `record_disposition`, `:851` in `PreviewRun::disposition`), so a refusal is identical in both modes
-  (`kernel_routes.rs:5355`).
+  (`kernel_routes.rs:5357`).
 - Tests: retired subject and unadmitted subject (`kernel_routes.rs:4888-
   4941`); missing id (`:5078-5086`); foreign approval chains of three
   shapes (`:4568-4577`, `:4635`); chain depth (`:4579`).
 - An in-scope `observation` object has `scope_id` and is live, so step 1
   passes and step 2 refuses it; no test drives this.
 - `load_subject_facts` in the Kernel filters `invalidated_commit_seq IS
-  NULL` again (`admission.rs:2219`), a second liveness gate.
+  NULL` again (`admission.rs:2223`), a second liveness gate.
 
 ## Failure scenario
 
@@ -56,7 +56,7 @@ valid authority.
 The writer lock serializes commits, so a retirement that commits first is
 seen by step 2. Preview runs on a read snapshot and can judge a subject
 that the next commit retires; the commit then answers `not_found`
-(`memory-mark-command.ts:296-297` reports `refused/commit`).
+(`memory-mark-command.ts:495-499` reports `refused/commit`).
 
 ## What a test must construct
 

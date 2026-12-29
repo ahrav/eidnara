@@ -1,7 +1,7 @@
 import { writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { loadRun, readJsonl } from "../src/ab-eval/results";
+import { estimatedUsd, loadRun, PRICE_NOTE, readJsonl } from "../src/ab-eval/results";
 
 interface TurnRow {
     arm: string;
@@ -42,8 +42,6 @@ interface Call {
     toolsUsed?: string[];
 }
 
-const PRICE = { input: 5, output: 25, cacheRead: 0.5, cacheWrite: 6.25 };
-
 function pct(values: number[], p: number): number {
     if (values.length === 0) return 0;
     const sorted = [...values].sort((a, b) => a - b);
@@ -65,7 +63,8 @@ function binomTwoSided(k: number, n: number): number {
 function main(): void {
     const out = resolve(process.argv[2] ?? join(tmpdir(), "ab-eval/runs/latest"));
     const lines: string[] = [`# A/B report: ${out}`, ""];
-    const { arms, turnsByArm, callsByArm } = loadRun<TurnRow, Call>(out);
+    const { model, arms, turnsByArm, callsByArm } = loadRun<TurnRow, Call>(out);
+    lines.push(`Model: ${model ?? "unrecorded"}. ${PRICE_NOTE}`, "");
 
     lines.push(
         "## Accuracy by fact kind (correct/total; s=stale a=abstained w=wrong f=failed)",
@@ -194,12 +193,7 @@ function main(): void {
         for (const caller of callers) {
             const cs = calls.filter((c) => `${c.role}/${c.caller}` === caller);
             const sum = (f: (c: Call) => number) => cs.reduce((s, c) => s + f(c), 0);
-            const cost =
-                (sum((c) => c.inputTokens) * PRICE.input +
-                    sum((c) => c.outputTokens) * PRICE.output +
-                    sum((c) => c.cacheReadTokens) * PRICE.cacheRead +
-                    sum((c) => c.cacheWriteTokens) * PRICE.cacheWrite) /
-                1e6;
+            const cost = estimatedUsd(cs);
             armCost += cost;
             lines.push(
                 `| ${arm} | ${caller} | ${cs.length} | ${sum((c) => c.inputTokens)} | ${sum((c) => c.outputTokens)} | ${sum((c) => c.cacheReadTokens)} | ${sum((c) => c.cacheWriteTokens)} | ${cost.toFixed(2)} | ${Math.round(

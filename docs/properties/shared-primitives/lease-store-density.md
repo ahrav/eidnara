@@ -32,8 +32,8 @@ harder to verify.
 fencing invariant on this fleet's timeline. The measurement is done and
 recorded so the future decision starts from evidence.
 
-Process death during temporary-file publication can leave a stale `.tmp` orphan;
-it does not replace the final lease path.
+Process death during temporary-file publication can leave a stale `.<lease file name>.<random>` orphan, or `.tmp<random>` of an earlier build;
+it does not replace the final lease path. `delete_sqlite_family` removes the former for its own lease file.
 
 ## Re-open triggers (any one), each watched by the seat that can see it
 

@@ -14,9 +14,14 @@
 //!
 //! `decode_header` validates every field of the complete header before a caller reads the body.
 
-use std::{error::Error, fmt, sync::Arc};
+use std::{
+    collections::HashMap,
+    error::Error,
+    fmt,
+    sync::{Arc, Mutex, PoisonError},
+};
 
-use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{OwnedSemaphorePermit, Semaphore, watch};
 
 pub const HEADER_LEN: usize = shm_transport::WIRE_HEADER_BYTES;
 
@@ -342,6 +347,55 @@ pub const MAX_CONTROL_BODY_LEN: u32 = 65_536;
 pub struct ByteBudget {
     semaphore: Arc<Semaphore>,
     capacity: usize,
+    waits: Arc<Waits>,
+}
+
+/// The charges that wait for bytes, counted by the writer that is to send them, the host's drain
+/// beside them ([`ByteBudget::wait_to_drain`]), and the signal that a wait has begun. A writer that
+/// holds the budget unread reads it to learn whether another waits behind it. A charge's record
+/// ends when its waiter is next polled, so it can outlast its wait by that moment.
+struct Waits {
+    by_writer: Mutex<HashMap<u64, usize>>,
+    begun: watch::Sender<()>,
+}
+
+/// One recorded wait; dropping it, when the charge is granted or abandoned or the drain ends, ends
+/// the wait.
+#[must_use = "the wait ends when this is dropped"]
+pub(crate) struct Wait<'a> {
+    waits: &'a Waits,
+    writer: u64,
+}
+
+impl<'a> Wait<'a> {
+    /// Records a wait of `writer`, then signals its start, in that order, so a writer that reads
+    /// the record after the signal's last version sees it.
+    fn begin(waits: &'a Waits, writer: u64) -> Self {
+        *waits
+            .by_writer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .entry(writer)
+            .or_default() += 1;
+        waits.begun.send_replace(());
+        Self { waits, writer }
+    }
+}
+
+impl Drop for Wait<'_> {
+    fn drop(&mut self) {
+        let mut by_writer = self
+            .waits
+            .by_writer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        if let Some(count) = by_writer.get_mut(&self.writer) {
+            *count -= 1;
+            if *count == 0 {
+                by_writer.remove(&self.writer);
+            }
+        }
+    }
 }
 
 impl ByteBudget {
@@ -350,6 +404,10 @@ impl ByteBudget {
         Self {
             semaphore: Arc::new(Semaphore::new(capacity)),
             capacity,
+            waits: Arc::new(Waits {
+                by_writer: Mutex::new(HashMap::new()),
+                begun: watch::Sender::new(()),
+            }),
         }
     }
 
@@ -373,6 +431,43 @@ impl ByteBudget {
         Some(ByteCharge {
             permit: Some(permit),
         })
+    }
+
+    /// [`Self::charge`] for a frame that `writer` is to send. A charge that cannot be granted at
+    /// once is recorded as a wait of `writer` until it is granted or dropped, and its start wakes
+    /// every writer that watches [`Self::wait_begun`].
+    pub(crate) async fn charge_for(&self, bytes: u32, writer: u64) -> Option<ByteCharge> {
+        if bytes as usize > self.capacity {
+            return None;
+        }
+        if let Some(charge) = self.try_charge(bytes as usize) {
+            return Some(charge);
+        }
+        let _wait = Wait::begin(&self.waits, writer);
+        self.charge(bytes).await
+    }
+
+    /// Stands as a wait beside every writer until it is dropped, for a host that drains: each
+    /// writer then holds what it keeps unread against the stop. No writer has its id, since
+    /// writers count theirs up from zero.
+    pub(crate) fn wait_to_drain(&self) -> Wait<'_> {
+        Wait::begin(&self.waits, u64::MAX)
+    }
+
+    /// Whether a wait stands that is not `writer`'s own: a charge for another writer, or the
+    /// host's drain.
+    pub(crate) fn waits_beside(&self, writer: u64) -> bool {
+        self.waits
+            .by_writer
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .keys()
+            .any(|waiting| *waiting != writer)
+    }
+
+    /// Changes each time a wait begins, of [`Self::charge_for`] or [`Self::wait_to_drain`].
+    pub(crate) fn wait_begun(&self) -> watch::Receiver<()> {
+        self.waits.begun.subscribe()
     }
 
     pub fn try_charge(&self, bytes: usize) -> Option<ByteCharge> {
@@ -410,6 +505,13 @@ impl ByteCharge {
         self.permit
             .as_ref()
             .map_or(0, OwnedSemaphorePermit::num_permits)
+    }
+
+    /// Whether this charge holds bytes of `budget`.
+    pub(crate) fn draws_on(&self, budget: &ByteBudget) -> bool {
+        self.permit.as_ref().is_some_and(|permit| {
+            permit.num_permits() > 0 && Arc::ptr_eq(permit.semaphore(), &budget.semaphore)
+        })
     }
 
     #[cfg(feature = "test-support")]
@@ -895,6 +997,77 @@ mod tests {
         );
         drop(body_charge);
         assert_eq!(budget.available(), 100);
+    }
+
+    /// The host's drain is a wait beside every writer from its start, which it signals, to its end, and takes no bytes.
+    /// A drain recorded under any other number is no wait beside the writer that has it, and one beside the last.
+    #[test]
+    fn a_drain_waits_beside_every_writer_until_it_ends() {
+        let budget = ByteBudget::new(1);
+        let begun = budget.wait_begun();
+        let drain = budget.wait_to_drain();
+        assert!(
+            begun.has_changed().unwrap(),
+            "the drain's start is signalled"
+        );
+        assert!((0..64).all(|writer| budget.waits_beside(writer)));
+        assert!(
+            !budget.waits_beside(u64::MAX),
+            "the drain's one record stands under the last id"
+        );
+        assert_eq!(budget.available(), 1, "the drain takes no bytes");
+        drop(drain);
+        assert!((0..64).all(|writer| !budget.waits_beside(writer)));
+    }
+
+    #[tokio::test]
+    async fn a_charge_counts_as_a_wait_of_its_writer_only_while_it_waits() {
+        let budget = ByteBudget::new(10);
+        let mut begun = budget.wait_begun();
+        // A wait's start, or a failure where the budget signals none: a bare await hangs there.
+        async fn signalled(begun: &mut watch::Receiver<()>, wait: &str) {
+            tokio::time::timeout(std::time::Duration::from_secs(5), begun.changed())
+                .await
+                .unwrap_or_else(|_| panic!("{wait} is signalled"))
+                .expect("the budget stands");
+        }
+        let held = budget.charge_for(10, 1).await.expect("free bytes");
+        assert!(!budget.waits_beside(0), "a granted charge never waited");
+        assert!(!begun.has_changed().unwrap());
+        let waiting = tokio::spawn({
+            let budget = budget.clone();
+            async move { budget.charge_for(4, 2).await }
+        });
+        signalled(&mut begun, "the wait's start").await;
+        assert!(budget.waits_beside(1), "writer 2 waits beside writer 1");
+        assert!(
+            !budget.waits_beside(2),
+            "writer 2's own wait is not beside it"
+        );
+        drop(held);
+        let granted = waiting.await.unwrap().expect("released bytes admit it");
+        assert!(!budget.waits_beside(1), "a granted wait ends");
+        let abandoned = tokio::spawn({
+            let budget = budget.clone();
+            async move { budget.charge_for(10, 3).await }
+        });
+        signalled(&mut begun, "the second wait's start").await;
+        assert!(budget.waits_beside(1));
+        let second = tokio::spawn({
+            let budget = budget.clone();
+            async move { budget.charge_for(10, 3).await }
+        });
+        signalled(&mut begun, "a second wait of one writer").await;
+        abandoned.abort();
+        let _ = abandoned.await;
+        assert!(
+            budget.waits_beside(1),
+            "writer 3 still waits once one of its two waits ends"
+        );
+        second.abort();
+        let _ = second.await;
+        assert!(!budget.waits_beside(1), "an abandoned wait ends");
+        drop(granted);
     }
 
     #[tokio::test]
