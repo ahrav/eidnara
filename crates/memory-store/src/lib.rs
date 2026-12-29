@@ -9351,6 +9351,19 @@ impl MemoryStore {
             .map_err(Into::into)
     }
 
+    /// Each route root that is bound to `project`, as it was spelled. What the project's authority is, each root's own
+    /// reader says ([`Self::module_authority_for_route`]).
+    pub fn authority_route_roots(&self, project: &str) -> Result<Vec<String>, MemoryStoreError> {
+        let sql = "SELECT route_project_root FROM authority_route_bindings WHERE project = ?1";
+        self.inner
+            .with_conn(|conn| {
+                let mut roots = conn.prepare_cached(sql)?;
+                let roots = roots.query_map(params![project], |row| row.get(0))?;
+                roots.collect()
+            })
+            .map_err(Into::into)
+    }
+
     /// Return the authority identity bound to this daemon route only while ownership is active
     /// or draining. PREPARING remains route-keyed so transforms cannot observe a partial seed;
     /// the verified MODULE acknowledgement publishes the identity-key flip.
@@ -36012,6 +36025,30 @@ mod shadow_tests {
             (None, None),
             "a DRAINING route serves no MODULE row"
         );
+    }
+
+    /// The listing has each spelling that is bound to the project, one whose directory is gone among them, and none of
+    /// another project.
+    #[test]
+    fn the_roots_of_a_project_are_listed_as_they_were_spelled() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = store(dir.path());
+        let gone = dir.path().join("gone/");
+        let mut roots = ["/repo/", "/link/repo", gone.to_str().unwrap()].map(str::to_owned);
+        for root in &roots {
+            store
+                .bind_authority_route("store-uuid", "project", root)
+                .unwrap();
+        }
+        store
+            .bind_authority_route("store-uuid", "another", "/elsewhere")
+            .unwrap();
+        let mut listed = store.authority_route_roots("project").unwrap();
+        listed.sort();
+        roots.sort();
+        assert_eq!(listed, roots);
+        let none = store.authority_route_roots("nobody").unwrap();
+        assert_eq!(none, Vec::<String>::new());
     }
 
     #[test]
