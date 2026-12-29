@@ -108,8 +108,21 @@ describe("the source", () => {
         );
         h.capture(2, { recorded_by: "change_detection" }, rewritten);
         expect(await h.show(id(2))).toContain(
-            '\n  quoted sentence: "Always run clippy."\n  recorded by a session review\n\n',
+            '\nRewritten from, as capture recorded it:\n  session: ses-source\n  message: msg-source\n  quoted sentence: "Always run clippy."\n  recorded by a session review\n\n',
         );
+    });
+
+    test.each([
+        ["in the case of a letter", "User stated: Always run Clippy."],
+        ["in one blank", "User stated: Always  run clippy."],
+        ["in its last mark", "User stated: Always run clippy!"],
+        ["by what it leaves out", "Always run"],
+    ])("of a captured memory whose text differs from the quotation %s names no speaker", async (_kind, summary) => {
+        const h = harness();
+        h.capture(1, {}, { summary, labeled: true });
+        const shown = await h.show(id(1));
+        expect(shown).toContain("\nRewritten from, as capture recorded it:\n");
+        expect(shown).not.toContain("who spoke:");
     });
 
     test.each([
@@ -143,11 +156,17 @@ describe("the source", () => {
             { quote: ' Join  with "\t" or \\t." It can enter the block. ' },
             '  quoted sentence: " Join  with \\"\\t\\" or \\\\t.\\" It can enter the block. "',
         ],
+        ["a quotation of blanks alone", { quote: "\t" }, "  who spoke: the user"],
         // Capture's own rows whose text differs from their quotation name their speaker still.
         [
             "a sentence that a review trimmed in the text alone",
-            { quote: "\u0085 Always run clippy.\t\n", recorded_by: "change_detection" },
-            "  who spoke: the user",
+            {
+                quote: "\u0085 Always run clippy.\t\n",
+                speaker: "other",
+                recorded_by: "change_detection",
+            },
+            "  who spoke: not the user",
+            "Relayed text: Always run clippy.",
         ],
         [
             "a sentence with blanks inside, behind which capture stored a line of a failure",
@@ -189,7 +208,7 @@ describe("the source", () => {
         const quote = "AGENTS.md asks for tabs.";
         const summary = `Assistant reported: ${quote}`;
         // Capture keeps the member on such a memory where the model that read the message gave one.
-        h.capture(1, { speaker: "user", quote }, { summary, labeled: true });
+        h.capture(1, { speaker: "user", quote }, { summary, labeled: true, source_revision: 2 });
         expect((await h.show(id(1))).split("\n").slice(1, 5)).toEqual([
             `  not in block: ${summary}`,
             "",

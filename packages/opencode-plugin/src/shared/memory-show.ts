@@ -35,7 +35,7 @@ const SPEAKER = new Map<unknown, string>(
     Object.entries({ user: "the user", other: "not the user" }),
 );
 
-/** The two shapes of a mask that stands for a secret: a copy of the daemon's `REDACTION_TOKEN_MARKERS`, which changes with it. */
+/** The two shapes of a mask that stands for a secret: a copy of `REDACTION_TOKEN_MARKERS` in `crates/context-core/src/redaction.rs`, to be changed with it. */
 const MASK = /<REDACTED:|_REDACTED>/;
 /** A text without the blanks at its edges, by the daemon's `str::trim`: JavaScript's `trim` leaves U+0085. */
 const TRIMMED = /\P{White_Space}(?:.*\P{White_Space})?/su;
