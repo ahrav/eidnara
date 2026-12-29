@@ -15,17 +15,16 @@ use portable_contract::{
     Freshness, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
     MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, MemoryContent, NAME_BYTES, Operation,
     ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Retention, Scope, Unsupported, WriteBody, WriteForm, WriteOutcome, choose_version,
-    decode_request,
+    Refusal, Retention, Scope, WriteBody, WriteForm, WriteOutcome, choose_version, decode_request,
 };
 use serde::Serialize;
 use serde_json::Map;
 
 use crate::case::{
     BindCall, BindExpect, Case, CaseError, EndCall, EndExpect, FindCall, FindExpect, Grant, KeyRef,
-    MEMORY_SOURCE, Needed, ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement,
-    WriteCall, WriteExpect, holds_alike, load_cases, may_name, of_contract, one_report,
-    source_name,
+    MEMORY_SOURCE, Needed, OPTIONAL_OPERATIONS, ReachCall, ReachExpect, ReadCall, ReadWord, Step,
+    WorkspaceStatement, WriteCall, WriteExpect, holds_alike, load_cases, may_name, of_contract,
+    one_report, source_name,
 };
 use crate::provider::{
     Caution, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement,
@@ -137,6 +136,7 @@ fn report(
         lacking: Vec::new(),
         issued_handles: HashSet::new(),
         classes: HashMap::new(),
+        optional: None,
     };
     let cases: Vec<CaseReport> = cases
         .iter()
@@ -192,6 +192,8 @@ struct Run<'p> {
     /// The retention class that the run's first capability of a source under version 2 names, or that it names none: a
     /// constant of the build, which every later one names alike.
     classes: HashMap<String, Option<Retention>>,
+    /// The optional operations that `memory` lists in the run's first bound answer, which each later one lists alike.
+    optional: Option<Vec<Operation>>,
 }
 
 /// What one case has learned so far: its names' values, the pairs the provider stored and the answers it
@@ -676,14 +678,26 @@ impl Run<'_> {
                         ));
                     }
                 }
-                let unlisted = |entry: &&Unsupported| {
-                    let (source, operation) = (MEMORY_SOURCE.into(), entry.operation);
-                    !offered.contains(&Needed { source, operation })
+                let is_listed = |operation: &Operation| {
+                    let (source, operation) = (MEMORY_SOURCE.into(), *operation);
+                    offered.contains(&Needed { source, operation })
                 };
-                if let Some(entry) = unsupported.iter().find(unlisted) {
+                let optional: Vec<_> = (OPTIONAL_OPERATIONS.into_iter())
+                    .filter(is_listed)
+                    .collect();
+                let first = self.optional.get_or_insert_with(|| optional.clone());
+                if *first != optional {
                     return Err(format!(
-                        "the binding's `unsupported` names {:?}, which the capability of `memory` does not list",
-                        entry.operation
+                        "a build lists each optional operation for every binding of either version, and this one lists {optional:?}, not the run's first {first:?}"
+                    ));
+                }
+                // Ahead of the needs: a build that does not serve the case is held to this all the same.
+                let expected: Vec<_> = (stated.iter().copied())
+                    .filter(|entry| is_listed(&entry.operation))
+                    .collect();
+                if !holds_alike(&unsupported, &expected) {
+                    return Err(format!(
+                        "expected the binding's `unsupported` to hold {expected:?}, what the case states of the operations that `memory` lists, it holds {unsupported:?}"
                     ));
                 }
                 let mut taking = HashSet::new();
@@ -723,11 +737,6 @@ impl Run<'_> {
                     let lacking = lacking.into_iter().map(|needed| (bound, needed));
                     self.lacking.push(lacking.collect());
                     return Ok(first);
-                }
-                if !holds_alike(&unsupported, stated) {
-                    return Err(format!(
-                        "expected the binding's `unsupported` to hold {stated:?}, it holds {unsupported:?}"
-                    ));
                 }
                 // Behind the needs, since a case that the build does not serve is no failure.
                 for (source, expected) in retention {

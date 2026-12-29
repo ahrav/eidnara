@@ -35,7 +35,8 @@ use portable_contract::{
 };
 
 use crate::case::{
-    CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, REACH_WORD, lacking_inference, of_contract,
+    CAUTIONED_SOURCE, END_WORD, MEMORY_SOURCE, OPTIONAL_OPERATIONS, REACH_WORD, lacking_inference,
+    of_contract,
 };
 use crate::provider::{
     Caution, Memory, OWN_WITHOUT_AUTHOR, Opened, Provider, ProviderError, Sent, Statement,
@@ -180,12 +181,7 @@ impl ScriptedProvider {
     #[must_use]
     pub fn optional_operations() -> Self {
         let mut provider = Self::both_versions();
-        provider.capabilities[0].operations.extend([
-            Operation::Capture,
-            Operation::Select,
-            Operation::Summarize,
-            Operation::Edit,
-        ]);
+        (provider.capabilities[0].operations).extend(OPTIONAL_OPERATIONS);
         provider
     }
 

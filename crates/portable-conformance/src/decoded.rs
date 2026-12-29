@@ -54,7 +54,9 @@ impl StandIn for BindAnswer {
             BindBody::Refused { refusal, .. } => *refusal = Refusal::MalformedRequest,
             BindBody::Bound { unsupported, .. } => {
                 for entry in unsupported {
-                    entry.reason = UnsupportedReason::NeedsInference;
+                    if entry.reason == UnsupportedReason::Unrecognized {
+                        entry.reason = UnsupportedReason::NeedsInference;
+                    }
                 }
             }
         }

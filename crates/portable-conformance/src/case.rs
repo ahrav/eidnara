@@ -72,6 +72,15 @@ pub(crate) const REACH_WORD: &str = "reach";
 /// The word of Bind's `operations` that allows a binding of version 2 its `end`s.
 pub(crate) const END_WORD: &str = "end";
 
+/// The operations of `memory` that a host turns on for a binding, each by itself. A build that serves one lists it for
+/// every binding, of version 1 too.
+pub(crate) const OPTIONAL_OPERATIONS: [Operation; 4] = [
+    Operation::Capture,
+    Operation::Select,
+    Operation::Summarize,
+    Operation::Edit,
+];
+
 /// The word of Bind's `operations` that allows the provider to hand the binding model work.
 const INFER_WORD: &str = "infer";
 
