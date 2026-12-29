@@ -451,7 +451,7 @@ repository.
   approved copies of the same words were taken out, each holds them back until it is marked. A match found only at
   commit settles no contest: an unlinked repeat of a contested statement writes nothing and the contest stays. A session
   review looks up the sentence that it would write in the same way, inside its commit, whatever it does with it: words
-  of a memory that was taken out replace, contest, retire and end nothing, and neither do words whose lookup met a
+  that this lookup finds taken out replace, contest, retire and end nothing, and neither do words whose lookup met a
   damaged row or did not reach its end. An earlier message's change of that statement is written in their place. A
   quotation that capture stores as the correction of another memory is not looked up, so a correction in the words of a
   rule that was taken out is approved. A memory with the disposition `contradicted` holds nothing back: the agent's
