@@ -50,3 +50,7 @@ the repository: the expected values are read by a person from the tables.
 - `run-bang-oc.ts`: the person's own command in OpenCode (`POST /session/:id/shell`), beside `run-bang.ts` for Pi.
 - `run-report.ts`: a subagent runs the listed tool and reports its output word for word; the report is the result of
   `task`. Reports: `reports/bang-oc-tip`, `reports/report-tip`.
+- `run-fail.ts`: a command of the model that prints a made-up line and fails, in Pi, under the four consents that let
+  the daemon write a failed-command fact. Reports: `reports/fail-tip`.
+- `packages/e2e-tests/tests/transient-saved-copy-opencode.test.ts` is the one file outside this directory that the seat
+  added beside the prototype: the saved copy as a test, red on the tip's fixture and green on the prototype's.

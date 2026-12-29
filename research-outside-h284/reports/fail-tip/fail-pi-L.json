@@ -1,0 +1,241 @@
+{
+ "run": {
+  "harness": "pi",
+  "arm": "L",
+  "kind": "09split",
+  "T": "zqpL09abhwp7",
+  "W": "nbwz23dq3j",
+  "W2": "nbahtmppgs"
+ },
+ "sizes": {
+  "bytes": 51,
+  "chars": 51
+ },
+ "commit": "467b11a0b",
+ "phases": {
+  "A": {
+   "scanned": 29,
+   "bytes": 4029675,
+   "files": [
+    {
+     "path": "pi-e2e-1798575771165-an2mp5/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-eL-pi-e2e-1798575771165-an2mp5-work--/2026-12-29T20-22-51-920Z_01a2c378-510e-7463-a01d-7b3e0c0353ac.jsonl",
+     "size": 21787,
+     "hits": [
+      {
+       "id": "b",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "\"a made-up line that the model printed: zqpL09abhwp7b\\\"Qv7\\n\\n\\nCommand exited with code 3\"}]"
+      }
+     ],
+     "place": "harness-store"
+    }
+   ],
+   "numbers": []
+  },
+  "C": {
+   "scanned": 40,
+   "bytes": 11551742,
+   "files": [
+    {
+     "path": "pi-e2e-1798575771165-an2mp5/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-eL-pi-e2e-1798575771165-an2mp5-work--/2026-12-29T20-22-51-920Z_01a2c378-510e-7463-a01d-7b3e0c0353ac.jsonl",
+     "size": 167563,
+     "hits": [
+      {
+       "id": "b",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": "\"a made-up line that the model printed: zqpL09abhwp7b\\\"Qv7\\n\\n\\nCommand exited with code 3\"}]"
+      }
+     ],
+     "place": "harness-store"
+    }
+   ],
+   "numbers": []
+  }
+ },
+ "requests": [
+  {
+   "n": 1,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 18556,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 2,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 18974,
+   "hits": [
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " a made-up line that the model printed: zqpL09abhwp7b\\\"Qv7\\n\\n\\nCommand exited with code 3\",\""
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 3,
+   "phase": "A-next-turn",
+   "main": true,
+   "bytes": 19126,
+   "hits": [
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " a made-up line that the model printed: zqpL09abhwp7b\\\"Qv7\\n\\n\\nCommand exited with code 3\",\""
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 4,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 29331,
+   "hits": [
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " a made-up line that the model printed: zqpL09abhwp7b\\\"Qv7\\n\\n\\nCommand exited with code 3\",\""
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 5,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 39537,
+   "hits": [
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " a made-up line that the model printed: zqpL09abhwp7b\\\"Qv7\\n\\n\\nCommand exited with code 3\",\""
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 6,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 49744,
+   "hits": [
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " a made-up line that the model printed: zqpL09abhwp7b\\\"Qv7\\n\\n\\nCommand exited with code 3\",\""
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 7,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 59951,
+   "hits": [
+    {
+     "id": "b",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " a made-up line that the model printed: zqpL09abhwp7b\\\"Qv7\\n\\n\\nCommand exited with code 3\",\""
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 8,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 69615,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 9,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 79822,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 10,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 90029,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 11,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 79576,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 12,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 38755,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 13,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 38753,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 14,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 28701,
+   "hits": [],
+   "kind": "main"
+  }
+ ],
+ "notes": [
+  "a failed command of the model; listed tool: bash; marker b stands in what the command printed before it failed",
+  "log lines on transient: daemon: left out the result of a transient tool: transient_failed_command | daemon: left out the result of a transient tool: transient_source_capture"
+ ]
+}
