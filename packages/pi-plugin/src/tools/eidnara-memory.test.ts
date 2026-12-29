@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { validateToolArguments } from "@earendil-works/pi-ai";
+import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
 import { renderToolStateText } from "@eidnara/opencode/shared/kernel-client";
 import {
@@ -795,7 +796,7 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
         const oneRule = (cause: string) =>
             `Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Memory capture is off (${cause}), so a sentence that the user types now replaces nothing. Tell the user the one way, in a session opened at the root of this project: run /eidnara-memory-mark mark_stale mem_a to take it out, and then store the new rule with this tool's create. A rule stored so is found by a search and is given to no session unasked. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
         const twoRules = (cause: string) =>
-            `Error: mem_a and mem_b rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Memory capture is off (${cause}), so a sentence that the user types now replaces nothing. Tell the user the one way, in a session opened at the root of this project: run /eidnara-memory-mark mark_stale with the id to take out, and then store the new rule with this tool's create. A rule stored so is found by a search and is given to no session unasked. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
+            `Error: mem_a and mem_b rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Memory capture is off (${cause}), so a sentence that the user types now replaces nothing. Tell the user the one way, in a session opened at the root of this project: run /eidnara-memory-mark mark_stale with each id to take out, and then store the new rule with this tool's create. A rule stored so is found by a search and is given to no session unasked. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
         const revise = { action: "revise", objectId: "mem_a", ...written };
         const merge = { action: "merge", objectIds: ["mem_a", "mem_b"], ...written };
         const archive = { action: "archive", objectId: "mem_a" };
@@ -872,7 +873,7 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
             const held = () =>
                 structuredClone([[...kernel.objects], [...kernel.receipts], kernel.tip]);
             const before = held();
-            const cause = `memory.auto_capture = false in your own file ${file}`;
+            const cause = `memory.auto_capture = false in your own file ${shownFilePath(file)}`;
             expect(await refused(revise)).toBe(oneRule(cause));
             expect(await refused(merge)).toBe(twoRules(cause));
             expect(await refused(archive)).toBe(ARCHIVED_RULE);
@@ -889,7 +890,7 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
             const [off, on] = [project("off"), project("on")];
             const file = settings(join(off, ".eidnara"), { auto_capture: false });
             settings(join(on, ".eidnara"), { auto_capture: true });
-            const cause = `memory.auto_capture = false in the project's file ${file}`;
+            const cause = `memory.auto_capture = false in the project's file ${shownFilePath(file)}`;
             for (const started of [off, on]) {
                 __test.clearPiEidnaraActive();
                 const { refused } = await registeredIn(started);
@@ -899,6 +900,21 @@ describe("Pi eidnara_memory on a refused rewrite of the user's own rule", () => 
                 expect(await refused(merge, on)).toBe(TWO_RULES);
                 expect(await refused(archive, on)).toBe(ARCHIVED_RULE);
             }
+        });
+
+        // Rejects a tool that looks for the project's root once more behind the refused commit.
+        it("goes by the project of the call also where its checkout changes during the commit", async () => {
+            const [outer, inner] = [project("outer"), project("outer/inner")];
+            settings(join(outer, ".eidnara"), { auto_capture: true });
+            const file = settings(join(inner, ".eidnara"), { auto_capture: false });
+            const { transport, refused } = await registeredIn(outer);
+            spyOn(HostModuleTransport.prototype, "call").mockImplementation((args) => {
+                if (args.method === "kernel.commit")
+                    rmSync(join(inner, ".git"), { recursive: true });
+                return transport.call(args as never);
+            });
+            const cause = `memory.auto_capture = false in the project's file ${shownFilePath(file)}`;
+            expect(await refused(revise, inner)).toBe(oneRule(cause));
         });
     });
 });

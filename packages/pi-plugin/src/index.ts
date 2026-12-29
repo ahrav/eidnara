@@ -870,8 +870,9 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         promptSurface: registrationPromptSurface,
         promptSurfaceRuntime,
         memoryActions: eidnaraMemoryActions(bootProjectDeps.config),
+        // The client of the same call has put the entry there, so no root is resolved and no file read behind its commit.
         captureOffSources: (projectRoot) =>
-            resolveProjectDepsForDir(projectRoot).config.captureOffSources,
+            projectDepsByDir.get(projectRoot)?.config.captureOffSources,
     });
     info(
         compactionOff

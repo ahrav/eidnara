@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { CONTEXT_RESEARCHER_AGENT } from "../../agents/context-researcher";
 import { type EidnaraPluginConfig, loadPluginConfig } from "../../config";
+import { shownFilePath } from "../../config/schema/eidnara";
 import { HostModuleTransport } from "../../hooks/context/module-transport";
 import { resolveSessionDirectory } from "../../hooks/context/session-directory";
 import { createToolRegistry } from "../../plugin/tool-registry";
@@ -2325,7 +2326,7 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
     const ONE_RULE_CAPTURE_OFF = (id: string, cause: string) =>
         `Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Memory capture is off (${cause}), so a sentence that the user types now replaces nothing. Tell the user the one way, in a session opened at the root of this project: run /eidnara-memory-mark mark_stale ${id} to take it out, and then store the new rule with this tool's create. A rule stored so is found by a search and is given to no session unasked. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
     const SEVERAL_RULES_CAPTURE_OFF = (ids: string, cause: string) =>
-        `Error: ${ids} rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Memory capture is off (${cause}), so a sentence that the user types now replaces nothing. Tell the user the one way, in a session opened at the root of this project: run /eidnara-memory-mark mark_stale with the id to take out, and then store the new rule with this tool's create. A rule stored so is found by a search and is given to no session unasked. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
+        `Error: ${ids} rest on the user's own statement or on an approval, and this tool does not change or archive them; nothing was written. Memory capture is off (${cause}), so a sentence that the user types now replaces nothing. Tell the user the one way, in a session opened at the root of this project: run /eidnara-memory-mark mark_stale with each id to take out, and then store the new rule with this tool's create. A rule stored so is found by a search and is given to no session unasked. If memory was switched off for this session since this call read the memory, that is the cause instead.`;
     const written = { category: "PROJECT_RULES", content: "Use tabs in Go." };
 
     function refusing() {
@@ -2537,7 +2538,7 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
         ] as const)("a_refused_rewrite_with_capture_off_names_the_file_and_the_one_way_and_writes_nothing: %j", async (tiers) => {
             const named = tiers.map(
                 (tier) =>
-                    `in ${tier === "user" ? "your own file" : "the project's file"} ${writeCapture(tier)}`,
+                    `in ${tier === "user" ? "your own file" : "the project's file"} ${shownFilePath(writeCapture(tier))}`,
             );
             const cause = `memory.auto_capture = false ${named.join(" and ")}`;
             const { kernel, transport, refused } = registered();
@@ -2565,6 +2566,34 @@ describe("eidnara_memory on a refused rewrite of the user's own rule", () => {
             expect(await refused(archive)).toBe(ARCHIVED_RULE("mem_a"));
             writeCapture("user");
             expect(await registered().refused(archive)).toBe(ARCHIVED_RULE("mem_a"));
+        });
+
+        // Rejects a rule that one person alone reads, or a stricter one, handed to a `create`, which stores for the whole project at normal sensitivity.
+        test("a target that is not everyone's is not sent through a create", async () => {
+            const cause = `memory.auto_capture = false in your own file ${shownFilePath(writeCapture("user"))}`;
+            const { kernel, refused } = registered();
+            const alone = (ways: string) =>
+                ways.replace(
+                    /, and then store the new rule .* unasked\./,
+                    ". This tool's create would store the new rule for everyone in this project, so ask the user first.",
+                );
+            // The refusal names no sensitive or labeled target, and the merged rule would hold its text all the same.
+            const mixed = { ...merge, objectIds: ["mem_sensitive", "mem_a"] };
+            expect(await refused(mixed)).toBe(alone(ONE_RULE_CAPTURE_OFF("mem_a", cause)));
+            for (const id of ["my rule", "mem_labeled"])
+                Object.assign(kernel.objects.get(id)?.decision?.payload ?? {}, {
+                    applies_to: "ada",
+                });
+            expect(await refused({ ...merge, objectIds: ["mem_labeled", "mem_a"] })).toBe(
+                alone(ONE_RULE_CAPTURE_OFF("mem_a", cause)),
+            );
+            expect(await refused({ ...revise, objectId: "my rule" })).toBe(
+                alone(ONE_RULE_CAPTURE_OFF("--id=my%20rule", cause)),
+            );
+            expect(await refused(merge)).toBe(
+                alone(SEVERAL_RULES_CAPTURE_OFF("mem_a and --id=my%20rule", cause)),
+            );
+            expect(await refused(revise)).toBe(ONE_RULE_CAPTURE_OFF("mem_a", cause));
         });
 
         // Rejects a file in which nobody wrote the `false` named as one that holds it.

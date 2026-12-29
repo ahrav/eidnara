@@ -389,7 +389,7 @@ const WRITE_SERVED = {
     note: "Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.",
 } as const;
 
-/** The answer to a rewrite that the admission policy refuses where the read served a target of the user's, else `undefined`. A memory of capture that is served with no label rests on the user's statement or on an approval, and the daemon refuses to rewrite it; capture replaces one of normal sensitivity alone, so a stricter one is not named here. A labeled row may be protected as well, which it does not tell. An archive names one target and asks for no new rule, so its two ways are the user's marks, in the words of the likely-cause answer. Where a file turns capture off, nothing reads a typed sentence, so a revise and a merge name the user's mark and a `create` as the one way. */
+/** The answer to a rewrite that the admission policy refuses where the read served a target of the user's, else `undefined`. A memory of capture that is served with no label rests on the user's statement or on an approval, and the daemon refuses to rewrite it; capture replaces one of normal sensitivity alone, so a stricter one is not named here. A labeled row may be protected as well, which it does not tell. An archive names one target and asks for no new rule, so its two ways are the user's marks, in the words of the likely-cause answer. Where a file turns capture off, nothing reads a typed sentence, so a revise and a merge name the user's mark and a `create` as the one way. A `create` stores for the whole project at normal sensitivity, so where a target is kept for one person or is stricter, the mark stands alone and the user is asked first. */
 function refusedRewriteText(
     action: EidnaraMemoryAction,
     state: MemoryState,
@@ -406,13 +406,21 @@ function refusedRewriteText(
             ? ["This memory rests", "it", `${ids[0]} to take it out`]
             : [`${ids.join(" and ")} rest`, "them", "with the id to take out"];
     const off = (captureOffSources?.() ?? []).filter(({ unread }) => !unread);
+    const each = ids.length === 1 ? marked : "with each id to take out";
+    const isForEveryone = targetRows.every(
+        ({ object, decision }) =>
+            object.sensitivity === "normal" && decision?.payload.applies_to === undefined,
+    );
+    const stored = isForEveryone
+        ? ", and then store the new rule with this tool's create. A rule stored so is found by a search and is given to no session unasked."
+        : ". This tool's create would store the new rule for everyone in this project, so ask the user first.";
     const ways =
         action === "archive"
             ? `/${MEMORY_MARK_COMMAND} mark_stale ${ids[0]} takes it out of the <project-memory> block, and /${MEMORY_MARK_COMMAND} explicit_reject ${ids[0]} hides it from every list and search. Its text stays in the store either way.`
             : `state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /${MEMORY_MARK_COMMAND} mark_stale ${marked}.`;
     const told =
         off.length > 0
-            ? `Memory capture is off (${memoryOffCause(off, "memory.auto_capture")}), so a sentence that the user types now replaces nothing. Tell the user the one way, in a session opened at the root of this project: run /${MEMORY_MARK_COMMAND} mark_stale ${marked}, and then store the new rule with this tool's create. A rule stored so is found by a search and is given to no session unasked.`
+            ? `Memory capture is off (${memoryOffCause(off, "memory.auto_capture")}), so a sentence that the user types now replaces nothing. Tell the user the one way, in a session opened at the root of this project: run /${MEMORY_MARK_COMMAND} mark_stale ${each}${stored}`
             : `Tell the user the two ways, in a session opened at the root of this project: ${ways}`;
     return `Error: ${rests} on the user's own statement or on an approval, and this tool does not change or archive ${them}; nothing was written. ${told} If memory was switched off for this session since this call read the memory, that is the cause instead.`;
 }
