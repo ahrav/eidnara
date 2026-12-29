@@ -1,0 +1,25 @@
+# bench-create.ts, three projects on one daemon (debug build, x86_64, 96 cores), medians in ms
+## fill 200, 3 rounds of 60
+project filled; a plain read serves 200 rows, truncated false
+round 1 tip     median 4.32 p10 3.74 p90 5.60 (n=60)
+round 1 changed median 12.11 p10 11.38 p90 14.00 (n=60)
+round 2 tip     median 4.58 p10 4.05 p90 5.94 (n=60)
+round 2 changed median 14.65 p10 13.91 p90 15.88 (n=60)
+round 3 tip     median 4.77 p10 4.29 p90 6.40 (n=60)
+round 3 changed median 16.69 p10 15.94 p90 18.45 (n=60)
+## fill 2000, 3 rounds of 40
+project filled; a plain read serves 2000 rows, truncated false
+round 1 tip     median 4.49 p10 3.97 p90 6.47 (n=40)
+round 1 changed median 46.29 p10 45.60 p90 50.60 (n=40)
+round 2 tip     median 4.52 p10 4.02 p90 7.17 (n=40)
+round 2 changed median 49.58 p10 48.40 p90 51.05 (n=40)
+round 3 tip     median 4.63 p10 4.17 p90 6.44 (n=40)
+round 3 changed median 51.33 p10 49.93 p90 52.50 (n=40)
+## fill 8000, 3 rounds of 40
+project filled; a plain read serves 8000 rows, truncated false
+round 1 tip     median 4.87 p10 4.34 p90 7.31 (n=40)
+round 1 changed median 165.40 p10 163.76 p90 171.72 (n=40)
+round 2 tip     median 4.83 p10 4.45 p90 6.89 (n=40)
+round 2 changed median 167.05 p10 165.71 p90 168.64 (n=40)
+round 3 tip     median 4.79 p10 4.11 p90 6.77 (n=40)
+round 3 changed median 165.72 p10 163.82 p90 171.21 (n=40)

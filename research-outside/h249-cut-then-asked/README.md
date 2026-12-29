@@ -36,3 +36,8 @@ the next. `results/harness-twice-tip.txt` is its run on bundles built from the t
 `session.abort`) on a create whose request waits on a stopped daemon, lets the daemon go on, and asks again in the
 next turn; it prints what the next request to the model holds of the cancelled call
 (`results/harness-cancel-tip.txt`, `results/harness-cancel-behind-the-change.txt`).
+
+`bench-create.ts` times one create on the tip's `execute.ts` (a copy beside the changed file, `execute.tip.ts`, made
+for the run and removed) and behind the change, by turns, at three project sizes (`results/bench-create.txt`). It is a
+microbenchmark and stays here. `results/id-named.txt` is the cancel key swept over creates behind the second commit:
+the lost answer names the id, and a `get` of it tells whether the create stands.
