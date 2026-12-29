@@ -1279,9 +1279,9 @@ session file holds the summaries.
 4. Start the harness processes again and check what each host resolves.
 
 In Pi, a session that you opened while Eidnara was off gets `eidnara_search`, `eidnara_memory`, `eidnara_note` and
-`eidnara_reduce` back at its next opening with Eidnara on, unless a tool of Pi's own went off at the same opening; the
-first one in a Pi names them in a notice. One of these four that you switched off by itself in a session under way stays
-off; `todowrite` comes back at each start, as before.
+`eidnara_reduce` back at its next opening with Eidnara on, `eidnara_memory` once memory is on as well, unless a tool of
+Pi's own went off at the same opening; the first one in a Pi names them in a notice. One of these four that you switched
+off by itself in a session under way stays off; `todowrite` comes back at each start, as before.
 
 Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction can stay off until
 you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor --force`, or the OpenCode
@@ -1633,15 +1633,15 @@ To turn `memory.auto_capture` off for one project, write `"memory": { "auto_capt
 `.eidnara/eidnara.jsonc`. It holds for the sessions that start from then on, and an open one goes on as before. What is
 said under it can be read later once the line is out and a session of that time goes on: the last 48 hours of it.
 A project's file can stop capture for that project and, with `memory.enabled` at `false`, its memory block too. With
-memory off in your own file the agent is offered no `eidnara_memory`, and in OpenCode its guidance has no line on saving
-to memory. The tool goes by your file as the harness read it when its process loaded the plugin; the guidance goes by
-the daemon's read of its own user file each time a session's route opens. Where the two read different files, or until
-both have read an edit, the tool and the guidance can differ. With memory off in a project's file alone
-`eidnara_memory` is offered and refuses. In both, `eidnara_search` has the summaries alone; in OpenCode the tool goes,
-of a project's files, by the one at the checkout's root alone, wherever the session starts. Eidnara's other
-tools, its context management and what the session stored stay as they are. One command deletes the memories of one
-project and leaves its sessions' history and its notes, as
-[Deleting one project's memory](#deleting-one-projects-memory) says.
+`memory.enabled` at `false` in your own file the agent is offered no `eidnara_memory`, and in OpenCode its guidance has
+no line on saving to memory. The tool goes by your file as the harness read it when its process loaded the plugin; the
+guidance goes by the daemon's read of its own user file each time a session's route opens. Where the two read different
+files, or until both have read an edit, the tool and the guidance can differ. With memory off in a project's file alone
+`eidnara_memory` is offered and refuses. In both, `eidnara_search` has the summaries alone; in OpenCode the tool goes, of
+a project's files, by the one at the checkout's root alone, wherever the session starts; the guidance goes by that one and
+by the one of the directory where the session starts. Eidnara's other tools, its context management and what the session
+stored stay as they are. One command deletes the memories of one project and leaves its sessions' history and its notes,
+as [Deleting one project's memory](#deleting-one-projects-memory) says.
 Given a directory below a checkout's root it refuses, with nothing deleted; given the root, it does not delete what
 OpenCode captured in a session that started in a directory below it.
 
