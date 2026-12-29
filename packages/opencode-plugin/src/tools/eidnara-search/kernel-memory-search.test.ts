@@ -2362,3 +2362,89 @@ describe("scanSnapshotForLexicalSearch over several pages", () => {
         expect(at(NOW + 5_000)).toEqual([unlabeled]);
     });
 });
+
+describe("the scan's order among rows of one score", () => {
+    const id = (index: number) => `mem_${String(index).padStart(32, "0")}`;
+    const captured = (
+        index: number,
+        summary: string,
+        record: Record<string, unknown>,
+        labeled: boolean,
+        seq = index,
+    ) =>
+        readRow({
+            objectId: id(index),
+            decisionKind: "CONSTRAINTS",
+            summary,
+            rationale: JSON.stringify({
+                source: "memory_capture",
+                session: "ses_other",
+                message: "msg_other",
+                ...record,
+            }),
+            seq,
+            labeled,
+            sourceId: "memory_capture",
+        });
+    const ranked = (rows: ReadRow[], query: string) =>
+        (searchKernelMemoryRows({ rows, query, limit: 10 }) ?? []).map((hit) => [
+            Number(hit.objectId.slice(4)),
+            hit.score,
+        ]);
+
+    test("a row served unlabeled stands ahead of newer labeled ones, and ended work behind both", () => {
+        const rows = [
+            captured(
+                1,
+                "User stated: Move the valve to slot nine.",
+                { lifetime: "current_work", quote: "Move the valve to slot nine." },
+                false,
+            ),
+            captured(
+                2,
+                "User stated: Move the valve to slot four.",
+                {
+                    lifetime: "current_work",
+                    quote: "Move the valve to slot four.",
+                    ended_by: { memory: id(1), session: "ses_other" },
+                },
+                true,
+            ),
+            captured(
+                3,
+                "Assistant reported: The valve sits in slot two.",
+                { quote: "The valve sits in slot two." },
+                true,
+            ),
+        ];
+        // Newest first alone gives 3, 2, 1.
+        expect(ranked(rows, "valve slot")).toEqual([
+            [1, 1],
+            [3, 1],
+            [2, 1],
+        ]);
+    });
+
+    test("a labeled row that holds more of the query's words stands ahead of an unlabeled one", () => {
+        const rows = [
+            captured(
+                1,
+                "User stated: The pump runs in slot nine.",
+                { lifetime: "lasting", quote: "The pump runs in slot nine." },
+                false,
+            ),
+            captured(
+                2,
+                "Assistant reported: The valve sits in slot two.",
+                { quote: "The valve sits in slot two." },
+                true,
+                0,
+            ),
+        ];
+        // Standing or newest first ahead of the score gives 1, 2.
+        expect(ranked(rows, "valve slot")).toEqual([
+            [2, 1],
+            [1, 0.5],
+        ]);
+    });
+});

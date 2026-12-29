@@ -542,7 +542,7 @@ function isExpiredAntiMemoryRow(row: ReadRow, nowMs: number): boolean {
     return payload != null && antiMemoryExpired(payload, nowMs);
 }
 
-/** An object-id query resolves exactly (in id order); text ranks rows by the share of query terms that `rowText` holds, and a captured memory whose record names the whole query as its session or message as an exact match of score 1, ties broken by newest first, with the rows in `stale` behind all others and labeled `stale`. A text query with no term of two characters matches nothing, also where it is such an id. `excludeObjectIds` applies to every text query; object-id queries ignore `excludeObjectIds` because an explicit id names one object and resolves even when the injected baseline already renders it. Either path returns `null` when nothing matches so the caller can fall through to the other sources. */
+/** An object-id query resolves exactly (in id order); text ranks rows by the share of query terms that `rowText` holds, and a captured memory whose record names the whole query as its session or message as an exact match of score 1, ties broken by standing (`standingOf`) and then newest first, with the rows in `stale` behind all others and labeled `stale`. A text query with no term of two characters matches nothing, also where it is such an id. `excludeObjectIds` applies to every text query; object-id queries ignore `excludeObjectIds` because an explicit id names one object and resolves even when the injected baseline already renders it. Either path returns `null` when nothing matches so the caller can fall through to the other sources. */
 export function searchKernelMemoryRows(
     args: KernelMemorySearchArgs,
 ): KernelMemorySearchResult[] | null {
@@ -576,8 +576,17 @@ export function searchKernelMemoryRows(
 }
 
 /**
- * Ranks the rows that contain a query term, or whose capture record names the whole query as its session or message: those marked stale last, then best score first, then newest, then object id. A query with no term ranks none.
- * No other label moves a row. For a fixed query and fixed marks, each row keeps the same sort key across batches.
+ * Where a row stands among rows of one score: a row that the daemon serves unlabeled first, such as the user's approved
+ * statement, then a labeled row, then work in progress that ended. It reads the row alone.
+ */
+function standingOf(row: ReadRow): number {
+    if (!row.labeled) return 0;
+    return row.decision && workInProgressOf(row, row.decision)?.state === "ended" ? 2 : 1;
+}
+
+/**
+ * Ranks the rows that contain a query term, or whose capture record names the whole query as its session or message: those marked stale last, then best score first, then by standing (`standingOf`), then newest, then object id. A query with no term ranks none.
+ * For a fixed query and fixed marks, each row keeps the same sort key across batches.
  */
 function rankLexicalRows(
     rows: readonly ReadRow[],
@@ -602,6 +611,7 @@ function rankLexicalRows(
                 Number(stale.has(left.row.object.object_id)) -
                     Number(stale.has(right.row.object.object_id)) ||
                 right.score - left.score ||
+                standingOf(left.row) - standingOf(right.row) ||
                 right.row.object.created_commit_seq - left.row.object.created_commit_seq ||
                 left.row.object.object_id.localeCompare(right.row.object.object_id),
         )
