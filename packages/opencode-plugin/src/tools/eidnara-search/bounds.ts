@@ -18,7 +18,7 @@ export function boundDynamicField(text: string): string {
     return truncateUtf8Bytes(text, MAX_RENDER_FIELD_BYTES);
 }
 
-/** Every end of a line that a reader of text can take: CRLF, LF, CR, VT, FF, NEL, LS and PS. */
+/** Unicode's ends of a line: CRLF, which is one, LF, CR, VT, FF, NEL, LS and PS. */
 const LINE_END = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/g;
 
 /**

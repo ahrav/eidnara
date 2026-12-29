@@ -195,9 +195,9 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         expect(three.text).toContain("As three.");
         expect(three.text).not.toContain("As four.");
         const cut = await searched({ sources: ["session"] }, () =>
-            answer(summary("word ".repeat(300))),
+            answer(summary(`word\n${"word ".repeat(300)}`)),
         );
-        expect(cut.text).toEndWith(`The export\n  ${"word ".repeat(280)}`);
+        expect(cut.text).toEndWith(`The export\n  word\n  ${"word ".repeat(279)}`);
 
         // The memory leaves less than a quarter.
         const args: EidnaraSearchArgs = { query: "parquet", limit: 18 };

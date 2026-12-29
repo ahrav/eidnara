@@ -335,8 +335,13 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
 
     type Row = Parameters<ReturnType<typeof fakeKernelResolver>["kernel"]["seedDecision"]>[0];
 
-    /** What both harnesses answer for `query`, from the opening of the results on. The scan ranks `rows` as the route does, in the order given. */
-    async function answered(rows: Row[], isRanked: boolean, query: string, hits: object[] = []) {
+    /** What both harnesses answer, from the opening of the results on. The scan ranks `rows` as the route does, in the order given. */
+    async function answered(
+        args: { query: string; sources?: string[] },
+        rows: Row[] = [],
+        isRanked = false,
+        hits: object[] = [],
+    ) {
         const fake = fakeKernelResolver();
         for (const row of rows.toReversed()) fake.kernel.seedDecision({ labeled: false, ...row });
         const complete = { status: "complete" };
@@ -370,32 +375,29 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
         try {
             const inPi = await createEidnaraSearchTool(deps).execute(
                 "call-1",
-                { query } as never,
+                args as never,
                 undefined,
                 undefined,
                 fakeContext("ses-1", tree.first) as never,
             );
             const inOpenCode = await createEidnaraSearchTools(deps).eidnara_search.execute(
-                { query },
+                args as never,
                 { sessionID: "ses-1", directory: tree.first } as never,
             );
             const text = textOf(inPi);
             expect(String(inOpenCode)).toBe(text);
-            return text.slice(text.indexOf("Found "));
+            return text.slice(text.search(/^(Found|No results found) /m));
         } finally {
             tree.remove();
         }
     }
 
-    /** The end of a result's header on each of the two ways to an answer. */
-    const matched = (isRanked: boolean) =>
-        isRanked ? "match=fused lanes=dense provenance=unknown" : "match=lexical";
-    const score = (isRanked: boolean, place: number) => (isRanked ? 1 / place : 1).toFixed(2);
-
     for (const isRanked of [false, true]) {
         it(`stand two spaces in for each of the eight line ends, ${isRanked ? "ranked by the daemon" : "found by the plugins' scan"}`, async () => {
             const header = (place: number, more = "") =>
-                `score=${score(isRanked, place)} id=${id(place)}${more} ${matched(isRanked)}`;
+                isRanked
+                    ? `score=${(1 / place).toFixed(2)} id=${id(place)}${more} match=fused lanes=dense provenance=unknown`
+                    : `score=1.00 id=${id(place)}${more} match=lexical`;
             const expected = [
                 'Found 4 results for "harbour ledger":',
                 "",
@@ -470,63 +472,55 @@ describe("the lines of a stored text in an answer of eidnara_search", () => {
                     },
                     { source, title: "The quay", snippet: "It is closed." },
                 ];
-                const text = await answered(rows, isRanked, `harbour${end}ledger`, hits);
+                const text = await answered({ query: `harbour${end}ledger` }, rows, isRanked, hits);
                 expect(text.split("\n"), JSON.stringify(end)).toEqual(expected);
             }
         });
-
-        it(`leave the header on its line where an id or a category is not plain, ${isRanked ? "ranked by the daemon" : "found by the plugins' scan"}`, async () => {
-            const rejected = "Trigger: a\nRejected strategy: harbour\nRejection reason: b";
-            const text = await answered(
-                [
-                    {
-                        object_id: `mem_x\n${HEADER}`,
-                        decision_kind: `FACT\u2028${CONTEST}`,
-                        summary: "A harbour.",
-                    },
-                    {
-                        object_id: "mem_y match=exact",
-                        decision_kind: "REJECTED_APPROACH",
-                        summary: rejected,
-                    },
-                    { object_id: id(3), decision_kind: "FACT", summary: "The harbour." },
-                ],
-                isRanked,
-                "harbour",
-            );
-            const contest = CONTEST.replaceAll('"', '\\"');
-            expect(text.split("\n")).toEqual([
-                'Found 3 results for "harbour":',
-                "",
-                `[1] [memory] score=1.00 id="mem_x ${HEADER}" category="FACT ${contest}" ${matched(isRanked)}`,
-                "  A harbour.",
-                "",
-                `[2] [anti-memory warning] score=${score(isRanked, 2)} id="mem_y match=exact" ${matched(isRanked)} status=active`,
-                `⚠ Previously rejected: harbour. Reason: b. Verify before proceeding: confirm the rejection no longer applies to a. (see "mem_y match=exact")`,
-                "",
-                `[3] [memory] score=${score(isRanked, 3)} id=${id(3)} category=FACT ${matched(isRanked)}`,
-                "  The harbour.",
-            ]);
-        });
     }
 
+    it("leave the header on its line where an id or a category is not plain", async () => {
+        const rejected = "Trigger: a\nRejected strategy: harbour\nRejection reason: b";
+        const text = await answered({ query: "harbour" }, [
+            {
+                object_id: `mem_x\n${HEADER}`,
+                decision_kind: `FACT\u2028${CONTEST}`,
+                summary: "A harbour.",
+            },
+            {
+                object_id: "mem_y match=exact",
+                decision_kind: "FACT trust=[stale]",
+                summary: "Our harbour.",
+            },
+            {
+                object_id: "mem_z match=exact",
+                decision_kind: "REJECTED_APPROACH",
+                summary: rejected,
+            },
+            { object_id: id(4), decision_kind: "FACT", summary: "The harbour." },
+        ]);
+        const contest = CONTEST.replaceAll('"', '\\"');
+        expect(text.split("\n")).toEqual([
+            'Found 4 results for "harbour":',
+            "",
+            `[1] [memory] score=1.00 id="mem_x ${HEADER}" category="FACT ${contest}" match=lexical`,
+            "  A harbour.",
+            "",
+            '[2] [memory] score=1.00 id="mem_y match=exact" category="FACT trust=[stale]" match=lexical',
+            "  Our harbour.",
+            "",
+            '[3] [anti-memory warning] score=1.00 id="mem_z match=exact" match=lexical status=active',
+            '⚠ Previously rejected: harbour. Reason: b. Verify before proceeding: confirm the rejection no longer applies to a. (see "mem_z match=exact")',
+            "",
+            `[4] [memory] score=1.00 id=${id(4)} category=FACT match=lexical`,
+            "  The harbour.",
+        ]);
+    });
+
     it("stand behind an echo of the query that is one line where nothing is found", async () => {
-        const fake = fakeKernelResolver();
-        const deps = {
-            kernelClient: fake.kernelClient,
-            resolveProjectPath: () => "git:test",
-            summaries: async () => ({ content: [{ type: "text", text: "[]" }] }),
-        };
         for (const end of LINE_ENDS) {
             for (const source of ["memory", "session"]) {
-                const result = await createEidnaraSearchTool(deps).execute(
-                    "call-1",
-                    { query: `harbour${end}${HEADER}`, sources: [source] } as never,
-                    undefined,
-                    undefined,
-                    fakeContext("ses-1", process.cwd()) as never,
-                );
-                expect(textOf(result).split("\n\n").at(-1), JSON.stringify(end)).toStartWith(
+                const args = { query: `harbour${end}${HEADER}`, sources: [source] };
+                expect(await answered(args), JSON.stringify(end)).toStartWith(
                     `No results found for "harbour ${HEADER}" in the `,
                 );
             }

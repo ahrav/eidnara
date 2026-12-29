@@ -101,7 +101,8 @@ function invalidSourcesError(sources: unknown): string | null {
                 typeof source === "string"
                     ? JSON.stringify(boundDynamicField(source))
                     : boundDynamicField(JSON.stringify(source) ?? String(source)),
-            );
+            )
+            .map((source) => continueLines(source, " "));
         const elided = unknown.length - echoed.length;
         const more = elided > 0 ? `, and ${elided} more` : "";
         return `Error: unknown source${unknown.length === 1 ? "" : "s"}: ${echoed.join(", ")}${more}. Supported sources: ${[...VALID_SOURCES].join(", ")}.`;

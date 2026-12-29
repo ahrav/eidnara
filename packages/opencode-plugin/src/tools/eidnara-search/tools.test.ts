@@ -321,6 +321,16 @@ describe("createEidnaraSearchTools", () => {
         // Three field-bounded values plus the fixed wording stay far below the raw input.
         expect(Buffer.byteLength(String(result), "utf8")).toBeLessThan(4 * 1024);
         expect(result).not.toContain("x".repeat(1025));
+
+        // A JSON string keeps these three line ends as they are.
+        const lined = ["a\u0085b", "c\u2028d", ["e\u2029f"]] as unknown as ["memory"];
+        const echoed = await tools.eidnara_search.execute(
+            { query: "appear", sources: lined },
+            toolContext(),
+        );
+        expect(echoed).toBe(
+            'Error: unknown sources: "a b", "c d", ["e f"]. Supported sources: memory, session.',
+        );
     });
 
     it('finds the same memories for sources: ["memory"] as where no source is named', async () => {

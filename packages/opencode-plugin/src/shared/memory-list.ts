@@ -182,7 +182,7 @@ function listedText(row: ReadRow): string {
         : summary;
 }
 
-/** An id is found as the list prints it and as it is stored, which is how a search result shows it. */
+/** An id is found as the list prints it and as it is stored. A search result shows it as stored too, but for one that is not plain, which stands there in quotation marks. */
 function holdsWords(row: ReadRow, words: readonly string[]): boolean {
     const id = row.object.object_id;
     const text = `${id} ${markableId(id)} ${listedText(row)}`.toLowerCase();
