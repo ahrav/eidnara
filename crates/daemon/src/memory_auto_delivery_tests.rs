@@ -1162,6 +1162,106 @@ async fn another_projects_statement_is_not_delivered() {
     );
 }
 
+/// Makes `root` a checkout whose one commit, at `seconds`, holds `rules` as
+/// the project's rule file.
+fn check_out_rule_file(root: &Path, seconds: i64, rules: &str) -> gix::ObjectId {
+    use named_files::change_fixtures::{check_out, commit, repository_at};
+    std::fs::create_dir(root).unwrap();
+    let files = [("AGENTS.md", rules)];
+    let tip = commit(&repository_at(root), seconds, &[], &files);
+    check_out(root, tip, &files);
+    tip
+}
+
+/// Two clones of one repository hold the same rule file at the same commit.
+/// Memory goes by the path of the clone: a statement made in one is in no
+/// block of the other.
+#[tokio::test]
+async fn a_clone_with_the_same_files_is_served_none_of_the_other_clones_statements() {
+    let (handler, _store, dir, _project) = delivery_handler(capture_config()).await;
+    let [one, another] = ["one-clone", "another-clone"].map(|name| dir.path().join(name));
+    let [tip, other_tip] = [&one, &another].map(|root| {
+        check_out_rule_file(root, 1_772_357_400, "Run the linter before each commit.\n")
+    });
+    assert_eq!(tip, other_tip, "both are at one commit");
+    for (channel, root, session, said) in [
+        (31, &one, "one-says", ("m1", "user", PNPM)),
+        (32, &another, "another-says", ("m2", "user", THURSDAY)),
+    ] {
+        bind(&handler, channel, root, session, capture_config());
+        capture(&handler, channel, session, &[said], |text, _| {
+            vec![fact(text)]
+        })
+        .await;
+    }
+    for (channel, root, session, own, others) in [
+        (33, &one, "one-later", PNPM, THURSDAY),
+        (34, &another, "another-later", THURSDAY, PNPM),
+    ] {
+        bind(&handler, channel, root, session, capture_config());
+        let block = project_memory_block(&serve(&handler, channel, session).await)
+            .expect("a clone's own statement is delivered in it");
+        assert!(block.contains(&stated(own)), "{block}");
+        assert!(!block.contains(others), "{block}");
+    }
+}
+
+/// The user names the project's rule file, and no line of it is in the work
+/// handed to the extractor, in a stored memory or in the served block, which
+/// lists the file as a changed document. Once the user says one of its
+/// lines, that line alone is in all three. The words that are said show that
+/// each place is read.
+#[tokio::test]
+async fn a_line_of_the_rule_file_is_captured_only_after_somebody_says_it() {
+    const SAID_LATER: &str = "Keep every migration in a commit of its own.";
+    const NEVER_SAID: &str = "Write log messages in the present tense.";
+    const LISTED: &str = "AGENTS.md (changed ";
+    let (handler, _store, dir, _project) = delivery_handler(capture_config()).await;
+    let project = dir.path().join("with-a-rule-file");
+    // The block lists a document committed after the project's first memory.
+    let tomorrow = chrono::Utc::now().timestamp() + 86_400;
+    let rules = format!("# Rules\n\n{SAID_LATER}\n\n{NEVER_SAID}\n");
+    check_out_rule_file(&project, tomorrow, &rules);
+    let names_the_file = format!("Please read AGENTS.md before you start.\n\n{THURSDAY}");
+    for (session, message, quote, unsaid) in [
+        (
+            "names",
+            names_the_file.as_str(),
+            THURSDAY,
+            &[SAID_LATER, NEVER_SAID][..],
+        ),
+        ("says", SAID_LATER, SAID_LATER, &[NEVER_SAID]),
+    ] {
+        bind(&handler, 31, &project, session, capture_config());
+        enqueue(&handler, 31, session, &[("m1", "user", message)]).await;
+        let (work, _) = issue(&handler, 31, session).await;
+        answer_alone(&handler, 31, session, &work, quote).await;
+        // A pass waits half a second for the file's last commit and lists
+        // nothing without it, so another session asks again.
+        let mut block = String::new();
+        for reader in 0..20 {
+            let reader = format!("behind-{session}-{reader}");
+            bind(&handler, 32, &project, &reader, capture_config());
+            block = project_memory_block(&serve(&handler, 32, &reader).await)
+                .expect("the user's statement is delivered");
+            if block.contains(LISTED) {
+                break;
+            }
+        }
+        assert!(block.contains(LISTED), "{block}");
+        for (place, text) in [
+            ("the work", work.to_string()),
+            ("a memory", format!("{:?}", memory_rows(&handler, &project))),
+            ("the block", block),
+        ] {
+            assert!(text.contains(quote), "{place}: {text}");
+            for line in unsaid {
+                assert!(!text.contains(line), "{place}: {text}");
+            }
+        }
+    }
+}
+
 /// A user's correction replaces a memory another writer stored, which is an
 /// observation the user had not stated: a note of the host memory tool, a
 /// note of that tool whose text opens with the `User stated: ` label, and a
