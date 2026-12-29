@@ -225,6 +225,11 @@ which the host then runs on a model of its own; `infer` is no request, and no ca
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
   workspace, the principal and the host session, so two Binds that differ in any of the three get different
   sessions.
+- `workspace`, `principal` and `host_session` are each compared byte for byte. Two values that differ in one byte are
+  two names, also where they read alike: a composed letter and the same letter with a combining mark, a name with and
+  without a space at its end, two letter cases, a Latin and a Cyrillic letter of one shape. A provider changes no byte
+  of a name: it does not normalize it, trim it or fold its letter case, and a binding's scope returns `workspace` and
+  `principal` as they were sent. A host that means one workspace or one person sends one spelling.
 - `sources` and `operations` list what the host allows this binding; step 4 of the check order gives what a Find
   or Read outside them answers. A source or an operation word the build does not serve is allowed here and served
   nowhere, so a host of a later version can bind to an earlier build with the words it knows.
