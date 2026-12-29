@@ -1137,7 +1137,7 @@ claude -p "<prompt>" --allowedTools "mcp__eidnara__memory_find,mcp__eidnara__mem
 
 These are the names that the model sees; a headless run denies a call that needs approval and has none. Where the server cannot bind, the run goes on without the two tools, and `claude mcp get eidnara` shows the failure. The cause stands in the launch's own line on standard error, `daemon_unreachable` where no daemon runs under `<data root>`. A headless run waits only briefly for a server that is slow to come up: on Claude Code 2.1.358 its first turn began after about 2 seconds without the two tools, and they joined a later turn of the same run once the server was up. `CLAUDE_CODE_MCP_STARTUP_WAIT_MS` lengthens that wait: with 20000, a server that took 6 seconds was connected ahead of the first turn. `claude mcp get eidnara` waits up to 30 seconds for the connection. A run with `--bare` does not load this registration. By default, Claude Code saves a result of more than 50,000 characters or 25,000 tokens, which a Read of a very long memory can give, to a file, and hands the model the file's path. The record's label stands behind its text in that file, in `provenance`, so read the whole answer before you rely on the record.
 
-**Removing it.** `claude mcp remove eidnara --scope local`, from the same directory.
+**Removing it.** `claude mcp remove eidnara --scope local`, from the same directory. A server that runs keeps its binding until it ends. It binds once, from its launch, and no tool call and no line on its input ends that binding or adds a workspace to it: where a launch of version 2 lists an alias, the alias answers `denied`, since no tool sends `reach`.
 
 ## Turning Eidnara off
 
