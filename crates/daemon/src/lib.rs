@@ -21225,6 +21225,8 @@ mod tests {
     mod candidate_pass_tests;
     #[path = "capture_consent_tests.rs"]
     mod capture_consent_tests;
+    #[path = "capture_while_the_store_opens_tests.rs"]
+    mod capture_while_the_store_opens_tests;
     #[path = "compression_fidelity_corpus.rs"]
     mod compression_fidelity_corpus;
     #[path = "compression_fidelity_observation.rs"]

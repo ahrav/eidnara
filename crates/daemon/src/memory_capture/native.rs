@@ -9,6 +9,9 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 pub(crate) const LEASE_DURATION: Duration = Duration::from_secs(180);
+/// How long a claim waits for a Kernel store that is still opening. An OpenCode that closes waits for a claim under way, and
+/// its terminal ends it five seconds into a quit. Behind this the message waits for a later claim.
+const STORE_OPENING_WAIT: Duration = Duration::from_secs(3);
 const MAX_NATIVE_PROMPT_BYTES: usize = 240 * 1024;
 
 mod compact_references;
@@ -408,6 +411,8 @@ impl Drop for DeliveryWatch {
 enum NextStep {
     Work(Box<NativePlan>, String),
     Done(Value),
+    /// The preparation met the Kernel store while it was opening. The caller waits for the end of that.
+    StoreOpening,
 }
 
 impl HandlerCore {
@@ -515,13 +520,34 @@ impl HandlerCore {
         channel: RouteHandle,
         request: &Value,
     ) -> PreparedOutcome {
-        let answer = self.claim_native_capture(channel, request).await;
+        let met_opening = Arc::new(AtomicBool::new(false));
+        let mut answer = self
+            .claim_native_capture(channel, request, &met_opening)
+            .await;
+        // At a daemon's first start a message can come ahead of the store, and no harness asks again before the next
+        // message. The first claim has given its lease back, so nothing is held meanwhile.
+        if met_opening.load(Ordering::Acquire) {
+            let _ = tokio::time::timeout(STORE_OPENING_WAIT, self.kernel.open_ended()).await;
+            if self.kernel.state() == kernel_routes::KernelState::Ready {
+                answer = self
+                    .claim_native_capture(channel, request, &met_opening)
+                    .await;
+            } else {
+                reportln!("daemon: native memory capture preparation failed: kernel_unavailable");
+            }
+        }
         self.telling_of_given_up(answer, request)
     }
 
     /// Claims one bounded batch for a connected harness. Expired leases can be
     /// replaced; stale replies cannot publish against the replacement lease.
-    async fn claim_native_capture(&self, channel: RouteHandle, request: &Value) -> PreparedOutcome {
+    /// Sets `met_opening` where the preparation met the Kernel store while it was opening, and answers `pending` then.
+    async fn claim_native_capture(
+        &self,
+        channel: RouteHandle,
+        request: &Value,
+        met_opening: &Arc<AtomicBool>,
+    ) -> PreparedOutcome {
         let (session, binding) = match self.memory_capture_binding(
             channel,
             request,
@@ -624,6 +650,7 @@ impl HandlerCore {
         let wanted = Arc::new(AtomicBool::new(true));
         let _watch = DeliveryWatch(Arc::clone(&wanted));
         let state = Arc::clone(&self.native_capture);
+        let met_opening = Arc::clone(met_opening);
         // The guard travels with the blocking work: a request future dropped
         // mid-claim keeps the reservation until that work has finished, and
         // the batch's model dispatch is recorded only once the work is
@@ -649,6 +676,10 @@ impl HandlerCore {
             work.keep_named_models(named);
             let (plan, prompt) = match work.claim(compact_references) {
                 NextStep::Work(plan, prompt) => (*plan, prompt),
+                NextStep::StoreOpening => {
+                    met_opening.store(true, Ordering::Release);
+                    return respond(json!({"state":"pending"}));
+                }
                 // A caller that went away, or whose drain failed, is told nothing, so its repeats
                 // stay held.
                 NextStep::Done(answer)
@@ -1407,7 +1438,10 @@ impl CaptureWork {
     }
 
     fn claim(&self, compact_references: bool) -> NextStep {
+        // Read ahead of the preparation: a store that opens behind its failure was opening all the same.
+        let was_opening = self.kernel.state() == kernel_routes::KernelState::Starting;
         match self.next_native_plan(compact_references) {
+            Err("kernel_unavailable") if was_opening => NextStep::StoreOpening,
             Ok(Some((plan, prompt))) => NextStep::Work(Box::new(plan), prompt),
             Ok(None) => NextStep::Done(match self.store.memory_capture_status(&self.project()) {
                 Ok(status) => {
