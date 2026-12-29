@@ -81,6 +81,12 @@ const ARM_SPECS: Record<string, Omit<ArmSpec, "name">> = {
     "oc-on": { harness: "opencode", memory: "eidnara", stripClosureTemperature: true },
     "pi-keyed": { harness: "pi", memory: "keyed", stripClosureTemperature: false },
     "oc-keyed": { harness: "opencode", memory: "keyed", stripClosureTemperature: false },
+    // A second copy of an arm under a name of its own: the report holds each against its first copy, which shows what
+    // the run's own noise makes of a comparison.
+    "pi-off2": { harness: "pi", memory: "none", stripClosureTemperature: false },
+    "pi-on2": { harness: "pi", memory: "eidnara", stripClosureTemperature: true },
+    "oc-off2": { harness: "opencode", memory: "none", stripClosureTemperature: false },
+    "oc-on2": { harness: "opencode", memory: "eidnara", stripClosureTemperature: true },
 };
 
 /** The name each harness gives the keyed arm's tool server, and with it the server's tools. */

@@ -92,10 +92,25 @@ function main(): void {
         });
         lines.push(`| ${k} | ${cells.join(" | ")} |`);
     }
+    // A probe asks for the value alone, and the grade asks only whether the value stands in the answer: an answer that
+    // lists every value it was shown is graded as one that names the right one, so the count of such answers is printed.
+    const VALUE = /\b(?:INC-|E-)?\d{5}\b|\b[a-z]+-[a-z]+-\d{2}\b/gi;
+    for (const arm of arms) {
+        const probes = (turnsByArm.get(arm) ?? []).filter((r) => r.kind === "probe");
+        const listing = probes.filter(
+            (r) => new Set((r.answer ?? "").match(VALUE) ?? []).size > 1,
+        ).length;
+        if (listing > 0) {
+            lines.push(
+                `- ${arm}: ${listing} of ${probes.length} answers name more than one value of an answer's shape`,
+            );
+        }
+    }
     lines.push("");
 
     lines.push("## Paired on/off (same probe, same world)", "");
-    for (const onArm of arms.filter((arm) => /-on(raw)?$/.test(arm))) {
+    // An arm of the keyed tools is held against the harness alone as an arm of Eidnara is.
+    for (const onArm of arms.filter((arm) => /-(on(raw)?|keyed)$/.test(arm))) {
         const harness = onArm.split("-")[0] as string;
         const on = turnsByArm.get(onArm);
         const off = turnsByArm.get(`${harness}-off`);
@@ -124,6 +139,37 @@ function main(): void {
             `- ${onArm} vs ${harness}-off: both=${both} on-only=${onlyOn} off-only=${onlyOff} neither=${neither}; exact McNemar p=${binomTwoSided(onlyOn, onlyOn + onlyOff).toFixed(4)}`,
         );
         for (const reg of regressions) lines.push(`  - regression: ${reg}`);
+        // The test can print no p below 2 x 0.5^d for d discordant probes, so a small run has a floor that a reader
+        // would else take for a weak effect.
+        const discordant = onlyOn + onlyOff;
+        lines.push(
+            `  - ${discordant} discordant of ${both + discordant + neither} probes; the least p that ${discordant} discordant probes can give is ${Math.min(1, 2 * 0.5 ** discordant).toFixed(4)}`,
+        );
+    }
+    // Two arms of one harness and one memory are the same arm twice, so their disagreement is what the run's own noise
+    // makes of a comparison: `pi-on` and `pi-onraw` are such a pair since the daemon asks for no temperature.
+    const twins: [string, string][] = [
+        ["pi-on", "pi-onraw"],
+        ["pi-on", "pi-on2"],
+        ["pi-off", "pi-off2"],
+        ["oc-on", "oc-on2"],
+        ["oc-off", "oc-off2"],
+    ];
+    for (const [first, second] of twins) {
+        const a = turnsByArm.get(first);
+        const b = turnsByArm.get(second);
+        if (!a || !b) continue;
+        const byFact = new Map(b.filter((r) => r.kind === "probe").map((r) => [r.factId, r]));
+        const counts = { both: 0, first: 0, second: 0, neither: 0 };
+        for (const r of a.filter((x) => x.kind === "probe")) {
+            const o = byFact.get(r.factId);
+            if (!o) continue;
+            const [x, y] = [r.grade === "correct", o.grade === "correct"];
+            counts[x && y ? "both" : x ? "first" : y ? "second" : "neither"]++;
+        }
+        lines.push(
+            `- ${first} vs ${second} (the same arm twice): both=${counts.both} ${first}-only=${counts.first} ${second}-only=${counts.second} neither=${counts.neither}`,
+        );
     }
     lines.push("");
 
@@ -145,6 +191,29 @@ function main(): void {
     }
     lines.push("");
 
+    // The diagnosis above lists the misses of the arms with memory. This table holds every probe of every arm, so a
+    // value that was delivered and answered right, a replaced value beside it, and an arm without memory all stand in it.
+    lines.push("## Delivery at the first request of each probe (every arm)", "");
+    lines.push(
+        "| arm | probes with a value | value in the request | replaced value in the request | right with a replaced value in view |",
+        "| --- | --- | --- | --- | --- |",
+    );
+    for (const arm of arms) {
+        const calls = callsByArm.get(arm) ?? [];
+        const firsts = (turnsByArm.get(arm) ?? [])
+            .filter((r) => r.kind === "probe" && r.factKind !== "abstain")
+            .map((r) => ({
+                row: r,
+                first: calls.find((c) => c.turn === `${r.session}:${r.turn}` && c.caller === "main")
+                    ?.delivered,
+            }));
+        const count = (keep: (x: (typeof firsts)[number]) => boolean) => firsts.filter(keep).length;
+        lines.push(
+            `| ${arm} | ${firsts.length} | ${count((x) => x.first?.answer === true)} | ${count((x) => x.first?.stale === true)} | ${count((x) => x.first?.stale === true && x.row.grade === "correct")} |`,
+        );
+    }
+    lines.push("");
+
     lines.push("## Latency (ms)", "");
     lines.push(
         "| arm | work p50 | p95 | p99 | max | >1s | >5s | probe p50 | probe p95 | errors | mismatches |",
@@ -158,6 +227,17 @@ function main(): void {
             `| ${arm} | ${pct(work, 50)} | ${pct(work, 95)} | ${pct(work, 99)} | ${Math.max(0, ...work)} | ${work.filter((m) => m > 1000).length} | ${work.filter((m) => m > 5000).length} | ${pct(probes, 50)} | ${pct(probes, 95)} | ${rows.filter((r) => r.error).length} | ${rows.reduce((s, r) => s + r.scriptMismatch, 0)} |`,
         );
     }
+    // A percentile of few turns is one turn: the rank says which, so that a reader does not take it for a tail.
+    const rank = (n: number, p: number) => Math.max(1, n - Math.ceil((p / 100) * n) + 1);
+    for (const arm of arms.slice(0, 1)) {
+        const rows = turnsByArm.get(arm) ?? [];
+        const work = rows.filter((r) => r.kind !== "probe").length;
+        const probes = rows.length - work;
+        lines.push(
+            "",
+            `Each arm has ${work} work turns and ${probes} probes: p95 is the turn of rank ${rank(work, 95)} from the slowest and p99 that of rank ${rank(work, 99)}; probe p95 is the probe of rank ${rank(probes, 95)} from the slowest.`,
+        );
+    }
     lines.push("");
 
     lines.push("## Work-turn stalls (turns that waited on a model call)", "");
@@ -167,16 +247,20 @@ function main(): void {
             (r) => r.kind !== "probe" && r.forwardedMainCalls > 0,
         );
         const byCaller = new Map<string, number>();
+        let ownMs = 0;
         for (const r of rows) {
             const key = `${r.session}:${r.turn}`;
             for (const c of calls.filter(
                 (x) => x.turn === key && x.role === "main" && x.caller !== "main_scripted",
             )) {
                 byCaller.set(c.caller, (byCaller.get(c.caller) ?? 0) + 1);
+                ownMs += c.ms;
             }
         }
+        // The turns' whole time is no wait where a call ran beside the turn, as the product's capture does: the
+        // calls' own time bounds what any turn can have waited.
         lines.push(
-            `- ${arm}: ${rows.length} work turns waited; total wait ${Math.round(rows.reduce((s, r) => s + r.ms, 0) / 1000)}s; max ${Math.max(0, ...rows.map((r) => r.ms))}ms; callers ${JSON.stringify(Object.fromEntries(byCaller))}`,
+            `- ${arm}: ${rows.length} work turns waited; total wait ${Math.round(rows.reduce((s, r) => s + r.ms, 0) / 1000)}s; max ${Math.max(0, ...rows.map((r) => r.ms))}ms; callers ${JSON.stringify(Object.fromEntries(byCaller))}; the calls' own time ${Math.round(ownMs)}ms`,
         );
     }
     lines.push("");
@@ -205,6 +289,18 @@ function main(): void {
             );
         }
         lines.push(`| ${arm} | TOTAL | | | | | | ${armCost.toFixed(2)} | | | |`);
+    }
+    // Two kinds of request are in no row above: those of the work turns, which the gateway answers itself and records
+    // without tokens, and those that ended before their usage arrived. Their size is known as the gateway's estimate.
+    lines.push("");
+    for (const arm of arms) {
+        const all = callsByArm.get(arm) ?? [];
+        const scripted = all.filter((c) => c.caller === "main_scripted");
+        const cut = all.filter((c) => c.caller !== "main_scripted" && c.status !== 200);
+        const estimated = (cs: Call[]) => cs.reduce((s, c) => s + (c.estimatedInputTokens ?? 0), 0);
+        lines.push(
+            `- ${arm}: ${scripted.length} requests of work turns answered by the script, estimated input ${estimated(scripted)} tokens, not billed and in no row above; ${cut.length} calls ended without usage, estimated input ${estimated(cut)} tokens, in no row above`,
+        );
     }
     lines.push("");
 
