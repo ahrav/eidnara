@@ -65,7 +65,10 @@ sessions, and a long session keeps working inside its context window.
   A stale rule leaves the block and stays listed, and stating it again can store it as a new rule. The list and the
   status dialog name it stale. Where memory takes a statement of yours as the correction of a stored rule, it normally replaces that
   rule and is kept word for word, with the old value where you name it, so later blocks can hold that value again. To
-  have a value out of the block, mark the rule that holds it stale and state the new rule without the value. The text of
+  have a value out of the block, mark the rule that holds it stale and state the new rule without the value.
+  A rule
+  whose value has a secret's form is stored with a mark in the value's place. State such a rule without the value, by
+  the name of the variable or the file that holds it, in words, or as `${NAME}` behind an equals sign. The text of
   a replaced rule stays in the store. A rule stays in memory where you undo the message in which you typed it, or go
   back ahead of that message in Pi's tree: mark it stale. After `explicit_reject` or `quarantine` no read shows the
   memory. If it is a rule of yours that capture had approved for the block, the same words stated again are normally
@@ -184,7 +187,8 @@ sessions, and a long session keeps working inside its context window.
   compaction, and nothing says so. For all of them take `/fork` and choose the last prompt from before the compaction:
   the new session has everything that stood ahead of that prompt. This helps behind an `/undo` as well.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
-  Text is redacted for secrets before it is stored. The model that summarizes gets what you and the agent wrote, and the
+  Text is redacted for the secrets that the scan knows by their shape before it is stored; a key of a shape that it does
+  not know is stored as it stands. The model that summarizes gets what you and the agent wrote, and the
   pieces of a tool's output that it is shown, as they stand, with the secrets in them. In the command, the path or the
   description of a call it gets a mark in the place of each secret that the scan knows. It also gets the memories that are
   stored for the project, of all your sessions there, so that it does not state them again.
@@ -231,6 +235,16 @@ sessions, and a long session keeps working inside its context window.
   those turns. Eidnara writes it once more with every summary that the daemon still serves, behind an answer, once some
   20,000 tokens of text stand behind it, or else with the next fold. A session that went to another branch before that,
   and a session file whose store is gone, do not get them back.
+
+  The scan knows the keys of Anthropic, OpenAI, Hugging Face, GitHub, GitLab, npm, Google, Slack, Stripe, SendGrid and
+  DigitalOcean, and of some other makers, and the access key IDs of AWS, a token behind `Authorization: Bearer`, a
+  private key's body, a password inside a URL, and a value that stands behind a word such as `key=`, `token:` or
+  `password=`. Behind `token:` or `password:` a value can be stored as it stands, also a long one: where no space stands
+  ahead of it, where a comma or more text stands behind it on its line, where it begins with a sign such as `!`, `@` or
+  `$`, and where it holds a bracket, a comma or a semicolon. Behind `=` a value without quotes is taken up to its first
+  sign such as `;`, `&` or `$`, and the rest can be stored. A value of plain words is left behind a colon and in a URL,
+  and a number is left behind `key=` and `token:`. A bare key of a form that it does not know, such as a client secret of
+  Google or a webhook secret of Stripe, is stored word for word and given to later sessions.
 
 ## Supported harnesses and platform
 
