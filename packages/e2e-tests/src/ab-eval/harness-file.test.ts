@@ -1,11 +1,19 @@
 import { describe, expect, it } from "bun:test";
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import lock from "../../../../release/production-inputs.lock.json";
 import { armSpec, keyedToolName } from "./arms";
 import { readOutput } from "./command-arm";
 import { armOf } from "./compare";
-import { fill, type HarnessFile, parseHarness, readHarness } from "./harness-file";
+import {
+    fill,
+    type HarnessCommand,
+    type HarnessFile,
+    parseHarness,
+    programOf,
+    readHarness,
+} from "./harness-file";
 
 const TRACKED = resolve(import.meta.dir, "../../harnesses");
 const tracked = (name: string) => readHarness(join(TRACKED, `${name}.json`));
@@ -168,6 +176,35 @@ describe("a harness file", () => {
                 );
             const pinned = join(root, lock.harnesses[name].closure.manifest_path);
             expect(file.version).toBe(JSON.parse(readFileSync(pinned, "utf8")).version);
+        }
+    });
+});
+
+describe("programOf", () => {
+    it("finds the program that the harness's own PATH names, and refuses one that is not there", () => {
+        const root = mkdtempSync(join(tmpdir(), "program-"));
+        const command = (env: object, executable = "invented") =>
+            ({ executable, env }) as unknown as HarnessCommand;
+        try {
+            for (const dir of ["own", "callers"]) {
+                mkdirSync(join(root, dir));
+                writeFileSync(join(root, dir, "invented"), "#!/bin/sh\n");
+                chmodSync(join(root, dir, "invented"), 0o755);
+            }
+            const path = process.env.PATH;
+            process.env.PATH = `${join(root, "callers")}:${path}`;
+            try {
+                const own = `${join(root, "own")}:{path}`;
+                expect(programOf(command({ PATH: own }))).toBe(join(root, "own/invented"));
+                expect(programOf(command({ PATH: "{path}" }))).toBe(join(root, "callers/invented"));
+                expect(() => programOf(command({ PATH: "/nonexistent" }))).toThrow(
+                    "invented is not",
+                );
+            } finally {
+                process.env.PATH = path;
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
         }
     });
 });

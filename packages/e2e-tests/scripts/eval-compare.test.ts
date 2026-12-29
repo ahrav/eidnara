@@ -10,9 +10,11 @@ import {
     existsSync,
     mkdirSync,
     mkdtempSync,
+    readdirSync,
     readFileSync,
     realpathSync,
     rmSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -51,6 +53,7 @@ describe("eval:compare", () => {
     let given: ReturnType<typeof inventedArguments>;
     let started: Start[] = [];
     let asked = 0;
+    let built = 0;
     const heard: string[] = [];
     const spies: { mockRestore(): void }[] = [];
 
@@ -88,6 +91,7 @@ describe("eval:compare", () => {
             repo: given.repo,
             upstream: counted,
             start: planting,
+            build: () => void built++,
             runner: async () => runner,
             platform: () => ({ ok: true, target: "linux-x64-gnu" }),
             isSandboxed: () => true,
@@ -105,6 +109,7 @@ describe("eval:compare", () => {
         writeFileSync(runner, "An invented runner.");
         started = [];
         asked = 0;
+        built = 0;
         heard.length = 0;
         for (const name of ["log", "error"] as const)
             spies.push(
@@ -300,7 +305,7 @@ describe("eval:compare", () => {
     });
 
     it("refuses a run of record whose labels or workflow an arm could read, ahead of its claim", async () => {
-        const place = (path: string) =>
+        const refusal = (path: string) =>
             `eval:compare: a run of record needs ${path} in a place that the sandbox hides (\`/tmp\` or the home directory, and outside the checkout). Nothing was started.`;
         // The program's own directory is kept for the arms, and /dev/shm is no place that the sandbox hides.
         const beside = mkdtempSync("/dev/shm/eval-compare-");
@@ -308,18 +313,23 @@ describe("eval:compare", () => {
             for (const [flag, name] of [
                 ["--labels", "labels"],
                 ["--workflow", "workflow"],
+                ["--thresholds", "labels"],
             ] as const)
-                for (const dir of [join(root, "bin"), beside]) {
-                    const moved = join(dir, `${name}.json`);
-                    writeFileSync(moved, readFileSync(given.files[name]));
-                    const at = given.argv.indexOf(flag) + 1;
-                    const own = given.argv[at] as string;
-                    given.argv[at] = moved;
+                for (const place of ["kept", "beside", "linked"]) {
+                    const dir = place === "kept" ? join(root, "bin") : beside;
+                    const file = join(dir, `${name}.json`);
+                    writeFileSync(file, readFileSync(given.files[name]));
+                    // A link that stands in a hidden place hides nothing of the file that it names.
+                    const moved = place === "linked" ? join(root, `${flag}.json`) : file;
+                    if (place === "linked") symlinkSync(file, moved);
+                    const own = [...given.argv];
+                    if (flag === "--thresholds") given.argv.push(flag, moved);
+                    else given.argv[given.argv.indexOf(flag) + 1] = moved;
                     heard.length = 0;
                     expect(await command(ofRecord())).toBe(1);
-                    expect(heard).toEqual([place(moved)]);
+                    expect(heard).toEqual([refusal(moved)]);
                     expectUntouched();
-                    given.argv[at] = own;
+                    given.argv = own;
                 }
         } finally {
             rmSync(beside, { recursive: true, force: true });
@@ -344,6 +354,12 @@ describe("eval:compare", () => {
             expect(await command(ofRecord())).toBe(1);
         });
         expect(heard).toEqual(["the run has no gate object"]);
+        const manifestOf = () =>
+            JSON.parse(readFileSync(join(out, "records/manifest.json"), "utf8"));
+        expect(manifestOf().binaries.at(-1)).toEqual({
+            name: "payload_manifest",
+            digest: { kind: "present", sha256: digestOf(given.files.payload) },
+        });
         // Each launch keeps of the run its own arm's root alone.
         const inRun = launches.map((kept) =>
             kept.filter((path) => path.startsWith(`${root}/runs`)),
@@ -455,6 +471,8 @@ describe("eval:compare", () => {
         const start = (of: Start) => planting(of) || (of.argv[2] === file ? 3 : 0);
         expect(await command(more, { start })).toBe(1);
         expect(heard).toEqual(["the older-store test ended with 3"]);
+        // It loads this tree's Pi extension, which no arm of the run did.
+        expect(built).toBe(1);
         expect(started.find(({ argv }) => argv[2] === file)).toEqual({
             argv: [process.execPath, "test", file, "--reporter=junit"].concat(
                 `--reporter-outfile=${join(out, "older-store.xml")}`,
@@ -475,14 +493,63 @@ describe("eval:compare", () => {
         expect(existsSync(join(out, "report/report.md"))).toBe(true);
     });
 
-    it("says that the checkout changed while the run was made", async () => {
+    it.each([
+        ["an edit", () => {}],
+        [
+            "a commit",
+            () => given.git("add", ".") && given.git("commit", "--quiet", "-m", "An edit"),
+        ],
+    ])("leaves no gate object of a run of record under which the checkout changed: %s", async (_, then) => {
         const start = (of: Start) => {
-            if (of.argv[0] === "cargo") writeFileSync(join(given.repo, "an edit"), "");
-            return planting(of);
+            // The isolation target's first run is built from what stands then.
+            if (of.env?.PORTABLE_ISOLATION_DAEMON === "build") {
+                writeFileSync(join(given.repo, "an edit"), "");
+                then();
+            }
+            const status = planting(of);
+            if (of.argv[1] === "compare-report") writeFileSync(join(out, "report/gate.json"), "{}");
+            return status;
         };
-        expect(await command([], { start })).toBe(1);
-        expect(heard).toEqual(["the checkout changed while the run was made"]);
-        expect(existsSync(join(out, "report/report.md"))).toBe(true);
+        await withoutNamespaces(root, async () => {
+            expect(await command(ofRecord(), { start })).toBe(1);
+        });
+        expect(heard).toEqual([
+            "the checkout changed while the run was made",
+            "the run has no gate object",
+        ]);
+        expect(readdirSync(join(out, "report"))).toEqual(["report.md"]);
+    });
+
+    it("takes the directory of a trial for no change of the checkout that it stands in", async () => {
+        out = join(given.repo, "trial");
+        expect(await command()).toBe(0);
+    });
+
+    it("starts each step with the run's own variables, and counts one that a signal ended as failed", async () => {
+        // In the place of cargo stands a program that says what it was given and ends itself.
+        const bin = join(root, "stand-in");
+        const said = join(root, "said");
+        mkdirSync(bin);
+        writeFileSync(
+            join(bin, "cargo"),
+            `#!/bin/sh\necho "$PORTABLE_ISOLATION_DAEMON $PORTABLE_ISOLATION_RECORD" > ${said}\nkill -9 $$\n`,
+        );
+        writeFileSync(runner, "#!/bin/sh\nexit 0\n");
+        for (const path of [join(bin, "cargo"), runner]) chmodSync(path, 0o755);
+        const before = { ...process.env };
+        // A value of the caller's gives way.
+        Object.assign(process.env, {
+            PATH: `${bin}:${before.PATH}`,
+            PORTABLE_ISOLATION_DAEMON: "fixture",
+        });
+        try {
+            expect(await command([], { start: undefined })).toBe(1);
+        } finally {
+            process.env.PATH = before.PATH;
+            delete process.env.PORTABLE_ISOLATION_DAEMON;
+        }
+        expect(heard).toEqual(["the isolation target ended with 1 on build"]);
+        expect(readFileSync(said, "utf8")).toBe(`build ${join(out, "isolation")}\n`);
     });
 
     it("ends with the status of a report's step that failed", async () => {
@@ -549,6 +616,9 @@ describe("eval:compare", () => {
         await refused("--contract-version", ["--host-revision", "invented"]);
         await refused("--release-pi-plugin go together", ["--release-fixture", given.program]);
         given.argv.splice(given.argv.indexOf("--means"), 2);
+        const labels = given.argv.splice(given.argv.indexOf("--labels"), 2);
+        await refused("--labels has to be given", []);
+        given.argv.push(...labels);
         await refused('--means "keyd"; accepted: none, keyed, eidnara, eidnara_off', [
             "--means",
             "none,keyd",

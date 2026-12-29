@@ -1,8 +1,8 @@
 /** `eval:compare`: one comparison of memory means, from its arguments to a run's whole directory. */
 import { spawnSync } from "node:child_process";
-import { constants, copyFileSync, existsSync, readFileSync, realpathSync } from "node:fs";
+import { constants, copyFileSync, existsSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { parseArgs } from "node:util";
+import { isDeepStrictEqual, parseArgs } from "node:util";
 import { checkPlatform } from "@eidnara/opencode/shared/host-lifecycle/bootstrap";
 import * as driver from "../src/ab-eval/compare";
 import { providerUpstream, type Upstream } from "../src/ab-eval/gateway";
@@ -21,6 +21,7 @@ export interface Given {
     upstream?: Upstream;
     live?: typeof driver.compare;
     start?: Starter;
+    build?: () => void;
     runner?: () => Promise<string>;
     repo?: string;
     isSandboxed?: () => boolean;
@@ -38,9 +39,9 @@ function parseCompareArgs(argv: readonly string[]) {
     const names = Object.keys(usage.COMPARE_FLAGS) as Name[];
     const taken = names.map((name) => [name, { type: "string", multiple: true }] as const);
     const options = { ...Object.fromEntries(taken), plan: { type: "boolean" } } as const;
-    const { values, positionals } = parseArgs({
-        ...{ args: [...argv], options, strict: false, allowPositionals: true },
-    });
+    const args = [...argv];
+    const how = { strict: false, allowPositionals: true } as const;
+    const { values, positionals } = parseArgs({ args, options, ...how });
     const unknown = Object.keys(values).filter((name) => !(name in options));
     const unexpected = [...unknown.map((name) => `--${name}`), ...positionals];
     // A value of `--plan` would else read as a run that was asked for.
@@ -132,10 +133,10 @@ function checkRecord(
     for (const [i, path] of asked.harnesses.entries()) {
         if (git(repo, "ls-files", "--error-unmatch", "--", realpathSync(path)).status !== 0)
             refuse(`a clean checkout; ${path} is not tracked`);
-        const { driver, version } = harnesses[i] as files.HarnessFile;
+        const { driver: way, version } = harnesses[i] as files.HarnessFile;
         // An arm of the driver `command` asks its program for the release itself.
-        if (driver === "command") continue;
-        const pinned = runtime.pinnedVersion(driver === "pi-rpc" ? "pi" : "opencode");
+        if (way === "command") continue;
+        const pinned = runtime.pinnedVersion(way === "pi-rpc" ? "pi" : "opencode");
         if (version !== pinned)
             refuse(
                 `harness files of the pinned releases; ${path} states ${version} and the pinned release is ${pinned}`,
@@ -231,7 +232,8 @@ async function run(asked: Asked, given: Given): Promise<number> {
     const specs = driver.specsOf({ harnesses, means });
     checkHost(specs, fixtureBin);
     const runner = await (given.runner ?? (() => buildDaemonExample(EVAL_RUNNER)))();
-    if (specs.some(sandbox.runsEidnara)) buildBundles();
+    // The older-store test loads this tree's Pi extension too.
+    if (releaseFixture || specs.some(sandbox.runsEidnara)) (given.build ?? buildBundles)();
     const binaries = Object.entries({
         direct_host_fixture: fixtureBin,
         eval_runner: runner,
@@ -268,9 +270,9 @@ async function run(asked: Asked, given: Given): Promise<number> {
         })),
     );
     lacks.push(...runIsolation(out, start));
-    const { commit, clean } = checkoutOf(repo);
-    if (commit !== checkout.commit || clean !== checkout.clean)
-        lacks.push("the checkout changed while the run was made");
+    // A trial may keep its directory in the checkout, which then differs by that alone.
+    const isMoved = kind && !isDeepStrictEqual(checkoutOf(repo), checkout);
+    if (isMoved) lacks.push("the checkout changed while the run was made");
     lacks.push(...runOlderStore(asked, start));
     const [scores, report] = [join(out, "scores.json"), join(out, "report")];
     const bounds = thresholds ? ["--thresholds", thresholds] : [];
@@ -280,7 +282,8 @@ async function run(asked: Asked, given: Given): Promise<number> {
         start({
             argv: [runner, "compare-report", "--run", out, "--scores", scores, "--out", report],
         });
-    // The report's step has said why on its own line.
+    // The step reads no checkout, so it wrote the object of a run that began on another one.
+    if (isMoved) rmSync(join(report, "gate.json"), { force: true });
     if (status === 0 && kind && !existsSync(join(report, "gate.json")))
         lacks.push("the run has no gate object");
     for (const line of lacks) console.log(line);

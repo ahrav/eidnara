@@ -1,8 +1,16 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
 import { type ChildProcess, spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    mkdtempSync,
+    readdirSync,
+    rmSync,
+    symlinkSync,
+    writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join, relative } from "node:path";
+import { join } from "node:path";
 import { ensurePiInstall, pinnedOpencodeOnPath } from "../bedrock-peer/harness-runtime";
 import { armSpec } from "./arms";
 import { stopOwnedTree } from "./procs";
@@ -13,6 +21,7 @@ import {
     nodeRoot,
     opencodeBinary,
     opencodeKeepRoot,
+    programDirs,
     sandboxAvailable,
     sandboxPath,
     sharedKeep,
@@ -166,6 +175,21 @@ describe("sandbox availability", () => {
     });
 });
 
+describe("programDirs", () => {
+    it("names the directory of a linked program ahead of one in it", () => {
+        const root = mkdtempSync(join(tmpdir(), "program-"));
+        try {
+            mkdirSync(join(root, "app/bin"), { recursive: true });
+            writeFileSync(join(root, "app/invented"), "");
+            symlinkSync("../invented", join(root, "app/bin/invented"));
+            const dirs = programDirs(join(root, "app/bin/invented"));
+            expect(dirs).toEqual([join(root, "app"), join(root, "app/bin")]);
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    });
+});
+
 describe.skipIf(!sandboxAvailable())("sandbox isolation", () => {
     const sentinel = `ab-sandbox-sentinel-${process.pid}`;
     let runRoot = "";
@@ -193,7 +217,7 @@ describe.skipIf(!sandboxAvailable())("sandbox isolation", () => {
         const run = spawnSync(
             ensureSandboxScript(runRoot),
             [armRoot, "--", "/bin/sh", "-c", script],
-            { encoding: "utf8", timeout: 30_000 },
+            { cwd: armRoot, encoding: "utf8", timeout: 30_000 },
         );
         expect(run.stderr).toBe("");
         expect(run.status).toBe(0);
@@ -222,22 +246,17 @@ echo tmp=$(ls -A /tmp | wc -l)
         });
     });
 
-    it("starts in a directory from which no relative path leads behind the masks", () => {
-        const run = spawnSync(
-            ensureSandboxScript(runRoot),
-            [
-                armRoot,
-                "--",
-                "/bin/sh",
-                "-c",
-                'cat arm.txt; ls -A "$1"',
-                "sh",
-                relative(armRoot, runRoot),
-            ],
-            { cwd: armRoot, encoding: "utf8", timeout: 30_000 },
-        );
-        expect(run.stdout).toStartWith("own arm");
-        expect(run.stdout).not.toContain("world.json");
+    it("starts in a directory from which no relative path leads to another arm", () => {
+        const others = join(armRoot, "../other-arm");
+        mkdirSync(others);
+        try {
+            const seen = inSandbox(
+                "echo own=$(cat arm.txt); echo beside=$(ls -A .. | grep -c other)",
+            );
+            expect(seen).toEqual({ own: "own arm", beside: "0" });
+        } finally {
+            rmSync(others, { recursive: true });
+        }
     });
 
     it("hides processes outside the arm, so their environment and root stay unreadable", () => {
@@ -270,6 +289,7 @@ if sudo -n true 2>/dev/null; then echo sudo=root; else echo sudo=denied; fi
 
     it("stops the sandboxed harness when asked", async () => {
         const child = spawn(ensureSandboxScript(runRoot), [armRoot, "--", "/bin/sleep", "300"], {
+            cwd: armRoot,
             stdio: "ignore",
         });
         const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));

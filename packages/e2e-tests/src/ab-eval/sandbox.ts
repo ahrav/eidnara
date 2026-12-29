@@ -75,7 +75,7 @@ export function checkRunRoot(out: string, keep: readonly string[]): void {
 export function isHidden(path: string, keep: readonly string[]): boolean {
     const real = realpathSync(path);
     const holds = (dir: string) => within(real, dir);
-    return maskedPaths("/tmp").some(holds) && !keep.some(holds);
+    return maskedPaths("/tmp").some(holds) && !keep.map((dir) => realpathSync(dir)).some(holds);
 }
 
 /**
@@ -102,7 +102,7 @@ st=$(mktemp -d /dev/shm/abst.XXXXXX)
 for p in $keep; do mkdir -p "$st$p"; mount --rbind "$p" "$st$p"; done
 ${mounts}
 for p in $keep; do mkdir -p "$p"; mount --rbind "$st$p" "$p"; done
-cd "$PWD" || cd /
+cd "$PWD"
 for p in $keep; do umount -R "$st$p" || true; done
 find "$st" -depth -type d -empty -delete || true
 export PATH="$AB_PATH"
@@ -178,9 +178,12 @@ export function sandboxKeep(spec: ArmSpec, armRoot: string, own?: readonly strin
     return [...sharedKeep([spec], own), armRoot].map(plainPath);
 }
 
-/** The directory of `program`, and the one of the file that a link there names. */
+/**
+ * The directory of `program`, and the one of the file that a link there names. A directory comes ahead of one in it:
+ * the script binds them in this order, and would else unmount the wrong one.
+ */
 export function programDirs(program: string): string[] {
-    return [dirname(program), dirname(realpathSync(program))];
+    return [dirname(program), dirname(realpathSync(program))].sort();
 }
 
 /** The PATH inside an arm's sandbox; the Node runtime appears for arms that launch it. */

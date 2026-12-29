@@ -189,7 +189,7 @@ function treeBytes(dir: string): number {
     return total;
 }
 
-/** The databases of a daemon with no fused search route, each with a write-ahead log and a shared-memory file beside it. */
+/** The databases that every daemon has under its stores, each with a write-ahead log and a shared-memory file beside it. */
 const STORES = ["store.db", "kernel/kernel.sqlite"];
 
 export abstract class Arm {
@@ -405,11 +405,13 @@ export abstract class Arm {
 
     /** What the daemon's stores hold on disk by kind; a store that is not there throws. */
     storeBytes(): { file: number; wal: number; shm: number } {
-        const stores = join(this.hostDataDir, "eidnara/context");
+        // The production search route keeps an index of its own.
+        const indexes = new Bun.Glob("search-families/*/search/search.sqlite");
+        const paths = STORES.map((name) => join(this.hostDataDir, "eidnara/context", name));
+        paths.push(...indexes.scanSync({ cwd: this.hostDataDir, absolute: true }));
         const sum = (suffix: string) =>
-            STORES.reduce((total, name) => {
-                const path = join(stores, `${name}${suffix}`);
-                const stat = statSync(path, { throwIfNoEntry: suffix === "" });
+            paths.reduce((total, path) => {
+                const stat = statSync(`${path}${suffix}`, { throwIfNoEntry: suffix === "" });
                 return total + (stat?.size ?? 0);
             }, 0);
         return { file: sum(""), wal: sum("-wal"), shm: sum("-shm") };
