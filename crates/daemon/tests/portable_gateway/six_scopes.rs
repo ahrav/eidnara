@@ -38,18 +38,22 @@ const PEOPLE: [(&str, &[&str], &[&str]); 3] = [
     ),
 ];
 
-/// A binding of `principal` at the project, its one `reach` of what it is granted, and one Find over all of its sources.
+/// A binding of `principal` at the project, its one `reach` of what it is granted, and one Find over all of its sources,
+/// which reports each of them searched whole.
 fn one_find(gateway: &str, principal: &str, granted: &[&str], found: &[&str]) -> [Value; 3] {
     let sources = [&["memory"], granted].concat();
     let reached: Vec<Value> = (granted.iter())
         .map(|name| json!({"source": name, "workspace": name}))
+        .collect();
+    let whole: Vec<Value> = (sources.iter())
+        .map(|source| json!({"source": source, "outcome": "complete", "freshness": "current"}))
         .collect();
     [
         json!({"bind": {"gateway": gateway, "workspace": "project", "principal": principal, "host_session": "s",
             "versions": [2], "sources": sources, "operations": ["find", "read", "reach"], "expect": {"bound": {}}}}),
         json!({"reach": {"gateway": gateway, "sources": reached, "expect": "reached"}}),
         json!({"find": {"gateway": gateway, "query": WORD, "sources": sources, "limit": 8, "deadline_ms": 5000,
-            "expect": {"count": found.len(), "includes": found}}}),
+            "expect": {"count": found.len(), "includes": found, "sources": whole}}}),
     ]
 }
 
@@ -71,21 +75,27 @@ fn six_scopes() -> Case {
         json!({"put": {"memory": record, "workspace": workspace, "category": "DECISION", "summary": WORD,
             "rationale": "", "writer": "assistant", "lineage": record, "author": author, "own": own}})
     }));
+    // Each person's binding stands and has reached ahead of the first Find, so each Find and each Read is answered beside
+    // the bindings of the other two.
+    let mut asked = Vec::new();
     for (person, granted, found) in PEOPLE {
-        steps.extend(one_find(person, person, granted, found));
+        let [bind, reach, find] = one_find(person, person, granted, found);
+        steps.extend([bind, reach]);
+        asked.push(find);
         // P is aun's own, so another person's Read of its key has the outcome of a key never written.
         if person != "aun" {
             let unwritten = format!("unwritten-{person}");
-            steps.push(
+            asked.push(
                 json!({"read": {"gateway": person, "source": "memory", "key": "unwritten",
                 "deadline_ms": 5000, "name": unwritten, "expect": {"outcome": "missing"}}}),
             );
-            steps.push(
+            asked.push(
                 json!({"read": {"gateway": person, "source": "memory", "key": {"latest": "P"},
                 "deadline_ms": 5000, "expect": {"outcome": "missing", "equal_to": unwritten}}}),
             );
         }
     }
+    steps.extend(asked);
     steps.extend(one_find("no-member", "bex", &["team"], &["J", "T"]));
     let name = "one Find over the six scopes a host names";
     serde_json::from_value(json!({"name": name, "steps": steps})).expect("a case")
