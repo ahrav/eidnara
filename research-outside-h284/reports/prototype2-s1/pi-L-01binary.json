@@ -1,0 +1,533 @@
+{
+ "run": {
+  "harness": "pi",
+  "arm": "L",
+  "kind": "01binary",
+  "T": "zqpL01h3bc2d",
+  "W": "nbwzyeuzss",
+  "W2": "nbaaf9mz3v"
+ },
+ "sizes": {
+  "bytes": 1547,
+  "chars": 811
+ },
+ "commit": "prototype2",
+ "phases": {
+  "A": {
+   "scanned": 27,
+   "bytes": 3009654,
+   "files": [
+    {
+     "path": "pi-e2e-1798576555713-5mk2vm/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-piL01-pi-e2e-1798576555713-5mk2vm-work--/2026-12-29T20-35-56-574Z_01a2c384-4a1c-7153-b1e3-0370b28193cc.jsonl",
+     "size": 22861,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": ".'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z......rhe\\n....."
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": "Q......U...............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9....."
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 2,
+       "shapes": {},
+       "sample": "............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z.."
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "pi-e2e-1798576555713-5mk2vm/host/eidnara/context/store.db-wal",
+     "size": 1339032,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "783c#0message.....K.The probe mentioned nbaaf9mz3v.J..U.!#...01a2c384-4a1c-7153-b1e3-0370b"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    }
+   ],
+   "numbers": []
+  },
+  "B": {
+   "scanned": 39,
+   "bytes": 10512260,
+   "files": [
+    {
+     "path": "pi-e2e-1798576555713-5mk2vm/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-piL01-pi-e2e-1798576555713-5mk2vm-work--/2026-12-29T20-35-56-574Z_01a2c384-4a1c-7153-b1e3-0370b28193cc.jsonl",
+     "size": 223301,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": ".'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z......rhe\\n....."
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": "Q......U...............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9....."
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 2,
+       "shapes": {},
+       "sample": "............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z.."
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "pi-e2e-1798576555713-5mk2vm/host/eidnara/context/store.db",
+     "size": 1011712,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 4,
+       "shapes": {},
+       "sample": "783c#0message.....K.The probe mentioned nbaaf9mz3v.J..U.!#...01a2c384-4a1c-7153-b1e3-0370b"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-e2e-1798576555713-5mk2vm/host/eidnara/context/store.db-wal",
+     "size": 4218912,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "leted; bytes=1547 / The probe mentioned nbaaf9mz3v.; A plain second turn.; ok; fold turn 1"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    }
+   ],
+   "numbers": [
+    {
+     "path": "pi-e2e-1798576555713-5mk2vm/host/eidnara/context/store.db",
+     "number": 1547,
+     "count": 3,
+     "sample": "e probe tool once.; TC: probe / TC: probe; completed; bytes=1547 / The probe mentioned nbaaf9mz3v.; ",
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-e2e-1798576555713-5mk2vm/host/eidnara/context/store.db-wal",
+     "number": 1547,
+     "count": 1,
+     "sample": "e probe tool once.; TC: probe / TC: probe; completed; bytes=1547 / The probe mentioned nbaaf9mz3v.; ",
+     "place": "eidnara-memory-store"
+    }
+   ]
+  },
+  "C": {
+   "scanned": 41,
+   "bytes": 11483235,
+   "files": [
+    {
+     "path": "pi-e2e-1798576555713-5mk2vm/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-piL01-pi-e2e-1798576555713-5mk2vm-work--/2026-12-29T20-35-56-574Z_01a2c384-4a1c-7153-b1e3-0370b28193cc.jsonl",
+     "size": 224961,
+     "hits": [
+      {
+       "id": "a",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": ".'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z......rhe\\n....."
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": "Q......U...............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9....."
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 2,
+       "shapes": {},
+       "sample": "............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z.."
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "pi-e2e-1798576555713-5mk2vm/host/eidnara/context/store.db",
+     "size": 1331200,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 4,
+       "shapes": {},
+       "sample": "783c#0message.....K.The probe mentioned nbaaf9mz3v.J..U.!#...01a2c384-4a1c-7153-b1e3-0370b"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    }
+   ],
+   "numbers": [
+    {
+     "path": "pi-e2e-1798576555713-5mk2vm/host/eidnara/context/store.db",
+     "number": 1547,
+     "count": 3,
+     "sample": "e probe tool once.; TC: probe / TC: probe; completed; bytes=1547 / The probe mentioned nbaaf9mz3v.; ",
+     "place": "eidnara-memory-store"
+    }
+   ]
+  }
+ },
+ "requests": [
+  {
+   "n": 1,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 18565,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 2,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 20726,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": ".'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z......rhe\\n....."
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "Q......U...............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9....."
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z.."
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 3,
+   "phase": "A-next-turn",
+   "main": true,
+   "bytes": 20902,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": ".'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z......rhe\\n....."
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "Q......U...............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9....."
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z.."
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 4,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 31107,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": ".'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z......rhe\\n....."
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "Q......U...............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9....."
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z.."
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 5,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 41312,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": ".'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z......rhe\\n....."
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "Q......U...............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9....."
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z.."
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 6,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 51518,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": ".'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z......rhe\\n....."
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "Q......U...............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9....."
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z.."
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 7,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 61725,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": ".'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z......rhe\\n....."
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "Q......U...............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9....."
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z.."
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 8,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 71932,
+   "hits": [
+    {
+     "id": "a",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": ".'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z......rhe\\n....."
+    },
+    {
+     "id": "W",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "other: nba": 1
+     },
+     "sample": "Q......U...............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9....."
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 2,
+     "shapes": {},
+     "sample": "............'[,......J...... nbwzyeuzss nbaaf9mz3v zqpL01h3bc2da\\\"Qv7 ...9.....K...K...z.."
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 9,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 69559,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 10,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 79766,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 11,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 69532,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 12,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 38918,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 13,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 38919,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 14,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 28864,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 15,
+   "phase": "C-compaction",
+   "main": true,
+   "bytes": 29022,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 16,
+   "phase": "C-compaction",
+   "main": true,
+   "bytes": 29180,
+   "hits": [],
+   "kind": "main"
+  }
+ ],
+ "notes": [
+  "published=true; tool_result text reached the provider: 815 chars; head: .2. .ELF.........9..K.K.z..rhe.....g.....:;.....{...7.-.......1...@S...h...|...K...I..{2..'..#..}..+...j..,.4@;...?4......;.(A.R(\"]..Y8L..t.......j.<..[.76. $..; stderr: ",
+  "source capture: {\"active\":0,\"adapter_refused\":0,\"admitted\":3,\"completed\":3,\"deadline\":0,\"decisions_anchored\":0,\"decisions_approval_refused\":0,\"decisions_cited\":0,\"decisions_descriptor_not_found\":0,\"decisions_head_unavailable\":0,\"decisions_publish_budget_expired\":0,\"decisions_source_capture_off\":0,\"decisions_source_id_unjoinable\":0,\"discarded\":0,\"documents_missing\":2,\"documents_not_regular\":0,\"documents_not_utf8\":0,\"documents_oversize\":0,\"documents_refused\":0,\"documents_retired\":0,\"documents_unchanged\":0,\"documents_unreadable\":0,\"draining\":0,\"expiry_retained\":0,\"expiry_retired\":0,\"kernel_error\":0,\"kernel_unavailable\":0,\"publish_ms_last\":14,\"publish_ms_max\":17,\"refused_queue_full\":0,\"refused_resident_short\":0,\"refused_shutting_down\":0,\"refused_window_too_large\":0,\"retained_bytes\":0,\"session_invalidated\":0,\"transient_failed_command\":0,\"transient_source_capture\":2,\"units_deferred\":0,\"units_identity_conflict\":0,\"units_memo_skipped\":2,\"units_published\":2,\"units_refused_retryable\":0,\"units_refused_terminal\":0,\"units_replayed\":0,\"units_superseded\":0,\"units_unit_too_large\":0,\"worker_panicked\":0}",
+  "request behind the fold holds <session-history>: true; it reads: <session-history>\\nMessages 1-22 have no summary here.\\n\\n## 23-24 . messages 23 to 24\\nmessages 23 to 24\\n</session-history>\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"(no new content since last materialization)\"}]},{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\".24. fold turn 10: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal snapshot replay decision. threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker budget. eligible protected ordinal snapshot replay decision threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure tokens. window publish transform session marker budget eligible protected ordinal snapshot replay decision threshold baseline measure archive deliver. boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal snapshot replay. decision threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker. budget eligible protected ordinal snapshot replay decision threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure. tokens window publish transform session marker budget eligible protected ordinal snapshot replay decision threshold baseline measure archive. deliver boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal snapshot. replay decision threshold baseline measure archive deliver boundary history_s",
+  "harness compaction: {\"id\":\"pi-e2e-27\",\"type\":\"response\",\"command\":\"compact\",\"success\":false,\"error\":\"Already compacted\"}",
+  "log lines on transient: daemon: left out the result of a transient tool: transient_source_capture",
+  "Pi events on what was withheld: 0: "
+ ]
+}

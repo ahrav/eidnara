@@ -106,8 +106,11 @@ impl TransientTools {
         }
     }
 
-    /// Whether the call `id` named the saved copy of a transient result in its arguments.
+    /// Whether the call `id` named the saved copy of a transient result in its arguments. A route with no list holds none.
     pub(crate) fn reads_a_saved_copy(&self, id: &str) -> bool {
+        if self.names.is_empty() {
+            return false;
+        }
         let saved = self.saved.lock().unwrap_or_else(PoisonError::into_inner);
         saved.calls.contains(id)
     }

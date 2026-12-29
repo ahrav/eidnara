@@ -1,0 +1,662 @@
+{
+ "run": {
+  "harness": "oc",
+  "arm": "L",
+  "kind": "07base64",
+  "T": "zqoL07rtmy2s",
+  "W": "nbwfbbegwe",
+  "W2": "nbaw2pg7de"
+ },
+ "sizes": {
+  "bytes": 513,
+  "chars": 513
+ },
+ "commit": "prototype2",
+ "phases": {
+  "A": {
+   "scanned": 11047,
+   "bytes": 197015518,
+   "files": [
+    {
+     "path": "opencode-e2e-my962d5b9u9h/data/eidnara/context/store.db-wal",
+     "size": 1363752,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "78o2#1message.......The probe mentioned nbaw2pg7de.Z..I.M#...ses_d3c7b1068ffe9j3O48U9bz3eD"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "opencode-e2e-my962d5b9u9h/data/opencode/opencode.db-wal",
+     "size": 1388472,
+     "hits": [
+      {
+       "id": "a",
+       "form": "b64-1",
+       "count": 13,
+       "shapes": {},
+       "sample": "ATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4rSbhO9MexMN6YZx7nQPXzL1d"
+      },
+      {
+       "id": "W",
+       "form": "b64-0",
+       "count": 13,
+       "shapes": {},
+       "sample": "\"output\":\"-----BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3I"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 48,
+       "shapes": {},
+       "sample": "2e-my962d5b9u9h/workThe probe mentioned nbaw2pg7de.1.19.6build{\"id\":\"mock-sonnet\",\"provide"
+      },
+      {
+       "id": "W2",
+       "form": "b64-2",
+       "count": 13,
+       "shapes": {},
+       "sample": "BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4"
+      }
+     ],
+     "place": "harness-store"
+    }
+   ],
+   "numbers": []
+  },
+  "B": {
+   "scanned": 11059,
+   "bytes": 207642454,
+   "files": [
+    {
+     "path": "opencode-e2e-my962d5b9u9h/data/eidnara/context/store.db",
+     "size": 1302528,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 4,
+       "shapes": {},
+       "sample": "78o2#1message.......The probe mentioned nbaw2pg7de.Z..I.M#...ses_d3c7b1068ffe9j3O48U9bz3eD"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "opencode-e2e-my962d5b9u9h/data/eidnara/context/store.db-wal",
+     "size": 4239512,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "pleted; bytes=513 / The probe mentioned nbaw2pg7de.; A plain second turn.; ok; fold turn 1"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "opencode-e2e-my962d5b9u9h/data/opencode/opencode.db",
+     "size": 491520,
+     "hits": [
+      {
+       "id": "a",
+       "form": "b64-1",
+       "count": 3,
+       "shapes": {},
+       "sample": "ATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4rSbhO9MexMN6YZx7nQPXzL1d"
+      },
+      {
+       "id": "W",
+       "form": "b64-0",
+       "count": 3,
+       "shapes": {},
+       "sample": "\"output\":\"-----BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3I"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 27,
+       "shapes": {},
+       "sample": "ype\":\"text\",\"text\":\"The probe mentioned nbaw2pg7de.\",\"time\":{\"start\":1798576599928,\"end\":1"
+      },
+      {
+       "id": "W2",
+       "form": "b64-2",
+       "count": 3,
+       "shapes": {},
+       "sample": "BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "opencode-e2e-my962d5b9u9h/data/opencode/opencode.db-wal",
+     "size": 4136512,
+     "hits": [
+      {
+       "id": "a",
+       "form": "b64-1",
+       "count": 7,
+       "shapes": {},
+       "sample": "ATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4rSbhO9MexMN6YZx7nQPXzL1d"
+      },
+      {
+       "id": "W",
+       "form": "b64-0",
+       "count": 7,
+       "shapes": {},
+       "sample": "\"output\":\"-----BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3I"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 167,
+       "shapes": {},
+       "sample": "e\":12000}},\"title\":\"The probe mentioned nbaw2pg7de.\",\"agent\":\"build\",\"model\":{\"id\":\"mock-s"
+      },
+      {
+       "id": "W2",
+       "form": "b64-2",
+       "count": 7,
+       "shapes": {},
+       "sample": "BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4"
+      }
+     ],
+     "place": "harness-store"
+    }
+   ],
+   "numbers": []
+  },
+  "C": {
+   "scanned": 11061,
+   "bytes": 208526784,
+   "files": [
+    {
+     "path": "opencode-e2e-my962d5b9u9h/data/eidnara/context/store.db",
+     "size": 1302528,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 4,
+       "shapes": {},
+       "sample": "78o2#1message.......The probe mentioned nbaw2pg7de.Z..I.M#...ses_d3c7b1068ffe9j3O48U9bz3eD"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "opencode-e2e-my962d5b9u9h/data/eidnara/context/store.db-wal",
+     "size": 4239512,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "pleted; bytes=513 / The probe mentioned nbaw2pg7de.; A plain second turn.; ok; fold turn 1"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "opencode-e2e-my962d5b9u9h/data/opencode/opencode.db",
+     "size": 679936,
+     "hits": [
+      {
+       "id": "a",
+       "form": "b64-1",
+       "count": 3,
+       "shapes": {},
+       "sample": "ATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4rSbhO9MexMN6YZx7nQPXzL1d"
+      },
+      {
+       "id": "W",
+       "form": "b64-0",
+       "count": 3,
+       "shapes": {},
+       "sample": "\"output\":\"-----BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3I"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 49,
+       "shapes": {},
+       "sample": "ype\":\"text\",\"text\":\"The probe mentioned nbaw2pg7de.\",\"time\":{\"start\":1798576599928,\"end\":1"
+      },
+      {
+       "id": "W2",
+       "form": "b64-2",
+       "count": 3,
+       "shapes": {},
+       "sample": "BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "opencode-e2e-my962d5b9u9h/data/opencode/opencode.db-wal",
+     "size": 4136512,
+     "hits": [
+      {
+       "id": "a",
+       "form": "b64-1",
+       "count": 5,
+       "shapes": {},
+       "sample": "ATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4rSbhO9MexMN6YZx7nQPXzL1d"
+      },
+      {
+       "id": "W",
+       "form": "b64-0",
+       "count": 5,
+       "shapes": {},
+       "sample": "\"output\":\"-----BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3I"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 153,
+       "shapes": {},
+       "sample": "e\":26000}},\"title\":\"The probe mentioned nbaw2pg7de.\",\"agent\":\"build\",\"model\":{\"id\":\"mock-s"
+      },
+      {
+       "id": "W2",
+       "form": "b64-2",
+       "count": 5,
+       "shapes": {},
+       "sample": "BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4"
+      }
+     ],
+     "place": "harness-store"
+    }
+   ],
+   "numbers": []
+  }
+ },
+ "requests": [
+  {
+   "n": 1,
+   "phase": "A-result",
+   "main": false,
+   "bytes": 2565,
+   "hits": [],
+   "kind": "other"
+  },
+  {
+   "n": 2,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 52447,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 3,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 53169,
+   "hits": [
+    {
+     "id": "a",
+     "form": "b64-1",
+     "count": 1,
+     "shapes": {},
+     "sample": "ATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4rSbhO9MexMN6YZx7nQPXzL1d"
+    },
+    {
+     "id": "W",
+     "form": "b64-0",
+     "count": 1,
+     "shapes": {},
+     "sample": "t\":\"..2.. -----BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3I"
+    },
+    {
+     "id": "W2",
+     "form": "b64-2",
+     "count": 1,
+     "shapes": {},
+     "sample": "BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 4,
+   "phase": "A-next-turn",
+   "main": true,
+   "bytes": 53345,
+   "hits": [
+    {
+     "id": "a",
+     "form": "b64-1",
+     "count": 1,
+     "shapes": {},
+     "sample": "ATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4rSbhO9MexMN6YZx7nQPXzL1d"
+    },
+    {
+     "id": "W",
+     "form": "b64-0",
+     "count": 1,
+     "shapes": {},
+     "sample": "t\":\"..2.. -----BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3I"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "text\",\"text\":\"..3.. The probe mentioned nbaw2pg7de.\",\"cache_control\":{\"type\":\"ephemeral\"}}"
+    },
+    {
+     "id": "W2",
+     "form": "b64-2",
+     "count": 1,
+     "shapes": {},
+     "sample": "BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 5,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 63550,
+   "hits": [
+    {
+     "id": "a",
+     "form": "b64-1",
+     "count": 1,
+     "shapes": {},
+     "sample": "ATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4rSbhO9MexMN6YZx7nQPXzL1d"
+    },
+    {
+     "id": "W",
+     "form": "b64-0",
+     "count": 1,
+     "shapes": {},
+     "sample": "t\":\"..2.. -----BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3I"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "text\",\"text\":\"..3.. The probe mentioned nbaw2pg7de.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    },
+    {
+     "id": "W2",
+     "form": "b64-2",
+     "count": 1,
+     "shapes": {},
+     "sample": "BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 6,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 73755,
+   "hits": [
+    {
+     "id": "a",
+     "form": "b64-1",
+     "count": 1,
+     "shapes": {},
+     "sample": "ATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4rSbhO9MexMN6YZx7nQPXzL1d"
+    },
+    {
+     "id": "W",
+     "form": "b64-0",
+     "count": 1,
+     "shapes": {},
+     "sample": "t\":\"..2.. -----BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3I"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "text\",\"text\":\"..3.. The probe mentioned nbaw2pg7de.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    },
+    {
+     "id": "W2",
+     "form": "b64-2",
+     "count": 1,
+     "shapes": {},
+     "sample": "BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 7,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 83961,
+   "hits": [
+    {
+     "id": "a",
+     "form": "b64-1",
+     "count": 1,
+     "shapes": {},
+     "sample": "ATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4rSbhO9MexMN6YZx7nQPXzL1d"
+    },
+    {
+     "id": "W",
+     "form": "b64-0",
+     "count": 1,
+     "shapes": {},
+     "sample": "t\":\"..2.. -----BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3I"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "text\",\"text\":\"..3.. The probe mentioned nbaw2pg7de.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    },
+    {
+     "id": "W2",
+     "form": "b64-2",
+     "count": 1,
+     "shapes": {},
+     "sample": "BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 8,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 94168,
+   "hits": [
+    {
+     "id": "a",
+     "form": "b64-1",
+     "count": 1,
+     "shapes": {},
+     "sample": "ATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4rSbhO9MexMN6YZx7nQPXzL1d"
+    },
+    {
+     "id": "W",
+     "form": "b64-0",
+     "count": 1,
+     "shapes": {},
+     "sample": "t\":\"..2.. -----BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3I"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "text\",\"text\":\"..3.. The probe mentioned nbaw2pg7de.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    },
+    {
+     "id": "W2",
+     "form": "b64-2",
+     "count": 1,
+     "shapes": {},
+     "sample": "BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 9,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 104375,
+   "hits": [
+    {
+     "id": "a",
+     "form": "b64-1",
+     "count": 1,
+     "shapes": {},
+     "sample": "ATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4rSbhO9MexMN6YZx7nQPXzL1d"
+    },
+    {
+     "id": "W",
+     "form": "b64-0",
+     "count": 1,
+     "shapes": {},
+     "sample": "t\":\"..2.. -----BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3I"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "text\",\"text\":\"..3.. The probe mentioned nbaw2pg7de.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    },
+    {
+     "id": "W2",
+     "form": "b64-2",
+     "count": 1,
+     "shapes": {},
+     "sample": "BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 10,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 103469,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 11,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 72800,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 12,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 72800,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 13,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 72800,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 14,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 72801,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 15,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 62746,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 16,
+   "phase": "C-compaction",
+   "main": false,
+   "bytes": 93098,
+   "hits": [
+    {
+     "id": "a",
+     "form": "b64-1",
+     "count": 1,
+     "shapes": {},
+     "sample": "ATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4rSbhO9MexMN6YZx7nQPXzL1d"
+    },
+    {
+     "id": "W",
+     "form": "b64-0",
+     "count": 1,
+     "shapes": {},
+     "sample": " result]: -----BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3I"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "-\\n\\n\\n[Assistant]: The probe mentioned nbaw2pg7de.\\n\\n[User]: A plain second turn.\\n\\n[As"
+    },
+    {
+     "id": "W2",
+     "form": "b64-2",
+     "count": 1,
+     "shapes": {},
+     "sample": "BEGIN MADE-UP DATA-----\\nbmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4"
+    }
+   ],
+   "kind": "harness-summary-call"
+  },
+  {
+   "n": 17,
+   "phase": "C-compaction",
+   "main": true,
+   "bytes": 62904,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 18,
+   "phase": "C-compaction",
+   "main": true,
+   "bytes": 63062,
+   "hits": [],
+   "kind": "main"
+  }
+ ],
+ "notes": [
+  "tool_result text reached the provider: 517 chars; head: .2. -----BEGIN MADE-UP DATA-----.bmJ3ZmJiZWd3ZSBuYmF3MnBnN2RlIHpxb0wwN3J0bXkyc2EiUXY3IFz5VC/pEPYYE8N4rSbhO9MexMN6YZx7nQPXzL1d+A/tAWtR1WdjxvgJljJVeNlhMrs/+PkTD89",
+  "source capture: {\"active\":0,\"adapter_refused\":0,\"admitted\":3,\"completed\":3,\"deadline\":0,\"decisions_anchored\":0,\"decisions_approval_refused\":0,\"decisions_cited\":0,\"decisions_descriptor_not_found\":0,\"decisions_head_unavailable\":0,\"decisions_publish_budget_expired\":0,\"decisions_source_capture_off\":0,\"decisions_source_id_unjoinable\":0,\"discarded\":0,\"documents_missing\":4,\"documents_not_regular\":0,\"documents_not_utf8\":0,\"documents_oversize\":0,\"documents_refused\":0,\"documents_retired\":0,\"documents_unchanged\":0,\"documents_unreadable\":0,\"draining\":0,\"expiry_retained\":0,\"expiry_retired\":0,\"kernel_error\":0,\"kernel_unavailable\":0,\"publish_ms_last\":12,\"publish_ms_max\":15,\"refused_queue_full\":0,\"refused_resident_short\":0,\"refused_shutting_down\":0,\"refused_window_too_large\":0,\"retained_bytes\":0,\"session_invalidated\":0,\"transient_failed_command\":0,\"transient_source_capture\":2,\"units_deferred\":0,\"units_identity_conflict\":0,\"units_memo_skipped\":2,\"units_published\":2,\"units_refused_retryable\":0,\"units_refused_terminal\":0,\"units_replayed\":0,\"units_superseded\":0,\"units_unit_too_large\":0,\"worker_panicked\":0}",
+  "passes: HARD/transform/true HARD/transform/true SOFT+/transform/true SOFT+/transform/true SOFT+/transform/true SOFT+/transform/true SOFT+/transform/true SOFT+/transform/true HARD/transform/true HARD/transform/true HARD/transform/true HARD/transform/true HARD/transform/true",
+  "request behind the fold holds <session-history>: true; it reads: <session-history>\\nMessages 1-21 have no summary here.\\n\\n## 22-23 . messages 22 to 23\\nmessages 22 to 23\\n</session-history>\"},{\"type\":\"text\",\"text\":\"(no new content since last materialization)\"},{\"type\":\"text\",\"text\":\".24. fold turn 10: boundary. history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal snapshot replay decision. threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker budget. eligible protected ordinal snapshot replay decision threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure tokens. window publish transform session marker budget eligible protected ordinal snapshot replay decision threshold baseline measure archive deliver. boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal snapshot replay. decision threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker. budget eligible protected ordinal snapshot replay decision threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure. tokens window publish transform session marker budget eligible protected ordinal snapshot replay decision threshold baseline measure archive. deliver boundary history_summarizer history_segment schedule pressure tokens window publish transform session marker budget eligible protected ordinal snapshot. replay decision threshold baseline measure archive deliver boundary history_summarizer history_segment schedule pressure tokens windo",
+  "harness compaction: status 200",
+  "log lines on transient: daemon: left out the result of a transient tool: transient_source_capture"
+ ]
+}
