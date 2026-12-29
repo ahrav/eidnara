@@ -799,7 +799,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
      * checkpoint of the named session reads them from the transcript. A command's line, whose caller
      * passes `offer`, is not there, and an agent posts none, so it asks for no name and waits only
      * for what was typed ahead of it. `"copied"` says that text written at `writtenAt` is older than
-     * the session, so a fork copied it. `"held"` says that capture went off for the session here before
+     * the session, so a fork copied it. `"held"` says that capture is off for the session here before
      * all of it was sent. */
     const offerUserMessages = (
         sessionId: string,
@@ -1063,6 +1063,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 addBoundedSession(unnamedSessionsLogged, sessionId);
                 return;
             }
+            // The name can be that of a session whose capture stays off, and its transcript is not read.
+            if (captureDisabled(sessionId)) return;
             // What was typed by now is acknowledged first, so the transcript read does not resend it.
             await pendingUserCaptures.get(sessionId)?.catch(() => undefined);
             if (guard.stop()) return;

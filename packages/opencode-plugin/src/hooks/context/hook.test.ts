@@ -1974,9 +1974,10 @@ describe("eidnara hook", () => {
                 beside?: Record<string, unknown>;
                 named?: string | null;
                 parentID?: string;
+                created?: number;
             } = {},
         ) {
-            const { user = {}, beside, named = "project/lib", parentID } = options;
+            const { user = {}, beside, named = "project/lib", parentID, created = 1 } = options;
             const root = useTempDataHome("hook-capture-switch-");
             process.env.XDG_CONFIG_HOME = join(root, "config");
             const directory = join(root, "project", "app");
@@ -2010,7 +2011,10 @@ describe("eidnara hook", () => {
                 return method === "memory.capture" ? answer.take() : { state: "ready" };
             });
             const client = createClientMock();
-            const session = hostSession(SESSION, join(root, named ?? ""), { parentID });
+            const session = hostSession(SESSION, join(root, named ?? ""), {
+                parentID,
+                time: { created, updated: created },
+            });
             client.session.get = mock(async () => {
                 if (named === null) throw new Error("the session is not named");
                 return { data: session };
@@ -2299,12 +2303,14 @@ describe("eidnara hook", () => {
             ["asks", "in the checkout", "project/lib", false, 1],
             ["does not ask", "in another root", "other", false, 0],
             ["does not ask", "nowhere, since the read fails", "project/lib", true, 0],
-        ])("%s for what waits to be read at the end of a turn whose session OpenCode then names %s", async (_, _where, named, fails, count) => {
+        ])("%s for what waits to be read, and for the transcript, at the end of a turn whose session OpenCode then names %s", async (_, _where, named, fails, count) => {
             const { writeProject, client, endTurn, drained } = loadedOver(LINE, { named });
             writeProject(undefined);
             if (fails) client.session.get = mock(() => Promise.reject(new Error("busy"))) as never;
             await endTurn();
             expect(drained()).toBe(count);
+            // A read that fails would warn of a session that nothing is taken from.
+            expect(client.session.messages).toHaveBeenCalledTimes(count);
         });
 
         it("reads no file where the host's flag or the session's kind decides", async () => {
@@ -2444,9 +2450,18 @@ describe("eidnara hook", () => {
             expect(offered().sort()).toEqual(["native-next", "native-under"]);
         });
 
-        it("offers what was said under the line again behind a new start, where the daemon had bound the session under it", async () => {
-            const loaded = loadedOver(LINE);
+        const DAY = 24 * 60 * 60 * 1000;
+        it.each([
+            ["that began under the line", 0, []],
+            [
+                "of an earlier day, which the server opened under the line",
+                2 * DAY,
+                ["native-earlier"],
+            ],
+        ])("offers what was said under the line again behind a new start, in a session %s", async (_, age, earlier) => {
+            const loaded = loadedOver(LINE, { created: Date.now() - age });
             const { writeProject, offered, answer } = loaded;
+            for (const id of earlier) loaded.stored(id, Date.now() - DAY);
             // The daemon answers so on a route that was bound with capture off, for as long as the route stands.
             answer.take = () => ({ state: "disabled" });
             await loaded.start();
@@ -2455,13 +2470,14 @@ describe("eidnara hook", () => {
             await loaded.endTurn();
             await loaded.endTurn();
             // Each end of a turn tries it once more, and the daemon takes nothing.
-            expect(offered()).toEqual(["native-under", "native-under"]);
+            const said = [...earlier, "native-under"];
+            expect(offered()).toEqual([...said, ...said]);
             loaded.restart();
             answer.take = () => ({ state: "accepted" });
             await loaded.start();
             await loaded.endTurn();
             await loaded.endTurn();
-            expect(offered().slice(2)).toEqual(["native-under"]);
+            expect(offered().slice(2 * said.length)).toEqual(said);
         });
 
         it("offers the rest of a transcript later where the line is written between two of its batches", async () => {
