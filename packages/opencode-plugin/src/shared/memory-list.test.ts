@@ -15,7 +15,11 @@ import {
 } from "../tools/eidnara-search/kernel-memory-search";
 import { KernelClient } from "./kernel-client";
 import { ANTI_MEMORY_CATEGORY, renderAntiMemoryContent } from "./kernel-client/anti-memory";
-import { FakeKernel, FakeKernelTransport } from "./kernel-client-testing/fake-kernel";
+import {
+    FakeKernel,
+    FakeKernelTransport,
+    fakeProjectScopeId,
+} from "./kernel-client-testing/fake-kernel";
 import { MEMORY_EXTRACTION_WAITS_NOTICE } from "./memory-capture";
 import {
     BLOCK_CATEGORIES,
@@ -173,6 +177,21 @@ describe("projectMemoryReach", () => {
         // Kept under the name, of another form, and not served.
         for (const n of [2, 3, 9])
             expect(await projectMemoryReach(h.client, id(n)), id(n)).toBeUndefined();
+        // The list leaves out one that has expired, and a mark changes it all the same.
+        h.kernel.readRowCap = 100;
+        h.kernel.seedDecision({
+            object_id: id(4),
+            decision_kind: "REJECTED_APPROACH",
+            summary: renderAntiMemoryContent({
+                trigger: "t",
+                rejectedStrategy: "s",
+                rejectionReason: "r",
+                expiresAt: 1,
+            }),
+        });
+        expect(await listedMemory(h.client, id(4))).toBeUndefined();
+        expect(await projectMemoryReach(h.client, id(4))).toBe(ALICE_REACH);
+        h.kernel.readRowCap = 1;
         // As a read of the user's question, it keeps no token for the agent's tool.
         expect(h.client.tokens.size(PROJECT)).toBe(0);
         expect(h.kernel.receipts.size).toBe(0);
@@ -426,6 +445,18 @@ describe("renderMemoryList", () => {
                 "/eidnara-memory-mark mark_stale ID",
             ].join("\n"),
         );
+        // A form that begins as one of the two is neither.
+        for (const other of [
+            `${aliceScopeId(PROJECT)}0`,
+            `${fakeProjectScopeId(PROJECT)}:entity:team`,
+            "project:a:principal:nobody",
+            `project:${"a".repeat(63)}`,
+        ]) {
+            h.kernel.scopeIds.set(id(6), other);
+            const page = await h.list("list 1");
+            expect(page, other).toContain(`- ${id(6)}\n  block: User stated: Name`);
+            expect(page, other).toContain('"alice": 2 of them are kept under that name, 2 for the');
+        }
         // The counts are of what the line above them counts: each memory, whatever the page, or those that hold a word.
         for (const [args, mine, project] of [
             ["list", 2, 2],
@@ -435,23 +466,29 @@ describe("renderMemoryList", () => {
             expect((await h.list(args)).split("\n")[1]).toBe(
                 `This session reads as "alice": ${mine} of them are kept under that name, ${project} for the project.`,
             );
-        // The name is the one behind the read of the rows. That read, and the question for the stale ones behind it, can
-        // open the route anew.
+        // The read of the rows, and the question for the stale ones behind it, can open the route anew under another name. A
+        // page is of one reader, so it is read once more, and refused where the name changes again.
         const reply = h.kernel.reply.bind(h.kernel);
-        for (const [method, name] of [
-            ["kernel.read", "bob"],
-            ["kernel.chain", "alice"],
-        ] as const) {
+        const bob = { ...ALICE, name: "bob" };
+        for (const method of ["kernel.read", "kernel.chain"]) {
             h.transport.calls.length = 0;
             h.kernel.reply = (call) => {
-                if (call.method === method) h.transport.person = { ...ALICE, name: "bob" };
+                if (call.method === method) h.transport.person = bob;
                 return reply(call);
             };
-            expect(await h.list("list 2")).toContain(`\nThis session reads as "${name}": `);
-            expect(h.transport.methods()).toContain(method);
+            expect(await h.list("list 2")).toContain('\nThis session reads as "bob": ');
+            const reads = h.transport.methods().filter((name) => name === "kernel.read");
+            expect(reads, method).toHaveLength(2);
             h.transport.person = ALICE;
         }
+        h.kernel.reply = (call) => {
+            if (call.method === "kernel.chain")
+                h.transport.person = h.transport.person === bob ? ALICE : bob;
+            return reply(call);
+        };
+        expect(await h.list("list 2")).toEndWith("(unavailable:snapshot_diverged)");
         h.kernel.reply = reply;
+        h.transport.person = ALICE;
         // The memory that a mark's question shows has the same word.
         expect(await listedMemory(h.client, id(2))).toBe(
             `- ${id(2)}\n  block, yours: User stated: Indent with tabs.`,
@@ -476,7 +513,11 @@ describe("renderMemoryList", () => {
         );
         // Another person can have marked it, and what this one states again is this one's.
         expect(await h.list("list toolchain")).toContain(
-            '\n"stale": it was marked so. To have it back, state the rule again: it is then kept under the name "alice".\n',
+            '\n"stale": it was marked so. To have it back, state the rule again in a session that is captured: it is then kept under that session\'s name, or for the project where it has none.\n',
+        );
+        h.transport.person = undefined;
+        expect(await h.list("list toolchain")).toContain(
+            '\n"stale": you marked it so. To have it back, state the rule again.\n',
         );
     });
 
@@ -751,7 +792,7 @@ describe("renderMemoryList", () => {
         transport.person = undefined;
         expect(named).toContain(`- ${id(2)}\n  no room in block, the project's: `);
         expect(named).toContain(
-            ' To shorten a long rule of yours, mark it stale first and then state it in fewer words: what memory still holds under your name is not stored a second time. A rule of the project that you mark stale leaves the block of every session, and what you state then is kept under the name "alice".\n',
+            " To shorten a long rule of yours, mark it stale first and then state it in fewer words: what memory still holds under your name is not stored a second time. A rule of the project that you mark stale leaves the block of every session, and what you state then is kept under the name of the session that captures it, or for the project where it has none.\n",
         );
         expect(named).not.toContain(shorter);
         kernel.blockLeftOut = undefined;
@@ -1429,6 +1470,23 @@ describe("renderMemoryList", () => {
         const text = await h.list();
         expect(text).toStartWith("/repo/project has no memory to list.");
         expect(text).not.toContain("may read memory as off");
+    });
+
+    test("says under whose name it looked where a page has no row to count, and nothing under no name", async () => {
+        const reads = '\nThis session reads as "alice".';
+        const h = harness();
+        const said = async (args: string) => {
+            h.transport.person = undefined;
+            const plain = await h.list(args);
+            h.transport.person = ALICE;
+            expect(await h.list(args), args).toBe(`${plain}${reads}`);
+            return plain;
+        };
+        expect(await said("")).toStartWith("/repo/project has no memory to list.");
+        h.capture(1, "User stated: Always run clippy.", false);
+        expect(await said("list tabs")).toStartWith('No memory of /repo/project has "tabs".');
+        h.kernel.readTruncated = true;
+        expect(await said("list tabs")).toStartWith("The newest rows of /repo/project hold no");
     });
 
     test("does not call a project empty when a cut read holds rows of other kinds alone", async () => {

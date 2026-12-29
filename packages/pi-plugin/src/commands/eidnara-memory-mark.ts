@@ -217,8 +217,6 @@ export function registerEidnaraMemoryMarkCommand(
             }
             const answer = await deps.lifetimes.run(sessionId, async (signal) => {
                 const client = deps.kernelClient({ sessionId, projectRoot });
-                const reach = await projectMemoryReach(client, parsed.args.objectId, signal);
-                if (signal.aborted) return undefined;
                 const showsMemory = ctx.hasUI || ctx.mode === "print";
                 const outcome = await runMemoryMarkCommand({
                     client,
@@ -232,24 +230,19 @@ export function registerEidnaraMemoryMarkCommand(
                     readListed: showsMemory
                         ? () => listedMemory(client, parsed.args.objectId, signal)
                         : undefined,
+                    readReach: () => projectMemoryReach(client, parsed.args.objectId, signal),
                     // Without a dialog the runner asks for the confirm flag instead.
                     ...(ctx.hasUI
                         ? {
                               confirm: (preview: DispositionPreview, question: string) =>
                                   ctx.ui.confirm(
                                       `Apply ${preview.event} to ${markableId(preview.object_id)}`,
-                                      reach === undefined ? question : `${question}\n${reach}`,
+                                      question,
                                   ),
                           }
                         : {}),
                 });
-                const said = await memoryMarkAnswer({
-                    client,
-                    outcome,
-                    args: parsed.args,
-                    reach,
-                    signal,
-                });
+                const said = await memoryMarkAnswer({ client, outcome, args: parsed.args, signal });
                 if (signal.aborted) return undefined;
                 return { outcome, ...(showsMemory ? said : { text: said.stored ?? said.text }) };
             });

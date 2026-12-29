@@ -531,9 +531,9 @@ describe("the connection of one process", () => {
                 await call("plain");
                 configurePrincipal(ALICE);
                 expect(persons()).toEqual([undefined, ALICE]);
-                // The client that both harnesses are given says the same.
-                const given = createHostModuleClient(undefined);
-                expect(given.personOf?.("named", root)).toBe(ALICE);
+                // A route that was opened under no name is used again once a name is configured.
+                await call("plain");
+                expect(persons()).toEqual([undefined, ALICE]);
                 await call("named");
                 expect(persons()).toEqual([undefined, ALICE]);
                 await call("named");
@@ -551,6 +551,19 @@ describe("the connection of one process", () => {
                 { ...plain, session: "named", principal: "alice" },
             ]);
         });
+    });
+
+    test("the client that both harnesses are given asks its transport for the session's person", () => {
+        const personOf = spyOn(HostModuleTransport.prototype, "personOf").mockReturnValue(ALICE);
+        configurePrincipal({ ...ALICE, name: "mallory" });
+        try {
+            const given = createHostModuleClient(undefined);
+            expect(given.personOf?.("named", "/repo/project")).toBe(ALICE);
+            expect(personOf.mock.calls).toEqual([["named", "/repo/project"]]);
+        } finally {
+            configurePrincipal(undefined);
+            personOf.mockRestore();
+        }
     });
 
     test("names whom the user file named last once an open session's route is opened anew", async () => {

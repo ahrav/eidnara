@@ -1,4 +1,5 @@
 import { shownFilePath, shownPlainText } from "../config/schema/eidnara";
+import { timeOf } from "./model-usage";
 
 /** The person that a user file names, whose name a route is opened with. */
 export interface NamedPerson {
@@ -32,9 +33,5 @@ export function keptFor(row: { scope_id: string | null }): "person" | "project" 
 /** The line by which each status says under whose name the session's route was opened. */
 export function personLine(person: NamedPerson | undefined): string {
     if (person === undefined) return "Name: none";
-    const readAt = new Date(person.readAtMs).toLocaleString(undefined, {
-        dateStyle: "medium",
-        timeStyle: "short",
-    });
-    return `Name: ${shownPersonName(person)} (from ${shownFilePath(person.file)}, read at ${readAt})`;
+    return `Name: ${shownPersonName(person)} (from ${shownFilePath(person.file)}, read at ${timeOf(person.readAtMs)})`;
 }

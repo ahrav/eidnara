@@ -668,12 +668,17 @@ export class KernelClient {
         return await this.readAt(args, null, deadline);
     }
 
-    /** The daemon connection the next call would send on; a change between two calls means a different daemon may have answered them. */
+    /**
+     * The daemon connection the next call would send on, and the name that it would send under; a change between two
+     * calls means that a different daemon, or the same one for a different reader, may have answered them.
+     */
     connectionIdentity(): string | undefined {
-        return this.transport.connectionIdentity?.();
+        const connection = this.transport.connectionIdentity?.();
+        const person = this.person();
+        return person === undefined ? connection : `${connection} ${person.name}`;
     }
 
-    /** The person whose name this session's route was opened with, or `undefined` where it names nobody. */
+    /** The person whose name this session's route was opened with; without a route, the one whom the next route names. `undefined` where that is nobody. */
     person(): NamedPerson | undefined {
         return this.transport.personOf?.(this.sessionId, this.projectRoot);
     }
