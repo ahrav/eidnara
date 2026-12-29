@@ -751,7 +751,7 @@ describe("renderMemoryList", () => {
         transport.person = undefined;
         expect(named).toContain(`- ${id(2)}\n  no room in block, the project's: `);
         expect(named).toContain(
-            ' To shorten a long rule of yours, mark it stale first and then state it in fewer words: what memory still holds under your name is not stored a second time. A rule of the project that you mark stale is gone for every session, and what you state then is kept under the name "alice".\n',
+            ' To shorten a long rule of yours, mark it stale first and then state it in fewer words: what memory still holds under your name is not stored a second time. A rule of the project that you mark stale leaves the block of every session, and what you state then is kept under the name "alice".\n',
         );
         expect(named).not.toContain(shorter);
         kernel.blockLeftOut = undefined;
