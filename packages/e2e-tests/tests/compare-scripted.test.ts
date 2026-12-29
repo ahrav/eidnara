@@ -29,6 +29,7 @@ import {
     mkdtempSync,
     readdirSync,
     readFileSync,
+    readlinkSync,
     realpathSync,
     rmSync,
     writeFileSync,
@@ -52,9 +53,10 @@ import {
     PRODUCT_CALLERS,
     type Upstream,
 } from "../src/ab-eval/gateway";
+import { descendants, running } from "../src/ab-eval/procs";
 import { readJsonl } from "../src/ab-eval/results";
 import { type ScriptedTruth, scriptedModel } from "../src/ab-eval/scripted-model";
-import { type Labels, readWorkflow, splitPair } from "../src/ab-eval/workflow";
+import { type Labels, readWorkflow, sha256, splitPair } from "../src/ab-eval/workflow";
 import type { Fact, FactKind, Probe, Turn, World } from "../src/ab-eval/world";
 import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
 import { REQUIRED } from "../src/bedrock-peer/scenario";
@@ -295,6 +297,11 @@ interface Run {
     reports: ArmReport[];
     asked: Asked[];
     files: string[];
+    /** How many processes of the run the test saw while an arm asked the model, and those it sees behind the run. */
+    alive: number;
+    left: string[];
+    /** The time of each commit of an arm's project and then the files of its last one. */
+    project(means: Means, age: Age): string[];
     record(means: Means, age: Age): { head: RecordHead; rows: RecordRow[] };
     scores(means: Means, age: Age): any;
     text(name: string): string;
@@ -302,6 +309,22 @@ interface Run {
 
 const sources = detectHarnessRuntimeSources();
 const active = rustPrereqs.ok && sources.ok;
+
+/** The running processes below this one that work in `dir` or name it in their command line. */
+function processesIn(dir: string): string[] {
+    return descendants(process.pid)
+        .filter(running)
+        .flatMap((pid) => {
+            try {
+                const command = readFileSync(`/proc/${pid}/cmdline`, "utf8").replaceAll("\0", " ");
+                const names = `${command}${readlinkSync(`/proc/${pid}/cwd`)}`.includes(dir);
+                return names ? [command] : [];
+            } catch {
+                // It ended between the two reads.
+                return [];
+            }
+        });
+}
 
 describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", () => {
     let root = "";
@@ -314,6 +337,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
     async function run(name: string, given: Partial<Comparison>, labels: string): Promise<Run> {
         const dir = join(root, name);
         const asked: Asked[] = [];
+        let alive = 0;
         const { upstream = scriptedModel(TRUTH), ...others } = given;
         const reports = await compare({
             workflow: WORKFLOW,
@@ -329,6 +353,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
                     maxTokens: command.input.inferenceConfig?.maxTokens,
                 };
                 asked.push(call);
+                if (alive === 0) alive = processesIn(dir).length;
                 const { stream } = (await upstream(command, sent)) as {
                     stream: AsyncIterable<any>;
                 };
@@ -338,6 +363,21 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             dir,
             ...others,
         });
+        // A process that was told to end gets a moment to do so.
+        let left = processesIn(dir);
+        for (const end = Date.now() + 5_000; left.length > 0 && Date.now() < end; )
+            left = await Bun.sleep(100).then(() => processesIn(dir));
+        const projects = new Map(
+            readdirSync(join(dir, "arms")).map((arm) => {
+                const git = (...words: string[]) =>
+                    Bun.spawnSync(["git", "-C", join(dir, "arms", arm, "work"), ...words])
+                        .stdout.toString()
+                        .split("\n")
+                        .filter(Boolean);
+                const files = git("ls-tree", "-r", "--name-only", "HEAD");
+                return [arm, [...git("log", "--format=%ct"), ...files]];
+            }),
+        );
         const records = join(dir, "records");
         const [labelled, out] = [join(dir, "labels.json"), join(dir, "scores.json")];
         writeFileSync(labelled, labels);
@@ -355,6 +395,9 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             reports,
             asked,
             files: readdirSync(records).sort(),
+            alive,
+            left,
+            project: (means, age) => projects.get(`${age}-${means}`) ?? [],
             record(means, age) {
                 const [head, ...rows] = readJsonl(join(records, `${age}-${means}.jsonl`));
                 return { head: head as RecordHead, rows: rows as RecordRow[] };
@@ -447,10 +490,12 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         expect(new Set(agent.map(({ maxTokens }) => maxTokens))).toEqual(new Set([4096]));
         const abstains = [null, null, TOPIC.now, null].map((value) => value ?? "UNKNOWN");
         const all = [PORT.now, LIMIT.now, TOPIC.now, "UNKNOWN"];
-        for (const { age, means } of cells)
-            expect(answers(main.record(means, age).rows)).toEqual(
-                means === "none" ? abstains : all,
-            );
+        for (const { age, means } of cells) {
+            const { rows } = main.record(means, age);
+            expect(answers(rows)).toEqual(means === "none" ? abstains : all);
+            // A row's final action is its answer.
+            expect(answers(rows)).toEqual(rows.map(({ stages }) => textOf(stages.final_action)));
+        }
     });
 
     it("holds the five inputs and each prompt equal across the records of a cell", () => {
@@ -464,6 +509,28 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             expect(digests(first?.rows ?? [])).toEqual(
                 WORKFLOW.tasks.map(({ id }) => split.digests.prompts[id] as string),
             );
+            // A row's digest is that of what the arm asked: the request's line with the prompt, without the plugin's
+            // tag. An arm that was asked more than the prompt holds a longer line.
+            for (const means of MEANS) {
+                const { rows } = main.record(means, age);
+                for (const [i, { prompt_digest, stages }] of rows.entries()) {
+                    const { prompt } = WORKFLOW.tasks[i] as Task;
+                    const shown = textOf(stages.model_input).split("\n");
+                    const asked = shown.filter((line) => line.includes(prompt));
+                    expect(asked.map((line) => sha256(line.replace(/^§\d+§ /u, "")))).toEqual([
+                        prompt_digest,
+                    ]);
+                }
+            }
+        }
+        // Each arm lived on a project of its own: the workflow's files of its age, in one commit of the stated date.
+        for (const { age, means } of cells) {
+            const { commit_date, files } = WORKFLOW.projects[age];
+            expect(main.record(means, age).head.fixed.time.value).toMatchObject({ commit_date });
+            expect(main.project(means, age)).toEqual([
+                String(Date.parse(commit_date) / 1000),
+                ...Object.keys(files).sort(),
+            ]);
         }
         // The two ages are two cells: they hold another project.
         const [fresh, aged] = AGES.map((age) => main.record("none", age).head.fixed);
@@ -592,6 +659,23 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         expect(readdirSync(join(dir, "records"))).toEqual(["manifest.json"]);
         expect(existsSync(join(dir, "work.json"))).toBe(false);
     }, 120_000);
+
+    it("ends at the first turn whose request is past the context window that its inputs state", async () => {
+        const budget = { ...INPUTS.budget, context_window_tokens: 1_000 };
+        const refused = run("window", { means: ["none"], inputs: { ...INPUTS, budget } }, "");
+        await expect(refused).rejects.toThrow(/history turn 0:0 ended in .*ContextOverflow/);
+    }, 120_000);
+
+    it("leaves none of the processes that it started", () => {
+        for (const { alive, left } of [main, off, short]) {
+            // The test can see them: while an arm asked the model, its processes stood below the test's own.
+            expect(alive).toBeGreaterThan(0);
+            expect(left).toEqual([]);
+        }
+        // Nor does a run that ended at an arm's first task or turn.
+        for (const ended of ["refused", "window"])
+            expect(processesIn(join(root, ended))).toEqual([]);
+    });
 
     it("tells its caller the tasks with no answer and whether an arm with Eidnara stored a memory", () => {
         const told = ({ reports }: Run): unknown[][] =>
