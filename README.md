@@ -18,15 +18,17 @@ sessions, and a long session keeps working inside its context window.
   `read` or named in a `bash` command: paths of at most 256 bytes of
   ASCII letters, digits and `._-/+@`, up to eight from one model request and 64 a session. Once this is saved in the
   background, a later session of the same project may start with those statements, word for word, and a list of those
-  files, in a `<project-memory>` block of at most 4,000 tokens by default. Where the harness manages the context
+  files, in a `<project-memory>` block of at most 4,000 tokens by default, and at most 8 short lines more where rules
+  that the session itself stated have changed. Where the harness manages the context
   window itself, an open session keeps its block while every line in it still stands: what another session adds comes
   in when the block is next built, and `eidnara_search` finds it before that. Where Eidnara manages it, the block is
   built anew for the next request after another session has added to it, and the provider's cache of the conversation
   is written once more then. When the block is over its budget it tries the file and document lines first, then the
   lasting statements, newest first and with those that a model has sorted as remarks about one piece of work last
   among them, and then the open work, newest first, in the room that is left, up to a quarter of the budget. When it
-  leaves out a standing rule or open work and room remains for a notice, it ends with a notice that `eidnara_search`
-  returns the entries left out. Dropped file and document lines raise no notice, and a budget too small for the notice
+  leaves out a standing rule or open work and room remains for a notice, it holds a notice that `eidnara_search`
+  returns the entries left out. Dropped file and document lines raise no notice, and neither do rules that you stated in
+  this session and that find no room in its share, and a budget too small for the notice
   beside one entry gives none, so a block without the notice can still leave entries out.
 - **What stays out of the block.** The block takes what you state in plain sentences. With the default settings a rule
   set out in another way reaches `eidnara_search` at most: for example a rule in a list, in a heading or in a quoted
@@ -52,7 +54,9 @@ sessions, and a long session keeps working inside its context window.
   and so does one in a message of more than 16 KiB: type it as a message of its own. Behind a compaction by the harness
   itself (`/compact` in OpenCode, or where Pi compacts by itself) a rule comes back with Eidnara's next summary, and
   with `compaction.enabled` set to `false` it stays out of its own session. Undo takes a message out of the
-  conversation and not out of memory, so its rule can come back too. Mark it as stale to end that.
+  conversation and not out of memory, so its rule can come back too. Mark it as stale to end that. A summary
+  of the session in which you stated a rule can still state it after you changed it, also from another session. Where
+  that session's memory block had taken the rule back, it then says what became of it.
 - **Scope and lifetime.** Statements are kept per project. Under a name that you set, they are kept for that name
   within the project ([Configuration](#configuration)). A Pi session's project is the Git worktree root of its
   working directory, or that directory outside a repository, and an OpenCode session's project is the directory OpenCode
