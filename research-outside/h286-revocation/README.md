@@ -51,3 +51,6 @@ were equal in every run of an arm; the times show a shape and are no release bui
   build's daemon.
 - `shed/`: the lines-ahead probe at 512 and 1,024 lines with the count of answers that the gateway's log calls
   `unavailable`, two runs on the tip's source and one on the prototype.
+- `in-work/`: one Find in work at the host's write of the `end` (`h286_m`), 40 repetitions a wait, three runs an arm.
+- `nextest-daemon-gateway-process.log`, `head-checks-2.txt`: the daemon crate's fifteen further targets that drive an
+  `eidnara-host gateway` process, on the prototype (146 passed, 19 skipped).

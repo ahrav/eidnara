@@ -1,0 +1,153 @@
+   Compiling daemon v0.1.0 (/data/tsw/checkout/crates/daemon)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 14.57s
+────────────
+ Nextest run ID 31d0657c-3252-4618-b59c-829edb971e8a with nextest profile: ci
+    Starting 146 tests across 15 binaries (19 tests skipped)
+        PASS [   0.008s] (  1/146) daemon::block_bases_agree projection_fallback_and_sidecar_hash_the_same_canonical_bytes
+        PASS [   0.049s] (  2/146) daemon::lifecycle_cli a_caller_that_holds_standard_input_open_is_refused_an_insecure_data_root_at_once
+        PASS [   0.143s] (  3/146) daemon::lifecycle_cli a_closed_directory_on_the_way_to_the_data_root_is_named_and_stays_closed
+        PASS [   0.168s] (  4/146) daemon::lifecycle_cli a_data_root_the_rule_refuses_is_told_from_what_lies_beneath_it
+        PASS [   0.173s] (  5/146) daemon::lifecycle_cli a_closed_coordination_directory_below_the_root_is_restored
+        PASS [   0.710s] (  6/146) daemon::lifecycle_cli a_daemon_under_the_longest_root_outlives_a_second_serve_and_a_refusal_of_its_root
+        PASS [   1.906s] (  7/146) daemon::lifecycle_cli a_command_whose_output_has_no_reader_exits_as_one_whose_output_is_read
+        PASS [   9.160s] (  8/146) daemon::lifecycle_cli a_daemon_killed_inside_its_stores_inspection_leaves_no_copy_of_the_store_behind_a_later_start
+        PASS [   9.881s] (  9/146) daemon::lifecycle_cli a_daemon_started_behind_a_lost_kernel_log_answers_unavailable_and_behind_stop_as_before
+        PASS [   0.093s] ( 10/146) daemon::lifecycle_cli a_data_root_too_long_for_the_setup_socket_is_refused_before_anything_is_written
+        PASS [   5.758s] ( 11/146) daemon::lifecycle_cli a_full_standard_error_that_nobody_reads_withholds_no_result
+        PASS [   0.020s] ( 12/146) daemon::lifecycle_cli a_serve_with_nothing_on_its_standard_input_names_the_command_to_run
+        PASS [   0.020s] ( 13/146) daemon::lifecycle_cli a_usage_error_exits_2_where_standard_error_refuses_its_text
+        PASS [   0.020s] ( 14/146) daemon::lifecycle_cli a_usage_error_exits_2_where_standard_error_has_lost_its_reader
+        PASS [   0.021s] ( 15/146) daemon::lifecycle_cli probe_on_empty_root_reports_stopped_without_mutation
+        PASS [   0.022s] ( 16/146) daemon::lifecycle_cli a_start_whose_envelope_read_fails_is_an_internal_error
+        PASS [   0.031s] ( 17/146) daemon::lifecycle_cli a_start_whose_envelope_is_too_long_or_of_an_unknown_schema_is_an_internal_error
+        PASS [   0.036s] ( 18/146) daemon::lifecycle_cli an_invalid_launcher_envelope_reports_harness_unavailable_not_internal_error
+        PASS [   0.041s] ( 19/146) daemon::lifecycle_cli the_seeding_mode_refuses_an_insecure_data_root_and_names_it
+        PASS [   0.103s] ( 20/146) daemon::lifecycle_cli restart_start_failure_from_stopped_reports_false_false
+        PASS [   0.103s] ( 21/146) daemon::lifecycle_cli start_without_staged_payload_fails_closed_in_production_mode
+        PASS [   0.112s] ( 22/146) daemon::portable_gateway_descriptor_shortage a_daemon_reserves_its_descriptor_table_ahead_of_its_envelope
+        PASS [   0.126s] ( 23/146) daemon::lifecycle_cli a_refused_data_root_is_named_on_stderr_beside_its_closed_words
+        PASS [   0.131s] ( 24/146) daemon::lifecycle_cli dev_payload_without_explicit_test_self_exec_fails_closed
+        PASS [   0.169s] ( 25/146) daemon::lifecycle_cli usage_errors_exit_2_with_no_lifecycle_call
+        PASS [   0.222s] ( 26/146) daemon::lifecycle_cli start_reports_lifecycle_busy_while_transaction_lock_is_held
+        PASS [   0.292s] ( 27/146) daemon::lifecycle_cli a_start_whose_spawn_fails_answers_its_result_where_standard_error_refuses_the_cause
+        PASS [   0.315s] ( 28/146) daemon::lifecycle_cli emitted_check_ids_are_pinned_per_state_and_a_held_lifetime_fence_reports_wedged
+        PASS [   0.410s] ( 29/146) daemon::lifecycle_cli spawn_failures_name_their_cause_on_stderr
+        PASS [   0.564s] ( 30/146) daemon::lifecycle_cli a_look_reads_starting_while_a_start_copies_the_files
+        PASS [   0.569s] ( 31/146) daemon::lifecycle_cli serve_ends_at_a_temporary_directory_of_sqlites_that_it_cannot_secure
+        PASS [   0.581s] ( 32/146) daemon::lifecycle_cli serve_logs_why_it_refuses_an_unqualified_ready_snapshot
+        PASS [   0.607s] ( 33/146) daemon::lifecycle_cli a_gateway_given_a_relative_data_root_binds_no_daemon_under_the_home_directory
+        PASS [   0.611s] ( 34/146) daemon::lifecycle_cli status_fails_for_a_daemon_that_refused_a_malformed_store
+        PASS [   0.628s] ( 35/146) daemon::lifecycle_cli a_look_without_a_daemon_judges_the_directories_as_a_start_does
+        PASS [   0.634s] ( 36/146) daemon::lifecycle_cli status_does_not_answer_healthy_for_a_daemon_that_refused_a_store_another_build_wrote
+        PASS [   0.658s] ( 37/146) daemon::lifecycle_cli concurrent_starts_admit_exactly_one_daemon
+        PASS [   0.657s] ( 38/146) daemon::portable_gateway_descriptor_shortage a_daemon_starts_with_a_descriptor_table_that_its_third_connection_does_not_grow
+        PASS [   0.664s] ( 39/146) daemon::lifecycle_cli a_restart_whose_successor_does_not_spawn_answers_its_committed_stop_where_standard_error_refuses_the_cause
+        PASS [   0.669s] ( 40/146) daemon::lifecycle_cli a_start_takes_the_users_bedrock_address_and_a_join_keeps_it
+        PASS [   0.692s] ( 41/146) daemon::lifecycle_cli a_record_outside_the_shape_is_stale_evidence_for_every_command
+        PASS [   0.739s] ( 42/146) daemon::lifecycle_cli a_lifecycle_command_given_no_absolute_data_root_refuses_and_leaves_the_home_daemon_running
+        PASS [   0.748s] ( 43/146) daemon::lifecycle_cli restart_preflights_the_successor_before_committing_the_stop
+        PASS [   0.799s] ( 44/146) daemon::lifecycle_cli a_home_directory_behind_a_link_starts_and_reaches_the_daemon_of_the_directory_behind_it
+        PASS [   1.029s] ( 45/146) daemon::lifecycle_cli a_start_that_hangs_ends_itself
+        PASS [   1.119s] ( 46/146) daemon::lifecycle_cli a_join_stands_without_a_harness_it_cannot_copy
+        PASS [   1.190s] ( 47/146) daemon::lifecycle_cli a_start_raises_a_low_limit_on_open_files_and_says_where_it_may_not
+        PASS [   1.269s] ( 48/146) daemon::lifecycle_cli start_waits_for_a_concurrent_lifecycle_transaction_to_finish
+        PASS [   1.466s] ( 49/146) daemon::lifecycle_cli a_wedge_of_a_daemon_whose_file_is_open_to_others_names_the_file
+        PASS [   1.467s] ( 50/146) daemon::lifecycle_cli a_start_takes_the_users_network_settings_and_a_join_changes_none
+        PASS [   1.476s] ( 51/146) daemon::portable_gateway_descriptor_shortage a_daemon_under_a_lower_descriptor_limit_starts_with_a_table_of_that_limit
+        PASS [   1.602s] ( 52/146) daemon::lifecycle_cli malformed_selector_is_cleared_by_stop_and_replaced_by_a_fresh_start
+        PASS [   1.702s] ( 53/146) daemon::lifecycle_cli a_refused_payload_names_its_cause_and_repeats_nothing_of_the_manifest
+        PASS [   2.010s] ( 54/146) daemon::lifecycle_cli credentialed_start_and_restart_refuse_changed_or_merged_credentials
+        PASS [   2.016s] ( 55/146) daemon::lifecycle_cli serve_writes_its_lines_itself_and_waits_for_a_reader_of_a_full_standard_error
+        PASS [   2.497s] ( 56/146) daemon::lifecycle_cli full_dev_mode_lifecycle_roundtrip
+        PASS [   2.689s] ( 57/146) daemon::lifecycle_cli host_reclaimer_preserves_projection_pins_and_skips_unknown_references
+        PASS [   2.843s] ( 58/146) daemon::lifecycle_cli stale_selector_is_cleared_by_stop_and_survives_cleanup_faults
+        PASS [   2.876s] ( 59/146) daemon::portable_gateway_descriptor_shortage a_daemon_that_raises_a_lower_descriptor_limit_starts_with_the_table_of_the_raised_limit
+        PASS [   5.028s] ( 60/146) daemon::lifecycle_cli a_restart_whose_envelope_never_came_is_an_internal_error
+        PASS [   5.028s] ( 61/146) daemon::lifecycle_cli an_open_envelope_pipe_with_no_writer_cannot_hold_start_indefinitely
+        PASS [   8.079s] ( 62/146) daemon::lifecycle_cli a_look_that_stalls_withholds_no_refusal
+        PASS [  10.784s] ( 63/146) daemon::portable_gateway_descriptor_shortage the_fixture_daemon_starts_with_a_descriptor_table_of_1024_slots
+        PASS [  10.830s] ( 64/146) daemon::portable_gateway_descriptor_shortage a_daemon_whose_reserved_slot_is_taken_starts_with_the_table_it_was_given
+        PASS [  11.101s] ( 65/146) daemon::portable_gateway_ended a_connection_takes_no_more_files_than_the_daemon_counts_for_it
+        PASS [  11.695s] ( 66/146) daemon::lifecycle_cli a_started_daemon_reads_the_configuration_home_whose_name_is_no_utf8
+        PASS [  11.733s] ( 67/146) daemon::lifecycle_cli stop_succeeds_beside_a_stopped_peer_with_unread_answers
+        PASS [  12.218s] ( 68/146) daemon::lifecycle_cli a_gateway_leaves_a_running_daemon_as_it_was_and_starts_none_once_it_stops
+        PASS [  16.551s] ( 69/146) daemon::lifecycle_cli version_and_release_info_are_side_effect_free
+        PASS [  21.245s] ( 70/146) daemon::lifecycle_cli a_retained_generation_of_another_inputs_lock_is_refused
+        PASS [  25.796s] ( 71/146) daemon::portable_gateway_descriptor_shortage sources_committed_around_a_descriptor_shortage_are_published_without_a_restart
+        PASS [  26.754s] ( 72/146) daemon::lifecycle_cli sigint_runs_ordered_daemon_teardown
+        PASS [  29.529s] ( 73/146) daemon::lifecycle_cli a_start_of_the_staged_payload_copies_nothing
+        PASS [  29.594s] ( 74/146) daemon::lifecycle_cli retained_generation_restarts_after_source_payload_deletion
+        PASS [  31.641s] ( 75/146) daemon::lifecycle_cli a_named_demand_reads_the_running_manifest_and_the_next_launch_refuses_a_changed_file
+        PASS [  38.434s] ( 76/146) daemon::lifecycle_cli a_start_uses_no_other_generation_of_the_same_source_label
+        PASS [  46.465s] ( 77/146) daemon::lifecycle_cli a_start_stages_a_damaged_payload_anew
+        PASS [   6.591s] ( 78/146) daemon::portable_gateway_ended a_gateway_that_stalled_in_its_connect_and_ended_costs_the_daemon_no_connection
+        PASS [   6.673s] ( 79/146) daemon::portable_gateway_ended a_gateway_that_stalled_in_its_connect_and_was_resumed_costs_the_daemon_no_connection
+        PASS [   0.009s] ( 80/146) daemon::portable_gateway_runtime_paths a_record_is_read_by_its_calls_their_paths_and_their_threads
+        PASS [   0.087s] ( 81/146) daemon::portable_gateway_power_cut a_record_gives_each_file_its_own_writes_and_syncs
+        PASS [   0.335s] ( 82/146) daemon::portable_gateway_full_volume_log a_start_whose_staged_payload_a_file_size_limit_refuses_answers_its_record
+        PASS [   0.377s] ( 83/146) daemon::portable_gateway_slow_store a_start_given_a_malformed_envelope_answers_while_the_lifecycle_directory_does_not
+        PASS [   0.395s] ( 84/146) daemon::route_open_load an_opens_root_is_resolved_on_no_runtime_thread
+        PASS [   0.395s] ( 85/146) daemon::route_open_load a_load_that_panics_while_its_open_waits_fails_the_open
+        PASS [   0.393s] ( 86/146) daemon::route_open_load two_spellings_of_a_root_that_does_not_resolve_share_no_load
+        PASS [   0.393s] ( 87/146) daemon::route_open_load the_held_loads_of_four_roots_park_none_of_four_runtime_threads
+        PASS [   0.395s] ( 88/146) daemon::route_open_load a_load_that_waited_for_a_thread_is_fresh_for_an_open_that_came_meanwhile
+        PASS [   0.396s] ( 89/146) daemon::route_open_load an_open_beside_a_running_load_binds_with_what_stood_when_it_came
+        PASS [   0.488s] ( 90/146) daemon::route_open_load save_gap::a_bind_with_no_fault_looks_once_at_each_tier
+        PASS [   0.570s] ( 91/146) daemon::route_open_load save_gap::a_routes_wrapup_reads_the_project_it_is_bound_to_behind_a_moved_link
+        PASS [   0.617s] ( 92/146) daemon::route_open_load save_gap::a_routes_later_load_reads_the_project_it_is_bound_to_behind_a_moved_link
+        PASS [   0.652s] ( 93/146) daemon::portable_gateway_thread_shortage a_configuration_warning_behind_one_owed_in_a_moment_with_no_new_thread_is_logged
+        PASS [   0.678s] ( 94/146) daemon::route_open_load save_gap::a_file_aside_beside_a_stale_json_reads_off
+        PASS [   0.681s] ( 95/146) daemon::route_open_load save_gap::a_file_still_gone_at_the_second_lookup_is_removed_at_that_bind
+        PASS [   0.688s] ( 96/146) daemon::route_open_load save_gap::a_route_whose_link_moves_between_the_two_lookups_serves_the_project_whose_file_it_read
+        PASS [   0.832s] ( 97/146) daemon::portable_gateway_thread_shortage a_configuration_warning_behind_another_is_logged
+        PASS [   0.895s] ( 98/146) daemon::route_open_load an_open_that_waits_to_look_again_takes_no_look_made_inside_its_wait
+        PASS [   0.935s] ( 99/146) daemon::route_open_load save_gap::a_file_found_again_forgets_the_miss
+        PASS [   0.944s] (100/146) daemon::route_open_load save_gap::a_users_file_aside_at_the_first_lookup_and_back_at_the_second_reads_off
+        PASS [   1.252s] (101/146) daemon::route_open_load save_gap::a_projects_file_aside_at_the_first_lookup_and_back_at_the_second_reads_off
+        PASS [   1.413s] (102/146) daemon::portable_gateway_start_read_fault the_line_of_a_malformed_store_is_one_line_whatever_the_engine_quotes
+        PASS [   1.566s] (103/146) daemon::route_open_load save_gap::a_transform_in_the_gap_answers_from_the_held_document_and_admits_nothing
+        PASS [   1.878s] (104/146) daemon::route_open_load save_gap::a_second_lookup_that_finds_a_broken_file_leaves_the_document_held
+        PASS [   2.083s] (105/146) daemon::portable_gateway_start_read_fault an_open_that_met_a_closed_directory_and_then_a_lease_tells_of_the_lease_released_once_it_opens
+        PASS [   2.383s] (106/146) daemon::route_open_load a_load_that_no_open_waits_for_any_more_reads_nothing
+        PASS [   2.381s] (107/146) daemon::route_open_load the_handlers_shutdown_does_not_wait_for_a_held_load
+        PASS [   2.387s] (108/146) daemon::route_open_load a_joined_open_binds_where_the_load_answers_inside_its_own_bound
+        PASS [   2.388s] (109/146) daemon::route_open_load a_held_user_tier_refuses_an_open_at_the_bound_and_leaves_the_standing_route_served
+        PASS [   2.398s] (110/146) daemon::route_open_load opens_of_a_held_root_are_refused_at_their_own_bound_and_alone
+        PASS [   2.420s] (111/146) daemon::route_open_load an_open_that_waits_on_two_loads_has_one_bound
+        PASS [   2.642s] (112/146) daemon::route_open_load a_late_load_that_panics_refuses_its_open_and_no_later_one
+        PASS [   2.986s] (113/146) daemon::portable_gateway_other_build this_build_names_the_daemon_of_another_build_and_opens_no_route_on_it
+        PASS [   3.051s] (114/146) daemon::portable_gateway_start_read_fault a_file_of_another_kind_met_by_a_later_try_ends_the_cache_stores_open_with_its_line
+        PASS [   3.309s] (115/146) daemon::portable_gateway_wrong_bytes_once the_chain_route_answers_its_chains_again_once_the_log_is_whole
+        PASS [   3.668s] (116/146) daemon::portable_release_root a_root_that_this_build_filled_fails_the_first_assertions
+        PASS [   3.813s] (117/146) daemon::portable_gateway_other_build the_fixture_is_private_under_an_open_umask
+        PASS [   3.934s] (118/146) daemon::portable_gateway_other_build a_gateway_and_the_commands_at_the_daemon_of_their_own_build_answer_as_ever
+        PASS [   4.445s] (119/146) daemon::route_open_load the_hosts_client_gets_one_bind_rejected_and_the_host_goes_on
+        PASS [   4.458s] (120/146) daemon::portable_gateway_ended tool_servers_that_a_signal_ended_cost_the_daemon_no_connection
+        PASS [   4.740s] (121/146) daemon::portable_release_root a_root_of_the_pinned_build_is_served_by_this_build_and_opened_again_by_the_pinned_one
+        PASS [   5.051s] (122/146) daemon::portable_gateway_start_read_fault a_file_of_another_kind_ends_an_open_that_met_a_lease_and_then_a_closed_directory_as_no_lease_wait
+        PASS [   5.079s] (123/146) daemon::portable_gateway_start_read_fault an_open_that_met_a_lease_and_then_a_closed_directory_tells_of_no_released_lease_once_it_opens
+        PASS [   5.127s] (124/146) daemon::route_open_load an_answer_binds_a_late_polled_open_where_it_was_done_inside_the_bound
+        PASS [   6.191s] (125/146) daemon::route_open_load shipped::a_held_project_refuses_its_own_bind_and_a_stop_ends_the_shipped_daemon_meanwhile
+        PASS [   7.016s] (126/146) daemon::route_open_load an_open_that_looks_twice_for_a_missing_file_has_one_bound
+        PASS [   8.710s] (127/146) daemon::portable_gateway_power_cut an_acknowledged_memory_is_served_behind_a_cut_that_took_the_bytes_never_synced
+        PASS [   8.761s] (128/146) daemon::portable_gateway_power_cut an_acknowledged_memory_is_served_behind_a_daemon_that_was_killed
+        PASS [   8.817s] (129/146) daemon::portable_gateway_power_cut an_acknowledged_memory_is_served_behind_two_lease_files_of_no_bytes
+        PASS [   9.014s] (130/146) daemon::portable_gateway_thread_shortage gateways_and_integrations_are_served_behind_a_moment_with_no_new_thread
+        PASS [   9.663s] (131/146) daemon::portable_gateway_full_volume_log a_start_that_finds_its_log_full_and_can_make_no_new_one_goes_on_in_it
+        PASS [  10.436s] (132/146) daemon::portable_gateway_start_read_fault a_failed_read_of_the_kernel_store_is_not_answered_as_a_store_this_build_cannot_use
+        PASS [  10.506s] (133/146) daemon::portable_gateway_start_read_fault the_cache_store_opens_behind_one_failed_read_of_its_file_at_start
+        PASS [  10.509s] (134/146) daemon::portable_gateway_start_read_fault a_start_whose_reads_are_watched_and_not_failed_serves
+        PASS [  10.544s] (135/146) daemon::portable_gateway_full_volume_log a_finish_that_a_file_size_limit_refuses_keeps_the_upload_for_a_finish_behind_the_limit
+        PASS [  10.576s] (136/146) daemon::portable_gateway_start_read_fault the_kernel_store_opens_behind_one_failed_read_of_its_file_at_start
+        PASS [  10.599s] (137/146) daemon::portable_gateway_other_build a_gateway_of_another_build_at_this_builds_daemon_is_refused_by_its_word_or_reads_the_store
+        PASS [  10.801s] (138/146) daemon::portable_gateway_start_read_fault the_cache_store_opens_behind_one_failed_read_of_its_header_at_start
+        PASS [  13.053s] (139/146) daemon::portable_gateway_wrong_bytes_once find_serves_again_once_the_log_is_whole_behind_one_moment_of_wrong_bytes
+        PASS [  13.103s] (140/146) daemon::portable_gateway_wrong_bytes_once a_commit_is_written_again_once_the_log_is_whole_behind_one_moment_of_wrong_bytes
+        PASS [  17.156s] (141/146) daemon::portable_gateway_full_volume_log a_store_that_did_not_open_reads_unavailable_whether_or_not_the_log_takes_the_line
+        PASS [  17.260s] (142/146) daemon::portable_gateway_full_volume_log a_store_that_refuses_writes_for_a_while_opens_once_they_land_whether_or_not_the_log_takes_the_line
+        PASS [  17.776s] (143/146) daemon::portable_gateway_full_volume_log a_start_behind_a_held_kernel_lease_opens_the_store_whether_or_not_the_log_takes_the_line
+        PASS [  19.738s] (144/146) daemon::portable_gateway_full_volume_log a_daemon_started_with_its_log_past_a_file_size_limit_serves_a_find_and_a_plugins_reads
+        PASS [  31.617s] (145/146) daemon::portable_gateway_full_volume_log a_daemon_started_while_its_log_refused_writes_serves_a_plugins_reads_once_space_is_freed
+        PASS [  39.001s] (146/146) daemon::portable_gateway_ended a_reader_the_host_retired_costs_the_daemon_no_connection_once_it_has_ended
+────────────
+     Summary [ 114.465s] 146 tests run: 146 passed, 19 skipped
