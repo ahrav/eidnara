@@ -936,8 +936,9 @@ A seeding statement is one JSON object:
 
 - `workspace`, and beside it `directory` and `existing_project`, as a Bind takes them.
 - `write`, an object with exactly one of `put` (a `name` and a `memory`), `correct` (a `predecessor` and a `memory`) and
-  `retire` (a `memory`). The `name` identifies the memory in its workspace: another `put` under a used name is refused
-  with `operation_key_reused`.
+  `retire` (a `memory`). The `name` identifies the memory in its workspace, or in the existing project that the
+  statement names: another `put` under a used name is refused with `operation_key_reused`, also where another
+  `workspace` names the same project.
 - In a build from this checkout's source, optionally `author`, the principal in whose name the statement is written,
   and beside it `own`: `true` makes the memory one that this principal alone finds and reads, under version 2 of the
   contract. A `name` then identifies the memory for that author, and an own memory apart from another of the same
