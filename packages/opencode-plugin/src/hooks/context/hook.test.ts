@@ -18,9 +18,12 @@ import {
 import { buildEidnaraHookConfig } from "../../plugin/hooks/create-session-hooks";
 import { createMessagesTransformHandler } from "../../plugin/messages-transform";
 import { pluginFoldAuthority } from "../../shared/fold-authority-status";
+import { HostClient, RouteHandle } from "../../shared/host-client";
 import { HostCallError } from "../../shared/host-client/errors";
+import * as hostLifecycle from "../../shared/host-lifecycle";
 import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import {
+    createStartRefusalAnnouncer,
     KERNEL_UNAVAILABLE_NOTICE,
     KERNEL_UNSUPPORTED_NOTICE,
     SESSION_STATE_UNSUPPORTED_NOTICE,
@@ -92,7 +95,11 @@ import {
     MAX_TRACKED_SESSIONS,
 } from "./live-session-state";
 import * as nativeCapture from "./memory-capture-native";
-import { HostModuleTransport, isModuleCallBodyValid } from "./module-transport";
+import {
+    createLazyManagedDemandStart,
+    HostModuleTransport,
+    isModuleCallBodyValid,
+} from "./module-transport";
 import { isBehindUpdate } from "./not-up";
 import { NO_HISTORY_ELSEWHERE_NOTICE, noHistoryNotice } from "./opencode-transform-adapter";
 import { setRawMessageProvider } from "./read-session-chunk";
@@ -6704,6 +6711,77 @@ describe("eidnara hook", () => {
             });
 
             it.each([
+                ["startup_timeout", { starts: 2, handedIn: [[RULES[0], RULES[1]]], notices: 0 }],
+                ["internal_error", { starts: 1, handedIn: [], notices: 1 }],
+            ])("behind a first start that answered %s a session asks again ahead of its next turn or not, and hands in what was typed once", async (reason, ahead) => {
+                useTempDataHome("capture-cut-start-");
+                jest.useFakeTimers();
+                const daemonId = Uint8Array.of(1);
+                const seen = { starts: 0, handedIn: [] as (string | undefined)[][], notices: 0 };
+                spyOn(hostLifecycle, "createManagedLifecyclePolicy").mockReturnValue({
+                    hasLaunchTarget: true,
+                    obstacle: () => undefined,
+                    demandStart: async () => {
+                        seen.starts += 1;
+                        if (seen.starts === 1)
+                            return { result: { ok: false, reason, state: "stopped" }, attempt: {} };
+                        const result = { ok: true, reason: "started", checks: [] };
+                        return { result, storage: "ready", authenticatedDaemonId: daemonId };
+                    },
+                } as never);
+                spyOn(HostClient, "connect").mockResolvedValue({
+                    isClosed: false,
+                    authenticated: { daemonId },
+                    closeAsync: async () => {},
+                    closeRoute: async () => {},
+                    routeOpen: async () => new RouteHandle(7, 1),
+                    request: async (_route: unknown, body: Record<string, unknown>) => {
+                        if (body.method !== "memory.capture") return { state: "ready" };
+                        const messages = body.messages as CaptureMessage[];
+                        seen.handedIn.push(messages.map(({ text }) => text));
+                        return { state: "accepted" };
+                    },
+                } as never);
+                const refusals = createStartRefusalAnnouncer(() => ({}), "opencode");
+                refusals.listen(() => {
+                    seen.notices += 1;
+                });
+                const transport = new HostModuleTransport({
+                    demandStart: createLazyManagedDemandStart({
+                        declaringModuleUrl: import.meta.url,
+                        parentPackageName: "@eidnara/opencode",
+                        onRefusal: refusals.refused,
+                    }),
+                });
+                const client = transport as unknown as RustModeModuleClient;
+                const transcript = [typed(0)];
+                const { hook } = createCaptureHook({ client } as FakeModuleClient, transcript);
+                try {
+                    await hook.event(idleOf(SESSION));
+                    await hook.memoryCaptureDrain.settle();
+                    expect([seen.starts, seen.handedIn]).toEqual([1, []]);
+                    transcript.push(typed(1));
+                    jest.advanceTimersByTime(5_000);
+                    await settle();
+                    await hook.memoryCaptureDrain.settle();
+                    expect(seen).toEqual(ahead as typeof seen);
+                    // The end of the next turn asks for a daemon behind either answer.
+                    await hook.event(idleOf(SESSION));
+                    await hook.memoryCaptureDrain.settle();
+                    expect(seen).toEqual({
+                        starts: 2,
+                        handedIn: [[RULES[0], RULES[1]]],
+                        notices: ahead.notices,
+                    });
+                } finally {
+                    const closing = hook.closeMemoryCapture().finally(() => transport.end());
+                    await settle();
+                    jest.advanceTimersByTime(0);
+                    await closing;
+                }
+            });
+
+            it.each([
                 "a deleted session",
                 "a subagent",
                 "a session with capture off",
@@ -8697,11 +8775,12 @@ describe("eidnara hook", () => {
         });
         const NO_ANSWER =
             "The model refused this request as too long, and the last try to summarize gave no answer from its provider. " +
-            'Type /compact to have OpenCode make room now; or send a short message, such as "go on", once the provider answers again.';
+            'Send a short message, such as "go on", once the provider answers again. Or try /compact: where it ' +
+            "succeeds, OpenCode's own summary takes the place of those that Eidnara made of this session.";
         const NO_ANSWER_ELSEWHERE =
             "The model refused a request as too long, and the last try to summarize gave no answer from its provider. " +
-            "Type /compact in that session to have OpenCode make room now; or send a short message there, such as " +
-            '"go on", once the provider answers again.';
+            'Send a short message there, such as "go on", once the provider answers again. Or try /compact there: where it ' +
+            "succeeds, OpenCode's own summary takes the place of those that Eidnara made of that session.";
         const TODAY = [
             "The model refused this request as too long. Your message is still in the session, so send a short one, " +
                 'such as "go on": Eidnara tries to make room ahead of it, and a long session can need a second try. If ' +
@@ -8712,10 +8791,11 @@ describe("eidnara hook", () => {
         ] as const;
         const COMPACT = [
             "The model refused this request as too long, and Eidnara can make no summary in this session. Type /compact, " +
-                'and OpenCode makes one. Your message is still in the session: send a short one behind that, such as "go on".',
+                "and OpenCode makes one, in place of any that Eidnara made. Your message is still in the session: send a short " +
+                'one behind that, such as "go on".',
             "The model refused a request as too long, and Eidnara can make no summary in that session. Type /compact " +
-                "there, and OpenCode makes one. Your message is still in that session: send a short one behind that, such " +
-                'as "go on".',
+                "there, and OpenCode makes one, in place of any that Eidnara made. Your message is still in that session: send a " +
+                'short one behind that, such as "go on".',
         ] as const;
         const NEW = [NO_ANSWER, NO_ANSWER_ELSEWHERE] as const;
 

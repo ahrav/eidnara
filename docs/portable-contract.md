@@ -1887,7 +1887,10 @@ says so.
   erase that does not pass those checks answers `pending`, with `search_projection` if the projection check fails,
   `claim_artifacts` if the artifact check fails, and `write_ahead_log` otherwise. A repeat of the same request under
   the same operation key, with the same `--principal` as the first, or with none where the first had none, makes no
-  further commit of the request and checks again.
+  further commit of the request and checks again. On a build whose host wire overwrites the address and byte length of
+  retired evidence, the operator's `done` and `pending` follow Sections
+  7.16 and 7.17 of the host wire protocol, including the address overwrite, its waits and the limits of what `done`
+  says; neither word is a portable answer.
 
   Neither answer certifies that the text is absent from every file. The erase does not reach copies in store pages
   freed by earlier builds or in gaps left by moved rows, the Memory Store's capture queue and write-ahead log, stored

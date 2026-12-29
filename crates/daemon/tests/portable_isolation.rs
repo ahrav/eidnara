@@ -6,7 +6,9 @@
 //! `principal`, `host_session`, `directory` with and without `existing_project`), through a data root of its own for a
 //! daemon and, in 1.8 to 1.16 and 6.11 to 6.21, through the sessions of a plugin's route. A reader is an `eidnara-host
 //! gateway` process that is sent request lines, as a host sends them. Probes 1.8 to 1.16, 5.6, 6.4, 6.8 and 6.11 to 6.21
-//! read through a route of the test's own daemon client, as a plugin reads. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 5.3, 5.6,
+//! read through a route of the test's own daemon client, as a plugin reads. Probe 5.10 reads through the contract crate's
+//! client over the gateway library, which serves in the test's process on the site's daemon, a real build's with
+//! `PORTABLE_ISOLATION_DAEMON=build`. Probes 1.4, 1.7, 1.9, 1.12, 1.14, 5.3, 5.6,
 //! 5.7, 5.8, 5.9, 6.2, 6.3, 6.4, 6.8 and 6.11 to 6.21 also look into a store or the files under the data root, which no
 //! host is given. A writer is the gateway library's `seed_as`, bound as the writing principal, named as the note's author
 //! and the commit's actor, for a note to the workspace or for one of its own, a route with the harness `opencode` at a
