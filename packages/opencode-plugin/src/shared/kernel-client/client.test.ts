@@ -547,6 +547,34 @@ describe("KernelClient transport mapping", () => {
         expect(second.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
     });
 
+    test("a start that a daemon under the root gave no answer is daemon_silent, also behind the transport's refusal, and no absence", async () => {
+        // What the launcher says of a daemon that a signal stopped; a daemon that is not there has no state `running`.
+        const silent = () =>
+            Object.assign(new Error("managed daemon demand failed: startup_timeout"), {
+                code: "startup_timeout",
+                state: "running",
+            });
+        const refusal = Object.assign(new Error("daemon connection backoff active"), {
+            code: "EIDNARA_HOST_CONNECTION_BACKOFF",
+            behind: silent(),
+        });
+        const gone = Object.assign(new Error("daemon connection backoff active"), {
+            code: "EIDNARA_HOST_CONNECTION_BACKOFF",
+            behind: Object.assign(new Error("no daemon"), { code: "startup_timeout" }),
+        });
+        const read = (error: Error) =>
+            client(new FakeTransport().queue(error)).read({ surface: "auto_inject" });
+        const said = { kind: "unavailable", reason: "daemon_silent" };
+        expect((await read(silent())).state).toEqual(said);
+        expect((await read(refusal)).state).toEqual(said);
+        expect((await read(gone)).state).toEqual({ kind: "unavailable", reason: "daemon_absent" });
+        const first = await client(new FakeTransport().queue(silent())).create(spec, intent);
+        expect(first.state).toEqual(said);
+        const sent = new HostCallError("outcome_unknown", "deadline", "request_deadline");
+        const second = await client(new FakeTransport().queue(sent, silent())).create(spec, intent);
+        expect(second.state).toEqual({ kind: "unavailable", reason: "outcome_unknown" });
+    });
+
     test("an error whose members cannot be read is invalid(internal)", async () => {
         for (const name of ["behind", "state"]) {
             const error = Object.defineProperty(new Error("odd"), name, {

@@ -47,11 +47,12 @@ export const INVALID_REASONS = [
 ] as const;
 export type DaemonInvalidReason = (typeof INVALID_REASONS)[number];
 
-/** `daemon_absent`, `daemon_unconfirmed` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused, or a response the transport lost after the request was sent. */
+/** `daemon_absent`, `daemon_unconfirmed`, `daemon_silent` and `outcome_unknown` are minted by the client; the daemon cannot report its own absence, a start that it refused, that it gave a start no answer, or a response the transport lost after the request was sent. */
 export type UnavailableReason =
     | DaemonUnavailableReason
     | "daemon_absent"
     | "daemon_unconfirmed"
+    | "daemon_silent"
     | "outcome_unknown";
 /** `unrecognized_state` is minted by the client for a `state` it cannot classify. */
 export type InvalidReason = DaemonInvalidReason | "unrecognized_state";
@@ -154,6 +155,9 @@ export const MEMORY_STATE_GUIDANCE = {
         get tool() {
             return buildRefusalAdvice();
         },
+    },
+    "unavailable:daemon_silent": {
+        tool: "Memory is unavailable because a daemon holds this data root and gives no answer; `eidnara daemon status` says more.",
     },
     "unavailable:outcome_unknown": {
         tool: "The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect.",

@@ -8,7 +8,7 @@ import { createHash } from "node:crypto";
 import type { MemoryOffSource } from "../../config/project-security";
 import { clip } from "../error-message";
 import { Deadline, isConnectTransient, isHostCallError, type MonotonicClock } from "../host-client";
-import { unconfirmedDaemonOf } from "../host-lifecycle/unconfirmed-daemon";
+import { isSilentDaemon, unconfirmedDaemonOf } from "../host-lifecycle/unconfirmed-daemon";
 import { sessionLog } from "../logger";
 import { isRecord } from "../record-type-guard";
 import { stableStringify } from "../stable-json";
@@ -548,6 +548,8 @@ export class KernelClient {
                     return failed(this.internal(method, error));
                 }
                 if (unconfirmedDaemonOf(error)) return failed(unavailable("daemon_unconfirmed"));
+                // Ahead of the absence that a refusal of the transport reads as: a daemon is there.
+                if (isSilentDaemon(error)) return failed(unavailable("daemon_silent"));
                 if (isDaemonAbsent(error)) return absent();
                 if (error instanceof StoreLifecycleError) return failed(unavailable(error.reason));
                 return failed(this.internal(method, error));

@@ -69,3 +69,17 @@ export function unconfirmedDaemonOf(error: unknown): string | undefined {
     const failure = caughtField(error, "behind") ?? error;
     return unconfirmedDaemon(caughtField(failure, "state"), caughtField(failure, "code"));
 }
+
+/**
+ * Whether a call failed on a start that found a daemon under the data root which gave no answer in time: one that a
+ * signal stopped, one in a frozen container, or one that waits in a read. The launcher answers such a start with
+ * `startup_timeout` and the state `running`. The transport refuses the calls behind it for a while under an error of
+ * its own, which keeps that failure in `behind`.
+ */
+export function isSilentDaemon(error: unknown): boolean {
+    const failure = caughtField(error, "behind") ?? error;
+    return (
+        caughtField(failure, "state") === "running" &&
+        caughtField(failure, "code") === "startup_timeout"
+    );
+}
