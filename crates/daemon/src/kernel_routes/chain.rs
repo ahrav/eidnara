@@ -766,7 +766,7 @@ fn lookup(
     budget: &kernel::applicability::EvalBudget,
 ) -> PreparedOutcome {
     let route = (store, project, lists);
-    match chains_then(route, ids, memo, budget, |_, _, chains| Ok(chains)) {
+    match chains_then(route, ids, memo, budget, |_, chains| Ok(chains)) {
         Ok((_, chains)) => kernel_response(&KernelOutcome::Available, json!({ "chains": chains })),
         Err(error) => state_only(KernelOutcome::from(error)),
     }
@@ -779,7 +779,7 @@ pub(crate) fn chains_then<T>(
     ids: &[String],
     memo: &super::chain_memo::ChainMemo,
     budget: &kernel::applicability::EvalBudget,
-    then: impl FnOnce(&Preview<'_>, &mut ScopeFilter, Vec<ChainEntry>) -> Result<T, KernelError>,
+    then: impl FnOnce(&Preview<'_>, Vec<ChainEntry>) -> Result<T, KernelError>,
 ) -> Result<(i64, T), KernelError> {
     let mut filter = ScopeFilter::new(project);
     let bounds = Bounds {
@@ -790,7 +790,7 @@ pub(crate) fn chains_then<T>(
     store.preview_within_budget(budget, |preview| {
         let memo = memo.of(project, preview);
         let chains = chain_entries(preview, &mut filter, lists, ids, bounds, Some(&memo))?;
-        then(preview, &mut filter, chains)
+        then(preview, chains)
     })
 }
 

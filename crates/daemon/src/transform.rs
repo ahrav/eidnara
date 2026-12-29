@@ -26741,7 +26741,7 @@ pub(crate) mod tests {
         let lines_that_stood = std::cell::RefCell::new(Vec::new());
         let told = "gone: marked stale: \"a < b\"";
         let ask = |common: &CanonicalMemorySnapshot, stood: &Stood, joins: Option<&MayJoin<'_>>| {
-            lines_that_stood.replace(stood.lines.clone());
+            lines_that_stood.borrow_mut().push(stood.lines.clone());
             let stood = &stood.ids;
             let fails = joins.map_or(&look_fails, |_| &question_fails);
             if fails.get() {
@@ -26792,7 +26792,11 @@ pub(crate) mod tests {
             (first.action.as_str(), rules),
             ("HARD", [true, true, false])
         );
-        assert_eq!(*lines_that_stood.borrow(), [""; 0]);
+        let asked = lines_that_stood.take();
+        assert!(
+            !asked.is_empty() && asked.iter().all(Vec::is_empty),
+            "{asked:?}"
+        );
 
         recorded.set(&["own_a", "own_b"]);
         question_fails.set(true);
@@ -26802,7 +26806,11 @@ pub(crate) mod tests {
             ("SOFT", [true, true, false])
         );
         // What the stored block tells of changed statements goes with each question.
-        assert_eq!(*lines_that_stood.borrow(), [told]);
+        let asked = lines_that_stood.take();
+        assert!(
+            asked.len() >= 2 && asked.iter().all(|lines| lines == &[told]),
+            "{asked:?}"
+        );
         question_fails.set(false);
         let (third, rules) = pass(3);
         assert_eq!((third.action.as_str(), rules), ("HARD", [true; 3]));

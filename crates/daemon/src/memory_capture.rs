@@ -7565,14 +7565,14 @@ fn restated(
 
 const MAX_STATEMENT_REWRITES: usize = 16;
 
-enum Successor {
+pub(crate) enum Successor {
     Live(String),
     Absent,
     /// `superseded_by` still named a row after [`MAX_STATEMENT_REWRITES`].
     Exhausted,
 }
 
-fn live_successor(
+pub(crate) fn live_successor(
     envelope: &kernel::Envelope<'_>,
     project: &ProjectBinding,
     memory: &str,

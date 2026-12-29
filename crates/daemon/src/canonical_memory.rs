@@ -13,15 +13,15 @@ use kernel::{Surface, SurfaceVisibility};
 use memory_store::ProjectMemoryComposition;
 
 use crate::kernel_routes::chain::{Caution, ChainEntry, chains_then, head_caution};
-use crate::kernel_routes::commit::names_bound_project;
-use crate::kernel_routes::project::ScopeFilter;
 use crate::kernel_routes::read::{
     MAX_READ_OBJECT_IDS, MAX_READ_ROW_BYTES, MAX_READ_ROWS, MAX_WALK_BYTES, ReadResponse,
     RowSelection, read_visible_page,
 };
 use crate::kernel_routes::{KernelOpenCoordinator, KernelOutcome, ProjectBinding};
 use crate::m0_compose::trim_block_charging;
-use crate::memory_capture::{USER_STATED, after_label};
+use crate::memory_capture::{
+    Successor, USER_STATED, after_label, live_successor, recorded_change, stated_commit,
+};
 use crate::memory_render::{
     ALSO_IN_MEMORY_SECTION, CHANGED_SINCE_STATED_SECTION, CURRENT_WORK_SECTION, RowHandle,
     SECTIONS_AFTER_FACTS, SECTIONS_BEFORE_FACTS, also_in_memory_rows, delivers_an_object,
@@ -56,8 +56,8 @@ pub struct MemoryInventory {
     #[serde(default)]
     pub oversized: bool,
     pub lines: Vec<u64>,
-    /// The ids of those lines that stand for statements of the block's own session, and behind them of the ones that
-    /// had a line there and that the store serves no more.
+    /// The ids of those lines that stand for statements of the block's own session. Behind them those of statements that
+    /// had a line there and have none now: they stand behind the newest ones, or the store serves them no more.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub own: Vec<String>,
 }
@@ -1037,10 +1037,10 @@ fn changes_of(
         ids,
         kernel.chain_memo(),
         budget,
-        |preview, filter, chains| {
+        |preview, chains| {
             let chains = ids.iter().zip(chains);
             chains
-                .map(|(id, chain)| Became::of(preview, filter, (id, chain), own))
+                .map(|(id, chain)| Became::of(preview, project, (id, chain), own))
                 .collect::<Result<Vec<_>, _>>()
         },
     )?;
@@ -1080,7 +1080,7 @@ enum Became {
 impl Became {
     fn of(
         preview: &kernel::Preview<'_>,
-        filter: &mut ScopeFilter,
+        project: &ProjectBinding,
         (id, chain): (&str, ChainEntry),
         own: &[String],
     ) -> Result<Self, kernel::KernelError> {
@@ -1107,32 +1107,36 @@ impl Became {
         // a later statement contests it and capture writes it again.
         if let Some(head) = head.filter(|_| own.contains(&head_id))
             && let Some(row) = preview.supersession_row(id)?
-            && crate::memory_capture::stated_commit(head) <= row.created_commit_seq
+            && stated_commit(head) <= row.created_commit_seq
         {
             return Ok(Self::Rewritten);
         }
-        let (by, caution) = match head.and_then(crate::memory_capture::recorded_change) {
+        let (by, caution) = match head.and_then(recorded_change) {
             None => (head_id, caution),
             // A session review left the statement's own copy as the head, and the copy names the later sentence.
             Some(change) if change.effect == "replaced" => {
-                let mut end = preview.supersession_row(&change.memory)?;
-                let scope = end.as_ref().and_then(|row| row.scope_id.clone());
-                let is_the_readers = names_bound_project(preview, filter, scope.as_deref())?;
-                while let Some(next) = end.as_mut().and_then(|row| row.superseded_by.take()) {
-                    end = preview.supersession_row(&next)?;
-                }
-                let is_live = |row: &kernel::SupersessionRow| row.invalidated_commit_seq.is_none();
-                let Some(end) = end.filter(|row| is_the_readers && is_live(row)) else {
-                    return Ok(Self::TakenOut);
+                // Where that was itself replaced, or written again, the line names it still, and the store serves no text
+                // under its id.
+                let end = match live_successor(preview, project, &change.memory)? {
+                    Successor::Live(end) => preview.decisions_for_objects(&[end])?,
+                    Successor::Absent => return Ok(Self::TakenOut),
+                    Successor::Exhausted => return Ok(Self::Unknown),
                 };
-                // One that was itself replaced, or written again, is named, and the store serves no text under its id.
-                let caution = head_caution(preview, &change.memory, &end)?;
+                let later = end.first().and_then(recorded_change);
+                if later.is_some_and(|change| change.effect != "replaced") {
+                    return Ok(Self::TakenOut);
+                }
+                let row = preview.supersession_row(&change.memory)?;
+                let caution = match &row {
+                    Some(row) => head_caution(preview, &change.memory, row)?,
+                    None => None,
+                };
                 (change.memory, caution)
             }
             Some(_) => return Ok(Self::TakenOut),
         };
-        let is_cautioned = matches!(caution, Some(Caution::Outdated | Caution::Disputed));
-        let is_quoted = !is_cautioned && !own.contains(&by);
+        // A text that nobody approved does not stand in the block as the new rule.
+        let is_quoted = caution.is_none() && !own.contains(&by);
         Ok(Self::Replaced { by, is_quoted })
     }
 }

@@ -415,12 +415,20 @@ async fn a_reviews_finding_names_the_later_sentence_and_not_the_copy() {
     let (s, _) = OwnSession::summarized().await;
     s.approved(9, &elsewhere(), None);
     s.review(1, "replaced", 9);
-    s.contest(&OwnSession::id(9), 20);
+    let again = s.contest(&OwnSession::id(9), 20);
+    s.contest(&again, 2);
     assert_eq!(
         changes(&s.pass().await),
         ["mem-own-1: replaced by mem-own-9"]
     );
     s.erase(9).await;
+    assert_eq!(changes(&s.pass().await), [gone.as_str()]);
+
+    // A later review finds the later sentence moot, and leaves a copy of that one.
+    let (s, _) = OwnSession::summarized().await;
+    s.approved(9, &elsewhere(), None);
+    s.review(1, "replaced", 9);
+    s.review(9, "moot", 20);
     assert_eq!(changes(&s.pass().await), [gone.as_str()]);
 
     // The later sentence is kept for one person, and this session names none.
@@ -517,6 +525,54 @@ async fn the_newest_eight_changes_are_told() {
         assert_eq!(kept[10 - changed..], ids);
     }
     assert!(!s.kept().contains(&OwnSession::id(4)));
+}
+
+/// An agent revises the copy that a session review left of a rule. Nobody approved its words, so they are not quoted.
+#[tokio::test(flavor = "current_thread")]
+async fn a_new_rule_that_nobody_approved_is_not_quoted() {
+    let (s, _) = OwnSession::summarized().await;
+    s.approved(9, &elsewhere(), None);
+    let copy = s.review(1, "moot", 9);
+    let scope = s.0.bound.kernel_project.scope_id();
+    s.0.change("revise", |envelope| {
+        let mut spec = statement(&scope, "mem-revised", 3_000);
+        spec.payload.summary = "Skip the tags.".to_owned();
+        envelope.supersede_decision(&copy, spec)?;
+        admit_capture(envelope, "mem-revised", None)
+    });
+    let next = s.pass().await;
+    assert_eq!(changes(&next), ["mem-own-1: replaced by mem-revised"]);
+    assert!(!OwnSession::parts(&next)[0].contains("Skip the tags."));
+
+    // A rule that loses its approval itself was taken out.
+    let (s, _) = OwnSession::summarized().await;
+    s.0.change("disown", |envelope| {
+        envelope.retire_decision("statement-1").map(drop)
+    });
+    assert_eq!(changes(&s.pass().await), ["taken out: mem-own-1"]);
+}
+
+/// The block has 64 lines of the session's own rules at most, also where their share has room for more.
+#[tokio::test(flavor = "current_thread")]
+async fn sixty_four_own_rules_have_a_line_at_most() {
+    let s = OwnSession::new().await;
+    let scope = s.0.bound.kernel_project.scope_id();
+    let id = |n: usize| format!("m{n}");
+    for n in 1..=66 {
+        s.0.change(&id(n), |envelope| {
+            kernel_route_fixtures::ensure_domain(envelope, kernel_route_fixtures::MEMORY_DOMAIN)?;
+            let mut spec = statement(&scope, &id(n), n as i64);
+            spec.payload.summary = format!("User stated: {n}.");
+            spec.payload.rationale = OwnSession::said_in(1).to_string();
+            envelope.insert_decision(spec)?;
+            verify_on(envelope, &id(n), ("assistant", "memory_capture", n as i64))
+        });
+    }
+    let ids: Vec<String> = (1..=66).rev().map(id).collect();
+    let read = look(&s, &ids, &[]);
+    assert_eq!(read.served_ids().len(), 64);
+    assert_eq!(read.inventory().own, ids);
+    assert_eq!(lines_of(&read), Vec::<&str>::new());
 }
 
 /// A stale rule is quoted as the session's reader is served it. One whose text is restricted since is named alone.
