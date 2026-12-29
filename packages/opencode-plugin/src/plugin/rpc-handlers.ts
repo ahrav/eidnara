@@ -56,7 +56,7 @@ import {
     reportFoldAuthority,
     withDiskAuthority,
 } from "../shared/fold-authority-status";
-import { unconfirmedDaemonOf } from "../shared/host-lifecycle/unconfirmed-daemon";
+import { SESSION_OUTDATED, unconfirmedDaemonOf } from "../shared/host-lifecycle/unconfirmed-daemon";
 import {
     disabled,
     type KernelMemorySnapshot,
@@ -1030,6 +1030,7 @@ export function registerRpcHandlers(
         if (!sessionId) return { error: "unavailable" };
         const { dir, owner } = await locate(sessionId, params.directory);
         const inputs = await loadPollInputs(sessionId, dir, owner, true);
+        if (inputs === SESSION_OUTDATED) return { error: inputs };
         if (typeof inputs === "string") return { error: "sidebar snapshot unavailable" };
         return buildSidebarSnapshotRpcResponse(
             sessionId,

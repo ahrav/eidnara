@@ -31,7 +31,8 @@ pub struct MemoryDelete {
     /// The workspace, as a Bind names it, in 1 to 256 bytes; also beside a directory.
     pub workspace: String,
     /// The root of an existing project, which alone then names the project. A directory below a checkout's root is
-    /// refused: a harness can keep a memory of its own under it, and the root's is another.
+    /// refused: a harness can keep a memory of its own under it, and the root's is another. So is a path that the kernel
+    /// follows to another directory than a Bind does.
     pub directory: Option<String>,
     /// Who ordered the delete, in 1 to 512 bytes that are not all blank; the daemon stores it with each memory that the
     /// delete takes. Where it takes messages alone, only the operation key's digest holds it.
@@ -42,8 +43,8 @@ impl MemoryDelete {
     /// Sends the delete over a route of its own and returns the member `erase` of the daemon's answer. The error is
     /// the operator's line for every other end. What [`RecordErase::send`](crate::RecordErase::send) says of an
     /// erase's lines, its values and the connection holds here, but that the refusal of a directory below a checkout's
-    /// root names both. A repeat with the same values is the same request to the daemon, and yet it deletes again: every
-    /// memory stored, and every message captured, since the last call goes too.
+    /// root, and of one whose path leads elsewhere, names both. A repeat with the same values is the same request to the
+    /// daemon, and yet it deletes again: every memory stored, and every message captured, since the last call goes too.
     ///
     /// # Panics
     ///
@@ -66,12 +67,20 @@ impl MemoryDelete {
             return Err(refused_below(Path::new(given), &root));
         }
         let daemon = Wire::new(config.connection_file());
-        let (route, _) = route::open(&daemon, config, &identity).await.map_err(
+        let (route, root) = route::open(&daemon, config, &identity).await.map_err(
             |(refusal, cause)| match cause {
                 Some(cause @ Cause::AnotherBuild) => refused_with(&word(&cause)),
                 _ => refused(&refusal),
             },
         )?;
+        // A Bind applies `..` ahead of each link, and the directory can be another one since the check above. So behind the
+        // open the path as it was given has to lead to the root that the route serves.
+        if let Some(given) = &self.directory
+            && std::fs::canonicalize(given).ok().as_ref() != Some(&root)
+        {
+            route.close().await;
+            return Err(refused_elsewhere(Path::new(given), &root));
+        }
         let operation = json!({"op": "erase_project", "operator_id": self.operator});
         let digest = tagged_digest(DELETE_TAG, &[&self.operator]);
         let intent = Intent {
@@ -93,6 +102,14 @@ fn refused_below(given: &Path, root: &Path) -> String {
     let [given, root] = [given, root].map(one_line);
     format!(
         "delete refused: {given} is inside {root}, and the delete would take all memory of {root}; give that folder if you mean it; nothing was written"
+    )
+}
+
+/// The refusal of `given`, a path that leads to another directory than `root`, for which the route was opened.
+fn refused_elsewhere(given: &Path, root: &Path) -> String {
+    let [given, root] = [given, root].map(one_line);
+    format!(
+        "delete refused: {given} does not lead to {root}, whose memory the delete would take; give the folder by its own path, without a link or ..; nothing was written"
     )
 }
 

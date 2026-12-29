@@ -3,7 +3,8 @@
 System: authored at `3a3b916b7` (2026-10-25); references re-verified at
 the PR A branch tip of [#1160](https://github.com/ahrav/eidnara/issues/1160)
 (base `6159fd224`, code commit `6c4d445e3`; references into the files
-the evidence-walk commit `f94f3163b` changed re-verified at `f94f3163b`).
+the evidence-walk commit `f94f3163b` changed re-verified at `f94f3163b`;
+those into `commit.rs` and `envelope.rs` set anew by #2062 at its own head).
 Method: `docs/properties/METHOD.md` and
 `/testing:property-discovery-and-catalog`.
 Companion files: [system-model.md](system-model.md),
@@ -103,7 +104,7 @@ References consulted and why:
 
 Every record is labelled individually. The shared evidence for
 `default-production` on the route is one fact: the method match at
-`crates/daemon/src/lib.rs:15486` dispatches `"kernel.commit"` to
+`crates/daemon/src/lib.rs:16368` dispatches `"kernel.commit"` to
 `handle_kernel_commit` with no `#[cfg]` attribute, in a default build with
 no configuration. The TypeScript command is registered in both harnesses:
 `packages/pi-plugin/src/index.ts:1066` and
@@ -142,7 +143,7 @@ preconditions, never the violation.
 ### disposition-admission-copies-the-subjects-prior-classes
 
 Type: safety
-Reachability: default-production - `lib.rs:15416` dispatch; the five
+Reachability: default-production - `crates/daemon/src/lib.rs:16368` dispatch; the five
 `DispositionEvent` variants parse from any plugin `kernel.commit` body.
 Status: active
 Exercised: partial - route tests land all five events under
@@ -166,7 +167,7 @@ Check: `always` - for each `DispositionResult` the route returns with
 object_id AND commit_seq = c AND event_kind = event` has `source_class`
 and `taint_class` equal to the latest prior row's, and the request the
 route built had `source_class == prior.source_class && taint_class ==
-prior.taint_class` (`commit.rs:897-898`). Every evaluated write must
+prior.taint_class` (`commit.rs:1020-1021`). Every evaluated write must
 satisfy it, so `always`.
 Fault/timing angle: a subject whose prior classes differ from the caller's
 derived classes: an `ExplicitUser`/`UserExplicit` approval disputed by the
@@ -178,7 +179,7 @@ Required faults and enabling state: a live admitted decision in the bound
 project whose prior `(source_class, taint_class)` is not the caller's
 derived pair; a disposition request from a plugin `source_kind`.
 Confidence: high - [evidence](evidence/disposition-admission-copies-the-subjects-prior-classes.md).
-Read `disposition_request` (`commit.rs:861-908`), the class-equality
+Read `disposition_request` (`crates/daemon/src/kernel_routes/commit.rs#disposition_request`), the class-equality
 refusal (`admission.rs:376-381`), and `write_admission` column binding
 (`admission.rs:1931-1932`).
 Existing check: `crates/daemon/tests/kernel_routes.rs:4421`
@@ -202,7 +203,7 @@ Open questions:
 ### disposition-never-raises-maturity-and-withdraws-effective-support
 
 Type: safety
-Reachability: default-production - `lib.rs:15416`; every disposition event
+Reachability: default-production - `crates/daemon/src/lib.rs:16368`; every disposition event
 reaches `evaluate_admission` through `record_admission`
 (`crates/kernel/src/admission.rs#record_admission`).
 Status: active
@@ -252,8 +253,8 @@ Open questions:
 ### disposition-approval-requirement-follows-the-restrictiveness-order
 
 Type: safety
-Reachability: default-production - `lib.rs:15416`; `approval_object_id` is
-an optional request field (`commit.rs:156-160`).
+Reachability: default-production - `crates/daemon/src/lib.rs:16368`; `approval_object_id` is
+an optional request field (`commit.rs:184-185`).
 Status: active
 Exercised: partial - route tests cover Active to each of the five
 (`kernel_routes.rs:4421`), Quarantined to Stale denied and then permitted
@@ -275,7 +276,7 @@ cited or stored approval is invalid then `r.disposition == p.disposition
 && r.outcome == "deny" && r.denied == true` and one new
 `admission_decisions` row exists; else `r.disposition ==
 requested(event)`. Table at `admission.rs:5632-5639`, rule at `:428-437`,
-`denied` derivation at `commit.rs:931-950`. Every evaluation, so `always`.
+`denied` derivation at `commit.rs:1061-1064`. Every evaluation, so `always`.
 Fault/timing angle: the approval's authority changing between preview and
 commit; an approval quarantined earlier in the same envelope
 (`kernel_routes.rs:5543`); lateral moves at equal rank.
@@ -303,7 +304,7 @@ Open questions:
 ### disposition-operation-carries-no-evidence-and-refuses-unknown-fields
 
 Type: safety
-Reachability: default-production - `lib.rs:15416`; strict parsing applies
+Reachability: default-production - `crates/daemon/src/lib.rs:16368`; strict parsing applies
 to every body after envelope keys are stripped (`mod.rs:487-500`).
 Status: invalidated
 Exercised: not yet - the record was invalidated by PR A before a test
@@ -314,16 +315,16 @@ key other than `op`, `object_id`, `event`, `approval_object_id` is refused
 before any read or write, and every admission row the route writes for a
 disposition has `evidence_id IS NULL` and `trigger_object_id IS NULL`.
 Invalidated by PR A (#1160): the operation now accepts `evidence_id` and
-`evidence_ref` (`commit.rs:161-168`), and a dispute row carries the cited
-`evidence_id` (`commit.rs:903`). The replacing guarantees are
+`evidence_ref` (`commit.rs:186-193`), and a dispute row carries the cited
+`evidence_id` (`commit.rs:1026`). The replacing guarantees are
 `dispute-requires-evidence-from-plugin` (only disputes carry evidence;
 other events keep `evidence_id IS NULL` and the constant reason) and
 `evidence-ref-well-formed-and-redaction-stable` in
 [`../dispute-evidence/catalog.md`](../dispute-evidence/catalog.md).
 Unknown keys other than the two new fields, and a caller-supplied
-`reason` (`#[serde(skip)]`, `commit.rs:169-172`), are still refused by
-`deny_unknown_fields` (`commit.rs:138`); `trigger_object_id` stays `None`
-for every disposition (`commit.rs:901`).
+`reason` (`#[serde(skip)]`, `commit.rs:194-197`), are still refused by
+`deny_unknown_fields` (`commit.rs:154`); `trigger_object_id` stays `None`
+for every disposition (`commit.rs:1024`).
 Check: `always` - retained for history: a body whose disposition
 operation holds a key outside `op`, `object_id`, `event`,
 `approval_object_id`, `evidence_id`, `evidence_ref` answers the
@@ -363,12 +364,12 @@ rs:976` (`EventKind::Other`) is the only production writer; the
 (module at `:500`) and is an `ObservationSpec`, so it is not a writer of
 this path (portfolio refinement R1). Re-labelled at the PR A tip: the
 disposition route now sets `Some(evidence_id)` for a dispute
-(`commit.rs:903`), but only after `require_visible_evidence` found the row
+(`commit.rs:1026`), but only after `require_visible_evidence` found the row
 live and cited by the bound project in the same transaction
-(`commit.rs:891-893`, `:915-928`). The route therefore never reaches the
+(`commit.rs:1014-1016`, `crates/daemon/src/kernel_routes/commit.rs#require_visible_evidence`). The route therefore never reaches the
 accept-retired branch or the dangling-id FK branch; both remain reachable
 from `harness_sources.rs:976` and from any store-API caller of
-`record_admission` (`commit.rs:55-58`).
+`record_admission` (`commit.rs:62-65`).
 Status: active
 Exercised: not yet - no test writes an admission row citing a retired
 (`invalidated_commit_seq IS NOT NULL`) evidence row, and no test writes
@@ -380,7 +381,7 @@ Check: `always` - for an `AdmissionRequest` with `evidence_id = Some(e)`:
 if `e` has a secret-like substring then `InvalidInput`; else if no
 `evidence_meta` row has `evidence_id = e` then the INSERT fails with
 `SQLITE_CONSTRAINT` mapped to `Conflict` (`crates/kernel/src/lib.rs:239`), which the
-route would report as `invalid/already_exists` (`commit.rs:491`, `:1271-1277`); else
+route would report as `invalid/already_exists` (`commit.rs:538`, `:1437`); else
 the row is written with `evidence_id = e` whether or not
 `invalidated_commit_seq IS NULL`. No liveness predicate exists between
 `admission.rs:1845-1850` and the INSERT at `:1911-1954`. Holds on every
@@ -404,19 +405,19 @@ Impact: PR A places the liveness check in the daemon (KTD2), so any other
 writer can still record a dispute citing retired evidence, and a reader of
 a dispute row cannot tell from the Kernel alone whether the citation was
 checked; the `v=1` reason prefix marks the rows the route checked
-(`commit.rs:55-58`).
+(`commit.rs:62-65`).
 Open questions:
 - Should the Kernel refuse a retired `evidence_id` on `write_admission`,
   or is the daemon the only intended gate (KTD2)? (needs human input)
 - Resolved by PR A: the daemon check answers `not_found` for a dangling
-  or retired id (`commit.rs:48`, `:920-927`), before the Kernel's FK
+  or retired id (`commit.rs:53`, `crates/daemon/src/kernel_routes/commit.rs#require_visible_evidence`), before the Kernel's FK
   path could answer `already_exists`.
 
 ### slice-write-refuses-non-live-evidence-citations
 
 Type: safety
 Reachability: default-production - `kernel.commit` `insert_decision` and
-`insert_observation` accept `evidence_id` (`commit.rs:277`, `:317`) and
+`insert_observation` accept `evidence_id` (`commit.rs:319`, `:364`) and
 reach `require_parents` (`write.rs:1114-1127`); decision events reach
 `require_live_evidence` (`write.rs:1170-1197`).
 Status: active
@@ -463,7 +464,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - every route path that resolves an
-object id goes through `scoped_object_state` (`commit.rs:831-843`):
+object id goes through `scoped_object_state` (`crates/daemon/src/kernel_routes/commit.rs#scoped_object_state`):
 subjects, approvals, chain members, tokens, replaced ids, projected
 dependencies.
 Status: active
@@ -480,13 +481,13 @@ o.object_id)` returns `Err(NotFound)`. Every evidence row, so `always`.
 Observation split (portfolio refinement R3): the route-level test observes
 `invalid(not_found)` for a request naming an evidence object id in a scoped
 position; the `scope_id == None` clause is a kernel-crate assertion, since
-`load_object_state` is `pub(super)` (`envelope.rs:2325`).
+`load_object_state` is `pub(super)` (`crates/kernel/src/envelope.rs#load_object_state`).
 Fault/timing angle: none in time; the gap is structural.
 Required faults and enabling state: a live evidence row ingested through
 `kernel.artifact.ingest.*` or the store API; a route request naming its
 `object_id` in any scoped position.
 Confidence: high - [evidence](evidence/evidence-objects-carry-no-scope-and-fail-scoped-lookup.md).
-Read `object_state_sql`, the doc comment at `envelope.rs:2121-2122`, and
+Read `object_state_sql`, the doc comment at `envelope.rs:2664-2665`, and
 `ScopeFilter::matches`. Tables with `scope_id`: `asserted_edges`,
 `decisions`, `observations`, `propositions`, `scope_term`, `scopes`
 (`schema.rs`).
@@ -495,8 +496,8 @@ Impact: an evidence object id cannot be a disposition subject, approval,
 token, or projected dependency under any binding. Re-labelled at the PR A
 tip: the guarantee still holds, and dispute evidence no longer depends on
 it. The route judges a cited `evidence_id` through its live citers
-(`require_visible_evidence`, `commit.rs:915-928`, over
-`Envelope::evidence_cited_in`, `envelope.rs:593-660`), which is
+(`require_visible_evidence`, `crates/daemon/src/kernel_routes/commit.rs#require_visible_evidence`, over
+`Envelope::evidence_cited_in`, `crates/kernel/src/envelope.rs#evidence_cited_in`), which is
 `cited-evidence-visible-to-bound-project` in
 [`../dispute-evidence/catalog.md`](../dispute-evidence/catalog.md).
 Open questions:
@@ -509,7 +510,7 @@ Open questions:
 ### disposition-subject-is-a-live-admitted-decision-in-the-bound-project
 
 Type: safety
-Reachability: default-production - `lib.rs:15416`; `disposition_request`
+Reachability: default-production - `crates/daemon/src/lib.rs:16368`; `disposition_request`
 runs for every disposition in both preview and commit.
 Status: active
 Exercised: partial - route tests cover retired (`not_found`), unadmitted
@@ -527,7 +528,7 @@ Check: `always` - for each disposition operation: `scoped_object_state`
 succeeds, `object_kind == "decision"`, `invalidated_commit_seq IS NULL`,
 `subject_admission` is `Some`, and `scoped_object_state` succeeds for
 `approval_object_id.or(stored_approval)` and each
-`approval_chain_members` entry (`commit.rs:861-888`); any failure maps to
+`approval_chain_members` entry (`crates/daemon/src/kernel_routes/commit.rs#disposition_request`); any failure maps to
 `invalid/not_found` or `invalid/admission_policy` with
 `admission_decisions` and `commit_log` counts unchanged. Every request,
 so `always`.
@@ -555,7 +556,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - `preview: true` is a request field
-(`commit.rs:127`); the TypeScript command always previews first
+(`commit.rs:143`); the TypeScript command always previews first
 (`memory-mark-command.ts:413`).
 Status: active
 Exercised: partial - route tests cover write-nothing, per-surface
@@ -572,11 +573,11 @@ their values before it; and for a preview `P` and a commit `C` of the same
 operations against the same tip with no intervening commit, each
 `P.previews[i]` restricted to `DispositionResult` fields equals
 `C.dispositions[i]`. Preview and commit share `disposition_request` and
-`prepare_admission` (`crates/kernel/src/admission.rs#prepare_admission`; `commit.rs:954-1046`; `admission.rs:2047-2058`).
+`prepare_admission` (`crates/kernel/src/admission.rs#prepare_admission`; `crates/daemon/src/kernel_routes/commit.rs#disposition_request`; `crates/kernel/src/admission.rs#preview_admission`).
 Every request, so `always`.
 Fault/timing angle: a commit landing between preview and commit changes
 the prior; an earlier operation in the same preview changing an approval
-chain is refused as malformed (`commit.rs:1403-1409`).
+chain is refused as malformed (`commit.rs:1643-1649`).
 Required faults and enabling state: subjects in each disposition; a
 preview with a recorded identity (replays, judges nothing).
 Confidence: high - [evidence](evidence/disposition-preview-writes-nothing-and-reports-the-commit-verdict.md).
@@ -620,13 +621,24 @@ from a route whose memory is off, opened with another harness than `cli`, does
 not reach it: it is refused as `admission_policy`, writes nothing, and does not
 tell whether the key is recorded
 (`crates/daemon/tests/kernel_routes.rs#a_route_whose_memory_is_off_reads_a_project_with_no_memory`).
+The key belongs to one producer, project and principal of the route.
+Exception: where the commit under the key wrote a decision, or folded another
+into one, whose text was erased since, an equal `request_digest` is refused as
+`operation_key_reused` too, by a commit and by a preview, so no receipt confirms
+a guess of the erased text
+(`crates/daemon/tests/workspace_lifecycle/route.rs#a_write_sent_again_behind_its_erase_answers_one_word_whatever_it_holds`).
+The key of the erase itself, of a retirement and of a commit of dispositions
+alone replays. Where the store cannot tell, the answer is its failure.
 Check: `always` - per identity `k`: `COUNT(commit_log WHERE producer,
 operation_key = k) <= 1`; a second request with equal digest returns
-`receipt.replayed == true`, `receipt.commit_seq` equal to the first, and
-`dispositions` byte-equal to the first (`stored_receipt`,
-`envelope.rs:1560-1590`; `commit.rs:1419-1435`); a request with a
+`receipt.replayed == true` and `receipt.commit_seq` equal to the first, a
+commit with `dispositions` byte-equal to the first and a preview with an empty
+`previews` and none (`stored_receipt`,
+`crates/kernel/src/envelope.rs#stored_receipt`; `crates/daemon/src/kernel_routes/commit.rs#commit_response`); a request with a
 different digest returns `invalid/operation_key_reused`
-(`commit.rs:1271-1277`). Every request, so `always`.
+(`commit.rs:1436`), and so does a request that reaches the lookup under the
+key of an erased write, or it returns the store's failure where the erase
+cannot be read. Every request, so `always`.
 Fault/timing angle: a lost response (`outcome_unknown`) followed by the
 client's single reissue under the same identity
 (`client.ts:339-340`, `:515-519`); a replay whose original `result` predates the
@@ -638,7 +650,16 @@ Confidence: high - [evidence](evidence/disposition-envelope-identity-replays-wit
 Existing check: `kernel_routes.rs:5032`
 (`disposition_operations_share_the_envelope_replay_and_token_rules`),
 `kernel_routes.rs:939`, `:6139`, `memory-mark-command.test.ts:918`,
-`:929`, `:340`. Status unaudited.
+`:929`, `:340`. Status unaudited. The exception:
+`crates/daemon/tests/workspace_lifecycle/route.rs#a_write_sent_again_behind_its_erase_answers_one_word_whatever_it_holds`,
+`crates/daemon/tests/workspace_lifecycle/route.rs#a_write_sent_again_answers_no_receipt_where_the_erase_cannot_be_read`,
+`crates/daemon/tests/workspace_lifecycle/route.rs#the_key_of_each_revision_is_marked`,
+`crates/daemon/tests/workspace_lifecycle/route.rs#the_key_of_a_fold_is_marked_by_the_erase_of_its_survivor_alone`;
+the keys of a retirement and of a commit of dispositions alone:
+`crates/daemon/tests/workspace_lifecycle/route.rs#a_retirement_and_a_mark_sent_again_behind_the_erase_replay`;
+the Kernel's table:
+`crates/kernel/tests/kernel_slice.rs#a_commit_wrote_a_remediated_decision_where_a_later_one_overwrote_its_text`;
+the erase's own key: `crates/daemon/tests/workspace_lifecycle/route.rs#a_repeated_erase_and_a_repeated_write_take_effect_once`.
 Impact: a second write under one identity would double-record a dispute
 and break the one-row-per-report assumption P3's join by `commit_seq`
 relies on.
@@ -646,7 +667,7 @@ Open questions:
 - Answered for the user's command, which is judged anew. The runner without
   `repeats` still reports `applied` after the object moved, with the
   original verdict while the stored disposition differs
-  (`memory-mark-command.test.ts:929`; `commit.rs:1419-1435`). Safe for the
+  (`memory-mark-command.test.ts:929`; `crates/daemon/src/kernel_routes/commit.rs#commit_response`). Safe for the
   store; is the replayed verdict the right thing to show the user? (needs
   human input; portfolio refinement R5)
 
@@ -776,13 +797,13 @@ Open questions:
   dispute of an `adr_accepted` approval, and its cascade, is the user's to
   file. The route refuses it from a reporter whose taint is not
   `user_inferred`; under `user` the cascade is the behavior the route header
-  documents (`commit.rs:60-62`).
+  documents (`commit.rs:67-69`).
 - Portfolio gap G2: the preview's `visibility_changes` reports the
-  subject only (`PreviewRun::disposition`, `commit.rs:1007-1046`; `changes_to`
-  at `:544-549`) and excludes the dependents the commit demotes in the same
+  subject only (`PreviewRun::disposition`, `commit.rs:1130-1169`; `changes_to`
+  at `crates/daemon/src/kernel_routes/commit.rs#changes_to`) and excludes the dependents the commit demotes in the same
   `commit_seq`, so a user confirming a dispute on an approval is not shown
   the cascade. Resolved per OQ4-10 by documenting the limit: the route
-  header (`commit.rs:60-63`) and the command usage
+  header (`commit.rs:67-70`) and the command usage
   (`memory-mark-command.ts:72`, asserted by `memory-mark-command.test.ts:295`)
   state that the preview reports the named memory's visibility only. The
   preview still does not report the cascade.
@@ -795,7 +816,7 @@ Open questions:
 
 Type: safety
 Reachability: default-production - every non-replayed `kernel.commit`
-inserts one `commit_log` row (`envelope.rs:1618-1633`).
+inserts one `commit_log` row (`envelope.rs:2083-2099`).
 Status: active
 Exercised: partial - PR A's `kernel_routes.rs:5782` reads the `commit_log`
 row of two dispute commits and asserts `actor` and `cause` equal the
@@ -844,9 +865,9 @@ Open questions:
 Type: safety
 Reachability: default-production - every admission row passes
 `write_admission` (`crates/kernel/src/admission.rs#write_admission`); the route's reason is the
-constant `"kernel.commit"` (`commit.rs:100`) for every event except the two
+constant `"kernel.commit"` (`commit.rs:122`) for every event except the two
 disputes, which carry the `v=1` structured reason the route composes and
-caps at 4096 bytes (`commit.rs:224-230`;
+caps at 4096 bytes (`crates/daemon/src/kernel_routes/commit.rs#compose_reason`;
 `crates/daemon/src/kernel_routes/dispute.rs:14`, `:72-76`).
 Status: active
 Exercised: partial - `kernel_admission.rs:1676` covers a revocation reason
@@ -896,7 +917,7 @@ Open questions:
 Type: safety
 Reachability: default-production - every `kernel.commit` body carries an
 intent (`IntentRequest`, `crates/daemon/src/kernel_routes/project.rs:138-146`)
-and a `source_kind` (`CommitRequest`, `commit.rs:109-128`); `lib.rs:15416`
+and a `source_kind` (`CommitRequest`, `commit.rs:125-144`); `crates/daemon/src/lib.rs:16368`
 dispatches the route. Portfolio gap G1.
 Status: active
 Exercised: partial - PR A's `kernel_routes.rs:5782` sends `actor`
@@ -918,7 +939,7 @@ intent `I` on binding `B`: the `commit_log` row at `c` has `actor =
 redact(I.actor)`, `cause = redact(I.cause)`, `producer = I.producer`
 whatever `B.harness` is; the dispute reason's `reporter_taint` is a
 function of `(source_kind, asserted_taint_class)` alone
-(`commit.rs:1332-1346`); the request's `session_id` equals the channel's
+(`commit.rs:1567-1581`); the request's `session_id` equals the channel's
 bound session or the request is refused `session_mismatch` before parsing
 (`crates/daemon/src/lib.rs#management_binding`). Holds on
 every request, so `always`.
@@ -931,7 +952,7 @@ Confidence: high - [evidence](evidence/commit-actor-cause-and-source-kind-are-ca
 Read `IntentRequest::into_intent` (`crates/daemon/src/kernel_routes/project.rs#into_intent`),
 `kernel_route_scope` (`crates/daemon/src/kernel_routes/mod.rs#kernel_route_scope`), the envelope keys stripped before
 body parsing (`ENVELOPE_KEYS`, `mod.rs:487`), and every use of the bound
-scope in `handle_kernel_commit` (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`, `commit.rs:1347`, `:1366-1370`, `:1373`).
+scope in `handle_kernel_commit` (`crates/daemon/src/kernel_routes/commit.rs#handle_kernel_commit`, `commit.rs:1587`, `:1606-1610`, `:1613`).
 Existing check: `kernel_routes.rs:5782` for `actor` and `cause` stored as
 sent on a `test` binding. Status unaudited.
 Impact: a model-driven client can file a dispute with `actor:
@@ -951,7 +972,7 @@ Open questions:
 
 Shared mechanisms:
 
-- `disposition_request` (`commit.rs:861-908`) is the single builder for
+- `disposition_request` (`crates/daemon/src/kernel_routes/commit.rs#disposition_request`) is the single builder for
   preview and commit; records `disposition-admission-copies-the-subjects-
   prior-classes`, `disposition-subject-is-a-live-admitted-decision-in-the-
   bound-project`, and `disposition-preview-writes-nothing-and-reports-

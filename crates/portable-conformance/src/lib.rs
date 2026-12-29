@@ -1,6 +1,6 @@
 //! The conformance suite of the portable contract.
 //!
-//! A case file states setup statements, Bind, `reach`, `end`, Find and Read calls and the answers it expects, by
+//! A case file states setup statements, Bind, `reach`, `end`, `write`, Find and Read calls and the answers it expects, by
 //! case-local names alone. [`load_cases`] reads the case files of a directory and refuses the whole set at the first file
 //! with an unknown statement, an unknown field or word, an expectation that no answer can meet, or a fifth gateway
 //! bound at once. The suite
@@ -12,7 +12,8 @@
 //!
 //! A case needs the capability it names and the operation of each Find and Read on each source that the Bind
 //! request of the call's own binding allows, unless the call's line is malformed or the case expects the call
-//! refused, or a call joined to it forces that source `denied` ([`Case::capability`]). The first accepted Bind
+//! refused, or a call joined to it forces that source `denied`, and `write` where a binding allows its `write`
+//! ([`Case::capability`]). The first accepted Bind
 //! answer of the case classes it: the case is not served exactly when that answer's capabilities lack one it
 //! needs. A run fails when one of its Bind answers lists a capability that a case not served lacked. A case that
 //! states a caution or hides a memory needs Find on [`CAUTIONED_SOURCE`] besides, so a provider whose Bind answer
@@ -23,7 +24,8 @@
 //! A case of version 2 of the contract can send `reach` ([`ReachCall`]) on a binding of that version, and name a memory
 //! of a workspace it mapped under the alias that reaches it, or state in whose name a memory is written and who alone
 //! reads it. It can send `end` ([`EndCall`]) there too, behind which a
-//! source it ended is held to reach nothing. A build lists its capabilities for each version alone, so the
+//! source it ended is held to reach nothing, and `write` ([`WriteCall`]), which is held to `denied` wherever its binding
+//! does not allow it. A build lists its capabilities for each version alone, so the
 //! run compares a Bind answer's list with those of its own version, and with every other of the case in the sources that
 //! take candidates, which are the same under each version. No case of the release is one:
 //! [`ScriptedProvider::both_versions`] serves this crate's own, and so does the gateway of the same commit. They fail behind
@@ -83,7 +85,7 @@ pub use case::{
     BindCall, BindExpect, CAUTIONED_SOURCE, Case, CaseError, CautionStatement, CloseCall,
     CorrectStatement, EndCall, EndExpect, FindCall, FindExpect, HideStatement, KeyRef, LabelWord,
     Needed, PutStatement, ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect, ReadWord,
-    RetireStatement, Step, WorkspaceStatement, load_cases,
+    RetireStatement, Step, WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect, load_cases,
 };
 pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState,
