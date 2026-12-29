@@ -7216,9 +7216,11 @@ struct StatementRecords {
     /// `by_key` does not hold can still have a record.
     cut: bool,
     /// The same lookup of the plan's reports ([`is_report`]) among the project's
-    /// memories, live or not, by their own text: a labeled memory that a person
-    /// took out has no statement record. Only a report reads it, so its `cut`
-    /// holds back no statement of the user's own.
+    /// memories by their own text, whatever their mark: a labeled memory that a
+    /// person took out has no statement record. `matched` counts the rows that
+    /// were live no more, too, and `by_key` leaves them out. Only a report reads
+    /// it, so its `cut` holds back no statement of the user's own. It is read at
+    /// this value's `snapshot` and has none of its own.
     reported: Option<Box<StatementRecords>>,
 }
 
@@ -7238,7 +7240,8 @@ type StatementReadHook = Box<dyn FnOnce(&kernel::KernelStore)>;
 struct PublicationTime {
     /// When its waits for the capture gate, a reader and the writer end.
     deadline: Instant,
-    /// How long one scan of the project's statement records may run.
+    /// How long one scan of the project's statement records may run, and the
+    /// scan of its memories behind it in what is left.
     statement_scan: Duration,
 }
 
@@ -7338,6 +7341,7 @@ impl StatementRecords {
 
     /// Adds the records of `keys` that commits after `after` wrote, up to the
     /// commit `self.snapshot` names, and reads every matched one at that commit.
+    /// The memories of the reports among `keys` are added behind them.
     ///
     /// A scan the time limit ends is no failure: the project holds more
     /// records than the limit covers, and the same scan would end there
@@ -7434,7 +7438,9 @@ impl StatementRecords {
 
     /// Adds the memories in the words of the reports of `keys` that the commits
     /// of `span` wrote, within the `time` and the matches that the statement
-    /// records leave. The commit reads what became of each.
+    /// records leave. A wait of their scan for a reader comes off that time as
+    /// well, so a report can be stored for search on a small project too. The
+    /// commit reads what became of each memory.
     fn read_reported(
         &mut self,
         span: (i64, i64),
@@ -7485,7 +7491,8 @@ enum Restated {
     Approved(String),
     Rejected(String),
     /// The lookup ended at a bound with neither found: the scan of the
-    /// project's statement records at its time limit or its bound on matches,
+    /// project's statement records, or that of its memories for a report, at its
+    /// time limit or its bound on matches,
     /// or the walk from a record to its live row at [`MAX_STATEMENT_REWRITES`].
     Unread,
     /// The lookup met a row it could not read: a record did not decode, a live
@@ -7602,10 +7609,12 @@ fn repeated(
     else {
         return Ok(found);
     };
-    Ok(match restated(envelope, project, reported, said, work)? {
-        None | Some(Restated::Approved(_)) => found,
-        Some(Restated::Unknown) if found.is_some() => found,
-        held => held,
+    let held = restated(envelope, project, reported, said, work)?;
+    // A lookup that was cut short lets a report contest nothing, so one that met an unreadable row does not stand for it.
+    Ok(match (found, held) {
+        (_, held @ Some(Restated::Rejected(_) | Restated::Unread)) => held,
+        (None, held @ Some(Restated::Unknown)) => held,
+        (found, _) => found,
     })
 }
 
@@ -18065,26 +18074,93 @@ mod tests {
         assert_eq!((replay.replayed, kernel.tip().unwrap()), (true, tip));
     }
 
-    /// A report that is stored and rejected between another report's lookup and
-    /// its commit is found by the commit.
+    /// A report that is rejected between another report's lookup and its commit is
+    /// found by the commit, whether it was stored ahead of the lookup, which the
+    /// commit's own read of the later commits does not reach, or behind it.
     #[test]
     fn a_report_rejected_between_the_lookup_and_the_commit_is_found() {
+        for is_stored_ahead in [true, false] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let store = |kernel: &kernel::KernelStore, project: &ProjectBinding| {
+                publish_report(kernel, project, "job-first", STATEMENT_SCAN).0
+            };
+            let ahead = is_stored_ahead.then(|| store(&kernel, &project));
+            let racing = project.clone();
+            AFTER_STATEMENT_READ.with(|hook| {
+                hook.set(Some(Box::new(move |kernel: &kernel::KernelStore| {
+                    let taken = ahead.unwrap_or_else(|| store(kernel, &racing));
+                    reject_report(kernel, &racing, &taken);
+                })));
+            });
+            let (repeat, _) = publish_report(&kernel, &project, "job-repeat", STATEMENT_SCAN);
+            assert!(AFTER_STATEMENT_READ.with(|hook| hook.take().is_none()));
+            assert_eq!(
+                dispositions(&kernel, &[&repeat]),
+                [Some(kernel::Disposition::Rejected)],
+                "stored ahead: {is_stored_ahead}"
+            );
+        }
+    }
+
+    /// The memories' own scan can be the one that its time ends, behind records
+    /// that were read in full. The lookup of the report is cut then, and that of a
+    /// statement of the user's own is not.
+    #[test]
+    fn a_scan_of_the_memories_that_is_cut_cuts_the_lookup_of_a_report_alone() {
         let dir = tempfile::tempdir().unwrap();
         let project = ProjectBinding::new(dir.path());
         let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
-        let racing = project.clone();
-        AFTER_STATEMENT_READ.with(|hook| {
-            hook.set(Some(Box::new(move |kernel: &kernel::KernelStore| {
-                let (taken, _) = publish_report(kernel, &racing, "job-first", STATEMENT_SCAN);
-                reject_report(kernel, &racing, &taken);
-            })));
-        });
-        let (repeat, _) = publish_report(&kernel, &project, "job-repeat", STATEMENT_SCAN);
-        assert!(AFTER_STATEMENT_READ.with(|hook| hook.take().is_none()));
-        assert_eq!(
-            dispositions(&kernel, &[&repeat]),
-            [Some(kernel::Disposition::Rejected)]
-        );
+        publish_report(&kernel, &project, "job-first", STATEMENT_SCAN);
+        let time = PublicationTime {
+            deadline: Instant::now() + COMMIT_WAIT,
+            statement_scan: STATEMENT_SCAN,
+        };
+        for (left, is_cut) in [(STATEMENT_SCAN, false), (Duration::ZERO, true)] {
+            let mut records = StatementRecords::default();
+            let span = (0, kernel.tip().unwrap());
+            let keys = CheckedTexts::from([(statement_text(REPORTED), true)]);
+            records
+                .read_reported(span, &kernel, &project, &keys, (&time.budget(), left))
+                .unwrap();
+            let reported = records.reported.unwrap();
+            assert_eq!(
+                (records.cut, reported.cut, reported.matched.len()),
+                (false, is_cut, usize::from(!is_cut))
+            );
+        }
+    }
+
+    /// One message can hold a sentence twice, once relayed and once as the user's
+    /// own. Beside a rejected report of it each is judged by its own label,
+    /// whichever comes first.
+    #[test]
+    fn a_text_that_one_message_relays_and_states_is_judged_by_each_label() {
+        for relayed in [0, 1] {
+            let dir = tempfile::tempdir().unwrap();
+            let project = ProjectBinding::new(dir.path());
+            let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+            let (taken, _) = publish_report(&kernel, &project, "job-first", STATEMENT_SCAN);
+            reject_report(&kernel, &project, &taken);
+            let (source, mut plan) =
+                stated_job("job-both", &[REPORTED.to_string(), REPORTED.to_string()]);
+            plan.memories[relayed].content = format!("{RELAYED_TEXT}: {REPORTED}");
+            plan.memories[relayed].speaker = Some(Speaker::Other);
+            publish_plan(&kernel, &project, &source, &plan);
+            let row = |index| published_id(&source, index);
+            assert_eq!(
+                dispositions(&kernel, &[&row(relayed), &row(1 - relayed)]),
+                [
+                    Some(kernel::Disposition::Rejected),
+                    Some(kernel::Disposition::Active)
+                ]
+            );
+            assert_eq!(
+                delivered_rows(&kernel, &project),
+                [format!("{USER_STATED}: {REPORTED}")]
+            );
+        }
     }
 
     /// The memories that the lookup of a report finds take what the statement
@@ -18141,17 +18217,7 @@ mod tests {
         let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
         let (taken, _) = publish_report(&kernel, &project, "job-first", STATEMENT_SCAN);
         reject_report(&kernel, &project, &taken);
-        let (own, plan) = stated_job("job-own", &[REPORTED.to_string()]);
-        publish_plan(&kernel, &project, &own, &plan);
-        let record = format!("stm_{}", &published_id(&own, 0)[4..]);
-        let store = dir.path().join("kernel").join("kernel.sqlite");
-        let changed = rusqlite::Connection::open(store).unwrap().execute(
-            "UPDATE decisions SET decision_payload =
-                 CAST(replace(CAST(decision_payload AS TEXT), 'nightly', 'weekly') AS BLOB)
-             WHERE object_id = ?1",
-            [&record],
-        );
-        assert_eq!(changed, Ok(1));
+        state_with_record(&dir, &kernel, &project, ("nightly", "weekly"));
 
         let (report, _) = publish_report(&kernel, &project, "job-again", STATEMENT_SCAN);
         assert_eq!(
@@ -18159,6 +18225,51 @@ mod tests {
             [Some(kernel::Disposition::Active)]
         );
         assert_eq!(delivered_rows(&kernel, &project).len(), 1);
+    }
+
+    /// The user states [`REPORTED`], and in the stored statement record the text
+    /// `from` becomes `to`. Returns the user's memory.
+    fn state_with_record(
+        dir: &tempfile::TempDir,
+        kernel: &kernel::KernelStore,
+        project: &ProjectBinding,
+        (from, to): (&str, &str),
+    ) -> String {
+        let (own, plan) = stated_job("job-own", &[REPORTED.to_string()]);
+        publish_plan(kernel, project, &own, &plan);
+        let memory = published_id(&own, 0);
+        let store = dir.path().join("kernel").join("kernel.sqlite");
+        let changed = rusqlite::Connection::open(store).unwrap().execute(
+            "UPDATE decisions SET decision_payload =
+                 CAST(replace(CAST(decision_payload AS TEXT), ?1, ?2) AS BLOB)
+             WHERE object_id = ?3 AND instr(CAST(decision_payload AS TEXT), ?1) > 0",
+            [from, to, &format!("stm_{}", &memory[4..])],
+        );
+        assert_eq!(changed, Ok(1));
+        memory
+    }
+
+    /// A record that does not decode leaves open whether the user took its memory
+    /// out. A rejected report of the same words answers for the next report.
+    #[test]
+    fn a_rejected_report_is_found_beside_a_record_that_does_not_decode() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = ProjectBinding::new(dir.path());
+        let kernel = kernel::KernelStore::open(dir.path().join("kernel")).unwrap();
+        let (taken, _) = publish_report(&kernel, &project, "job-first", STATEMENT_SCAN);
+        let named = (r#"\"memory\":"#, r#"\"memoir\":"#);
+        let own = state_with_record(&dir, &kernel, &project, named);
+        let kind = kernel::EventKind::MarkStale;
+        dispose(&kernel, &project, &own, "stale", kind);
+        LOGGED_NOTES.with(|logged| logged.borrow_mut().clear());
+
+        let (unchecked, _) = publish_report(&kernel, &project, "job-open", STATEMENT_SCAN);
+        reject_report(&kernel, &project, &taken);
+        let (repeat, _) = publish_report(&kernel, &project, "job-again", STATEMENT_SCAN);
+        assert_eq!(
+            LOGGED_NOTES.with(|logged| logged.take()),
+            [unchecked_note(&unchecked), repeat_note(&repeat, &taken)]
+        );
     }
 
     /// A session review asks whether the user rejected a sentence. A scan its

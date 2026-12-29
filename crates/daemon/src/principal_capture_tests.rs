@@ -676,7 +676,7 @@ async fn a_persons_repeat_of_her_own_statement_is_judged_by_her_own_records() {
 }
 
 /// A report is looked up in the scope of its own route. What alice took out keeps the agent's report of the same words
-/// out of her memory, and out of nobody else's.
+/// out of her memory, and out of nobody else's. What was taken out of the workspace's memory keeps no report out of bob's.
 #[tokio::test]
 async fn a_report_that_a_person_rejected_stays_out_of_that_persons_memory_alone() {
     let rig = Rig::new().await;
@@ -694,6 +694,17 @@ async fn a_report_that_a_person_rejected_stays_out_of_that_persons_memory_alone(
 
     rig.state(NOBODY, report("m4"), said).await;
     assert_eq!(rig.page(NOBODY_LATER).await, served);
+
+    let report = |id: &'static str| (id, "assistant", ASSISTANT_NOTE);
+    let said = |_: &[Value]| fact(ASSISTANT_NOTE);
+    rig.state(NOBODY, report("m5"), said).await;
+    rig.reject(NOBODY, ASSISTANT_NOTE).await;
+    rig.state(BOB, report("m6"), said).await;
+    let page = rig.page(BOB_LATER).await;
+    assert!(
+        page.contains(&row_of(AGENT, ASSISTANT_NOTE, "labeled")),
+        "{page:?}"
+    );
 }
 
 /// Where she corrects a statement of the workspace, the old value that she names in the same message or in an earlier

@@ -3499,16 +3499,17 @@ fn row_of(teller: Teller, text: &str, visibility: &str) -> (String, String) {
 }
 
 /// An agent's report or a relayed text that a person took out stays out when a later session's agent says it again, or a
-/// later message relays it. The repeat is recorded, rejected and with no statement record, and no session is told of it.
+/// later message relays it, in the same harness or the other one. The repeat is recorded, rejected and with no statement
+/// record, and no session is told of it.
 #[tokio::test]
 async fn a_report_that_was_taken_out_stays_out_when_it_is_said_again() {
-    for harness in ["pi", "opencode"] {
+    for (harness, later_harness) in [("pi", "pi"), ("opencode", "opencode"), ("pi", "opencode")] {
         for (event, marked) in [
             ("explicit_reject", "rejected"),
             ("quarantine", "quarantined"),
         ] {
             for (first, again) in [(AGENT, AGENT), (RELAYED, RELAYED), (AGENT, RELAYED)] {
-                let case = format!("{harness}, {event}, {first:?}, {again:?}");
+                let case = format!("{harness}, {later_harness}, {event}, {first:?}, {again:?}");
                 let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
                 let earlier = (31, harness, "reads-1");
                 let taken = said_by(&handler, &project, earlier, first, REPORTED_LINE).await;
@@ -3521,7 +3522,7 @@ async fn a_report_that_was_taken_out_stays_out_when_it_is_said_again() {
                 assert_eq!((after.as_str(), denied), (marked, false), "{case}");
                 assert_eq!(found_by(&handler, &project, 42, "looks-2").await, []);
 
-                let later = (32, harness, "reads-2");
+                let later = (32, later_harness, "reads-2");
                 let repeat = said_by(&handler, &project, later, again, REPORTED_LINE).await;
                 assert_eq!(
                     found_by(&handler, &project, 43, "looks-3").await,
@@ -3677,6 +3678,26 @@ async fn the_users_own_sentence_in_the_words_of_a_rejected_report_is_stored_as_a
             ("ready".to_owned(), Value::Null)
         );
     }
+}
+
+/// A sentence that the user types for one occasion is stored for search and has no statement record. Once it is
+/// rejected, it keeps an agent's report of its words out, as a rejected report does.
+#[tokio::test]
+async fn a_report_in_the_words_of_a_rejected_request_stays_out() {
+    let (handler, _store, _dir, project) = delivery_handler(capture_config()).await;
+    bind(&handler, 31, &project, "asks", capture_config());
+    let message = [("own", "user", REPORTED_LINE)];
+    capture(&handler, 31, "asks", &message, |text, _| {
+        vec![classed(text, "request")]
+    })
+    .await;
+    let typed = memory_id(&handler, &project, &row_of(TYPED, REPORTED_LINE, "").0);
+    assert!(live_statement_records(&handler, &project).is_empty());
+    mark(&handler, &project, &typed, "explicit_reject").await;
+    let reader = (32, "pi", "reads");
+    let repeat = said_by(&handler, &project, reader, AGENT, REPORTED_LINE).await;
+    assert_eq!(own_dispositions(&handler, &[&repeat]), ["rejected"]);
+    assert_eq!(found_by(&handler, &project, 41, "looks").await, []);
 }
 
 #[tokio::test]
