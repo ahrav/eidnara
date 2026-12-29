@@ -12,11 +12,11 @@ use std::time::{Duration, Instant};
 
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindRequest, CLIENT_GRACE_MS, CONTRACT_VERSION,
-    CONTRACT_VERSION_2, Coverage, DEADLINE_MS, EndAnswer, EndBody, EndOutcome, EndRequest,
-    FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE, MAX_LINE_BYTES, Operation, ReachAnswer,
-    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Request, SourceReport, WriteAnswer, WriteRequest, decode_answer,
-    query_terms,
+    CONTRACT_VERSION_2, CaptureAnswer, Coverage, DEADLINE_MS, EndAnswer, EndBody, EndOutcome,
+    EndRequest, FindAnswer, FindBody, FindRequest, HOST_RECORDS_SOURCE, MAX_LINE_BYTES, Operation,
+    ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, Request, SourceReport, WriteAnswer, WriteRequest,
+    decode_answer, query_terms,
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -25,7 +25,7 @@ use crate::ancestry::{is_held_strictly, others_cannot_rename};
 use crate::case::{Grant, ReachEntry, of_contract};
 use crate::decoded::{StandIn, decoded};
 use crate::provider::{
-    Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState, Stored,
+    Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement, StoreState, Stored,
 };
 use crate::suite::judged;
 
@@ -929,6 +929,16 @@ impl Provider for BuildProvider {
         let wait = with_grace(request.request.deadline_ms);
         let answer = self.call::<WriteAnswer>(gateway, false, &request.line(), wait)?;
         answer.ok_or_else(|| error("the gateway ended ahead of the `write`"))
+    }
+
+    fn capture(
+        &mut self,
+        gateway: &str,
+        request: &SentCapture,
+    ) -> Result<CaptureAnswer, ProviderError> {
+        let wait = with_grace(request.deadline_ms);
+        let answer = self.call::<CaptureAnswer>(gateway, false, &request.line(), wait)?;
+        answer.ok_or_else(|| error("the gateway ended ahead of the `capture`"))
     }
 
     fn find(

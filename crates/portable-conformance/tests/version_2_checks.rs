@@ -1,6 +1,6 @@
-//! What the loader takes of a `reach`, an `end` or a `write` step and of the calls behind one. The words each may be answered with
-//! are written out from the contract's text, and a case that loads with the word the scripted provider answers passes
-//! there.
+//! What the loader takes of a `reach`, an `end`, a `write` or a `capture` step and of the calls behind one. The words each may
+//! be answered with are written out from the contract's text, and a case that loads with the word the scripted
+//! provider answers passes there.
 
 use portable_conformance::{
     Case, CaseResult, DERIVED_SOURCE, Needed, ScriptedProvider, Sent, Step, ThroughClient, run,
@@ -567,13 +567,20 @@ fn write(word: &str) -> Value {
         "form": {"retire": {"key": "unwritten"}}, "expect": word}})
 }
 
+/// An `offer` of one part on `g`.
+fn offer(expect: Value) -> Value {
+    json!({"capture": {"gateway": "g", "deadline_ms": 1000,
+        "form": {"offer": {"parts": [{"id": "a-kite", "by": "user", "text": "delta"}]}}, "expect": expect}})
+}
+
 /// A client in front of a provider carries no `reach`, so its provider is one that keeps the interface's own.
 #[test]
-fn a_reach_an_end_and_a_write_fail_their_case_on_a_provider_that_carries_none() {
+fn each_request_of_version_2_fails_its_case_on_a_provider_that_carries_none() {
     for (call, words) in [
         (reach("north b", "denied"), "carries no `reach`"),
         (end("north", "denied"), "carries no `end`"),
         (write("denied"), "carries no `write`"),
+        (offer(json!("denied")), "carries no `capture`"),
     ] {
         let mut provider = ThroughClient::new(ScriptedProvider::new(), Client::new);
         let case = case([ahead("version 1"), vec![call]].concat());
@@ -1178,4 +1185,81 @@ fn an_end_behind_the_loss_of_the_store_is_its_gateway_s_first_call() {
             ),
         }
     }
+}
+
+/// Each row is the steps ahead of an `offer`, whether its part states its author, and the words that some build may answer
+/// it with. The loader takes those and refuses every other: `denied` alone where the binding does not allow it, and never
+/// there where it does. The scripted provider that serves `capture` answers each word that the row's store leaves it.
+#[test]
+fn a_capture_expects_only_a_word_that_some_build_answers_it_with() {
+    let on = |versions: &[u32], operations: &str| {
+        let mut bind = bind("g", versions, operations, json!({"bound": {}}));
+        bind["bind"]["sources"] = json!(["memory"]);
+        vec![bind]
+    };
+    let lost = json!({"store": "unavailable"});
+    let captures = on(&[2], "find end capture infer");
+    let behind = |steps: &[Value]| [&captures[..], steps].concat();
+    let mut alias = captures.clone();
+    alias[0]["bind"]["sources"] = json!(["north"]);
+    let mut lacking = on(&[2], "find capture");
+    lacking[0]["bind"]["expect"]["bound"] =
+        json!({"unsupported": [{"operation": "capture", "reason": "needs_inference"}]});
+    let taken = "accepted unavailable";
+    let rows = [
+        (captures.clone(), true, taken),
+        (behind(&[offer(json!("accepted"))]), true, taken),
+        (captures.clone(), false, "malformed_request"),
+        (Vec::new(), true, "denied"),
+        (Vec::new(), false, "malformed_request"),
+        (on(&[2], "find infer summarize"), true, "denied"),
+        (on(&[1], "find capture infer"), true, "denied"),
+        (on(&[1, 3], "find capture infer"), true, "denied"),
+        (alias, true, "denied"),
+        (lacking, true, "denied"),
+        (behind(&[end("", "ended")]), true, "denied"),
+        (behind(std::slice::from_ref(&lost)), true, "unavailable"),
+        (
+            [on(&[2], "find"), vec![lost.clone()]].concat(),
+            true,
+            "denied",
+        ),
+        // The gateway may have ended at the first of the two, which then gives the second no answer.
+        (behind(&[lost, offer(json!("unavailable"))]), true, ""),
+        // Every answer but `malformed_request` shows version 2 served, as that of a `write` does.
+        (on(&[1, 2], "find capture infer"), true, taken),
+        (on(&[2, 3], "find capture infer"), true, ""),
+    ];
+    for (number, (steps, is_whole, answers)) in rows.into_iter().enumerate() {
+        let loses = steps.iter().any(|step| step.get("store").is_some());
+        for word in ["accepted", "unavailable"].iter().chain(&WORDS[1..]) {
+            let expect = match *word {
+                "accepted" | "denied" | "unavailable" => json!(word),
+                refusal => json!({ "refused": refusal }),
+            };
+            let mut offer = offer(expect);
+            if !is_whole {
+                let part = &mut offer["capture"]["form"]["offer"]["parts"][0];
+                part.as_object_mut().expect("a part").remove("by");
+            }
+            let case = case([steps.clone(), vec![offer]].concat());
+            let loads = case.check().is_ok();
+            let is_met = answers.split(' ').any(|answer| answer == *word);
+            assert_eq!(loads, is_met, "row {number}, {word}");
+            // It cuts no work at a deadline, so it answers `unavailable` behind the loss of the store alone.
+            if loads && (*word != "unavailable" || loses) {
+                let passed = passes(ScriptedProvider::optional_operations(), case);
+                assert!(passed, "row {number}, {word}");
+            }
+        }
+    }
+    // Under another gateway's handle it is denied though both bindings allow it, and that gateway is one of the case's.
+    let mut elsewhere = offer(json!("denied"));
+    elsewhere["capture"]["handle_of"] = json!("h");
+    let refused = case(behind(&[elsewhere.clone()])).check();
+    assert!(refused.expect_err("none declares it").contains("\"h\""));
+    let mut other = captures.clone();
+    other[0]["bind"]["gateway"] = json!("h");
+    let both = case(behind(&[other, vec![elsewhere]].concat()));
+    assert!(passes(ScriptedProvider::optional_operations(), both));
 }

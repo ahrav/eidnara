@@ -1,0 +1,17 @@
+{
+  "name": "a Find or a Read with a member that lists capture, or that carries an offer, is refused, and the binding, whose Bind listed no capture, denies an offer behind them as ahead of them",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "own", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "the memory that each of these leaves served alone", "writer": "assistant", "lineage": "own"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "name": "before", "expect": {"count": 1, "includes": ["own"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-fourth-kite", "by": "user", "text": "delta is the word for a wooden kite"}]}}, "expect": "denied"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "extra": {"operations": ["find", "capture", "infer"]}, "expect": {"refused": "malformed_request"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "extra": {"operations": ["read", "capture", "infer"]}, "expect": {"refused": "malformed_request"}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "extra": {"offer": {"parts": [{"id": "a-fourth-kite", "by": "user", "text": "delta is the word for a wooden kite"}]}}, "expect": {"refused": "malformed_request"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "extra": {"offer": {"parts": [{"id": "a-fourth-kite", "by": "user", "text": "delta is the word for a wooden kite"}]}}, "expect": {"refused": "malformed_request"}}},
+    {"capture": {"gateway": "g", "deadline_ms": 1000, "form": {"offer": {"parts": [{"id": "a-fourth-kite", "by": "user", "text": "delta is the word for a wooden kite"}]}}, "expect": "denied"}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "before"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "own"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "own"}}}
+  ]
+}

@@ -3339,7 +3339,7 @@ fn every_reach_case_passes_on_a_real_build() {
 /// `summarize` and `edit`, so the cases that need one are not served.
 #[test]
 fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
-    passes_on_a_real_build(&fixtures_version_2_dir(), 34, 8);
+    passes_on_a_real_build(&fixtures_version_2_dir(), 41, 10);
 }
 
 /// The build's own matcher, which counts the terms of a query of forty and more in one pass over a text: it finds a

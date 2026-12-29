@@ -1,7 +1,7 @@
 //! The conformance suite of the portable contract.
 //!
-//! A case file states setup statements, Bind, `reach`, `end`, `write`, Find and Read calls and the answers it expects, by
-//! case-local names alone. [`load_cases`] reads the case files of a directory and refuses the whole set at the first file
+//! A case file states setup statements, Bind, `reach`, `end`, `write`, `capture`, Find and Read calls and the answers it
+//! expects, by case-local names alone. [`load_cases`] reads the case files of a directory and refuses the whole set at the first file
 //! with an unknown statement, an unknown field or word, an expectation that no answer can meet, or a fifth gateway
 //! bound at once. The suite
 //! runs the cases against any [`Provider`]: a scripted peer, a real build or a test stub. Each case passes,
@@ -12,7 +12,7 @@
 //!
 //! A case needs the capability it names and the operation of each Find and Read on each source that the Bind
 //! request of the call's own binding allows, unless the call's line is malformed or the case expects the call
-//! refused, or a call joined to it forces that source `denied`, and `write` where a binding allows its `write`, and each
+//! refused, or a call joined to it forces that source `denied`, and `write` or `capture` where a binding allows one, and each
 //! operation that a Bind expects under `unsupported`
 //! ([`Case::capability`]). The first accepted Bind
 //! answer of the case classes it: the case is not served exactly when that answer's capabilities lack one it
@@ -24,14 +24,14 @@
 //!
 //! A case of version 2 of the contract can send `reach` ([`ReachCall`]) on a binding of that version, and name a memory
 //! of a workspace it mapped under the alias that reaches it. It can send `end` ([`EndCall`]) there too, behind which a
-//! source it ended is held to reach nothing, and `write` ([`WriteCall`]), which is held to `denied` wherever its binding
-//! does not allow it. A build lists its capabilities for each version alone, so the
+//! source it ended is held to reach nothing, and `write` ([`WriteCall`]) and `capture` ([`CaptureCall`]),
+//! each of which is held to `denied` wherever its binding does not allow it. A build lists its capabilities for each version alone, so the
 //! run compares a Bind answer's list with those of its own version, and with every other of the case in the sources that
 //! take candidates, which are the same under each version. No case of the release is one:
 //! [`ScriptedProvider::optional_operations`] serves this crate's own. [`ScriptedProvider::both_versions`] and the gateway
 //! of the same commit serve those that need none of `capture`, `select`, `summarize` and `edit`, words that a build lists
 //! for `memory` once it serves them; a case of these holds what Bind's answer names under `unsupported`
-//! ([`BindExpect::Bound`]). Each case that binds version 2 or sends a `reach`, an `end` or a `write` fails behind
+//! ([`BindExpect::Bound`]). Each case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` fails behind
 //! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone, and five of version 2's cases ask more
 //! than the contract. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records by their
 //! count of terms, where the contract leaves scoring to the provider. The last of these and
@@ -85,14 +85,15 @@ use std::time::Duration;
 #[cfg(unix)]
 pub use build_provider::{BuildProvider, Launch};
 pub use case::{
-    BindCall, BindExpect, CAUTIONED_SOURCE, Case, CaseError, CautionStatement, CloseCall,
-    CorrectStatement, EndCall, EndExpect, FindCall, FindExpect, HideStatement, KeyRef, LabelWord,
-    Needed, PutStatement, ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect, ReadWord,
-    RetireStatement, Step, WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect, load_cases,
+    BindCall, BindExpect, CAUTIONED_SOURCE, CaptureCall, CaptureCallForm, CaptureExpect, Case,
+    CaseError, CautionStatement, CloseCall, CorrectStatement, EndCall, EndExpect, FindCall,
+    FindExpect, HideStatement, KeyRef, LabelWord, Needed, PutStatement, ReachCall, ReachEntry,
+    ReachExpect, ReadCall, ReadExpect, ReadWord, RetireStatement, Step, WorkspaceStatement,
+    WriteCall, WriteCallForm, WriteExpect, load_cases,
 };
 pub use provider::{
-    Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState,
-    Stored,
+    Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,
+    StoreState, Stored,
 };
 pub use scripted::{DERIVED_SOURCE, ScriptedProvider};
 pub use suite::{

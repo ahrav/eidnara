@@ -30,7 +30,9 @@ use serde::de::{DeserializeOwned, Error as _, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 
-use crate::provider::{BIND_FIELDS, Caution, FIND_FIELDS, READ_FIELDS, Sent, StoreState};
+use crate::provider::{
+    BIND_FIELDS, Caution, FIND_FIELDS, READ_FIELDS, Sent, SentCapture, StoreState,
+};
 use crate::suite::REQUEST_IDS;
 
 const MAX_WORKSPACE_NAME_BYTES: usize = 200;
@@ -174,8 +176,8 @@ pub struct Case {
     /// for a source, but that a prefix may vouch for its cut where a longer Find reports the scan bound, and that
     /// report is `denied` where one of them expects it so or its binding does not allow it, and Reads
     /// joined by `equal_to` answer `denied` where one of them expects it or its binding does not allow it. A `write` that
-    /// its binding allows needs `write` on `memory`, and any other adds no need. A Bind that expects `unsupported` needs
-    /// each operation it names there on `memory`. A case
+    /// its binding allows needs `write` on `memory`, a `capture` that its binding allows `capture` there, and any other of
+    /// the two adds no need. A Bind that expects `unsupported` needs each operation it names there on `memory`. A case
     /// is not served when the first accepted Bind answer of the case does not list each capability it needs; a
     /// case that needs none always runs. A case that states a caution or hides a memory also needs Find on
     /// [`CAUTIONED_SOURCE`]. No capability lists an alias that a `reach` mapped: a
@@ -219,6 +221,7 @@ pub enum Step {
     Reach(ReachCall),
     End(EndCall),
     Write(WriteCall),
+    Capture(CaptureCall),
     Find(FindCall),
     Read(ReadCall),
     Close(CloseCall),
@@ -319,8 +322,8 @@ pub enum BindExpect {
     /// A handle for one of the request's versions, with the scope the request named. Once an expected
     /// `unsupported_version` refusal of the case has listed the served versions, the version is `choose_version` of
     /// that list and the request's versions. A Bind that offers version 2 beside another, and lists another source than
-    /// `memory` or `host_records`, states its version, unless another Bind of the case, or a `reach`, an `end` or a `write` that expects
-    /// another word than `malformed_request`, leaves one of those offered or shows the highest of them served.
+    /// `memory` or `host_records`, states its version, unless another Bind of the case, or a `reach`, an `end`, a
+    /// `write` or a `capture` that expects another word than `malformed_request`, leaves one of those offered or shows the highest of them served.
     Bound {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         version: Option<u32>,
@@ -444,6 +447,36 @@ pub enum WriteExpect {
     Changed,
     Missing,
     /// The binding does not allow the `write`, and the build defines it.
+    Denied,
+    Unavailable,
+    Refused(#[serde(deserialize_with = "closed")] Refusal),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CaptureCall {
+    pub gateway: String,
+    pub deadline_ms: u32,
+    pub form: CaptureCallForm,
+    /// Another gateway whose binding's handle the call sends in place of its own gateway's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub handle_of: Option<String>,
+    pub expect: CaptureExpect,
+}
+
+/// The form a `capture` sends.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum CaptureCallForm {
+    /// Each part goes on the line as the case writes it, so one out of the contract's form is sent to see it refused.
+    Offer { parts: Vec<Map<String, Value>> },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
+pub enum CaptureExpect {
+    Accepted,
+    /// The binding does not allow the `capture`, and the build defines it.
     Denied,
     Unavailable,
     Refused(#[serde(deserialize_with = "closed")] Refusal),
@@ -869,8 +902,8 @@ struct Declared {
     /// where a well-formed `reach` or `end` that no binding allows is refused.
     unserved_versions: HashSet<u32>,
     /// Sets of versions of which the build serves at least one each: what a Bind offers that is bound or refused behind
-    /// the choice of the version, or the one version it states, and version 2 where a `reach`, an `end` or a
-    /// `write` is answered otherwise.
+    /// the choice of the version, or the one version it states, and version 2 where a `reach`, an `end`, a
+    /// `write` or a `capture` is answered otherwise.
     needed_versions: Vec<Vec<u32>>,
     /// Whether a store state has made the store unavailable; nothing in the case restores it.
     unavailable: bool,
@@ -878,7 +911,7 @@ struct Declared {
     moved: HashSet<String>,
     /// The capabilities the case needs, which serve it once a Bind classes the case: the one it names, then, in the
     /// order of its steps, those that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE` for a caution or a
-    /// hide and `write` on `memory` for a `write` that its binding allows, then those of its Finds and Reads.
+    /// hide and `write` or `capture` on `memory` for one that its binding allows, then those of its Finds and Reads.
     needed: Vec<Needed>,
 }
 
@@ -1007,7 +1040,7 @@ impl Declared {
         self.classed && self.needed.contains(needed)
     }
 
-    /// Refuses a call that a gateway which has ended answers with no word: an `end`, a `write`, and
+    /// Refuses a call that a gateway which has ended answers with no word: an `end`, a `write`, a `capture`, and
     /// a Bind where the last listed `end`.
     fn stands(&self, gateway: &str) -> Result<(), String> {
         match self.gateways.get(gateway) {
@@ -1746,11 +1779,12 @@ impl Grant {
     }
 
     /// Whether the binding allows the operation on the source. Under version 2 every source but `memory` and
-    /// `host_records` is an alias, which a `reach` has to map first. A `write` is allowed under version 2 alone, and of
-    /// `memory` alone.
+    /// `host_records` is an alias, which a `reach` has to map first. A `write` and a `capture` are allowed under version 2
+    /// alone, and of `memory` alone.
     pub(crate) fn allows(&self, source: &str, operation: Operation) -> bool {
-        if operation == Operation::Write {
-            return self.version == Some(CONTRACT_VERSION_2) && self.lists_a_write_of(source);
+        if matches!(operation, Operation::Write | Operation::Capture) {
+            return self.version == Some(CONTRACT_VERSION_2)
+                && self.admits_under_version_2(source, operation);
         }
         self.operations.iter().any(|word| word == operation.word())
             && self.sources.iter().any(|allowed| allowed == source)
@@ -1759,11 +1793,14 @@ impl Grant {
                 || self.of_records(source))
     }
 
-    /// Whether the binding's `operations` and `sources` admit a `write` of the source under version 2.
-    fn lists_a_write_of(&self, source: &str) -> bool {
+    /// Whether the binding's `operations` and `sources` admit a `write` or a `capture` of the source under version 2. A
+    /// `capture` that the binding lacks for want of inference is not admitted.
+    fn admits_under_version_2(&self, source: &str, operation: Operation) -> bool {
+        let lacked = lacking_inference(&self.operations);
         source == MEMORY_SOURCE
-            && self.lists(Operation::Write.word())
+            && self.lists(operation.word())
             && self.sources.iter().any(|listed| listed == source)
+            && !lacked.iter().any(|entry| entry.operation == operation)
     }
 
     /// Whether the source answers from the records of a workspace: `memory`, or an alias that a `reach` mapped.
@@ -1850,6 +1887,7 @@ impl Case {
                 Step::Reach(reach) => reach.expect != ReachExpect::Refused(malformed),
                 Step::End(end) => end.expect != EndExpect::Refused(malformed),
                 Step::Write(write) => write.expect != WriteExpect::Refused(malformed),
+                Step::Capture(capture) => capture.expect != CaptureExpect::Refused(malformed),
                 _ => false,
             };
             let version_2 = vec![CONTRACT_VERSION_2];
@@ -1876,6 +1914,7 @@ impl Case {
                     | Step::Reach(_)
                     | Step::End(_)
                     | Step::Write(_)
+                    | Step::Capture(_)
                     | Step::Find(_)
                     | Step::Read(_)
             )
@@ -2035,6 +2074,7 @@ impl Case {
             Step::Reach(reach) => reach.check(declared)?,
             Step::End(end) => end.check(declared)?,
             Step::Write(write) => write.check(declared)?,
+            Step::Capture(capture) => capture.check(declared)?,
             Step::Close(close) => {
                 if declared.gateways.remove(&close.gateway).is_none() {
                     return Err(format!(
@@ -2604,8 +2644,9 @@ impl WriteCall {
         }
         let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
         let allows = |grant: &Grant| grant.allows(&self.source, Operation::Write);
-        let is_open =
-            |grant: &Grant| grant.may_be_version_2 && grant.lists_a_write_of(&self.source);
+        let is_open = |grant: &Grant| {
+            grant.may_be_version_2 && grant.admits_under_version_2(&self.source, Operation::Write)
+        };
         if grant.is_some_and(is_open) {
             return Err("the answer to this `write` turns on the version of its binding, so the Bind states it, or the case shows it".into());
         }
@@ -2688,6 +2729,57 @@ impl WriteCall {
             write_id: self.write_id.clone(),
             deadline_ms: self.deadline_ms,
             form,
+        }
+    }
+}
+
+impl CaptureCall {
+    fn check(&self, declared: &mut Declared) -> Result<(), String> {
+        declared.known_bound(self.handle_of.as_ref())?;
+        declared.stands(&self.gateway)?;
+        let may_find_the_loss = declared.unavailable && self.expect == CaptureExpect::Unavailable;
+        (declared.gateways).insert(self.gateway.clone(), may_find_the_loss);
+        let sent = self.sent(format!("{REQUEST_IDS}1"), "h".into());
+        if decode_request(&sent.line()).is_err() {
+            return match self.expect {
+                CaptureExpect::Refused(Refusal::MalformedRequest) => Ok(()),
+                _ => Err("the call's request is malformed, so it is refused".into()),
+            };
+        }
+        let operation = Operation::Capture;
+        let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
+        if grant.is_some_and(|grant| {
+            grant.may_be_version_2 && grant.admits_under_version_2(MEMORY_SOURCE, operation)
+        }) {
+            return Err("the answer to this `capture` turns on the version of its binding, so the Bind states it, or the case shows it".into());
+        }
+        let allowed = grant.is_some_and(|grant| grant.allows(MEMORY_SOURCE, operation));
+        let met = match self.expect {
+            CaptureExpect::Denied => !allowed,
+            CaptureExpect::Unavailable => allowed,
+            CaptureExpect::Accepted => allowed && !declared.unavailable,
+            CaptureExpect::Refused(_) => false,
+        };
+        if !met {
+            let allows = if allowed { "allows" } else { "does not allow" };
+            return Err(format!(
+                "no answer to this `capture`, which the binding {allows}, is {:?}",
+                self.expect
+            ));
+        }
+        if allowed {
+            let source = MEMORY_SOURCE.into();
+            union(&mut declared.needed, &[Needed { source, operation }]);
+        }
+        Ok(())
+    }
+
+    pub(crate) fn sent(&self, request_id: String, handle: String) -> SentCapture {
+        SentCapture {
+            request_id,
+            handle,
+            deadline_ms: self.deadline_ms,
+            form: self.form.clone(),
         }
     }
 }

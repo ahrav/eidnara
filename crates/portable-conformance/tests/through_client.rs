@@ -1252,7 +1252,7 @@ fn the_far_end_refuses_a_line_over_the_bound_and_serves_the_next() {
 #[test]
 fn a_line_named_for_a_word_that_has_no_request_is_refused_and_reaches_no_provider() {
     let words = ["capture", "select", "summarize", "edit", "infer"];
-    for word in words {
+    for &word in &words[1..] {
         let mut case = case(json!([find_victor()]));
         let Step::Bind(bind) = &mut case.steps[2] else {
             panic!("the case binds at its step 2");

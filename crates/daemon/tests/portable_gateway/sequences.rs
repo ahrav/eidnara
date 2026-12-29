@@ -751,8 +751,8 @@ impl Side<'_> {
                 })
             }
             Step::Hide(_) => unreachable!("the mask holds every hide"),
-            Step::Reach(_) | Step::End(_) | Step::Write(_) => {
-                unreachable!("no sequence draws a `reach`, an `end` or a `write`")
+            Step::Reach(_) | Step::End(_) | Step::Write(_) | Step::Capture(_) => {
+                unreachable!("no sequence draws a `reach`, an `end`, a `write` or a `capture`")
             }
         }
     }

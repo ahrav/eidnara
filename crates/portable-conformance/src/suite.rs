@@ -2,8 +2,8 @@
 //!
 //! Each call uses a fresh request id. The answer's id must match the id the contract decoder reads from the sent
 //! line: the sent id, or none for a line refused unread. The suite sends each call once and waits for its
-//! answer. The provider bounds that wait: Find, Read and `write` by the request's deadline plus the client's grace, and
-//! each other call by a provider-set timeout. Behind an answer its gateway may end behind, a provider over a process
+//! answer. The provider bounds that wait: Find, Read, `write` and `capture` by the request's deadline plus the client's grace,
+//! and each other call by a provider-set timeout. Behind an answer its gateway may end behind, a provider over a process
 //! first waits a bound of its own for that gateway's exit, ahead of the next call's wait.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -11,21 +11,21 @@ use std::path::Path;
 
 use portable_contract::{
     BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2, Capability,
-    Coverage, EndBody, EndOutcome, EndRequest, FindBody, FindRequest, FindResult, Freshness,
-    HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, MemoryContent, NAME_BYTES, Operation,
-    ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Retention, Scope, Unsupported, WriteBody, WriteForm, WriteOutcome, choose_version,
-    decode_request,
+    CaptureBody, CaptureOutcome, Coverage, EndBody, EndOutcome, EndRequest, FindBody, FindRequest,
+    FindResult, Freshness, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES,
+    MAX_REVISION, MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, Malformed, MemoryContent,
+    NAME_BYTES, Operation, ReachBody, ReachOutcome, ReachRequest, ReachSource, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, Retention, Scope, Unsupported, WriteBody, WriteForm,
+    WriteOutcome, choose_version, decode_request,
 };
 use serde::Serialize;
 use serde_json::Map;
 
 use crate::case::{
-    BindCall, BindExpect, Case, CaseError, EndCall, EndExpect, FindCall, FindExpect, Grant, KeyRef,
-    MEMORY_SOURCE, Needed, ReachCall, ReachExpect, ReadCall, ReadWord, Step, WorkspaceStatement,
-    WriteCall, WriteExpect, holds_alike, load_cases, may_name, of_contract, one_report,
-    source_name,
+    BindCall, BindExpect, CaptureCall, CaptureExpect, Case, CaseError, EndCall, EndExpect,
+    FindCall, FindExpect, Grant, KeyRef, MEMORY_SOURCE, Needed, ReachCall, ReachExpect, ReadCall,
+    ReadWord, Step, WorkspaceStatement, WriteCall, WriteExpect, holds_alike, load_cases, may_name,
+    of_contract, one_report, source_name,
 };
 use crate::provider::{
     Caution, MAX_ROOT_BYTES, Memory, PROGRAM_FAILED, Provider, ProviderError, Sent, Statement,
@@ -55,8 +55,8 @@ pub struct Report {
     pub cases: Vec<CaseReport>,
     /// Every case that was not served, with the first capability it lacks: the one it names, then, by its first step that
     /// needs one of these, an operation on `memory` that a Bind expects under `unsupported`, Find on `CAUTIONED_SOURCE`
-    /// where it states a caution or hides a memory and `write` on `memory` where a binding allows its `write`, else the first that its Finds and then its
-    /// Reads need. The case may lack others, and `listed_but_not_served` weighs each.
+    /// where it states a caution or hides a memory and `write` or `capture` on `memory` where a binding allows one, else the
+    /// first that its Finds and then its Reads need. The case may lack others, and `listed_but_not_served` weighs each.
     pub not_served: Vec<NotServed>,
     /// The cases that were not served although a Bind answer of the run, of the version that the case's own Bind answer
     /// is of, lists a capability which that answer lacked. Any of them fails the run.
@@ -216,7 +216,7 @@ struct CaseState {
     /// The versions the build serves, once an `unsupported_version` refusal of the case has listed them.
     served: Option<Vec<u32>>,
     /// Whether the build serves a version, for each that a binding of the case has shown served or not, and version 2
-    /// where the answer to a `reach`, an `end` or a `write` has.
+    /// where the answer to a `reach`, an `end`, a `write` or a `capture` has.
     versions: BTreeMap<u32, bool>,
     finds: HashMap<String, FindBody>,
     reads: HashMap<String, ReadBody>,
@@ -526,6 +526,7 @@ impl Run<'_> {
             Step::Reach(reach) => self.reach(state, reach)?,
             Step::End(end) => self.end(state, end)?,
             Step::Write(write) => self.write(state, write)?,
+            Step::Capture(capture) => self.capture(state, capture)?,
             Step::Find(find) => self.find(state, find)?,
             Step::Read(read) => self.read(state, read)?,
             // A call on the gateway sends the closed handle after this, so a close that ends nothing is seen.
@@ -901,6 +902,43 @@ impl Run<'_> {
         {
             return Err(
                 "a `write` answers denied exactly where its binding does not allow it".into(),
+            );
+        }
+        state.shows_version(CONTRACT_VERSION_2, true)
+    }
+
+    /// Holds a `capture` to its case and to its binding as [`Run::write`] holds a `write`.
+    fn capture(&mut self, state: &mut CaseState, capture: &CaptureCall) -> Result<(), String> {
+        let (gateway, handle_of) = (&capture.gateway, capture.handle_of.as_ref());
+        let handle = state.handle(handle_of.unwrap_or(gateway));
+        let sent = capture.sent(self.request_id(), handle);
+        let answer = self.provider.capture(gateway, &sent).map_err(failed)?;
+        let (id, malformed) = judged(&sent.line());
+        echoed(id.as_deref(), answer.request_id.as_deref())?;
+        encodes(&answer.body)?;
+        let answered = match answer.body {
+            CaptureBody::Refused { refusal } => CaptureExpect::Refused(refusal),
+            CaptureBody::Answered { outcome } => match outcome {
+                CaptureOutcome::Accepted => CaptureExpect::Accepted,
+                CaptureOutcome::Denied => CaptureExpect::Denied,
+                CaptureOutcome::Unavailable => CaptureExpect::Unavailable,
+                _ => return Err("the `capture` answers a word this suite does not know".into()),
+            },
+        };
+        if answered != capture.expect {
+            return Err(format!(
+                "expected the `capture` to answer {:?}, it answers {answered:?}",
+                capture.expect
+            ));
+        }
+        if malformed {
+            return Ok(());
+        }
+        if state.allows(gateway, handle_of, MEMORY_SOURCE, Operation::Capture)
+            == (answered == CaptureExpect::Denied)
+        {
+            return Err(
+                "a `capture` answers denied exactly where its binding does not allow it".into(),
             );
         }
         state.shows_version(CONTRACT_VERSION_2, true)
