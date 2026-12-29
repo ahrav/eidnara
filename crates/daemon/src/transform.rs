@@ -1988,6 +1988,9 @@ pub struct HistorySummarizerDiagnostics {
     /// The configured models that a Pi session's daemon calls ended on because Pi does not have them; absent where there are none.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     pub refused_models: Option<RefusedModels>,
+    /// Whether eight runs of the session in a row, or more, ended without a summary, whatever the cause was. Absent where the pass did not load the state that counts them.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub keeps_failing: Option<bool>,
 }
 
 /// The configured models that Pi does not have.
@@ -2017,6 +2020,7 @@ impl HistorySummarizerDiagnostics {
             last_failure: None,
             project_memory: None,
             refused_models: None,
+            keeps_failing: None,
         }
     }
 }

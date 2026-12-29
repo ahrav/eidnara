@@ -427,6 +427,49 @@ describe("a session whose requests are refused", () => {
 });
 
 describe("transform session client over plain data", () => {
+    const MISSING = [{ named: "openai/gpt", taken: "openai/gpt-mini" }];
+    it.each<[string, unknown, object]>([
+        [
+            "keeps failing",
+            { fired: false, no_fire: "backoff", keeps_failing: true },
+            { keepsFailing: true },
+        ],
+        [
+            "has failed less often",
+            { fired: false, no_fire: "backoff", keeps_failing: false },
+            { keepsFailing: false },
+        ],
+        ["the daemon did not look at", { fired: false, no_fire: "native_authority" }, {}],
+        ["is told in no form that is known", { keeps_failing: "yes" }, {}],
+        ["is not told of", undefined, {}],
+        [
+            "has a notice of its own, since Pi has none of the models",
+            { keeps_failing: true, refused_models: { models: MISSING, summarizer_stopped: true } },
+            { refusedModels: { models: MISSING, summarizerStopped: true }, keepsFailing: false },
+        ],
+        [
+            "keeps failing with the model that Pi has",
+            { keeps_failing: true, refused_models: { models: MISSING } },
+            { refusedModels: { models: MISSING, summarizerStopped: false }, keepsFailing: true },
+        ],
+    ])("reports whether the session's summaries keep failing: one that %s", async (_, history_summarizer, told) => {
+        const transport = fakeTransport({
+            "transform.boundary": [() => ({ anchors: [] })],
+            transform: [
+                (body) => ({
+                    ...(foldReply(null)(body) as object),
+                    ...(history_summarizer ? { history_summarizer } : {}),
+                }),
+            ],
+        });
+        const client = createTransformSessionClient({ moduleClient: transport.client });
+        expect(await pass(client, new TransformCaptureAdmission(), plainHost(2))).toEqual({
+            kind: "applied",
+            boundary: null,
+            ...told,
+        });
+    });
+
     it("discovers an anchor through the id reader and reaches a steady state", async () => {
         const host = plainHost(10);
         const transport = fakeTransport({
