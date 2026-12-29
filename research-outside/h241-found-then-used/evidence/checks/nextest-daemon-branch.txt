@@ -1,0 +1,22 @@
+cargo +1.98 build -p daemon --all-features --locked --example direct_host_fixture
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1m 47s
+exit 0
+cargo +1.98 nextest run --profile ci -p daemon --all-features --locked --lib --test direct_host --test principal_records --test transform_canonical_memory
+    Starting 4432 tests across 4 binaries (19 tests skipped)
+        SLOW [> 60.000s] (─────────) daemon kernel_routes::chain::tests::with_the_memo_and_without_every_lookup_of_a_random_history_agrees
+     Summary [  97.753s] 4432 tests run: 4432 passed (1 slow), 19 skipped
+exit 0
+        PASS [   0.446s] (2124/4432) daemon tests::a_steady_pass_loads_meta_once_before_the_transform_and_the_full_row_once_after
+        PASS [   0.717s] (2195/4432) daemon tests::automatic_capture_commits_once_and_is_explicitly_retrievable
+the eleven that fail in one plain cargo test run of all, here:
+        PASS [   0.709s] (1172/4432) daemon kernel_routes::chain::tests::under_the_row_total_alone_a_ring_of_links_written_by_hand_ends_the_walk
+        PASS [   1.027s] (2282/4432) daemon tests::blocking_unit_tests::host_tests::a_run_that_waited_over_a_restart_asks_for_no_connection_ahead_of_a_pass
+        PASS [   0.572s] (2253/4432) daemon tests::blocking_unit_tests::host_tests::a_settled_direct_response_holds_its_decode_charges_until_it_publishes
+        PASS [   0.602s] (2258/4432) daemon tests::blocking_unit_tests::host_tests::request_cancel_waits_for_committed_transform_and_releases_scratch
+        PASS [   0.596s] (2257/4432) daemon tests::blocking_unit_tests::host_tests::route_close_keeps_binding_and_scratch_until_transform_finishes
+        PASS [   0.961s] (2280/4432) daemon tests::blocking_unit_tests::host_tests::the_host_starts_source_capture_after_the_response_settles
+        PASS [   1.600s] (2319/4432) daemon tests::blocking_unit_tests::host_tests::write_cancel_tests::a_capture_that_is_cancelled_while_it_waits_is_stored_behind_the_wait
+        PASS [   1.546s] (2314/4432) daemon tests::blocking_unit_tests::host_tests::write_cancel_tests::cancelled_kernel_commit_leaves_the_writer_wait_without_a_receipt
+        PASS [   0.498s] (2261/4432) daemon tests::blocking_unit_tests::host_tests::write_cancel_tests::cancelled_session_delete_still_finishes_after_its_gate_is_released
+        PASS [   1.558s] (2323/4432) daemon tests::blocking_unit_tests::host_tests::write_cancel_tests::cancelled_upload_page_joins_the_stopped_worker_and_releases_both_permits
+        PASS [   2.754s] (2453/4432) daemon tests::blocking_unit_tests::host_tests::write_cancel_tests::kernel_commit_deadline_expires_while_sqlite_still_holds_the_writer_lock
