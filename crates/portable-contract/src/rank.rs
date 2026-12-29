@@ -36,8 +36,9 @@ pub struct RankEntry<'a> {
 /// none does. Where the plugins split a word into shorter terms, they can match a row this function misses, and
 /// where this function keeps a word whole, the reverse. The comparison holds while both runtimes use the same
 /// version of Unicode's tables for lowering and for the two classes. [`rank`] differs from the plugins' search in
-/// six more places, which its documentation names: the tie of ids, a query of object ids, the count of terms, rows
-/// marked stale, the text of a captured memory and a query that is the id of a session or a message.
+/// seven more places, which its documentation names: the tie of ids, a query of object ids, the count of terms, rows
+/// marked stale, the label of a row, the text of a captured memory and a query that is the id of a session or a
+/// message.
 #[must_use]
 pub fn query_terms(query: &str) -> Vec<String> {
     let mut terms: Vec<String> = Vec::new();
@@ -67,7 +68,7 @@ pub fn query_terms(query: &str) -> Vec<String> {
 /// results. An entry's place depends on that entry alone, so a provider may rank page by page, keeping the
 /// results so far beside the next page.
 ///
-/// Beside the characters [`query_terms`] names, the plugins' search differs from this function in six places. It
+/// Beside the characters [`query_terms`] names, the plugins' search differs from this function in seven places. It
 /// breaks a tie of ids by locale, where this function compares their bytes. And it looks a query whose every token
 /// is an object id, bare or as an `id@commit` token, up by id before it ranks, and answers those rows whatever their
 /// text; this function ranks alone, reads a bare id as one term and an `id@commit` token as two, the id and the
@@ -75,8 +76,10 @@ pub fn query_terms(query: &str) -> Vec<String> {
 /// only where its text holds one of them. The contract's way from a key to its record is Read. The
 /// plugins' search keeps the first 16 distinct words of a query, where this function has no such bound. And where it
 /// ranks, it puts every matching row that the daemon tells it a person marked stale behind all others, however many
-/// terms each holds; this function knows no mark and orders by terms, recency and id alone. Of a memory that capture
-/// wrote, their snapshot scan matches the summary without the attribution it opens with and, of capture's record in the
+/// terms each holds; this function knows no mark and orders by terms, recency and id alone. Of the other rows that
+/// hold equally many terms, one the daemon serves unlabeled goes first there, then a labeled one, then work in progress
+/// that ended, each ahead of recency; this function knows no label. Of a memory that capture wrote, their snapshot scan
+/// matches the summary without the attribution it opens with and, of capture's record in the
 /// rationale, the `lead` and the `quote` alone; a rationale that is no such record it matches whole. And where the
 /// query, trimmed and in its own case, holds a term and equals the `session` or the `message` at the top of such a
 /// record, the scan counts every term as matched. This function ranks the text it is given and knows no record.
