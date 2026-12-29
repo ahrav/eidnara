@@ -1,0 +1,8 @@
+2026-12-29T08:25:39.908Z first start: the daemon serves 13 ms behind the first message, 10147 ms in all
+2026-12-29T08:25:45.655Z before the mark: "§7§ ## Session Notes\n\n- **#1**: when the sornek valve is touched, rule mem_eac1b8c08e14504b05cabd12df53b7c2 holds: value tiba551\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)"
+2026-12-29T08:25:45.656Z the mark: Disposition active -> stale, by mark_stale on mem_eac1b8c08e14504b05cabd12df53b7c2
+2026-12-29T08:25:45.656Z behind the mark: "§10§ ## Session Notes\n\n- **#1**: when the sornek valve is touched, rule mem_eac1b8c08e14504b05cabd12df53b7c2 holds: value tiba551\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)\n\nMemories that these notes cite and that project memory no longer holds as cited:\n- mem_eac1b8c08e14504b05cabd12df53b7c2: marked stale."
+2026-12-29T08:25:46.265Z note-oc end: daemon stop exit 0 in 432 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0

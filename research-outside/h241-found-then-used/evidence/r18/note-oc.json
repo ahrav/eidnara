@@ -1,0 +1,7 @@
+{
+ "id": "mem_eac1b8c08e14504b05cabd12df53b7c2",
+ "written": "§4§ Saved session note #1.",
+ "before": "§7§ ## Session Notes\n\n- **#1**: when the sornek valve is touched, rule mem_eac1b8c08e14504b05cabd12df53b7c2 holds: value tiba551\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)",
+ "marked": "Disposition active -> stale, by mark_stale on mem_eac1b8c08e14504b05cabd12df53b7c2",
+ "behind": "§10§ ## Session Notes\n\n- **#1**: when the sornek valve is touched, rule mem_eac1b8c08e14504b05cabd12df53b7c2 holds: value tiba551\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)\n\nMemories that these notes cite and that project memory no longer holds as cited:\n- mem_eac1b8c08e14504b05cabd12df53b7c2: marked stale."
+}
