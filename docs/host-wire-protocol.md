@@ -2781,7 +2781,15 @@ hold are fitted, whatever else the session recorded for the search alone, and th
 these facts. A summary that takes such a message away composes m0 anew for that, with the `materialize_reason`
 `coverage_fold` where no other reason composes it. Between two compositions the ones that have a line are read again
 by their ids at each pass, so one that is withdrawn or reads otherwise composes the block anew as any other line does,
-and one that has no line waits. Where no summary of Eidnara's stands, as behind a compaction by the harness itself,
+and one that has no line waits. The block of such a session also holds the element `<CHANGED_SINCE_STATED>`, under a
+bound of its own outside the budget: one line for each lasting fact of the session's own that had a line in its block
+and has since been replaced, marked stale, disputed or taken out, the newest change first, 8 at most. A line holds the
+fact's id and that word; for a replaced fact the id that replaced it, and that fact's text but where the block serves it
+as the session's own statement or the store holds it with the caution `outdated` or `disputed`; for a stale or a
+disputed fact its own text; each text only where the store serves it to the session's reader, and no word of a fact that
+is gone. The ids of these facts stay beside m0 with the ids of the served ones until the bound pushes the oldest out,
+and a pass asks what became of them by one lookup of their chains.
+Where no summary of Eidnara's stands, as behind a compaction by the harness itself,
 none joins until the next one does. A fact also comes back from a message that the user undid. A fact stays out where
 no whole message stands for it: that of an answer to a question, of a line comment, of the line of a command that runs in
 a subagent and of a piece of a message over the capture limit. So does work in progress, and, in a window with `suffix_follows`, a fact
