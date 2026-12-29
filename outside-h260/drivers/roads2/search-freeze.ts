@@ -26,6 +26,8 @@ const WRITES = Number(process.argv[5] ?? 0);
 const CUT_MS = Number(process.argv[6] ?? 200);
 /** "kill": a short life ends by SIGKILL of the daemon that this script started; "stop": by the launcher's stop. */
 const END = process.argv[7] ?? "stop";
+/** The largest count of short lives (the loop ends sooner where the allowance is spent). */
+const MAX_LIVES = Number(process.argv[8] ?? 10);
 const daemonPid = (): number | undefined => {
     try {
         const lifecycle = JSON.parse(readFileSync(join(root.dataDir, "eidnara/run/host-lifecycle.json"), "utf8"));
@@ -115,7 +117,7 @@ await stop(root);
 log("record, behind the first stop", record());
 
 // 2
-for (let life = 1; life <= 10; life += 1) {
+for (let life = 1; life <= MAX_LIVES; life += 1) {
     const now0 = record();
     start(root);
     const began = Date.now();

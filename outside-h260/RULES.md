@@ -34,8 +34,8 @@ Read from the "Checked by the daemon" lines below, with each "not sure" counted 
 
 The rules that a run of the product's own roads broke are Q02 (a kill between a capture's two stores, ended by the
 next capture pass), U01, Q03 and Q05 (a session's delete cut by a kill, and what capture then stores), S01, S04 to
-S07 and S13 (a copy put back without all three of `eidnara`, `search-families` and `search-lifecycle`), S14 (three
-daemon lives that end inside the restart's rebuild of the search), E01 (an
+S07 and S13 (a copy put back without all three of `eidnara`, `search-families` and `search-lifecycle`), S14 (two
+daemon lives in a row that end inside the restart's rebuild of the search), E01 (an
 erase that its caller did not carry to `done`), and the residues K12 and K22 (which the next start cleans), K13, S08
 and S11 (which nothing takes). `README.md` beside this file has the table.
 
@@ -440,7 +440,7 @@ and S11 (which nothing takes). `README.md` beside this file has the table.
 ### S14 (break) search: a rebuild that the lifecycle's record holds in work has an episode of its allowance left
 
 - Made true by: a rebuild's slice that reaches the tip completes the attempt and the record moves under `current`; "each slice that stops before the family reaches the tip spends one episode, so a record whose slices keep stopping short is blocked once its allowance is spent" (`docs/search-projection.md:181-183`). The allowance is 3 and an undisturbed rebuild spends 2.
-- Can be broken by: daemon lives that end inside a rebuild's slice. Every start behind a stop that left the family behind the tip begins a rebuild (cause `CatchUpHoldLost`); three SIGKILLs, each at the moment the record showed its next episode (5.0 to 5.1 s behind a start), spent the allowance of a root of 250 memories (finding `search-frozen-behind-short-lives`). In the kill runs the search checkpoint of all eight lineages stood still from kill 19 to 27 on, through the 28 to 37 kills and starts that followed.
+- Can be broken by: daemon lives that end inside a rebuild's slice. Every start behind a stop that left the family behind the tip begins a rebuild (cause `CatchUpHoldLost`); two SIGKILLs in a row, each at the moment the record showed its next episode (5.0 to 5.1 s behind a start), left the rebuild of a root of 250 memories one episode short, and the third life spent the last (finding `search-frozen-behind-short-lives`; one such kill is survived). In the kill runs the search checkpoint of all eight lineages stood still from kill 19 to 27 on, through the 28 to 37 kills and starts that followed.
 - Checked by the daemon: at a use, by the slice loop, which reports `did not advance: every episode of the allowance is consumed` in the search's status and refuses admission (`no_family`) or keeps serving the selected family; `search rebuild` then answers `not_current`. A record with no staged seed is renewed when its deadline (4 hours) passes; one with a staged seed is left for the operator.
 - Document: `docs/search-projection.md:176-185` and its section "Expiry and renewal".
 
