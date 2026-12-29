@@ -404,7 +404,10 @@ repository.
   project's statement records, retired ones included, picks out by its stored text each record of a key, with
   no cap on rows or bytes, and reads of those records in batches, as the committed tip serves them, map each key to the
   memories they name. The scan runs on the interruptible reader for at most one second (`STATEMENT_SCAN`) of
-  the publication's five, and one lookup reads at most 1,024 matched records (`MATCHED_RECORDS`). Inside the commit, a store that holds a later commit is scanned over the commits
+  the publication's five, and one lookup reads at most 1,024 matched records (`MATCHED_RECORDS`). For a plan
+  that holds an agent's report or a relayed text a second scan, under the same scope, reads the memories in the words of
+  those reports, in what the first leaves of the second and of the 1,024. Where it is cut, the lookup of the user's own
+  statement is not. Inside the commit, a store that holds a later commit is scanned over the commits
   since alone, and the matched records are read at the commit's predecessor; a store of another incarnation
   fails the publication, which is tried again: the writer guard keeps every commit and restore out until the plan
   writes, so the commit acts on the records of its own snapshot. Inside the commit, before the plan writes,
@@ -424,7 +427,9 @@ repository.
   the plan is kept. A lookup that met a damaged or unusual row is the other case: a record whose memory id does not
   decode, a live row with no served row or no decision row, a capture row whose rationale does not decode, or an
   admission the Kernel refuses to read. With no approved match found and none that was taken out,
-  such a statement is written as it was before this check, and the commit logs one line naming it.
+  such a statement is written as it was before this check, and the commit logs one line naming it. A row's reason in
+  prose, which a revision by the agent's memory tool leaves, is no such row for an agent's report or a relayed text
+  without a lead.
 - Reason: a statement record holds the text and the memory id of every approved capture statement, and a user's
   rejection of the memory leaves the record visible, so one read finds both the copies two sessions race to write and
   the statements the user rejected. The rejected state is the state the user's rejection gave the same words, so the
