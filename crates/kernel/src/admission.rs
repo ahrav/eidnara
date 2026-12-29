@@ -3681,11 +3681,10 @@ impl KernelStore {
     /// checks that the commits of the rows it reads do not grow as their rowids fall, and that the scope's newest
     /// row, where its rowid passes the walk's first row, is newer than the walk's newest commit; on a row out of
     /// order there it walks the commit index instead. A decision out of that order which neither check meets can be
-    /// left out, with no cut. Where two to [`MOST_WALKED_SCOPES`] scopes that can match name `project` (a principal's
-    /// own scope beside its workspace's), the walk reads those scopes' decisions through the scope index as well, the
-    /// newest row of them first ([`walk_scopes`]), and its cost follows their decisions alone. Otherwise the walk reads
-    /// the commit index and passes over each decision of another scope, and each scope id that is not UTF-8, before
-    /// its payload is read.
+    /// left out, with no cut. Where exactly two scopes that can match name `project` (a principal's own scope beside
+    /// its workspace's), the walk reads the decisions of both through the scope index as well, the newest row of the
+    /// two first, and its cost follows their decisions alone. Otherwise the walk reads the commit index and passes
+    /// over each decision of another scope, and each scope id that is not UTF-8, before its payload is read.
     ///
     /// `own_scope` names the caller's own scope, which the walk checks first, in its own read transaction, as
     /// [`Self::visible_chunk_as_of_in_scope`] checks it.
