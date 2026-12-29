@@ -790,6 +790,7 @@ impl Side<'_> {
                 mut capabilities,
                 unsupported,
                 scope,
+                ..
             } => {
                 // A sequence asks `memory` alone, so the providers are compared in what they list for it.
                 capabilities.retain(|capability| capability.source == "memory");

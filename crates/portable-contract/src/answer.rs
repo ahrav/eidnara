@@ -10,7 +10,7 @@ use crate::json::{self, Reader, Text};
 use crate::request::{present, word_ok};
 use crate::{
     CONTRACT_VERSION_2, HANDLE_BYTES, KEY_BYTES, MAX_LINEAGE_BYTES, MAX_LIST_ENTRIES, MAX_REVISION,
-    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, NAME_BYTES, Operation, WORD_BYTES,
+    MAX_SOURCE_KIND_BYTES, MAX_TEXT_FIELD_BYTES, NAME_BYTES, Operation, STORE_BYTES, WORD_BYTES,
 };
 
 /// Decodes one answer line, given with or without its line feed; `None` when the line holds [`MAX_LINE_BYTES`]
@@ -266,12 +266,16 @@ impl Sealed for BindAnswer {
         let classed = version == CONTRACT_VERSION_2;
         let mut list = Reader::new(capabilities?);
         let capabilities = entries(&mut list, false, |entry| capability(entry, classed))??;
-        // `unsupported` is a member under version 2 alone, so it is read in a pass of its own once the version is known,
-        // and a line of another version may hold anything there.
-        let mut unsupported = None;
+        // `unsupported` and `store` are members under version 2 alone, so they are read in a pass of their own once the
+        // version is known, and a line of another version may hold anything there.
+        let (mut unsupported, mut store) = (None, None);
         if classed {
-            whole.object(&["unsupported"], |line, _| {
-                unsupported = entries(line, false, self::unsupported)?;
+            whole.object(&["unsupported", "store"], |line, member| {
+                match member {
+                    0 => unsupported = entries(line, false, self::unsupported)?,
+                    // A value that is no word of the bound reads as absent, which claims nothing.
+                    _ => store = line.string()?.filter(|word| word.within(STORE_BYTES)),
+                }
                 Some(())
             })?;
         }
@@ -287,6 +291,7 @@ impl Sealed for BindAnswer {
                     workspace: workspace.into_string(),
                     principal: principal.into_string(),
                 },
+                store: store.map(Text::into_string),
             },
         })
     }
@@ -758,6 +763,11 @@ pub enum BindBody {
         )]
         unsupported: Vec<Unsupported>,
         scope: BindingScope,
+        /// The name of the history of the store that the binding reaches, under version 2 alone and where the provider
+        /// gives one. Two Binds that answer one name reach one store of which, as far as the provider can tell, no
+        /// history was put back in between. Another name, and none, confirm nothing that a host holds from before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        store: Option<String>,
     },
 }
 
@@ -775,6 +785,7 @@ impl std::fmt::Debug for BindBody {
                 capabilities,
                 unsupported,
                 scope,
+                store,
                 ..
             } => formatter
                 .debug_struct("Bound")
@@ -783,6 +794,7 @@ impl std::fmt::Debug for BindBody {
                 .field("capabilities", capabilities)
                 .field("unsupported", unsupported)
                 .field("scope", scope)
+                .field("store", store)
                 .finish(),
         }
     }

@@ -674,6 +674,7 @@ impl Provider for ScriptedProvider {
             capabilities: self.listed(version).map(named).collect(),
             unsupported,
             scope,
+            store: None,
         };
         Ok(BindAnswer { request_id, body })
     }

@@ -618,6 +618,7 @@ impl Provider for Stub {
                 ),
                 principal,
             },
+            store: None,
         }))
     }
 

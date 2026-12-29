@@ -350,7 +350,16 @@ pub trait Daemon: Sync {
         ids: &[&str],
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
+
+    /// The name that the daemon gives the history of its store, for a bound answer of version 2; `None` where it
+    /// publishes none, as while its store is not open. The default, for an implementation with no such name, gives none.
+    fn history(&self) -> Option<String> {
+        None
+    }
 }
+
+/// The file beside the connection file in which a daemon publishes the name of its store's history.
+pub const STORE_HISTORY_NAME: &str = "store-history";
 
 /// The daemon at a connection file, reached through the internal client, which holds the daemon's key.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -376,6 +385,18 @@ impl Wire {
 
 impl Daemon for Wire {
     type Route = Route;
+
+    /// Reads the name from the file `store-history` beside the connection file, where the daemon publishes it once its
+    /// store is open: a prototype's road that leaves the host wire as it is.
+    fn history(&self) -> Option<String> {
+        let published =
+            std::fs::read_to_string(self.connection_file.with_file_name(STORE_HISTORY_NAME));
+        let name = published.ok()?.trim_end().to_owned();
+        let is_name = !name.is_empty()
+            && name.len() <= 128
+            && name.bytes().all(|byte| byte.is_ascii_hexdigit());
+        is_name.then_some(name)
+    }
 
     async fn open(
         &self,

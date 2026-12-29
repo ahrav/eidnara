@@ -345,6 +345,8 @@ impl KernelOpenCoordinator {
         let mut backoff = policy.initial_backoff;
         let mut attempt = 0usize;
         let mut waiting = false;
+        // No Bind of a portable gateway reads the name of an earlier open's store while this one stands open.
+        crate::store_history::withdraw(&root);
         loop {
             if cancel.is_cancelled() {
                 self.mark_unavailable(UnavailableKind::Store);
@@ -363,6 +365,12 @@ impl KernelOpenCoordinator {
                     if cancel.is_cancelled() {
                         self.mark_unavailable(UnavailableKind::Store);
                         return;
+                    }
+                    // Ahead of the store's first served read, so a host that is answered from it can have its name.
+                    if let Ok(tip) = store.tip()
+                        && let Some(line) = crate::store_history::publish(&root, tip)
+                    {
+                        reportln!("{line}");
                     }
                     self.install(health::observed(store));
                     if attempt > 0 {

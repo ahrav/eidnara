@@ -338,6 +338,24 @@ A bound answer:
 | `capabilities` | list of objects | what the build serves, below | yes |
 | `unsupported` | list of objects | operations that the binding does not serve though the request and the capabilities both list them, each with a reason, below; sent under version 2 alone and left out where empty | no |
 | `scope` | object | `workspace` and `principal`, two strings as Bind named them | yes |
+| `store` | string | 1 to 128 bytes that name the history of the store the binding reaches, below; sent under version 2 alone and left out by a provider that gives none | no |
+
+`store` names the history of the store that the binding reaches and nothing else. It is an opaque word, the same for
+every binding that reaches that store, whatever its workspace and its principal, and it holds no position in the store
+and no measure of what the store holds. A host keeps the word beside each key, revision and text that it keeps past a
+binding's life. Where a later Bind answers the same word, its binding reaches the store that the earlier one reached,
+and the provider knows of no history of that store that was put back in between: what `content`, `changed` and
+`missing` then say of a kept pair, they say of the store the pair came from. Where a later Bind answers another word,
+or none, the provider vouches for neither: the store can be another one, or one that was put back from a copy, which
+serves a record that was retired, erased or corrected since the copy as it stood then. No answer of such a binding
+confirms or refutes what the host holds from before: a `missing` does not say that a record was deleted, a `complete`
+Find with no result does not say that nothing was kept, a `content` does not say that the record was never retired,
+and a `write` that the host sent to the earlier store is a first write here. A provider leaves the member out where it
+cannot name the history, as while its store is not open, and where the binding reaches no memory, as one made while
+memory is turned off does: beside the answers of such a binding, which are those of a project that holds no memory,
+the absent word tells a host that they confirm nothing. It tells what the time of an answer may tell already, and
+nothing of what the project or the store holds. What a provider can tell of a store that was put back is its
+own, and the section on what the default branch's build serves gives that build's.
 
 `version` is the highest version that both the request's `versions` and the build's served versions list. Every
 provider keeps this rule, and the crate's `choose_version` is its reference implementation, so a host that offers
@@ -1085,6 +1103,7 @@ and writes a new one in its place starts a new key, since no link joins the two.
 | `reserved_path_present` | Bind, `reach` | The machine has no process file system at `/proc`: mount it, or map an existing project. For a `reach`, do the same for the workspace of the entry at fault, then send a `reach` on the same binding. |
 | `daemon_unreachable` | Bind, `reach` | Where no daemon runs, start the daemon, then bind again; where one runs, start no daemon and bind again; retryable. Where one runs and the host command's `status`, run from the gateway's build, answers the reason `incompatible_daemon`, the daemon is of another build than the gateway: bind again only once that daemon is stopped and a daemon of the gateway's build is started, or bind through a gateway of the daemon's build. Where the host command answers the state `unavailable` with the reason `no_data_dir`, `data_dir_too_long` or `data_dir_insecure`, starting or binding again does not help until the data root is named as an absolute path or changed, as Deployment says, and the gateway is started anew with it, or until the root is made safe. The same gateway then serves it, except where the repair changes which links on the way to the root are followed: then the gateway is started anew too. For a `reach`, send it again on the same binding; where the daemon has ended since Bind, start a new gateway and bind again. |
 | `already_bound` | Bind | Use the first binding, or start a new gateway for another. |
+| another `store` word than the host kept, or none | Bind | Take every key, revision and text kept from an earlier binding as unconfirmed: read each pair again before use, take no `missing` and no `complete` Find with no result as a deletion, and send no `write` again as the write it was. |
 | `daemon_busy` | Bind, `reach` | Start no daemon: end a gateway that is no longer needed, or bind again later; retryable. For a `reach`, send it again on the same binding; where the daemon has ended since Bind, start a new gateway and bind again. |
 | `write_id_reused` | `write` | Not retryable: do not send it again under this `write_id`, and do not use a new `write_id` to settle the earlier write. |
 | `record_protected` | `write` | Not retryable: this change is not allowed for the requested pair. |
@@ -1701,6 +1720,16 @@ says so.
   hold. A Find for a principal with no such record, and one under version 1, scans as the section above states.
 - No `write` yet: the capability of `memory` lists no `write`, and a `write` that passes shape and ranges answers
   `denied`.
+- On a version 2 binding, Bind's answer holds `store` once the daemon's store is open: 32 hexadecimal digits. The
+  daemon keeps the word in a record beside its stores, outside the directory that a copy of the stores holds, with the
+  device and inode of the store's file and the store's highest commit at its last open. At an open it gives the store
+  a new word where the store's file is another one than the record names, as behind a copy put in its place, or where
+  the store stands below the record's commit. It keeps the word where a copy was written over the store's file in
+  place at or above that commit, and where the whole data root was put back with its record. A whole data root that
+  is moved within one file system keeps its word, and one that is copied to another place gets a new one. The build
+  reads one page of no object at Bind, with a bound of 2 seconds, and answers the word only where that page stands
+  above commit 0: a binding made while memory is turned off, or while a configuration file cannot be read whole, is
+  answered no word, and so is a binding to a store that holds no commit of any workspace.
 - No capture yet: the capability of `memory` lists none of `capture`, `select`, `summarize` and `edit`, and no bound
   answer holds `unsupported`.
 - The host command's `start` and `restart` name on standard error the cause of each refusal with the reason

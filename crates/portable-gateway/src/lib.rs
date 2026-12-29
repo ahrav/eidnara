@@ -230,6 +230,23 @@ pub use tools::{ToolLaunch, serve_tools};
 
 use find::{Clock, Met, Source};
 use identity::Identity;
+
+/// How long a Bind waits for the page that tells whether its route reads a store.
+const STORE_PAGE_LIMIT: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Whether `route` reads a store that has a commit: its page of no object stands above 0. A route whose memory is
+/// off stands at 0, as the route of a store with no commit does; a read that fails, as while the store is not open,
+/// tells nothing. Bind gives the name of the store's history only where this holds, so a binding that reaches no
+/// memory is answered none.
+async fn reads_a_store<D: Daemon>(daemon: &D, route: &D::Route) -> bool {
+    let nothing = Rows::Objects {
+        ids: &[],
+        as_of: None,
+    };
+    let page = daemon.read(route, nothing, STORE_PAGE_LIMIT).await.ok();
+    let page = page.and_then(|page| serde_json::from_slice::<serde_json::Value>(&page).ok());
+    page.is_some_and(|page| page["known_as_of"].as_u64().is_some_and(|at| at > 0))
+}
 use route::NotOpened;
 
 /// The source of the memory of Bind's own workspace, the one source a build of release 1 serves.
@@ -689,6 +706,12 @@ impl<D: Daemon> Gateway<D> {
         let served = (SERVED_OPERATIONS.into_iter())
             .filter(|operation| request.allows(*operation))
             .collect();
+        // Read behind the route's open, so the name is of the daemon that the binding reaches. A daemon that
+        // publishes none is asked for no page.
+        let store = match (version == CONTRACT_VERSION_2).then(|| self.daemon.history()) {
+            Some(Some(name)) if reads_a_store(&self.daemon, &route).await => Some(name),
+            _ => None,
+        };
         let handle = identity::new_handle();
         let scope = BindingScope {
             workspace: request.workspace.clone(),
@@ -716,6 +739,7 @@ impl<D: Daemon> Gateway<D> {
                 capabilities: capabilities(version),
                 unsupported: Vec::new(),
                 scope,
+                store,
             },
         }
     }

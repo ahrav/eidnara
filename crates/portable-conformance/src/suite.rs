@@ -590,6 +590,7 @@ impl Run<'_> {
                     capabilities,
                     unsupported,
                     scope,
+                    ..
                 },
             ) => {
                 if !request.versions.contains(&bound) {

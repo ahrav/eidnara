@@ -99,6 +99,7 @@ fn bind_answers_decode_and_encode_back() {
                     workspace: "ws-7".to_owned(),
                     principal: "p-1".to_owned(),
                 },
+                store: None,
             },
         }
     );
@@ -1897,6 +1898,50 @@ fn an_unknown_reason_keeps_its_entry_and_an_ill_formed_entry_is_dropped_alone() 
     assert_eq!(decoded::<BindAnswer>(&last), decoded(&first));
 }
 
+/// A bound answer of version 2 names its store's history in `store`. The name is read under version 2 alone, a value
+/// outside its bound or of another type reads as absent, which claims nothing, and a name is written back. A decoder
+/// that read the member under version 1 too, or that took a name of 129 bytes, would pass the other lines.
+#[test]
+fn a_bound_answer_of_version_2_names_its_stores_history() {
+    let store_of =
+        |line: &str| match decode_answer::<BindAnswer>(line.as_bytes()).map(|answer| answer.body) {
+            Some(BindBody::Bound { store, .. }) => Some(store),
+            _ => None,
+        };
+    let with = |version, member: &str| bound_line(version, &["find"], member);
+    assert_eq!(
+        store_of(&with(2, r#","store":"0f3a""#)),
+        Some(Some("0f3a".to_owned()))
+    );
+    assert_eq!(store_of(&with(2, "")), Some(None));
+    // Version 1 defines no such member: a line of it may hold anything there.
+    assert_eq!(store_of(&with(1, r#","store":"0f3a""#)), Some(None));
+    assert_eq!(store_of(&with(1, r#","store":7"#)), Some(None));
+    // The bound is 1 to 128 bytes; outside it, and for a value that is no string, the member reads as absent.
+    let longest = format!(r#","store":"{}""#, "a".repeat(128));
+    assert_eq!(store_of(&with(2, &longest)), Some(Some("a".repeat(128))));
+    let long = format!(r#","store":"{}""#, "a".repeat(129));
+    let absent = [
+        r#","store":"""#,
+        long.as_str(),
+        r#","store":7"#,
+        r#","store":null"#,
+        r#","store":["0f3a"]"#,
+    ];
+    for member in absent {
+        assert_eq!(store_of(&with(2, member)), Some(None), "{member}");
+    }
+    // A provider's answer with a name writes it, and one with none writes no member.
+    let named: BindAnswer = decoded(&with(2, r#","store":"0f3a""#));
+    assert!(
+        serde_json::to_string(&named)
+            .unwrap()
+            .contains(r#""store":"0f3a""#)
+    );
+    let unnamed: BindAnswer = decoded(&with(2, ""));
+    assert!(!serde_json::to_string(&unnamed).unwrap().contains("store"));
+}
+
 #[test]
 fn every_member_a_provider_encodes_decodes_back() {
     let bound = BindAnswer {
@@ -1915,6 +1960,7 @@ fn every_member_a_provider_encodes_decodes_back() {
                 workspace: "ws".to_owned(),
                 principal: "p".to_owned(),
             },
+            store: None,
         },
     };
     let refused = BindAnswer {

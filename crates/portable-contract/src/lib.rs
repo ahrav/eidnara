@@ -87,6 +87,9 @@ pub const REQUEST_ID_BYTES: (usize, usize) = (1, 128);
 /// The fewest and most bytes of a handle.
 pub const HANDLE_BYTES: (usize, usize) = (1, 128);
 
+/// The fewest and most bytes of the name that a bound answer of version 2 gives the history of its store.
+pub const STORE_BYTES: (usize, usize) = (1, 128);
+
 /// The fewest and most bytes of a workspace id, a principal and a host session.
 pub const NAME_BYTES: (usize, usize) = (1, 256);
 
