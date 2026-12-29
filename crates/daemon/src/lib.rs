@@ -40486,7 +40486,7 @@ mod tests {
         assert!(deleted.contains("\"ok\":true"), "{deleted}");
     }
 
-    /// One message is shown by all its blocks, live, in a window that projects: neither with one of two blocks changed, nor with the first of them alone, nor with a third behind them, nor marked synthetic, nor beside a tool result behind the window's head whose call it lacks. The control: with both blocks, as the one message.
+    /// One message is shown by all its blocks, live, in a window that projects: neither with one of two blocks changed, nor with the first of them alone, nor with a third behind them, nor marked synthetic, nor beside a tool result behind the window's head whose call it lacks or another message sent twice, which the session's own root answers for the window. The control: with both blocks, as the one message.
     #[tokio::test(flavor = "current_thread")]
     async fn a_stored_message_shown_in_part_or_as_synthetic_is_refused() {
         let (handler, store, _dir, _roots) = session_routed_at_a_second_root().await;
@@ -40506,15 +40506,19 @@ mod tests {
         assert_eq!(store.all_block_identities_for_test("ses")["pair"].len(), 2);
         let mut synthetic = whole();
         synthetic.ck.meta.synthetic = true;
+        let repeated = || vec![whole(), ck("again", 2, "a"), ck("again", 3, "a")];
         for shown in [
             vec![pair(&["the first half", "another half"])],
             vec![pair(&["the first half"])],
             vec![pair(&["the first half", "the second half", "a third part"])],
             vec![synthetic],
             vec![whole(), tool_result("result-0", 2, "done")],
+            repeated(),
         ] {
             assert_refused_at_the_second_root(&handler, &store, request(shown)).await;
         }
+        let own = answer_on(&handler, 7, request(repeated())).await;
+        assert!(own.starts_with("invalid_params: "), "{own}");
         let joined = request(vec![whole()]);
         let joined = call_transform_request_on_channel(&handler, 8, joined).await;
         assert_eq!(joined["status"], "ok", "{joined}");
@@ -41300,15 +41304,31 @@ mod tests {
             assert!(answer.starts_with(code), "{answer}");
         }
 
+        // An accepted root alone, whose route has closed, is lineage too.
         let other = canonical_root(dir.path()).join("other-project");
+        let accepted = [("ses".to_string(), [other.clone()].into())].into();
+        *handler.transform_session_roots.lock().unwrap() = accepted;
+        let manifest = answer_on(&handler, 7, light_surface_of_ses("manifest.get")).await;
+        assert_eq!(manifest, ANOTHER_ROOTS_SESSION);
+        handler.transform_session_roots.lock().unwrap().clear();
+
         handler
             .transform_route_channels
             .lock()
             .unwrap()
             .insert(test_route(8), ("ses".to_string(), other));
-        // `guidance.get` takes its store ahead of the question and answers for it.
-        let guidance = answer_on(&handler, 7, light_surface_of_ses("guidance.get")).await;
-        assert!(guidance.starts_with("store_unavailable: "), "{guidance}");
+        // These take their store ahead of the question and answer for it.
+        for request in [
+            light_surface_of_ses("guidance.get"),
+            request(vec![ck("m1", 1, "a")]),
+            json!({ "method": "memory_classifier.run_task", "session_id": "ses" }),
+        ] {
+            let answer = answer_on(&handler, 7, request.clone()).await;
+            assert!(
+                answer.starts_with("store_unavailable: "),
+                "{request}: {answer}"
+            );
+        }
         let mut requests = requests_of_the_session();
         requests.retain(|request| request["method"] != "guidance.get");
         for request in [status_with_segments(), delete_ses()]
