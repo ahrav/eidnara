@@ -8734,6 +8734,22 @@ impl MemoryStore {
     /// [`StoreError::Damaged`], also where a statement of this function is the first to meet it.
     pub fn open(descriptor: &StorageDescriptor) -> Result<Self, MemoryStoreError> {
         let inner = open_sqlite_by_header(descriptor, BASELINE)?;
+        // Prototype of an outside seat (h268): the engine's own check of the trees' pages at the open, as the Kernel store has it, so that a damaged page is met here and told as `Damaged`, and not by whichever session reads it later.
+        let checked = inner.with_conn_unfenced(|conn| {
+            conn.query_row("PRAGMA quick_check(1)", [], |row| row.get::<_, String>(0))
+        });
+        let finding = match checked {
+            Ok(report) if report == "ok" => None,
+            Ok(report) => Some(report),
+            Err(error) => Some(error.to_string()),
+        };
+        if let Some(cause) = finding {
+            let path = match &descriptor.backend {
+                storage::StorageBackend::Sqlite { path } => PathBuf::from(path),
+                _ => PathBuf::new(),
+            };
+            return Err(MemoryStoreError::Store(StoreError::Damaged { path, cause }));
+        }
         let note_caller_project = Arc::new(Mutex::new(None::<NoteCallerScope>));
         let facade_authority_scope = Arc::new(Mutex::new(None::<FacadeAuthorityScope>));
         let note_udf_scope = Arc::clone(&note_caller_project);
