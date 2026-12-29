@@ -174,7 +174,7 @@ async function eventually(check: () => boolean): Promise<void> {
     }
 }
 
-/** Pi takes an error that is not younger than the last compaction, by the millisecond, for a stale one. */
+/** Pi takes an answer that is not younger than the last compaction, by the millisecond, for a stale one. */
 async function clockPastCompaction(h: TestAgentSession): Promise<void> {
     const compactedAt = Date.parse(compactions(h).at(-1)?.timestamp as string);
     await eventually(() => Date.now() > compactedAt);
@@ -379,7 +379,7 @@ describe("Pi eviction", () => {
     }
 
     it("leaves /compact over an Eidnara compaction to Pi at the user's yes where the session's requests are refused", async () => {
-        const { h, asked, call } = await refusedSession(() => "Yes");
+        const { h, asked, notices, call } = await refusedSession(() => "Yes");
         try {
             const ends = compactionEnds(h);
             const before = h.requests.length;
@@ -390,7 +390,9 @@ describe("Pi eviction", () => {
             expect(asked).toEqual([]);
 
             h.respond([fauxAssistantMessage("pi summary")]);
-            await h.session.compact("Keep the names.");
+            const shown = [...notices];
+            expect(await compactWith(h, "Keep the names.")).toBe("compacted");
+            expect(notices).toEqual(shown);
             expect(asked).toEqual([[QUESTION, "No", "Yes", 120_000]]);
             expect(compactions(h)).toHaveLength(2);
             const latest = compactions(h).at(-1);
@@ -416,20 +418,23 @@ describe("Pi eviction", () => {
             1,
             [UNANSWERED_NOTICE],
         ],
+        ["gives an answer that was not offered", () => "Maybe", 1, [UNANSWERED_NOTICE]],
         ["has no interface", undefined, 0, []],
     ] as const)("cancels /compact in a refused session and says who did where its question got no answer: the user %s", async (_what, answer, questions, told) => {
         const { h, asked, notices, call } = await refusedSession(answer);
         try {
             const before = h.requests.length;
+            const entries = h.sessionManager.getEntries().length;
             const shown = [...notices];
             await expect(h.session.compact()).rejects.toThrow(CANCELLED);
             expect(asked).toHaveLength(questions);
             expect(notices).toEqual([...shown, ...told]);
             // Behind the question typed instructions bring the standing warning alone, whatever its end.
             await expect(h.session.compact(INSTRUCTIONS)).rejects.toThrow(CANCELLED);
+            expect(asked).toHaveLength(2 * questions);
             expect(notices).toEqual(answer ? [...shown, ...told, UNUSED] : []);
             expect(h.requests).toHaveLength(before);
-            expect(compactions(h)).toHaveLength(1);
+            expect(h.sessionManager.getEntries()).toHaveLength(entries);
         } finally {
             call.mockRestore();
         }
@@ -509,15 +514,12 @@ describe("Pi eviction", () => {
         }
     });
 
-    it.each([
-        ["with", "Keep the names."],
-        ["without", undefined],
-    ])("shows no notice where the user's yes leaves a /compact %s instructions to Pi", async (_, given) => {
+    it("shows no notice where the user's yes leaves a /compact without instructions to Pi", async () => {
         const { h, notices, call } = await refusedSession(() => "Yes");
         try {
             const shown = [...notices];
             h.respond([fauxAssistantMessage("pi summary")]);
-            expect(await compactWith(h, given)).toBe("compacted");
+            expect(await compactWith(h, undefined)).toBe("compacted");
             expect(notices).toEqual(shown);
         } finally {
             call.mockRestore();
@@ -1293,6 +1295,7 @@ describe("Pi eviction", () => {
             await harness.session.prompt(`one ${"x".repeat(400)}`);
             await harness.session.prompt(`two ${"x".repeat(400)}`);
             await eventually(() => compactions(harness as TestAgentSession).length > 0);
+            await clockPastCompaction(harness);
             const ends = compactionEnds(harness);
             reasons.length = 0;
             await harness.session.prompt(`big ${"x".repeat(20_000)}`);

@@ -418,7 +418,8 @@ const OWN_COMPACTION_QUESTION_MS = 120_000;
 /**
  * What the user says to leaving this compaction to Pi: "Yes", "No", or nothing where nobody can be asked, and where the
  * question is left, runs out, ends with `event` or fails. Pi compacts by itself behind a hook that throws, so a question
- * that fails is one without an answer.
+ * that fails is one without an answer. A client of Pi's RPC mode can also answer with a text of its own, which the
+ * hook takes for no answer.
  */
 async function askWhetherLeftToPi(
     event: SessionBeforeCompactEvent,
