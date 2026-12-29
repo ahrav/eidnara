@@ -305,6 +305,11 @@ impl Site {
             .with_reserved_probe(self.scratch.path().join("no-reserved-path"))
     }
 
+    /// The data root, for a process that a test of the outside seat h286 starts itself.
+    pub fn data_root(&self) -> &Path {
+        &self.root
+    }
+
     /// A new directory with a `.git` entry under the site's scratch directory, by its real path. It fails where an
     /// entry stands at the name, so that two projects that a probe has at one time are two.
     pub fn project(&self, name: &str) -> PathBuf {
