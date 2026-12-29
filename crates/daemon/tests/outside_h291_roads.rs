@@ -488,6 +488,7 @@ fn the_roads_of_the_tip_by_what_they_store() {
         .seed(&stated)
         .expect("the workspace is stated");
     let kept = documents("d");
+    let mut last = None;
     for document in &kept {
         let content = MemoryContent {
             category: "REFERENCE".to_owned(),
@@ -505,10 +506,23 @@ fn the_roads_of_the_tip_by_what_they_store() {
             workspace: WORKSPACE.to_owned(),
             memory,
         };
-        build.provider.seed(&put).expect("the reference is seeded");
+        let stored = build.provider.seed(&put).expect("the reference is seeded");
+        last = stored.or(last);
     }
     println!(
         "h291 road d (20 seeding puts: title and tags as the summary, identifier@revision as the lineage): each written"
+    );
+    // A caution on one of them, as a case of the conformance suite states one: this launcher is the product's own
+    // seeding mode, which may know no such statement.
+    let last = last.expect("a seeded pair");
+    let caution = Statement::Caution {
+        key: last.key,
+        revision: last.revision,
+        caution: portable_conformance::Caution::Disputed,
+    };
+    println!(
+        "h291 a caution stated on a seeded row through the product's seeding mode: {:?}",
+        build.provider.seed(&caution)
     );
     let foreign = &documents("o")[0];
     let statement = json!({"workspace": WORKSPACE, "write": {"put": {"name": "other-kind", "memory": {
