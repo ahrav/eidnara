@@ -107,6 +107,38 @@ describe("createEidnaraSearchTool", () => {
         ]);
     });
 
+    // The text is the one that OpenCode's tool gives. Rejects a refusal, and a wrapper that asks the ranked route.
+    it("lists the newest memories where no query is given, those marked stale last", async () => {
+        const tool = harness();
+        for (const [object_id, summary, disposition] of [
+            [OBJECT_A, "Invoices close monthly.", "active"],
+            [OBJECT_B, "Tokens rotate weekly.", "stale"],
+        ] as const) {
+            tool.kernel.seedDecision({
+                object_id,
+                decision_kind: "PROJECT_RULES",
+                summary,
+                disposition,
+            });
+        }
+        for (const args of [{}, { query: "  " }]) {
+            tool.transport.calls.length = 0;
+            const result = await tool.execute(args);
+            expect(result.isError).toBeUndefined();
+            const lines = textOf(result).split("\n");
+            expect(lines[0]).toBe(
+                "No query given: the 2 newest memories of this project, newest first, those marked stale last.",
+            );
+            expect(lines[2]).toStartWith(`[1] [memory] score=1.00 id=${OBJECT_A} `);
+            expect(lines[5]).toStartWith(`[2] [memory] score=1.00 id=${OBJECT_B} `);
+            expect(lines[5]).toContain(" match=newest ");
+            expect(tool.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
+        }
+        const summaries = await tool.execute({ sources: ["session"] });
+        expect(summaries.isError).toBe(true);
+        expect(textOf(summaries)).toBe("Error: the summaries of this session need a query.");
+    });
+
     it("returns hydrated fused-route text by default, without the snapshot scan", async () => {
         const tool = harness();
         tool.kernel.seedDecision({

@@ -108,6 +108,43 @@ describe("the summaries of a session as a source of eidnara_search", () => {
         }
     });
 
+    // Rejects a call with no query that asks for summaries, and one that prints a miss for an empty query.
+    it("stay unasked where no query is given, and a call for them alone says that it needs one", async () => {
+        const fails = () => {
+            throw new Error("no summary is asked for");
+        };
+        for (const query of [undefined, "", "  "]) {
+            for (const sources of [undefined, ["memory", "session"]] as const) {
+                const { asked, text } = await searched(
+                    { query, ...(sources && { sources: [...sources] }) },
+                    fails,
+                );
+                expect(asked).toEqual([]);
+                expect(text).toStartWith(
+                    "No query given: the newest memory of this project.\n\n[1] ",
+                );
+                expect(text).not.toContain(UNSEARCHED);
+            }
+            const alone = await searched({ query, sources: ["session"] }, fails);
+            expect(alone.execution).toEqual({
+                status: "invalid",
+                text: "Error: the summaries of this session need a query.",
+            });
+            expect(alone.asked).toEqual([]);
+            expect(alone.reads).toBe(0);
+        }
+    });
+
+    // Rejects an answer that says that no word can match, ahead of a summary that the whole query matched.
+    it("stand behind the standing line of a miss where they alone hold a query of one character", async () => {
+        const { text } = await searched({ query: "漢" }, () =>
+            answer(summary("The sign 漢 stays.")),
+        );
+        expect(text).toContain('No results found for "漢" in the memories of /tmp/eidnara-search.');
+        expect(text).toEndWith("The sign 漢 stays.");
+        expect(text).not.toContain("holds no word");
+    });
+
     it("are the whole answer where they alone are named", async () => {
         const args: EidnaraSearchArgs = { sources: ["session"] };
         const found = await searched(args, () => answer(summary("As Parquet.")));

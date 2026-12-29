@@ -85,11 +85,15 @@ describe("eidnara_search without native token counting", () => {
                 expect(report.unavailable.value.text).toContain("tokenizer_export_unavailable");
             }
 
-            // Query presence is validated without a token count.
-            expect(report.missingQuery).toEqual({
-                ok: true,
-                value: { status: "invalid", text: "Error: 'query' is required." },
-            });
+            // A call with no query has an output to bound, so it is refused as the others are, and shows no memory.
+            expect(report.missingQuery).toMatchObject({ ok: true, value: { status: "invalid" } });
+            if (report.missingQuery.ok) {
+                expect(report.missingQuery.value.text).toStartWith(
+                    "Error: eidnara_search cannot bound its query or output because native token counting is unavailable; no results were returned.",
+                );
+                expect(report.missingQuery.value.text).toContain("tokenizer_export_unavailable");
+                expect(report.missingQuery.value.text).not.toContain("alpha");
+            }
 
             // The output budget cannot be enforced, so the results are refused rather than delivered unbounded.
             expect(report.packing).toMatchObject({ ok: true, value: { status: "invalid" } });

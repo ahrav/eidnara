@@ -101,8 +101,8 @@ export interface AntiMemorySearchResult {
 
 export type KernelMemorySearchResult = MemorySearchResult | AntiMemorySearchResult;
 
-/** How a result matched: `exact` for an object-id lookup and for a captured memory whose record names the whole query as its session or message, `lexical` for term-overlap ranking, `fused` for the daemon's ranked route. */
-export type KernelMemoryMatchType = "exact" | "lexical" | "fused";
+/** How a result matched: `exact` for an object-id lookup and for a captured memory whose record names the whole query as its session or message, `lexical` for term-overlap ranking, `fused` for the daemon's ranked route, `newest` for a row that a search with no query lists. */
+export type KernelMemoryMatchType = "exact" | "lexical" | "fused" | "newest";
 
 export type ChunkedObjectRead =
     | {
@@ -187,7 +187,12 @@ export interface SnapshotWords {
     readonly total: number;
     /** The whole query, trimmed and in its own case, for the ids that are compared whole. */
     readonly whole: string;
+    /** Every row is a result, whatever it says. */
+    readonly takesAll?: true;
 }
+
+/** What a search with no query looks for. */
+export const NEWEST_ROWS: SnapshotWords = { terms: [], total: 0, whole: "", takesAll: true };
 
 /** Prepare one word list for every page and the final rank; count distinct terms before the cap. */
 export function prepareSnapshotWords(query: string): SnapshotWords {
@@ -552,18 +557,19 @@ export function searchKernelMemoryRows(
 }
 
 /**
- * Ranks the rows that contain a query term, or whose capture record names the whole query as its session or message: those marked stale last, then best score first, then newest, then object id. A query with no term ranks none.
+ * Ranks the rows that contain a query term, or whose capture record names the whole query as its session or message: those marked stale last, then best score first, then newest, then object id. A query with no term ranks none, and `takesAll` ranks every row at one score.
  * No other label moves a row. For a fixed query and fixed marks, each row keeps the same sort key across batches.
  */
 function rankLexicalRows(
     rows: readonly ReadRow[],
-    { terms, whole }: SnapshotWords,
+    { terms, whole, takesAll }: SnapshotWords,
     limit: number,
     stale: ReadonlySet<string> = new Set(),
-): { row: ReadRow; score: number; matchType: "exact" | "lexical" }[] {
-    if (terms.length === 0) return [];
+): { row: ReadRow; score: number; matchType: "exact" | "lexical" | "newest" }[] {
+    if (terms.length === 0 && !takesAll) return [];
     return rows
         .map((row) => {
+            if (takesAll) return { row, score: 1, matchType: "newest" as const };
             const record = captureRecordOf(row);
             if (record && (record.session === whole || record.message === whole)) {
                 return { row, score: 1, matchType: "exact" as const };

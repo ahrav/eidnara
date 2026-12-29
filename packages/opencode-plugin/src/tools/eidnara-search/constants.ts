@@ -14,7 +14,7 @@ export const LABELED_ROW_NOTE = "(kept for search; no line of its own in <projec
 
 export const EIDNARA_SEARCH_DESCRIPTION = `Your long-term recall for this project — search the project's durable memories and the summaries of this session, not just what's currently visible.
 
-Reach for it when something feels familiar but isn't in view: "did we solve this before?", "what did we reject?", "what's our convention or rule for X?". Rejected-approach memories are searchable warnings. A query that is entirely memory object ids (\`mem_<32hex>\`) resolves those memories directly; a numeric id is ordinary search text.
+Reach for it when something feels familiar but isn't in view: "did we solve this before?", "what did we reject?", "what's our convention or rule for X?". Rejected-approach memories are searchable warnings. A query that is entirely memory object ids (\`mem_<32hex>\`) resolves those memories directly; a numeric id is ordinary search text. With no query the tool returns the project's newest memories. Call it so when you take work up.
 
 ${LABELED_RESULT_NOTE}
 

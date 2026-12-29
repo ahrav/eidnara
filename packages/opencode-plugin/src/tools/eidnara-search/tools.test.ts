@@ -641,14 +641,23 @@ describe("createEidnaraSearchTools", () => {
 });
 
 describe("executeEidnaraSearch", () => {
-    it("rejects a blank query as invalid with the same error text the tool returns", async () => {
-        const { deps } = kernelHarness();
-        const tools = createEidnaraSearchTools(deps);
-        const execution = await executeEidnaraSearch(deps, { query: "   " }, toolContext());
-        expect(execution.status).toBe("invalid");
-        expect(execution.text).toBe("Error: 'query' is required.");
-        expect(execution.text).toBe(
-            String(await tools.eidnara_search.execute({ query: "   " }, toolContext())),
+    it("answers a blank and an absent query with the same text as the tool", async () => {
+        const harness = kernelHarness();
+        seed(harness.kernel, OBJECT_A, "The export goes out at six.");
+        const tools = createEidnaraSearchTools(harness.deps);
+        const texts: string[] = [];
+        for (const args of [{ query: "   " }, {}]) {
+            const execution = await executeEidnaraSearch(harness.deps, args, toolContext());
+            expect(execution.status).toBe("complete");
+            texts.push(
+                execution.text,
+                String(await tools.eidnara_search.execute(args, toolContext())),
+            );
+        }
+        expect(new Set(texts)).toEqual(
+            new Set([
+                `No query given: the newest memory of this project.\n\n[1] [memory] score=1.00 id=${OBJECT_A} category=ARCHITECTURE match=newest trust=[labeled] (kept for search; no line of its own in <project-memory>)\nThe export goes out at six.`,
+            ]),
         );
     });
 
@@ -722,6 +731,170 @@ describe("executeEidnaraSearch", () => {
         expect(execution.status).toBe("complete");
         if (execution.status !== "complete") return;
         expect(execution.text).toStartWith(`${LEGACY_NOTE}\nMemory: the memory read was truncated`);
+        expect(execution.tokenCount).toBe(estimateTokens(execution.text));
+        expect(execution.tokenCount).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
+    });
+});
+
+describe("eidnara_search with no query", () => {
+    const id = (letter: string) => `mem_${letter.repeat(32)}`;
+    const idsOf = (text: string) =>
+        [...text.matchAll(/^\[\d+\] .* id=mem_(\w)\w* /gm)].map((match) => match[1]).join("");
+    const listed = (shown: number) =>
+        `No query given: the ${shown} newest memories of this project, newest first, those marked stale last.`;
+
+    /** Five memories, `a` the oldest, whose texts share no word. `b` and `e` are marked stale. */
+    function fiveMemories() {
+        const harness = kernelHarness();
+        for (const [letter, summary, disposition] of [
+            ["a", "Invoices close monthly.", "active"],
+            ["b", "Tokens rotate weekly.", "stale"],
+            ["c", "Parsers reject tabs.", "active"],
+            ["d", "Queues drain overnight.", "active"],
+            ["e", "Badges expire yearly.", "stale"],
+        ] as const) {
+            harness.kernel.seedDecision({
+                object_id: id(letter),
+                decision_kind: "PROJECT_RULES",
+                summary,
+                disposition,
+            });
+        }
+        return harness;
+    }
+
+    // Rejects a refusal, a search that ranks by a made-up word, and a cut ahead of the order by marks.
+    it("lists the newest memories up to the limit whatever they say, those marked stale last", async () => {
+        const harness = fiveMemories();
+        // No reader is shown a quarantined memory, the newest one too.
+        harness.kernel.seedDecision({
+            object_id: id("f"),
+            decision_kind: "PROJECT_RULES",
+            summary: "Hidden from every reader.",
+            disposition: "quarantined",
+        });
+        const scopes: object[] = [];
+        const deps: EidnaraSearchToolDeps = {
+            ...harness.deps,
+            kernelClient: (scope) => {
+                scopes.push(scope);
+                return harness.kernelClient(scope);
+            },
+        };
+        for (const query of [{ query: " \n " }, {}]) {
+            for (const [limit, order] of [
+                [undefined, "dcaeb"],
+                [4, "dcae"],
+                [2, "dc"],
+            ] as const) {
+                const args = { ...query, ...(limit === undefined ? {} : { limit }) };
+                const { text } = await executeEidnaraSearch(deps, args, toolContext());
+                expect(text).toStartWith(`${listed(order.length)}\n\n[1] `);
+                expect(idsOf(text)).toBe(order);
+                expect(text).not.toContain("Hidden");
+            }
+        }
+        expect(scopes).toEqual(
+            Array(6).fill({ sessionId: "ses-search", projectRoot: "/tmp/eidnara-search" }),
+        );
+        expect(kernelReads(harness)[0]?.body).toMatchObject({
+            surface: "explicit_search",
+            gated: true,
+        });
+    });
+
+    // Rejects a search with words that fills its places with the newest rows, and a call with no query that asks the route.
+    it("leaves a query with words to its words and to the ranked route", async () => {
+        const harness = fiveMemories();
+        const found = await executeEidnaraSearch(
+            harness.deps,
+            { query: "tabs invoices", limit: 4 },
+            toolContext(),
+        );
+        expect(idsOf(found.text)).toBe("ca");
+        expect(found.text).toContain('Found 2 results for "tabs invoices":');
+        expect(found.text).toContain("match=lexical");
+        expect(harness.transport.methods()).toEqual([
+            "retrieval.query",
+            "kernel.read",
+            "kernel.chain",
+        ]);
+        harness.transport.calls.length = 0;
+        await executeEidnaraSearch(harness.deps, {}, toolContext());
+        expect(harness.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
+    });
+
+    // Rejects one test for "no term" that stands for "no query" too.
+    it("answers a query with no term that it holds no word to search by, and lists nothing", async () => {
+        const harness = kernelHarness();
+        seed(harness.kernel, OBJECT_A, "漢 - . x");
+        for (const query of ["漢", "x", "- ."]) {
+            const { text } = await executeEidnaraSearch(harness.deps, { query }, toolContext());
+            expect(text).toBe(
+                `${LEGACY_NOTE}\n\nNo results: ${query} holds no word that the search can match. Send a longer word, or no query for the project's newest memories.`,
+            );
+        }
+        // The ranked route has a word rule of its own, and what it finds stays found.
+        harness.kernel.routeReply = () => ({
+            kind: "fused",
+            degraded: false,
+            truncated: false,
+            lanes: {
+                exact: { status: "complete" },
+                lexical: { status: "complete" },
+                dense: { status: "complete" },
+            },
+            entries: [
+                {
+                    occurrence_id: "occ-1",
+                    position: 1,
+                    score: 0.5,
+                    lanes: { lexical: { position: 1, raw: 0.9 } },
+                    canonical: {
+                        decision_object_id: OBJECT_A,
+                        source_revision: 1,
+                        visibility: "visible",
+                        causality: "unknown",
+                    },
+                },
+            ],
+        });
+        const ranked = await executeEidnaraSearch(harness.deps, { query: "漢" }, toolContext());
+        expect(ranked.text).toStartWith('Found 1 result for "漢":\n\n[1] [memory] ');
+    });
+
+    it("says of a project with no memory that none was found", async () => {
+        const execution = await executeEidnaraSearch(kernelHarness().deps, {}, toolContext());
+        expect(execution).toMatchObject({
+            status: "complete",
+            text: "No query given: no memory of this project was found among the rows read.",
+            reason: "empty-results",
+        });
+    });
+
+    it("reads one page and says so where older rows stand behind it", async () => {
+        const harness = fiveMemories();
+        harness.kernel.readRowCap = 3;
+        const { text } = await executeEidnaraSearch(harness.deps, {}, toolContext());
+        expect(text).toStartWith(
+            `Memory: the memory read was truncated; older memories were not searched.\n\n${listed(3)}\n\n`,
+        );
+        expect(idsOf(text)).toBe("dce");
+        expect(kernelReads(harness)).toHaveLength(1);
+    });
+
+    // Rejects a first line that counts the rows that found no room.
+    it("counts in its first line the memories that the answer shows", async () => {
+        const harness = kernelHarness();
+        seedMany(harness.kernel, 32, (index) => `Rule ${index} ${"staging import ".repeat(60)}`);
+        const execution = await executeEidnaraSearch(harness.deps, { limit: 32 }, toolContext());
+        if (execution.status !== "complete") throw new Error(execution.text);
+        const shown = execution.delivered.length;
+        expect(shown).toBeGreaterThan(1);
+        expect(execution.omittedCount).toBe(32 - shown);
+        expect(execution.omittedCount).toBeGreaterThan(0);
+        expect(execution.text).toStartWith(`${listed(shown)}\n\n[1] `);
+        expect(execution.text).toContain(`(${32 - shown} results omitted`);
         expect(execution.tokenCount).toBe(estimateTokens(execution.text));
         expect(execution.tokenCount).toBeLessThanOrEqual(MAX_RENDERED_RESULT_TOKENS);
     });

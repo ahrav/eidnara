@@ -45,7 +45,7 @@ describe("extractEidnaraSearchQueryInput", () => {
             ok: true,
             query: "",
             ids: null,
-            snapshotOnly: false,
+            snapshotOnly: true,
         });
     });
 

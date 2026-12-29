@@ -132,7 +132,7 @@ export type ExplicitQueryPreparation =
 
 /**
  * The validator checks bytes before trimming, so an over-cap whitespace-only query rejects without trim work.
- * Prose with more operands than the fused route takes goes to the snapshot scan alone (`snapshotOnly`).
+ * Prose with more operands than the fused route takes, and a call with no query, go to the snapshot scan alone (`snapshotOnly`).
  */
 export function prepareExplicitQuery(raw: string): ExplicitQueryPreparation {
     const bytes = Buffer.byteLength(raw, "utf8");
@@ -140,8 +140,8 @@ export function prepareExplicitQuery(raw: string): ExplicitQueryPreparation {
         return { ok: false, violation: "bytes", limit: MAX_QUERY_BYTES, actual: bytes };
     }
     const trimmed = raw.trim();
-    // An empty query is reported as missing by the caller; it needs no atom or token count.
-    if (trimmed === "") return { ok: true, query: trimmed, ids: null, snapshotOnly: false };
+    // The caller answers no query with the newest memories; there is no text to count.
+    if (trimmed === "") return { ok: true, query: trimmed, ids: null, snapshotOnly: true };
     const ids = parseObjectIdQuery(trimmed);
     const atoms = countQueryAtoms(trimmed);
     if (atoms > MAX_QUERY_ATOMS && (ids !== null || isMemoryIdList(trimmed))) {

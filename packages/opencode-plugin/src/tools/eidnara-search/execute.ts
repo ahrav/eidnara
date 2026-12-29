@@ -29,6 +29,7 @@ import {
 import { SEARCH_SOURCES } from "./constants";
 import {
     type KernelMemorySearchResult,
+    NEWEST_ROWS,
     prepareSnapshotWords,
     readObjectRowsChunked,
     resolveContests,
@@ -171,9 +172,7 @@ export async function executeEidnaraSearch(
         return { status: "invalid", text: `Error: ${describeQueryBoundsViolation(preflight)}` };
     }
     const query = preflight.query;
-    if (!query) {
-        return { status: "invalid", text: "Error: 'query' is required." };
-    }
+    const hasQuery = query !== "";
     const sourcesError = invalidSourcesError((rawArgs as { sources?: unknown }).sources);
     if (sourcesError) {
         return { status: "invalid", text: sourcesError };
@@ -197,10 +196,10 @@ export async function executeEidnaraSearch(
     // A caller that names no limit gets the memories of the default one and the summaries beside them.
     const namesLimit = Number.isFinite(args.limit);
     const places = namesLimit ? limit : MAX_SUMMARIES;
-    // The id of a memory is in no summary. All that an answer can hold are asked for, so that a short one can stand in for
-    // a long one that finds no room.
+    // The id of a memory is in no summary, and the daemon refuses a search of them with no query. All that an answer can
+    // hold are asked for, so that a short one can stand in for a long one that finds no room.
     const summaries: Promise<FoundSummaries> =
-        deps.summaries && asks("session") && preflight.ids === null
+        deps.summaries && asks("session") && hasQuery && preflight.ids === null
             ? findSummaries(deps.summaries, {
                   sessionId: toolContext.sessionID,
                   projectRoot,
@@ -218,7 +217,8 @@ export async function executeEidnaraSearch(
         try {
             const kept = leastTokens(found);
             const budget = MAX_RENDERED_RESULT_TOKENS - (kept === 0 ? 0 : kept + SEPARATOR_TOKENS);
-            packed = packSearchResults(query, results, projectRoot, memoryNote, budget);
+            const hasHits = !("hasFailed" in found) && found.length > 0;
+            packed = packSearchResults(query, results, projectRoot, memoryNote, budget, hasHits);
             const text = lead + packed.text;
             if (lead !== "") packed = { ...packed, text, tokenCount: estimateTokens(text) };
         } catch (error) {
@@ -263,6 +263,12 @@ export async function executeEidnaraSearch(
         }
     };
     if (!asks("memory")) {
+        if (asks("session") && !hasQuery) {
+            return {
+                status: "invalid",
+                text: "Error: the summaries of this session need a query.",
+            };
+        }
         const found = await summaries;
         if ("hasFailed" in found)
             return { status: "invalid", text: `Error: ${found.advice ?? UNSEARCHED}` };
@@ -282,11 +288,12 @@ export async function executeEidnaraSearch(
         sessionId: toolContext.sessionID,
         projectRoot,
     });
+    const words = hasQuery ? prepareSnapshotWords(query) : NEWEST_ROWS;
     const pass: SearchPass = {
         client,
         query,
         ids: preflight.ids,
-        snapshotQuery: preflight.ids === null ? prepareSnapshotWords(query) : query,
+        snapshotQuery: preflight.ids === null ? words : query,
         snapshotOnly: preflight.snapshotOnly,
         limit,
         toolContext,
@@ -318,7 +325,7 @@ interface SearchPass {
     routeDeadline: Deadline;
 }
 
-/** Short queries and ids try the fused route first; longer prose goes directly to the bounded snapshot scan. */
+/** Short queries and ids try the fused route first; longer prose and a call with no query go directly to the bounded snapshot scan. */
 async function searchPass(pass: SearchPass): Promise<EidnaraSearchExecution> {
     const { client, query, ids, snapshotQuery, limit, toolContext, completeFrom } = pass;
     // The route's answer, the rows, and the contest read after them are one pass: the daemon connection they are read under is the same one.

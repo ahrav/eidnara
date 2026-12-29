@@ -19,6 +19,7 @@ import {
     type AntiMemorySearchResult,
     contestMemoryId,
     type KernelMemorySearchResult,
+    prepareSnapshotWords,
 } from "./kernel-memory-search";
 
 export function renderAntiMemoryWarning(result: AntiMemorySearchResult): string {
@@ -212,10 +213,30 @@ export interface PackedSearchResults {
     reason: ExplicitDeliveryReason;
 }
 
+/** The line of an answer with no memory in it. A query with no term matches no row of the scan, so it is told to send a longer word, but where `hasHitsBehind` says that another source found it. */
+function missLine(query: string, projectRoot: string, hasHitsBehind: boolean): string {
+    if (query === "") {
+        return "No query given: no memory of this project was found among the rows read.";
+    }
+    const bounded = boundDynamicField(query);
+    if (!hasHitsBehind && prepareSnapshotWords(query).terms.length === 0) {
+        return `No results: ${bounded} holds no word that the search can match. Send a longer word, or no query for the project's newest memories.`;
+    }
+    return `No results found for "${bounded}" in the memories of ${shownFilePath(projectRoot)}.`;
+}
+
+/** The line over the newest memories, of which an answer shows `shown`. */
+function newestHeader(shown: number): string {
+    return shown === 1
+        ? "No query given: the newest memory of this project."
+        : `No query given: the ${shown} newest memories of this project, newest first, those marked stale last.`;
+}
+
 /**
  * The packer appends an omission notice when it excludes result blocks.
  * Empty results and failure to fit any block produce an empty delivery rather than an error.
- * A miss names `projectRoot`, whose memories were searched.
+ * A miss names `projectRoot`, whose memories were searched. The empty `query` stands for a call with none, whose results
+ * are the newest memories.
  *
  * `preamble` renders ahead of the results and counts against `budget`, which is less than
  * `MAX_RENDERED_RESULT_TOKENS` where the caller puts something behind them. `tokenCount` includes
@@ -227,14 +248,11 @@ export function packSearchResults(
     projectRoot: string,
     preamble?: string,
     budget = MAX_RENDERED_RESULT_TOKENS,
+    hasHitsBehind = false,
 ): PackedSearchResults {
-    const boundedQuery = boundDynamicField(query);
     const lead = preamble ? [preamble] : [];
     if (results.length === 0) {
-        const text = assemble([
-            ...lead,
-            `No results found for "${boundedQuery}" in the memories of ${shownFilePath(projectRoot)}.`,
-        ]);
+        const text = assemble([...lead, missLine(query, projectRoot, hasHitsBehind)]);
         return {
             text,
             delivered: [],
@@ -244,7 +262,11 @@ export function packSearchResults(
         };
     }
 
-    const header = `Found ${results.length} result${results.length === 1 ? "" : "s"} for "${boundedQuery}":`;
+    const headerFor = (shown: number) =>
+        query === ""
+            ? newestHeader(shown)
+            : `Found ${results.length} result${results.length === 1 ? "" : "s"} for "${boundDynamicField(query)}":`;
+    const header = headerFor(results.length);
     const noticeFor = (omitted: number) =>
         `(${omitted} result${omitted === 1 ? "" : "s"} omitted to fit the output budget — refine the query or lower the limit)`;
     const blocks: string[] = [];
@@ -253,7 +275,7 @@ export function packSearchResults(
         return blocks[index];
     };
     const sectionsFor = (kept: number): string[] => {
-        const sections = [...lead, header];
+        const sections = [...lead, headerFor(kept)];
         for (let index = 0; index < kept; index += 1) sections.push(blockAt(index));
         if (kept < results.length) sections.push(noticeFor(results.length - kept));
         return sections;
@@ -271,10 +293,12 @@ export function packSearchResults(
     const fit =
         fitBySections([...lead, header], results.length, blockAt, noticeFor, budget) ??
         fitByText(results.length, (kept) => estimateTokens(assemble(sectionsFor(kept))), budget);
+    const text = assemble(sectionsFor(fit.kept));
     return {
-        text: assemble(sectionsFor(fit.kept)),
+        text,
         delivered: results.slice(0, fit.kept),
-        tokenCount: fit.tokenCount,
+        // The fit counts the header of all results, and that of the newest memories names those shown.
+        tokenCount: query === "" ? estimateTokens(text) : fit.tokenCount,
         omittedCount: results.length - fit.kept,
         reason: fit.kept === 0 ? "packer-empty" : "delivered",
     };

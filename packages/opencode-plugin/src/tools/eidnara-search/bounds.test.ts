@@ -180,8 +180,8 @@ describe("prepareExplicitQuery", () => {
         });
     });
 
-    it("admits an empty query so the existing empty-query path still applies", () => {
-        const empty = { ok: true, query: "", ids: null, snapshotOnly: false };
+    it("admits an empty query and keeps it from the ranked route", () => {
+        const empty = { ok: true, query: "", ids: null, snapshotOnly: true };
         expect(prepareExplicitQuery("")).toEqual(empty);
         expect(prepareExplicitQuery("   ")).toEqual(empty);
     });
