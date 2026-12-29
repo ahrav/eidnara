@@ -7212,6 +7212,10 @@ impl HandlerCore {
                         self.project_facts_read(binding, &binding.config, &parsed.session_id)
                     }),
                 auto_promote: cfg.auto_promote,
+                rules_return: cfg.memory_enabled
+                    && cfg.auto_promote
+                    && cfg.memory_auto_capture
+                    && cfg.memory_auto_inject,
                 user_memory_collection_enabled: cfg.user_memory_collection_enabled,
                 extraction_free: false,
                 in_emergency: parsed.emergency_recovery_armed,
@@ -7456,6 +7460,10 @@ impl HandlerCore {
                 boundary: boundary.clone(),
                 memory_enabled: cfg.memory_enabled,
                 auto_promote: cfg.auto_promote,
+                rules_return: cfg.memory_enabled
+                    && cfg.auto_promote
+                    && cfg.memory_auto_capture
+                    && cfg.memory_auto_inject,
                 user_memory_collection_enabled: cfg.user_memory_collection_enabled,
                 extraction_free: false,
                 in_emergency: false,
@@ -22249,6 +22257,7 @@ mod tests {
                         memory_enabled: false,
                         project_memory: None,
                         auto_promote: false,
+                        rules_return: true,
                         user_memory_collection_enabled: false,
                         extraction_free: false,
                         in_emergency: true,
@@ -22354,6 +22363,7 @@ mod tests {
                         input_source: expected_input,
                         memory_enabled: false,
                         extraction_free: false,
+                        rules_return: true,
                     },
                 );
                 assert_eq!(firing.prompt.as_bytes(), expected_prompt.as_bytes());

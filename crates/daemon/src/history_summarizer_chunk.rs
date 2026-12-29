@@ -739,6 +739,10 @@ pub struct HistorySummarizerAssemblerConfig {
     /// taken.
     pub project_memory: Option<CanonicalMemoryRead>,
     pub auto_promote: bool,
+    /// Whether the session's `<project-memory>` block can give back a rule the user set in the messages a summary takes
+    /// (D132): memory, promotion, capture and the block are all on. Where it is false the prompt asks the summarizer to
+    /// keep such a rule in the summary.
+    pub rules_return: bool,
     pub user_memory_collection_enabled: bool,
     pub extraction_free: bool,
     pub in_emergency: bool,
@@ -1241,6 +1245,7 @@ pub fn assemble_history_summarizer_firing(
         input_source: &input_source,
         memory_enabled: config.memory_enabled,
         extraction_free: config.extraction_free,
+        rules_return: config.rules_return,
     });
     let fingerprint_items: Vec<_> = chunk
         .snapshot
@@ -2763,6 +2768,7 @@ mod tests {
                     memory_enabled: false,
                     project_memory: None,
                     auto_promote: true,
+                    rules_return: true,
                     user_memory_collection_enabled: false,
                     extraction_free: false,
                     in_emergency: true,
@@ -3120,6 +3126,7 @@ mod tests {
                 memory_enabled: false,
                 project_memory: None,
                 auto_promote: true,
+                rules_return: true,
                 user_memory_collection_enabled: false,
                 extraction_free: false,
                 in_emergency,
@@ -3240,6 +3247,7 @@ mod tests {
                 memory_enabled,
                 project_memory,
                 auto_promote: true,
+                rules_return: true,
                 user_memory_collection_enabled: false,
                 extraction_free: false,
                 in_emergency,
@@ -3322,6 +3330,7 @@ mod tests {
                 memory_enabled: false,
                 project_memory: None,
                 auto_promote: true,
+                rules_return: true,
                 user_memory_collection_enabled: false,
                 extraction_free: false,
                 in_emergency: false,
@@ -3464,6 +3473,7 @@ mod tests {
             memory_enabled: false,
             project_memory: None,
             auto_promote: true,
+            rules_return: true,
             user_memory_collection_enabled: false,
             extraction_free: false,
             in_emergency: false,
