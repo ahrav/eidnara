@@ -1044,8 +1044,9 @@ pub struct MeansScores {
     pub latency: LatencySummary,
     pub calls: CallsCost,
     pub tokens: TokensCost,
-    /// The tokens of the product's own calls. `None` for an upkeep of `none`, where a zero would
-    /// state a measurement that nobody made.
+    /// The tokens of the product's own calls in the record's rows, so a call behind a turn of
+    /// history is in no figure. `None` for an upkeep of `none`, where a zero would state a
+    /// measurement that nobody made.
     pub upkeep_tokens: Option<TokensCost>,
     pub index_upkeep: Upkeep,
 }
@@ -1104,10 +1105,6 @@ impl MeansScores {
     fn figure(&self, score: ComparisonScore) -> Option<(Option<Exact>, Option<Exact>)> {
         let (quality, calls) = (&self.quality, &self.calls);
         let (mut unseen, mut lower) = (0, false);
-        let mut both = |tokens: &TokensCost| {
-            lower = tokens.lower_bound;
-            (tokens.tokens_in as i128 + tokens.tokens_out as i128, 1)
-        };
         let share = |tally: Tally| (tally.numerator as i128, tally.denominator as i128);
         let (numerator, denominator) = match score {
             ComparisonScore::Correctness => share(quality.correctness),
@@ -1123,8 +1120,14 @@ impl MeansScores {
                 (median.value.into(), 1)
             }
             ComparisonScore::Calls => (calls.model_calls as i128 + calls.tool_calls as i128, 1),
-            ComparisonScore::Tokens => both(&self.tokens),
-            ComparisonScore::UpkeepTokens => both(self.upkeep_tokens.as_ref()?),
+            ComparisonScore::Tokens | ComparisonScore::UpkeepTokens => {
+                let tokens = match score {
+                    ComparisonScore::Tokens => &self.tokens,
+                    _ => self.upkeep_tokens.as_ref()?,
+                };
+                lower = tokens.lower_bound;
+                (tokens.tokens_in as i128 + tokens.tokens_out as i128, 1)
+            }
             ComparisonScore::IndexUpkeep => match &self.index_upkeep {
                 Upkeep::None => return None,
                 Upkeep::Log { bytes } => ((*bytes).into(), 1),

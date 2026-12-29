@@ -265,8 +265,11 @@ fn the_products_calls_have_tokens_of_their_own() {
         cost(21_000, 400, false)
     );
     assert_eq!(used(vec![model_call(harness)]), cost(0, 0, false));
+    // A sum that is `u64::MAX` is exact, and one past it is a lower bound.
     let mut unbounded = model_call(product);
     unbounded.tokens_in = Some(u64::MAX);
+    (unbounded.cache_read, unbounded.cache_write) = (Some(0), Some(0));
+    assert_eq!(used(vec![unbounded.clone()]), cost(u64::MAX, 200, false));
     assert_eq!(
         used(vec![unbounded, model_call(product)]),
         cost(u64::MAX, 400, true)
@@ -820,7 +823,7 @@ fn a_manifest_and_a_head_state_what_the_run_was() {
 }
 
 /// Rejects a reader that takes what it does not know, one that takes a null for a member that is
-/// left out, and one that names the object around the member at fault.
+/// left out, and one that names the object around a member written as null.
 #[test]
 fn what_the_stated_members_do_not_hold_is_refused_by_name() {
     use ComparisonFault::{MissingMember, UnknownMember};
@@ -830,8 +833,8 @@ fn what_the_stated_members_do_not_hold_is_refused_by_name() {
         assert_eq!(outcome, refusal(0, member, fault));
     };
     let digits = "5c".repeat(20);
-    let commit = format!(r#""commit": "{digits}""#);
     let of = |digits: &str| format!(r#""commit": "{digits}""#);
+    let commit = of(&digits);
     for (from, to, member, fault) in [
         (&*commit, r#""note": "PLANTED""#, "note", UnknownMember),
         (
@@ -869,6 +872,10 @@ fn what_the_stated_members_do_not_hold_is_refused_by_name() {
         refused(outcome, member, value);
         form[member] = held;
     }
+    // A `Value` writes `digest` ahead of `name`, so the entry does not end with it.
+    form["binaries"][1]["digest"]["reason"] = json!(["PLANTED"]);
+    let outcome = parse_comparison_manifest(&form.to_string()).unwrap_err();
+    refused(outcome, "reason", value);
 
     let note = r#""note":"PLANTED","#;
     for first in [r#""sandbox""#, r#""basis""#, r#""turn""#] {

@@ -4761,8 +4761,9 @@ for the [stage ledger](#stage-ledger), with `capture` as the one source.
 A refusal (`ComparisonRefused`) names the row, counted from the head as row 0,
 and the member, or the outermost one where a line does not write back as it was
 read, and repeats no value. A wrong `sha256` or `reason` in the manifest's `build`
-is named by the last member there. One in an entry of `binaries` is named by
-`digest`. No member is named for a line that is not JSON,
+is named by the last member there. One in an entry of `binaries` that ends with
+its `digest`, as a writer puts it, is named by `digest`. No member is named for a
+line that is not JSON,
 that holds a number past the range of an `f64`, nests past the parser's limit, or
 escapes half of a surrogate pair, or that spells a whole row as an array. A
 record's line, or a whole manifest, over 4 MiB (`MAX_COMPARISON_LINE_BYTES`) is
@@ -4810,7 +4811,8 @@ at `u64::MAX`, which is then a lower bound:
   time, or the last row's log bytes, because the sizes are of that moment and the
   time is a running total; and the sum of the rows' `product_calls`. The tokens of
   those calls are `upkeep_tokens_cost`, summed as `tokens_cost` sums the harness's
-  and a lower bound under the same two conditions. Work that ends after the last
+  and a lower bound under the same two conditions. A call of the product behind a
+  turn of history stands in no row and is in no figure. Work that ends after the last
   reading is in no score. The harness alone reads `none`, which is not a zero. A
   record with no rows has no upkeep score, which is not `none` either.
 
