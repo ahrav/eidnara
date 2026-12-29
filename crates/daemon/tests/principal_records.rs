@@ -575,12 +575,15 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
 }
 
 /// O2.5. Every reader of the project is served its rows, so from a route that names a person the agent replaces, folds
-/// and retires none but those of the memory tool's lineage, whatever lineage the successor claims and whichever source
-/// kind it sends. Neither a made-up lineage that begins as the tool's nor that of capture is excepted, the latter also
-/// where the tool has revised the row. The refusal stands behind that of the successor's domain and ahead of the looks
-/// at its revision, at whom it is for and at the fact to fold into. It is asked of a row that has ended and of an
-/// observation too, which a mark and a route that names nobody are told is absent. Every reader is served what it was
-/// before.
+/// and retires none but those of the memory tool's lineage, whatever lineage the successor claims, whichever source
+/// kind it sends and whoever wrote the row: the made-up lineage's rows are the person's own writes. Neither a made-up
+/// lineage that begins and ends as the tool's nor that of capture is excepted, the latter also where the tool has
+/// revised the row. A fold is judged by the row that it ends, also where it keeps a row of the tool's lineage, and
+/// each change of a commit is judged, also behind one that the route may make. The refusal stands behind that of the
+/// successor's domain and ahead of the looks at its revision, at whom it is for and at the fact to fold into. It is
+/// asked of a row that has ended and of an observation too, which a mark and a route that names nobody are told is
+/// absent. Every reader is served what it was before. At the end the agent corrects the tool's row, which a route
+/// that names nobody wrote, and retires its successor, and the other readers are served neither.
 #[tokio::test]
 async fn an_agent_on_a_named_route_rewrites_no_row_of_the_project_but_the_tools() {
     let daemon = KernelDaemon::start().await;
@@ -588,12 +591,16 @@ async fn an_agent_on_a_named_route_rewrites_no_row_of_the_project_but_the_tools(
     let bob = Reader::open(&daemon, 22, daemon.project(), "b", Some("bob")).await;
     let none = Reader::open(&daemon, 23, daemon.project(), "n", None).await;
     const CAPTURE: &str = "memory_capture";
-    const MADE_UP: &str = "eidnara_memory_notes";
-    let rows = vec![
+    const MADE_UP: &str = "eidnara_memory_eidnara_memory";
+    let written_by_her = vec![
         insert(on(MADE_UP, row("shared", 1, "shared"))),
         insert(on(MADE_UP, row("shared-later", 9, "shared later"))),
+    ];
+    alice.committed("her rows", written_by_her).await;
+    let rows = vec![
         insert(on(CAPTURE, row("captured", 1, "captured"))),
         insert(on(CAPTURE, row("revised-later", 9, "captured later"))),
+        insert(of_the_tool(row("tools-later", 9, "the tool's"))),
     ];
     none.committed("rows", rows).await;
     // The tool's revision keeps the lineage of the row that it revises.
@@ -617,10 +624,13 @@ async fn an_agent_on_a_named_route_rewrites_no_row_of_the_project_but_the_tools(
     };
     let (tip, before) = (daemon.tip(), served().await);
     let next = row("next", 9, "next");
+    let corrected = of_the_tool(row("tools-next", 10, "the tool's, corrected"));
+    let corrects = supersede("tools-later", corrected);
     for (target, source_id) in [("shared", MADE_UP), ("revised", CAPTURE)] {
         let same = on(source_id, next.clone());
         let stale = on(source_id, row("next", 0, "next"));
         let fold = on(source_id, row(&format!("{target}-later"), 9, "f"));
+        let into_the_tools = of_the_tool(row("tools-later", 9, "f"));
         // The fact to fold into is looked up behind the refusal: a route that names nobody is told that it is absent.
         let foreign = supersede(target, row("theirs", 9, "f"));
         let answer = none.commit("folds abroad", vec![foreign.clone()]).await;
@@ -629,6 +639,7 @@ async fn an_agent_on_a_named_route_rewrites_no_row_of_the_project_but_the_tools(
             ("folds abroad", foreign),
             ("replaces", supersede(target, same.clone())),
             ("folds", supersede(target, fold.clone())),
+            ("folds into the tool's", supersede(target, into_the_tools)),
             ("retires", retire_decision(target)),
             (
                 "as the tool's",
@@ -644,6 +655,12 @@ async fn an_agent_on_a_named_route_rewrites_no_row_of_the_project_but_the_tools(
                 let refusal = refused("admission_policy");
                 assert_eq!(answer.await, refusal, "{way} {target} {by}");
             }
+        }
+        // Behind a correction of the tool's row in the same commit, which the route may make, and neither is written.
+        for operation in [retire_decision(target), supersede(target, same.clone())] {
+            let behind = vec![corrects.clone(), operation];
+            let answer = alice.commit("behind", behind).await;
+            assert_eq!(answer, refused("admission_policy"), "{target}");
         }
         let mut of_the_daemon = same;
         of_the_daemon["domain_id"] = json!("user-statements");
@@ -672,9 +689,18 @@ async fn an_agent_on_a_named_route_rewrites_no_row_of_the_project_but_the_tools(
         "revised-later",
         "shared",
         "shared-later",
+        "tools-later",
     ];
     for page in &after {
         assert_eq!(object_ids(page), all);
+    }
+    // Alone, the correction that stood first in the commits of two is taken, and so is a retirement of its successor:
+    // the agent of a named route revises a row of the tool's that a route that names nobody wrote, and archives.
+    alice.committed("corrected", vec![corrects]).await;
+    let archived = vec![retire_decision("tools-next")];
+    alice.committed("archived", archived).await;
+    for reader in [&bob, &none] {
+        assert_eq!(object_ids(&reader.read(json!({})).await), all[..5]);
     }
     daemon.shutdown().await;
 }
@@ -798,10 +824,12 @@ async fn the_other_mark_on_a_stated_decision_is_judged_behind_the_admission_poli
 }
 
 /// O2.5, I2 and I4. From a route that names a person a mark on a row of the project is refused unless it is the
-/// person's own word, also where it lowers its class to an agent's, where the row is of the memory tool's lineage and
-/// where it stands behind a mark that the agent may make: a preview answers what the commit does and neither writes. The
-/// person's own is applied, for every route of the project. Its replay is answered from the receipt with the first
-/// answer, and so is a repeat under its key that would be refused under another.
+/// person's own word, whichever of the route's five marks it is, also where it lowers its class to an agent's, where
+/// the row is of the memory tool's lineage, where the person wrote the row herself and where it stands behind a mark
+/// that the agent may make: a preview answers what the commit does and neither writes. The person's own is foretold
+/// as taken for each of the five, and the one that is sent is applied, for every route of the project. Its replay is
+/// answered from the receipt with the first answer, and so is a repeat under its key that would be refused under
+/// another.
 #[tokio::test]
 async fn a_mark_on_a_row_of_the_project_from_a_named_route_is_the_persons_own() {
     let daemon = KernelDaemon::start().await;
@@ -810,7 +838,8 @@ async fn a_mark_on_a_row_of_the_project_from_a_named_route_is_the_persons_own() 
     let none = Reader::open(&daemon, 23, daemon.project(), "n", None).await;
     let other = insert(row("other", 1, "other"));
     let tools = insert(of_the_tool(row("tools", 1, "tools")));
-    none.committed("rows", vec![other, tools]).await;
+    alice.committed("row other", vec![other]).await;
+    none.committed("row tools", vec![tools]).await;
     let path = daemon.store().db_path_for_test().to_path_buf();
     let state = || (daemon.tip(), stored_rows(&path));
     let lowered = |to: &str| json!({"source_kind": "user", "asserted_taint_class": to});
@@ -833,7 +862,15 @@ async fn a_mark_on_a_row_of_the_project_from_a_named_route_is_the_persons_own() 
         let on_hers = merged(stale.clone(), json!({"object_id": private}));
         let laid = state();
         let refusal = refused("admission_policy");
-        for marks in [vec![stale.clone()], vec![contradicts.clone()]] {
+        // Each mark of the route, with the disposition that the kernel's table gives it.
+        for (mark, event, disposition) in [
+            (&stale, "mark_stale", "stale"),
+            (&contradicts, "contradict", "contradicted"),
+            (&contradicts, "mark_disputed", "disputed"),
+            (&stale, "explicit_reject", "rejected"),
+            (&stale, "quarantine", "quarantined"),
+        ] {
+            let marks = vec![merged(mark.clone(), json!({"event": event}))];
             for by in &agents {
                 for preview in [true, false] {
                     let members = merged(by.clone(), json!({"preview": preview}));
@@ -841,6 +878,11 @@ async fn a_mark_on_a_row_of_the_project_from_a_named_route_is_the_persons_own() 
                     assert_eq!(answer, refusal, "{marks:?} {by} {preview}");
                 }
             }
+            // The person's own word is foretold as taken.
+            let hers = json!({"source_kind": "user", "preview": true});
+            let foretold = alice.commit_with("hers", marks, hers).await;
+            let told = &foretold["previews"][0]["disposition"];
+            assert_eq!(told, disposition, "{event}: {foretold}");
         }
         // Behind a mark on a row of her own, which stands alone under the same key once the other is taken out.
         let batch = format!("batch {target}");
@@ -849,7 +891,7 @@ async fn a_mark_on_a_row_of_the_project_from_a_named_route_is_the_persons_own() 
             let answer = alice.commit_with(&batch, marks, json!({"preview": preview}));
             assert_eq!(answer.await, refusal, "{preview}");
         }
-        assert_eq!(state(), laid, "a refused mark writes nothing");
+        assert_eq!(state(), laid, "neither a refused mark nor a preview writes");
         let taken = alice.commit(&batch, vec![on_hers]).await;
         assert_eq!(taken["receipt"]["replayed"], false, "{taken}");
         let laid = state();
