@@ -157,8 +157,8 @@ function useTempDataHome(prefix: string): string {
 }
 
 /** One raw user message stands in for the OpenCode session DB. */
-function installOneRawMessage(sessionId: string): MessageLike[] {
-    const row = { id: "m-1", timeCreated: 1, contributesOrdinal: true, hasValidInfo: true };
+function installOneRawMessage(sessionId: string, id = "m-1"): MessageLike[] {
+    const row = { id, timeCreated: 1, contributesOrdinal: true, hasValidInfo: true };
     unregisterProviders.push(
         setRawMessageProvider(sessionId, {
             readMessages: () => [row] as unknown as RawMessage[],
@@ -10785,9 +10785,8 @@ describe("eidnara hook", () => {
                 createDeps({ client, rustModeModuleClient: fake.client, liveSessionState }),
             ),
         );
-        const pass = async (sessionId: string, id = "m-1"): Promise<number> => {
-            const messages = installOneRawMessage(sessionId);
-            Object.assign(messages[0]?.info ?? {}, { id });
+        const pass = async (sessionId: string, id?: string): Promise<number> => {
+            const messages = installOneRawMessage(sessionId, id);
             await hook["experimental.chat.messages.transform"]({}, { messages });
             await Bun.sleep(0);
             return client.tui.showToast.mock.calls.length;
