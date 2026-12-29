@@ -535,7 +535,7 @@
         {
             "path": "tests/transient-saved-copy-opencode.test.ts",
             "tier": "rust-only",
-            "rationale": "a transient tool's result that OpenCode cut and saved (an outside seat's prototype, h284): with the tool in retention.transient_tools, no file below Eidnara's data directory holds a line that stood in the saved copy alone after an unlisted read of that copy",
+            "rationale": "a transient tool's result that OpenCode cut and saved (an outside seat's prototype, h284): with the tool in retention.transient_tools, no file below Eidnara's data directory holds a line that stood in the saved copy alone after an unlisted read of that copy, and the answer that follows a listed result is published as no source",
             "contract_refs": [
                 "U5-PORT"
             ]

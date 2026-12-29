@@ -7,10 +7,21 @@
  * the model has read the copy with `read`, which the user did not list.
  *
  * A build that asks each result for its own tool's name alone keeps the `read` result as a row and publishes it
- * as a captured source: that build is red here.
+ * as a captured source: that build is red in the first test.
+ *
+ * The second test is the answer that follows the listed tool's result: what the assistant writes of it is published
+ * as no source. The row of the answer in the session's history is not asked about.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+    existsSync,
+    mkdirSync,
+    readdirSync,
+    readFileSync,
+    rmSync,
+    statSync,
+    writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { managedSubtreePath } from "@eidnara/opencode/shared/host-lifecycle/paths";
 import { createIsolatedEnv, type IsolatedEnv } from "../src/opencode-runner/spawn";
@@ -21,6 +32,8 @@ import { publishedToolName } from "../src/scripted-tool-call";
 
 /** A made-up line. It stands once, in row 2,000 of 3,000, past what OpenCode keeps of the output. */
 const MARKER = "middle-of-the-ledger-zq7h284mk";
+/** A made-up word that the scripted answer repeats, as a model's answer repeats what a result held. */
+const REPEATED = "zq7h284answerword";
 const ROWS = 3_000;
 const MIDDLE = 2_000;
 const LISTED = { retention: { transient_tools: ["probe"] } };
@@ -42,6 +55,7 @@ function output(): string {
 /** Every file below `dir` that holds `needle`. */
 function holding(dir: string, needle: string): string[] {
     const found: string[] = [];
+    if (!existsSync(dir)) return found;
     for (const name of readdirSync(dir, { recursive: true, encoding: "utf8" })) {
         const path = join(dir, name);
         if (!statSync(path).isFile()) continue;
@@ -50,7 +64,7 @@ function holding(dir: string, needle: string): string[] {
     return found.sort();
 }
 
-describe.skipIf(!rustPrereqs.ok)("a transient tool's result behind OpenCode's saved copy", () => {
+describe.skipIf(!rustPrereqs.ok)("a transient tool's result by two roads beside its own", () => {
     let env: IsolatedEnv;
     let h: RustTestHarness;
 
@@ -131,5 +145,31 @@ describe.skipIf(!rustPrereqs.ok)("a transient tool's result behind OpenCode's sa
         expect(shown.some((messages) => messages.includes(MARKER))).toBe(true);
 
         expect(holding(managedSubtreePath(env.dataDir), MARKER)).toEqual([]);
+    }, 300_000);
+
+    // A build that publishes every text of the assistant as a source keeps the word in an artifact.
+    it("publishes no source of the answer that follows the listed tool's result", async () => {
+        const sessionId = await h.createSession();
+        let called = false;
+        h.resetMock();
+        h.mock.addMatcher((body) => {
+            if (called || !publishedToolName(body, "probe")) return null;
+            called = true;
+            return {
+                content: [{ type: "tool_use", id: "toolu_probe_2", name: "probe", input: {} }],
+                stop_reason: "tool_use" as const,
+                usage: USAGE,
+            };
+        });
+        h.mock.setDefault({ text: `The ledger says ${REPEATED}.`, usage: USAGE });
+        await h.sendPrompt(sessionId, "Run probe and say what it holds.");
+        // The pass of the next turn offers the answer to source capture.
+        h.mock.setDefault({ text: "ok", usage: USAGE });
+        await h.sendPrompt(sessionId, "A plain turn behind it.");
+        await h.host.settledSourceCapture();
+
+        expect(called).toBe(true);
+        const artifacts = join(managedSubtreePath(env.dataDir), "context", "kernel", "artifacts");
+        expect(holding(artifacts, REPEATED)).toEqual([]);
     }, 300_000);
 });

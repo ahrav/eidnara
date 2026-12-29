@@ -1425,8 +1425,11 @@ impl CaptureJob {
             top_ups: Vec::new(),
         };
         let mut stopped = false;
+        // Whether the turn at hand holds a transient result. What the assistant writes behind one may repeat it.
+        let mut behind_a_transient = false;
         let oldest = crate::now_ms().saturating_sub(MAX_ANSWER_OR_COMMENT_AGE_MS);
         for record in &self.window {
+            let left_out_before = left_out;
             let admit = &mut |bytes| copies.admit(bytes);
             let leaves_out = &mut |tool_name: &str, call: Option<&str>| {
                 // The result of a call that named the saved copy of a transient result is that tool's bytes.
@@ -1442,14 +1445,24 @@ impl CaptureJob {
                 }
                 Harness::Pi => pi_units_within(session, record, leaves_out, admit),
             };
+            if begins_a_turn(record) {
+                behind_a_transient = false;
+            }
             match adapted {
-                Ok(Some(adapted)) => units.extend(adapted),
+                Ok(Some(mut adapted)) => {
+                    // An assistant's text is a unit with no outcome; a tool's output keeps its own rule.
+                    if behind_a_transient {
+                        adapted.retain(|unit| unit.role != "assistant" || unit.outcome.is_some());
+                    }
+                    units.extend(adapted);
+                }
                 Ok(None) => {
                     stopped = true;
                     break;
                 }
                 Err(_) => refused += 1,
             }
+            behind_a_transient |= left_out > left_out_before;
         }
         if refused > 0 {
             self.capture.counters.add(Count::AdapterRefused, refused);
@@ -1797,6 +1810,12 @@ fn run_hook(slot: &Mutex<Option<Arc<dyn Fn() + Send + Sync>>>) {
     if let Some(hook) = hook {
         hook();
     }
+}
+
+/// Whether `record`, a native row of OpenCode or of Pi, is a message of the user, with which a turn begins.
+fn begins_a_turn(record: &Value) -> bool {
+    let role = |holder: &str| record.get(holder)?.get("role")?.as_str();
+    role("info").or_else(|| role("message")) == Some("user")
 }
 
 /// The lineage of a document identity. A lineage names the identity, the class, and the representation, never the revision, so any revision encodes it.
