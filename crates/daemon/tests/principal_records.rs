@@ -495,15 +495,17 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
     let rows = vec![
         insert(alone(row("own", 1, "own"))),
         insert(alone(row("own-later", 2, "own later"))),
+        insert(alone(of_the_tool(row("noted", 1, "noted")))),
         insert(of_the_tool(row("shared", 1, "shared"))),
         insert(of_the_tool(row("shared-later", 2, "shared later"))),
     ];
     alice.committed("rows", rows).await;
     let tip = daemon.tip();
+    let narrower = alone(of_the_tool(row("shared-2", 2, "hers")));
     for (way, replaced, successor) in [
         ("widens", "own", row("own-2", 2, "everyone's")),
-        ("narrows", "shared", alone(row("shared-2", 2, "hers"))),
-        ("folds wider", "own", row("shared-later", 2, "f")),
+        ("narrows", "shared", narrower),
+        ("folds wider", "noted", row("shared-later", 2, "f")),
         (
             "folds wider, marked",
             "own",
@@ -528,6 +530,7 @@ async fn a_successor_and_a_fold_stand_under_the_predecessors_scope() {
     let taken = vec![
         supersede("own", alone(row("own-later", 2, "f"))),
         supersede("own-later", alone(row("own-3", 3, "own again"))),
+        retire_decision("noted"),
     ];
     alice.committed("taken", taken).await;
     // Bob folds one shared row of hers into another, and corrects that one.
@@ -665,7 +668,6 @@ async fn an_agent_on_a_named_route_changes_no_record_that_the_daemon_wrote_for_t
                 "assistant",
                 format!("tool_failure:{}", "a".repeat(64)),
             ),
-            ("short", "assistant", "lineage".to_owned()),
             ("attested", "verifier", "b".repeat(64)),
         ] {
             let mut spec = memory_decision_spec(id, &scope, "PROJECT_RULES", id);
@@ -677,7 +679,7 @@ async fn an_agent_on_a_named_route_changes_no_record_that_the_daemon_wrote_for_t
         Ok(String::new())
     });
     written.unwrap();
-    // No writer of today lays the overlong one down: it is a copy of the row `short`.
+    // No writer of today lays the overlong one down: it is a copy of the row `first`.
     let db = rusqlite::Connection::open(store.db_path_for_test()).unwrap();
     let overlong = "l".repeat(8_193);
     for (table, key, renamed) in [
@@ -698,7 +700,7 @@ async fn an_agent_on_a_named_route_changes_no_record_that_the_daemon_wrote_for_t
         ),
     ] {
         let copy = format!(
-            "CREATE TEMP TABLE copied AS SELECT * FROM {table} WHERE {key}='short';
+            "CREATE TEMP TABLE copied AS SELECT * FROM {table} WHERE {key}='first';
              UPDATE copied SET {key}='overlong', {renamed};
              INSERT INTO {table} SELECT * FROM copied; DROP TABLE copied;"
         );

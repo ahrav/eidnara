@@ -3865,7 +3865,8 @@ every other id. So a fact that an earlier build stored with a longer
 `source_id` takes no successor of its own, though it can fold into a live
 fact of its lineage when the request's `source_id` is within the bound, and
 none folds into a fact stored with a longer `object_id`; retiring either
-stays open, but for what a route that names a principal is refused (above). A
+stays open, and the fold and the retirement are both subject to what a route
+that names a principal is refused (above). A
 `supersede_decision` that the Kernel answers from no receipt, and whose
 domain and project scope the route accepts as for any `source_id`, reaches
 these checks in this order. A replaced fact that is missing or stands in

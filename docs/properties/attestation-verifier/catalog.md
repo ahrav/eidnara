@@ -454,7 +454,7 @@ Fault/timing angle: none
 Required faults and enabling state: a plugin replacement of a `verifier` decision
 Confidence: high - [evidence](evidence/p6-plugin-cannot-replace-a-foreign-source-decision.md). Read the plugin replacement at `crates/daemon/src/kernel_routes/commit.rs:1275`, `validate_successor` (`crates/kernel/src/slice/write.rs:1290`), and `refuse_succession_events` (`crates/kernel/src/admission.rs#refuse_succession_events`)
 Existing check: none
-Impact: an attestation replaced by a plugin would change party; retirement and `MarkStale` remain open to plugins (OQ6-15, gap G4, recorded on `p6-new-party-distinct-and-self-refusal`)
+Impact: an attestation replaced by a plugin would change party; retirement and `MarkStale` remain open to plugins, but for a route that names a principal, where, of the two, an attestation of the project takes the person's own mark alone (OQ6-15, gap G4, recorded on `p6-new-party-distinct-and-self-refusal`)
 Open questions: None.
 
 ### p6-derived-reinjection-parents-live-at-write-and-existed-at-read
@@ -713,7 +713,7 @@ Confidence: high - [evidence](evidence/p6-new-party-distinct-and-self-refusal.md
 Existing check: `crates/daemon/tests/attestation_verifier_classify.rs:590`, `:1217`; `crates/daemon/tests/kernel_routes.rs:6781`, `:6837`; `crates/daemon/tests/attestation_verifier_attest.rs:431`, `:1246` (unaudited)
 Impact: falsifier: the verifier attests its own attestation
 Open questions:
-- Does anything beyond the plugin route reserve `verifier`? - resolved with answer: no other daemon route has a source-kind table; `kernel.artifact.ingest` (`crates/daemon/src/kernel_routes/ingest.rs:142`) accepts any `source_kind` for an evidence object, which cannot be a decision or a witness trigger. A plugin can still `mark_stale` or retire an attestation through `kernel.commit` under its own source kind (OQ6-15).
+- Does anything beyond the plugin route reserve `verifier`? - resolved with answer: no other daemon route has a source-kind table; `kernel.artifact.ingest` (`crates/daemon/src/kernel_routes/ingest.rs:142`) accepts any `source_kind` for an evidence object, which cannot be a decision or a witness trigger. A plugin can still `mark_stale` or retire an attestation through `kernel.commit` under its own source kind (OQ6-15), within the limit that the next answer gives.
 - Can a plugin act on an attestation? - resolved with answer: yes, gap G4; a plugin's `mark_stale` disposition (`crates/daemon/src/kernel_routes/commit.rs#record_disposition`) and `retire_decision` operation (`crates/daemon/src/kernel_routes/commit.rs:1372`) reach a live attestation in its project scope, so either removes an attestation from `AutoInject`, and neither raises it; from a route that names a principal, the retirement, and a mark that is not the person's own, are refused on one that stands under the project alone ([#2135](https://github.com/ahrav/eidnara/issues/2135), `crates/daemon/tests/principal_records.rs#an_agent_on_a_named_route_changes_no_record_that_the_daemon_wrote_for_the_project`); the exposure is recorded in `docs/memory-reviewer-operations.md` section 9.7 and stays open (needs human input).
 
 ### p6-new-flag-off-nothing-runs

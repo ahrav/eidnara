@@ -581,7 +581,7 @@ async fn a_persons_correction_of_her_own_statement_leaves_the_note_it_was_record
 
 /// What ends a row of the workspace where nobody is named leaves it on a named route: her word that the workspace's work
 /// is done, and her correction of a statement that names the workspace's note under `restates`. Each of the two rows
-/// stands byte for byte, with all that is recorded of it.
+/// stands byte for byte.
 #[tokio::test]
 async fn a_persons_word_ends_no_work_and_no_restated_note_of_the_workspace() {
     const NOTE: &str = "Release branches are cut from main on Thursdays.";
