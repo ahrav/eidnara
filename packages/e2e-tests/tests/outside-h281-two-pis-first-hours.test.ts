@@ -3,9 +3,10 @@
  *
  * A session of Pi with a scripted model and a small window is run until the history budget has dropped the summary of
  * its first tasks from the request. Five facts are stated in those first tasks and nowhere later. Then the session is
- * opened in a second process of Pi and the two take turns, and beside that arm stand five more: a second process that
- * takes one turn, the second process started and ended at once, a fork in its place, the first process alone, and
- * the first process ended with another one that goes on in its place.
+ * opened in a second process of Pi and the two take turns, and beside that arm stand six more: a second process that
+ * takes one turn, one that takes all its turns in a row ahead of two turns each, the second process started and
+ * ended at once, a fork in its place, the first process alone, and the first process ended with another one that
+ * goes on in its place.
  * Behind each turn the case writes down where each fact still stands: in the request, in a stored summary, in Pi's
  * row, in the search, in the session file.
  *
@@ -742,6 +743,21 @@ describe.skipIf(!active)("outside h281: two Pis, one long session, and the first
         for (let round = 0; round < ROUNDS; round += 1) {
             await turn(second, "the second's turn");
             await turn(first, "the first's turn");
+        }
+        note(`the search as a tool call at the end, A: ${await asks(first)}`);
+        note(`the search as a tool call at the end, B: ${await asks(second)}`);
+    });
+
+    arm("bursts", async ({ first, start, turn, glance, asks, note }) => {
+        // A person works on in the second terminal for a while and then goes back to the first: the second process
+        // takes all its turns in a row, and then the two take one turn each, twice.
+        const second = await start("B");
+        note(`B has opened the session: ${JSON.stringify(second.opened)}`);
+        await glance(first, "B has opened");
+        for (let round = 0; round < ROUNDS; round += 1) await turn(second, "the second's turn");
+        for (let round = 0; round < 2; round += 1) {
+            await turn(first, "the first's turn");
+            await turn(second, "the second's turn");
         }
         note(`the search as a tool call at the end, A: ${await asks(first)}`);
         note(`the search as a tool call at the end, B: ${await asks(second)}`);

@@ -233,7 +233,7 @@
         {
             "path": "tests/outside-h281-two-pis-first-hours.test.ts",
             "tier": "pi-rust",
-            "rationale": "outside seat h281, a measurement that runs only where `H281_OUT` names its records: a long Pi session whose first summaries have left the request, five facts of its first tasks, and behind each turn where each fact stands (request, stored summary, Pi's row, search, session file) with the first process alone, a process that ends and another that goes on, a second process that takes one turn, two processes that take turns, a second process opened and ended, and a fork",
+            "rationale": "outside seat h281, a measurement that runs only where `H281_OUT` names its records: a long Pi session whose first summaries have left the request, five facts of its first tasks, and behind each turn where each fact stands (request, stored summary, Pi's row, search, session file) with the first process alone, a process that ends and another that goes on, a second process that takes one turn, one that takes its turns in a row, two processes that take turns, a second process opened and ended, and a fork",
             "contract_refs": [
                 "U5-PORT"
             ]
