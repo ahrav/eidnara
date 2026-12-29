@@ -2111,7 +2111,7 @@ stores nothing takes none of the source's four places.
 
 For the memory fields above and for the title and snippet of a session summary, the search tool first cuts the field to its own byte bound, then writes its first line two spaces in unless it follows `Evidence: `, `Rationale: `, the words introducing a part of a warning, or the message range before a session summary's title; it writes each CRLF, LF, CR, VT, FF, NEL, LS or PS in the cut field as one line feed followed by two spaces, so no line of that text opens at the first column, and the indent counts against the token bound on the results.
 
-The memory carries `decision_kind` `PASTED_TEXT`, a category the extractor may
+The memory of a pasted block carries `decision_kind` `PASTED_TEXT`, a category the extractor may
 not name, with `speaker` `other` and `lifetime` `status`, and names no target.
 It follows the source's other memories in the plan, so their ids are those of
 a plan without it, and a plan holds it only while the plan's memories number
