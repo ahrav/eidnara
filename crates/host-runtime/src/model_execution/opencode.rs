@@ -273,7 +273,7 @@ async fn run_opencode(
         Ok(credentials) => credentials,
         Err(terminal) => return terminal,
     };
-    let mut create = std::pin::pin!(PrivateDir::create_in_emptied_work_dir_async(
+    let mut create = std::pin::pin!(PrivateDir::create_with_own_work_dir_async(
         state_root.clone(),
         "model_execution-opencode"
     ));
@@ -327,7 +327,7 @@ async fn run_opencode(
         OsString::from("OPENCODE_CONFIG_CONTENT"),
         OsString::from(config_content),
     ));
-    // The flag ends OpenCode's own reading of a project's configuration, `.opencode/` directories and local rule files. A second loader of 1.19.6 passes it over: it imports the plugins that `opencode.json` or `.opencode/` name in the working directory, which is emptied ahead of a run that is alone in it, and in the directories above it.
+    // The flag ends OpenCode's own reading of a project's configuration, `.opencode/` directories and local rule files. A second loader of 1.19.6 passes it over: it imports the plugins that `opencode.json` or `.opencode/` name in the working directory, where no other run has left anything, and in the directories above it.
     child_env.push((
         OsString::from("OPENCODE_DISABLE_PROJECT_CONFIG"),
         OsString::from("1"),
@@ -364,14 +364,14 @@ async fn run_opencode(
         executable: executable_node.path().to_path_buf(),
         args,
         env: child_env,
-        // OpenCode names its working directory in the system text, ahead of the cache point, so every run starts in the state root's one working directory.
+        // OpenCode names its working directory in the system text, ahead of the cache point, so a run that no other one overlaps starts in the state root's one working directory.
         working_dir,
         stdin: Zeroizing::new(request.prompt.clone().into_bytes()),
         // The closure directory descriptor is absent because no argument references it.
         // The harness receives a rename-immune handle for writing into the validated closure tree.
         inherit_fds: vec![executable_node.inherited_fd()],
         state_root,
-        // The working directory outlives the run, so a crashing child writes no core file with the run's text there.
+        // The shared working directory outlives the run, so a crashing child writes no core file with the run's text there.
         rlimits: vec![(rustix::process::Resource::Core, 0)],
     };
 

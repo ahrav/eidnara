@@ -1528,18 +1528,15 @@ async fn terminate_group(
     signalled
 }
 
-/// Ends what `enter_work_dir` began: the last run out empties the shared working directory. It has a grace of its own, as `bounded_cleanup` has. A failure is one of the run's cleanup, and it is counted beside those of `run_dir`, the run's private directory, so a shutdown reports it.
+/// Ends what `enter_work_dir` began: empties the shared working directory, where the run had it, and gives its lock back. It has a grace of its own, as `bounded_cleanup` has. A failure is one of the run's cleanup. It is counted beside those of `run_dir`, the run's private directory, so a shutdown reports it, except where the job never started; the next run that enters empties the directory.
 pub(crate) async fn leave_work_dir(
-    held: std::os::fd::OwnedFd,
+    held: Option<std::os::fd::OwnedFd>,
     run_dir: PathBuf,
     limits: &SubprocessLimits,
 ) -> Result<(), CleanupFailure> {
+    let Some(held) = held else { return Ok(()) };
     let emptied = off_runtime(move || {
-        let emptied = group_registry::empty_if_alone(&held);
-        let emptied = emptied.inspect_err(|_| count_removal_error(&run_dir));
-        // A child that is forked meanwhile has the descriptor until its `exec`, so the unlock gives the lock back and not the close.
-        let _ = rustix::fs::flock(&held, rustix::fs::FlockOperation::Unlock);
-        emptied
+        group_registry::empty_dir(&held).inspect_err(|_| count_removal_error(&run_dir))
     });
     let left = tokio::time::timeout(limits.termination_grace, emptied).await;
     let left = left.map_err(|_| cleanup_unproven())?.flatten();
@@ -1694,14 +1691,15 @@ impl PrivateDir {
         .await?
     }
 
-    /// [`Self::create_with_work_dir_async`] for a run whose harness takes configuration and code from its working directory: `enter_work_dir` goes first. The caller keeps the descriptor for as long as its child lives and gives it to [`leave_work_dir`] behind the child's end. Dropping it gives the lock back and empties nothing; the next run that enters alone does.
-    pub(crate) async fn create_in_emptied_work_dir_async(
+    /// A fresh private directory and a working directory that no other OpenCode run is in: the shared one where `enter_work_dir` gives it to this run, else the private one. It is for a harness that takes configuration and code from its working directory. The caller keeps the descriptor until its child has ended or could not be proven gone, and gives it to [`leave_work_dir`] then. Dropping it gives the lock back and empties nothing; the next run that enters does. A child that is forked meanwhile has a copy up to its `exec`, and a run that asks in that moment starts in its private directory.
+    pub(crate) async fn create_with_own_work_dir_async(
         root: group_registry::StateRoot,
         prefix: &'static str,
-    ) -> io::Result<(Self, PathBuf, std::os::fd::OwnedFd)> {
+    ) -> io::Result<(Self, PathBuf, Option<std::os::fd::OwnedFd>)> {
         let entered = root.clone();
         let held = off_runtime(move || entered.enter_work_dir()).await??;
-        let (dir, work_dir) = Self::create_with_work_dir_async(root, prefix).await?;
+        let (dir, shared) = Self::create_with_work_dir_async(root, prefix).await?;
+        let work_dir = held.as_ref().map_or(dir.path().into(), |_| shared);
         Ok((dir, work_dir, held))
     }
 
@@ -2911,7 +2909,7 @@ pub mod group_registry {
             ))
         }
 
-        /// The working directory every Pi and OpenCode run starts in: `cwd/`, a directory created empty beside `runs/` that persists across runs and restarts.
+        /// The working directory every Pi run and one OpenCode run at a time start in: `cwd/`, a directory created empty beside `runs/` that persists across runs and restarts.
         ///
         /// Each harness ends the system prompt it sends with its working directory, OpenCode with the date behind it.
         /// One path for all runs keeps a caller's system prompt byte-identical from run to run, through OpenCode within a day, so a provider prompt cache can serve it on the next run.
@@ -2922,27 +2920,27 @@ pub mod group_registry {
             Ok(dir)
         }
 
-        /// Enters `cwd/` for one run: empties it where no other run that entered is still there, and holds a shared lock on it through the returned descriptor.
+        /// Takes `cwd/` for one run and empties it. The lock on the returned descriptor keeps every other run out that enters here, and the kernel gives it back where a daemon dies. `None` where another run has the directory: this one then starts in its private directory, and its system prompt is not the one a cache holds.
         ///
-        /// The directory is Eidnara's own, `0700` under the data root, and nothing that a person keeps stands in it. OpenCode imports the plugins that it finds there, and a plugin of the machine's can write a prompt there. A run beside another one leaves such a file standing, since the plugin that wrote it can read it again and the run fails where it is gone. The last run out takes it, and the kernel ends the lock of a daemon that dies. A run that waits here for the end of another one's emptying starts beside what that one could not remove.
-        pub(crate) fn enter_work_dir(&self) -> io::Result<std::os::fd::OwnedFd> {
+        /// The directory is Eidnara's own, `0700` under the data root, and nothing that a person keeps stands in it. OpenCode imports the plugins that it finds there, and a plugin of the machine's can write a prompt there, so no run may find what another one left. An entry that cannot be removed refuses the run.
+        pub(crate) fn enter_work_dir(&self) -> io::Result<Option<std::os::fd::OwnedFd>> {
             let held = secure_dir(&self.work_dir()?)?;
-            empty_if_alone(&held)?;
-            rustix::fs::flock(&held, rustix::fs::FlockOperation::LockShared)?;
-            Ok(held)
+            let alone = rustix::fs::FlockOperation::NonBlockingLockExclusive;
+            let alone = flock_nonblocking(&held, &self.dir, "flock", alone);
+            if !alone.map_err(io::Error::other)? {
+                return Ok(None);
+            }
+            empty_dir(&held)?;
+            Ok(Some(held))
         }
     }
 
-    /// Removes every entry of the directory where nobody else holds its lock: a link as a link, and nothing on another mount. What cannot go does not stop the rest, and the first such error is the answer. Behind it the descriptor holds the exclusive lock where nobody else was there, and no lock where somebody was, so a run calls it on its way in and out alone.
-    pub(super) fn empty_if_alone(held: &std::os::fd::OwnedFd) -> io::Result<()> {
-        let alone = rustix::fs::FlockOperation::NonBlockingLockExclusive;
-        let alone = flock_nonblocking(held, Path::new("cwd"), "flock", alone);
+    /// Removes every entry of the directory: a link as a link, and nothing on another mount. What cannot go does not stop the rest, and the first such error is the answer.
+    pub(super) fn empty_dir(dir: &std::os::fd::OwnedFd) -> io::Result<()> {
         let mut left = Ok(());
-        if alone.map_err(io::Error::other)? {
-            for name in read_dir_entries(held)? {
-                if unlinkat(held, &name, AtFlags::empty()).is_err() {
-                    left = left.and(remove_dir_on_its_mount(held, &name));
-                }
+        for name in read_dir_entries(dir)? {
+            if unlinkat(dir, &name, AtFlags::empty()).is_err() {
+                left = left.and(remove_dir_on_its_mount(dir, &name));
             }
         }
         left
@@ -3903,26 +3901,28 @@ mod tests {
     /// `shutdown` reports the count. Rejects a failure that the run alone tells.
     #[tokio::test]
     async fn a_shared_directory_that_does_not_empty_is_counted_for_the_shutdown() {
-        let data = tempfile::tempdir().expect("a data root");
-        let root = super::group_registry::StateRoot::resolve(Some(data.path())).expect("a root");
-        let limits = super::SubprocessLimits::default();
-        let run_dir = root.run_root().expect("a run root").join("a-run");
-        let held = root.enter_work_dir().expect("the way in");
-        super::leave_work_dir(held, run_dir.clone(), &limits)
-            .await
-            .expect("an empty directory");
-        assert_eq!(root.removal_errors(), 0);
-
-        let held = root.enter_work_dir().expect("the way in");
-        let closed = root.path().join("cwd/closed");
-        std::fs::create_dir(&closed).expect("a directory");
-        std::fs::write(closed.join("file"), "made up").expect("a file");
         let mode = <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode;
-        std::fs::set_permissions(&closed, mode(0o500)).expect("closed");
-        let left = super::leave_work_dir(held, run_dir, &limits).await;
-        std::fs::set_permissions(&closed, mode(0o700)).expect("opened");
-        assert!(left.is_err());
-        assert_eq!(root.removal_errors(), 1);
+        for (stays, counted) in [(false, 0), (true, 1)] {
+            let data = tempfile::tempdir().expect("a data root");
+            let root = super::group_registry::StateRoot::resolve(Some(data.path()));
+            let root = root.expect("a root");
+            let run_dir = root.run_root().expect("a run root").join("a-run");
+            let held = root.enter_work_dir().expect("the way in");
+            assert!(held.is_some());
+            let left = root.path().join("cwd/left");
+            std::fs::create_dir(&left).expect("a directory");
+            std::fs::write(left.join("file"), "made up").expect("a file");
+            if stays {
+                std::fs::set_permissions(&left, mode(0o500)).expect("closed");
+            }
+            let limits = super::SubprocessLimits::default();
+            let ended = super::leave_work_dir(held, run_dir, &limits).await;
+            if stays {
+                std::fs::set_permissions(&left, mode(0o700)).expect("opened");
+            }
+            assert_eq!(ended.is_err(), stays);
+            assert_eq!(root.removal_errors(), counted);
+        }
     }
 
     #[test]

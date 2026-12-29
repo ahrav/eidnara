@@ -150,8 +150,8 @@ fn main() {
             opencode_runs_share_one_working_directory,
         ),
         (
-            "opencode_runs_at_once_share_the_working_directory",
-            opencode_runs_at_once_share_the_working_directory,
+            "opencode_run_beside_another_starts_in_its_private_directory",
+            opencode_run_beside_another_starts_in_its_private_directory,
         ),
         (
             "opencode_runs_start_in_an_empty_working_directory_and_leave_it_empty",
@@ -162,8 +162,8 @@ fn main() {
             opencode_run_that_cannot_empty_the_working_directory_fails,
         ),
         (
-            "opencode_run_empties_the_working_directory_behind_a_dead_holder",
-            opencode_run_empties_the_working_directory_behind_a_dead_holder,
+            "opencode_run_takes_the_working_directory_behind_a_dead_holder",
+            opencode_run_takes_the_working_directory_behind_a_dead_holder,
         ),
         (
             "opencode_refuses_a_working_directory_that_is_a_symlink",
@@ -670,7 +670,7 @@ mod fixture {
         end_behind_the_bound();
         let out = out_dir().expect("the holder's out dir");
         let dir = fs::File::open(state_root().path().join("cwd")).expect("the shared directory");
-        rustix::fs::flock(&dir, rustix::fs::FlockOperation::LockShared).expect("its shared lock");
+        rustix::fs::flock(&dir, rustix::fs::FlockOperation::LockExclusive).expect("its lock");
         fs::write(out.join("held"), "").expect("the holder's record");
         hang();
     }
@@ -946,8 +946,10 @@ mod fixture {
     fn overlap(own: PathBuf) -> ! {
         let name = own.file_name().expect("the child's name");
         fs::write(name, "made up").expect("a file in the working directory");
-        fs::write(own.join("recorded"), "").expect("the child's record");
-        wait_for_file(&own.join("release"), Duration::from_secs(15));
+        if name == "first" {
+            fs::write(own.join("recorded"), "").expect("the child's record");
+            wait_for_file(&own.join("release"), Duration::from_secs(15));
+        }
         print_transcript_and_exit();
     }
 
@@ -1802,8 +1804,8 @@ fn opencode_runs_share_one_working_directory() {
     assert_ne!(first_db, second_db);
 }
 
-/// The second run starts while the first is there and ends behind it, and each child leaves a file. Rejects runs that take turns, a run in or out that takes a file from under the other, and a last run that leaves one.
-fn opencode_runs_at_once_share_the_working_directory() {
+/// The whole second run lies within the first, and each child leaves a file. Rejects two runs in one directory, a second run that waits or takes the first one's file, and a file that outlives its run in either place.
+fn opencode_run_beside_another_starts_in_its_private_directory() {
     let (_data_dir, root) = own_state_root();
     let setup = RunSetup::new();
     let transcript = write_transcript(
@@ -1830,30 +1832,29 @@ fn opencode_runs_at_once_share_the_working_directory() {
     };
     let out = setup.out.path();
     let shared = root.path().join("cwd");
-    let first_left = rt().block_on(async {
+    let beside = rt().block_on(async {
         let first = tokio::spawn(run());
-        until_recorded(&out.join("first")).await;
-        let second = tokio::spawn(run());
-        until_recorded(&out.join("second")).await;
+        let recorded = out.join("first/recorded");
+        tokio::task::spawn_blocking(move || wait_for_file(&recorded, Duration::from_secs(10)))
+            .await
+            .expect("the first child records itself");
+        completes(tokio::spawn(run())).await;
+        let beside = names_in(&shared);
         fs::write(out.join("first/release"), "").expect("the first child's release");
         completes(first).await;
-        let first_left = names_in(&shared);
-        fs::write(out.join("second/release"), "").expect("the second child's release");
-        completes(second).await;
-        first_left
+        beside
     });
     let (first_cwd, first_home, _) = recorded_dirs(&out.join("first"));
     let (second_cwd, second_home, _) = recorded_dirs(&out.join("second"));
-    assert_eq!([&first_cwd, &second_cwd], [&shared; 2]);
+    assert_eq!(first_cwd, shared);
+    assert_eq!(second_cwd, second_home);
     assert_ne!(first_home, second_home);
     let second_found = fs::read(out.join("second/stats.json")).expect("stats");
     let second_found: serde_json::Value = serde_json::from_slice(&second_found).expect("stats");
-    assert_eq!(second_found["cwd_entries"], serde_json::json!(["first"]));
-    assert_eq!(
-        BTreeSet::from_iter(first_left),
-        BTreeSet::from([os("first"), os("second")])
-    );
+    assert_eq!(second_found["cwd_entries"], serde_json::json!([]));
+    assert_eq!(beside, ["first"]);
     assert_eq!(names_in(&shared), [""; 0]);
+    assert!(!second_home.exists());
 }
 
 async fn completes(run: tokio::task::JoinHandle<BackendTerminal>) {
@@ -1863,18 +1864,6 @@ async fn completes(run: tokio::task::JoinHandle<BackendTerminal>) {
         matches!(terminal, BackendTerminal::Completed { .. }),
         "{terminal:?}"
     );
-}
-
-async fn until_recorded(out: &Path) {
-    let recorded = async {
-        while !out.join("recorded").exists() {
-            tokio::time::sleep(Duration::from_millis(20)).await;
-        }
-    };
-    let limit = Duration::from_secs(10);
-    tokio::time::timeout(limit, recorded)
-        .await
-        .expect("the child records itself");
 }
 
 /// Rejects a run that lets its child find what stands there, one that leaves what its child wrote, and one that follows a link.
@@ -1973,8 +1962,8 @@ fn opencode_run_that_cannot_empty_the_working_directory_fails() {
     }
 }
 
-/// The holder is another process, as a second daemon on the root is. Rejects a run that empties the directory under it, and a hold that outlives its process.
-fn opencode_run_empties_the_working_directory_behind_a_dead_holder() {
+/// The holder is another process, as a second daemon on the root is. Rejects a run that goes in beside it or empties the directory under it, and a hold that outlives its process.
+fn opencode_run_takes_the_working_directory_behind_a_dead_holder() {
     let (data_dir, root) = own_state_root();
     let shared = root.path().join("cwd");
     host_runtime::secure_runtime_dir(&shared).expect("the shared directory");
@@ -2002,7 +1991,9 @@ fn opencode_run_empties_the_working_directory_behind_a_dead_holder() {
             matches!(terminal, BackendTerminal::Completed { .. }),
             "{terminal:?}"
         );
-        (setup.stats()["cwd_entries"].clone(), names_in(&shared))
+        let (cwd, home, _) = recorded_dirs(setup.out.path());
+        let entries = setup.stats()["cwd_entries"].clone();
+        (cwd == home, cwd == shared, entries, names_in(&shared))
     };
     let mut holder = std::process::Command::new(fixture_exe())
         .env(FIXTURE_MODE_ENV, "hold_work_dir")
@@ -2015,8 +2006,9 @@ fn opencode_run_empties_the_working_directory_behind_a_dead_holder() {
     holder.kill().expect("the holder is killed");
     holder.wait().expect("the holder is reaped");
     let behind = found();
-    assert_eq!(beside, (serde_json::json!(["theirs"]), vec![os("theirs")]));
-    assert_eq!(behind, (serde_json::json!([]), Vec::new()));
+    let nothing = serde_json::json!([]);
+    assert_eq!(beside, (true, false, nothing.clone(), vec![os("theirs")]));
+    assert_eq!(behind, (false, true, nothing, Vec::new()));
 }
 
 fn names_in(dir: &Path) -> Vec<OsString> {
