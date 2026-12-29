@@ -697,6 +697,25 @@ fn a_reference_kept_as_a_memory_row_on_a_real_build() {
         gateway.exchange(&read(&handle, "memory", key, *revision))
     );
     assert_eq!(gateway.finish().0, 0);
+    // The operator's erase of a row that is one principal's own, which the command's route does not reach.
+    let (own, _) = &written[700];
+    let erase = [
+        "--workspace",
+        "ws-a",
+        "--key",
+        own.as_str(),
+        "--operator",
+        "op-1",
+    ];
+    let erased = ended(erase_command(&root, &erase));
+    println!("h224 erase-record of p-1's own reference row 700: {erased:?}");
+    let own_title = title(700);
+    places(
+        &root,
+        "metadata of p-1's own reference 700 behind that erase",
+        "zq0700x",
+        &[&own_title],
+    );
 
     // What a delete of the workspace's memory leaves of another reference, and what a restart behind it serves.
     let delete = ["--workspace", "ws-a", "--operator", "op-1"];
