@@ -1,0 +1,21 @@
+{"turn":100,"label":"harness","quit_ms":189,"opened_ms":2996,"first_turn_ms":2253,"same":true,"session_bytes":8069120}
+{"turn":200,"label":"harness","quit_ms":168,"opened_ms":2997,"first_turn_ms":2268,"same":true,"session_bytes":15884288}
+{"turn":300,"label":"harness","quit_ms":167,"opened_ms":2995,"first_turn_ms":2352,"same":true,"session_bytes":23126016}
+{"turn":400,"label":"harness","quit_ms":207,"opened_ms":3006,"first_turn_ms":2362,"same":true,"session_bytes":30867456}
+{"turn":500,"label":"harness","quit_ms":163,"opened_ms":2998,"first_turn_ms":2407,"same":true,"session_bytes":38592512}
+{"turn":600,"label":"harness","quit_ms":186,"opened_ms":2999,"first_turn_ms":2508,"same":true,"session_bytes":46239744}
+{"turn":700,"label":"harness","quit_ms":203,"opened_ms":2999,"first_turn_ms":2538,"same":true,"session_bytes":53764096}
+{"turn":800,"label":"harness","quit_ms":178,"opened_ms":3000,"first_turn_ms":2581,"same":true,"session_bytes":61571072}
+{"turn":900,"label":"harness","quit_ms":126,"opened_ms":2996,"first_turn_ms":2637,"same":true,"session_bytes":69226496}
+{"turn":1000,"label":"harness","quit_ms":199,"opened_ms":2998,"first_turn_ms":2679,"same":true,"session_bytes":76451840}
+{"turn":1000,"label":"daemon restart","status":0,"said":"Daemon restart: running (started)\nEffects: stop_committed=true start_committed=true\nCheck artifact.current_generation: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nVersions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=eea66b121b1f3bb85012aea25fb091b5a4fcca8a86922cfd5bdd91e58fcafc3b context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0","ms":1860,"serving_ms":9}
+{"turn":1100,"label":"harness","quit_ms":233,"opened_ms":3003,"first_turn_ms":2764,"same":true,"session_bytes":84045824}
+{"turn":1200,"label":"harness","quit_ms":223,"opened_ms":3002,"first_turn_ms":2749,"same":true,"session_bytes":91525120}
+{"turn":1300,"label":"harness","quit_ms":197,"opened_ms":3008,"first_turn_ms":2820,"same":true,"session_bytes":99733504}
+{"turn":1400,"label":"harness","quit_ms":209,"opened_ms":3002,"first_turn_ms":2927,"same":true,"session_bytes":107220992}
+{"turn":1500,"label":"harness","quit_ms":149,"opened_ms":3010,"first_turn_ms":2973,"same":true,"session_bytes":114962432}
+{"turn":1600,"label":"harness","quit_ms":198,"opened_ms":3002,"first_turn_ms":2977,"same":true,"session_bytes":122793984}
+{"turn":1700,"label":"harness","quit_ms":207,"opened_ms":3003,"first_turn_ms":3067,"same":true,"session_bytes":130371584}
+{"turn":1800,"label":"harness","quit_ms":223,"opened_ms":3006,"first_turn_ms":3066,"same":true,"session_bytes":138145792}
+{"turn":1900,"label":"harness","quit_ms":236,"opened_ms":3005,"first_turn_ms":3036,"same":true,"session_bytes":146145280}
+{"turn":2000,"label":"at the end","quit_ms":205,"opened_ms":3001,"first_turn_ms":3204,"same":true,"session_bytes":153993216}

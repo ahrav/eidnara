@@ -1,0 +1,61 @@
+# Seat h255's rig: one session kept open for 2,000 turns
+
+Outside seat `outside-explore-system` h255 of campaign eid-1, 29 December 2026. These files drove the runs behind the
+requests `OUTSIDE-explore-*` of that seat. They are a measurement's tools: no ticket lands them, and they change no
+code of the product. The three commits ahead of this one on the branch are the prototypes that the runs measured.
+
+The runs used installs of the default branch at `41b0d4e7b` (arms `a-*`) and of this branch (arms `b-*`, `c-*`,
+`d-*`), built and packed by the README's Install steps, with Pi 1.10.0 (the pinned closure, RPC mode), OpenCode 1.19.6
+(`opencode serve`), Node.js 24.24.0 and Bun 1.3.14 on x86_64 Linux (96 cores), the data roots on XFS on the worker's
+EBS volume.
+
+## What stands where
+
+- `long.ts` (Bun): the driver. It imports the repository's own test pieces by path (`PiRpcClient`, `spawnOpencode`,
+  `dialDaemon`), opens one session of one harness in a made-up repository, with the installed plugin or without, and
+  types `H255_TURNS` turns into it. The daemon is the one that the harness starts from the installed payload. Each
+  `H255_EVERY` turns it writes one row to `ROOT/out/snaps.jsonl`: the requests of the hundred, the daemon's and the
+  harness's `/proc` figures, every file of the data root with its size, the rows of every table and the bytes of the
+  largest ones (`dbstat`), the daemon's own timing lines by stage, the model calls so far, and which typed rules the
+  newest request still holds. `H255_HARNESS_RESTARTS` and `H255_DAEMON_RESTARTS` name the turns behind which the
+  harness is closed and opened on the same session, or the daemon restarted with `eidnara daemon restart`. Behind the
+  last turn it opens the session once more, and then a new session of the project.
+- `turns.ts`: the made-up repository (160 source files, 60 run logs) and the turns: a cycle of ten kinds of work (talk,
+  a file read, a log printed, two files and a count, a pasted text of 6 KB, a note written, a search), a typed rule
+  each 20 turns and a correction of one each 100.
+- `model.ts`: the scripted model, on the repository's Bedrock peer behind its TLS front. It answers the conversation
+  with the turn's tool calls, a summary request with segments of four lengths for each five typed turns, an extraction
+  with each typed rule whole (a correction names the statement it replaces), a title and a harness's own compaction.
+  It writes one row a request to `requests.jsonl` (bytes by part, the bytes at the head that equal the request before)
+  and one row for each other call to `calls.jsonl`. A token is 3.5 bytes, and a request over the window is refused in
+  a provider's words.
+- `probe.ts`: the reads of processes, files and stores. They change nothing.
+- `table.ts`, `final.ts`: `bun final.ts R a pi` prints the table of measure by turn count of arm `a-pi-on-a`, the
+  spread of `a-pi-on-b`, and the same session without Eidnara beside it; `bun table.ts ROOT` one arm with its tables.
+- `events.ts`: folds and captures that failed, passes that were not applied, notices, and the person's added wait
+  against the same turns without Eidnara. `summary.ts`: one line an arm of what no cache held. `capture-time.ts`: the
+  time from a typed rule to its stored statement. `weigh.ts`: what a store weighs packed, and without its folded text
+  and its receipts, on copies.
+- `env.sh`, `run.sh`, `start-all.sh`, `stop-root.sh`, `build-proto.sh`, `prereq.ts`, `archive.sh`: the driver's
+  environment (a `HOME`, cache and temporary directory of its own), its start in the background, the ten arms of one
+  build, the end of a run that is stopped early, the Install steps for a worktree, and the packing of the records.
+- `runs/<arm>/`: the records of each arm (`snaps`, `requests`, `calls`, `turns`, `opens`, `notices`, the driver's
+  log). `tables/`: the two tables as printed.
+
+The paths in these files are the seat's scratch paths and have to be changed to run them.
+
+## The arms
+
+`<build>-<harness>-<on|off>[-a|-b|-r]`: `a` is the default branch, `b` the first prototype with an earlier form of
+the second, `c` those and the third, `d` the branch's head. `-a` and `-b` are two runs of one build, with the harness
+reopened at turns 700 and 1,400 and the daemon restarted at 1,000; `-r` reopens each 100 turns. All arms of a build
+ran side by side, and those of the later builds beside the ones still running.
+
+## Limits
+
+The model is a script that answers at once, so nothing here says how well an agent works. A turn follows the one
+before it after one second: 2,000 turns pass in 42 minutes in Pi and 65 in OpenCode, no pause outlasts the prompt
+cache's five minutes, and no sweep that waits for an age runs. The scripted agent never calls `eidnara_reduce`. The
+sorting calls of standing rules get no usable answer. The daemon's test suite ran on the same host from 11:45 to 11:51
+UTC, and each arm has a handful of slow turns in those minutes. In the arms without Eidnara the scripted compaction
+keeps no rule, so their count of rules says nothing of the harness.

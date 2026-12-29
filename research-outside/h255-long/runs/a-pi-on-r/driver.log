@@ -1,0 +1,59 @@
+2026-12-29T11:20:00.077Z root /data/tsw/tmp/h255.7hgr0P/r/a-pi-on-r; pi with Eidnara; 2000 turns, measured each 100; window 200000; summary 1500 ms, capture 500 ms; install /data/tsw/tmp/h255.7hgr0P/inst
+2026-12-29T11:20:00.492Z session 01a2c187-5008-70f7-b19d-77ff14f2d695 opened in 415 ms /data/tsw/tmp/h255.7hgr0P/r/a-pi-on-r/pi/.pi/agent/sessions/--data-tsw-tmp-h255.7hgr0P-r-a-pi-on-r-p--/2026-12-29T11-20-00-264Z_01a2c187-5008-70f7-b19d-77ff14f2d695.jsonl
+2026-12-29T11:20:08.004Z the daemon serves 3255 ms behind the first turn
+2026-12-29T11:20:08.044Z turn 0 (behind the first turn): turn 3255.3/3255.3 ms, first gap 3245.1, step gap -1, request 17564 B, block 0 B, history 0 B, daemon 58 MB, harness 195 MB, waiting 0, refused 0, errors 0, rules {"stated":0,"in_memory":0,"in_history":0,"anywhere":0,"stale_alone":0,"gone":0}, measured in 26 ms
+2026-12-29T11:22:01.518Z turn 100 (): turn 124.9/402.1 ms, first gap 55.8, step gap 50.5, request 333630 B, block 628 B, history 14242 B, daemon 163 MB, harness 254 MB, waiting 0, refused 0, errors 0, rules {"stated":4,"in_memory":3,"in_history":0,"anywhere":4,"stale_alone":0,"gone":0}, measured in 47 ms
+2026-12-29T11:22:03.472Z the harness was closed (27 ms) and opened again at turn 100 (harness): 423 ms, its first turn 1504 ms, the same session: true
+2026-12-29T11:23:58.485Z turn 200 (): turn 144.2/495.1 ms, first gap 62, step gap 60, request 396692 B, block 989 B, history 27965 B, daemon 179 MB, harness 309 MB, waiting 0, refused 0, errors 0, rules {"stated":8,"in_memory":6,"in_history":0,"anywhere":8,"stale_alone":0,"gone":0}, measured in 50 ms
+2026-12-29T11:24:00.499Z the harness was closed (36 ms) and opened again at turn 200 (harness): 439 ms, its first turn 1538 ms, the same session: true
+2026-12-29T11:25:55.352Z turn 300 (): turn 143.2/529.3 ms, first gap 63.2, step gap 57.4, request 391918 B, block 1502 B, history 31571 B, daemon 186 MB, harness 367 MB, waiting 0, refused 0, errors 0, rules {"stated":12,"in_memory":10,"in_history":0,"anywhere":12,"stale_alone":0,"gone":0}, measured in 53 ms
+2026-12-29T11:25:57.417Z the harness was closed (40 ms) and opened again at turn 300 (harness): 447 ms, its first turn 1578 ms, the same session: true
+2026-12-29T11:27:53.146Z turn 400 (): turn 150.1/567.9 ms, first gap 65.7, step gap 62.4, request 354241 B, block 2159 B, history 39381 B, daemon 201 MB, harness 382 MB, waiting 0, refused 0, errors 0, rules {"stated":16,"in_memory":15,"in_history":0,"anywhere":16,"stale_alone":0,"gone":0}, measured in 57 ms
+2026-12-29T11:27:55.278Z the harness was closed (44 ms) and opened again at turn 400 (harness): 451 ms, its first turn 1637 ms, the same session: true
+2026-12-29T11:29:51.947Z turn 500 (): turn 152.5/625.6 ms, first gap 68.1, step gap 64.8, request 425656 B, block 2526 B, history 43586 B, daemon 210 MB, harness 422 MB, waiting 0, refused 0, errors 0, rules {"stated":20,"in_memory":18,"in_history":0,"anywhere":20,"stale_alone":0,"gone":0}, measured in 60 ms
+2026-12-29T11:29:54.146Z the harness was closed (45 ms) and opened again at turn 500 (harness): 458 ms, its first turn 1695 ms, the same session: true
+2026-12-29T11:31:50.399Z turn 600 (): turn 152.2/693.1 ms, first gap 68.2, step gap 64.3, request 368652 B, block 2541 B, history 47219 B, daemon 217 MB, harness 447 MB, waiting 0, refused 0, errors 0, rules {"stated":24,"in_memory":18,"in_history":0,"anywhere":20,"stale_alone":0,"gone":4}, measured in 64 ms
+2026-12-29T11:31:52.662Z the harness was closed (50 ms) and opened again at turn 600 (harness): 473 ms, its first turn 1741 ms, the same session: true
+2026-12-29T11:33:50.491Z turn 700 (): turn 160/1007.9 ms, first gap 71.5, step gap 66.7, request 341064 B, block 2566 B, history 49642 B, daemon 222 MB, harness 416 MB, waiting 0, refused 0, errors 0, rules {"stated":28,"in_memory":18,"in_history":0,"anywhere":19,"stale_alone":0,"gone":9}, measured in 70 ms
+2026-12-29T11:33:52.814Z the harness was closed (47 ms) and opened again at turn 700 (harness): 489 ms, its first turn 1786 ms, the same session: true
+2026-12-29T11:35:49.778Z turn 800 (): turn 156.6/772 ms, first gap 72.4, step gap 66.3, request 402345 B, block 2567 B, history 48549 B, daemon 221 MB, harness 405 MB, waiting 0, refused 0, errors 0, rules {"stated":32,"in_memory":18,"in_history":0,"anywhere":19,"stale_alone":0,"gone":13}, measured in 76 ms
+2026-12-29T11:35:52.221Z the harness was closed (44 ms) and opened again at turn 800 (harness): 496 ms, its first turn 1903 ms, the same session: true
+2026-12-29T11:37:49.366Z turn 900 (): turn 154.7/887 ms, first gap 71.7, step gap 68.8, request 370812 B, block 2568 B, history 54819 B, daemon 230 MB, harness 373 MB, waiting 0, refused 0, errors 0, rules {"stated":36,"in_memory":18,"in_history":0,"anywhere":19,"stale_alone":0,"gone":17}, measured in 82 ms
+2026-12-29T11:37:51.851Z the harness was closed (41 ms) and opened again at turn 900 (harness): 503 ms, its first turn 1941 ms, the same session: true
+2026-12-29T11:39:50.474Z turn 1000 (): turn 161.4/938.6 ms, first gap 74, step gap 69.8, request 317664 B, block 2567 B, history 51756 B, daemon 234 MB, harness 334 MB, waiting 0, refused 0, errors 0, rules {"stated":40,"in_memory":18,"in_history":0,"anywhere":19,"stale_alone":0,"gone":21}, measured in 87 ms
+2026-12-29T11:39:53.045Z the harness was closed (39 ms) and opened again at turn 1000 (harness): 516 ms, its first turn 2015 ms, the same session: true
+2026-12-29T11:39:54.930Z daemon restart at turn 1000: exit 0 in 1885 ms: Daemon restart: running (started)
+Effects: stop_committed=true start_committed=true
+Check artifact.current_generation: pass (healthy)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: pass (healthy)
+Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=eea66b121b1f3bb85012aea25fb091b5a4fcca8a86922cfd5bdd91e58fcafc3b context=0.1.0 local_embeddings=0.1.0 model_execut
+2026-12-29T11:42:58.087Z turn 1100 (): turn 164.9/993.9 ms, first gap 74.9, step gap 70.8, request 410344 B, block 2542 B, history 55741 B, daemon 197 MB, harness 384 MB, waiting 0, refused 0, errors 0, rules {"stated":44,"in_memory":18,"in_history":0,"anywhere":20,"stale_alone":0,"gone":24}, measured in 95 ms
+2026-12-29T11:43:00.722Z the harness was closed (41 ms) and opened again at turn 1100 (harness): 531 ms, its first turn 2063 ms, the same session: true
+2026-12-29T11:44:58.322Z turn 1200 (): turn 162.7/1045.5 ms, first gap 74, step gap 71.8, request 342168 B, block 2573 B, history 55190 B, daemon 211 MB, harness 464 MB, waiting 0, refused 0, errors 0, rules {"stated":48,"in_memory":18,"in_history":0,"anywhere":19,"stale_alone":0,"gone":29}, measured in 100 ms
+2026-12-29T11:45:01.059Z the harness was closed (52 ms) and opened again at turn 1200 (harness): 538 ms, its first turn 2147 ms, the same session: true
+2026-12-29T11:46:59.642Z turn 1300 (): turn 169.6/1124.5 ms, first gap 78, step gap 74.4, request 382974 B, block 2566 B, history 55443 B, daemon 230 MB, harness 440 MB, waiting 0, refused 0, errors 0, rules {"stated":52,"in_memory":18,"in_history":0,"anywhere":19,"stale_alone":0,"gone":33}, measured in 106 ms
+2026-12-29T11:47:02.383Z the harness was closed (50 ms) and opened again at turn 1300 (harness): 548 ms, its first turn 2142 ms, the same session: true
+2026-12-29T11:49:16.334Z turn 1400 (): turn 237.2/3371.6 ms, first gap 88.5, step gap 81.7, request 395850 B, block 2664 B, history 55670 B, daemon 274 MB, harness 390 MB, waiting 0, refused 0, errors 0, rules {"stated":56,"in_memory":19,"in_history":0,"anywhere":21,"stale_alone":0,"gone":35}, measured in 112 ms
+2026-12-29T11:49:19.189Z the harness was closed (48 ms) and opened again at turn 1400 (harness): 572 ms, its first turn 2236 ms, the same session: true
+2026-12-29T11:49:38.635Z turn 1415 (paste) ended in an error behind 1 of 1 steps: socket hang up
+2026-12-29T11:50:31.615Z turn 1449 (log) ended in an error behind 3 of 3 steps: socket hang up
+2026-12-29T11:51:33.890Z turn 1500 (): turn 211.3/1795.9 ms, first gap 87.1, step gap 82.5, request 405699 B, block 2568 B, history 55783 B, daemon 281 MB, harness 338 MB, waiting 0, refused 0, errors 2, rules {"stated":60,"in_memory":18,"in_history":0,"anywhere":19,"stale_alone":0,"gone":41}, measured in 120 ms
+2026-12-29T11:51:36.824Z the harness was closed (40 ms) and opened again at turn 1500 (harness): 581 ms, its first turn 2312 ms, the same session: true
+2026-12-29T11:53:36.507Z turn 1600 (): turn 183.4/1287.8 ms, first gap 83.1, step gap 78, request 374690 B, block 2567 B, history 55667 B, daemon 293 MB, harness 420 MB, waiting 0, refused 0, errors 0, rules {"stated":64,"in_memory":18,"in_history":0,"anywhere":19,"stale_alone":0,"gone":45}, measured in 123 ms
+2026-12-29T11:53:39.533Z the harness was closed (44 ms) and opened again at turn 1600 (harness): 600 ms, its first turn 2381 ms, the same session: true
+2026-12-29T11:55:39.481Z turn 1700 (): turn 181.4/1353.7 ms, first gap 84, step gap 80.5, request 354275 B, block 2567 B, history 55560 B, daemon 297 MB, harness 418 MB, waiting 0, refused 0, errors 0, rules {"stated":68,"in_memory":18,"in_history":0,"anywhere":19,"stale_alone":0,"gone":49}, measured in 153 ms
+2026-12-29T11:55:43.238Z the harness was closed (69 ms) and opened again at turn 1700 (harness): 760 ms, its first turn 2928 ms, the same session: true
+2026-12-29T11:57:46.217Z turn 1800 (): turn 213.3/1898.3 ms, first gap 88.8, step gap 84.6, request 431418 B, block 2548 B, history 55432 B, daemon 304 MB, harness 317 MB, waiting 0, refused 0, errors 0, rules {"stated":72,"in_memory":18,"in_history":0,"anywhere":20,"stale_alone":0,"gone":52}, measured in 138 ms
+2026-12-29T11:57:49.347Z the harness was closed (38 ms) and opened again at turn 1800 (harness): 592 ms, its first turn 2500 ms, the same session: true
+2026-12-29T11:59:50.696Z turn 1900 (): turn 191.8/1470.4 ms, first gap 87.5, step gap 83.9, request 414679 B, block 2566 B, history 55507 B, daemon 306 MB, harness 264 MB, waiting 0, refused 0, errors 0, rules {"stated":76,"in_memory":18,"in_history":0,"anywhere":19,"stale_alone":0,"gone":57}, measured in 146 ms
+2026-12-29T11:59:53.897Z the harness was closed (27 ms) and opened again at turn 1900 (harness): 621 ms, its first turn 2553 ms, the same session: true
+2026-12-29T12:01:55.186Z turn 2000 (): turn 193.6/1521.6 ms, first gap 88.9, step gap 85.5, request 351831 B, block 2567 B, history 55507 B, daemon 309 MB, harness 483 MB, waiting 0, refused 0, errors 0, rules {"stated":80,"in_memory":18,"in_history":0,"anywhere":19,"stale_alone":0,"gone":61}, measured in 144 ms
+2026-12-29T12:01:58.436Z the harness was closed (63 ms) and opened again at turn 2000 (at the end): 610 ms, its first turn 2562 ms, the same session: true
+2026-12-29T12:01:58.570Z turn 2001 (behind the last opening): turn 1535.4/1535.4 ms, first gap 494, step gap -1, request 302385 B, block 2567 B, history 55507 B, daemon 308 MB, harness 329 MB, waiting 0, refused 0, errors 0, rules {"stated":80,"in_memory":18,"in_history":0,"anywhere":19,"stale_alone":0,"gone":61}, measured in 128 ms
+2026-12-29T12:02:00.557Z turn 2002 (a new session of the project): turn 435.3/435.3 ms, first gap 411.2, step gap -1, request 28002 B, block 10270 B, history 35 B, daemon 307 MB, harness 192 MB, waiting 0, refused 0, errors 0, rules {"stated":80,"in_memory":56,"in_history":0,"anywhere":56,"stale_alone":0,"gone":24}, measured in 104 ms
+2026-12-29T12:02:01.018Z daemon stop: exit 0 in 438 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-29T12:02:01.020Z driver done

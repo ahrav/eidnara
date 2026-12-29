@@ -1,0 +1,20 @@
+{"turn":100,"label":"harness","quit_ms":91,"opened_ms":2889,"first_turn_ms":2012,"same":true,"session_bytes":9519104}
+{"turn":200,"label":"harness","quit_ms":71,"opened_ms":2886,"first_turn_ms":2011,"same":true,"session_bytes":19484672}
+{"turn":300,"label":"harness","quit_ms":88,"opened_ms":2885,"first_turn_ms":2079,"same":true,"session_bytes":27942912}
+{"turn":400,"label":"harness","quit_ms":124,"opened_ms":2888,"first_turn_ms":2113,"same":true,"session_bytes":37457920}
+{"turn":500,"label":"harness","quit_ms":112,"opened_ms":2889,"first_turn_ms":2151,"same":true,"session_bytes":47099904}
+{"turn":600,"label":"harness","quit_ms":123,"opened_ms":2888,"first_turn_ms":2225,"same":true,"session_bytes":56377344}
+{"turn":700,"label":"harness","quit_ms":60,"opened_ms":2887,"first_turn_ms":2220,"same":true,"session_bytes":65363968}
+{"turn":800,"label":"harness","quit_ms":89,"opened_ms":2889,"first_turn_ms":2278,"same":true,"session_bytes":75034624}
+{"turn":900,"label":"harness","quit_ms":122,"opened_ms":2887,"first_turn_ms":2356,"same":true,"session_bytes":84369408}
+{"turn":1000,"label":"harness","quit_ms":110,"opened_ms":2886,"first_turn_ms":2402,"same":true,"session_bytes":93421568}
+{"turn":1100,"label":"harness","quit_ms":109,"opened_ms":2913,"first_turn_ms":2382,"same":true,"session_bytes":102473728}
+{"turn":1200,"label":"harness","quit_ms":86,"opened_ms":894,"first_turn_ms":2437,"same":true,"session_bytes":111480832}
+{"turn":1300,"label":"harness","quit_ms":112,"opened_ms":2896,"first_turn_ms":2525,"same":true,"session_bytes":121675776}
+{"turn":1400,"label":"harness","quit_ms":135,"opened_ms":2888,"first_turn_ms":2535,"same":true,"session_bytes":130670592}
+{"turn":1500,"label":"harness","quit_ms":79,"opened_ms":2890,"first_turn_ms":2636,"same":true,"session_bytes":140398592}
+{"turn":1600,"label":"harness","quit_ms":93,"opened_ms":2889,"first_turn_ms":2636,"same":true,"session_bytes":149757952}
+{"turn":1700,"label":"harness","quit_ms":115,"opened_ms":2888,"first_turn_ms":2677,"same":true,"session_bytes":158838784}
+{"turn":1800,"label":"harness","quit_ms":135,"opened_ms":2887,"first_turn_ms":2738,"same":true,"session_bytes":168763392}
+{"turn":1900,"label":"harness","quit_ms":65,"opened_ms":2890,"first_turn_ms":2799,"same":true,"session_bytes":178294784}
+{"turn":2000,"label":"at the end","quit_ms":66,"opened_ms":2889,"first_turn_ms":2768,"same":true,"session_bytes":187887616}

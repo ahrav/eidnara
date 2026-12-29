@@ -1,0 +1,20 @@
+{"turn":100,"label":"harness","quit_ms":18,"opened_ms":248,"first_turn_ms":1168,"same":true,"session_bytes":1257807}
+{"turn":200,"label":"harness","quit_ms":17,"opened_ms":251,"first_turn_ms":1108,"same":true,"session_bytes":2515938}
+{"turn":300,"label":"harness","quit_ms":20,"opened_ms":260,"first_turn_ms":1162,"same":true,"session_bytes":3660856}
+{"turn":400,"label":"harness","quit_ms":18,"opened_ms":264,"first_turn_ms":1098,"same":true,"session_bytes":4922598}
+{"turn":500,"label":"harness","quit_ms":43,"opened_ms":403,"first_turn_ms":1155,"same":true,"session_bytes":6183311}
+{"turn":600,"label":"harness","quit_ms":19,"opened_ms":267,"first_turn_ms":1117,"same":true,"session_bytes":7416584}
+{"turn":700,"label":"harness","quit_ms":18,"opened_ms":259,"first_turn_ms":1153,"same":true,"session_bytes":8607703}
+{"turn":800,"label":"harness","quit_ms":24,"opened_ms":278,"first_turn_ms":1136,"same":true,"session_bytes":9881804}
+{"turn":900,"label":"harness","quit_ms":21,"opened_ms":277,"first_turn_ms":1183,"same":true,"session_bytes":11114049}
+{"turn":1000,"label":"harness","quit_ms":25,"opened_ms":290,"first_turn_ms":1110,"same":true,"session_bytes":12262010}
+{"turn":1100,"label":"harness","quit_ms":16,"opened_ms":287,"first_turn_ms":1166,"same":true,"session_bytes":13484435}
+{"turn":1200,"label":"harness","quit_ms":22,"opened_ms":299,"first_turn_ms":1099,"same":true,"session_bytes":14678982}
+{"turn":1300,"label":"harness","quit_ms":26,"opened_ms":304,"first_turn_ms":1114,"same":true,"session_bytes":16040385}
+{"turn":1400,"label":"harness","quit_ms":24,"opened_ms":296,"first_turn_ms":1172,"same":true,"session_bytes":17237055}
+{"turn":1500,"label":"harness","quit_ms":20,"opened_ms":302,"first_turn_ms":1136,"same":true,"session_bytes":18484222}
+{"turn":1600,"label":"harness","quit_ms":27,"opened_ms":315,"first_turn_ms":1143,"same":true,"session_bytes":19742569}
+{"turn":1700,"label":"harness","quit_ms":32,"opened_ms":311,"first_turn_ms":1211,"same":true,"session_bytes":20966927}
+{"turn":1800,"label":"harness","quit_ms":25,"opened_ms":320,"first_turn_ms":1159,"same":true,"session_bytes":22224413}
+{"turn":1900,"label":"harness","quit_ms":27,"opened_ms":327,"first_turn_ms":1143,"same":true,"session_bytes":23537495}
+{"turn":2000,"label":"at the end","quit_ms":18,"opened_ms":327,"first_turn_ms":1130,"same":true,"session_bytes":24820012}
