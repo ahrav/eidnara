@@ -10,9 +10,15 @@ mod support;
 
 use std::time::Duration;
 
+use daemon::dispatch::PreparedOutcome;
+use daemon::kernel_route_fixtures::route_identity;
+use daemon::kernel_routes::KernelState;
 use daemon::memory_reviewer::lifecycle::sweep_and_sample;
+use daemon::{Handler, dev_descriptor_at};
+use host_runtime::{BindOutcome, CompositeComponent as _, HostInit, PrimaryComponent, RouteHandle};
 use memory_store::MemoryStore;
 use serde_json::json;
+use storage::StorageBackend;
 use support::kernel_daemon::{KernelDaemon, SESSION, StartOptions};
 use tokio::time::Instant;
 
@@ -275,6 +281,98 @@ async fn while_the_users_file_says_no_a_pass_holds_what_waits_to_its_30_days() {
     pass(&store);
     assert_eq!(rows(&store), ["the 31 days", "the 8 days"].map(expired));
     daemon.shutdown().await;
+}
+
+/// Under an archive every request for work is turned away ahead of the queue, so none holds what waits to the seven days:
+/// one message that was queued ahead of the archive, and one queued behind the next start, ahead of the Kernel store's
+/// open, wait on at eight days and end at their 30. The clock steps an hour at a time where a pass runs. Rejects an
+/// archive under which a request still counts as an ask of the queue, one that ends what waits, and one that keeps it.
+#[tokio::test]
+async fn under_an_archive_what_waits_expires_at_its_30_days_and_not_ahead() {
+    const CHILD: &str = "EIDNARA_TEST_CAPTURE_CLOCK_ARCHIVE_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        support::user_tier_child::run_with_user_tier(
+            stringify!(under_an_archive_what_waits_expires_at_its_30_days_and_not_ahead),
+            CHILD,
+            r#"{"history_summarizer": {"model": "test/model"}}"#,
+        );
+        return;
+    }
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "pi".to_owned(),
+        user_tier: true,
+        ..StartOptions::default()
+    })
+    .await;
+    assert_eq!(capture(&daemon, "the archive").await, "accepted");
+    let archive = json!({"op": "archive_project", "operator_id": "operator-1", "archived": true});
+    let archived = daemon.commit("archive", vec![archive]).await;
+    assert_eq!(archived["archive"]["state"], "archived", "{archived}");
+    let data = daemon.shutdown_keeping_data().await;
+
+    let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
+    let StorageBackend::Sqlite { path } = &descriptor.backend else {
+        panic!("the test's descriptor is SQLite's");
+    };
+    let kernel_root = std::path::Path::new(path).parent().unwrap().join("kernel");
+    let held = kernel::KernelStore::open(&kernel_root).unwrap();
+    let handler = Handler::new();
+    handler.disable_background_samplers_for_test();
+    let init = HostInit {
+        host_capabilities: Vec::new(),
+        storage: Some(serde_json::to_value(&descriptor).unwrap()),
+    };
+    PrimaryComponent::initialize(&handler, init).await.unwrap();
+    PrimaryComponent::activate(&handler).await.unwrap();
+    let route = RouteHandle {
+        channel: 7,
+        epoch: 1,
+    };
+    let identity = route_identity(&data.path().join("project"), "pi", SESSION);
+    let bound = handler.bind(route, identity).await;
+    assert!(matches!(bound, BindOutcome::Accept));
+    let until = Instant::now() + Duration::from_secs(20);
+    let wait = async |ready: &dyn Fn() -> bool| {
+        while !ready() {
+            assert!(Instant::now() < until, "the stores open");
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    let state = async |request: serde_json::Value| {
+        let outcome = handler.dispatch_value_for_test(route, request).await;
+        let PreparedOutcome::Response(output) = outcome else {
+            panic!("the request is answered");
+        };
+        output.json_for_test().unwrap()["state"].clone()
+    };
+    wait(&|| handler.memory_store_for_test().is_some()).await;
+    assert_eq!(handler.kernel_state(), KernelState::Starting);
+    let messages =
+        json!([{"id": "the start", "role": "user", "text": "Run the linter before the start."}]);
+    let typed = json!({"method": "memory.capture", "session_id": SESSION, "messages": messages});
+    assert_eq!(state(typed).await, "accepted");
+    drop(held);
+    wait(&|| handler.kernel_state() == KernelState::Ready).await;
+
+    let store = handler.memory_store_for_test().unwrap();
+    let next =
+        json!({"method": "memory.capture.next", "session_id": SESSION, "model": "fixture/model"});
+    let waits = |id: &str| (id.to_owned(), None, true);
+    let both = ["the archive", "the start"];
+    for (days, expected) in [
+        (0, both.map(waits)),
+        (8, both.map(waits)),
+        (22, both.map(expired)),
+    ] {
+        kernel::test_clock::step(days * DAY_MS);
+        for _ in 0..3 {
+            kernel::test_clock::step(HOUR_MS);
+            assert_eq!(state(next.clone()).await, "disabled");
+            pass(&store);
+        }
+        assert_eq!(rows(&store), expected, "{days} days on");
+    }
+    handler.shutdown().await.unwrap();
 }
 
 /// One call reads the queue and holds its lease. Another session's call is answered `pending` ahead of the queue 23 hours

@@ -26,14 +26,14 @@ use tokio_util::sync::CancellationToken;
 
 use super::claims::{NOW, cite, evidence_of, live, materialize_within};
 use super::command::{Scripted, printed};
-use super::files::{commit, send, start};
+use super::files::{commit, send, send_as, start};
 use super::projection;
 use super::route::{approve, preview_under, reused, state, write};
 use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{
-    GatewayProcess, bind, delete_command, ended, find, handle_of,
+    GatewayProcess, bind, delete_command, ended, find, handle_of, read,
 };
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, StartOptions, commit_request, retire_decision, state_kind, state_reason,
@@ -1030,7 +1030,8 @@ pub async fn put(daemon: &FixtureProcess, to: &Path, key: &str, operations: Vec<
 /// LC2 and LC3 through a gateway: the rows of another workspace, and the lines that answer a fixed list of its Finds
 /// and Reads, are equal byte for byte behind the delete, a first write to a new workspace, the first binding of a
 /// workspace that none reached, and the whole data root moved. The deleted key answers as a retired and an unwritten
-/// one do.
+/// one do. A note that alice keeps for herself is read behind the move by her version 2 binding at the key and the
+/// revision it had, and by no binding of bob's and none of hers at version 1.
 #[tokio::test]
 async fn another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebinding_and_a_move() {
     let state = tempfile::tempdir().expect("a state root");
@@ -1069,6 +1070,22 @@ async fn another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebindi
         vec![note("archived-note", words)],
     )
     .await;
+    let mut hers = note("alice-note", "the words that alice keeps");
+    hers["spec"]["principal_only"] = json!(true);
+    let hers = commit(&archived, "alice", vec![hers]);
+    let written = send_as(&daemon, &archived, Some("alice"), hers).await;
+    assert_eq!(written["state"]["kind"], "available", "{written}");
+    let read_by = |root: &Path, principal: &str, version: u32| {
+        let mut gateway = GatewayProcess::start(root, &[]);
+        let mut request = bind("b-1", "workspace-archived");
+        request["bind"]["versions"] = json!([version]);
+        request["bind"]["principal"] = json!(principal);
+        let handle = handle_of(&gateway.exchange(&request), "b-1");
+        gateway.exchange(&read("r-1", &handle, "alice-note", 1))
+    };
+    let alices = read_by(&root, "alice", 2);
+    let summary = &alices["content"]["summary"];
+    assert_eq!(summary, "the words that alice keeps", "{alices}");
 
     // Every row that stands now, but for those of the store's own position, of its writer's epoch, which a start moves,
     // and of the workspace that is deleted.
@@ -1095,7 +1112,7 @@ async fn another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebindi
     let before = look(&root);
     let control = &parsed(&before.0)[0]["results"][0]["key"];
     assert_eq!(control, "theirs-note", "{before:?}");
-    assert_eq!((&before.1, before.1["decisions"].len()), (&stood, 4));
+    assert_eq!((&before.1, before.1["decisions"].len()), (&stood, 5));
     let served = answers(&root, "workspace-a", &["corrected"], &[("ours-note", 2)]);
     assert_eq!(parsed(&served)[1]["outcome"], "content", "{served:?}");
 
@@ -1152,6 +1169,11 @@ async fn another_workspace_stands_as_it_was_across_a_delete_a_creation_a_rebindi
         &[("archived-note", 1)],
     );
     assert_eq!(again, rebound);
+    assert_eq!(read_by(&moved, "alice", 2), alices);
+    for (principal, version) in [("bob", 2), ("alice", 1)] {
+        let answer = read_by(&moved, principal, version);
+        assert!(missing(&answer), "{principal} at {version}: {answer}");
+    }
     daemon.shutdown();
 }
 
