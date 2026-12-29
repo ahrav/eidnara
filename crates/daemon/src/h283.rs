@@ -31,8 +31,9 @@ pub(crate) fn plant() -> String {
     std::env::var("H283_PLANT").unwrap_or_default()
 }
 
+/// Whether the variable names the plant, alone or beside others that a `+` separates.
 pub(crate) fn is(name: &str) -> bool {
-    plant() == name
+    plant().split('+').any(|part| part == name)
 }
 
 fn state_root() -> Option<PathBuf> {
@@ -52,7 +53,10 @@ pub(crate) fn note(line: &str) {
     let (Some(root), Ok(dir)) = (state_root(), std::env::var("H283_LOG_DIR")) else {
         return;
     };
-    let arm = root.parent().and_then(|arm| arm.file_name()).unwrap_or_default();
+    let arm = root
+        .parent()
+        .and_then(|arm| arm.file_name())
+        .unwrap_or_default();
     let name = format!("plant-{}.log", arm.to_string_lossy());
     let log = std::fs::OpenOptions::new()
         .create(true)
@@ -68,18 +72,24 @@ static SEEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
 /// Drops proposals of the extractor's answer by the place of each distinct quotation among those
 /// seen since the daemon's start, so that a second parse of one answer drops the same ones.
 pub(crate) fn drop_at_capture(rows: &mut [Value]) {
-    let parity = match plant().as_str() {
-        "capture-half-a" => Some(1),
-        "capture-half-b" => Some(0),
-        "capture-none" => None,
-        _ => return,
+    let parity = if is("capture-half-a") {
+        Some(1)
+    } else if is("capture-half-b") {
+        Some(0)
+    } else if is("capture-none") {
+        None
+    } else {
+        return;
     };
     for row in rows {
         let Some(memories) = row.get_mut("memories").and_then(Value::as_array_mut) else {
             continue;
         };
         memories.retain(|memory| {
-            let quote = memory.get("quote").and_then(Value::as_str).unwrap_or_default();
+            let quote = memory
+                .get("quote")
+                .and_then(Value::as_str)
+                .unwrap_or_default();
             let mut seen = SEEN.lock().unwrap_or_else(PoisonError::into_inner);
             let known = seen.iter().position(|earlier| earlier == quote);
             let at = known.unwrap_or_else(|| {
@@ -102,7 +112,11 @@ pub(crate) fn dropped_lines() -> Vec<String> {
         return Vec::new();
     }
     let given = std::env::var("H283_DROP").unwrap_or_default();
-    given.split('|').filter(|text| !text.is_empty()).map(str::to_string).collect()
+    given
+        .split('|')
+        .filter(|text| !text.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 /// What `fat-2000` adds to the delivered block: 4,800 bytes with the line break ahead of them.
@@ -123,9 +137,12 @@ pub(crate) async fn before_call(method: &str) {
 pub(crate) fn at_pass() {
     let Some(root) = state_root() else { return };
     let started = Instant::now();
-    match plant().as_str() {
-        "reindex" => {
-            for store in ["eidnara/context/store.db", "eidnara/context/kernel/kernel.sqlite"] {
+    if is("reindex") {
+        {
+            for store in [
+                "eidnara/context/store.db",
+                "eidnara/context/kernel/kernel.sqlite",
+            ] {
                 let done = rusqlite::Connection::open(root.join(store)).and_then(|db| {
                     db.busy_timeout(Duration::from_secs(10))?;
                     db.execute_batch("REINDEX;")
@@ -134,7 +151,9 @@ pub(crate) fn at_pass() {
                 note(&format!("reindex\t{store}\t{}\t{micros}", done.is_ok()));
             }
         }
-        "reindex-side" => {
+    }
+    if is("reindex-side") {
+        {
             let dir = root.join("eidnara/search");
             let path = dir.join("search.sqlite");
             let _ = std::fs::create_dir_all(&dir);
@@ -151,8 +170,10 @@ pub(crate) fn at_pass() {
             });
             let bytes = std::fs::metadata(&path).map_or(0, |file| file.len());
             let micros = started.elapsed().as_micros();
-            note(&format!("reindex-side\t{bytes}\t{}\t{micros}", built.is_ok()));
+            note(&format!(
+                "reindex-side\t{bytes}\t{}\t{micros}",
+                built.is_ok()
+            ));
         }
-        _ => {}
     }
 }

@@ -22,6 +22,8 @@ import {
     classify,
     converseRequest,
     estimateTokens,
+    PRODUCT_CALLERS,
+    turnStart,
     requestText,
     textEvents,
     toolUseEvents,
@@ -196,10 +198,19 @@ async function* stream(events: [string, unknown][], usage = { inputTokens: 1, ou
 const answering = scriptedModel(TRUTH);
 const offers = (body: ConverseBody, name: string) =>
     (body.toolConfig?.tools ?? []).some(({ toolSpec }) => toolSpec?.name === name);
-const taskOf = (body: ConverseBody) =>
-    TRUTH.tasks.find(({ prompt }) => converseRequest(body).lastUser.includes(prompt));
-const usedIn = (body: ConverseBody, name: string) =>
-    turnExchanges(body.messages ?? [], -1).filter((exchange) => exchange.name === name).length;
+/** The task of the text that the user typed last, which a turn starts with; a tool's result is a message of the user too. */
+function taskOf(body: ConverseBody) {
+    const messages = body.messages ?? [];
+    const typed = (messages[turnStart(messages)]?.content ?? [])
+        .flatMap(({ text }) => (typeof text === "string" ? [text] : []))
+        .join("\n");
+    return TRUTH.tasks.find(({ prompt }) => typed.includes(prompt));
+}
+/** How many calls of the tool `name` the request holds behind the text that the user typed last. */
+function usedIn(body: ConverseBody, name: string): number {
+    const messages = body.messages ?? [];
+    return turnExchanges(messages, turnStart(messages)).filter((exchange) => exchange.name === name).length;
+}
 
 /**
  * The model of the baseline, which is the test's own: the scripted model, but that it searches once ahead of its
@@ -224,19 +235,17 @@ function planted(command: Parameters<Upstream>[0], events: [string, unknown][]) 
 
 /** The plants that stand in the model. Each wraps the baseline's model and changes one thing of the agent's calls. */
 const MODEL_PLANTS: Record<string, (base: Upstream) => Upstream> = {
-    /** One tool call is made twice in one task: the search of a memory arm's first search, with the same arguments. */
+    /**
+     * One tool call is made twice in one task, with the same arguments: the keyed arm's search of the first task and
+     * the product's search of the last one, which are searches that the baseline makes once.
+     */
     "dup-same-task": (base) => (command, sent) => {
         const body = { ...command.input } as ConverseBody;
         const task = classify(body) === "main" ? taskOf(body) : undefined;
         const name = [KEYED_SEARCH, SEARCH].find((tool) => offers(body, tool));
-        const isFirst = task?.prompt === ASKS_PORT.prompt;
-        if (task && name && isFirst && usedIn(body, name) === 1) {
-            const again = toolUseEvents("tooluse_again", name, { query: task.query });
-            return planted(command, again);
-        }
-        if (task && name === SEARCH && isFirst && usedIn(body, name) === 0) {
-            const first = toolUseEvents("tooluse_first", name, { query: task.query });
-            return planted(command, first);
+        const doubled = name === KEYED_SEARCH ? ASKS_PORT.prompt : ASKS_BATCH.prompt;
+        if (task && name && task.prompt === doubled && usedIn(body, name) === 1) {
+            return planted(command, toolUseEvents("tooluse_again", name, { query: task.query }));
         }
         return base(command, sent);
     },
@@ -261,6 +270,28 @@ const MODEL_PLANTS: Record<string, (base: Upstream) => Upstream> = {
         return base(command, sent);
     },
     /**
+     * A reader that knows no truth: of the values of the task that the request shows, current or replaced, it answers
+     * the one that stands first in the request. The scripted model answers the current one wherever it stands.
+     */
+    "reader-first": (base) => (command, sent) => {
+        const body = { ...command.input } as ConverseBody;
+        const task = classify(body) === "main" ? taskOf(body) : undefined;
+        const searching = offers(body, KEYED_SEARCH) && usedIn(body, KEYED_SEARCH) === 0;
+        if (!task || task.required === null || searching) return base(command, sent);
+        const shown = requestText(body);
+        const first = [task.required, ...task.replaced]
+            .map((value) => ({ value, at: placeOf(shown, value) }))
+            .filter(({ at }) => at >= 0)
+            .sort((a, b) => a.at - b.at)[0];
+        return planted(command, textEvents(first?.value ?? TRUTH.abstain));
+    },
+    /** Each call of the product's own to the model is answered two seconds later. */
+    "slow-closure": (base) => async (command, sent) => {
+        const body = { ...command.input } as ConverseBody;
+        if (PRODUCT_CALLERS.includes(classify(body))) await Bun.sleep(2_000);
+        return base(command, sent);
+    },
+    /**
      * The answer names every value of the task that the request shows, a replaced one ahead of the current one: a
      * reader that cannot tell which of two served values holds.
      */
@@ -276,14 +307,17 @@ const MODEL_PLANTS: Record<string, (base: Upstream) => Upstream> = {
     },
 };
 
-/** The rule by which `eval-core` grades: `value` byte for byte, with no ASCII letter, digit or `_` beside it. */
-function shows(text: string, value: string): boolean {
+/** Where `text` first holds `value` by the rule of `eval-core`: byte for byte, with no ASCII letter, digit or `_` beside it. */
+function placeOf(text: string, value: string): number {
     const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    return new RegExp(`(?<![A-Za-z0-9_])${escaped}(?![A-Za-z0-9_])`).test(text);
+    return text.search(new RegExp(`(?<![A-Za-z0-9_])${escaped}(?![A-Za-z0-9_])`));
 }
+const shows = (text: string, value: string) => placeOf(text, value) >= 0;
 
 /** The plant of the product that goes with a plant of the model, where the degradation needs both. */
 const PRODUCT_WITH: Record<string, string> = { "right-otherwise": "capture-none" };
+/** A plant of the model beside a plant of the product: `<model>@<product>`. */
+const both = (name: string) => name.split("@") as [string, string | undefined];
 
 function option(name: string): string | undefined {
     const at = process.argv.indexOf(`--${name}`);
@@ -300,8 +334,9 @@ const runner = option("runner") ?? join(REPO, "target/debug/examples/eval_runner
 
 for (const name of ["NO_PROXY", "no_proxy"])
     process.env[name] = [process.env[name], "127.0.0.1", "localhost"].filter(Boolean).join();
-const modelPlant = MODEL_PLANTS[plant];
-const productPlant = modelPlant ? (PRODUCT_WITH[plant] ?? "") : plant;
+const [ofModel, ofProduct] = both(plant);
+const modelPlant = MODEL_PLANTS[ofModel];
+const productPlant = modelPlant ? (ofProduct ?? PRODUCT_WITH[plant] ?? "") : plant;
 if (productPlant) process.env.H283_PLANT = productPlant;
 else delete process.env.H283_PLANT;
 // What each plant of the daemon did stands in the run's directory, a file an arm.
