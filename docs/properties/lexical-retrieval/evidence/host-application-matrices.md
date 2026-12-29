@@ -50,7 +50,7 @@ Host wire and application:
   surface, never from the lexical lane. `routeFieldsOf`
   (`packages/opencode-plugin/src/tools/eidnara-search/render.ts#routeFieldsOf`) renders the collected lanes as
   `lanes=...`, followed by `provenance=...`.
-- Pi's tool (`packages/pi-plugin/src/tools/eidnara-search.ts:3`) imports
+- Pi's tool (`packages/pi-plugin/src/tools/eidnara-search.ts:7`) imports
   `executeEidnaraSearch` from the OpenCode package, which calls
   `searchThroughRoute` (`packages/opencode-plugin/src/tools/eidnara-search/execute.ts#searchPass`). One application path serves both
   hosts.
