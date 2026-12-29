@@ -723,6 +723,84 @@ async fn nine_failures_of_a_hosts_model_give_a_part_up_and_ten_silent_calls_do_n
     }
 }
 
+/// Alone here: whose answer says something of a source that nobody was reached for. Each session of a host's queue has a
+/// host of its own, so the answer of another session leaves the silence in doubt: behind two ends without an answer, an
+/// answer for the other session's source and a third such end, the source rests for half an hour, and the next answer of
+/// its own session ends that rest. On a plugin's route the same steps bring the six hours of a pause, which no answer
+/// ends: there one answer speaks for the whole queue. Where the daemon has let go of what it held of the host's source, the
+/// answer of its session still counts. Each dispatch's wait is set and ended by the test's own step, and a rest is left
+/// as the daemon stored it.
+#[tokio::test]
+async fn an_answer_of_one_hosts_session_leaves_the_silence_of_anothers_in_doubt() {
+    for (harness, rest_minutes) in [(OBSERVATIONAL_HARNESS, 30), ("pi", 6 * 60)] {
+        let (handler, store, _dir, project) = handler_on_a_kernel().await;
+        let bind = |route, session| {
+            let binding = binding_of(&project, harness, session);
+            Host::bind(&handler, route, binding)
+        };
+        let (silent, answered) = (bind(7, "silent"), bind(8, "answered"));
+        let end_waits = || sql(&store, "UPDATE memory_capture_jobs SET retry_at_ms=0");
+        let nobody_is_reached = async || {
+            let work = silent.work().await;
+            let failed = json!({"lease": work["lease"], "error": "provider_unavailable"});
+            let answer = tool_body(silent.submit(failed).await);
+            assert_eq!(answer["state"], "pending", "{harness}: {answer}");
+        };
+        let answer_for = async |host: &Host<'_>, text: &str| {
+            host.offer("answered", "user", text).await;
+            let work = host.work().await;
+            let taken = host.answer(&work, &extraction(&work, json!([]))).await;
+            assert_eq!(taken["state"], "processed", "{harness}: {taken}");
+        };
+        let key = capture_key(&project);
+        let ripe_in = |minutes: i64| {
+            let at_ms = now_ms() + minutes * 60 * 1000;
+            let ripe = store.pending_memory_captures_for(&key, harness, at_ms, Some("silent"));
+            ripe.unwrap().len()
+        };
+
+        silent.offer("m1", "user", STATED).await;
+        nobody_is_reached().await;
+        end_waits();
+        nobody_is_reached().await;
+        // The silent source waits for its dispatch, by the test's own step, so the work of the other session holds that
+        // session's part alone, on a plugin's route too.
+        let waits_until_ms = now_ms() + 100_000;
+        let waits = format!("UPDATE memory_capture_jobs SET retry_at_ms={waits_until_ms}");
+        sql(&store, &waits);
+        answer_for(&answered, "Production listens on 8080.").await;
+        end_waits();
+        nobody_is_reached().await;
+        assert_eq!(ripe_in(rest_minutes / 2), 0, "{harness}: the source rests");
+        let rested = ripe_in(rest_minutes * 3 / 2);
+        assert_eq!(rested, 1, "{harness}: for {rest_minutes} minutes");
+
+        // An answer for a further part of the other session ends no rest, of either length.
+        answer_for(&answered, "Staging listens on 8081.").await;
+        end_waits();
+        assert_eq!(ripe_in(0), 0, "{harness}: the other session's answer");
+        answer_for(&silent, "The linter is clippy.").await;
+        end_waits();
+        let ended = usize::from(harness == OBSERVATIONAL_HARNESS);
+        assert_eq!(ripe_in(0), ended, "{harness}: its session's answer");
+        if ended == 0 {
+            continue;
+        }
+        // Where the daemon holds nothing of the source any more, as behind a start, the store's record stands in for its
+        // silent ends, under the same key: the answer of its own session still counts, so its next rest is a pause.
+        handler
+            .native_capture
+            .lock()
+            .unwrap()
+            .forget_session("silent");
+        for _ in 0..3 {
+            nobody_is_reached().await;
+            end_waits();
+        }
+        assert_eq!(ripe_in(3 * 60), 0, "six hours behind its session's answer");
+    }
+}
+
 /// Alone here: the bound of sixteen leases counts those of hosts and of plugins. With sixteen out for other projects, the
 /// first a plugin's, a part of this one gets none, and it gets one as soon as one of them is over.
 #[tokio::test]
@@ -848,7 +926,9 @@ async fn a_hosts_status_counts_what_waits_for_other_sessions_whenever_it_came() 
         Host::bind(&handler, route, binding)
     };
     let (first, second) = (bind(7, &project, "first"), bind(8, &project, "second"));
+    let ahead_ms = now_ms();
     first.offer("m1", "user", STATED).await;
+    let behind_ms = now_ms();
     store.restart_memory_capture_for_test();
     first
         .offer("m2", "user", "Production listens on 8080.")
@@ -859,6 +939,16 @@ async fn a_hosts_status_counts_what_waits_for_other_sessions_whenever_it_came() 
     let answer = second.next().await;
     assert_eq!(answer["state"], "ready", "{answer}");
     assert_eq!(answer["pending"], 2, "{answer}");
+    // The reply dates what waits by the chain of the route's configuration alone, on a host's route as on a plugin's.
+    assert_eq!(answer.get("oldest_unread_at_ms"), None, "{answer}");
+    let mut chainless = binding_of(&project, OBSERVATIONAL_HARNESS, "chainless");
+    chainless.config.model_chain = Vec::new();
+    let answer = Host::bind(&handler, 10, chainless).next().await;
+    let oldest = answer["oldest_unread_at_ms"].as_i64();
+    assert!(
+        oldest.is_some_and(|at_ms| (ahead_ms..=behind_ms).contains(&at_ms)),
+        "the first part was queued between {ahead_ms} and {behind_ms}: {answer}"
+    );
 
     let other = dir.path().join("other");
     std::fs::create_dir(&other).unwrap();
@@ -923,15 +1013,3 @@ async fn a_hosts_waiting_part_holds_back_the_judging_of_its_own_queue_alone() {
         }
     }
 }
-    let ahead_ms = now_ms();
-    let behind_ms = now_ms();
-    // The reply dates what waits by the chain of the route's configuration alone, on a host's route as on a plugin's.
-    assert_eq!(answer.get("oldest_unread_at_ms"), None, "{answer}");
-    let mut chainless = binding_of(&project, OBSERVATIONAL_HARNESS, "chainless");
-    chainless.config.model_chain = Vec::new();
-    let answer = Host::bind(&handler, 10, chainless).next().await;
-    let oldest = answer["oldest_unread_at_ms"].as_i64();
-    assert!(
-        oldest.is_some_and(|at_ms| (ahead_ms..=behind_ms).contains(&at_ms)),
-        "the first part was queued between {ahead_ms} and {behind_ms}: {answer}"
-    );

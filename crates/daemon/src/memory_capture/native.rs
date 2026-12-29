@@ -1523,7 +1523,7 @@ impl CaptureWork {
     /// Moves the stage of each of `jobs`, whose extraction got no answer, and pauses those of them that rest now
     /// ([`unanswered`]).
     fn rest_behind_silence(&self, jobs: &[CaptureJob], now: i64) -> Result<(), MemoryStoreError> {
-        let queue = self.reading_queue();
+        let queue = self.unanswered_queue();
         let resting = {
             let mut state = self.native.lock().expect("native capture leases mutex");
             state.unanswered.note_silence(queue, jobs, now)
@@ -1544,7 +1544,7 @@ impl CaptureWork {
     /// A model has answered for the sources of the rows `answered`, so each rest of another one that an outage can have
     /// brought ends. One that the store does not end goes on, and the next answer ends it.
     fn end_doubtful_rests(&self, answered: &[i64], now: i64) {
-        let queue = self.reading_queue();
+        let queue = self.unanswered_queue();
         let ended = {
             let mut state = self.native.lock().expect("native capture leases mutex");
             state.unanswered.note_answer(queue, answered, now)
@@ -1584,6 +1584,20 @@ impl CaptureWork {
         let mut hasher = std::collections::hash_map::DefaultHasher::new();
         self.project().hash(&mut hasher);
         self.binding.harness.hash(&mut hasher);
+        hasher.finish()
+    }
+
+    /// The key under which the sources of this work that got no answer stand beside those that were answered: its queue,
+    /// and on an observational route its session of that queue. Each such session has a host of its own, whose answer
+    /// says nothing of another one's silence.
+    fn unanswered_queue(&self) -> u64 {
+        use std::hash::{Hash, Hasher};
+        let queue = self.reading_queue();
+        if !self.binding.is_observational() {
+            return queue;
+        }
+        let mut hasher = std::collections::hash_map::DefaultHasher::new();
+        (queue, &self.binding.session).hash(&mut hasher);
         hasher.finish()
     }
 
@@ -1682,7 +1696,7 @@ impl CaptureWork {
         }
         let mut state = self.native.lock().expect("native capture leases mutex");
         let unanswered = &mut state.unanswered;
-        unanswered.recall(self.reading_queue(), jobs, &got_no_answer, now_ms());
+        unanswered.recall(self.unanswered_queue(), jobs, &got_no_answer, now_ms());
         Ok(jobs.iter().all(|job| unanswered.goes_behind(job)))
     }
 
