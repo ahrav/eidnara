@@ -1,0 +1,15 @@
+# scan pi-def: 30 files, 99 tables, 14 places with a word, a digest or a length
+d/pi-def/eidnara/context/kernel/artifacts/objects/89/73c41b43492b471c1932aaa2aea8865376c537b8dcbb435ec85684d23a083c	vexorquintperson=1
+d/pi-def/eidnara/context/kernel/artifacts/objects/c2/bf1140943fc686b71c59422525372b1b801513627754839889f6dff4a6fba9	vexorquintperson=1
+d/pi-def/eidnara/context/kernel/artifacts/objects/d2/75c4f0c03d50e0b77ca5261055e61f1e6c22f42e6c4125da27ca7a58c108b3	vexorquintmemo=1
+d/pi-def/eidnara/context/kernel/kernel.sqlite [raw bytes of the file]	vexorquintmemo=1 vexorquintperson=3
+d/pi-def/eidnara/context/kernel/kernel.sqlite [table decisions.decision_payload]	vexorquintmemo=1 vexorquintperson=3
+d/pi-def/eidnara/context/store.db [raw bytes of the file]	vexorquintfail=4 vexorquinthead=4 vexorquintmemo=4 vexorquintmodel=5 vexorquintnote=6 vexorquintperson=5 vexorquintreadshort=4 vexorquintthrow=4 zimbrakontrol=5
+d/pi-def/eidnara/context/store.db [table cache_state.core_state]	vexorquintfail=1 vexorquinthead=1 vexorquintmemo=1 vexorquintmodel=1 vexorquintnote=1 vexorquintperson=1 vexorquintreadshort=1 vexorquintthrow=1 zimbrakontrol=1
+d/pi-def/eidnara/context/store.db [table changefeed.full_row_snapshot]	vexorquintnote=1
+d/pi-def/eidnara/context/store.db [table history_segments.content]	vexorquintfail=1 vexorquinthead=1 vexorquintmemo=1 vexorquintmodel=1 vexorquintnote=1 vexorquintperson=1 vexorquintreadshort=1 vexorquintthrow=1 zimbrakontrol=1
+d/pi-def/eidnara/context/store.db [table history_segments.p1]	vexorquintfail=1 vexorquinthead=1 vexorquintmemo=1 vexorquintmodel=1 vexorquintnote=1 vexorquintperson=1 vexorquintreadshort=1 vexorquintthrow=1 zimbrakontrol=1
+d/pi-def/eidnara/context/store.db [table notes.content]	vexorquintnote=1
+d/pi-def/eidnara/context/store.db [table tags.source_bytes]	vexorquintfail=2 vexorquinthead=2 vexorquintmemo=4 vexorquintmodel=3 vexorquintnote=2 vexorquintperson=7 vexorquintreadshort=2 vexorquintthrow=2 zimbrakontrol=3
+d/pi-def/eidnara/context/store.db-wal [raw bytes of the file]	vexorquintfail=22 vexorquinthead=22 vexorquintmemo=25 vexorquintmodel=22 vexorquintnote=22 vexorquintperson=28 vexorquintreadshort=22 vexorquintthrow=22 zimbrakontrol=22
+d/pi-def/eidnara/lifecycle/generations/3c0b269715ebfed97009f256b7bc09aada7c96e9d7c82daa58940289471cf7e5/payload/model/gte-modernbert-base-f32/model.onnx	SKIPPED 596392315 bytes=1

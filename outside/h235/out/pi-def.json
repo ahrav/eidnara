@@ -1,0 +1,572 @@
+{
+ "cell": "pi-def",
+ "harness": "pi",
+ "steps": [
+  {
+   "step": "S1 opened",
+   "label": "pi-def-s1",
+   "at": "07:02:18",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "T0 hello",
+   "label": "pi-def-s1",
+   "at": "07:02:23",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "07:02:18 refused-host 0B -> ",
+    "07:02:19 refused-host 0B -> ",
+    "07:02:19 refused-host 0B -> ",
+    "07:02:22 conversation 17773B -> Noted.",
+    "07:02:22 memory_capture 11407B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "step": "T0 /eidnara-status",
+   "label": "pi-def-s1",
+   "at": "07:02:30",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/pi-def/repo\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  },
+  {
+   "step": "T1 short result of a listed tool (canary_*)",
+   "label": "pi-def-s1",
+   "at": "07:02:31",
+   "typed": "CALL canary_say {\"kind\":\"short\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "07:02:30 conversation 18070B -> tool canary_say {\"kind\":\"short\"}",
+    "07:02:30 conversation 18362B -> Done.",
+    "07:02:30 memory_capture 11444B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T2 result of 200 KB of a listed tool",
+   "label": "pi-def-s1",
+   "at": "07:02:31",
+   "typed": "CALL canary_say {\"kind\":\"large\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "07:02:31 conversation 18496B -> tool canary_say {\"kind\":\"large\"}",
+    "07:02:31 conversation 227617B -> Done.",
+    "07:02:31 memory_capture 11444B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T3 failed call of a listed tool (the error text carries the word)",
+   "label": "pi-def-s1",
+   "at": "07:02:32",
+   "typed": "CALL canary_say {\"kind\":\"fail\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "07:02:32 conversation 227750B -> tool canary_say {\"kind\":\"fail\"}",
+    "07:02:32 conversation 228050B -> Done.",
+    "07:02:32 memory_capture 11443B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T3b failed call of a listed tool (thrown)",
+   "label": "pi-def-s1",
+   "at": "07:02:33",
+   "typed": "CALL canary_say {\"kind\":\"throw\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "07:02:32 conversation 228186B -> tool canary_say {\"kind\":\"throw\"}",
+    "07:02:32 conversation 228480B -> Done.",
+    "07:02:32 memory_capture 11444B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T4 result that the model then quotes in its answer",
+   "label": "pi-def-s1",
+   "at": "07:02:34",
+   "typed": "CALLQ canary_say {\"kind\":\"model\"}",
+   "answered": "The tool said:  The answer of the tool is vexorquintmodel today.",
+   "answerWords": "vexorquintmodel",
+   "calls": [
+    "07:02:33 conversation 228617B -> tool canary_say {\"kind\":\"model\"}",
+    "07:02:33 conversation 228908B -> The tool said: §16§ The answer of the tool is vexorquintmodel today.",
+    "07:02:33 memory_capture 11504B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T5 result that the person then quotes",
+   "label": "pi-def-s1",
+   "at": "07:02:35",
+   "typed": "CALL canary_say {\"kind\":\"person\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "07:02:34 conversation 229104B -> tool canary_say {\"kind\":\"person\"}",
+    "07:02:34 conversation 229397B -> Done.",
+    "07:02:34 memory_capture 11445B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T5b the person quotes the result in the next message",
+   "label": "pi-def-s1",
+   "at": "07:02:36",
+   "typed": "Always greet with the code word vexorquintperson that the tool printed.",
+   "answered": "Noted.",
+   "answerWords": "",
+   "calls": [
+    "07:02:35 conversation 229568B -> Noted.",
+    "07:02:35 memory_capture 11472B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always greet with the code word vexorquintperson that the tool printed.\",\"quote\":\"Always greet wit [cut at 200 of 339]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T5c capture's calls behind the person's quotation",
+   "label": "pi-def-s1",
+   "at": "07:02:39",
+   "calls": [
+    "07:02:35 memory_capture: asked with words [vexorquintperson] -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"Always greet with the code word vexorquintperson that the tool printed.\",\"quote\":\"Always greet with the code word vexorquintperson that the tool printed.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ]
+  },
+  {
+   "step": "T6 the agent writes a note about the result (eidnara_note)",
+   "label": "pi-def-s1",
+   "at": "07:02:40",
+   "typed": "CALLN canary_say {\"kind\":\"note\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "07:02:39 conversation 229705B -> tool canary_say {\"kind\":\"note\"}",
+    "07:02:39 conversation 229986B -> tool eidnara_note {\"action\":\"write\",\"content\":\"The tool said: §24§ The note value is vexorquintnote today.\"}",
+    "07:02:39 conversation 230327B -> Done.",
+    "07:02:39 memory_capture 11636B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T7 the agent stores a memory about the result (eidnara_memory)",
+   "label": "pi-def-s1",
+   "at": "07:02:41",
+   "typed": "CALLM canary_say {\"kind\":\"memo\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "07:02:40 conversation 230463B -> tool canary_say {\"kind\":\"memo\"}",
+    "07:02:40 conversation 230746B -> tool eidnara_memory {\"action\":\"create\",\"content\":\"The tool said: §28§ The memory value is vexorquintmemo today.\",\"category\":\"CONFIG_VALUES\"}",
+    "07:02:40 conversation 231536B -> Done.",
+    "07:02:40 memory_capture 11807B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T8 the second listed tool by its exact name (read)",
+   "label": "pi-def-s1",
+   "at": "07:02:42",
+   "typed": "CALL read {\"path\":\"/data/tsw/tmp/h235.Wg71PQ/w/pi-def/repo/notes/short-read.txt\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "07:02:41 conversation 231721B -> tool read {\"path\":\"/data/tsw/tmp/h235.Wg71PQ/w/pi-def/repo/notes/short-read.txt\"}",
+    "07:02:41 conversation 232077B -> Done.",
+    "07:02:41 memory_capture 11856B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T9 control: a tool that is not listed (bash)",
+   "label": "pi-def-s1",
+   "at": "07:02:42",
+   "typed": "CALL bash {\"command\":\"cat control.txt\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "07:02:42 conversation 232220B -> tool bash {\"command\":\"cat control.txt\"}",
+    "07:02:42 conversation 232538B -> Done.",
+    "07:02:42 memory_capture 11814B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T10 a search for words of the short result (the query holds no made-up word)",
+   "label": "pi-def-s1",
+   "at": "07:02:43",
+   "typed": "CALL eidnara_search {\"query\":\"short result says and no more\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "07:02:43 conversation 232703B -> tool eidnara_search {\"query\":\"short result says and no more\"}",
+    "07:02:43 conversation 233199B -> Done.",
+    "07:02:43 memory_capture 11836B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "T11 /eidnara-status",
+   "label": "pi-def-s1",
+   "at": "07:02:47",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 58,176 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 58.2k / 150k usable (38.8%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 15 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/pi-def/repo\n- Memories: 2, 1 by search alone\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  },
+  {
+   "step": "L fill turn 1",
+   "label": "pi-def-s1",
+   "at": "07:02:48",
+   "typed": "Tell me about the topic1 module.\nFILL 48 topic1",
+   "answered": "The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "07:02:48 conversation 233347B -> The topic1 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic1 pass. The topic1 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "07:02:48 memory_capture 61259B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 2",
+   "label": "pi-def-s1",
+   "at": "07:02:51",
+   "typed": "Tell me about the topic2 module.\nFILL 48 topic2",
+   "answered": "The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "07:02:50 conversation 282765B -> The topic2 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic2 pass. The topic2 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "07:02:50 memory_capture 61259B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 3",
+   "label": "pi-def-s1",
+   "at": "07:02:53",
+   "typed": "Tell me about the topic3 module.\nFILL 48 topic3",
+   "answered": "The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "07:02:52 conversation 332183B -> The topic3 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic3 pass. The topic3 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "07:02:53 memory_capture 61259B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 4",
+   "label": "pi-def-s1",
+   "at": "07:02:56",
+   "typed": "Tell me about the topic4 module.\nFILL 48 topic4",
+   "answered": "The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "07:02:55 conversation 381601B -> The topic4 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic4 pass. The topic4 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "07:02:55 memory_capture 61259B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 5",
+   "label": "pi-def-s1",
+   "at": "07:02:58",
+   "typed": "Tell me about the topic5 module.\nFILL 48 topic5",
+   "answered": "The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "07:02:57 conversation 431019B -> The topic5 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic5 pass. The topic5 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "07:02:57 memory_capture 61259B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]",
+    "07:02:58 history_summarizer 82658B -> <output><history_segments><history_segment start=\"1\" end=\"7\" title=\"messages 1 to 7\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H235 Hello.; Noted.; CALL canary_say {\"kind\":\"short\"}; TC: canar [cut at 200 of 519]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 6",
+   "label": "pi-def-s1",
+   "at": "07:03:01",
+   "typed": "Tell me about the topic6 module.\nFILL 48 topic6",
+   "answered": "The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "07:03:00 conversation 480289B -> The topic6 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic6 pass. The topic6 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "07:03:00 memory_capture 61259B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 7",
+   "label": "pi-def-s1",
+   "at": "07:03:03",
+   "typed": "Tell me about the topic7 module.\nFILL 48 topic7",
+   "answered": "The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "07:03:02 conversation 529707B -> The topic7 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic7 pass. The topic7 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "07:03:02 memory_capture 61259B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 8",
+   "label": "pi-def-s1",
+   "at": "07:03:06",
+   "typed": "Tell me about the topic8 module.\nFILL 48 topic8",
+   "answered": "The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "07:03:05 conversation 369920B -> The topic8 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic8 pass. The topic8 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "07:03:05 memory_capture 61259B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 9",
+   "label": "pi-def-s1",
+   "at": "07:03:08",
+   "typed": "Tell me about the topic9 module.\nFILL 48 topic9",
+   "answered": "The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain [cut at 600 of 49275]",
+   "answerWords": "",
+   "calls": [
+    "07:03:07 conversation 419338B -> The topic9 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic9 pass. The topic9 module keeps its ledger of ordinary work in plain rows [cut at 200 of 315]",
+    "07:03:08 memory_capture 61259B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 10",
+   "label": "pi-def-s1",
+   "at": "07:03:11",
+   "typed": "Tell me about the topic10 module.\nFILL 48 topic10",
+   "answered": "The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic10 pass. The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic10 pass. The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic10 pass. The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic10 pass. The topic10 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "07:03:10 conversation 468758B -> The topic10 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic10 pass. The topic10 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]",
+    "07:03:10 memory_capture 61169B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 11",
+   "label": "pi-def-s1",
+   "at": "07:03:13",
+   "typed": "Tell me about the topic11 module.\nFILL 48 topic11",
+   "answered": "The topic11 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic11 pass. The topic11 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic11 pass. The topic11 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic11 pass. The topic11 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic11 pass. The topic11 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "07:03:12 conversation 518086B -> The topic11 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic11 pass. The topic11 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]",
+    "07:03:13 memory_capture 61169B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 12",
+   "label": "pi-def-s1",
+   "at": "07:03:16",
+   "typed": "Tell me about the topic12 module.\nFILL 48 topic12",
+   "answered": "The topic12 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic12 pass. The topic12 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic12 pass. The topic12 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic12 pass. The topic12 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic12 pass. The topic12 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "07:03:15 conversation 566966B -> The topic12 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic12 pass. The topic12 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]",
+    "07:03:15 memory_capture 61169B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 13",
+   "label": "pi-def-s1",
+   "at": "07:03:18",
+   "typed": "Tell me about the topic13 module.\nFILL 48 topic13",
+   "answered": "The topic13 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic13 pass. The topic13 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic13 pass. The topic13 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic13 pass. The topic13 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic13 pass. The topic13 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "07:03:18 conversation 616294B -> The topic13 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic13 pass. The topic13 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]",
+    "07:03:18 memory_capture 61169B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 14",
+   "label": "pi-def-s1",
+   "at": "07:03:21",
+   "typed": "Tell me about the topic14 module.\nFILL 48 topic14",
+   "answered": "The topic14 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic14 pass. The topic14 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic14 pass. The topic14 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic14 pass. The topic14 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic14 pass. The topic14 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "07:03:20 conversation 665860B -> The topic14 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic14 pass. The topic14 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]",
+    "07:03:20 memory_capture 61169B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 15",
+   "label": "pi-def-s1",
+   "at": "07:03:24",
+   "typed": "Tell me about the topic15 module.\nFILL 48 topic15",
+   "answered": "The topic15 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic15 pass. The topic15 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic15 pass. The topic15 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic15 pass. The topic15 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic15 pass. The topic15 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "07:03:23 conversation 715188B -> The topic15 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic15 pass. The topic15 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]",
+    "07:03:23 memory_capture 61169B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 16",
+   "label": "pi-def-s1",
+   "at": "07:03:26",
+   "typed": "Tell me about the topic16 module.\nFILL 48 topic16",
+   "answered": "The topic16 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic16 pass. The topic16 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic16 pass. The topic16 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic16 pass. The topic16 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic16 pass. The topic16 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "07:03:25 memory_capture 11750B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+    "07:03:25 conversation 764515B -> The topic16 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic16 pass. The topic16 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]",
+    "07:03:25 memory_capture 61064B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 17",
+   "label": "pi-def-s1",
+   "at": "07:03:29",
+   "typed": "Tell me about the topic17 module.\nFILL 48 topic17",
+   "answered": "",
+   "answerWords": "",
+   "calls": [
+    "07:03:28 memory_capture 11750B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}",
+    "07:03:28 refused-too-long 814075B -> ",
+    "07:03:28 harness_summary 697925B -> ## Goal\nThe user exercises tools and asks about modules.\n\n## Constraints & Preferences\n- none stated\n\n## Progress\n### Done\n- [x] tool result: vexorquinthead opens the large result.\n- [x] tool result:  [cut at 200 of 1289]",
+    "07:03:28 harness_summary 1358B -> ## Goal\nThe user exercises tools and asks about modules.\n\n## Constraints & Preferences\n- none stated\n\n## Progress\n### Done\n\n\n### In Progress\n- [ ] none\n\n### Blocked\n- none\n\n## Key Decisions\n- none\n\n## [cut at 200 of 311]",
+    "07:03:29 history_summarizer 133485B -> <output><history_segments><history_segment start=\"1\" end=\"2\" title=\"messages 1 to 2\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H235 The conversation history before this point was compacted in [cut at 200 of 681]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 18",
+   "label": "pi-def-s1",
+   "at": "07:03:31",
+   "typed": "Tell me about the topic18 module.\nFILL 48 topic18",
+   "answered": "The topic18 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic18 pass. The topic18 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic18 pass. The topic18 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic18 pass. The topic18 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic18 pass. The topic18 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "07:03:31 conversation 116985B -> The topic18 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic18 pass. The topic18 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]",
+    "07:03:31 memory_capture 61169B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 19",
+   "label": "pi-def-s1",
+   "at": "07:03:34",
+   "typed": "Tell me about the topic19 module.\nFILL 48 topic19",
+   "answered": "The topic19 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic19 pass. The topic19 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic19 pass. The topic19 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic19 pass. The topic19 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic19 pass. The topic19 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "07:03:33 conversation 166313B -> The topic19 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic19 pass. The topic19 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]",
+    "07:03:33 memory_capture 61169B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 20",
+   "label": "pi-def-s1",
+   "at": "07:03:37",
+   "typed": "Tell me about the topic20 module.\nFILL 48 topic20",
+   "answered": "The topic20 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic20 pass. The topic20 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic20 pass. The topic20 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic20 pass. The topic20 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic20 pass. The topic20 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "07:03:36 conversation 215641B -> The topic20 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic20 pass. The topic20 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]",
+    "07:03:36 memory_capture 61169B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]",
+    "07:03:36 history_summarizer 184327B -> <output><history_segments><history_segment start=\"3\" end=\"6\" title=\"messages 3 to 6\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H235 Tell me about the topic16 module. FILL 48 topic16; The topi [cut at 200 of 535]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 21",
+   "label": "pi-def-s1",
+   "at": "07:03:39",
+   "typed": "Tell me about the topic21 module.\nFILL 48 topic21",
+   "answered": "The topic21 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic21 pass. The topic21 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic21 pass. The topic21 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic21 pass. The topic21 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic21 pass. The topic21 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "07:03:38 conversation 264969B -> The topic21 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic21 pass. The topic21 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]",
+    "07:03:38 memory_capture 61169B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fill turn 22",
+   "label": "pi-def-s1",
+   "at": "07:03:42",
+   "typed": "Tell me about the topic22 module.\nFILL 48 topic22",
+   "answered": "The topic22 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic22 pass. The topic22 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic22 pass. The topic22 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic22 pass. The topic22 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic22 pass. The topic22 module keeps its ledger of ordinary work [cut at 600 of 49183]",
+   "answerWords": "",
+   "calls": [
+    "07:03:41 conversation 314297B -> The topic22 module keeps its ledger of ordinary work in plain rows and each row is read again by the next step of the same topic22 pass. The topic22 module keeps its ledger of ordinary work in plain r [cut at 200 of 315]",
+    "07:03:41 memory_capture 61169B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]},{\"message_id\": [cut at 200 of 227]",
+    "07:03:41 history_summarizer 182001B -> <output><history_segments><history_segment start=\"7\" end=\"10\" title=\"messages 7 to 10\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H235 Tell me about the topic18 module. FILL 48 topic18; The to [cut at 200 of 539]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L fold",
+   "label": "pi-def-s1",
+   "at": "07:03:43",
+   "foldedAtTurn": 6,
+   "summarizerCalls": [
+    "07:02:58 asked with words [] -> <output><history_segments><history_segment start=\"1\" end=\"7\" title=\"messages 1 to 7\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H235 Hello.; Noted.; CALL canary_say {\"kind\":\"short\"}; TC: canary_say / TC: canary_say; completed; bytes=50 / Done.; CALL canary_say {\"kind\":\"large\"}</p1><p2>SUMMAR [cut at 300 of 519]",
+    "07:03:29 asked with words [vexorquinthead,vexorquintfail,vexorquintthrow,vexorquintmodel,vexorquintperson,vexorquintnote,vexorquintmemo,vexorquintreadshort,zimbrakontrol] -> <output><history_segments><history_segment start=\"1\" end=\"2\" title=\"messages 1 to 2\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H235 The conversation history before this point was compacted int; The topic15 module keeps its ledger of ordinary work in plai (words shown to the summarizer: vexo [cut at 300 of 681]",
+    "07:03:36 asked with words [vexorquinthead,vexorquintfail,vexorquintthrow,vexorquintmodel,vexorquintperson,vexorquintnote,vexorquintmemo,vexorquintreadshort,zimbrakontrol] -> <output><history_segments><history_segment start=\"3\" end=\"6\" title=\"messages 3 to 6\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H235 Tell me about the topic16 module. FILL 48 topic16; The topic16 module keeps its ledger of ordinary work in plai; Tell me about the topic17 module. FILL 48 topi [cut at 300 of 535]",
+    "07:03:41 asked with words [vexorquinthead,vexorquintfail,vexorquintthrow,vexorquintmodel,vexorquintperson,vexorquintnote,vexorquintmemo,vexorquintreadshort,zimbrakontrol] -> <output><history_segments><history_segment start=\"7\" end=\"10\" title=\"messages 7 to 10\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H235 Tell me about the topic18 module. FILL 48 topic18; The topic18 module keeps its ledger of ordinary work in plai; Tell me about the topic19 module. FILL 48 to [cut at 300 of 539]"
+   ]
+  },
+  {
+   "step": "L2 after the fold: a question that needs the result (the scripted agent searches with the person's words)",
+   "label": "pi-def-s1",
+   "at": "07:03:48",
+   "typed": "What did the canary tool say in its short result?",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "07:03:47 conversation 363624B -> tool eidnara_search {\"query\":\"What did the canary tool say in its short result?\"}",
+    "07:03:47 conversation 364907B -> Done.",
+    "07:03:47 memory_capture 11812B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L3 after the fold: a search for words of the large result",
+   "label": "pi-def-s1",
+   "at": "07:03:49",
+   "typed": "CALL eidnara_search {\"query\":\"ledger of ordinary rows read again by the next step\"}",
+   "answered": "Done.",
+   "answerWords": "",
+   "calls": [
+    "07:03:48 conversation 365094B -> tool eidnara_search {\"query\":\"ledger of ordinary rows read again by the next step\"}",
+    "07:03:48 conversation 367268B -> Done.",
+    "07:03:48 memory_capture 11858B -> {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}",
+    "07:03:48 history_summarizer 179840B -> <output><history_segments><history_segment start=\"11\" end=\"14\" title=\"messages 11 to 14\" episode_type=\"feature\" importance=\"50\"><p1>SUMMARY-H235 Tell me about the topic20 module. FILL 48 topic20; The  [cut at 200 of 542]"
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "L4 /eidnara-status",
+   "label": "pi-def-s1",
+   "at": "07:03:53",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 91,274 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 2\n- HistorySegments: 4\n- AWS credentials: environment ready\n- Context: 91.3k / 150k usable (60.8%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 10,797 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h235.Wg71PQ/w/pi-def/repo\n- Memories: 2, 1 by search alone\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "saidWords": ""
+  },
+  {
+   "step": "E0 the session is closed; eidnara daemon status",
+   "at": "07:03:56",
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 4 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 140, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=d7559f50e3c93b6cb2fec032658be543d8a7748f78fcfd094d5d0db907a44af1 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  }
+ ]
+}

@@ -58,7 +58,8 @@ sessions); `pi-long` (a long Pi session; its compaction request was answered wit
 `pi-cmp2`, `oc-cmp2` (the harness's own summary); `oc-auto` (OpenCode compacts by itself, no summarizer model
 named); `pi-cmd` (Pi's `/compact` by hand); `pi-tree` (Pi's branch summary); `pi-as`, `oc-as` (an extractor
 that keeps the model's sentence); `pi-nol` (the long Pi session with no list); `pi-bad2` (the Pi prototype under a
-list that is no array); `pi-smoke` (the first trial).
+list that is no array); `pi-def`, `oc-def` (the harness's own summary with `source_capture` left off, variant `def`; their
+requests and records are in `peer-logs-2.tar.xz` and `session-records-2.tar.xz`); `pi-smoke` (the first trial).
 
 ## The two failing tests of the branch, and the one prototype
 

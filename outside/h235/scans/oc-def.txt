@@ -1,0 +1,12 @@
+# scan oc-def: 34 files, 99 tables, 11 places with a word, a digest or a length
+d/oc-def/eidnara/context/kernel/artifacts/objects/89/73c41b43492b471c1932aaa2aea8865376c537b8dcbb435ec85684d23a083c	vexorquintperson=1
+d/oc-def/eidnara/context/kernel/artifacts/objects/d2/75c4f0c03d50e0b77ca5261055e61f1e6c22f42e6c4125da27ca7a58c108b3	vexorquintmemo=1
+d/oc-def/eidnara/context/kernel/artifacts/objects/dc/c051dfd4f9d305dc92f14fadfe53dc88a82b9fc886e753b4cd04178edb118a	vexorquintperson=1
+d/oc-def/eidnara/context/kernel/kernel.sqlite [table decisions.decision_payload]	vexorquintmemo=1 vexorquintperson=3
+d/oc-def/eidnara/context/kernel/kernel.sqlite-wal [raw bytes of the file]	vexorquintmemo=1 vexorquintperson=6
+d/oc-def/eidnara/context/store.db [raw bytes of the file]	vexorquinthead=1 vexorquintmemo=1 vexorquintmodel=2 vexorquintnote=3 vexorquintperson=2 vexorquintshort=1 zimbrakontrol=2
+d/oc-def/eidnara/context/store.db [table changefeed.full_row_snapshot]	vexorquintnote=1
+d/oc-def/eidnara/context/store.db [table notes.content]	vexorquintnote=1
+d/oc-def/eidnara/context/store.db [table tags.source_bytes]	vexorquinthead=1 vexorquintmemo=1 vexorquintmodel=2 vexorquintnote=1 vexorquintperson=2 vexorquintshort=1 zimbrakontrol=2
+d/oc-def/eidnara/context/store.db-wal [raw bytes of the file]	vexorquinthead=2 vexorquintmemo=2 vexorquintmodel=2 vexorquintnote=2 vexorquintperson=2 vexorquintshort=2 zimbrakontrol=4
+d/oc-def/eidnara/lifecycle/generations/3c0b269715ebfed97009f256b7bc09aada7c96e9d7c82daa58940289471cf7e5/payload/model/gte-modernbert-base-f32/model.onnx	SKIPPED 596392315 bytes=1
