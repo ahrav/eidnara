@@ -12,7 +12,7 @@ use tokio_util::sync::CancellationToken;
 use super::{Mark, Room, Statement};
 use crate::history_summarizer::HistorySummarizerProducerDriver;
 use crate::history_summarizer_producer::{
-    ErrorClass, HistorySummarizerProducerError, HistorySummarizerSendOutcome,
+    ErrorClass, HistorySummarizerProducerError, HistorySummarizerSendOutcome, StatedAddresses,
 };
 use crate::kernel_routes::{self, KernelOpenCoordinator, ProjectBinding};
 use crate::memory_capture::UserConsent;
@@ -203,6 +203,7 @@ pub(crate) struct Run {
     pub(crate) project_root: PathBuf,
     pub(crate) harness: String,
     pub(crate) credential_fingerprints: BTreeMap<String, String>,
+    pub(crate) provider_addresses: StatedAddresses,
     pub(crate) model: String,
     /// The room of the block of the session whose drain starts the run, and then those of the project's open sessions.
     pub(crate) rooms: Vec<Room>,
@@ -290,8 +291,9 @@ enum CallFailure {
     /// it as `model_failed`.
     Refused,
     /// No model has seen the request: Pi does not have the model that the call
-    /// named, the host refused the send for its provider's credential, or the
-    /// call's wait ended before the send was let go. Holds the class that the
+    /// named, the host refused the send for its provider's credential, for
+    /// where the session's harness calls it or for the harness, or the call's
+    /// wait ended before the send was let go. Holds the class that the
     /// run reports.
     Unsent(&'static str),
     /// [`Asked::NotPermitted`]. Where `may_be_asked`, a first send had gone out
@@ -305,8 +307,9 @@ enum CallFailure {
 /// request for what it holds. The run's failure is the model's and the
 /// host classes it as a context overflow, or as permanent with the text of
 /// a Pi run whose provider completed the response under a stop such as a
-/// content filter, or of an OpenCode run whose provider answered with a
-/// status that rejects the request as sent. The same request meets the
+/// content filter, of an OpenCode run that the provider's content filter
+/// ended, or of one whose provider answered with a status that rejects the
+/// request as sent. The same request meets the
 /// same end again, and a provider's content filter ends a run this way for
 /// one statement among the 40 a prompt holds. Every other failed run, among
 /// them a transient failure, a credential's, one the host gave no class,
@@ -555,7 +558,7 @@ impl Run {
     /// its start, or its reply. From the read on a batch's rows
     /// are noted as asked, whether or not the request left the daemon, and
     /// forgotten when Pi does not have the model or the host refused the send
-    /// for its provider's credential, since the user can put either right,
+    /// for its provider's credential or address, since the user can put each right,
     /// when the call's wait ended before the send was let go, and when the
     /// user's file does not permit the request,
     /// which is asked just before it goes out, or says once the reply is in
@@ -609,6 +612,7 @@ impl Run {
             &self.project_root,
             &self.harness,
             &self.credential_fingerprints,
+            &self.provider_addresses,
         );
         let mut producer = tokio::select! {
             biased;
@@ -726,7 +730,7 @@ impl Run {
             Ok(Err(HistorySummarizerProducerError::TimedOut)) | Err(_) => {
                 return Err(out_of_time());
             }
-            Ok(Err(error)) if error.is_credential_refusal() => {
+            Ok(Err(error)) if error.is_host_terminal() && error.is_unsent() => {
                 return Err(CallFailure::Unsent("model_failed"));
             }
             // The producer asks once more ahead of a repeat, and gives the end of the first send where that is refused.

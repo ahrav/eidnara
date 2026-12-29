@@ -70,7 +70,7 @@ impl Daemon {
     async fn start_in(data: tempfile::TempDir, handler: Handler, state: KernelState) -> Self {
         let descriptor = dev_descriptor_at(data.path().to_str().unwrap());
         // Disable kernel sampling so assertions observe the controlled timestamp.
-        handler.disable_kernel_sampler_for_test();
+        handler.disable_background_samplers_for_test();
         PrimaryComponent::initialize(&handler, init(&descriptor))
             .await
             .unwrap();
@@ -221,7 +221,16 @@ async fn a_kernel_file_this_build_cannot_read_leaves_the_kernel_unavailable() {
         handler.kernel_unavailable_reason_for_test(),
         Some(daemon::kernel_routes::UnavailableReason::StoreUnsupported)
     );
-    // The cache store still answers.
+    // The cache store still answers, and the daemon samples the capture queue in it.
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        let metrics = handler.health().await.metrics.expect("health metrics");
+        if metrics["memory_capture"]["waiting"] == 0 {
+            break;
+        }
+        assert!(Instant::now() < deadline, "{metrics}");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     let route = RouteHandle {
         channel: 3,
         epoch: 1,

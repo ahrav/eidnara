@@ -23,10 +23,10 @@ import {
     constrainProjectTextCompression,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
+    type LoadedOffSources,
     loadBeside,
-    type MemoryOffSource,
+    loadedOffSources,
     type MemoryOptOutTier,
-    memoryOffSources,
     memoryOptOutTier,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
@@ -43,8 +43,12 @@ import {
     dropRemovedConfigKeys,
     type EidnaraConfig,
     EidnaraConfigSchema,
+    keepPrincipal,
+    lostPrincipalToken,
     parseEidnaraConfig,
+    refuseUnusablePrincipal,
     shownFilePath,
+    writesPrincipal,
 } from "@eidnara/opencode/config/schema/eidnara";
 import {
     describeRejectedKeyPath,
@@ -68,7 +72,7 @@ export interface LoadPiConfigOptions {
 }
 
 export interface LoadPiConfigResult {
-    config: EidnaraConfig & { memoryOffSources?: readonly MemoryOffSource[] };
+    config: EidnaraConfig & LoadedOffSources;
     /** registrationPromptSurface contains USER-tier defaults and overrides before project routing merges. */
     registrationPromptSurface: PromptSurfaceConfig;
     /** Whether the user's file itself says no to the home directory as a project; `config` reads the same where the key is absent. */
@@ -136,6 +140,7 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             throw new Error(`config root must be a JSON object, got ${redactConfigValue(parsed)}`);
         }
         const config = parsed;
+        if (scope === "user" && lostPrincipalToken(substituted.failures)) config.principal = null;
         const unsafeKeyWarnings = rejectedKeyPaths.map(
             (keyPath) =>
                 `Ignored unsafe config key ${describeRejectedKeyPath(keyPath)} (security: prototype-pollution keys are not allowed).`,
@@ -176,7 +181,8 @@ function loadConfigFile(path: string, scope: "user" | "project"): LoadedConfigFi
             writtenText: "",
             tokensSubstituted: scope === "user",
             scope,
-            config: {},
+            config:
+                scope === "user" && writesPrincipal(read?.rawText ?? "") ? { principal: null } : {},
             ...optOutsBeside(beside),
             unreadPath: path,
             warnings: [warning],
@@ -299,6 +305,7 @@ function parsePiConfig(
 } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     const parsed = assertKnownConfigKeys(rawConfig, source);
+    if (source) refuseUnusablePrincipal(parsed, source.path);
     if (parsed.success) {
         return { config: parsed.data, warnings: preMigrationWarnings };
     }
@@ -324,7 +331,6 @@ function parsePiConfig(
 
     for (const key of errorPaths) {
         recoveredTopLevelKeys.push(key);
-        const isAgentConfig = key === "context_researcher";
         const issuePaths = issuePathsByKey.get(key) ?? [];
         const projectIssue =
             merged !== undefined &&
@@ -345,7 +351,11 @@ function parsePiConfig(
             continue;
         }
 
-        if (isAgentConfig) {
+        // A `disable` of a wrong form may be meant as a no, so the agent goes. Any other wrong field takes its default below.
+        if (
+            key === "context_researcher" &&
+            issuePaths.some((path) => path.length < 2 || path[1] === "disable")
+        ) {
             delete patched[key];
             warnings.push(
                 `"${key}": invalid agent configuration, ignoring. Check your eidnara.jsonc.`,
@@ -430,6 +440,7 @@ function parsePiConfig(
     }
     warnings.push("Config recovery failed, using all defaults.");
     warnings.push(...keepMemorySwitchOptOuts(defaults, [{ tier, raw: rawConfig }]));
+    keepPrincipal(defaults, rawConfig);
     return { config: defaults, warnings };
 }
 
@@ -605,7 +616,7 @@ export function loadPiConfigDetailed(opts: LoadPiConfigOptions = {}): LoadPiConf
     };
 
     return {
-        config: { ...parsed.config, memoryOffSources: memoryOffSources(optOutTiers) },
+        config: { ...parsed.config, ...loadedOffSources(optOutTiers) },
         registrationPromptSurface: trustedBaseConfig.prompt_surface,
         isHomeDeclined: userRaw?.allow_home_project === false,
         warnings,

@@ -226,12 +226,17 @@ function childPath(path: string, child: string | number | undefined): string {
     return child === undefined ? path : `${path}/${child}`;
 }
 
+/** `rejection` for the log. The place ends at a field of its message: a name below that can be the user's. */
+export function rejectionText({ reason, path }: ReferenceableRejection): string {
+    return `${reason} at ${path.split("/", 4).join("/")}`;
+}
+
 class SourceRejected extends Error {
     constructor(
         readonly reason: ReferenceableRejection["reason"],
         readonly path: string,
     ) {
-        super(`unsupported source: ${reason} at ${path}`);
+        super(`unsupported source: ${rejectionText({ reason, path })}`);
     }
 }
 const CONTENT_CHANGED = Symbol("content_changed");

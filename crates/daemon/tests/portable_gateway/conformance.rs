@@ -1,5 +1,5 @@
 //! The conformance case files through the gateway library, in process, over the fixture daemon: a provider of
-//! the conformance crate's interface whose Bind, `reach`, `end`, Find and Read are the library's own, which seeds through the
+//! the conformance crate's interface whose Bind, `reach`, `end`, `write`, Find and Read are the library's own, which seeds through the
 //! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so
 //! the `stale` cases, the cautions file and the two files that hide a memory alone go unserved. The lane of draws (`draws.rs`) and the
 //! race (`race.rs`) drive the same provider: they state a caution, end the daemon and start another on its state,
@@ -20,21 +20,27 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, DEADLINE_MS, EndAnswer, EndBody,
     EndRequest, FindAnswer, FindBody, FindRequest, Malformed, MemoryContent, Operation,
     ReachAnswer, ReachBody, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    Request, decode_request,
+    Request, WriteAnswer, WriteBody, WriteRequest, decode_request,
 };
 use portable_gateway::{
-    Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStatement, Written, seed,
-    unmapped_root,
+    Gateway, GatewayConfig, Received, SeedError, SeedMemory, SeedStanding, SeedStatement, Written,
+    seed_as, unmapped_root,
 };
 
 use super::label::disposition;
 use super::sequences::{Rng, sent};
 use super::support::direct_host::FixtureProcess;
+use super::writes::writes;
 use super::{Daemon, bind_request, commit_answer, open_stores, route_on};
 
-/// The principal and host session every seeded statement binds as. Every principal of a workspace reads the
-/// workspace's whole memory, so the cases' principals read what these write.
+/// The principal and host session of a seeded statement that names no author; one that names its author binds as it. Every
+/// principal of a workspace reads what a statement with no author writes.
 const SEEDER: (&str, &str) = ("conformance-seeder", "conformance-seed");
+
+/// The principal a statement binds as, which writes it.
+fn writer(author: Option<&String>) -> &str {
+    author.map_or(SEEDER.0, String::as_str)
+}
 
 /// The host revision the run of the case files passes in, which its report names.
 const HOST_REVISION: &str = "gateway-library-conformance-test";
@@ -52,6 +58,8 @@ struct Kept {
     category: String,
     source_kind: String,
     lineage: String,
+    author: Option<String>,
+    standing: SeedStanding,
 }
 
 /// One case's store: a fixture daemon of its own with the gateway configuration that reaches it, the directories
@@ -156,8 +164,9 @@ async fn admitted(
     config: &GatewayConfig,
     request: &BindRequest,
     statement: &SeedStatement<'_>,
+    standing: SeedStanding,
 ) -> Result<Written, SeedError> {
-    let sent = async || seed(config, request, statement).await;
+    let sent = async || seed_as(config, request, statement, standing).await;
     repeated(sent, |answer| {
         let busy = [Refusal::DaemonUnreachable, Refusal::DaemonBusy];
         matches!(answer, Err(SeedError::Refused(refusal)) if busy.contains(refusal))
@@ -277,7 +286,7 @@ impl Store {
 
     /// The project root a workspace's memory stands under, which a plugin's route names.
     fn project_root(&self, workspace: &str) -> Result<PathBuf, ProviderError> {
-        let request = self.seeder(workspace)?;
+        let request = self.seeder(workspace, None)?;
         match request.directory.filter(|_| request.existing_project) {
             Some(directory) => std::fs::canonicalize(directory)
                 .map_err(|error| failed("a project directory", error)),
@@ -286,7 +295,11 @@ impl Store {
     }
 
     /// The Bind request the seeding function derives the workspace's root and session from.
-    fn seeder(&self, workspace: &str) -> Result<BindRequest, ProviderError> {
+    fn seeder(
+        &self,
+        workspace: &str,
+        author: Option<&String>,
+    ) -> Result<BindRequest, ProviderError> {
         let stated = self.workspaces.get(workspace).ok_or_else(|| {
             ProviderError("a memory of a workspace no statement named".to_owned())
         })?;
@@ -294,7 +307,7 @@ impl Store {
             host_session: SEEDER.1.to_owned(),
             directory: stated.directory.clone(),
             existing_project: stated.existing_project,
-            ..bind_request("seed", &[1], workspace, SEEDER.0)
+            ..bind_request("seed", &[1], workspace, writer(author))
         })
     }
 
@@ -382,11 +395,19 @@ impl Provider for Library {
                         source_kind: &memory.writer,
                         lineage: &memory.lineage,
                     },
-                    writer: SEEDER.0,
+                    writer: writer(memory.author.as_ref()),
                 };
-                let request = store.seeder(workspace)?;
+                let standing = match (&memory.author, memory.own) {
+                    (None, true) => {
+                        return Err(ProviderError("an own memory names no author".into()));
+                    }
+                    (Some(_), true) => SeedStanding::Own,
+                    (Some(_), false) => SeedStanding::Authored,
+                    (None, false) => SeedStanding::Unnamed,
+                };
+                let request = store.seeder(workspace, memory.author.as_ref())?;
                 let head = runtime
-                    .block_on(admitted(&config, &request, &put))
+                    .block_on(admitted(&config, &request, &put, standing))
                     .map_err(|error| failed("a put", error))?;
                 let stored = Stored {
                     key: head.object_id.clone(),
@@ -398,6 +419,8 @@ impl Provider for Library {
                     category: memory.content.category.clone(),
                     source_kind: memory.writer.clone(),
                     lineage: memory.lineage.clone(),
+                    author: memory.author.clone(),
+                    standing,
                 };
                 store.memories.insert(stored.key.clone(), kept);
                 Ok(Some(stored))
@@ -418,11 +441,11 @@ impl Provider for Library {
                         source_kind: &kept.source_kind,
                         lineage: &kept.lineage,
                     },
-                    writer: SEEDER.0,
+                    writer: writer(kept.author.as_ref()),
                 };
-                let request = store.seeder(&kept.workspace)?;
+                let request = store.seeder(&kept.workspace, kept.author.as_ref())?;
                 let head = runtime
-                    .block_on(admitted(&config, &request, &correct))
+                    .block_on(admitted(&config, &request, &correct, kept.standing))
                     .map_err(|error| failed("a correction", error))?;
                 let stored = Stored {
                     key: key.clone(),
@@ -435,11 +458,11 @@ impl Provider for Library {
                 let kept = store.kept(key, *revision)?;
                 let retire = SeedStatement::Retire {
                     memory: &kept.head,
-                    writer: SEEDER.0,
+                    writer: writer(kept.author.as_ref()),
                 };
-                let request = store.seeder(&kept.workspace)?;
+                let request = store.seeder(&kept.workspace, kept.author.as_ref())?;
                 runtime
-                    .block_on(admitted(&config, &request, &retire))
+                    .block_on(admitted(&config, &request, &retire, kept.standing))
                     .map_err(|error| failed("a retirement", error))?;
                 Ok(None)
             }
@@ -593,6 +616,32 @@ impl Provider for Library {
         let answer = gateway.end(&request);
         runtime.block_on(gateway.close_ended());
         Ok(answer)
+    }
+
+    fn write(
+        &mut self,
+        gateway: &str,
+        request: &Sent<WriteRequest>,
+    ) -> Result<WriteAnswer, ProviderError> {
+        let request = match decode_request(&request.line()) {
+            Ok(Request::Write(request)) => request,
+            Ok(_) => {
+                return Err(ProviderError(
+                    "a `write` line decoded as another operation".to_owned(),
+                ));
+            }
+            Err(Malformed { request_id }) => {
+                let refusal = Refusal::MalformedRequest;
+                let body = WriteBody::Refused { refusal };
+                return Ok(WriteAnswer { request_id, body });
+            }
+        };
+        let (_, store) = self.parts()?;
+        let gateway = store.gateway(gateway);
+        if gateway.lost() {
+            return Err(ProviderError("the gateway takes no further line".into()));
+        }
+        Ok(gateway.write(&request))
     }
 
     fn find(
@@ -756,7 +805,7 @@ fn every_case_file_runs_through_the_library() {
 fn every_case_of_version_2_passes_through_the_library() {
     let dir = fixtures_version_2_dir();
     let report = run_dir(&mut Library::new(), &dir, "gateway-library").expect("the cases load");
-    assert_eq!(report.cases.len(), 14);
+    assert_eq!(report.cases.len(), 28);
     for case in &report.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
@@ -795,6 +844,8 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
         },
         writer: "assistant".to_owned(),
         lineage: "test".to_owned(),
+        author: None,
+        own: false,
     };
     let put = Statement::Put {
         workspace: "w".to_owned(),
@@ -851,5 +902,10 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
         source: None,
     };
     let refused = library.end("g", &sent(request)).expect_err("no answer");
+    assert!(refused.0.contains("no further line"), "{refused:?}");
+    let [Request::Write(put), ..] = writes(&handle, "memory", "k") else {
+        panic!("a `put` decodes as a `write`");
+    };
+    let refused = library.write("g", &sent(put)).expect_err("no answer");
     assert!(refused.0.contains("no further line"), "{refused:?}");
 }

@@ -1,4 +1,5 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
+import vector from "../../../../../crates/daemon/tests/fixtures/memory-tool-ids.json";
 import { HostCallError } from "../../shared/host-client/errors";
 import { KernelClient } from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
@@ -20,26 +21,21 @@ const ANTI_MEMORY = {
     rejectionReason: "it creates split ownership",
 };
 
+interface Commit {
+    intent: { operation_key: string };
+    operations: { spec: object }[];
+}
+
 interface CommitReply {
     outcome: string;
     objectId: string;
     objects: string[];
 }
 
-function harness() {
-    const kernel = new FakeKernel();
+function harness(kernel = new FakeKernel(), projectRoot = PROJECT, sessionId = SESSION) {
     const transport = new FakeKernelTransport(kernel);
-    const client = new KernelClient({
-        transport,
-        enabled: true,
-        sessionId: SESSION,
-        projectRoot: PROJECT,
-    });
+    const client = new KernelClient({ transport, enabled: true, sessionId, projectRoot });
     return { kernel, transport, client };
-}
-
-function identityFor(toolCallId: string): EidnaraMemoryWriteIdentity {
-    return { sessionId: SESSION, toolCallId };
 }
 
 /** The wrappers pass raw arguments through when schema parsing fails, so the executor can receive `null` where the type says `string | undefined`. */
@@ -52,12 +48,15 @@ function run(
     action: EidnaraMemoryAction,
     args: EidnaraMemoryArgs,
     toolCallId: string,
+    signal?: AbortSignal,
+    sessionId = SESSION,
 ): Promise<string> {
     return executeEidnaraMemory({
         client,
+        ...(signal ? { signal } : {}),
         args: { ...args, action },
         action,
-        identity: identityFor(toolCallId),
+        identity: { sessionId, toolCallId },
         actor: EIDNARA_MEMORY_ACTOR,
         disputeAdmitted: false,
     });
@@ -75,6 +74,120 @@ async function createOne(client: KernelClient): Promise<string> {
     expect(reply.objectId.startsWith("mem_")).toBe(true);
     return reply.objectId;
 }
+
+/** A client of the shared vector's session at `projectRoot`, and one call of the tool on it under the vector's call id. */
+function vectorTool(kernel: FakeKernel, projectRoot: string) {
+    const { transport, client } = harness(kernel, projectRoot, vector.session);
+    const call = (action: EidnaraMemoryAction, args: EidnaraMemoryArgs) =>
+        run(client, action, args, vector.call, undefined, vector.session);
+    return { transport, client, call };
+}
+
+/** The spec that a build whose ids hold no root wrote for the vector's call, with `summary` at `sourceRevision`. */
+function earlierSpec(summary: string, sourceRevision: number) {
+    return {
+        ...vector.earlier,
+        domain_id: "memory",
+        decision_kind: "NAMING",
+        payload: { summary, rationale: "" },
+        source_id: "eidnara_memory",
+        source_revision: sourceRevision,
+    };
+}
+
+const EARLIER_CALL = {
+    actor: EIDNARA_MEMORY_ACTOR,
+    operationId: `${vector.session}\u001f${vector.call}`,
+    cause: vector.call,
+};
+
+/** The operation key of that call, for an earlier build and for this one:
+ * `printf 'plugin\x1fagent:opencode\x1fses-1\x1fcall-1' | sha256sum`. */
+const CALL_KEY = "0d1f0127c2cf97267a4643227fd55e2ab27eeb5e5fd18e33bc3ec5b0424e0719";
+
+describe("the ids of a write", () => {
+    test("one session id and call id give two ids in two projects, and both records stand", async () => {
+        const kernel = new FakeKernel();
+        const args: EidnaraMemoryArgs = { category: "NAMING", content: CONTENT };
+        for (const { root, ...ids } of vector.projects) {
+            const { transport, call } = vectorTool(kernel, root);
+            const reply = JSON.parse(await call("create", args)) as CommitReply;
+            expect(reply.outcome).toBe("applied");
+            const commit = transport.calls[0]?.body as Commit;
+            expect(commit.operations[0]?.spec).toMatchObject(ids);
+        }
+        expect(kernel.liveRows()).toHaveLength(2);
+        // An identity may hold its two fields as getters of its class.
+        const identity = Object.create({
+            get sessionId() {
+                return vector.session;
+            },
+            get toolCallId() {
+                return vector.call;
+            },
+        }) as EidnaraMemoryWriteIdentity;
+        const [first] = vector.projects;
+        const { client, transport } = harness(undefined, first?.root, vector.session);
+        const input = { client, args, identity, actor: EIDNARA_MEMORY_ACTOR };
+        await executeEidnaraMemory({ ...input, action: "create", disputeAdmitted: false });
+        const { root: _, ...ids } = first ?? { root: "" };
+        const sent = transport.calls[0]?.body as Commit;
+        expect(sent.intent.operation_key).toBe(CALL_KEY);
+        expect(sent.operations[0]?.spec).toMatchObject(ids);
+        // A path may hold the separator of the digest's fields.
+        const { call } = vectorTool(kernel, "/srv/a\u001fb");
+        expect(JSON.parse(await call("create", args))).toMatchObject({ outcome: "applied" });
+    });
+
+    test("a create that an earlier build delivered answers operation_key_reused and its record keeps its id", async () => {
+        const kernel = new FakeKernel();
+        const { transport, client, call } = vectorTool(kernel, "/srv/acme/app");
+        await client.create(earlierSpec(CONTENT, 1), EARLIER_CALL);
+        const again = await call("create", { category: "NAMING", content: CONTENT });
+        expect(again).toStartWith("Error: The operation key was reused");
+        const keys = transport.calls.map(({ body }) => (body as Commit).intent.operation_key);
+        expect(keys).toEqual([CALL_KEY, CALL_KEY]);
+        const { object_id: objectId } = vector.earlier;
+        const got = await call("get", { objectIds: [objectId] });
+        expect(JSON.parse(got)).toMatchObject({ memories: [{ objectId, content: CONTENT }] });
+        expect(kernel.liveRows()).toHaveLength(1);
+    });
+
+    test("a revise and a merge that an earlier build delivered send no commit and find their targets gone", async () => {
+        const targets = ["mem_a", "mem_b"];
+        const revised = { objectId: "mem_a", content: "Both." };
+        const merged = { objectIds: targets, category: "NAMING", content: "Both." };
+        for (const [action, count, args] of [
+            ["revise", 1, revised],
+            ["merge", 2, merged],
+        ] as const) {
+            const kernel = new FakeKernel();
+            const { transport, client, call } = vectorTool(kernel, "/srv/acme/app");
+            const named = targets.slice(0, count);
+            for (const objectId of named) {
+                kernel.seedDecision({ object_id: objectId, decision_kind: "NAMING", summary: "." });
+            }
+            const spec = earlierSpec("Both.", 2);
+            const first = await client.commit({
+                ...EARLIER_CALL,
+                tokens: named.map((id) => ({ object_id: id, known_as_of: kernel.tip })),
+                operations: named.map((id) => ({
+                    op: "supersede_decision" as const,
+                    replaced_object_id: id,
+                    spec,
+                })),
+            });
+            expect(first.state.kind).toBe("available");
+            const sent = transport.calls.length;
+            await expect(call(action, args as EidnaraMemoryArgs)).rejects.toThrow(
+                `memory not found or not visible from this project: ${named.join(", ")}`,
+            );
+            const later = transport.calls.slice(sent).map(({ method }) => method);
+            expect(later).not.toContain("kernel.commit");
+            expect(kernel.liveRows().map((row) => row.object_id)).toEqual([spec.object_id]);
+        }
+    });
+});
 
 describe("executeEidnaraMemory", () => {
     test("get by explicit id returns the created content", async () => {
@@ -531,6 +644,248 @@ describe("executeEidnaraMemory", () => {
         expect(reply.missingObjectIds.length).toBeGreaterThan(0);
         expect(reply.missingObjectIds.length + (reply.elidedRequestedIdCount ?? 0)).toBe(20);
         expect(reply.elidedRequestedIdCount).toBeGreaterThan(0);
+    });
+});
+
+describe("executeEidnaraMemory get of an earlier version", () => {
+    const id = (digit: string) => `mem_${digit.repeat(32)}`;
+    const note = (earlier: string, newest: string) =>
+        `${id(earlier)} is an earlier version of ${id(newest)}; this answer is for the newest.`;
+    const seed = (digit: string) => ({
+        object_id: id(digit),
+        decision_kind: "ARCHITECTURE",
+        summary: `Version ${digit}.`,
+    });
+    const get = async (client: KernelClient, ...digits: string[]) =>
+        JSON.parse(await run(client, "get", { objectIds: digits.map(id) }, "call-get-newest"));
+    const idsOf = (reply: { memories: { objectId: string }[] }) =>
+        reply.memories.map((memory) => memory.objectId);
+    const beforeEachLookup = (kernel: FakeKernel, act: () => void) => {
+        const reply = kernel.reply.bind(kernel);
+        kernel.reply = (call) => {
+            if (call.method === "kernel.chain") act();
+            return reply(call);
+        };
+    };
+
+    test("newest versions that one page cannot hold are read page by page", async () => {
+        const { kernel, client } = harness();
+        for (const [first, newest] of [
+            ["1", "2"],
+            ["4", "5"],
+        ] as const) {
+            kernel.seedDecision(seed(first));
+            kernel.seedCorrection(id(first), seed(newest));
+        }
+        kernel.filteredReadRowCap = 1;
+        const reply = await get(client, "1", "4");
+        expect(idsOf(reply).sort()).toEqual([id("2"), id("5")]);
+        expect(reply.notes).toEqual([note("1", "2"), note("4", "5")]);
+        expect(reply.missingObjectIds).toEqual([]);
+    });
+
+    test("a newest version that a cut first read left out is not called unresolved once it is read", async () => {
+        const { kernel, client } = harness();
+        kernel.seedDecision(seed("1"));
+        kernel.seedCorrection(id("1"), seed("2"));
+        kernel.seedDecision(seed("3"));
+        kernel.filteredReadRowCap = 1;
+        const reply = await get(client, "1", "2", "3", "9");
+        expect(idsOf(reply)).toEqual([id("3"), id("2")]);
+        expect(reply.missingObjectIds).toEqual([]);
+        expect(reply.unresolvedObjectIds).toEqual([id("9")]);
+    });
+
+    test("a newest version that no page serves is unresolved", async () => {
+        const { kernel, client } = harness();
+        kernel.seedDecision(seed("1"));
+        kernel.seedCorrection(id("1"), seed("2"));
+        kernel.filteredReadRowCap = 0;
+        const reply = await get(client, "1");
+        expect(reply.missingObjectIds).toEqual([]);
+        expect(reply.unresolvedObjectIds).toEqual([id("1")]);
+    });
+
+    test("an expired newest version that the second read returns is missing behind a cut first read", async () => {
+        const { kernel, client } = harness();
+        kernel.seedDecision(seed("1"));
+        kernel.seedCorrection(id("1"), {
+            object_id: id("2"),
+            decision_kind: "REJECTED_APPROACH",
+            summary: renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt: 1_000 }),
+        });
+        kernel.seedDecision(seed("3"));
+        kernel.filteredReadRowCap = 1;
+        const reply = await get(client, "1", "2", "3");
+        expect(idsOf(reply)).toEqual([id("3")]);
+        expect(reply.missingObjectIds).toEqual([id("2")]);
+        expect(reply.unresolvedObjectIds).toEqual([id("1")]);
+    });
+
+    test("a correction that lands behind the first read is left to the next get", async () => {
+        const { kernel, client } = harness();
+        kernel.seedDecision(seed("1"));
+        kernel.seedCorrection(id("1"), seed("2"));
+        beforeEachLookup(kernel, () => kernel.seedCorrection(id("2"), seed("3")));
+        const reply = await get(client, "1", "2");
+        expect(idsOf(reply)).toEqual([id("2")]);
+        expect(reply.memories[0].knownAsOf).toBe(reply.knownAsOf);
+        expect(reply.notes).toBeUndefined();
+        expect(reply.missingObjectIds).toEqual([id("1")]);
+    });
+
+    test("a newest version that expires behind the first read is missing", async () => {
+        const { kernel, client } = harness();
+        try {
+            setSystemTime(new Date("2026-03-01T12:00:00Z"));
+            const expiresAt = Date.now() + 1_000;
+            kernel.seedDecision(seed("1"));
+            kernel.seedCorrection(id("1"), {
+                object_id: id("2"),
+                decision_kind: "REJECTED_APPROACH",
+                summary: renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt }),
+            });
+            expect((await get(client, "1")).notes).toEqual([note("1", "2")]);
+            beforeEachLookup(kernel, () => setSystemTime(expiresAt));
+            const reply = await get(client, "1");
+            expect(reply.memories).toEqual([]);
+            expect(reply.missingObjectIds).toEqual([id("1")]);
+        } finally {
+            setSystemTime();
+        }
+    });
+
+    test("a memory of the first read that expires behind it is missing", async () => {
+        const { kernel, client } = harness();
+        try {
+            setSystemTime(new Date("2026-03-01T12:00:00Z"));
+            const expiresAt = Date.now() + 1_000;
+            kernel.seedDecision({
+                object_id: id("3"),
+                decision_kind: "REJECTED_APPROACH",
+                summary: renderAntiMemoryContent({ ...ANTI_MEMORY, expiresAt }),
+            });
+            expect(idsOf(await get(client, "3", "9"))).toEqual([id("3")]);
+            beforeEachLookup(kernel, () => setSystemTime(expiresAt));
+            const reply = await get(client, "3", "9");
+            expect(reply.memories).toEqual([]);
+            expect(reply.missingObjectIds).toEqual([id("3"), id("9")]);
+        } finally {
+            setSystemTime();
+        }
+    });
+
+    test.each([
+        [1, [note("1", "2")], []],
+        // The lookup went to another daemon than the one that served the head.
+        [2, undefined, [id("1")]],
+    ])("a connection that changes with reply %i decides whether a lookup counts", async (changesAt, notes, missing) => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision(seed("1"));
+        kernel.seedCorrection(id("1"), seed("2"));
+        const connectionIdentity = () => String(transport.calls.length >= changesAt);
+        Object.assign(transport, { connectionIdentity });
+        const reply = await get(client, "1", "2");
+        expect(idsOf(reply)).toEqual([id("2")]);
+        expect(reply.notes).toEqual(notes);
+        expect(reply.missingObjectIds).toEqual(missing);
+    });
+
+    test("a caller that cancels behind a read that served every id still gets the memory", async () => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision(seed("1"));
+        const controller = new AbortController();
+        const reply = transport.call.bind(transport);
+        transport.call = async (args) => reply(args).finally(() => controller.abort());
+        const args = { objectIds: [id("1")] };
+        const text = await run(client, "get", args, "call-get-served", controller.signal);
+        expect(idsOf(JSON.parse(text))).toEqual([id("1")]);
+    });
+
+    test.each([2, 3])("a caller that cancels at reply %i is told so", async (endsAt) => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision(seed("1"));
+        kernel.seedCorrection(id("1"), seed("2"));
+        const controller = new AbortController();
+        const reply = transport.call.bind(transport);
+        transport.call = async (args) => {
+            const answer = await reply(args);
+            if (transport.calls.length === endsAt) controller.abort();
+            return answer;
+        };
+        const args = { objectIds: [id("1")] };
+        const text = await run(client, "get", args, "call-get-cancel", controller.signal);
+        expect(text).toBe("Error: The memory request was cancelled before it completed.");
+        expect(transport.calls).toHaveLength(endsAt);
+    });
+
+    test("one lookup and one read answer for every id, and what stays unserved is missing", async () => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision(seed("1"));
+        kernel.seedCorrection(id("1"), seed("2"));
+        kernel.seedCorrection(id("2"), seed("3"));
+        kernel.seedDecision(seed("4"));
+        kernel.seedCorrection(id("4"), { ...seed("5"), disposition: "rejected" });
+        kernel.seedDecision(seed("6"));
+        kernel.seedCorrection(id("6"), seed("7"));
+
+        // The newest version of 6 is asked for beside it, and so is a memory that nothing corrected.
+        const objectIds = ["1", "2", "4", "6", "7", "9"].map(id);
+        const reply = JSON.parse(await run(client, "get", { objectIds }, "call-get-earlier"));
+        expect(reply.memories.map((memory: { objectId: string }) => memory.objectId)).toEqual([
+            id("7"),
+            id("3"),
+        ]);
+        expect(reply.notes).toEqual([note("1", "3"), note("2", "3"), note("6", "7")]);
+        expect(reply.missingObjectIds).toEqual([id("4"), id("9")]);
+        expect(transport.methods()).toEqual(["kernel.read", "kernel.chain", "kernel.read"]);
+        expect(transport.calls[1]?.body).toMatchObject({ ids: ["1", "2", "4", "6", "9"].map(id) });
+        expect(transport.calls[2]?.body).toMatchObject({ object_ids: [id("3"), id("5")] });
+    });
+
+    test("the notes of twenty earlier ids stay inside the response budget", async () => {
+        const { kernel, client } = harness();
+        const seed = (prefix: string, n: number) => ({
+            object_id: `mem_${prefix.repeat(30)}${n + 10}`,
+            decision_kind: "ARCHITECTURE",
+            summary: "x".repeat(700),
+        });
+        const objectIds = Array.from({ length: 20 }, (_, n) => {
+            const { object_id } = kernel.seedDecision(seed("a", n));
+            kernel.seedCorrection(object_id, seed("b", n));
+            return object_id;
+        });
+        const text = await run(client, "get", { objectIds }, "call-get-twenty");
+        const reply = JSON.parse(text);
+        expect(reply.notes).toHaveLength(20);
+        expect(reply.memories.length + reply.elidedObjectIds.length).toBe(20);
+        expect(reply.missingObjectIds).toEqual([]);
+        // The slack is the one that the test of the echoed ids gives the keys around them, and the ids elided by name.
+        const elided = Buffer.byteLength(JSON.stringify(reply.elidedObjectIds), "utf8");
+        expect(Buffer.byteLength(text, "utf8")).toBeLessThan(
+            EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES + 512 + elided,
+        );
+    });
+
+    const writes: [EidnaraMemoryAction, EidnaraMemoryArgs][] = [
+        ["revise", { objectId: id("1"), content: "Version 9." }],
+        ["archive", { objectId: id("1") }],
+        ["merge", { objectIds: [id("1"), id("4")], content: "Versions 1 and 4." }],
+    ];
+    test.each(
+        writes,
+    )("%s under an earlier id is refused as before: it changes no memory and looks for no newest version", async (action, args) => {
+        const { kernel, transport, client } = harness();
+        kernel.seedDecision(seed("1"));
+        kernel.seedCorrection(id("1"), seed("2"));
+        kernel.seedDecision(seed("4"));
+        const stored = () => JSON.stringify([...kernel.objects]);
+        const before = stored();
+        await expect(run(client, action, args, `call-${action}-earlier`)).rejects.toThrow(
+            `memory not found or not visible from this project: ${id("1")}`,
+        );
+        expect(transport.methods()).not.toContain("kernel.chain");
+        expect(stored()).toBe(before);
     });
 });
 

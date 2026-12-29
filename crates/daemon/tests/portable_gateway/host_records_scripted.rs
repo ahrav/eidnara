@@ -30,7 +30,7 @@ fn candidate(source: &str, key: &str, text: &str) -> Candidate {
 }
 
 /// A Find of `sources` within one second that carries a candidate for each key and text.
-fn carrying(
+pub(super) fn carrying(
     handle: &str,
     sources: &[&str],
     query: &str,
@@ -46,12 +46,12 @@ fn carrying(
 }
 
 /// The result of the candidate `key`.
-fn hosted(key: &str) -> Value {
+pub(super) fn hosted(key: &str) -> Value {
     json!({"source": "host_records", "key": key, "revision": 7})
 }
 
 /// The report of `host_records` that holds what `report`, one of `memory`, holds.
-fn of_host(mut report: Value) -> Value {
+pub(super) fn of_host(mut report: Value) -> Value {
     report["source"] = json!("host_records");
     report
 }
@@ -60,7 +60,7 @@ fn denied(source: &str) -> Value {
     json!({"source": source, "outcome": "denied"})
 }
 
-fn answers(results: Vec<Value>, reports: &[Value]) -> Value {
+pub(super) fn answers(results: Vec<Value>, reports: &[Value]) -> Value {
     json!({"request_id": "f-1", "results": results, "sources": reports})
 }
 
@@ -162,11 +162,21 @@ async fn a_candidate_is_counted_against_the_terms_of_the_scan() {
 }
 
 /// The ranges step weighs the candidates against the build's capabilities ahead of the handle: under a handle no Bind
-/// gave, a Find it refuses is malformed and one it passes is denied. A step that weighs the first entry alone, passes an
-/// empty list on any source or asks the binding first answers a row otherwise.
+/// gave, a Find it refuses is malformed and one it passes is denied, alike on a gateway that holds no binding, one of
+/// version 1 and one of version 2. A step that weighs the first entry alone, passes an empty list on any source, asks the
+/// binding first or takes another source under one version answers a row otherwise.
 #[tokio::test]
 async fn candidates_pass_the_ranges_step_only_where_each_source_named_takes_them() {
-    let (fixture, _) = bound_to(&["memory", "host_records"]).await;
+    let mut fixtures = [(); 3].map(|()| Fixture::new());
+    for (fixture, version) in fixtures[1..].iter_mut().zip([1, 2]) {
+        let sources = ["memory", "host_records"].map(str::to_owned).to_vec();
+        let request = BindRequest {
+            sources,
+            ..bind_request("b-1", &[version], "ws-alpha", "p-1")
+        };
+        fixture.bind(&request).await;
+        assert_eq!(fixture.calls(), [Call::Open]);
+    }
     let (host, memory) = (
         || candidate("host_records", "k", "alpha"),
         || candidate("memory", "k", "alpha"),
@@ -190,9 +200,14 @@ async fn candidates_pass_the_ranges_step_only_where_each_source_named_takes_them
         } else {
             json!({"request_id": "f-1", "refusal": "malformed_request"})
         };
-        assert_eq!(fixture.find(&request).await, expected, "{request:?}");
+        for (at, fixture) in fixtures.iter().enumerate() {
+            let answer = fixture.find(&request).await;
+            assert_eq!(answer, expected, "gateway {at}: {request:?}");
+        }
     }
-    assert_eq!(fixture.calls(), []);
+    for fixture in &fixtures {
+        assert_eq!(fixture.calls(), []);
+    }
 }
 
 /// The budget is read before each candidate and once behind the ranking. The clock moves a millisecond at each reading,
@@ -263,7 +278,8 @@ fn scanned(rows: Vec<Value>, ids: &[&str]) -> Vec<Step> {
 /// One list, one cut: more distinct terms first, then a memory ahead of a candidate, the newest first, then the lower
 /// key, whatever order the request gives its sources and candidates. A memory past the cut is not looked up. A gateway
 /// that joins the two without a cut, cuts each alone, or sets a candidate ahead of a memory of as many terms, also where
-/// the request names its source first, fails at one of the limits.
+/// the request names its source first, fails at one of the limits. On this version 1 binding a cut between two equal
+/// memories takes the one of the lower object id, and the other is not looked up.
 #[tokio::test]
 async fn a_find_of_both_sources_ranks_and_cuts_one_list() {
     let (fixture, handle) = bound_to(&["memory", "host_records"]).await;
@@ -313,6 +329,12 @@ async fn a_find_of_both_sources_ranks_and_cuts_one_list() {
         sources.reverse();
         reports.reverse();
     }
+    let equal = ["max-key", "short-key"].map(|id| memory(9, id, "alpha"));
+    fixture.script(scanned(equal.to_vec(), &["max-key"]));
+    let ahead = [("a", "alpha beta")];
+    let request = carrying(&handle, &sources, "alpha beta", 2, &ahead);
+    let within = vec![hosted("a"), result("max-key")];
+    assert_eq!(fixture.find(&request).await, answers(within, &reports));
 }
 
 /// A memory inside the cut that is left out behind the ranking, as one whose key leads to another head is, leaves its

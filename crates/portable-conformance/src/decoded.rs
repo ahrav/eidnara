@@ -1,9 +1,9 @@
 //! The answer line of a program or of a gateway, held to what its decoding keeps.
 
 use portable_contract::{
-    Answer, BindAnswer, BindBody, Coverage, EndAnswer, EndBody, EndOutcome, FindAnswer, FindBody,
-    Gap, ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody, ReadOutcome, Refusal, Scope,
-    decode_answer,
+    Answer, BindAnswer, BindBody, CONTRACT_VERSION_2, Coverage, EndAnswer, EndBody, EndOutcome,
+    FindAnswer, FindBody, Gap, ReachAnswer, ReachBody, ReachOutcome, ReadAnswer, ReadBody,
+    ReadOutcome, Refusal, Scope, WriteAnswer, WriteBody, decode_answer,
 };
 use serde::Serialize;
 use serde::de::{Deserializer, MapAccess, Visitor};
@@ -28,7 +28,8 @@ pub(crate) fn decoded<A: Answer + Serialize + StandIn>(
         kept = serde_json::to_value(&answer);
     }
     let kept = kept.unwrap_or_default();
-    let place = (serde_json::from_slice(line).ok()).and_then(|line| dropped(line, &kept));
+    let classed = kept["version"] == CONTRACT_VERSION_2;
+    let place = (serde_json::from_slice(line).ok()).and_then(|line| dropped(line, &kept, classed));
     let equal = serde_json::from_slice::<Value>(line).is_ok_and(|read| read == kept);
     if encodes && equal && place.is_none() {
         return Ok(answer);
@@ -59,7 +60,12 @@ impl StandIn for FindAnswer {
     fn stand_in(&mut self) {
         match &mut self.body {
             FindBody::Refused { refusal } => *refusal = Refusal::MalformedRequest,
-            FindBody::Found { sources, .. } => {
+            FindBody::Found { results, sources } => {
+                for provenance in results.iter_mut().filter_map(|it| it.provenance.as_mut()) {
+                    if provenance.scope == Scope::Unrecognized {
+                        provenance.scope = Scope::Workspace;
+                    }
+                }
                 for report in sources {
                     if let Coverage::Partial { gap, .. } = &mut report.coverage
                         && *gap == Gap::Unrecognized
@@ -102,6 +108,14 @@ impl StandIn for EndAnswer {
     }
 }
 
+impl StandIn for WriteAnswer {
+    fn stand_in(&mut self) {
+        if let WriteBody::Refused { refusal } = &mut self.body {
+            *refusal = Refusal::MalformedRequest;
+        }
+    }
+}
+
 /// The members of a JSON object in the order of its text, each value as it stands there, so that a value which a JSON
 /// reader refuses, such as `1e400`, has its place too. `None` for a value that is no object.
 fn members(line: &RawValue) -> Option<Vec<(String, &RawValue)>> {
@@ -127,8 +141,9 @@ fn members(line: &RawValue) -> Option<Vec<(String, &RawValue)>> {
 }
 
 /// The first place of `line` that `kept`, what its decoding encodes to, does not hold: a [`member`] for each on the
-/// way and `[place]` for each entry, and nothing where the value itself is another. `None` where `kept` holds all.
-fn dropped(line: &RawValue, kept: &Value) -> Option<String> {
+/// way and `[place]` for each entry, and nothing where the value itself is another. `None` where `kept` holds all. A
+/// capability has a retention class where the answer is `classed`, which one of version 2 is.
+fn dropped(line: &RawValue, kept: &Value, classed: bool) -> Option<String> {
     let another = || Some(String::new());
     match kept {
         Value::Object(kept) => {
@@ -136,7 +151,8 @@ fn dropped(line: &RawValue, kept: &Value) -> Option<String> {
                 return another();
             };
             members.into_iter().find_map(|(name, value)| {
-                let place = (kept.get(&name)).map_or_else(another, |kept| dropped(value, kept))?;
+                let place =
+                    (kept.get(&name)).map_or_else(another, |kept| dropped(value, kept, classed))?;
                 Some(member(&name) + &place)
             })
         }
@@ -150,9 +166,9 @@ fn dropped(line: &RawValue, kept: &Value) -> Option<String> {
             let mut kept = kept.iter().peekable();
             entries.into_iter().enumerate().find_map(|(at, entry)| {
                 let own = kept.next_if(|kept| {
-                    whole || kept.is_object() && is_capability(entry) || same(entry, kept)
+                    whole || kept.is_object() && is_capability(entry, classed) || same(entry, kept)
                 });
-                let place = own.map_or_else(another, |kept| dropped(entry, kept))?;
+                let place = own.map_or_else(another, |kept| dropped(entry, kept, classed))?;
                 Some(format!("[{at}]{place}"))
             })
         }
@@ -182,9 +198,9 @@ fn same(line: &RawValue, kept: &Value) -> bool {
         && serde_json::from_str::<Value>(line.get()).is_ok_and(|value| value == *kept)
 }
 
-/// Whether the contract's decoding keeps `entry` as a capability: `source` a source name, `operations` a list, and
-/// `candidates`, where it stands, `true` or `false`.
-fn is_capability(entry: &RawValue) -> bool {
+/// Whether the contract's decoding keeps `entry` as a capability: `source` a source name, `operations` a list, and,
+/// where they stand, `candidates` `true` or `false` and, in a `classed` answer, `retention` a string.
+fn is_capability(entry: &RawValue, classed: bool) -> bool {
     let members = members(entry).unwrap_or_default();
     let value =
         |name: &str| (members.iter()).find_map(|(member, value)| (member == name).then_some(value));
@@ -194,6 +210,7 @@ fn is_capability(entry: &RawValue) -> bool {
     source.is_some_and(|source| source_name(&source))
         && opens("operations", &['[']) == Some(true)
         && opens("candidates", &['t', 'f']) != Some(false)
+        && (!classed || opens("retention", &['"']) != Some(false))
 }
 
 #[cfg(test)]
@@ -220,6 +237,8 @@ mod tests {
             format!("its answer holds what its decoding does not keep, first at `{place}`")
         };
         let one = r#"{"source":"memory","operations":["find"]}"#;
+        // Under version 2 the first is no capability; under version 1 its class is an unknown member.
+        let classes = r#"{"source":"notes","operations":["find"],"retention":7},{"source":"memory","operations":[]},7"#;
         assert_eq!(said::<BindAnswer>(&bound(one, "}")), "kept");
         let long = "n".repeat(1 << 20);
         let cut = format!(r#"["{}"... of 1048576 bytes]"#, "n".repeat(64));
@@ -268,6 +287,11 @@ mod tests {
                 ),
                 "capabilities[0]",
             ),
+            (
+                bound(classes, "}").replace(r#""version":1"#, r#""version":2"#),
+                "capabilities[0]",
+            ),
+            (bound(classes, "}"), "capabilities[0].retention"),
             (bound(one, r#"},"..a\n":"\ud800""#), r#"["..a\n"]"#),
             (bound(one, r#"},"":1"#), r#"[""]"#),
             (bound(one, &format!(r#"}},"{wide}":1"#)), &cut_wide),
@@ -320,6 +344,11 @@ mod tests {
         ] {
             assert_eq!(said::<FindAnswer>(&line), at(place));
         }
+        let scoped = r#"{"request_id":"f","results":[{"source":"memory","key":"k","revision":1,"provenance":{"scope":"varied"}}],"sources":[]}"#;
+        assert_eq!(
+            said::<FindAnswer>(scoped),
+            at("results[0].provenance.scope")
+        );
         let content = r#"{"request_id":"r","outcome":"content","revision":1,"content":{"category":"c","summary":"s","rationale":""},"provenance":{"source_kind":"k","lineage":"l","scope":"varied"}}"#;
         assert_eq!(said::<ReadAnswer>(content), at("provenance.scope"));
         // A Read's refusal in a word of a later version has its place, as a Bind's and a Find's have theirs.
@@ -330,6 +359,10 @@ mod tests {
         assert_eq!(said::<ReachAnswer>(reached), at("outcome"));
         assert_eq!(said::<EndAnswer>(refused), at("refusal"));
         assert_eq!(said::<EndAnswer>(reached), at("outcome"));
+        assert_eq!(said::<WriteAnswer>(refused), at("refusal"));
+        let busy = r#"{"request_id":"r","refusal":"daemon_busy"}"#;
+        assert_eq!(said::<WriteAnswer>(busy), at("refusal"));
+        assert_eq!(said::<WriteAnswer>(reached), at("outcome"));
 
         // An object that `Value` reads as the string within it is no string of the contract.
         let marker = r#"{"$serde_json::private::RawValue":"\"unavailable\""}"#;

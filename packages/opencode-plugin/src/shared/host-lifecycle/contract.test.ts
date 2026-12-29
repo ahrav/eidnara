@@ -121,6 +121,30 @@ describe("parseDaemonResult", () => {
         }
     });
 
+    test("accepts the daemon's capture queue and refuses a part of it", () => {
+        const queue = {
+            waiting: 3,
+            leased: 1,
+            retrying: 2,
+            paused: 1,
+            prepared: 0,
+            oldest_pending_age_ms: 93_600_000,
+            next_pause_end_in_ms: 1_767_000,
+            stored: 12,
+            given_up: 1,
+            ended: 0,
+            refused: 16,
+            sampled_at_ms: 1_798_337_218_984,
+        };
+        const parsed = (memory_capture: unknown) =>
+            parseDaemonResult(JSON.stringify(validResult({ memory_capture }))).memory_capture;
+        expect(parsed(queue)).toEqual(queue);
+        expect(parseDaemonResult(JSON.stringify(validResult())).memory_capture).toBeUndefined();
+        for (const bad of [null, {}, [queue], { ...queue, waiting: "3" }]) {
+            expect(() => parsed(bad)).toThrow(ContractViolation);
+        }
+    });
+
     test("accepts a limit on open files that is too low and refuses any other shape", () => {
         const files = { limit: 700, needed: 864 };
         const parsed = (open_files: unknown) =>

@@ -352,6 +352,10 @@
       {
         "id": "credential_snapshot_mismatch",
         "remediation": null
+      },
+      {
+        "id": "provider_address_mismatch",
+        "remediation": null
       }
     ],
     "value_cap_bytes": 16384

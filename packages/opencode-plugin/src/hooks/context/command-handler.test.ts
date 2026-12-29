@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createCommandLifetimes } from "../../shared/command-lifetimes";
 import { HostCallError } from "../../shared/host-client/errors";
+import { WaiterDetachedError } from "../../shared/host-lifecycle/policy";
 import { KernelClient } from "../../shared/kernel-client";
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import { openCodeCaptureMessages } from "../../shared/memory-capture";
@@ -21,8 +22,8 @@ import {
 } from "../../shared/rpc-notifications";
 import { checkoutTree, OWN_PROJECT_SENTENCE } from "../../testing/checkout-tree";
 import { answerOf, expectSentinel, sentinelFor } from "../../testing/command-answer";
-import { createEidnaraCommandHandler } from "./command-handler";
-import { MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
+import { BLOCK_STAYS, createEidnaraCommandHandler } from "./command-handler";
+import { HostModuleTransport, MAX_WRAPUP_REQUEST_BUDGET_MS } from "./module-transport";
 import { __ignoredNotificationTest } from "./send-session-notification";
 import type { RustModeModuleClient } from "./transform-session-client";
 
@@ -42,6 +43,7 @@ type Deps = Parameters<typeof createEidnaraCommandHandler>[0];
 function setup(
     respond: (call: RecordedCall) => unknown = () => ({ ok: true }),
     extra: Partial<Omit<Deps, "moduleClient">> = {},
+    client: Partial<RustModeModuleClient> = {},
 ) {
     const calls: RecordedCall[] = [];
     const moduleClient: RustModeModuleClient = {
@@ -55,6 +57,7 @@ function setup(
             calls.push(call);
             return respond(call);
         },
+        ...client,
     };
     const showToast = mock((_toast: unknown) => undefined);
     const handler = createEidnaraCommandHandler({
@@ -555,15 +558,25 @@ describe("createEidnaraCommandHandler", () => {
                 () => {
                     throw new Error("socket closed");
                 },
-                { onFlush },
+                {
+                    onFlush,
+                    refusedForLength: (sessionId) => sessionId === "ses-flush-refused",
+                    foldsNothing: () => true,
+                },
             );
 
             const text = await answerOf(run("eidnara-flush", "ses-flush-fail"));
 
             expect(onFlush).toHaveBeenCalledWith("ses-flush-fail");
-            expect(text).toBe(
-                "Eidnara Flush: Failed\n\nError: Failed to flush context operations. socket closed",
+            const failed =
+                "Eidnara Flush: Failed\n\nError: Failed to flush context operations. socket closed";
+            expect(text).toBe(failed);
+            // Without a daemon only OpenCode can make the room, and the advice says so.
+            const refused = await answerOf(run("eidnara-flush", "ses-flush-refused"));
+            expect(refused).toStartWith(
+                `${failed}\n\nThe model refused a recent request as too long`,
             );
+            expect(refused).toContain("Type /compact, and OpenCode makes one.");
         });
     });
 
@@ -892,6 +905,227 @@ describe("createEidnaraCommandHandler", () => {
             expect(text).toContain("**Compaction:** disabled at plugin startup (a cause) ");
             expect(text).toContain("Session status is unavailable: daemon unavailable");
         });
+
+        const NOT_UP =
+            "Eidnara's daemon is not up yet: it is still starting. Memory is off in this session until then.";
+
+        it("status_answers_at_once_where_the_daemon_is_not_connected", async () => {
+            const received = connectTui("ses-held");
+            // A daemon that a start holds: each call waits for it for the time that it is given.
+            const waits: (number | undefined)[] = [];
+            const held = new HostModuleTransport({
+                demandStart: async ({ deadlineMs }) => {
+                    waits.push(deadlineMs);
+                    throw new WaiterDetachedError("deadline");
+                },
+            });
+            const { run } = setup(
+                undefined,
+                { compactionOff: "a cause", offersCapture: () => true },
+                {
+                    call: (args) => held.call(args),
+                    hasSessionRoute: (sessionId) => held.hasSessionRoute(sessionId),
+                },
+            );
+
+            const text = await answerOf(run("eidnara-status", "ses-held"));
+
+            // The transport gives a call that names no time of its own 15 seconds.
+            expect(waits).toEqual([expect.any(Number)]);
+            expect(waits[0]).toBeGreaterThan(0);
+            expect(waits[0]).toBeLessThanOrEqual(2_000);
+            const shown = received.map(({ type, payload }) => [
+                type,
+                payload.action,
+                payload.message,
+            ]);
+            expect({ text, shown }).toEqual({
+                text: `Eidnara Status: Unavailable\n\n${NOT_UP}`,
+                shown: [["toast", undefined, `## Eidnara Status: Unavailable\n\n${NOT_UP}`]],
+            });
+        });
+
+        it("says in a status asked in a start that memory stays off where a settings file could not be read, in a toast", async () => {
+            const STAYS_OFF =
+                "Memory stays off behind the start: a settings file could not be read.";
+            const memoryOffUnread =
+                "Memory is off (eidnara.jsonc cannot be read), and no more of it.";
+            for (const [sessionId, extra, said] of [
+                ["ses-off", { memoryOffUnread }, `${NOT_UP} ${STAYS_OFF}`],
+                ["ses-on", {}, NOT_UP],
+            ] as const) {
+                const received = connectTui(sessionId);
+                const fails = () => {
+                    throw new WaiterDetachedError("deadline");
+                };
+                const { run } = setup(fails, extra, { hasSessionRoute: () => false });
+                const text = await answerOf(run("eidnara-status", sessionId));
+                const message = `## Eidnara Status: Unavailable\n\n${said}`;
+                expect(text).toBe(`Eidnara Status: Unavailable\n\n${said}`);
+                expect(received.map(({ type, payload }) => [type, payload.message])).toEqual([
+                    ["toast", message],
+                ]);
+                expect(message.length).toBeLessThanOrEqual(200);
+            }
+        });
+
+        it("keeps no word of a start for a terminal that comes when it is over", async () => {
+            __setAnswerWaitForTests(5);
+            for (const [error, isPassing] of [
+                [new WaiterDetachedError("deadline"), true],
+                [new Error("the store is locked"), false],
+            ] as const) {
+                // The terminal shows another session or a dialog and acknowledges nothing, or none is connected.
+                for (const isConnected of [true, false]) {
+                    if (isConnected)
+                        registerNotificationSink({
+                            sessionId: "ses-away",
+                            protocol: 2,
+                            send: () => true,
+                        });
+                    const { run, showToast } = setup(
+                        () => {
+                            throw error;
+                        },
+                        { toastDurationMs: 0 },
+                        { hasSessionRoute: () => false },
+                    );
+                    await answerOf(run("eidnara-status", "ses-away"));
+                    const waits = () => __waitingAnswersForTests("ses-away").length;
+                    const at = [isPassing, isConnected];
+                    expect([...at, waits()]).toEqual([...at, isConnected || !isPassing ? 1 : 0]);
+                    await Bun.sleep(20);
+                    expect([...at, waits()]).toEqual([...at, isPassing ? 0 : 1]);
+                    const said = JSON.stringify(showToast.mock.calls);
+                    expect(said.includes("was answered, but its text could not be shown")).toBe(
+                        true,
+                    );
+                    expect(said.includes("The next terminal that opens its session")).toBe(
+                        !isPassing,
+                    );
+                    __resetNotificationStateForTests();
+                    __setAnswerWaitForTests(5);
+                }
+            }
+        });
+
+        it("answers a status that failed with an error whose code cannot be read", async () => {
+            const { run } = setup(
+                () => {
+                    throw Object.defineProperty(new Error("half an error"), "code", {
+                        get: () => {
+                            throw new TypeError("the code cannot be read");
+                        },
+                    });
+                },
+                {},
+                { hasSessionRoute: () => false },
+            );
+            const text = await answerOf(run("eidnara-status", "ses-unreadable"));
+            expect(text).toContain("Session status is unavailable: half an error");
+        });
+
+        it("tells a daemon that is not up from every other status that was not read", async () => {
+            const refused = () => Object.assign(new Error("dial"), { code: "ECONNREFUSED" });
+            const start = () => new WaiterDetachedError("deadline");
+            const cases: [string, boolean | undefined, () => Error, boolean][] = [
+                ["the start", false, start, true],
+                ["the start of a daemon that takes the place of another", true, start, true],
+                ["nothing that answers", false, refused, true],
+                [
+                    "a busy daemon that serves the session",
+                    true,
+                    () => new HostCallError("terminal", "busy", "server_busy"),
+                    false,
+                ],
+                // The daemon had the request, and its route went with the connection.
+                [
+                    "a daemon that was lost behind the request",
+                    false,
+                    () => new HostCallError("outcome_unknown", "lost", "connection_dropped"),
+                    false,
+                ],
+                [
+                    "a daemon with no place left",
+                    false,
+                    () => Object.assign(new Error("full"), { code: "connections_full" }),
+                    false,
+                ],
+                [
+                    "a start that failed for good",
+                    false,
+                    () => Object.assign(new Error("demand"), { code: "native_payload_missing" }),
+                    false,
+                ],
+                ["a client that cannot tell of routes", undefined, start, false],
+                // The time can run out on a daemon that is up and slow.
+                [
+                    "a route that took too long",
+                    false,
+                    () => new WaiterDetachedError("deadline", "while its route opened"),
+                    false,
+                ],
+                [
+                    "a request that was not sent in time",
+                    false,
+                    () => new HostCallError("not_sent", "late", "deadline_expired"),
+                    false,
+                ],
+                ["a failed store", false, () => new Error("the store is locked"), false],
+            ];
+            for (const [name, isServed, error, isNotUp] of cases) {
+                for (const toastDurationMs of [undefined, 0]) {
+                    const received = connectTui("ses-unread");
+                    const { run } = setup(
+                        () => {
+                            throw error();
+                        },
+                        { toastDurationMs },
+                        isServed === undefined
+                            ? {}
+                            : { hasSessionRoute: (id) => (id === "ses-unread") === isServed },
+                    );
+                    const text = await answerOf(run("eidnara-status", "ses-unread"));
+                    const failure = `Session status is unavailable: ${error().message}`;
+                    expect([name, text === `Eidnara Status: Unavailable\n\n${NOT_UP}`]).toEqual([
+                        name,
+                        isNotUp,
+                    ]);
+                    expect(text.includes(failure)).toBe(!isNotUp);
+                    // With toasts turned off our terminal shows none, so the text has a dialog there.
+                    const shown = isNotUp && toastDurationMs !== 0 ? "toast" : "show-result-dialog";
+                    expect(
+                        received.map(({ type, payload }) => [name, payload.action ?? type]),
+                    ).toEqual([[name, shown]]);
+                    __resetNotificationStateForTests();
+                }
+            }
+        });
+
+        it("a_served_session_keeps_its_status_call", async () => {
+            const answers: [boolean | undefined, number | undefined, unknown, string][] = [];
+            for (const isServed of [true, undefined, false]) {
+                const received = connectTui("ses-served");
+                const { run, calls } = setup(
+                    () => STATUS_RESPONSE,
+                    {},
+                    isServed === undefined
+                        ? {}
+                        : { hasSessionRoute: (id) => (id === "ses-served") === isServed },
+                );
+                const text = await answerOf(run("eidnara-status", "ses-served"));
+                answers.push([isServed, calls[0]?.timeoutMs, received[0]?.payload.action, text]);
+                __resetNotificationStateForTests();
+            }
+            const [, , , served] = answers[0] ?? [];
+            expect(served).toContain("- Usage: 42,000 / 100,000 tokens");
+            // The first status of a session has the bound, and beside a daemon that is up the same answer.
+            expect(answers).toEqual([
+                [true, undefined, "show-status-dialog", served as string],
+                [undefined, undefined, "show-status-dialog", served as string],
+                [false, 2_000, "show-status-dialog", served as string],
+            ]);
+        });
     });
 
     it("says that /eidnara-recomp is off, whatever the session and the arguments, and asks the daemon nothing", async () => {
@@ -1024,13 +1258,17 @@ describe("createEidnaraCommandHandler", () => {
         }
 
         /** The command in `/repo/project` over a kernel that holds one rule, and its answers. */
-        function marked(rule: Partial<Parameters<FakeKernel["seedDecision"]>[0]> = {}) {
+        function marked(
+            rule: Partial<Parameters<FakeKernel["seedDecision"]>[0]> = {},
+            deps: Parameters<typeof setup>[1] = {},
+        ) {
             const kernel = new FakeKernel();
             kernel.seedDecision({
                 object_id: RULE,
                 decision_kind: "PROJECT_RULES",
                 summary: "User stated: Always run clippy.",
                 labeled: false,
+                source_id: "memory_capture",
                 ...rule,
             });
             const scopes: unknown[] = [];
@@ -1043,6 +1281,7 @@ describe("createEidnaraCommandHandler", () => {
                 },
                 namedProjectRoot: async () => "/repo/project",
                 showToast,
+                ...deps,
             });
             const answer = (args: string) => answerOf(set.run(COMMAND, "ses-mark", args));
             return { ...set, kernel, scopes, showToast, answer };
@@ -1074,6 +1313,24 @@ describe("createEidnaraCommandHandler", () => {
             expect(scopes).toEqual(
                 Array(3).fill({ sessionId: "ses-mark", projectRoot: "/repo/project" }),
             );
+        });
+
+        it("says of a mark that was made, in a session that keeps its old block, that the agent goes on by it", async () => {
+            let keeps = true;
+            const { answer } = marked({}, { keepsOldBlock: (id) => id === "ses-mark" && keeps });
+            for (const [args, title, isMade] of [
+                ["list", "Eidnara Memory", false],
+                [`mark_stale ${RULE}`, "Eidnara Memory: Confirmation Needed", false],
+                [`mark_stale ${RULE} --yes`, "Eidnara Memory: Applied", true],
+                [`mark_stale ${RULE}`, "Eidnara Memory: Unchanged", true],
+            ] as const) {
+                const text = await answer(args);
+                expect(text).toStartWith(`${title}\n\n`);
+                expect([args, text.endsWith(`\n\n${BLOCK_STAYS}`)]).toEqual([args, isMade]);
+                expect([args, text.includes(BLOCK_STAYS)]).toEqual([args, isMade]);
+            }
+            keeps = false;
+            expect(await answer(`explicit_reject ${RULE} --yes`)).not.toContain(BLOCK_STAYS);
         });
 
         for (const [who, client, waited] of [
@@ -1219,6 +1476,7 @@ describe("createEidnaraCommandHandler", () => {
                     decision_kind: "PROJECT_RULES",
                     summary: "User stated: Always run clippy.",
                     labeled: false,
+                    source_id: "memory_capture",
                 });
                 const set = setup(undefined, {
                     kernelClient: ({ sessionId, projectRoot }) =>
@@ -1271,6 +1529,7 @@ describe("createEidnaraCommandHandler", () => {
                 decision_kind: "PROJECT_RULES",
                 summary: "User stated: Use tabs.",
                 labeled: false,
+                source_id: "memory_capture",
             });
             const back = "mark_stale --id=note%20one";
             expect(await answer("explicit_reject --id=note%20one --yes")).toContain(
@@ -1380,23 +1639,6 @@ describe("createEidnaraCommandHandler", () => {
             }
         });
 
-        it("keeps a page of the list to three memories, for the pages and for a word alike", async () => {
-            const { answer, kernel } = marked();
-            for (let n = 1; n <= 4; n += 1)
-                kernel.seedDecision({
-                    object_id: `mem_${n}`,
-                    decision_kind: "PROJECT_RULES",
-                    summary: `User stated: Rule ${n}.`,
-                    labeled: false,
-                });
-            const page = await answer("list");
-            expect(page).toContain("page 1 of 2");
-            expect(page.match(/^- /gm)).toHaveLength(3);
-            const found = await answer("list rule");
-            expect(found).toContain('4 of 5 memories of /repo/project with "rule".');
-            expect(found.match(/^- \S+$/gm)).toEqual(["- mem_4", "- mem_3", "- mem_2"]);
-        });
-
         it("applies a tightening on a labeled memory without asking and reports the receipt", async () => {
             const { answer, kernel } = marked({ labeled: true });
             const text = await answer(`mark_stale ${RULE}`);
@@ -1504,6 +1746,7 @@ describe("createEidnaraCommandHandler", () => {
                 decision_kind: "PROJECT_RULES",
                 summary: "User stated: Use tabs.",
                 labeled: false,
+                source_id: "memory_capture",
             });
             const [, id = ""] = (await answer("list tabs")).match(/^- (\S+)$/m) ?? [];
             expect(id).toBe("--id=note%20one%3A%20100%25");
@@ -1514,8 +1757,17 @@ describe("createEidnaraCommandHandler", () => {
             expect(await answer(`mark_stale ${id} --yes`)).toContain("active -> stale");
             expect(kernel.objects.get(odd)?.disposition).toBe("stale");
             expect(await answer("list tabs")).toContain(
-                `- ${id}\n  not in block: User stated: Use tabs.`,
+                `- ${id}\n  stale, not in block: User stated: Use tabs.`,
             );
+            // So does the question ahead of a mark on the rule that is stale by now, and it writes nothing.
+            const receipts = kernel.receipts.size;
+            const asked = await answer(`explicit_reject ${id}`);
+            expect(asked).toContain("Confirmation Needed");
+            expect(asked).toContain(
+                `\nThe memory, as the list shows it:\n- ${id}\n  stale, not in block: User stated: Use tabs.\n`,
+            );
+            expect(kernel.objects.get(odd)?.disposition).toBe("stale");
+            expect(kernel.receipts.size).toBe(receipts);
         });
 
         it("drops what waits for a model behind --yes, on the route of the session", async () => {
@@ -1570,6 +1822,59 @@ describe("createEidnaraCommandHandler", () => {
             );
         });
 
+        it("says how many messages wait where the list is empty, by a status on the list's own route", async () => {
+            const waiting_messages = { count: 3, oldest_at_ms: Date.UTC(2026, 11, 23, 12, 5) };
+            const asked: unknown[] = [];
+            const extra = {
+                kernelClient: kernelResolver(new FakeKernel()),
+                resolveProjectRoot: () => "/launch",
+                namedProjectRoot: async () => "/repo/project",
+            };
+            const { run } = setup(undefined, extra, {
+                call: async (request) => {
+                    asked.push(request);
+                    return { result: { waiting_messages } };
+                },
+            });
+            const listed = await answerOf(run(COMMAND, "ses-mark", "list"));
+            expect(listed).toStartWith(
+                "Eidnara Memory\n\n/repo/project has no memory to list yet: 3 messages wait to be read for memory, the oldest since ",
+            );
+            expect(listed).not.toContain("may read memory as off");
+            // The whole request: the route is the session's own, and without `looks` it brings no look at the user's file
+            // for capture, and no write of what one found.
+            expect(asked).toEqual([
+                {
+                    sessionId: "ses-mark",
+                    projectRoot: "/repo/project",
+                    method: "session.status",
+                    body: { method: "session.status", session_id: "ses-mark" },
+                    timeoutMs: 2_000,
+                    signal: expect.any(AbortSignal),
+                },
+            ]);
+        });
+
+        it("ends the status that an empty list asks for with its session", async () => {
+            const lifetimes = createCommandLifetimes();
+            const extra = {
+                kernelClient: kernelResolver(new FakeKernel()),
+                namedProjectRoot: async () => "/repo/project",
+                lifetimes,
+            };
+            let isEnded: boolean | undefined;
+            const { run } = setup(undefined, extra, {
+                call: async ({ signal }) => {
+                    lifetimes.end("ses-ended");
+                    isEnded = signal?.aborted;
+                },
+            });
+            const received = connectTui("ses-ended");
+            await expectSentinel(run(COMMAND, "ses-ended", "list"), COMMAND);
+            expect(isEnded).toBe(true);
+            expect(received).toEqual([]);
+        });
+
         it("names the rejected memories whose rules the session stated again ahead of the list", async () => {
             const named = [`mem_${"a".repeat(32)}`, `mem_${"b".repeat(32)}`];
             const { run } = setup(undefined, {
@@ -1595,10 +1900,19 @@ describe("createEidnaraCommandHandler", () => {
             kernel.seedApproval("approval-1", "/repo/project");
             const rule = kernel.objects.get(RULE);
             if (rule) rule.approval_object_id = "approval-1";
-            await answer(`mark_stale ${RULE} --yes`);
+            const first = (text: string) => text.split("\n")[2];
+            // The first mark took the rule out of the block, and its answer says so in the usage's line.
+            expect(first(await answer(`mark_stale ${RULE} --yes`))).toStartWith(
+                "mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed.",
+            );
             const reply = await answer(`explicit_reject ${RULE} --yes`);
             const [, back = ""] = reply.match(/^\/eidnara-memory-mark (.+)$/m) ?? [];
-            expect(await answer(back)).toContain("rejected -> stale");
+            const taken = await answer(back);
+            expect(taken).toContain("rejected -> stale");
+            // The second one brought a rule back that no list showed: it left no block and no search.
+            expect(first(taken)).toBe(
+                "mark_stale: no list showed this memory, and the mark brings it back to the list, but not into the block. The plugin's own scan can find it again, and ranked search cannot.",
+            );
             expect(kernel.objects.get(RULE)?.disposition).toBe("stale");
         });
 
@@ -1622,10 +1936,12 @@ describe("createEidnaraCommandHandler", () => {
             return { ...set, transport, showToast };
         }
 
-        for (const [when, endsAt, reads] of [
-            ["during the read of the rows", 1, 1],
-            ["during the read of a contesting memory", 2, 2],
-            ["never", 0, 2],
+        const contestReads = ["kernel.read", "kernel.read", "kernel.chain"];
+        for (const [when, endsAt] of [
+            ["after the read of the page", 1],
+            ["after the read of the observation, before its mark check", 2],
+            ["after the mark check", 3],
+            ["never", 0],
         ] as const) {
             it(`asks and answers nothing more once the session's routes go: ${when}`, async () => {
                 const kernel = new FakeKernel();
@@ -1658,16 +1974,20 @@ describe("createEidnaraCommandHandler", () => {
                 } else {
                     await expectSentinel(listing, COMMAND);
                 }
-                expect(h.transport.methods()).toEqual(Array(reads).fill("kernel.read"));
+                expect(h.transport.methods()).toStrictEqual(
+                    endsAt === 0 ? contestReads : contestReads.slice(0, endsAt),
+                );
+                if (endsAt === 0 || endsAt === 3) {
+                    expect(h.transport.calls[2]?.body).toMatchObject({ ids: [observed] });
+                }
                 expect(received).toHaveLength(endsAt === 0 ? 1 : 0);
                 expect(h.showToast).not.toHaveBeenCalled();
             });
         }
 
         it.each([
-            [2, ["kernel.commit", "kernel.read"]],
-            [0, ["kernel.commit", "kernel.read", "kernel.read"]],
-        ])("reads no contesting memory for a mark once the session's routes go in reply %i", async (endsAt, methods) => {
+            2, 3, 4, 0,
+        ])("the mark preview asks and answers nothing after routes go in reply %i", async (endsAt) => {
             const kernel = new FakeKernel();
             const observed = `mem_${"b".repeat(32)}`;
             for (const [object_id, contest] of [
@@ -1695,7 +2015,13 @@ describe("createEidnaraCommandHandler", () => {
             } else {
                 await expectSentinel(marking, COMMAND);
             }
-            expect(h.transport.methods()).toEqual(methods);
+            const asked = ["kernel.commit", ...contestReads];
+            expect(h.transport.methods()).toStrictEqual(
+                endsAt === 0 ? asked : asked.slice(0, endsAt),
+            );
+            if (endsAt === 0 || endsAt === 4) {
+                expect(h.transport.calls[3]?.body).toMatchObject({ ids: [observed] });
+            }
             expect(kernel.receipts.size).toBe(0);
         });
 
@@ -1705,6 +2031,7 @@ describe("createEidnaraCommandHandler", () => {
                 object_id: RULE,
                 decision_kind: "PROJECT_RULES",
                 summary: "User stated: Always run clippy.",
+                source_id: "memory_capture",
             });
             let ending = false;
             const h = watched(kernel, (_replies, end) => {

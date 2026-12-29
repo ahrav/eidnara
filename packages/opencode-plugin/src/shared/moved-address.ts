@@ -17,6 +17,15 @@ export const OTHER_LIBRARY = "another client library";
 export const NO_KEY = "no key on either side";
 
 /**
+ * The daemon's words for what a session stated, which stand for the address in the texts. This one is for a provider that
+ * the session states none of: the daemon cannot tell where its harness calls it.
+ */
+export const UNSTATED_ADDRESS = "absent_on_route";
+
+/** Stands for the address of a provider that the first session of the harness at this daemon calls elsewhere. */
+export const OTHER_THAN_FIRST = "differs";
+
+/**
  * Stands for the address of a Pi's variable while the daemon has not told its own. The session claims the provider as
  * moved then, since nobody can say that the two are the same, and no text says that they differ.
  */
@@ -60,10 +69,17 @@ export const keylessCause = (provider: string, host: string): string =>
     `Eidnara's daemon has no ${credentialName(provider)}, this session shows none, and a sign-in inside ${host} does not ` +
     "serve for its calls";
 
-/** What helps there. The one way says who gets the text by it. */
-export const keylessRemedy = (provider: string, host: string, isNamedDaemon: boolean): string =>
-    "Put a summarizer model first whose provider the daemon has a key for, which then gets this session's text. " +
-    `Or set ${credentialName(provider)} where ${host} starts, ${restartStep(isNamedDaemon)}.`;
+/** What helps there: first the way that keeps the model which the user chose. The other one says who gets the text by it. */
+export const keylessRemedy = (
+    provider: string,
+    host: string,
+    isNamedDaemon: boolean,
+    isFirst = true,
+): string =>
+    `Set ${credentialName(provider)} where ${host} starts, ${restartStep(isNamedDaemon)}. ` +
+    (isFirst
+        ? "Or put a summarizer model first whose provider the daemon has a key for, which then gets this session's text."
+        : `Or name no model of ${provider} in your configuration.`);
 
 export function urlOf(address: string): URL | undefined {
     try {
@@ -74,7 +90,7 @@ export function urlOf(address: string): URL | undefined {
 }
 
 /** What a user of OpenCode can do where nothing folds the session and OpenCode's own compaction can be off. */
-export const TYPE_COMPACT = "When the conversation is too long for the model, type /compact.";
+export const TYPE_COMPACT = "In a long session, type /compact.";
 
 /**
  * The host in `address`. A slash in a password ends the host for a parser, so with an `@` behind it nothing is named. The
@@ -95,6 +111,13 @@ const isRegion = (address: string): boolean => address.startsWith("region ");
  * form of one, since anything can stand in its place. With another client library the user named no address.
  */
 export function movedCause(provider: string, address: string): string {
+    if (address === UNSTATED_ADDRESS)
+        return `Eidnara cannot tell that this session calls ${provider} at the provider's own address`;
+    if (address === OTHER_THAN_FIRST)
+        return (
+            `this session calls ${provider} at another address than the first session that Eidnara's daemon had of this ` +
+            "harness, and the daemon goes by the first one"
+        );
     if (address === OTHER_LIBRARY) {
         return (
             `OpenCode calls ${provider} through another client library than the provider's own, and Eidnara's daemon does ` +
@@ -115,12 +138,13 @@ export function movedCause(provider: string, address: string): string {
 /** How a daemon comes to a variable that is new where the harness starts, for the middle of a sentence. */
 export const restartStep = (isNamedDaemon: boolean): string =>
     isNamedDaemon
-        ? "and start the daemon that your host.connection_file names again where it was started, with the same variable"
+        ? "and start the daemon that your host.connection_file names again, with the same variable"
         : "close every harness, run `eidnara daemon stop`, and start again";
 
 /**
  * What helps there, for a provider at `address`, without a period at its end. A person with a gateway can have it so that
- * no text leaves beside it, so the way that sends none stands first, and the other one says who gets it. That one takes
+ * no text leaves beside it, so a way that sends none stands first: through the gateway, where the daemon can be told of
+ * one, and else without a summarizer. Naming other models comes behind it and says who gets the text. That way takes
  * each model of the chain: the first one behind a gateway ends the chain, and a later one keeps the session's text out of
  * the queue of messages to learn from, so a person who has a second provider already reads what is amiss. Another region
  * of Bedrock is no such address: the daemon calls the one that `AWS_REGION` names as it starts, so it can have that one.
@@ -132,18 +156,31 @@ export function movedRemedy(
     isPi: boolean,
     isNamedDaemon: boolean,
 ): string {
+    if (address === OTHER_THAN_FIRST)
+        return isNamedDaemon
+            ? "Restart the daemon that your host.connection_file names"
+            : "Close every harness, run `eidnara daemon stop`, and start again";
+    if (address === UNSTATED_ADDRESS) {
+        return isPi
+            ? `Start Pi with its extensions, and without one that makes the calls to ${provider} itself. Or, with them, name only models of other providers, which get the text`
+            : `Name only models of other providers, which get the text. Or have OpenCode list ${provider} (\`disabled_providers\`, \`enabled_providers\`): then ${provider} gets it`;
+    }
     const other =
         address === OTHER_LIBRARY
             ? "only models of providers called by their own library, which get the text"
             : "only models of providers that you call at their own address, which get the text";
     const restart = restartStep(isNamedDaemon);
-    if (isRegion(address)) return `Set AWS_REGION to that region where OpenCode starts, ${restart}`;
+    if (isRegion(address))
+        return isNamedDaemon
+            ? "Set AWS_REGION to that region for OpenCode and for the daemon that your host.connection_file names, and start both again"
+            : `Set AWS_REGION to that region where OpenCode starts, ${restart}`;
     if (!isPi)
-        return `In ${SETUP_FOR_OPENCODE} answer \`${NO_SUMMARIZER_ANSWER}\`, or name ${other}`;
-    const variable =
-        provider === "amazon-bedrock"
-            ? ". Or name that address in AWS_ENDPOINT_URL_BEDROCK_RUNTIME where Pi starts, with no @ behind its host and " +
-              `in place of AWS_USE_FIPS_ENDPOINT, ${restart}`
-            : "";
-    return `In \`eidnara setup --harness pi\` answer \`${NO_SUMMARIZER_ANSWER}\`, and Pi compacts by itself unless you turned that off in its own settings. Or name ${other}${variable}`;
+        return `In ${SETUP_FOR_OPENCODE} answer \`${NO_SUMMARIZER_ANSWER}\`. Or name ${other}`;
+    const off = `answer \`${NO_SUMMARIZER_ANSWER}\`, and Pi compacts by itself unless you turned that off in its own settings`;
+    if (provider !== "amazon-bedrock")
+        return `In \`eidnara setup --harness pi\` ${off}. Or name ${other}`;
+    return (
+        "Name that address in AWS_ENDPOINT_URL_BEDROCK_RUNTIME where Pi starts, with no @ behind its host and in place " +
+        `of AWS_USE_FIPS_ENDPOINT, ${restart}. Or run \`eidnara setup --harness pi\` and name ${other}. Or ${off}`
+    );
 }

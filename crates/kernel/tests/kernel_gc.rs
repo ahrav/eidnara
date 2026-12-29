@@ -1051,6 +1051,7 @@ fn a_named_artifact_waits_for_the_consumers_of_its_descriptor() {
         fixture.ledger[&descriptor].digest.clone()
     };
     let (behind, unasked) = (unreferenced("behind"), unreferenced("unasked"));
+    let damaged = unreferenced("damaged");
     let store = &fixture.store;
     let acknowledge = || {
         let tip = store.tip().unwrap();
@@ -1073,6 +1074,24 @@ fn a_named_artifact_waits_for_the_consumers_of_its_descriptor() {
     });
     acknowledge();
     assert_eq!(reclaimed(store, &unasked, wall_ms()), Ok(true));
+
+    // A checkpoint above the tip is damage and says nothing of what was read, until a commit has that number. A sound one
+    // beside it does not stand in for it.
+    change("join beside", |envelope| {
+        envelope.register_outbox_consumer("sound", 1).map(drop)
+    });
+    let tip = store.tip().unwrap();
+    store.acknowledge_outbox("sound", tip, 1).unwrap();
+    Connection::open(fixture.root.path().join("kernel.sqlite"))
+        .unwrap()
+        .execute(
+            "UPDATE outbox_consumers SET checkpoint_commit_seq=?1 WHERE consumer_id=?2",
+            params![tip + 1, CONSUMER],
+        )
+        .unwrap();
+    assert_eq!(reclaimed(store, &damaged, wall_ms()), Ok(false));
+    change("one more", |_| Ok(()));
+    assert_eq!(reclaimed(store, &damaged, wall_ms()), Ok(true));
 }
 
 /// A store whose fence another opener raised removes nothing.

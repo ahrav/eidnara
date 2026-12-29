@@ -50,7 +50,7 @@ pub struct ModelExecutionComponent {
     /// Each route handle maps to the session key validated at bind time.
     /// The map resolves body-less `subscribe` and `delete` requests to their session scope.
     routes: Arc<Mutex<HashMap<RouteHandle, SessionKey>>>,
-    route_fingerprints: Arc<Mutex<HashMap<RouteHandle, BTreeMap<String, String>>>>,
+    route_shown: Arc<Mutex<HashMap<RouteHandle, RouteShown>>>,
     credential_verifier: Option<Arc<CredentialVerifier>>,
     first_shown: Mutex<FirstShown>,
     /// See [`Self::taking_moved_claims`].
@@ -88,6 +88,15 @@ impl ClaimTable {
             Harness::Pi => &self.pi,
         }
     }
+}
+
+/// What an open route showed of its harness, kept for its model calls.
+#[derive(Clone, Default)]
+struct RouteShown {
+    claims: BTreeMap<String, String>,
+    /// The providers of which it states an address, and whether that is [`provider_address::NOT_MOVED`]. The host calls no
+    /// provider at another one, so it keeps none of a route.
+    stated: BTreeMap<String, bool>,
 }
 
 /// What the first accepted routes of each harness showed for each provider, kept in memory for as long as the host runs.
@@ -136,6 +145,21 @@ impl FirstShown {
                 .or_insert_with(|| entry.to_owned());
         }
         self.addresses.get(&place).is_some_and(|kept| kept != entry)
+    }
+
+    fn keeps_not_moved(&self, harness: Harness, provider: &'static str) -> bool {
+        self.addresses
+            .get(&(harness, provider))
+            .is_some_and(|kept| kept == provider_address::NOT_MOVED)
+    }
+
+    /// The kept addresses as [`provider_address::shown`] has them, by harness and provider.
+    fn shown_addresses(&self) -> serde_json::Value {
+        let mut shown = serde_json::json!({});
+        for ((harness, provider), entry) in &self.addresses {
+            shown[harness.as_str()][provider] = provider_address::shown(entry).into();
+        }
+        shown
     }
 }
 
@@ -212,12 +236,13 @@ impl CredentialVerifier {
         )
     }
 
+    /// The provider that a call for `provider` goes to, where the route's claim for it is the host's own.
     fn verify(
         &self,
         harness: Harness,
         provider: &str,
         presented: &BTreeMap<String, String>,
-    ) -> Result<(), &'static str> {
+    ) -> Result<&'static str, &'static str> {
         let claims = self.claims.get().ok_or("credential_snapshot_mismatch")?;
         let canonical = subprocess::canonical_provider(harness.as_str(), provider)
             .map_err(|error| error.subreason())?;
@@ -229,7 +254,7 @@ impl CredentialVerifier {
             .as_deref()
             .map_err(|reason| *reason)?;
         if self.holds(expected, presented, canonical) {
-            Ok(())
+            Ok(canonical)
         } else {
             Err("credential_snapshot_mismatch")
         }
@@ -241,7 +266,7 @@ impl ModelExecutionComponent {
         Self {
             supervisor: Arc::new(Supervisor::new(backend)),
             routes: Arc::new(Mutex::new(HashMap::new())),
-            route_fingerprints: Arc::new(Mutex::new(HashMap::new())),
+            route_shown: Arc::new(Mutex::new(HashMap::new())),
             credential_verifier: None,
             first_shown: Mutex::default(),
             takes_moved_claims: false,
@@ -274,7 +299,7 @@ impl ModelExecutionComponent {
         Self {
             supervisor: Arc::new(Supervisor::new(backend)),
             routes: Arc::new(Mutex::new(HashMap::new())),
-            route_fingerprints: Arc::new(Mutex::new(HashMap::new())),
+            route_shown: Arc::new(Mutex::new(HashMap::new())),
             source_health: SourceHealthCell::new(initial),
             credential_verifier: Some(Arc::new(CredentialVerifier {
                 env,
@@ -338,6 +363,24 @@ impl ModelExecutionComponent {
 
     pub fn source_health(&self) -> SourceHealthCell {
         self.source_health.clone()
+    }
+
+    /// Whether the host calls `provider`, whose claim is its own, by what the route showed of the address: only where the
+    /// route states that its harness has not moved it and the kept entry says the same. A host of a test that takes moved
+    /// claims ([`Self::taking_moved_claims`]) calls it for the zeros without an entry as well.
+    fn verify_address(
+        &self,
+        harness: Harness,
+        provider: &'static str,
+        shown: &RouteShown,
+    ) -> Result<(), &'static str> {
+        let first = self.first_shown.lock();
+        let first = first.unwrap_or_else(PoisonError::into_inner);
+        let agrees = match shown.stated.get(provider) {
+            Some(is_not_moved) => *is_not_moved && first.keeps_not_moved(harness, provider),
+            None => self.takes_moved_claims && is_moved(&shown.claims, provider),
+        };
+        agrees.then_some(()).ok_or("provider_address_mismatch")
     }
 
     fn key_of_route(&self, route: RouteHandle) -> Option<SessionKey> {
@@ -501,7 +544,13 @@ impl CompositeComponent for ModelExecutionComponent {
             harness,
             session: identity.session,
         };
-        let credential_fingerprints = identity.credential_fingerprints;
+        let entries = identity.provider_addresses.into_iter();
+        let shown = RouteShown {
+            claims: identity.credential_fingerprints,
+            stated: entries
+                .map(|(provider, entry)| (provider, entry == provider_address::NOT_MOVED))
+                .collect(),
+        };
         let mut routes = self
             .routes
             .lock()
@@ -514,10 +563,10 @@ impl CompositeComponent for ModelExecutionComponent {
             };
         }
         routes.insert(route, key);
-        self.route_fingerprints
+        self.route_shown
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .insert(route, credential_fingerprints);
+            .insert(route, shown);
         BindOutcome::Accept
     }
 
@@ -572,15 +621,17 @@ impl CompositeComponent for ModelExecutionComponent {
                     }
                 }
                 if let Some(verifier) = &self.credential_verifier {
-                    let fingerprints = self
-                        .route_fingerprints
+                    let shown = self
+                        .route_shown
                         .lock()
                         .unwrap_or_else(std::sync::PoisonError::into_inner)
                         .get(&ctx.route)
                         .cloned()
                         .unwrap_or_default();
-                    if let Err(reason) = verifier.verify(key.harness, &send.provider, &fingerprints)
-                    {
+                    let verified = verifier
+                        .verify(key.harness, &send.provider, &shown.claims)
+                        .and_then(|provider| self.verify_address(key.harness, provider, &shown));
+                    if let Err(reason) = verified {
                         return app_error(protocol::CREDENTIAL_UNAVAILABLE_CODE, reason);
                     }
                 }
@@ -643,7 +694,7 @@ impl CompositeComponent for ModelExecutionComponent {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .remove(&route);
-        self.route_fingerprints
+        self.route_shown
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .remove(&route);
@@ -693,6 +744,11 @@ impl CompositeComponent for ModelExecutionComponent {
         if let Some(shown) = &self.bedrock_endpoint {
             metrics[bedrock::BEDROCK_ENDPOINT_KEY] = shown.as_str().into();
         }
+        let first = self.first_shown.lock();
+        let first = first.unwrap_or_else(PoisonError::into_inner);
+        if !first.addresses.is_empty() {
+            metrics[provider_address::PROVIDER_ADDRESSES_KEY] = first.shown_addresses();
+        }
         HealthReport {
             status,
             detail: None,
@@ -729,7 +785,7 @@ impl CompositeComponent for ModelExecutionComponent {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clear();
-        self.route_fingerprints
+        self.route_shown
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clear();
@@ -1094,7 +1150,7 @@ mod tests {
                         Ok(_) => {
                             assert_eq!(
                                 verifier.verify(harness, provider, &claim_under(&key)),
-                                Ok(())
+                                Ok(canonical)
                             );
                             assert_eq!(
                                 verifier.verify(harness, provider, &claim_under(&other_key)),

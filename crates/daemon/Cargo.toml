@@ -26,6 +26,11 @@ path = "examples/source_corpus_report.rs"
 required-features = ["test-support"]
 
 [[example]]
+name = "test_seeder"
+path = "examples/test_seeder.rs"
+required-features = ["test-support"]
+
+[[example]]
 name = "eval_runner"
 path = "examples/eval_runner/main.rs"
 required-features = ["eval-runner"]

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
+import { sessionConfigRoot } from "../../config";
 import {
     contextResearcherOffText,
     isCompactionEnabled,
@@ -10,7 +11,7 @@ import {
     compactionOffText,
     emptyChainCause,
 } from "../../config/fold-authority";
-import type { MemoryOffSource } from "../../config/project-security";
+import type { LoadedOffSources } from "../../config/project-security";
 import type { ContextResearcherConfig, HistorySummarizerConfig } from "../../config/schema/eidnara";
 import {
     clearHookInitFailure,
@@ -43,6 +44,7 @@ import {
     FOREIGN_SESSION_ELSEWHERE_NOTICE,
     foreignSessionNotice,
     givenUpNotice,
+    givenUpToast,
     isMemoryOffUnread,
     isSummarizerTurnedOff,
     type MemoryCaptureDrain,
@@ -57,6 +59,7 @@ import {
     openCodeLastFinalMessageId,
     openCodeMessagesSince,
     openCodeQuestionAnswers,
+    projectCaptureOffText,
     refusesForeignSession,
     rejectedRepeatNotice,
     storedMemoryOffNotice,
@@ -105,6 +108,7 @@ import {
 } from "./live-session-state";
 import { openCodeMemoryCaptureExecutor } from "./memory-capture-native";
 import { answersLater } from "./module-transport";
+import { isCaptureNotUp } from "./not-up";
 import {
     createRustModeTransform,
     NO_HISTORY_ELSEWHERE_NOTICE,
@@ -121,9 +125,12 @@ import { createTextCompleteHandler } from "./text-complete";
 import { readOwnDataProperty } from "./transform-capture";
 import {
     BARE_NOTICE,
+    NOT_UP_NOTICE,
     OVER_LIMIT_NOTICE,
     type RustModeModuleClient,
+    refusedNotice,
     type TransformPassOutcome,
+    UP_AGAIN_NOTICE,
 } from "./transform-session-client";
 
 export type { CommandExecuteInput, CommandExecuteOutput } from "./command-handler";
@@ -170,6 +177,9 @@ const FURTHER_FOR_MS = 30 * 60_000;
  * each checkpoint opens a route anew, so a daemon that answers a route and is lost at a call would be asked without a
  * pause. */
 const HOLD_MS = 60_000;
+/** Of each model that OpenCode does not list, what a terminal of this process was told: each directory has an instance of
+ * its own, and a toast reaches every terminal. */
+const UNLISTED_TOLD: unique symbol = Symbol.for("eidnara.unlisted-models-told") as never;
 /** How long a close waits for such checkpoints at most, beside what the user typed last and inside the same wait. */
 const CLOSE_ATTEMPT_MS = 1_800;
 /** Each reads a transcript, which can hold the event loop and with it the timer of that wait. */
@@ -185,7 +195,7 @@ export interface EidnaraDeps {
     directory: string;
     onSessionCacheInvalidated?: (sessionId: string) => void;
     liveSessionState?: LiveSessionState;
-    config: {
+    config: LoadedOffSources & {
         protected_tags: number;
         /** User-level setting that lets a session started exactly in the canonical home directory use it as the project. */
         allow_home_project?: boolean;
@@ -208,6 +218,7 @@ export interface EidnaraDeps {
                 score_threshold: number;
                 min_prompt_chars: number;
             };
+            statement_reading?: { enabled: boolean; model?: string };
         };
         context_researcher?: ContextResearcherConfig;
         /** Optional because Zod `.default()` supplies it in loaded configs. */
@@ -216,7 +227,6 @@ export interface EidnaraDeps {
             enabled: boolean;
             min_chars: number;
         };
-        memoryOffSources?: readonly MemoryOffSource[];
         host?: { connection_file: string };
         /** Compaction-off mode gate. Resolved ONCE here at the
          *  session-hook construction boundary via isCompactionEnabled; the
@@ -443,7 +453,18 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         }
         listedDirectories.set(directory, true);
     };
-    const executeCapture = openCodeMemoryCaptureExecutor(deps.client, deps.pluginUrl);
+    const readForMemory = openCodeMemoryCaptureExecutor(deps.client, deps.pluginUrl, deps.config);
+    const latest: Pick<LiveSessionState, "unlistedReader"> = deps.liveSessionState ?? {
+        unlistedReader: undefined,
+    };
+    const executeCapture: typeof readForMemory = async (work, signal) => {
+        const answer = await readForMemory(work, signal);
+        latest.unlistedReader = undefined;
+        return answer;
+    };
+    const shared = globalThis as { [UNLISTED_TOLD]?: Set<string> };
+    const unlistedTold = (shared[UNLISTED_TOLD] ??= new Set());
+    let unlistedLogged: string | undefined;
     /** One warning per project outage: the toast repeats only after that project's drain ends
      * with no work left. A checkpoint alone, a `pending` drain (retry backoff, another claimant),
      * or another project's recovery cannot re-arm it, or a persistent model outage would warn on
@@ -466,7 +487,12 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         });
         return showHostToast(deps.client, toast, holds && { isAhead: true, holds });
     };
-    const warnCaptureIncomplete = (projectRoot: string, cause: string): void => {
+    const warnCaptureIncomplete = (
+        projectRoot: string,
+        cause: string,
+        sessionId: string,
+        error: unknown,
+    ): void => {
         const earlier = captureWarned.get(projectRoot);
         earlier?.causes.add(cause);
         if (earlier) return;
@@ -474,7 +500,11 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         captureWarned.set(projectRoot, own);
         const holds = () => captureWarned.get(projectRoot) === own;
         void showCaptureWarning(
-            () => "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.",
+            // The failure is the one that began the outage. Whether the session has a route is asked at the notice's turn.
+            () =>
+                isCaptureNotUp(moduleClient, sessionId, error)
+                    ? "Not handed in for memory: Eidnara's daemon is still starting."
+                    : "Capture incomplete. Some facts are not confirmed saved. See Eidnara logs.",
             holds,
         ).then((isShown) => {
             own.isTold = isShown;
@@ -574,11 +604,27 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
         onFailed: (scope, error, isLossTold) => {
             sessionLog.warn(scope.sessionId, "memory capture drain failed:", error);
+            const unlisted = error instanceof NativeCaptureError ? error.obstacle : undefined;
+            if (unlisted) latest.unlistedReader = unlisted;
             // The loss is told in one notice alone. Nothing is noted as told or counted here then, so a later failure is
             // told as if it were this one.
             if (isLossTold) return;
             if (!(error instanceof NativeCaptureError)) {
-                warnCaptureIncomplete(scope.projectRoot, DRAIN);
+                warnCaptureIncomplete(scope.projectRoot, DRAIN, scope.sessionId, error);
+                return;
+            }
+            if (unlisted) {
+                if (unlistedTold.has(unlisted)) return;
+                if (unlistedLogged !== unlisted)
+                    sessionLog.warn(scope.sessionId, `memory capture: ${unlisted}`);
+                unlistedLogged = unlisted;
+                if (isUnattended()) return;
+                unlistedTold.add(unlisted);
+                void showCaptureWarning(
+                    () => unlisted,
+                    () => latest.unlistedReader === unlisted,
+                    20_000,
+                ).then((isShown) => isShown || unlistedTold.delete(unlisted));
                 return;
             }
             const { failed, holds } = failuresOf(scope.projectRoot);
@@ -593,14 +639,14 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         },
         onGivenUp: (scope, count, unopened, elsewhere, isAskedUnattended) => {
             const cause = emptyChainCause(deps.config.history_summarizer);
-            const notice = givenUpNotice(count, unopened, elsewhere, cause);
-            sessionLog.warn(scope.sessionId, `memory capture: ${notice}`);
+            const given = [count, unopened, elsewhere, cause] as const;
+            sessionLog.warn(scope.sessionId, `memory capture: ${givenUpNotice(...given)}`);
             // The daemon tells the next terminal of it.
             if (isAskedUnattended) return;
             // The daemon gives the number out once, and no status shows it again. What waits is lost when the instance
             // ends, so this comes at once, and it stays long enough for its length.
             holdScreen(20_000);
-            void showCaptureWarning(() => notice, undefined, 20_000);
+            void showCaptureWarning(() => givenUpToast(...given), undefined, 20_000);
         },
         onUnread: (scope, unread, isAskedUnattended) =>
             noticeUnreadText(
@@ -862,6 +908,8 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                         warnCaptureIncomplete(
                             sessionDirectoryBySession.get(sessionId) ?? deps.directory,
                             LINE,
+                            sessionId,
+                            error,
                         );
                 },
             )
@@ -1123,8 +1171,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 // Each later checkpoint would meet this refusal again.
                 waitingSessions.delete(sessionId);
             } else if (!isFurther) {
-                // A waiting session's user was told at the end of the turn that failed.
-                warnCaptureIncomplete(scope?.projectRoot ?? deps.directory, sessionId);
+                const root = scope?.projectRoot ?? deps.directory;
+                // A waiting session's user was told at the end of the turn that failed. A read of OpenCode's own that
+                // failed says nothing of the daemon.
+                warnCaptureIncomplete(root, sessionId, sessionId, isOffering && error);
             }
             if (waits) return "no_daemon";
         } finally {
@@ -1348,6 +1398,7 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const declined = new BoundedSessionMap<Declined>(MAX_LIVE_USAGE_SESSIONS);
     const overLimitNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const bareNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
+    const refusedNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const stateNoticed: Noticed = new BoundedSessionMap(MAX_TRACKED_SESSIONS);
     const noHistoryNoticed: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
     const noHistoryNoticedElsewhere: Noticed = new BoundedSessionMap(MAX_LIVE_USAGE_SESSIONS);
@@ -1355,6 +1406,10 @@ export function createEidnaraHook(deps: EidnaraDeps) {
     const noHistory = new BoundedSessionMap<Record<"end" | "prompt", string | undefined>>(
         MAX_LIVE_USAGE_SESSIONS,
     );
+    /** What each session was told last of a request without the project's memory and of one that has it again. */
+    const memoryNoticed = new BoundedSessionMap<string>(MAX_TRACKED_SESSIONS);
+    /** Which word of {@link noticeOwn} the latest request of each session ended as, where it ended as one of them. */
+    const ended = new BoundedSessionMap<string>(MAX_LIVE_USAGE_SESSIONS);
     const noticeOnce = (
         noticed: Noticed,
         sessionId: string,
@@ -1404,6 +1459,22 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             return false;
         };
         void inTurn(deps.client, { isAhead, holds: isNoted }, show);
+    };
+    /** For words that say "this request", once in a session that was told `behind` last. The first one, with nothing
+     * behind it, is of a declined request, and the one behind it of an applied one. At its turn the session's own terminals
+     * are told, and every terminal only where none of those took it, while the session's latest request has ended as this
+     * one. A session that OpenCode has not named as the user's own is told at a later request. */
+    const noticeOwn = (sessionId: string, message: string, behind?: string): void => {
+        if (ownSessionCreatedAt(sessionId) === undefined || subagentSessions.has(sessionId)) return;
+        ended.set(sessionId, message);
+        const holds = () =>
+            memoryNoticed.peek(sessionId) === behind && ended.peek(sessionId) === message;
+        const toast = { title: "Eidnara memory", message, variant: "warning" } as const;
+        const show = () =>
+            (notifySession("toast", { ...toast }, sessionId) && holdScreen()) ||
+            showHostToast(deps.client, toast);
+        const told = inTurn(deps.client, { isAhead: false, holds }, show);
+        void told.then((isTold) => isTold && memoryNoticed.set(sessionId, message));
     };
     const noticeSummaryWait = (sessionId: string, wait: SummaryWait): void => {
         if (subagentSessions.has(sessionId)) return;
@@ -1531,29 +1602,40 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         if (deletedSessions.has(sessionId)) return;
         // A pass that was overtaken or not admitted says nothing of the session.
         if (outcome === undefined) return;
+        ended.delete(sessionId);
         // A daemon that refused the pass is no matter of a request that has its last answer once more.
-        if (outcome.kind === "applied" || outcome.servedLastApplied) {
+        if (outcome.kind === "applied" || (outcome.servedLastApplied && !outcome.refusedFor)) {
             declined.delete(sessionId);
             standingNotices.delete(sessionId);
             if (outcome.kind !== "applied") return;
             if (outcome.hasProjectMemory) withoutMemory.delete(sessionId);
             if (outcome.kernelStoreRefused)
                 noticeKernelRefusal(sessionId, outcome.kernelStoreRefused);
+            if (outcome.hasMemoryBlock) noticeOwn(sessionId, UP_AGAIN_NOTICE, NOT_UP_NOTICE);
             return;
         }
+        const refused = refusedNotice(outcome, "opencode");
+        const before = declined.peek(sessionId);
+        // The status names the present cause, and the one before it no longer.
+        if (!refused && before?.refusedFor) standingNotices.delete(sessionId);
         declined.set(sessionId, outcome);
+        // With memory or its block off by the user's own setting, no request lacks it.
+        const { enabled, auto_inject } = deps.config.memory ?? {};
+        if (outcome.isNotUp && enabled !== false && auto_inject?.enabled !== false)
+            return noticeOwn(sessionId, NOT_UP_NOTICE);
         const tell = (
-            reason: "overLimit" | "isBareAgain" | "sessionStateUnsupported",
+            reason: "overLimit" | "isBareAgain" | "sessionStateUnsupported" | "refusedFor",
             noticed: Noticed,
             message: string,
         ) => {
             if (!outcome[reason]) return;
             standingNotices.set(sessionId, message);
-            const holds = () => declined.peek(sessionId)?.[reason] === true;
+            const holds = () => Boolean(declined.peek(sessionId)?.[reason]);
             noticeOnce(noticed, sessionId, message, false, holds);
         };
         tell("overLimit", overLimitNoticed, OVER_LIMIT_NOTICE);
-        tell("isBareAgain", bareNoticed, BARE_NOTICE);
+        if (refused) tell("refusedFor", refusedNoticed, refused);
+        else tell("isBareAgain", bareNoticed, BARE_NOTICE);
         tell("sessionStateUnsupported", stateNoticed, SESSION_STATE_UNSUPPORTED_NOTICE);
     };
 
@@ -1592,6 +1674,9 @@ export function createEidnaraHook(deps: EidnaraDeps) {
             foreignWarnedElsewhere.delete(sessionId);
             overLimitNoticed.delete(sessionId);
             bareNoticed.delete(sessionId);
+            refusedNoticed.delete(sessionId);
+            memoryNoticed.delete(sessionId);
+            ended.delete(sessionId);
             stateNoticed.delete(sessionId);
             noHistoryNoticed.delete(sessionId);
             noHistoryNoticedElsewhere.delete(sessionId);
@@ -1622,13 +1707,27 @@ export function createEidnaraHook(deps: EidnaraDeps) {
         compactionOff: compactionOffText(deps.foldAuthority.startup),
         servesEditor,
         foldAuthority: deps.foldAuthority,
-        memoryNotice: memoryExtractionNotice(deps.config, deps.admission),
+        get memoryNotice() {
+            const waits = memoryExtractionNotice(deps.config, deps.admission);
+            return waits ?? deps.liveSessionState?.unlistedReader;
+        },
+        // The settings are those of this directory's project, and a terminal can open a session of another one. A read that
+        // failed names none.
+        projectCaptureOff: (sessionId) => {
+            const named = namedDirectoryBySession.get(sessionId);
+            const isOwn = named && sessionConfigRoot(named) === sessionConfigRoot(deps.directory);
+            return isOwn ? projectCaptureOffText(deps.config, true) : undefined;
+        },
         memoryOffUnread: isMemoryOffUnread(deps.config)
             ? storedMemoryOffNotice(deps.config)
             : undefined,
         autoInject: deps.config.memory?.auto_inject?.enabled,
         offersCapture: () => !captureDisabled(),
         standingNotice: (sessionId) => standingNotices.get(sessionId),
+        keepsOldBlock: (sessionId) => {
+            const last = declined.peek(sessionId);
+            return last?.refusedFor !== undefined && last.servedLastApplied;
+        },
         rejectedRepeats: (sessionId) => rejectedRepeats.get(sessionId),
         resolveProjectRoot: projectRootForCommand,
         namedProjectRoot,

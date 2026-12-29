@@ -973,6 +973,10 @@ fn redaction_token_length(text: &str) -> Option<usize> {
 /// Maximum UTF-8 byte length of a key-derived redaction label.
 pub const MAX_REDACTION_LABEL_BYTES: usize = 64;
 
+/// The most bytes of the marker that stands for one finding. A finding has a byte at the least, so a text grows by no more
+/// than this factor behind its scan.
+pub const MAX_REDACTION_MARKER_BYTES: usize = "<REDACTED:>".len() + MAX_REDACTION_LABEL_BYTES;
+
 fn redaction_type_for_key(key: &str) -> String {
     let label = separate_words(key)
         .to_lowercase()

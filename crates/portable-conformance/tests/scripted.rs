@@ -384,6 +384,8 @@ fn put_content(
         content,
         writer: "assistant".into(),
         lineage: "test".into(),
+        author: None,
+        own: false,
     };
     put_memory(provider, workspace, memory)
 }
@@ -621,6 +623,8 @@ fn an_unavailable_store_takes_no_memory_write() {
         },
         writer: "assistant".into(),
         lineage: "test".into(),
+        author: None,
+        own: false,
     };
     let writes = [
         Statement::Put {
@@ -649,6 +653,7 @@ fn a_narrow_bind_lists_every_capability_and_a_refusal_lists_the_served_versions(
         source: source.into(),
         operations,
         candidates: false,
+        retention: None,
     };
     let refused = BindBody::Refused {
         refusal: Refusal::UnsupportedVersion,
@@ -873,6 +878,8 @@ fn a_field_past_its_bound_hides_the_memory_and_one_at_the_bound_keeps_it() {
                 },
                 writer,
                 lineage,
+                author: None,
+                own: false,
             },
         )
     };
@@ -1026,6 +1033,7 @@ fn a_caution_moves_no_memory_in_the_ranking_and_the_cautioned_source_serves_the_
                 key: stored.key.clone(),
                 revision: stored.revision,
                 label: Some(*label),
+                provenance: None,
             })
             .collect();
         assert_eq!(
@@ -1105,6 +1113,7 @@ fn a_stated_caution_holds_the_memory_source_alone_and_a_copy_answers_its_record_
             key: stored.key.clone(),
             revision: stored.revision,
             label: Some(label),
+            provenance: None,
         };
         let coverage = Coverage::Complete { freshness };
         let source = DERIVED_SOURCE.to_owned();
@@ -1191,6 +1200,7 @@ fn a_copy_behind_fills_the_place_of_a_record(statement: &str, gone: Gone) {
             key: stored.key.clone(),
             revision: stored.revision,
             label: Some(Label::Inferred),
+            provenance: None,
         };
         let coverage = Coverage::Complete { freshness };
         let source = DERIVED_SOURCE.to_owned();
@@ -1700,6 +1710,8 @@ impl Provider for Broken {
                     content,
                     writer,
                     lineage,
+                    author: None,
+                    own: false,
                 };
                 (entry.key.clone(), memory)
             })
@@ -1772,6 +1784,7 @@ impl Provider for Broken {
                     },
                     revision: *revision,
                     label: Some(Label::Inferred),
+                    provenance: None,
                 }));
             }
             if let (Rule::ForeignOn(source), Some(first)) = (self.rule, self.first.get(gateway)) {
@@ -1824,6 +1837,7 @@ impl Provider for Broken {
                         key,
                         revision,
                         label,
+                        provenance: None,
                     };
                     match results.last_mut() {
                         Some(last) if !inserts => *last = kept,
@@ -1859,6 +1873,8 @@ impl Provider for Broken {
                     lineage: memory.lineage.clone(),
                     label: Some(Label::Inferred),
                     scope: Scope::Workspace,
+                    author: None,
+                    applies_to: None,
                 },
             };
             let (request_id, body) = (
@@ -2581,6 +2597,7 @@ fn a_lost_store_takes_the_candidates_with_it_only_where_the_find_reads_it() {
             key: "k".into(),
             revision: 7,
             label: None,
+            provenance: None,
         }],
         sources: reports(&[(hosted, COMPLETE)]),
     };

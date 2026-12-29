@@ -510,6 +510,20 @@ describe("promptSyncWithValidatedOutputRetry", () => {
         expect(prompt).toHaveBeenCalledTimes(2);
     });
 
+    test("a timeoutMs of 0 sets no limit", async () => {
+        const client = {
+            session: {
+                prompt: async () => {
+                    await Bun.sleep(20);
+                    return { data: {} };
+                },
+            },
+        } as unknown as Parameters<typeof promptSyncWithModelSuggestionRetry>[0];
+
+        const prompted = promptSyncWithModelSuggestionRetry(client, createArgs(), { timeoutMs: 0 });
+        await expect(prompted).resolves.toBeUndefined();
+    });
+
     test("a hung fetchOutput is bounded by timeoutMs", async () => {
         const prompt = mock(async () => ({}));
         const client = createClient(prompt);

@@ -69,6 +69,7 @@ import {
     inspectReferenceableMessages,
     messageId,
     readOwnDataProperty,
+    rejectionText,
     rootArrayRejection,
     type TransformCaptureAdmission,
 } from "./transform-capture";
@@ -822,7 +823,7 @@ export function createRustModeTransform(
                     throw new PassDeclined(
                         sessionId,
                         "unsupported_source",
-                        `${rootRejection.reason} at ${rootRejection.path}`,
+                        rejectionText(rootRejection),
                         rootRejection.reason === "prototype_accessor" ? "warn" : "debug",
                     );
                 // The directory names the discovery route, reads no source, and records a host-reported `parentID` the subagent classification reads.

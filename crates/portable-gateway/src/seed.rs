@@ -1,6 +1,6 @@
 //! The seeding function: test memory written through the daemon's existing `kernel.commit` with the memory tool's
-//! producer and domain and the memory each statement names. It is no operation of the contract, which defines no
-//! write.
+//! producer and domain and the memory each statement names. It is no operation of the contract, whose `write` is
+//! another request.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -66,10 +66,26 @@ impl<'a> SeedMemory<'a> {
     }
 }
 
+/// In whose name a statement is written, and who reads the record it writes. A statement in the name of the Bind's
+/// principal has that principal as its writer, or is rejected with `writer_not_the_principal`. A retirement's standing
+/// chooses its route and its key alone: the daemon retires the record of the object id where the route reads it, and does
+/// not compare its scope with the standing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeedStanding {
+    /// In nobody's name: the route names no principal and the record no author. Every principal of the workspace reads it.
+    Unnamed,
+    /// In the name of the Bind's principal, which the route names and the daemon stores as the record's author. Every
+    /// principal of the workspace reads it.
+    Authored,
+    /// In the name of the Bind's principal, who alone reads the record. A correction or a retirement of such a record
+    /// states this too.
+    Own,
+}
+
 /// One write of test memory. The writer is recorded as the commit's actor.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum SeedStatement<'a> {
-    /// A new memory at revision 1, named `name` within the workspace's root and session.
+    /// A new memory at revision 1, named `name` within the workspace's root and the statement's [`SeedStanding`].
     Put {
         name: &'a str,
         memory: SeedMemory<'a>,
@@ -84,7 +100,7 @@ pub enum SeedStatement<'a> {
         writer: &'a str,
     },
     /// A retirement of `memory`, which invalidates it. It commits with the source kind `assistant`, as the memory
-    /// tool's retirement does.
+    /// tool's retirement does. The daemon retires by the object id: the revision is not sent, and the answer repeats it.
     Retire {
         memory: &'a Written,
         writer: &'a str,
@@ -128,7 +144,8 @@ pub enum SeedError {
     /// [`ANOTHER_BUILD`]. An `unavailable` answer is [`SeedError::Unknown`], since a commit the daemon could not finish
     /// may still be served after its next start.
     Rejected(String),
-    /// The commit may have taken effect; sending the same statement again, under the same writer, can settle it, as
+    /// The commit may have taken effect; sending the same statement again, under the same writer and the same standing, can
+    /// settle it, as
     /// [`seed`] says.
     Unknown(String),
 }
@@ -150,18 +167,23 @@ impl fmt::Display for SeedError {
     }
 }
 
-/// Writes one statement for the workspace `bind` names, under the root and the session Bind derives for it, and
+/// Writes one statement for the workspace `bind` names, under the root and the session Bind derives for it, in nobody's
+/// name ([`SeedStanding::Unnamed`]), and
 /// returns the written memory's object id and revision.
 ///
 /// The commit carries the memory tool's producer and domain, the statement's source kind and lineage, its
-/// category as the decision kind, and its summary and rationale. Ids and the operation key derive from the root, the
-/// session and the statement. A repeated statement replays the first commit where that commit was made, its receipt
+/// category as the decision kind, and its summary and rationale. Ids and the operation key derive from the root and
+/// the statement, and from no session, so a repeat from a later host session is the same statement. A repeated
+/// statement replays the first commit where that commit was made, its receipt
 /// is kept in the daemon's one store under the scope of the project the daemon admitted, and the repeat reaches that
 /// scope under the same root
-/// and session with the same statement and writer; where the first attempt made no commit, the repeat makes the
-/// first write. A receipt whose stored result the daemon cannot read is answered with no token, which confirms
-/// nothing, so its statement stays unknown on every resend. A mapped directory is resolved again on every call,
-/// so under another root a repeated Put writes a
+/// with the same statement and writer; where the first attempt made no commit, the repeat makes the
+/// first write. Two workspace ids that map one existing project share its names. A build whose keys held the session
+/// gave a statement another key: a Put under a name that such a build seeded writes a second memory, and the first
+/// stays as it is, while a Correct or a Retire that it applied is rejected and writes nothing. A Retire that gives
+/// another revision has another key: of a retired memory it is rejected with `not_found`. A receipt whose stored
+/// result the daemon cannot read is answered with no token, which confirms nothing, so its statement stays unknown on
+/// every resend. A mapped directory is resolved again on every call, so under another root a repeated Put writes a
 /// new memory and settles nothing about the first, and a repeated Correct or Retire, whose memory belongs to the
 /// first root's project, is rejected. Only a statement equal in every field replays: the commit's request digest
 /// covers the operation, the source kind and the writer, so a statement that keeps its name, its predecessor or its
@@ -180,28 +202,53 @@ pub async fn seed(
     bind: &BindRequest,
     statement: &SeedStatement<'_>,
 ) -> Result<Written, SeedError> {
-    let wire = Wire::new(config.connection_file());
-    seed_on(
-        config,
-        bind,
-        statement,
-        async |root: &Path, session: &str| wire.open(root, session).await,
-    )
-    .await
+    seed_as(config, bind, statement, SeedStanding::Unnamed).await
 }
 
-/// [`seed`] through the route `open_route` opens at the root and session the identity derives.
+/// [`seed`] with the statement's standing. The object id and the operation key hold the author of a statement in a
+/// principal's name, and of a principal's own record the scope word too, beside the root and the name; those of an
+/// unnamed statement are the ones `seed` gives. So a repeated statement replays only under the standing of its first
+/// send, and the statements of two authors under one name are two records.
+///
+/// # Panics
+///
+/// Panics where [`seed`] does.
+pub async fn seed_as(
+    config: &GatewayConfig,
+    bind: &BindRequest,
+    statement: &SeedStatement<'_>,
+    standing: SeedStanding,
+) -> Result<Written, SeedError> {
+    let wire = Wire::new(config.connection_file());
+    let open_route = async |root: &Path, session: &str, principal: Option<&str>| {
+        wire.open(root, session, principal).await
+    };
+    seed_on(config, bind, statement, standing, open_route).await
+}
+
+/// [`seed_as`] through the route `open_route` opens at the root, the session and the principal the identity gives.
 async fn seed_on(
     config: &GatewayConfig,
     bind: &BindRequest,
     statement: &SeedStatement<'_>,
-    open_route: impl AsyncFnOnce(&Path, &str) -> Result<Route, Unreachable> + Clone,
+    standing: SeedStanding,
+    open_route: impl AsyncFnOnce(&Path, &str, Option<&str>) -> Result<Route, Unreachable> + Clone,
 ) -> Result<Written, SeedError> {
-    let identity = Identity::of(bind).map_err(|_| SeedError::Refused(Refusal::MalformedRequest))?;
+    let identity = match standing {
+        SeedStanding::Unnamed => Identity::of(bind),
+        SeedStanding::Authored | SeedStanding::Own => Identity::named(bind),
+    };
+    let identity = identity.map_err(|_| SeedError::Refused(Refusal::MalformedRequest))?;
     if let SeedStatement::Correct { predecessor, .. } = statement
         && predecessor.revision >= MAX_REVISION
     {
         return Err(SeedError::Rejected("revision_out_of_range".to_owned()));
+    }
+    if identity
+        .route_principal()
+        .is_some_and(|principal| principal != writer_of(statement))
+    {
+        return Err(SeedError::Rejected("writer_not_the_principal".to_owned()));
     }
     let (route, _) = route::open_with(config, &identity, open_route)
         .await
@@ -211,7 +258,8 @@ async fn seed_on(
         })?;
     let write = commit_of(
         &route.project_root().to_string_lossy(),
-        route.session(),
+        &bind.principal,
+        standing,
         statement,
     );
     let intent = Intent {
@@ -241,19 +289,29 @@ struct Commit<'a> {
     source_kind: &'a str,
 }
 
-/// The commit of `statement` under `root` and `session`, a route's own. Ids and keys derive from both, so they
-/// differ between workspaces, principals, host sessions and roots: an object id is unique across the whole store. A
-/// correct's predecessor stands below `MAX_REVISION`, which `seed` checks before the route opens.
-fn commit_of<'a>(root: &str, session: &str, statement: &SeedStatement<'a>) -> Commit<'a> {
-    let digest = |parts: &[&str]| {
-        let mut all = vec![root, session];
-        all.extend_from_slice(parts);
-        tagged_digest(SEED_TAG, &all)
+/// The commit of `statement` under `root`, a route's own, with the `standing` that `principal` gives it. Ids and keys
+/// derive from the root, the statement's kind and the name, the predecessor with the revision, or the retired memory
+/// with the revision its statement gives; behind these from the author where the statement names one, and from the scope
+/// word where the author alone reads the record. They so differ between roots, since an object id is unique across the
+/// whole store, and are equal in every host session. A correct's predecessor stands below `MAX_REVISION`, which `seed`
+/// checks before the route opens.
+fn commit_of<'a>(
+    root: &str,
+    principal: &str,
+    standing: SeedStanding,
+    statement: &SeedStatement<'a>,
+) -> Commit<'a> {
+    let named: &[&str] = match standing {
+        SeedStanding::Unnamed => &[],
+        SeedStanding::Authored => &[principal],
+        SeedStanding::Own => &[principal, "principal"],
     };
+    let digest = |parts: &[&str]| tagged_digest(SEED_TAG, &[&[root], parts, named].concat());
+    let is_own = standing == SeedStanding::Own;
     match *statement {
         SeedStatement::Put { name, memory, .. } => {
             let key = digest(&["put", name]);
-            let (spec, written) = decision(&key, &memory, 1);
+            let (spec, written) = decision(&key, &memory, 1, is_own);
             let operation = json!({"op": "insert_decision", "spec": spec});
             Commit {
                 operation,
@@ -269,7 +327,7 @@ fn commit_of<'a>(root: &str, session: &str, statement: &SeedStatement<'a>) -> Co
         } => {
             let revision = predecessor.revision + 1;
             let key = digest(&["correct", &predecessor.object_id, &revision.to_string()]);
-            let (spec, written) = decision(&key, &memory, revision);
+            let (spec, written) = decision(&key, &memory, revision, is_own);
             let operation = json!({
                 "op": "supersede_decision",
                 "replaced_object_id": predecessor.object_id,
@@ -284,7 +342,7 @@ fn commit_of<'a>(root: &str, session: &str, statement: &SeedStatement<'a>) -> Co
         }
         SeedStatement::Retire { memory, .. } => Commit {
             operation: json!({"op": "retire_decision", "object_id": memory.object_id}),
-            key: digest(&["retire", &memory.object_id]),
+            key: digest(&["retire", &memory.object_id, &memory.revision.to_string()]),
             written: memory.clone(),
             source_kind: SOURCE_KIND,
         },
@@ -292,9 +350,9 @@ fn commit_of<'a>(root: &str, session: &str, statement: &SeedStatement<'a>) -> Co
 }
 
 /// The decision spec of `memory`, as the memory tool writes one, with ids taken from `key`.
-fn decision(key: &str, memory: &SeedMemory<'_>, revision: u64) -> (Value, Written) {
+fn decision(key: &str, memory: &SeedMemory<'_>, revision: u64, is_own: bool) -> (Value, Written) {
     let object_id = format!("mem_{}", &key[..32]);
-    let spec = json!({
+    let mut spec = json!({
         "decision_id": format!("dec_{}", &key[..32]),
         "object_id": object_id,
         "domain_id": MEMORY_DOMAIN,
@@ -303,6 +361,9 @@ fn decision(key: &str, memory: &SeedMemory<'_>, revision: u64) -> (Value, Writte
         "source_id": memory.lineage,
         "source_revision": revision,
     });
+    if is_own {
+        spec["principal_only"] = json!(true);
+    }
     (
         spec,
         Written {
@@ -348,12 +409,24 @@ pub(crate) struct Intent<'a> {
     pub cause: &'a str,
 }
 
-/// Sends `operation`, alone and with no token, through the route's `kernel.commit`.
+/// [`commit_within`] with no deadline of its own, so that the daemon's stands.
 pub(crate) async fn commit(
     route: &Route,
     intent: &Intent<'_>,
     source_kind: &str,
     operation: Value,
+) -> Result<Value, Failure> {
+    commit_within(route, intent, source_kind, operation, None).await
+}
+
+/// Sends `operation`, alone and with no token, through the route's `kernel.commit`, with `deadline_ms` where one is
+/// given.
+pub(crate) async fn commit_within(
+    route: &Route,
+    intent: &Intent<'_>,
+    source_kind: &str,
+    operation: Value,
+    deadline_ms: Option<u64>,
 ) -> Result<Value, Failure> {
     let operations = Value::Array(vec![operation]);
     let mut body = route.body("kernel.commit");
@@ -367,6 +440,9 @@ pub(crate) async fn commit(
     body["tokens"] = json!([]);
     body["operations"] = operations;
     body["source_kind"] = json!(source_kind);
+    if let Some(deadline_ms) = deadline_ms {
+        body["deadline_ms"] = json!(deadline_ms);
+    }
     route.request(&body).await
 }
 
@@ -485,7 +561,8 @@ mod tests {
 
     /// The form that names a fault agrees with the decoder that judges: for each write, a whole statement written by
     /// hand decodes and holds no fault, and each of its members, once left out, null or a negative number, is the
-    /// fault of a refused statement. The two members Bind takes as optional decode when left out. An object with an
+    /// fault of a refused statement. The two members Bind takes as optional decode when left out, and so does `own`; an
+    /// `own` statement with no `author` is refused by a rule of its own. An object with an
     /// unlisted member beside its own is refused and named without it. The decoder takes an object's members as an
     /// array too, each value as the member of its place, and the form reads the array as that object: a fault is the
     /// member the decoder refused, never the array it took, and the form's members stand in the order of the type's.
@@ -501,7 +578,8 @@ mod tests {
             json!({"correct": {"predecessor": written, "memory": memory}}),
             json!({"retire": {"memory": written}}),
         ] {
-            let whole = json!({"workspace": "w", "directory": "d", "existing_project": true, "write": write});
+            let whole = json!({"workspace": "w", "directory": "d", "existing_project": true, "write": write,
+                "author": "a", "own": true});
             assert_eq!(refusal(&whole), None, "{whole}");
             let raw = serde_json::value::to_raw_value(&whole).unwrap();
             assert_eq!(STATEMENT.fault("", &raw), None, "{whole}");
@@ -537,7 +615,8 @@ mod tests {
                 let place = short.pointer_mut(parent).unwrap();
                 place.as_object_mut().unwrap().remove(name);
                 let expected = match path.as_str() {
-                    "directory" | "existing_project" => None,
+                    "directory" | "existing_project" | "own" => None,
+                    "author" => Some(OWN_WITHOUT_AUTHOR.to_owned()),
                     "write.put" | "write.correct" | "write.retire" => {
                         said("write holds not exactly one of put, correct and retire".to_owned())
                     }
@@ -667,21 +746,21 @@ mod tests {
         }
     }
 
-    /// C9: the key and the request digest of a Put, a Correct and a Retire are those of the build before the
-    /// fingerprint's members were sorted, which held the writer, the source kind and the operations. The vectors
+    /// C9: the key and the request digest of a Put, a Correct and a Retire that name neither an author nor a scope. The
+    /// key holds the root, the statement's kind and the parts that name it, and no session. The vectors
     /// are worked outside this crate: a key is `sha256sum` over the tag `eidnara.portable.seed.v1` and each part
     /// behind its length as eight big-endian bytes, and a digest is `sha256sum` over the fingerprint written out by
     /// hand with its members in the order of their names.
     #[test]
     fn the_key_and_the_request_digest_of_each_statement_are_fixed() {
         let root = "/proc/eidnara-workspace/./ebe1a80826c08b9c0decc776f37f77dc62eb68e204108d2b704c025fc6aae1b2";
-        let session = "gw-3911020ee9748c979a3cd81c5da5b02b9da097a36a06ac34bd1ce1156ba5e001";
         let digest_of = |commit: &Commit| {
             request_digest("agent:test", commit.source_kind, &json!([commit.operation]))
         };
         let put = commit_of(
             root,
-            session,
+            "p-1",
+            SeedStanding::Unnamed,
             &SeedStatement::Put {
                 name: "m",
                 memory: SeedMemory::tool("DECISION", "kept"),
@@ -690,15 +769,16 @@ mod tests {
         );
         assert_eq!(
             put.key,
-            "0cd4c03f0573ea9d873c072c8ef3240595da737c675e0979594fe7a24935a43a"
+            "883e714f24d6fec8017bf62d6a0eab895f04780d66092c39fc4110746c7c8d8c"
         );
         assert_eq!(
             digest_of(&put),
-            "960c2f872c4691b5bbd00fd8e9077031f2fc104841987a9fcfb8a7a4a4e836a1"
+            "371705626df04fbc4c86235018aeea5594cc51e2fd4a4253c5a411781231b5a4"
         );
         let correct = commit_of(
             root,
-            session,
+            "p-1",
+            SeedStanding::Unnamed,
             &SeedStatement::Correct {
                 predecessor: &put.written,
                 memory: SeedMemory::tool("DECISION", "kept, corrected"),
@@ -707,15 +787,16 @@ mod tests {
         );
         assert_eq!(
             correct.key,
-            "8d914a436e4832da72f4617d5c3f6f8126d6620b394aae7dc56090abb9eb1edf"
+            "19f168edaeac08fed5d0c4983a5f0d15e815a59d2f43aede4fa62373a5902fd7"
         );
         assert_eq!(
             digest_of(&correct),
-            "e9d36c50f198b151216a5e071e0c41a980ff3624663fd74976f9c2a40ca67828"
+            "717faadb86b8e341712558152050f985b817de130aae11c90d457d109005285a"
         );
         let retire = commit_of(
             root,
-            session,
+            "p-1",
+            SeedStanding::Unnamed,
             &SeedStatement::Retire {
                 memory: &correct.written,
                 writer: "agent:test",
@@ -723,11 +804,11 @@ mod tests {
         );
         assert_eq!(
             retire.key,
-            "108776ffc92674ab725acd63b65fd9080a036225f18fd85cbac47566cf6aea77"
+            "37280a7f9de9aef437cdb8f7c88f32f9b5decce3354dc2c2262141c172a29106"
         );
         assert_eq!(
             digest_of(&retire),
-            "26754d318630e6733214a7c32f239c99509eac68e1a1dcba9a4a1f357deaed22"
+            "86d4d1890e02d89799f74022b2d146bd94a3cb2122c6b36f08c630899f4c5e2a"
         );
         // The order a map is built in changes nothing of the text that is hashed.
         let unordered: Value =
@@ -736,6 +817,61 @@ mod tests {
             sorted(&unordered).to_string(),
             r#"{"a":0,"b":{"a":[{"x":3,"y":2}],"z":1}}"#
         );
+    }
+
+    /// A note in a principal's name has another key than an unnamed one of the same name, since its key holds the author
+    /// behind the name, and a principal's own note a third, since its key holds the scope word too, and its spec the
+    /// mark. A correction of each note and a retirement of that correction hold the same words behind their own parts.
+    /// The vectors are worked as those above are.
+    #[test]
+    fn the_key_of_a_principals_note_holds_its_author_and_its_scope() {
+        let root = "/proc/eidnara-workspace/./ebe1a80826c08b9c0decc776f37f77dc62eb68e204108d2b704c025fc6aae1b2";
+        let statement = SeedStatement::Put {
+            name: "m",
+            memory: SeedMemory::tool("DECISION", "kept"),
+            writer: "p-1",
+        };
+        for (standing, [key, correct, retire], digest) in [
+            (
+                SeedStanding::Authored,
+                [
+                    "557b9809a5741477307544d3285a2e0fae727c30cf5ce6bee91d7a382b2a8570",
+                    "39cdcdfdf437f4f5d663d8d2a3d04ce4d5fa8e449ccc08273d0b351eb64fa72d",
+                    "46f6e9474737c7c7385df11befae7e42e18f062ea8cae1236c98f1fe40606628",
+                ],
+                "3d2bff9e39e1081c90a1db985c2490e08e1fd4421275005f3f1979b9c0eb5c51",
+            ),
+            (
+                SeedStanding::Own,
+                [
+                    "7ded4f93657d4591c9cdd9a40478eb977ccf56bf221abd9202668efdfb90a10a",
+                    "5d4782c41cfa8c5046321c495ca357550f34aa2a7c6b9a6022bec03523e73ca1",
+                    "a32a07c5dc86e0e843ceeb94d1b81a0ac4f7534dde45612e1a12ec306d475b4b",
+                ],
+                "3bccb24117d3af7e3e09086ce6e6160f07fff9e46783d4c54dfb1da14c553779",
+            ),
+        ] {
+            let named = commit_of(root, "p-1", standing, &statement);
+            assert_eq!(named.key, key, "{standing:?}");
+            assert_eq!(
+                request_digest("p-1", named.source_kind, &json!([named.operation])),
+                digest,
+                "{standing:?}"
+            );
+            let corrected = SeedStatement::Correct {
+                predecessor: &named.written,
+                memory: SeedMemory::tool("DECISION", "kept, corrected"),
+                writer: "p-1",
+            };
+            let corrected = commit_of(root, "p-1", standing, &corrected);
+            assert_eq!(corrected.key, correct, "{standing:?}");
+            let retired = SeedStatement::Retire {
+                memory: &corrected.written,
+                writer: "p-1",
+            };
+            let retired = commit_of(root, "p-1", standing, &retired);
+            assert_eq!(retired.key, retire, "{standing:?}");
+        }
     }
 
     /// A commit's answer as the daemon shapes it, at sequence 7.
@@ -958,8 +1094,8 @@ mod tests {
 /// The file whose presence, as a regular file, in the data root's managed directory lets the seeding mode act.
 pub const SEEDING_MARKER: &str = "portable-seeding.marker";
 
-/// The principal and the writer of every statement of the seeding mode. Every principal of a workspace reads the
-/// workspace's whole memory, so a Bind of any principal reads what the mode writes.
+/// The principal and the writer of every statement of the seeding mode that names no author. Every principal of a
+/// workspace reads what the mode writes for it.
 const SEED_PRINCIPAL: &str = "portable-seeder";
 
 /// The host session of every statement of the seeding mode, and its Bind's request id.
@@ -996,7 +1132,9 @@ fn marked(config: &GatewayConfig, managed_dir: &Path) -> bool {
 ///
 /// with `directory` and `existing_project` beside `workspace` as Bind takes them, and `correct` with a
 /// `predecessor` and a `memory`, or `retire` with a `memory`, in place of `put`; a predecessor and a retired memory
-/// are an object id and a revision, as [`Written`] encodes. It holds memory text, so it has no `Debug`.
+/// are an object id and a revision, as [`Written`] encodes. Behind `write`, `author` names the principal whose Bind
+/// writes the statement, in whose name it stands as [`SeedStanding::Authored`] says, and `own` beside it, where it is
+/// `true`, makes it that principal's own. It holds memory text, so it has no `Debug`.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SeedLine {
@@ -1007,6 +1145,10 @@ pub struct SeedLine {
     #[serde(default)]
     existing_project: bool,
     write: SeedWrite,
+    #[serde(default, deserialize_with = "present")]
+    author: Option<String>,
+    #[serde(default)]
+    own: bool,
 }
 
 /// Decodes an optional member only from a value of its own type, so an explicit `null` is refused where that type takes
@@ -1115,6 +1257,8 @@ const STATEMENT: Form = Form::Object(&[
     ("directory", OPTIONAL, Form::Text),
     ("existing_project", OPTIONAL, Form::Flag),
     ("write", REQUIRED, WRITE),
+    ("author", OPTIONAL, Form::Text),
+    ("own", OPTIONAL, Form::Flag),
 ]);
 
 impl Form {
@@ -1178,13 +1322,16 @@ impl Form {
     }
 }
 
+/// The refusal of an `own` statement that names no `author`.
+const OWN_WITHOUT_AUTHOR: &str = "the statement is its author's own and names no author";
+
 impl SeedLine {
     /// The statement `text` encodes, or the reason it encodes none: the first member at fault by its path in the
     /// statement's form and the rule it broke, or, where the form finds no fault, as in text that is no JSON or
-    /// repeats a member, the kind of the decoding error and its place. The reason holds no part of `text`, which can
-    /// hold memory text.
+    /// repeats a member, the kind of the decoding error and its place. An `own` statement with no `author` is none. The
+    /// reason holds no part of `text`, which can hold memory text.
     pub fn parse(text: &str) -> Result<Self, String> {
-        serde_json::from_str(text).map_err(|error| {
+        let line: Self = serde_json::from_str(text).map_err(|error| {
             let value: Option<&RawValue> = serde_json::from_str(text).ok();
             let fault = value.and_then(|value| STATEMENT.fault("", value));
             let reason = fault.unwrap_or_else(|| {
@@ -1196,10 +1343,14 @@ impl SeedLine {
                 )
             });
             format!("the statement does not decode: {reason}")
-        })
+        })?;
+        if line.own && line.author.is_none() {
+            return Err(OWN_WITHOUT_AUTHOR.to_owned());
+        }
+        Ok(line)
     }
 
-    /// Writes the statement through [`seed`] for its workspace, as the principal and host session the mode binds
+    /// Writes the statement as [`seed_as`] does for its workspace, as the principal and host session the mode binds
     /// as, where the marker file `portable-seeding.marker` stands in `managed_dir`, the managed directory under the
     /// data root whose runtime directory holds the connection file `config` names. Otherwise nothing is sent, and
     /// the statement is rejected with `seeding_marker_absent`. Behind the marker, the client's one bounded discovery
@@ -1213,6 +1364,9 @@ impl SeedLine {
         config: &GatewayConfig,
         managed_dir: &Path,
     ) -> Result<Written, SeedError> {
+        if self.own && self.author.is_none() {
+            return Err(SeedError::Rejected(OWN_WITHOUT_AUTHOR.to_owned()));
+        }
         let own_publication = route::own_publication(config.connection_file());
         if !marked(config, managed_dir) {
             return Err(SeedError::Rejected(NO_MARKER.to_owned()));
@@ -1224,11 +1378,17 @@ impl SeedLine {
         }
         config.behind_the_latch();
         let accepted = AtomicBool::new(false);
+        let writer = self.author.as_deref().unwrap_or(SEED_PRINCIPAL);
+        let standing = match (&self.author, self.own) {
+            (_, true) => SeedStanding::Own,
+            (Some(_), false) => SeedStanding::Authored,
+            (None, false) => SeedStanding::Unnamed,
+        };
         let bind = BindRequest {
             request_id: SEED_SESSION.to_owned(),
             versions: vec![CONTRACT_VERSION],
             workspace: self.workspace.clone(),
-            principal: SEED_PRINCIPAL.to_owned(),
+            principal: writer.to_owned(),
             host_session: SEED_SESSION.to_owned(),
             sources: vec![MEMORY_SOURCE.to_owned()],
             operations: vec!["find".to_owned(), "read".to_owned()],
@@ -1239,7 +1399,7 @@ impl SeedLine {
             SeedWrite::Put { name, memory: text } => SeedStatement::Put {
                 name,
                 memory: text.memory(),
-                writer: SEED_PRINCIPAL,
+                writer,
             },
             SeedWrite::Correct {
                 predecessor,
@@ -1247,12 +1407,9 @@ impl SeedLine {
             } => SeedStatement::Correct {
                 predecessor,
                 memory: text.memory(),
-                writer: SEED_PRINCIPAL,
+                writer,
             },
-            SeedWrite::Retire { memory } => SeedStatement::Retire {
-                memory,
-                writer: SEED_PRINCIPAL,
-            },
+            SeedWrite::Retire { memory } => SeedStatement::Retire { memory, writer },
         };
         let accept = |info: &ConnectionInfo| {
             let own = own_publication(info);
@@ -1260,18 +1417,13 @@ impl SeedLine {
             config.behind_the_latch();
             own
         };
-        let written = seed_on(
-            config,
-            &bind,
-            &statement,
-            async |root: &Path, session: &str| {
-                let connected = Client::connect_accepting(config.connection_file(), accept).await;
-                // The mode connects once, also where the daemon is busy, and reports no cause.
-                let client = connected.map_err(|_| Unreachable::Down(Cause::ConnectFailed))?;
-                Route::opened(client, root, session).await
-            },
-        )
-        .await;
+        let open_route = async |root: &Path, session: &str, principal: Option<&str>| {
+            let connected = Client::connect_accepting(config.connection_file(), accept).await;
+            // The mode connects once, also where the daemon is busy, and reports no cause.
+            let client = connected.map_err(|_| Unreachable::Down(Cause::ConnectFailed))?;
+            Route::opened(client, root, session, principal).await
+        };
+        let written = seed_on(config, &bind, &statement, standing, open_route).await;
         match written {
             Err(SeedError::Refused(Refusal::DaemonUnreachable))
                 if !accepted.load(Ordering::Relaxed) =>

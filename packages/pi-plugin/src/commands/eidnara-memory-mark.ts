@@ -5,6 +5,7 @@ import {
     dropWaitingMessages,
     parseDropWaitingArgs,
 } from "@eidnara/opencode/shared/drop-waiting";
+import { FLUSH_STATUS_TIMEOUT_MS } from "@eidnara/opencode/shared/flush-answer";
 import {
     type DispositionPreview,
     type KernelClientResolver,
@@ -12,12 +13,12 @@ import {
 } from "@eidnara/opencode/shared/kernel-client";
 import {
     listedMemory,
+    memoryMarkAnswer,
     parseMemoryListArgs,
     renderMemoryList,
 } from "@eidnara/opencode/shared/memory-list";
 import {
     formatMemoryMarkConfirmation,
-    formatMemoryMarkOutcome,
     formatMemoryMarkUsage,
     MEMORY_MARK_COMMAND,
     MEMORY_MARK_DESCRIPTION,
@@ -162,6 +163,14 @@ export function registerEidnaraMemoryMarkCommand(
                         projectRoot,
                         request: listed,
                         memoryNotice: deps.memoryNotice?.(ctx),
+                        readStatus: () =>
+                            callDaemonSession(
+                                deps.daemon,
+                                { cwd: projectRoot, signal },
+                                "session.status",
+                                { method: "session.status", session_id: sessionId },
+                                FLUSH_STATUS_TIMEOUT_MS,
+                            ),
                         autoInject: deps.autoInject,
                         signal,
                     }),
@@ -187,10 +196,10 @@ export function registerEidnaraMemoryMarkCommand(
                 answerCommand(host, ctx, { title, text, level: "error" }, "invalid arguments");
                 return;
             }
-            const outcome = await deps.lifetimes.run(sessionId, async (signal) => {
+            const answer = await deps.lifetimes.run(sessionId, async (signal) => {
                 const client = deps.kernelClient({ sessionId, projectRoot });
-                const readListed = () => listedMemory(client, parsed.args.objectId, signal);
-                const marked = await runMemoryMarkCommand({
+                const showsMemory = ctx.hasUI || ctx.mode === "print";
+                const outcome = await runMemoryMarkCommand({
                     client,
                     operationId: memoryMarkOperationId(sessionId, parsed.args),
                     repeats: true,
@@ -199,7 +208,9 @@ export function registerEidnaraMemoryMarkCommand(
                     isCancelled: () => signal.aborted || isCancelled(),
                     signal,
                     // Session-entry prompts use the object ID alone because the session retains the prompt text.
-                    readListed: ctx.hasUI || ctx.mode === "print" ? readListed : undefined,
+                    readListed: showsMemory
+                        ? () => listedMemory(client, parsed.args.objectId, signal)
+                        : undefined,
                     // Without a dialog the runner asks for the confirm flag instead.
                     ...(ctx.hasUI
                         ? {
@@ -211,15 +222,17 @@ export function registerEidnaraMemoryMarkCommand(
                           }
                         : {}),
                 });
-                return signal.aborted ? undefined : marked;
+                const said = await memoryMarkAnswer({ client, outcome, args: parsed.args, signal });
+                if (signal.aborted) return undefined;
+                return { outcome, ...(showsMemory ? said : { text: said.stored ?? said.text }) };
             });
             // The session that asked is gone, so there is no transcript to answer into.
-            if (outcome === undefined || isCancelled()) return;
-            const text = formatMemoryMarkOutcome(outcome, parsed.args);
+            if (answer === undefined || isCancelled()) return;
+            const { outcome, ...shown } = answer;
             answerCommand(
                 host,
                 ctx,
-                { title, text, level: outcomeLevel(outcome) },
+                { title, ...shown, level: outcomeLevel(outcome) },
                 loggedOutcome(parsed.args, outcome),
                 { sessionId, outcome },
             );

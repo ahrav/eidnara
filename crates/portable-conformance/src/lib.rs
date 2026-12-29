@@ -1,6 +1,6 @@
 //! The conformance suite of the portable contract.
 //!
-//! A case file states setup statements, Bind, `reach`, `end`, Find and Read calls and the answers it expects, by
+//! A case file states setup statements, Bind, `reach`, `end`, `write`, Find and Read calls and the answers it expects, by
 //! case-local names alone. [`load_cases`] reads the case files of a directory and refuses the whole set at the first file
 //! with an unknown statement, an unknown field or word, an expectation that no answer can meet, or a fifth gateway
 //! bound at once. The suite
@@ -12,7 +12,8 @@
 //!
 //! A case needs the capability it names and the operation of each Find and Read on each source that the Bind
 //! request of the call's own binding allows, unless the call's line is malformed or the case expects the call
-//! refused, or a call joined to it forces that source `denied` ([`Case::capability`]). The first accepted Bind
+//! refused, or a call joined to it forces that source `denied`, and `write` where a binding allows its `write`
+//! ([`Case::capability`]). The first accepted Bind
 //! answer of the case classes it: the case is not served exactly when that answer's capabilities lack one it
 //! needs. A run fails when one of its Bind answers lists a capability that a case not served lacked. A case that
 //! states a caution or hides a memory needs Find on [`CAUTIONED_SOURCE`] besides, so a provider whose Bind answer
@@ -20,13 +21,20 @@
 //! `host-records-beside-hidden.json`), and the release 1 build serves neither. No case holds what a merged or folded key answers, since no statement merges or
 //! folds a record; the gateway's own tests hold that rule against a fixture daemon.
 //!
-//! A case of version 2 of the contract sends `reach` ([`ReachCall`]) on a binding of that version, and names a memory of
-//! a workspace it mapped under the alias that reaches it. It sends `end` ([`EndCall`]) there too, behind which a source
-//! it ended is held to reach nothing. A build lists its capabilities for each version alone, so the
-//! run compares a Bind answer's list with those of its own version. No case of the release is one:
-//! [`ScriptedProvider::both_versions`] serves this crate's own, and so does a build whose gateway binds version 2. They fail behind
-//! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone, and one of them ranks records by their count of
-//! terms, where the contract leaves scoring to the provider.
+//! A case of version 2 of the contract can send `reach` ([`ReachCall`]) on a binding of that version, and name a memory
+//! of a workspace it mapped under the alias that reaches it, or state in whose name a memory is written and who alone
+//! reads it. It can send `end` ([`EndCall`]) there too, behind which a
+//! source it ended is held to reach nothing, and `write` ([`WriteCall`]), which is held to `denied` wherever its binding
+//! does not allow it. A build lists its capabilities for each version alone, so the
+//! run compares a Bind answer's list with those of its own version, and with every other of the case in the sources that
+//! take candidates, which are the same under each version. No case of the release is one:
+//! [`ScriptedProvider::both_versions`] serves this crate's own, and so does the gateway of the same commit. They fail behind
+//! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone, and five of them ask more
+//! than the contract. `four-workspaces`, `end-of-an-alias` and `host-records-change-between-finds` rank records by their
+//! count of terms, where the contract leaves scoring to the provider. The last of these and
+//! `host-records-key-and-revision` expect no result for a candidate that holds no term, which the contract says of a
+//! record of `memory`. `class-of-each-source` expects a
+//! retention class of each capability, which a build may leave out.
 //!
 //! [`ThroughClient`] runs the cases through a client in front of any provider: a client that implements
 //! [`CaseClient`], such as the contract crate's own, speaks to each gateway over pipes whose far end the wrapped
@@ -77,7 +85,7 @@ pub use case::{
     BindCall, BindExpect, CAUTIONED_SOURCE, Case, CaseError, CautionStatement, CloseCall,
     CorrectStatement, EndCall, EndExpect, FindCall, FindExpect, HideStatement, KeyRef, LabelWord,
     Needed, PutStatement, ReachCall, ReachEntry, ReachExpect, ReadCall, ReadExpect, ReadWord,
-    RetireStatement, Step, WorkspaceStatement, load_cases,
+    RetireStatement, Step, WorkspaceStatement, WriteCall, WriteCallForm, WriteExpect, load_cases,
 };
 pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, Statement, StoreState,
@@ -111,8 +119,9 @@ pub fn fixtures_dir() -> PathBuf {
 }
 
 /// The directory of this crate's cases of version 2 of the contract, which no release names yet.
-/// [`ScriptedProvider::both_versions`] serves them, and so does a build whose gateway binds version 2. A repository
-/// that takes this crate as a dependency passes this path to [`run_dir`] with a provider that binds version 2.
+/// [`ScriptedProvider::both_versions`] serves them, and so does the gateway of the same commit. A repository that takes
+/// this crate as a dependency passes this path to [`run_dir`] with a provider that binds version 2; the crate's page
+/// names the cases that ask more than the contract.
 ///
 /// The path is `fixtures-version-2/` of the crate's manifest directory, fixed and unchecked as [`fixtures_dir`]'s is.
 #[must_use]

@@ -309,7 +309,7 @@ or rendered output text carries no interpretation of a harness record.
 | <code> commits: {}</code> | format template | `chunk_text.rs:113` |
 | <code>; bytes={}</code> | format template | `tool_outcome.rs:201` |
 | <code>&lt;output&gt;&lt;history_segments&gt;\n&lt;history_segment ...</code> | format template | `history_summarizer_chunk.rs:759` |
-| <code>Messages {start}-{end} were not summarized: {...</code> | format template | `history_summarizer_chunk.rs:756` |
+| <code>Messages {start}-{end} were not summarized: e...</code> | format template | `history_summarizer_chunk.rs:756` |
 | <code>OpenCode serialization produced duplicate too...</code> | format template | `codec/opencode.rs:470` |
 | <code>TC: {description}</code> | format template | `history_summarizer_chunk.rs:1332` |
 | <code>TC: {name}</code> | format template | `history_summarizer_chunk.rs:1336` |

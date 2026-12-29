@@ -8,6 +8,8 @@ pub mod data_root;
 pub mod dense_projection;
 #[cfg(unix)]
 pub mod direct_host;
+#[cfg(unix)]
+pub use direct_host::cargo_build;
 pub mod embedding_fixtures;
 #[cfg(feature = "test-support")]
 pub mod eval_cassette;
@@ -42,6 +44,8 @@ pub mod stepped_clock;
 #[cfg(unix)]
 pub mod stopped_peer;
 pub mod tls_peer;
+#[cfg(target_os = "linux")]
+pub mod two_builds;
 pub mod user_tier_child;
 pub mod vector_reads;
 pub mod vector_store;

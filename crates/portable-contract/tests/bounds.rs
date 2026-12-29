@@ -2,7 +2,7 @@
 //! the document holds the sentences that state version 2's properties, and the crate depends on `serde` and
 //! `serde_json` alone (ID4); dev-dependencies stay outside that rule.
 
-use portable_contract::{Answer, decode_answer};
+use portable_contract::{Answer, WriteAnswer, decode_answer};
 use serde::Serialize;
 use serde_json::json;
 
@@ -28,6 +28,9 @@ fn each_bound_holds_the_documents_value() {
     assert_eq!(c::MAX_CANDIDATE_FIELDS, 16);
     assert_eq!(c::MAX_CANDIDATE_FIELDS_TOTAL_BYTES, 4096);
     assert_eq!(c::MAX_TEXT_FIELD_BYTES, 524_288);
+    assert_eq!(c::WRITE_ID_BYTES, (1, 128));
+    assert_eq!(c::WRITE_CATEGORY_BYTES, (1, 256));
+    assert_eq!(c::MAX_WRITE_CONTENT_BYTES, 131_072);
     assert_eq!(c::MAX_SOURCE_KIND_BYTES, 4096);
     assert_eq!(c::MAX_LINEAGE_BYTES, 4096);
     assert_eq!(c::CLIENT_GRACE_MS, 250);
@@ -88,8 +91,9 @@ fn the_document_states_each_bound_with_the_constants_value() {
     let ceiling = format!("1 to {list} distinct entries, each a positive integer below 2^32");
     // Each row is a field, the words of its bound, and the tables' rows of that field that state the bound.
     let rows = [
-        ("request_id", bytes(id), 5),
-        ("handle", bytes(handle), 5),
+        ("request_id", bytes(id), 6),
+        ("handle", bytes(handle), 6),
+        ("write_id", bytes(c::WRITE_ID_BYTES), 1),
         ("versions", format!("1 to {list}"), 2),
         ("versions", ceiling.clone(), 1),
         ("workspace", bytes(name), 2),
@@ -128,7 +132,7 @@ fn the_document_states_each_bound_with_the_constants_value() {
                 c::DEADLINE_MS.0,
                 grouped(c::DEADLINE_MS.1.into())
             ),
-            2,
+            3,
         ),
         (
             "candidates",
@@ -194,6 +198,11 @@ fn the_document_states_each_bound_with_the_constants_value() {
         ),
         format!("are each {} of", bytes(c::WORD_BYTES)),
         format!("at most {} KiB ({} bytes)", text / 1024, grouped(text)),
+        format!("`category` of {}", bytes(c::WRITE_CATEGORY_BYTES)),
+        format!(
+            "the three together hold {}",
+            most(c::MAX_WRITE_CONTENT_BYTES)
+        ),
         format!("at most {} MiB: {} bytes", line >> 20, grouped(line)),
         format!("so at most {} bytes before it", grouped(line - 1)),
         format!("holds at most {} bytes as well", grouped(line - 1)),
@@ -241,6 +250,7 @@ fn each_requests_table_lists_its_own_members() {
         (&["\n### Find's request\n"], all, Some(&names),
             "request_id handle query sources limit deadline_ms candidates"),
         (&["\n### Read's request\n"], required, None, "request_id handle source key revision deadline_ms"),
+        (&["\n### Write's request\n"], all, None, "request_id handle source write_id deadline_ms put correct retire"),
     ];
     for (ahead, header, sources, members) in tables {
         let behind = |text, mark: &&str| str::split_once(text, *mark).unwrap().1;
@@ -257,9 +267,13 @@ fn each_requests_table_lists_its_own_members() {
 }
 
 /// The sentences in which the document states the properties that version 2's words carry, and the rows of Find's and
-/// Read's outcomes that do, each with the property of the parent specification (#1622) that it states. Each is written
-/// out here from the ruled words on the issues #1815 and #1870, not read from the document.
-const PROPERTY_SENTENCES: [(&str, &str); 10] = [
+/// Read's outcomes that do. The first ten stand each with the property of the parent specification (#1622) that it
+/// states, written out here from the ruled words on the issues #1815 and #1870, not read from the document. The last
+/// fifteen are the ruled sentences of the retention classes that state a requirement or an invariant of their parent
+/// specification (#2021), each with the one it states, written out from the ruled words on the issue #2055; the
+/// sentences that only define a word are not among them. The row of "Nor does a digest of one." begins at the standing
+/// sentence that the ruling places it behind, which holds its subject.
+const PROPERTY_SENTENCES: [(&str, &str); 25] = [
     (
         "AU1",
         "In version 2 the host alone sends `reach` and `end` as well.",
@@ -311,6 +325,73 @@ const PROPERTY_SENTENCES: [(&str, &str); 10] = [
          `denied`, and answers a `reach` or an `end` `denied`, where a build that serves version 1 alone refuses the \
          line with `malformed_request` and the request id the line yields.",
     ),
+    (
+        "R1",
+        "Under version 2 a capability can name it: `durable` for `memory`, whose records the daemon keeps, and \
+         `transient` for `host_records`, of which the provider keeps nothing.",
+    ),
+    (
+        "R1",
+        "No capability lists an alias, and a mapped alias has the retention class of `memory`.",
+    ),
+    (
+        "R1",
+        "| `retention` | string | the source's retention class: `durable`, `reference` or `transient`; under version 2 \
+         alone, and left out by a build that names none | no |",
+    ),
+    (
+        "R1",
+        "A host reads it in Bind's answer before it sends anything under the source; no request carries a class, and \
+         a request with a member that states one is refused with `malformed_request`.",
+    ),
+    (
+        "I3",
+        "no candidate, field or result enters a log, a file or a store. Nor does a digest of one.",
+    ),
+    (
+        "R7",
+        "`complete` for such a source speaks of the candidates of this request alone: it says nothing of a record \
+         that the host did not send, and nothing of the system the host took the candidates from.",
+    ),
+    (
+        "R1",
+        "In version 2 a client reads an absent `retention` member or an unknown retention word in a capability as \
+         `durable`; what this document says that a provider keeps of `host_records` holds whether or not its class is \
+         named.",
+    ),
+    (
+        "I2",
+        "Version 2 lets a build name a retention class for each source it lists.",
+    ),
+    (
+        "I3",
+        "Of a `reference` source a provider keeps identifiers and the metadata the host permits, and no content, no \
+         length of content and no digest of content.",
+    ),
+    (
+        "I3",
+        "Of a `transient` source it keeps no content and no digest of it, as the section on records the host owns \
+         gives for `host_records`.",
+    ),
+    (
+        "I6",
+        "A retention class says what a provider keeps, and nothing of what a host or a harness keeps itself.",
+    ),
+    (
+        "R1",
+        "On a version 2 binding, Bind's answer adds `\"retention\":\"durable\"` to the capability for `memory` and \
+         `\"retention\":\"transient\"` to the capability for `host_records`.",
+    ),
+    (
+        "I1",
+        "On a version 1 binding this build omits `retention`, as does the pinned build.",
+    ),
+    ("R2", "This build serves no `reference` source."),
+    (
+        "R2",
+        "For a candidate returned from `host_records`, Find returns the key and revision as sent, and the host \
+         rereads a selected record through its own access.",
+    ),
 ];
 
 /// The property sentences that do not stand whole and once in `document`, whose runs of white space are single spaces.
@@ -323,7 +404,9 @@ fn lost(document: &str) -> Vec<&'static str> {
 
 /// The document holds each sentence whole, at one place. A document that drops one, or turns a word of it, fails here:
 /// one that no longer says that the host alone sends `reach` and `end`, that a mapped binding takes no second one, that `denied`
-/// is one answer for a written, a retired and an unwritten key, or that a key of another source answers `missing`. The
+/// is one answer for a written, a retired and an unwritten key, or that a key of another source answers `missing`; and
+/// of the retention classes, one that no longer says that no digest of a candidate is kept, that `complete` speaks of
+/// this request's candidates alone, or that a client reads an unknown class as `durable`. The
 /// control takes the word at the middle of each sentence from the document and finds that sentence alone lost, so no
 /// sentence is held by another's words.
 #[test]
@@ -344,7 +427,7 @@ fn the_document_holds_the_sentences_that_state_version_2s_properties() {
 /// `daemon_busy` and in no other row of the table, as `retryable` has it. A word's row there names `reach` exactly where
 /// the crate reads the word on the answer to one, as a refusal or as an outcome. A table that loses a word's row, and a
 /// row that loses or gains the mark or `reach`, fail here; the words, their order, the two marked rows and the rows
-/// that name `reach` or `end` are written out from the document's own rule, not read from the crate.
+/// that name `reach`, `end` or `write` are written out from the document's own rule, not read from the crate.
 #[test]
 fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
     use portable_contract::{EndAnswer, ReachAnswer, Refusal};
@@ -402,6 +485,27 @@ fn the_documents_refusal_tables_hold_the_crates_words_and_their_retry() {
     ];
     let ending = rows_naming::<EndAnswer>("`end`", &actions, &words);
     assert_eq!(ending, with_end);
+    // The two words of a `write` alone stand in no table of Bind's.
+    let of_write = ["`write_id_reused`", "`record_protected`"];
+    for word in of_write {
+        let rows: Vec<_> = actions.iter().filter(|row| row[0] == word).collect();
+        assert!(rows.len() == 1 && rows[0][1] == "`write`", "{word}");
+    }
+    let with_write = [
+        "`changed`",
+        "`missing`",
+        "`written`",
+        "`denied`",
+        "`unavailable`",
+        "an unknown outcome",
+        "`malformed_request`",
+        "`write_id_reused`",
+        "`record_protected`",
+        "an unknown refusal",
+    ];
+    let refusals = [&words[..], &of_write].concat();
+    let writing = rows_naming::<WriteAnswer>("`write`", &actions, &refusals);
+    assert_eq!(writing, with_write);
 }
 
 /// The rows of the callers' table that name `operation`, in its order. A row names it exactly where the crate keeps the
@@ -416,7 +520,12 @@ fn rows_naming<'a, A: Answer + Serialize>(
         let word = row[0].trim_matches('`');
         let is_refusal = refusals.contains(&row[0]);
         let member = if is_refusal { "refusal" } else { "outcome" };
-        let line = json!({"request_id": "h-1", member: word});
+        let mut line = json!({"request_id": "h-1", member: word});
+        // The words of a `write` that carry a pair.
+        if operation == "`write`" && ["written", "changed"].contains(&word) {
+            line["key"] = json!("k");
+            line["revision"] = json!(1);
+        }
         let answer: A = decode_answer(line.to_string().as_bytes()).unwrap();
         let keeps = serde_json::to_value(&answer).is_ok_and(|kept| kept == line);
         assert_eq!(names(&row), keeps, "{word} on the answer to {operation}");

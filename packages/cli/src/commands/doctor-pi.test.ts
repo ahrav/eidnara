@@ -35,6 +35,7 @@ import productionInputs from "../../../../release/production-inputs.lock.json";
 import { PI_INSTALLERS_LAUNCHER } from "../lib/__tests__/pi-installer-launcher";
 import { NO_SETTINGS } from "../lib/configuration-tier";
 import type { PiDiagnosticReport } from "../lib/diagnostics-pi";
+import * as piHelpers from "../lib/pi-helpers";
 import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
 import { EXPLICIT_CONNECTION_STORAGE, observeDaemonStorage } from "./daemon";
@@ -323,12 +324,12 @@ describe("Pi doctor", () => {
         };
         const failed = await run("openai/gpt-6");
         expect(failed.output).toContain(
-            "WARN The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`: it has no credential for the provider, or another one than this session.",
+            "WARN The last try to summarize a session of Pi failed. The daemon could not call `openai/gpt-6`: it has no credential for the provider, or another one than this session, or this session did not call the provider at its own address.",
         );
         expect(failed.code).toBe(0);
         const { output } = await run("anthropic/claude-haiku-4-5");
         expect(output).toContain(
-            "The daemon could not call the first model of your summarizer's chain: it has no credential for the provider, or another one than this session.",
+            "The daemon could not call the first model of your summarizer's chain: it has no credential for the provider, or another one than this session, or this session did not call the provider at its own address.",
         );
         expect(output).not.toContain("call `anthropic");
         const broken = await run("", '{ "history_summarizer": { "model": ');
@@ -693,6 +694,8 @@ describe("Pi doctor", () => {
         const off = '{ "memory": { "enabled": false } } // mine';
         const inject = '{ "memory": { "auto_inject": { "enabled": false } } }';
         const both = '{ "memory": { "enabled": false, "auto_inject": { "enabled": false } } }';
+        const capture = '{ "memory": { "auto_capture": false } }';
+        const taking = '{ "memory": { "auto_promote": false, "auto_capture": false } }';
         const says = (path: string, what: string) =>
             `info:INFO Memory switches: ${path.replace("\u001b", "\\u001b")} holds ${what}.`;
 
@@ -704,12 +707,18 @@ describe("Pi doctor", () => {
             says(user, "memory.enabled: false and memory.auto_inject.enabled: false"),
             says(project, "memory.enabled: false"),
         ]);
+        expect(await lines(capture, taking)).toEqual([
+            says(user, "memory.auto_capture: false"),
+            says(project, "memory.auto_promote: false and memory.auto_capture: false"),
+        ]);
         for (const none of [
             '{ "memory": { "enabled": "false", "auto_inject": { "enabled": "false" } } }',
             '{ "memory": { "enabled": true, "auto_inject": { "enabled": true } } }',
+            '{ "memory": { "auto_promote": true, "auto_capture": true } }',
             // No value but the literal makes a line: not one that a loose reading takes for it.
             '{ "memory": { "enabled": 0, "auto_inject": { "enabled": 0 } } }',
             '{ "memory": { "enabled": null, "auto_inject": { "enabled": null } } }',
+            '{ "memory": { "auto_promote": "false", "auto_capture": null } }',
             // The switch of the whole product is another key.
             '{ "enabled": false }',
             '{ "memory": false }',
@@ -820,6 +829,40 @@ describe("Pi doctor", () => {
         expect(output).toContain("Repair attempted; 2 item(s) changed");
         expect(output).toContain(`PASS Pi ${version} detected`);
         expect(output).toContain(`PASS Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
+    });
+
+    it("leaves settings that another program saves during a --force repair, and says so", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const settingsPath = join(setEnv(root, cwd), "settings.json");
+        const source = installedPiPackage();
+        // The checks ask for the package too: each save has to find the one ahead of it.
+        const saves = [`{ "packages": [] }`];
+        const found: string[] = [];
+        writeFileSync(settingsPath, saves[0]);
+        const lookup = spyOn(piHelpers, "installedPiPackage").mockImplementation(() => {
+            found.push(readFileSync(settingsPath, "utf-8"));
+            saves.push(`{ "packages": ["npm:theirs"], "save": ${saves.length} }`);
+            writeFileSync(settingsPath, saves.at(-1) ?? "");
+            return source;
+        });
+        const prompts = new MockPrompts();
+        try {
+            const run = await runCapturing({
+                ...baseOptions(root, cwd, prompts),
+                prompts,
+                force: true,
+            });
+            expect(run.code).toBe(1);
+            expect(run.output.split("\n")).toContain(
+                `FAIL Failed to update ${settingsPath}: ${settingsPath} changed while the doctor was running, so the doctor wrote nothing there and that edit is kept. Run \`eidnara doctor --harness pi --force\` again.`,
+            );
+        } finally {
+            lookup.mockRestore();
+        }
+
+        expect([...found, readFileSync(settingsPath, "utf-8")]).toEqual(saves);
+        expect(found.length).toBeGreaterThan(0);
     });
 
     it("names the settings without effect in the user's file, and asks for no thinking level of the summarizer", async () => {
