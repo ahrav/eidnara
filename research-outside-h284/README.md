@@ -57,3 +57,5 @@ the repository: the expected values are read by a person from the tables.
 - `run-restart.ts`: the saved copy with the daemon ended and started again between the cut result and the read.
   Reports: `reports/restart-tip`, `reports/restart-prototype`.
 - `H284_STRUCTURED=1` makes Pi's probe return its details as `structuredContent` too. Reports: `reports/structured-tip`.
+- `reports/prototype2-s1`: the twenty listed runs and the table on the build with the second prototype.
+  `reports/final-s1`: the table, and the saved copy by `read` and by `task`, on the branch's last build.

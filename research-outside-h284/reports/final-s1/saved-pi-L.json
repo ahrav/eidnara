@@ -1,0 +1,661 @@
+{
+ "run": {
+  "harness": "pi",
+  "arm": "L",
+  "kind": "03fivemb",
+  "T": "zqpL036eyqdp",
+  "W": "nbw5iyj75u",
+  "W2": "nbayghtztt"
+ },
+ "sizes": {
+  "bytes": 5242722,
+  "chars": 5242722
+ },
+ "commit": "final",
+ "phases": {
+  "A": {
+   "scanned": 28,
+   "bytes": 8514336,
+   "files": [
+    {
+     "path": "pi-e2e-1798578479821-903202/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-qpi-pi-e2e-1798578479821-903202-work--/2026-12-29T21-08-00-576Z_01a2c3a1-a5be-753b-b0ce-0fd92aaee728.jsonl",
+     "size": 126394,
+     "hits": [
+      {
+       "id": "m",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": " column c1 c2 c3 c4 c5 c6 c7 c8\\nmiddle zqpL036eyqdpm\\\"Qv7\\nrow 0029455 of the made-up ledger"
+      },
+      {
+       "id": "t",
+       "form": "raw",
+       "count": 2,
+       "shapes": {
+        "json-escaped": 2
+       },
+       "sample": "l, column c1 c2 c3 c4 c5 c6 c7 c8\\ntail zqpL036eyqdpt\\\"Qv7\\n\\n[Showing lines 58334-58909 of 5"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "ype\":\"text\",\"text\":\"The probe mentioned nbayghtztt.\"}],\"api\":\"anthropic-messages\",\"provide"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "pi-e2e-1798578479821-903202/host/eidnara/context/store.db-wal",
+     "size": 1495592,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "01d8#0message.......The probe mentioned nbayghtztt.J..U.!#...01a2c3a1-a5be-753b-b0ce-0fd92"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-bash-fc5650361c0fce31.log",
+     "size": 5242722,
+     "hits": [
+      {
+       "id": "h",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "nbw5iyj75u nbayghtztt zqpL036eyqdph\"Qv7.row 0000001 of the made-up ledger, "
+      },
+      {
+       "id": "m",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": ", column c1 c2 c3 c4 c5 c6 c7 c8.middle zqpL036eyqdpm\"Qv7.row 0029455 of the made-up ledger, "
+      },
+      {
+       "id": "t",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "al, column c1 c2 c3 c4 c5 c6 c7 c8.tail zqpL036eyqdpt\"Qv7."
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": "nbw5iyj75u nbayghtztt zqpL036eyqdph\"Qv7.row 000000"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "nbw5iyj75u nbayghtztt zqpL036eyqdph\"Qv7.row 0000001 of the ma"
+      }
+     ],
+     "place": "tmp-or-other"
+    }
+   ],
+   "numbers": []
+  },
+  "C": {
+   "scanned": 40,
+   "bytes": 15704099,
+   "files": [
+    {
+     "path": "pi-e2e-1798578479821-903202/.pi/agent/sessions/--data-tsw-tmp-h284.RwHiOt-r-qpi-pi-e2e-1798578479821-903202-work--/2026-12-29T21-08-00-576Z_01a2c3a1-a5be-753b-b0ce-0fd92aaee728.jsonl",
+     "size": 254135,
+     "hits": [
+      {
+       "id": "m",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "json-escaped": 1
+       },
+       "sample": " column c1 c2 c3 c4 c5 c6 c7 c8\\nmiddle zqpL036eyqdpm\\\"Qv7\\nrow 0029455 of the made-up ledger"
+      },
+      {
+       "id": "t",
+       "form": "raw",
+       "count": 2,
+       "shapes": {
+        "json-escaped": 2
+       },
+       "sample": "l, column c1 c2 c3 c4 c5 c6 c7 c8\\ntail zqpL036eyqdpt\\\"Qv7\\n\\n[Showing lines 58334-58909 of 5"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "ype\":\"text\",\"text\":\"The probe mentioned nbayghtztt.\"}],\"api\":\"anthropic-messages\",\"provide"
+      }
+     ],
+     "place": "harness-store"
+    },
+    {
+     "path": "pi-e2e-1798578479821-903202/host/eidnara/context/store.db",
+     "size": 946176,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "01d8#0message.......The probe mentioned nbayghtztt.J..U.!#...01a2c3a1-a5be-753b-b0ce-0fd92"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-e2e-1798578479821-903202/host/eidnara/context/store.db-wal",
+     "size": 4185952,
+     "hits": [
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 3,
+       "shapes": {},
+       "sample": "01d8#0message.......The probe mentioned nbayghtztt.J..U.!#...01a2c3a1-a5be-753b-b0ce-0fd92"
+      }
+     ],
+     "place": "eidnara-memory-store"
+    },
+    {
+     "path": "pi-bash-fc5650361c0fce31.log",
+     "size": 5242722,
+     "hits": [
+      {
+       "id": "h",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "nbw5iyj75u nbayghtztt zqpL036eyqdph\"Qv7.row 0000001 of the made-up ledger, "
+      },
+      {
+       "id": "m",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": ", column c1 c2 c3 c4 c5 c6 c7 c8.middle zqpL036eyqdpm\"Qv7.row 0029455 of the made-up ledger, "
+      },
+      {
+       "id": "t",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "plain": 1
+       },
+       "sample": "al, column c1 c2 c3 c4 c5 c6 c7 c8.tail zqpL036eyqdpt\"Qv7."
+      },
+      {
+       "id": "W",
+       "form": "raw",
+       "count": 1,
+       "shapes": {
+        "other: nba": 1
+       },
+       "sample": "nbw5iyj75u nbayghtztt zqpL036eyqdph\"Qv7.row 000000"
+      },
+      {
+       "id": "W2",
+       "form": "raw",
+       "count": 1,
+       "shapes": {},
+       "sample": "nbw5iyj75u nbayghtztt zqpL036eyqdph\"Qv7.row 0000001 of the ma"
+      }
+     ],
+     "place": "tmp-or-other"
+    }
+   ],
+   "numbers": []
+  }
+ },
+ "requests": [
+  {
+   "n": 1,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 18439,
+   "hits": [],
+   "kind": "main"
+  },
+  {
+   "n": 2,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 70460,
+   "hits": [
+    {
+     "id": "t",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "l, column c1 c2 c3 c4 c5 c6 c7 c8\\ntail zqpL036eyqdpt\\\"Qv7\\n\\n[Showing lines 58334-58909 of 5"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 3,
+   "phase": "A-result",
+   "main": true,
+   "bytes": 71214,
+   "hits": [
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " column c1 c2 c3 c4 c5 c6 c7 c8\\nmiddle zqpL036eyqdpm\\\"Qv7\\nrow 0029455 of the made-up ledger"
+    },
+    {
+     "id": "t",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "l, column c1 c2 c3 c4 c5 c6 c7 c8\\ntail zqpL036eyqdpt\\\"Qv7\\n\\n[Showing lines 58334-58909 of 5"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 4,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 71378,
+   "hits": [
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " column c1 c2 c3 c4 c5 c6 c7 c8\\nmiddle zqpL036eyqdpm\\\"Qv7\\nrow 0029455 of the made-up ledger"
+    },
+    {
+     "id": "t",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "l, column c1 c2 c3 c4 c5 c6 c7 c8\\ntail zqpL036eyqdpt\\\"Qv7\\n\\n[Showing lines 58334-58909 of 5"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "ype\":\"text\",\"text\":\"The probe mentioned nbayghtztt.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 5,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 81571,
+   "hits": [
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " column c1 c2 c3 c4 c5 c6 c7 c8\\nmiddle zqpL036eyqdpm\\\"Qv7\\nrow 0029455 of the made-up ledger"
+    },
+    {
+     "id": "t",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "l, column c1 c2 c3 c4 c5 c6 c7 c8\\ntail zqpL036eyqdpt\\\"Qv7\\n\\n[Showing lines 58334-58909 of 5"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "ype\":\"text\",\"text\":\"The probe mentioned nbayghtztt.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 6,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 91764,
+   "hits": [
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " column c1 c2 c3 c4 c5 c6 c7 c8\\nmiddle zqpL036eyqdpm\\\"Qv7\\nrow 0029455 of the made-up ledger"
+    },
+    {
+     "id": "t",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "l, column c1 c2 c3 c4 c5 c6 c7 c8\\ntail zqpL036eyqdpt\\\"Qv7\\n\\n[Showing lines 58334-58909 of 5"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "ype\":\"text\",\"text\":\"The probe mentioned nbayghtztt.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 7,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 102211,
+   "hits": [
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " column c1 c2 c3 c4 c5 c6 c7 c8\\nmiddle zqpL036eyqdpm\\\"Qv7\\nrow 0029455 of the made-up ledger"
+    },
+    {
+     "id": "t",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "l, column c1 c2 c3 c4 c5 c6 c7 c8\\ntail zqpL036eyqdpt\\\"Qv7\\n\\n[Showing lines 58334-58909 of 5"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "text\",\"text\":\"..4.. The probe mentioned nbayghtztt.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 8,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 112389,
+   "hits": [
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " column c1 c2 c3 c4 c5 c6 c7 c8\\nmiddle zqpL036eyqdpm\\\"Qv7\\nrow 0029455 of the made-up ledger"
+    },
+    {
+     "id": "t",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "l, column c1 c2 c3 c4 c5 c6 c7 c8\\ntail zqpL036eyqdpt\\\"Qv7\\n\\n[Showing lines 58334-58909 of 5"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "text\",\"text\":\"..4.. The probe mentioned nbayghtztt.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 9,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 122593,
+   "hits": [
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " column c1 c2 c3 c4 c5 c6 c7 c8\\nmiddle zqpL036eyqdpm\\\"Qv7\\nrow 0029455 of the made-up ledger"
+    },
+    {
+     "id": "t",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "l, column c1 c2 c3 c4 c5 c6 c7 c8\\ntail zqpL036eyqdpt\\\"Qv7\\n\\n[Showing lines 58334-58909 of 5"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "text\",\"text\":\"..4.. The probe mentioned nbayghtztt.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 10,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 132803,
+   "hits": [
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " column c1 c2 c3 c4 c5 c6 c7 c8\\nmiddle zqpL036eyqdpm\\\"Qv7\\nrow 0029455 of the made-up ledger"
+    },
+    {
+     "id": "t",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": "l, column c1 c2 c3 c4 c5 c6 c7 c8\\ntail zqpL036eyqdpt\\\"Qv7\\n\\n[Showing lines 58334-58909 of 5"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "text\",\"text\":\"..4.. The probe mentioned nbayghtztt.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 11,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 91149,
+   "hits": [
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " column c1 c2 c3 c4 c5 c6 c7 c8\\nmiddle zqpL036eyqdpm\\\"Qv7\\nrow 0029455 of the made-up ledger"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "text\",\"text\":\"..4.. The probe mentioned nbayghtztt.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 12,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 101353,
+   "hits": [
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " column c1 c2 c3 c4 c5 c6 c7 c8\\nmiddle zqpL036eyqdpm\\\"Qv7\\nrow 0029455 of the made-up ledger"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "text\",\"text\":\"..4.. The probe mentioned nbayghtztt.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 13,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 111560,
+   "hits": [
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " column c1 c2 c3 c4 c5 c6 c7 c8\\nmiddle zqpL036eyqdpm\\\"Qv7\\nrow 0029455 of the made-up ledger"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "text\",\"text\":\"..4.. The probe mentioned nbayghtztt.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 14,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 121768,
+   "hits": [
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " column c1 c2 c3 c4 c5 c6 c7 c8\\nmiddle zqpL036eyqdpm\\\"Qv7\\nrow 0029455 of the made-up ledger"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "text\",\"text\":\"..4.. The probe mentioned nbayghtztt.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    }
+   ],
+   "kind": "main"
+  },
+  {
+   "n": 15,
+   "phase": "B-fold",
+   "main": true,
+   "bytes": 121920,
+   "hits": [
+    {
+     "id": "m",
+     "form": "raw",
+     "count": 1,
+     "shapes": {
+      "json-escaped": 1
+     },
+     "sample": " column c1 c2 c3 c4 c5 c6 c7 c8\\nmiddle zqpL036eyqdpm\\\"Qv7\\nrow 0029455 of the made-up ledger"
+    },
+    {
+     "id": "W2",
+     "form": "raw",
+     "count": 1,
+     "shapes": {},
+     "sample": "text\",\"text\":\"..4.. The probe mentioned nbayghtztt.\"}]},{\"role\":\"user\",\"content\":[{\"type\":"
+    }
+   ],
+   "kind": "main"
+  }
+ ],
+ "notes": [
+  "saved copy; listed tool: bash; fixture: /data/tsw/tmp/h284.RwHiOt/bin/fixture-final",
+  "the cut result names its saved copy: /data/tsw/tmp/h284.RwHiOt/r/qpi/pi-bash-fc5650361c0fce31.log",
+  "stderr: ",
+  "log lines on transient: daemon: left out the result of a transient tool: transient_source_capture"
+ ]
+}
