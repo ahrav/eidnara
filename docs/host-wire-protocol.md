@@ -3190,6 +3190,12 @@ request of the session follows it. A pass that answers `PASSTHROUGH` classifies 
 skipped, and `accepted` does not acknowledge durable queueing of a held or skipped fragment. Neither plugin's search
 returns a hit from content withheld under this rule.
 
+On a route whose list names a tool or cannot be read, a summary that the harness made itself is withheld as a transient
+result is. These are Pi's compaction summary and branch summary and OpenCode's summary message. The daemon writes
+neither the text of such a summary nor a digest of it, and stores its place, its kind and its token count. The History
+Summarizer is shown `[harness summary withheld; bytes=N]` in its place, and source capture publishes no unit of it. Until
+a history segment covers it, a summary that the native derivation keeps goes to the model as any message does.
+
 Of the selected reference memories, up to
 32 are ranked by BM25 (k1 1.2, b 0.75, over the project's memory summaries)
 against each message of the batch on its own, a memory taking its best
