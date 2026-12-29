@@ -787,8 +787,9 @@ async fn a_project_that_is_gone_is_named_once_a_directory_stands_at_its_path() {
 
 /// What the daemon's capture writes: a statement and a correction whose sentence names the old value, each approved by
 /// a statement record. Erased by the id of either revision, no row of the Kernel store holds the old value. What was
-/// captured under a name, in a project of a harness, is erased where the command gives that name beside the directory, and
-/// what was captured under none is erased on both routes, its statement records with it.
+/// captured under a name, in a project of a harness, is erased where the command gives that name beside the directory, is
+/// no memory where it gives another or none, and what was captured under none is erased on both routes, its statement
+/// records with it.
 #[tokio::test]
 async fn a_captured_statement_and_its_correction_are_erased_by_the_id_of_either() {
     const STATED: &str = "The staging deploy port is 4321zq.";
@@ -882,6 +883,8 @@ async fn a_captured_statement_and_its_correction_are_erased_by_the_id_of_either(
         if principal.is_some() {
             let refused = (1, Value::Null, NO_MEMORY_IN_DIRECTORY.to_owned());
             assert_eq!(erase_in(&root, &args, &ids[erased].0), refused);
+            let of_bob = [&args[..], &["--principal", "bob"]].concat();
+            assert_eq!(erase_in(&root, &of_bob, &ids[erased].0), refused);
         }
         if let Some(eraser) = eraser {
             args.extend(["--principal", eraser]);
