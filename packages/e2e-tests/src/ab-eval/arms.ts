@@ -36,6 +36,7 @@ import {
     ensureSandboxScript,
     nodeRoot,
     opencodeBinary,
+    runsEidnara,
     sandboxKeep,
     sandboxPath,
     shellQuote,
@@ -47,6 +48,15 @@ const PI_PLUGIN_ROOT = join(REPO_ROOT, "packages/pi-plugin");
 export const MODEL = "global.anthropic.claude-opus-5-6";
 export const MODEL_REF = `amazon-bedrock/${MODEL}`;
 export const CONTEXT_LIMIT = 200_000;
+
+/** The model of an arm's harness and of the product's own calls, and the limits that both are told. */
+export interface ArmModel {
+    id: string;
+    contextTokens: number;
+    outputTokens: number;
+}
+
+const DEFAULT_MODEL: ArmModel = { id: MODEL, contextTokens: CONTEXT_LIMIT, outputTokens: 8192 };
 
 /** A timed-out prompt gets this long to stop after its abort before the arm fails. */
 const DRAIN_MS = 60_000;
@@ -60,8 +70,11 @@ const DUMMY_AWS = {
 export interface ArmSpec {
     name: string;
     harness: "pi" | "opencode";
-    /** Beside the harness: nothing, two tools over a plain log of the arm's turns, or Eidnara. */
-    memory: "none" | "keyed" | "eidnara";
+    /**
+     * Beside the harness: nothing, two tools over a plain log of the arm's turns, Eidnara, or
+     * Eidnara with its memory turned off in the user's file.
+     */
+    memory: "none" | "keyed" | "eidnara" | "eidnara_off";
     stripClosureTemperature: boolean;
 }
 
@@ -109,7 +122,9 @@ export interface ArmContext {
     workdir: string;
     /** Directory holding the sandbox script; empty when arms run unsandboxed. */
     sandboxDir: string;
-    /** Refuse main-harness requests past `CONTEXT_LIMIT`, as a model with that window does. */
+    /** `MODEL` by default. */
+    model?: ArmModel;
+    /** Refuse main-harness requests past the model's window, as a model with that window does. */
     enforceWindow: boolean;
     onCall: (record: CallRecord) => void;
     fixtureBin: string;
@@ -117,17 +132,17 @@ export interface ArmContext {
     upstream?: Upstream;
 }
 
-function eidnaraUserConfig(connectionFile: string): Record<string, unknown> {
+function eidnaraUserConfig({ connectionFile, modelRef, spec }: Arm): Record<string, unknown> {
     return {
         enabled: true,
         host: { connection_file: connectionFile },
         execute_threshold_percentage: 65,
         protected_tags: 20,
         history_budget_percentage: 0.15,
-        history_summarizer: { model: MODEL_REF },
-        context_researcher: { model: MODEL_REF },
+        history_summarizer: { model: modelRef },
+        context_researcher: { model: modelRef },
         memory: {
-            enabled: true,
+            enabled: spec.memory !== "eidnara_off",
             auto_promote: true,
             auto_capture: true,
             auto_search: { enabled: true },
@@ -136,14 +151,15 @@ function eidnaraUserConfig(connectionFile: string): Record<string, unknown> {
     };
 }
 
-function treeBytes(dir: string): number {
+/** The bytes of the files under `dir` whose name ends with `suffix`. */
+function treeBytes(dir: string, suffix = ""): number {
     if (!existsSync(dir)) return 0;
     let total = 0;
     const walk = (d: string) => {
         for (const entry of readdirSync(d, { withFileTypes: true })) {
             const p = join(d, entry.name);
             if (entry.isDirectory()) walk(p);
-            else if (entry.isFile()) {
+            else if (entry.isFile() && entry.name.endsWith(suffix)) {
                 try {
                     total += Bun.file(p).size;
                 } catch {
@@ -163,18 +179,22 @@ export abstract class Arm {
     hostDataDir: string;
     /** Holds a keyed arm's log and its server's call log. */
     readonly keyedDir: string;
+    readonly model: ArmModel;
+    readonly modelRef: string;
 
     constructor(
         readonly spec: ArmSpec,
         readonly ctx: ArmContext,
     ) {
+        this.model = ctx.model ?? DEFAULT_MODEL;
+        this.modelRef = `amazon-bedrock/${this.model.id}`;
         const common = {
             arm: spec.name,
             workdir: ctx.workdir,
             dumpDir: ctx.resultsDir,
             onCall: ctx.onCall,
             upstream: ctx.upstream,
-            ...(ctx.enforceWindow ? { windowTokens: CONTEXT_LIMIT } : {}),
+            ...(ctx.enforceWindow ? { windowTokens: this.model.contextTokens } : {}),
         };
         this.main = new BedrockGateway({ ...common, role: "main", stripTemperature: false });
         this.closure = new BedrockGateway({
@@ -194,7 +214,7 @@ export abstract class Arm {
             for (const file of [TURNS_FILE, CALLS_FILE])
                 writeFileSync(join(this.keyedDir, file), "");
         }
-        if (this.spec.memory !== "eidnara") return;
+        if (!runsEidnara(this.spec)) return;
         const sources = detectHarnessRuntimeSources();
         if (!sources.ok) throw new Error(`harness runtime sources: ${sources.reason}`);
         const runtimeDir = join(this.ctx.root, "runtime");
@@ -219,7 +239,7 @@ export abstract class Arm {
             startTimeoutMs: 300_000,
             harnessRuntime,
             credentialSource: DUMMY_AWS,
-            daemonConfig: { history_summarizer: { module_model: MODEL_REF } },
+            daemonConfig: { history_summarizer: { module_model: this.modelRef } },
         });
     }
 
@@ -260,6 +280,11 @@ export abstract class Arm {
         if (this.spec.memory !== "keyed" || lived === undefined) return;
         const tools = lived.exchanges.filter(({ name }) => !this.keyedTools().includes(name));
         this.keyedFile(TURNS_FILE, (path) => appendRow(path, { ...turn, tools }));
+    }
+
+    /** The log of a keyed arm as it stands. */
+    keyedLog(): Buffer {
+        return this.keyedFile(TURNS_FILE, readUnlinked);
     }
 
     /** Copies a keyed arm's call log to its results, whose own `calls.jsonl` holds the model calls. */
@@ -312,7 +337,7 @@ export abstract class Arm {
         if (!alive(this.harnessPid())) {
             throw new Error(`the harness is not running after turn ${key}`);
         }
-        if (this.spec.memory === "eidnara" && !alive(this.hostPid())) {
+        if (runsEidnara(this.spec) && !alive(this.hostPid())) {
             throw new Error(`the host is not running after turn ${key}`);
         }
         const offered = this.main.mainTurn(key)?.offered;
@@ -344,9 +369,15 @@ export abstract class Arm {
             // An arm without a daemon has none of these files, which count 0.
             eidnara: treeBytes(join(this.hostDataDir, "eidnara")),
             closures: treeBytes(join(this.hostDataDir, "harness-closures")),
-            keyedLog:
-                this.spec.memory === "keyed" ? this.keyedFile(TURNS_FILE, readUnlinked).length : 0,
+            keyedLog: this.spec.memory === "keyed" ? this.keyedLog().length : 0,
         };
+    }
+
+    /** What the daemon's stores hold on disk, their write-ahead logs and shared-memory files apart. */
+    storeBytes(): { file: number; wal: number; shm: number } {
+        const stores = join(this.hostDataDir, "eidnara/context");
+        const [wal, shm] = [treeBytes(stores, "-wal"), treeBytes(stores, "-shm")];
+        return { file: treeBytes(stores) - wal - shm, wal, shm };
     }
 
     /** Every teardown step runs; a harness or host that would not stop fails the arm afterwards. */
@@ -400,6 +431,7 @@ class RpcOutputError extends Error {}
 export function piArmLaunch(
     spec: Pick<ArmSpec, "memory">,
     piInstall: string,
+    modelRef = MODEL_REF,
 ): { args: string[]; switches: Record<string, string> } {
     const args = [
         piClosureEntrypoint(piInstall),
@@ -410,10 +442,10 @@ export function piArmLaunch(
         "--no-prompt-templates",
         "--no-themes",
     ];
-    if (spec.memory === "eidnara") args.push("--extension", PI_PLUGIN_ROOT);
+    if (runsEidnara(spec)) args.push("--extension", PI_PLUGIN_ROOT);
     // `--no-extensions` turns Pi's own MCP client off with the rest.
     if (spec.memory === "keyed") args.push("--extension", "builtin:mcp");
-    args.push("--model", MODEL_REF);
+    args.push("--model", modelRef);
     // The main process writes its cache for five minutes, the duration that the reports price.
     return {
         args,
@@ -451,8 +483,8 @@ export class PiArm extends Arm {
         const settings = {
             packages: [],
             defaultProvider: "amazon-bedrock",
-            defaultModel: MODEL,
-            enabledModels: [MODEL_REF],
+            defaultModel: this.model.id,
+            enabledModels: [this.modelRef],
             compaction: { enabled: true },
             retry: { enabled: true },
             defaultThinkingLevel: "off",
@@ -466,13 +498,13 @@ export class PiArm extends Arm {
                     baseUrl: this.main.h2Url,
                     models: [
                         {
-                            id: MODEL,
+                            id: this.model.id,
                             name: "Claude Opus 5.6 (eval)",
                             api: "bedrock-converse-stream",
                             reasoning: false,
                             input: ["text"],
-                            contextWindow: CONTEXT_LIMIT,
-                            maxTokens: 8192,
+                            contextWindow: this.model.contextTokens,
+                            maxTokens: this.model.outputTokens,
                             cost: PRICE,
                         },
                     ],
@@ -480,10 +512,10 @@ export class PiArm extends Arm {
             },
         };
         writeFileSync(join(this.agentDir, "models.json"), JSON.stringify(models, null, 2));
-        if (this.spec.memory === "eidnara") {
+        if (runsEidnara(this.spec)) {
             const path = join(this.configDir, "eidnara", "eidnara.jsonc");
             mkdirSync(join(this.configDir, "eidnara"), { recursive: true });
-            writeFileSync(path, JSON.stringify(eidnaraUserConfig(this.connectionFile), null, 2));
+            writeFileSync(path, JSON.stringify(eidnaraUserConfig(this), null, 2));
         }
         if (this.spec.memory === "keyed") {
             const [command, ...args] = this.keyedCommand();
@@ -495,7 +527,7 @@ export class PiArm extends Arm {
 
     async openSession(_index: number): Promise<void> {
         this.writeConfigs();
-        const { args, switches } = piArmLaunch(this.spec, ensurePiInstall());
+        const { args, switches } = piArmLaunch(this.spec, ensurePiInstall(), this.modelRef);
         const env = inheritedHarnessEnv(process.env);
         Object.assign(env, DUMMY_AWS, {
             HOME: join(this.ctx.root, "home"),
@@ -649,11 +681,11 @@ export class OpencodeArm extends Arm {
 
     async openSession(_index: number): Promise<void> {
         const extra: Record<string, unknown> = {
-            model: MODEL_REF,
-            small_model: MODEL_REF,
+            model: this.modelRef,
+            small_model: this.modelRef,
             share: "disabled",
         };
-        if (this.spec.memory !== "eidnara") {
+        if (!runsEidnara(this.spec)) {
             extra.plugin = [];
             extra.compaction = { auto: true, prune: true };
         }
@@ -679,19 +711,19 @@ export class OpencodeArm extends Arm {
             existingEnv: this.env,
             // An Eidnara arm brings its own host and no other arm has one.
             provisionHost: false,
-            modelContextLimit: CONTEXT_LIMIT,
-            modelOutputLimit: 8192,
-            modelId: MODEL,
+            modelContextLimit: this.model.contextTokens,
+            modelOutputLimit: this.model.outputTokens,
+            modelId: this.model.id,
             bedrock: {
                 baseURL: this.main.http1Url,
                 region: DUMMY_AWS.AWS_REGION,
-                model: MODEL,
+                model: this.model.id,
                 anthropicSentinelURL: this.main.http1Url,
             },
             openCodeConfigExtra: extra,
-            ...(this.spec.memory === "eidnara"
+            ...(runsEidnara(this.spec)
                 ? {
-                      eidnaraConfig: eidnaraUserConfig(this.connectionFile),
+                      eidnaraConfig: eidnaraUserConfig(this),
                       userHostConnectionFile: this.connectionFile,
                   }
                 : {}),
@@ -728,7 +760,7 @@ export class OpencodeArm extends Arm {
                 client.session.prompt({
                     path: { id: sid },
                     body: {
-                        model: { providerID: "amazon-bedrock", modelID: MODEL },
+                        model: { providerID: "amazon-bedrock", modelID: this.model.id },
                         parts: [{ type: "text", text }],
                     },
                 }),

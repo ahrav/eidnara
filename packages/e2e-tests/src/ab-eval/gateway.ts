@@ -17,8 +17,9 @@ import {
     ConverseCommand,
     ConverseStreamCommand,
 } from "@aws-sdk/client-bedrock-runtime";
-import { callerOf } from "../bedrock-peer/answers";
+import { type ConverseRequest, callerOf } from "../bedrock-peer/answers";
 import { encodeEvent } from "../bedrock-peer/eventstream";
+import { textOf } from "./keyed-log";
 import { carries, type Turn } from "./world";
 
 export type Caller =
@@ -33,6 +34,14 @@ export type Caller =
     | "other"
     /** The gateway refused the request before any provider call: unknown route or malformed body. */
     | "rejected";
+
+/** The callers of the product's own model calls, whichever gateway they come to. */
+export const PRODUCT_CALLERS: readonly Caller[] = [
+    "history_summarizer",
+    "memory_capture",
+    "memory_classifier",
+    "context_researcher",
+];
 
 export interface CallRecord {
     ts: number;
@@ -129,15 +138,25 @@ function blockText(blocks: Array<Record<string, unknown>> | undefined): string {
         .join("\n");
 }
 
-export function classify(body: ConverseBody): Caller {
-    const system = blockText(body.system);
+/** What a request shows the model beside its tool list. Its JSON would join an escaped line break to the word behind it. */
+export function requestText({ system, messages }: ConverseBody): string {
+    return textOf([system, (messages ?? []).map(({ content }) => content)]);
+}
+
+export function converseRequest(body: ConverseBody): ConverseRequest {
     const messages = body.messages ?? [];
     const lastUser = [...messages].reverse().find((m) => m.role === "user");
-    const eidnara = callerOf({
-        system,
+    return {
+        system: blockText(body.system),
         messages: messages.map((m) => blockText(m.content)).join("\n"),
         lastUser: blockText(lastUser?.content),
-    });
+    };
+}
+
+export function classify(body: ConverseBody): Caller {
+    const request = converseRequest(body);
+    const { system } = request;
+    const eidnara = callerOf(request);
     if (eidnara !== "conversation") return eidnara;
     const tools = body.toolConfig?.tools ?? [];
     if (system.includes("title generator")) return "title";
@@ -159,7 +178,7 @@ export interface ToolExchange {
 }
 
 /** The index of the user's last text, which a turn starts with, or -1; tool results are user messages too. */
-function turnStart(messages: Messages): number {
+export function turnStart(messages: Messages): number {
     let at = messages.length - 1;
     for (; at >= 0; at--) {
         const { role, content } = messages[at];
@@ -177,7 +196,7 @@ function promptAt(messages: Messages, prompt = ""): number {
 }
 
 /** The tool calls a request holds behind the message at `start`. */
-function turnExchanges(messages: Messages, start: number): ToolExchange[] {
+export function turnExchanges(messages: Messages, start: number): ToolExchange[] {
     const blocks = messages.slice(start + 1).flatMap((m) => m.content) as Array<{
         toolUse?: { toolUseId: string; name: string; input: unknown };
         toolResult?: { toolUseId: string; content?: Array<Record<string, unknown>> };
@@ -192,6 +211,29 @@ function turnExchanges(messages: Messages, start: number): ToolExchange[] {
     return blocks.flatMap(({ toolUse: use }) =>
         use ? [{ name: use.name, input: use.input, output: outputs.get(use.toolUseId) ?? "" }] : [],
     );
+}
+
+/** The events of an answer, each its type and its member, up to the metadata that ends a stream. */
+export type AnswerEvents = Array<[string, unknown]>;
+
+export function textEvents(text: string): AnswerEvents {
+    return [
+        ["messageStart", { role: "assistant" }],
+        ["contentBlockDelta", { contentBlockIndex: 0, delta: { text } }],
+        ["contentBlockStop", { contentBlockIndex: 0 }],
+        ["messageStop", { stopReason: "end_turn" }],
+    ];
+}
+
+export function toolUseEvents(toolUseId: string, name: string, input: unknown): AnswerEvents {
+    const call = { toolUse: { input: JSON.stringify(input) } };
+    return [
+        ["messageStart", { role: "assistant" }],
+        ["contentBlockStart", { contentBlockIndex: 0, start: { toolUse: { toolUseId, name } } }],
+        ["contentBlockDelta", { contentBlockIndex: 0, delta: call }],
+        ["contentBlockStop", { contentBlockIndex: 0 }],
+        ["messageStop", { stopReason: "tool_use" }],
+    ];
 }
 
 function orphanToolResult(body: ConverseBody): boolean {
@@ -319,6 +361,9 @@ interface MainTurn {
 export class BedrockGateway {
     scope: TurnScope | null = null;
     forwardedCalls = 0;
+    /** The requests that have come in and stand in no record yet. */
+    inFlight = 0;
+    private readonly openCalls = new Set<AbortController>();
     /** Forwarded calls by the turn they began under, since a call can finish during a later turn. */
     private readonly forwardedByTurn = new Map<string, number>();
     scriptMismatches = 0;
@@ -327,6 +372,7 @@ export class BedrockGateway {
     private readonly client: BedrockRuntimeClient;
     private readonly upstream: Upstream;
     private newest: MainTurn = { turn: null, offered: [], exchanges: [] };
+    private newestRequest: ConverseBody = {};
     private toolSeq = 0;
     private dumped = 0;
     retries = 0;
@@ -420,6 +466,14 @@ export class BedrockGateway {
         );
     }
 
+    /**
+     * Ends the harness's open calls, for a caller that has stopped the harness's turn. Bun's HTTP/1 server does not
+     * tell of a client that went away ahead of the first byte, so such a call would else stay open.
+     */
+    abandonCalls(): void {
+        for (const call of this.openCalls) call.abort();
+    }
+
     /** Forwarded calls recorded under `turn`, wherever in the run they completed. */
     forwardedCallsFor(turn: string): number {
         return this.forwardedByTurn.get(turn) ?? 0;
@@ -430,7 +484,13 @@ export class BedrockGateway {
         return this.newest.turn === turn ? this.newest : undefined;
     }
 
+    /** The last request that `mainTurn` read under `turn`. */
+    mainRequest(turn: string): ConverseBody | undefined {
+        return this.newest.turn === turn ? this.newestRequest : undefined;
+    }
+
     private record(record: CallRecord): void {
+        this.inFlight--;
         if (record.caller !== "main_scripted") {
             this.forwardedCalls++;
             if (record.turn !== null) {
@@ -441,6 +501,7 @@ export class BedrockGateway {
     }
 
     private async handle(received: Received, sink: Sink): Promise<void> {
+        this.inFlight++;
         const started = performance.now();
         const route = ROUTE.exec(received.path.split("?", 1)[0] as string);
         // A request the gateway refuses is still a model call the harness made, and the record
@@ -499,18 +560,20 @@ export class BedrockGateway {
             requestBytes: received.body.length,
             toolsOffered,
         };
-        // The agent's own requests hold the driver's prompt, and so do a title's and a compaction's. A
-        // subagent's does not, unless its task quotes the prompt whole, nor does a late one of an earlier
+        // The agent's own requests hold the driver's prompt, and so do a title's, a compaction's and the
+        // product's own. A subagent's does not, unless its task quotes the prompt whole, nor does a late one of an earlier
         // turn, unless that turn had the same prompt, or one whose compaction cut the prompt. A request
         // without the prompt leaves what the turn has.
         const messages = body.messages ?? [];
         const start = promptAt(messages, scope?.turn?.user);
-        if (start >= 0 && caller !== "title" && caller !== "native_compaction") {
+        const others = ["title", "native_compaction", ...PRODUCT_CALLERS];
+        if (start >= 0 && !others.includes(caller)) {
             this.newest = {
                 turn: base.turn,
                 offered: this.newest.turn === base.turn ? this.newest.offered : toolsOffered,
                 exchanges: turnExchanges(messages, start),
             };
+            this.newestRequest = body;
         }
         // Scripted turns report the same estimate as their usage, so a harness compacts on the
         // count this gate refuses at.
@@ -584,7 +647,7 @@ export class BedrockGateway {
         await this.forward(modelId, streaming, body, sink, base, started, deadlineAt);
     }
 
-    private scriptedStep(body: ConverseBody, turn: Turn): Array<[string, unknown]> | null {
+    private scriptedStep(body: ConverseBody, turn: Turn): AnswerEvents | null {
         const messages = body.messages ?? [];
         const anchor = turnStart(messages);
         if (anchor < 0) return null;
@@ -596,14 +659,7 @@ export class BedrockGateway {
             return null;
         const done = messages.slice(anchor + 1).filter((m) => m.role === "assistant").length;
         const step = turn.steps[done] ?? { kind: "text" as const, text: "Done." };
-        if (step.kind === "text") {
-            return [
-                ["messageStart", { role: "assistant" }],
-                ["contentBlockDelta", { contentBlockIndex: 0, delta: { text: step.text } }],
-                ["contentBlockStop", { contentBlockIndex: 0 }],
-                ["messageStop", { stopReason: "end_turn" }],
-            ];
-        }
+        if (step.kind === "text") return textEvents(step.text);
         const spec = (body.toolConfig?.tools ?? []).find(
             (tool) => tool.toolSpec?.name === step.tool,
         )?.toolSpec;
@@ -618,19 +674,7 @@ export class BedrockGateway {
             if ("description" in props) input.description = step.description;
         }
         const toolUseId = `tooluse_ab${(++this.toolSeq).toString(36)}${Date.now().toString(36)}`;
-        return [
-            ["messageStart", { role: "assistant" }],
-            [
-                "contentBlockStart",
-                { contentBlockIndex: 0, start: { toolUse: { toolUseId, name: step.tool } } },
-            ],
-            [
-                "contentBlockDelta",
-                { contentBlockIndex: 0, delta: { toolUse: { input: JSON.stringify(input) } } },
-            ],
-            ["contentBlockStop", { contentBlockIndex: 0 }],
-            ["messageStop", { stopReason: "tool_use" }],
-        ];
+        return toolUseEvents(toolUseId, step.tool, input);
     }
 
     private async forward(
@@ -665,11 +709,14 @@ export class BedrockGateway {
             delete inference.temperature;
             this.temperatureStripped++;
         }
+        const open = new AbortController();
+        if (!PRODUCT_CALLERS.includes(base.caller)) this.openCalls.add(open);
+        const signal = AbortSignal.any([sink.signal, open.signal]);
         let localRetries = 0;
         const send = (command: ConverseStreamCommand | ConverseCommand): Promise<any> =>
-            sendWithRetry(() => this.upstream(command, { abortSignal: sink.signal }), {
+            sendWithRetry(() => this.upstream(command, { abortSignal: signal }), {
                 deadlineAt,
-                signal: sink.signal,
+                signal,
                 onRetry: () => {
                     this.retries++;
                     localRetries++;
@@ -685,7 +732,7 @@ export class BedrockGateway {
                 for await (const event of response.stream as AsyncIterable<
                     Record<string, unknown>
                 >) {
-                    if (sink.signal.aborted) {
+                    if (signal.aborted) {
                         // The harness gave up on this response, so the call ended short of
                         // the provider's final event.
                         status = 499;
@@ -714,8 +761,8 @@ export class BedrockGateway {
                 // short is incomplete, whether the harness went away or the provider's stream
                 // ended early.
                 if (!(stopped && metadata) && status === 200) {
-                    status = sink.signal.aborted ? 499 : 502;
-                    error = sink.signal.aborted
+                    status = signal.aborted ? 499 : 502;
+                    error = signal.aborted
                         ? "client disconnected before the stream ended"
                         : "the stream ended before messageStop and metadata";
                 }
@@ -745,6 +792,7 @@ export class BedrockGateway {
                 );
             }
         }
+        this.openCalls.delete(open);
         sink.end();
         // A provider refusal of the request's shape (400) is the evidence a harness or Eidnara
         // defect leaves, so the first few of each class are kept with their bodies.

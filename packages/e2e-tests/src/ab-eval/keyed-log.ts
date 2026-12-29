@@ -75,9 +75,15 @@ export function lookup(path: string, { id }: { id: string }): KeyedRow | undefin
 }
 
 /** The names and values a tool input holds, as text; its JSON form would join an escaped line break to the word behind it. */
-function textOf(value: unknown): string {
+export function textOf(value: unknown): string {
     if (value === null || typeof value !== "object") return String(value);
     return (Array.isArray(value) ? value : Object.entries(value).flat()).map(textOf).join("\n");
+}
+
+/** What the turn of a row said and did, as the text that a search reads. */
+export function rowText({ user, tools, answer }: KeyedRow): string {
+    const used = tools.flatMap((tool) => [tool.name, textOf(tool.input), tool.output]);
+    return [user, ...used, answer].join("\n");
 }
 
 /**
@@ -104,8 +110,7 @@ export function search(
     if (words.length === 0) return hits;
     for (const row of rows(path).reverse()) {
         if (hits.length >= limit) break;
-        const used = row.tools.flatMap((tool) => [tool.name, textOf(tool.input), tool.output]);
-        const text = [row.user, ...used, row.answer].join("\n");
+        const text = rowText(row);
         const places = words.map((word) => text.search(word));
         if (places.includes(-1)) continue;
         const from = Math.min(Math.max(...places) - SNIPPET / 2, text.length - SNIPPET);

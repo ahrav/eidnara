@@ -48,6 +48,16 @@ describe("Pi arm process", () => {
         }
     });
 
+    it("loads the plugin with its memory off as with it on, under the model that a run names", () => {
+        const launch = (memory: "eidnara" | "eidnara_off", model?: string) =>
+            piArmLaunch({ memory }, "/install", model).args;
+        expect(launch("eidnara_off")).toEqual(launch("eidnara"));
+        expect(launch("eidnara_off", "amazon-bedrock/invented").slice(-2)).toEqual([
+            "--model",
+            "amazon-bedrock/invented",
+        ]);
+    });
+
     it("keeps ambient secrets out of the agent's inherited environment", () => {
         const env = inheritedHarnessEnv({
             PATH: "/usr/bin",

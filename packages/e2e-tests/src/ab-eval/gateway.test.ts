@@ -744,6 +744,16 @@ describe("what a request offers and what its turn did", () => {
             const summarizer = text("You are a context summarization assistant.");
             await send("converse", { system: summarizer, messages: earlier });
             expect(gateway.mainTurn("0:1")).toEqual(lived);
+            // And so does the product's reading of the user's message, which quotes it.
+            const quoted = `{"messages":["An invented second turn."],"existing_memories":[]}`;
+            await send("converse", {
+                system: text("Extract durable project memory from the new messages."),
+                messages: [{ role: "user", content: text(quoted) }],
+            });
+            expect(records.at(-1)?.caller).toBe("memory_capture");
+            expect(gateway.mainTurn("0:1")).toEqual(lived);
+            expect(gateway.mainRequest("0:1")?.messages as unknown).toEqual(last);
+            expect(gateway.mainRequest("0:2")).toBeUndefined();
             const asked = "An invented second turn.";
             const go = { role: "user", content: text("Continue if you have next steps.") };
             const child = [
@@ -820,6 +830,59 @@ describe("what a request offers and what its turn did", () => {
                 { name: "bash", input: { command: "pwd" }, output: "" },
             ]);
         } finally {
+            rmSync(dumpDir, { recursive: true, force: true });
+        }
+    });
+
+    it("ends the harness's open calls when asked, records them, and leaves the product's own", async () => {
+        const dumpDir = mkdtempSync(join(tmpdir(), "ab-gateway-"));
+        const records: CallRecord[] = [];
+        let finish = () => {};
+        const gateway = new BedrockGateway({
+            arm: "test",
+            role: "main",
+            workdir: dumpDir,
+            dumpDir,
+            stripTemperature: false,
+            onCall: (record) => records.push(record),
+            // A provider that answers when told to, and gives a call up when it is aborted.
+            upstream: (_, { abortSignal }) =>
+                new Promise((resolve, reject) => {
+                    const answered = finish;
+                    finish = () => {
+                        answered();
+                        resolve({ usage: { inputTokens: 3 } });
+                    };
+                    abortSignal.addEventListener("abort", () => reject(abortSignal.reason));
+                }),
+        });
+        const capture = {
+            system: text("Extract durable project memory from the new messages."),
+            messages: [{ role: "user", content: text('{"messages":[],"existing_memories":[]}') }],
+        };
+        const agent = {
+            messages: [{ role: "user", content: text("An invented prompt.") }],
+            toolConfig: { tools: [{ toolSpec: { name: "bash" } }] },
+        };
+        try {
+            await gateway.start();
+            const post = (body: unknown) =>
+                fetch(`${gateway.http1Url}/model/x/converse`, {
+                    method: "POST",
+                    body: JSON.stringify(body),
+                }).then(({ status }) => status);
+            const statuses = [post(agent), post(capture)];
+            while (gateway.inFlight < 2) await Bun.sleep(5);
+            gateway.abandonCalls();
+            expect(await statuses[0]).toBe(500);
+            expect(records.map(({ caller, status }) => [caller, status])).toEqual([["main", 500]]);
+            expect(gateway.inFlight).toBe(1);
+            finish();
+            expect(await statuses[1]).toBe(200);
+            expect(records.at(-1)).toMatchObject({ caller: "memory_capture", status: 200 });
+            expect(gateway.inFlight).toBe(0);
+        } finally {
+            await gateway.stop();
             rmSync(dumpDir, { recursive: true, force: true });
         }
     });
