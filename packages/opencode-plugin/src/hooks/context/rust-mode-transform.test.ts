@@ -5044,12 +5044,19 @@ describe("fail-open after an applied pass", () => {
     }
 
     it("a_refusal_that_stays_serves_the_last_form_without_the_memory_block", async () => {
-        const HISTORY = "<session-history>\n## 1-2 · A title\nTags ship.\n</session-history>";
-        const MEMORY = "<project-memory>\nmem_1: Deploy from main.\n</project-memory>";
-        const MASKED = "<project-memory>\nmem_1: Deploy from main.\nmem_2: [masked]";
+        const [SUMMARY, RULE, LATER] = [
+            "Tags ship.",
+            "Deploy from main.",
+            "The tag shipped.",
+        ] as const;
+        const HISTORY = `<session-history>\n## 1-2 · A title\n${SUMMARY}\n</session-history>`;
+        const MEMORY = `<project-memory>\nmem_1: ${RULE}\n</project-memory>`;
+        const MASKED = `<project-memory>\nmem_1: ${RULE}\nmem_2: [masked]`;
         const QUOTED = "It quotes:\n</session-history>\n\n<project-memory>\n";
         const END = "\n</project-memory>";
-        const SINCE = "## 3-3 · Another title\nThe tag shipped.";
+        const SINCE = `## 3-3 · Another title\n${LATER}`;
+        // The daemon escapes no document, so one can hold a placeholder.
+        const DOCS = "<project-docs>\nThe key was <REDACTED:secret>.\n</project-docs>";
         // The daemon gives the messages that it puts ahead no id.
         const ahead = (text: string | readonly string[]) => ({
             info: { role: "user", sessionID: "ses" },
@@ -5060,6 +5067,13 @@ describe("fail-open after an applied pass", () => {
             [whole, "native_payload_invalid", "failed", [HISTORY, SINCE]],
             // The daemon runs, and its memory store does not open.
             [whole, "storage_unavailable", "failed", [HISTORY, SINCE]],
+            // What stands ahead of the history stays.
+            [
+                `${DOCS}\n\n${whole}`,
+                "native_payload_invalid",
+                "failed",
+                [`${DOCS}\n\n${HISTORY}`, SINCE],
+            ],
             [whole, "starting", "starting", [whole, SINCE]],
             [whole, "startup_timeout", "absent", [whole, SINCE]],
             [whole, "connections_full", "full", [whole, SINCE]],
@@ -5125,6 +5139,13 @@ describe("fail-open after an applied pass", () => {
                 return { own, sent: output.messages };
             };
             const warn = spyOn(logger.sessionLog, "warn");
+            const others = (["debug", "info", "error"] as const).map((level) =>
+                spyOn(logger.sessionLog, level),
+            );
+            // A call without a level is the module's own member, which has the four levels as its own.
+            const levelled = logger.sessionLog;
+            const bare = Object.assign(spyOn(logger, "sessionLog"), levelled);
+            const logs = [warn, ...others, bare];
             try {
                 await send(3);
                 // Behind a request that does not fit, the next one looks for a boundary and fails there.
@@ -5134,7 +5155,7 @@ describe("fail-open after an applied pass", () => {
                     [6, 2, paused],
                 ] as const) {
                     fault = error;
-                    warn.mockClear();
+                    for (const log of logs) log.mockClear();
                     const { own, sent } = await send(count);
                     const expected = served ? [...served.map(ahead), ...own.slice(3)] : own;
                     expect([code, sent]).toEqual([code, expected]);
@@ -5143,6 +5164,25 @@ describe("fail-open after an applied pass", () => {
                     expect(
                         lines.some((line) => line.includes("without the project's memory")),
                     ).toBe(later === "failed" && served !== undefined);
+                    // The lines of the pass name the form and quote none of it. The logger writes an error's words and
+                    // every other value as JSON.
+                    const written = logs
+                        .flatMap((log) => log.mock.calls)
+                        .map((call) =>
+                            JSON.stringify(call, (_, value) => {
+                                if (!(value instanceof Error)) return value;
+                                const { message, cause, errors } = value as AggregateError;
+                                return { ...value, message, cause, errors };
+                            }),
+                        );
+                    expect(written.some((line) => line.includes("rust pass: "))).toBe(true);
+                    expect(
+                        written.filter((line) =>
+                            [SUMMARY, RULE, LATER, "<session-history>", "<project-"].some((text) =>
+                                line.includes(text),
+                            ),
+                        ),
+                    ).toEqual([]);
                     fault = tooLarge;
                     const { own: rest, sent: uncut } = await send(count);
                     expect(uncut).toEqual([ahead(m0), ahead(SINCE), ...rest.slice(3)]);
@@ -5150,7 +5190,7 @@ describe("fail-open after an applied pass", () => {
                 fault = undefined;
                 expect((await send(6)).sent).toEqual([ahead(m0), ahead(SINCE)]);
             } finally {
-                warn.mockRestore();
+                for (const log of logs) log.mockRestore();
             }
         }
     });

@@ -29,6 +29,8 @@ describe("the block of the project's memory", () => {
             [`${m0(TOLD)}${MEMORY}`, m0(TOLD)],
             [`${quoted}${MEMORY}`, quoted],
             [quoted, quoted],
+            // The closing tag ends the text and stands on no line of its own, so no block ends there.
+            [`${quoted} It quotes </project-memory>`, `${quoted} It quotes </project-memory>`],
             [MEMORY.trimStart(), ""],
             // A mask has taken the opening tag along.
             [`<session-history>\n${TOLD} [masked]\n</project-memory>`, undefined],
