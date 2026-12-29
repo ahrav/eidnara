@@ -4870,7 +4870,7 @@ mod tests {
     ///
     /// Fails an open that names the copy, one that tells the word at the open alone or to every caller, and one that
     /// leaves out a statement whose damage stands here. No damage is known that the switch to WAL, `BEGIN` or a fenced
-    /// write's own statements are the first to meet.
+    /// write's claim of the fence is the first to meet.
     #[test]
     fn the_engines_word_of_a_damaged_store_names_its_file_for_the_open_by_header() {
         let (root, d) = tmp();
@@ -4942,9 +4942,14 @@ mod tests {
                     std::fs::remove_file(&journal).expect("the journal stands");
                 }
             }
-            // Damage that comes between the inspection and the read-write connection, whose own look meets it.
-            for damaged in [&marker, &fence] {
-                std::fs::write(&path, &whole).expect("the whole store");
+            // Damage that comes between the two leases. Behind a whole store the read-write connection's own look meets
+            // it, and where no file stood the inspection under the second lease does.
+            for (stands, damaged) in [(true, &marker), (true, &fence), (false, &(100..200))] {
+                let before = match stands {
+                    true => std::fs::write(&path, &whole),
+                    false => std::fs::remove_file(&path),
+                };
+                before.expect("the path ahead of the open");
                 let (laid, damaged) = (path.clone(), damaged_in(damaged.clone()));
                 BETWEEN_LEASES.set(Some(Box::new(move || {
                     std::fs::write(laid, damaged).expect("in place");
@@ -4957,6 +4962,21 @@ mod tests {
             assert_told(read, malformed, by_header);
             let write = store.with_conn_fenced(|c| c.execute("DELETE FROM kv", []).map(drop));
             assert_told(write, malformed, by_header);
+            drop(store);
+            // Damage that comes to an open store whose connection holds no page in memory. A fenced write that runs no
+            // statement of its caller's meets the fence's page with its look ahead of the transaction, and the
+            // header's marks with its commit.
+            for damaged in [&[fence.clone()][..], &[36..40, 52..56]] {
+                std::fs::write(&path, &whole).expect("the whole store");
+                let store = open(&d, KV_BASELINE).expect("the whole store");
+                let forget = "PRAGMA wal_checkpoint(TRUNCATE); PRAGMA shrink_memory;";
+                let forgot = store.with_conn_unfenced(|c| c.execute_batch(forget));
+                forgot.expect("every page in the file alone");
+                let mut bytes = std::fs::read(&path).expect("the store");
+                damaged.iter().for_each(|at| bytes[at.clone()].fill(0xff));
+                std::fs::write(&path, bytes).expect("in place");
+                assert_told(store.with_conn_fenced(|_| Ok(())), malformed, by_header);
+            }
         }
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -4964,10 +4984,11 @@ mod tests {
     /// A store's files that change while the inspection reads them, as those of a copy that is still being put in place
     /// do, are not yet called damaged: the engine's word is that of a failed call, which a caller may try again. The same
     /// bytes at rest are, and the store opens once the rest of it has come. That holds for the look at a file alone and
-    /// for the one at a copy of a file and its journal.
+    /// for the one at a copy of a file and its journal or its log, and for a file that is written again at its length,
+    /// which the time of its last write alone tells.
     ///
-    /// Fails an inspection that calls a store damaged whatever happened to its files meanwhile, and one that looks at the
-    /// main file alone.
+    /// Fails an inspection that calls a store damaged whatever happened to its files meanwhile, one that looks at the
+    /// main file alone or leaves the log out, and one that compares no time.
     #[test]
     fn a_store_whose_files_change_under_the_inspection_is_not_yet_called_damaged() {
         let (root, d) = tmp();
@@ -4975,19 +4996,29 @@ mod tests {
         drop(open_sqlite(&d, KV_BASELINE).expect("the first open"));
         let whole = std::fs::read(&path).expect("the store");
         let half = &whole[..whole.len() / 2];
-        let journal = format!("{path}-journal");
+        let (journal, log) = (format!("{path}-journal"), format!("{path}-wal"));
         let refused = || open_sqlite_by_header(&d, KV_BASELINE).map(drop);
-        for (beside_a_journal, grows) in [(false, &path), (true, &path), (true, &journal)] {
+        // The file beside the store, the file that changes, and whether it grows or keeps its length.
+        for (beside, changes, grows) in [
+            (None, &path, true),
+            (Some(&journal), &path, true),
+            (Some(&journal), &journal, true),
+            (Some(&log), &log, true),
+            (None, &path, false),
+        ] {
             std::fs::write(&path, half).expect("half of the store");
-            if beside_a_journal {
-                std::fs::write(&journal, b"").expect("an empty journal");
+            if let Some(beside) = beside {
+                std::fs::write(beside, b"").expect("an empty file beside the store");
             }
-            let grows = grows.clone();
+            let changes = changes.clone();
             BEHIND_THE_STAMP.set(Some(Box::new(move || {
-                let file = std::fs::File::options().append(true).open(&grows);
-                let grown =
-                    file.and_then(|mut file| std::io::Write::write_all(&mut file, &[0; 512]));
-                grown.expect("the file grows");
+                let file = std::fs::File::options().append(true).open(&changes);
+                let mut file = file.expect("the file stands");
+                let changed = match grows {
+                    true => std::io::Write::write_all(&mut file, &[0; 512]),
+                    false => file.set_modified(std::time::UNIX_EPOCH),
+                };
+                changed.expect("the file changes");
             })));
             let changing = refused();
             assert!(
@@ -5000,6 +5031,7 @@ mod tests {
                 "{at_rest:?}"
             );
             let _ = std::fs::remove_file(&journal);
+            let _ = std::fs::remove_file(&log);
             std::fs::write(&path, &whole).expect("the whole store");
             refused().expect("the rest has come");
         }
