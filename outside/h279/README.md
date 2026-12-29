@@ -34,7 +34,7 @@ scripted model.
   twelve pairs, each capability alone against all off, and the two runs of one build against each other.
 - `rig/build.sh`, `rig/harness-install.sh`: the README's Install block as it was run.
 - `out/fingerprints-r1.json`, `out/fingerprints-r2.json`, `out/pairs.txt`, `out/cells-table.md`: what the tables
-  were written from. `out/records-out.tar.gz`: the 136 records `out/<cell>.json`. `<pi|oc>-<combo>-r1`, `-r2` are
+  were written from. `out/records-out.tar.gz`: the 134 records `out/<cell>.json`, with the two fingerprints beside them. `<pi|oc>-<combo>-r1`, `-r2` are
   the matrix; `-p1`, `-p2` the folding cells with a summarizer that quotes nothing; `-o1`, `-o2` the same with the
   obeying summarizer on the tip; `-q1`, `-q2` on the build of the first prototype commit and `-q3`, `-q4` on the
   build of the second; `pi-1111-t`, `oc-1111-t` the tool mode; `pilot*` the first trials.
