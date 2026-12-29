@@ -19,6 +19,9 @@ Commit 01c2975a2 (the block's line says whom an own record is for):
       tests::blocking_unit_tests::host_tests ("test operation must finish before the watchdog"); each passes when
       run by itself (--lib kernel_routes::chain::tests: 36 passed; --lib blocking_unit_tests::host_tests: 11 passed).
 
+Head ea382fd33:
+  RUSTDOCFLAGS="-D warnings" cargo doc -p portable-gateway -p portable-conformance -p daemon --no-deps --all-features --locked      exit 0
+
 Both commits:
   cargo fmt --all -- --check                                      exit 0
   bun scripts/check-doc-anchors.ts 491158677                      "no citation fails" (notices of moved lines alone)
