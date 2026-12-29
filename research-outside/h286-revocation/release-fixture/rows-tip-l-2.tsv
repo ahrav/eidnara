@@ -1,0 +1,4 @@
+H286	lines with no `end` among them	gateway, version 2	none	128 Finds	128	128 answer(s) with a marked record; the last answer 838.6 ms behind the write
+H286	lines with no `end` among them	gateway, version 2	none	512 Finds	512	512 answer(s) with a marked record; the last answer 3313.7 ms behind the write
+H286	lines with no `end` among them	gateway, version 2	none	128 Reads	128	128 answer(s) with a marked record; the last answer 178.5 ms behind the write
+H286	lines with no `end` among them	gateway, version 2	none	512 Reads	512	512 answer(s) with a marked record; the last answer 715.7 ms behind the write

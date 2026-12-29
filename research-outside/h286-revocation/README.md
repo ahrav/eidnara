@@ -42,3 +42,12 @@ cargo test -p daemon --all-features --locked --test outside_h286_prototype
 **Limits.** A debug build, a store of eleven or twelve records, one host. A plugin's route is driven by the test's
 own client, as the isolation set drives it; no Pi or OpenCode process and no model ran. The counts are exact and
 were equal in every run of an arm; the times show a shape and are no release build's figures.
+
+**Further runs.**
+
+- `release-fixture/`: both arms in the release profile over the fixture daemon (five runs of the path with no `end`,
+  three of the lines-ahead probe). A release build's `eidnara-host start` refuses the development payload
+  (`native_payload_invalid`; `release-real-build-refused.txt` holds the exit statuses), so no release run has a real
+  build's daemon.
+- `shed/`: the lines-ahead probe at 512 and 1,024 lines with the count of answers that the gateway's log calls
+  `unavailable`, two runs on the tip's source and one on the prototype.
