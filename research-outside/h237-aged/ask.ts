@@ -182,7 +182,8 @@ try {
         let head = "";
         while (performance.now() - t < 300_000) {
             head = ((await probe.tool("eidnara_search", { query: `gauge ${Math.round(performance.now())}` }))?.text ?? "").split("\n")[0] ?? "";
-            if (!head.includes("degraded") && !head.includes("unavailable")) break;
+            // A lexical lane that stops at its accepted bound is degraded for good on a large project: only the dense lane is waited for.
+            if (!head.includes("dense") && !head.includes("unavailable")) break;
             await Bun.sleep(2_000);
         }
         note(`a search's first line ${Math.round(performance.now() - t)} ms behind the index: ${head.slice(0, 200)}`);
