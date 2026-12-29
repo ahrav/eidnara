@@ -1,0 +1,13 @@
+test kernel_routes::chain::tests::under_the_row_total_alone_a_ring_of_links_written_by_hand_ends_the_walk ... FAILED
+test tests::blocking_unit_tests::host_tests::request_cancel_waits_for_committed_transform_and_releases_scratch ... FAILED
+test tests::blocking_unit_tests::host_tests::a_settled_direct_response_holds_its_decode_charges_until_it_publishes ... FAILED
+test tests::blocking_unit_tests::host_tests::write_cancel_tests::a_capture_that_is_cancelled_while_it_waits_is_stored_behind_the_wait ... FAILED
+test tests::blocking_unit_tests::host_tests::route_close_keeps_binding_and_scratch_until_transform_finishes ... FAILED
+test tests::blocking_unit_tests::host_tests::write_cancel_tests::cancelled_session_delete_still_finishes_after_its_gate_is_released ... FAILED
+test tests::blocking_unit_tests::host_tests::write_cancel_tests::cancelled_kernel_commit_leaves_the_writer_wait_without_a_receipt ... FAILED
+test tests::blocking_unit_tests::host_tests::write_cancel_tests::cancelled_upload_page_joins_the_stopped_worker_and_releases_both_permits ... FAILED
+test tests::blocking_unit_tests::host_tests::the_host_starts_source_capture_after_the_response_settles ... FAILED
+test tests::blocking_unit_tests::host_tests::a_run_that_waited_over_a_restart_asks_for_no_connection_ahead_of_a_pass ... FAILED
+test tests::blocking_unit_tests::host_tests::write_cancel_tests::kernel_commit_deadline_expires_while_sqlite_still_holds_the_writer_lock ... FAILED
+test kernel_routes::chain::tests::inside_the_promise_every_id_resolves_also_from_a_merge_and_past_it_not ... FAILED
+test result: FAILED. 4444 passed; 12 failed; 19 ignored; 0 measured; 0 filtered out; finished in 114.60s

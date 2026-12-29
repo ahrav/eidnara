@@ -1,5 +1,6 @@
 // Seat h255: bun trace.ts ROOT [TURNS]: opens the long Pi session of a finished root once more, types TURNS short turns
-// one second apart, and has strace write the daemon's file calls of those turns to ROOT/prof/strace.txt.
+// one second apart, and has strace write the daemon's file calls of those turns to ROOT/prof/strace.txt. With H255_NO_STRACE
+// nothing is attached, and with H255_NO_INJECT the session is opened with memory.auto_inject.enabled false.
 import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readdirSync, readlinkSync, statSync } from "node:fs";
 import { join } from "node:path";
@@ -31,7 +32,7 @@ const config = {
     history_budget_percentage: 0.15,
     history_summarizer: { model: MODEL_REF },
     context_researcher: { disable: false },
-    memory: { enabled: true, auto_promote: true, auto_capture: true, auto_search: { enabled: true, score_threshold: 0.6, min_prompt_chars: 20 }, git_commit_indexing: { enabled: false } },
+    memory: { enabled: true, auto_promote: true, auto_capture: true, auto_search: { enabled: true, score_threshold: 0.6, min_prompt_chars: 20 }, git_commit_indexing: { enabled: false }, ...(process.env.H255_NO_INJECT ? { auto_inject: { enabled: false } } : {}) },
 };
 const rpc = new PiRpcClient({
     mockProviderURL: "",
@@ -68,7 +69,8 @@ for (const name of readdirSync("/proc")) {
 if (!daemon) throw new Error("no daemon of this root");
 const out = join(PROF, "strace.txt");
 const calls = "pread64,pwrite64,preadv,pwritev,read,write,fsync,fdatasync,openat,close,unlink,unlinkat,rename,renameat2,ftruncate,fallocate,newfstatat,statx,getdents64,lseek,fcntl,mmap,munmap,madvise";
-const tracer = spawn("strace", ["-f", "-tt", "-T", "-y", "-s", "60", "-e", `trace=${calls}`, "-p", String(daemon), "-o", out], { stdio: "ignore" });
+// H255_NO_STRACE: the same turns with nothing attached, for the daemon's own timing lines.
+const tracer = process.env.H255_NO_STRACE ? spawn("sleep", ["100000"], { stdio: "ignore" }) : spawn("strace", ["-f", "-tt", "-T", "-y", "-s", "60", "-e", `trace=${calls}`, "-p", String(daemon), "-o", out], { stdio: "ignore" });
 await Bun.sleep(1_500);
 console.log(`daemon ${daemon}, traced into ${out}`);
 for (let i = 1; i <= TURNS; i += 1) {

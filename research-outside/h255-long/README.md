@@ -46,14 +46,17 @@ EBS volume.
   calls over a session file by the checkpoint's rule.
 - `trace.ts`: opens a finished Pi root, types ten short turns and has `strace` write the daemon's file calls.
   `classes.sh` sums a trace's time ahead of each pass by the file a thread touched last; `timeline.sh`, `gaps.sh` and
-  `sumtrace.sh` print one pass's calls. `holders.ts` asks a running daemon what its caches hold.
+  `sumtrace.sh` print one pass's calls. `inject-ab.sh` types twenty turns into the long and the short session with the
+  project's memory delivered and with `memory.auto_inject.enabled` false, nothing attached, and `stages.sh` gives the
+  median of each field of the daemon's timing lines. `holders.ts` asks a running daemon what its caches hold.
 - `flake.sh`: runs a filter of the daemon's unit tests from a built test binary several times and counts what failed.
 - `env.sh`, `run.sh`, `start-all.sh`, `stop-root.sh`, `build-proto.sh`, `prereq.ts`, `archive.sh`: the driver's
   environment (a `HOME`, cache and temporary directory of its own), its start in the background, the ten arms of one
   build, the end of a run that is stopped early, the Install steps for a worktree, and the packing of the records.
 - `runs/<arm>/`: the records of each arm (`snaps`, `requests`, `calls`, `turns`, `opens`, `notices`, the driver's
   log). `tables/`: the tables as printed, one for each build and harness. `traces/`: the output of `reopen.ts`, the count
-  of the capture calls, and the two `strace` files of `trace.ts`.
+  of the capture calls, the two `strace` files of `trace.ts`, and the daemon's timing lines of `inject-ab.sh`. `tests/`: what each run of the
+  daemon's unit tests ended with, on the branch's head and on the tip's test binary.
 
 The paths in these files are the seat's scratch paths and have to be changed to run them.
 
@@ -61,7 +64,8 @@ The paths in these files are the seat's scratch paths and have to be changed to 
 
 `<build>-<harness>-<on|off>[-a|-b|-r]`: `a` is the default branch, `b` the first prototype with an earlier form of
 the second, `c` those and the third, `d` the branch's head. `-q` are three OpenCode arms (`a` with and without, `d`
-with) that ran once more by themselves from 12:57 UTC, for the person's wait on a host with nothing else of the seat's. `-a` and `-b` are two runs of one build, with the harness
+with) that ran once more side by side from 12:57 to 14:01 UTC, for the person's wait at the same hours; the seat's test runs
+and traces ran beside them. `-a` and `-b` are two runs of one build, with the harness
 reopened at turns 700 and 1,400 and the daemon restarted at 1,000; `-r` reopens each 100 turns. All arms of a build
 ran side by side, and those of the later builds beside the ones still running.
 

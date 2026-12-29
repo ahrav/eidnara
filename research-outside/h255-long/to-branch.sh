@@ -8,6 +8,8 @@ cp /home/tsw/research/outside/rig/*.ts /home/tsw/research/outside/rig/*.sh /home
 cp "$O"/table-pi.md "$O"/table-oc.md "$O"/table-[bcd]-pi.md "$O"/table-[bcd]-oc.md "$D/tables/" 2>/dev/null
 for f in reopen-on.log reopen-count.log reopen-capture-calls.log; do [ -f "$O/$f" ] && cp "$O/$f" "$D/traces/$f"; done
 [ -f "$S/reopen-off.log" ] && cp "$S/reopen-off.log" "$D/traces/reopen-off.log"
+for f in inject-ab.marks inject-ab-a-pi-on-a-pass-lines.txt inject-ab-u1-pass-lines.txt; do [ -f "$O/$f" ] && cp "$O/$f" "$D/traces/$f"; done
+mkdir -p "$D/tests" && cp "$O"/tests/*.txt "$D/tests/" 2>/dev/null
 for f in strace-105-turns.txt strace-2010-turns.txt; do [ -f "$O/$f" ] && gzip -c "$O/$f" > "$D/traces/$f.gz"; done
 for arm in /home/tsw/research/outside/runs/*/; do
   name=$(basename "$arm")

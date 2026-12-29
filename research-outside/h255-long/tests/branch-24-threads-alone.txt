@@ -1,0 +1,2 @@
+test tests::pi_native_serving_tests::work_in_progress_and_the_parts_of_a_message_stay_out_of_their_own_session ... FAILED
+test result: FAILED. 4455 passed; 1 failed; 19 ignored; 0 measured; 0 filtered out; finished in 84.30s
