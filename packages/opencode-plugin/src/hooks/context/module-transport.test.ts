@@ -517,7 +517,7 @@ describe("the connection of one process", () => {
                 });
             try {
                 await call("plain");
-                configurePrincipal("Jose\u{301} ");
+                configurePrincipal("Jos\u{e9} Jose\u{301} ");
                 await call("named");
                 await call("plain");
             } finally {
@@ -526,7 +526,7 @@ describe("the connection of one process", () => {
             const plain = { project_root: "/srv/project", harness: "opencode", session: "plain" };
             expect(identities).toStrictEqual([
                 plain,
-                { ...plain, session: "named", principal: "Jose\u{301} " },
+                { ...plain, session: "named", principal: "Jos\u{e9} Jose\u{301} " },
             ]);
         });
     });

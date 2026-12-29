@@ -382,6 +382,7 @@ async fn a_name_whose_line_escapes_a_letter_is_the_decoded_name() {
     let daemon = Daemon::start().await;
     place_marker(&daemon);
     let note = seeded(&daemon, &put("Jos\u{e9}", "lamp", "the lamp is lit")).await;
+    let key = note["object_id"].as_str().expect("an object id");
     for version in [1, 2] {
         let line = r#"{"bind":{"request_id":"b-1","versions":[V],"workspace":"Jos\u00e9","principal":"Zo\u00eb","host_session":"s-1","sources":["memory"],"operations":["find","read"]}}"#;
         let mut process = started(&daemon, &[]).await;
@@ -391,7 +392,7 @@ async fn a_name_whose_line_escapes_a_letter_is_the_decoded_name() {
         let scope = [&bound["scope"]["workspace"], &bound["scope"]["principal"]];
         assert_eq!(scope, ["Jos\u{e9}", "Zo\u{eb}"], "{bound}");
         let found = process.exchange(&find("f-1", &handle_of(&bound, "b-1"), "lamp"));
-        assert_eq!(found["results"][0]["key"], note["object_id"], "{found}");
+        assert_eq!(found["results"][0]["key"], key, "{found}");
         let (status, left, _) = process.finish();
         assert_eq!((status, left), (0, Vec::<String>::new()));
     }
