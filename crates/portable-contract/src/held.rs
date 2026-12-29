@@ -4,8 +4,9 @@ use std::collections::HashMap;
 use std::fmt;
 
 use crate::{
-    Attribution, Coverage, FindAnswer, FindBody, FindResult, Freshness, Label, MAX_LIST_ENTRIES,
-    MemoryContent, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Reply, SourceReport,
+    Attribution, Coverage, FindAnswer, FindBody, FindResult, Freshness, HOST_RECORDS_SOURCE, Label,
+    MAX_LIST_ENTRIES, MemoryContent, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Reply,
+    SourceReport,
 };
 
 /// The most bytes of text a client holds: each record's source, key, three text fields, source kind, lineage, author and
@@ -56,7 +57,7 @@ pub(crate) struct Held {
     /// How many Finds came since the holder was last emptied. A record stands beside the latest one's results alone.
     finds: u64,
     /// The bytes of `records` under [`MAX_HELD_BYTES`]; the bound itself once the provider has contradicted itself
-    /// or the host has ended the binding.
+    /// or the host has ended the binding, or more sources than a Bind lists.
     bytes: usize,
     /// The sources that an `end` of this binding named: nothing of them is held again before the next Bind.
     ended: Vec<String>,
@@ -91,7 +92,7 @@ impl Held {
         else {
             return;
         };
-        if self.ended.contains(&request.source) {
+        if request.source == HOST_RECORDS_SOURCE || self.ended.contains(&request.source) {
             return;
         }
         let (source_kind, lineage) = (&provenance.source_kind, &provenance.lineage);
@@ -151,13 +152,8 @@ impl Held {
     /// Drops the records whose pairs `gone` names, and their bytes. A holder that keeps nothing more before the next
     /// Bind holds no record, and stays so.
     fn drop_where(&mut self, gone: impl Fn(&Pair) -> bool) {
-        let mut freed = 0;
-        self.records.retain(|pair, record| {
-            let goes = gone(pair);
-            freed += if goes { record.bytes } else { 0 };
-            !goes
-        });
-        self.bytes -= freed;
+        let dropped = self.records.extract_if(|pair, _| gone(pair));
+        self.bytes -= dropped.map(|(_, record)| record.bytes).sum::<usize>();
     }
 
     /// Takes an `end` that the host is about to write: drops what is held under `source`, and keeps nothing of that

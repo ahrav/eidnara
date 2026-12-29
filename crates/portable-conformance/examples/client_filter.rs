@@ -9,8 +9,8 @@
 //! client's id can be longer than the line's, so a request within a few bytes of the line bound can reach the bound
 //! under it: the client then refuses it itself, and the log counts that refusal as `client`. A line the
 //! contract's decoding refuses, one with a member the contract does not define or a typed value out of its range,
-//! and a `reach`, an `end` or a `write`, which the client does not send, are refused here with `malformed_request` and never reach the
-//! gateway. The client's own `unavailable` to a
+//! and a `reach`, an `end` or a `write`, which a filter that serves version 1 alone does not forward, are refused here
+//! with `malformed_request` and never reach the gateway. The client's own `unavailable` to a
 //! Find or a Read is written as the contract's `unavailable` answer, also once the client has taken the gateway's
 //! end, so the filter keeps serving behind a gateway that ended for a lost daemon. A Bind the client returns no
 //! answer for, and one that its gateway bound to another version than 1, whose `reach` the filter would
@@ -137,7 +137,7 @@ fn served(client: &mut Client, request: Request) -> bool {
             };
             written(&answer)
         }
-        // The client has none of these, so the filter answers as a gateway of version 1 alone does.
+        // Version 1 has none of these, so the filter answers as a gateway of version 1 alone does.
         Request::Reach(_) | Request::End(_) | Request::Write(_) => refused(Some(id)),
     }
 }

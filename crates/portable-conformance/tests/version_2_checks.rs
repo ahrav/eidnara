@@ -575,7 +575,7 @@ fn expect_of(word: &str, memory: &str) -> Value {
     }
 }
 
-/// A client in front of a provider carries no `reach`, so its provider is one that keeps the interface's own.
+/// The adapter in front of a provider carries no `reach`, so its provider is one that keeps the interface's own.
 #[test]
 fn a_reach_an_end_and_a_write_fail_their_case_on_a_provider_that_carries_none() {
     for (call, words) in [
