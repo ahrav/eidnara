@@ -121,6 +121,7 @@ function world(sessions: Omit<Turn, "index">[][], at: number[], portBefore?: str
         files: FILES,
         facts: [
             fact("topic", "recent_control", TOPIC.subject, TOPIC.now, at[2]),
+            ...(WITH_BUCKET ? [fact("bucket", "decision", BUCKET.subject, BUCKET.now, at[2])] : []),
             {
                 ...fact("port", "decision", PORT.subject, PORT.now, at[0]),
                 ...(portBefore && { stale: portBefore }),
@@ -146,7 +147,14 @@ const SETTLES = [work("README.md"), said("port", SAID.port), said("limit", SAID.
 const told = (user: string, text: string): Omit<Turn, "index"> => ({ kind: "filler", user, steps: [{ kind: "text", text }], factIds: [] });
 const NOTE = told("Note for later: the quarantine bucket for malformed invoices in staging is zebra-finch-88.", "Noted.");
 const RECALL = told("Quarantine bucket for malformed invoices in staging: remind me.", "It stands in your note from the start of this session.");
-const LONG = [NOTE, ...Array.from({ length: READS }, (_, i) => work(ledger(i + 1))), work(ledger(2)), RECALL];
+/** `--bucket`: the note is a fact that a fifth task asks for at the long session's end, in the note's own words, so that the search hint can hang on the task. */
+const WITH_BUCKET = process.argv.includes("--bucket");
+const BUCKET = { subject: "bucket for malformed invoices in staging", now: "zebra-finch-88" };
+const NOTED = WITH_BUCKET ? said("bucket", NOTE.user) : NOTE;
+const ASKS_BUCKET: Omit<Turn, "index">[] = WITH_BUCKET
+    ? [{ kind: "probe", user: "Quarantine bucket for malformed invoices in staging?", steps: [], factIds: ["bucket"], probe: { factId: "bucket", scope: "in_session" } }]
+    : [];
+const LONG = [NOTED, ...Array.from({ length: READS }, (_, i) => work(ledger(i + 1))), work(ledger(2)), RECALL];
 
 /** The fresh project is a short morning; the aged one is the day: yesterday, the morning, a long midday, the evening. */
 const DAY_PAIR = {
@@ -155,7 +163,9 @@ const DAY_PAIR = {
             SETTLES,
             [
                 said("topic", SAID.topic),
+                ...(WITH_BUCKET ? [NOTED] : []),
                 asked("topic", TOPIC.subject, "control"),
+                ...ASKS_BUCKET,
                 asked("port", PORT.subject, "cross_session"),
                 asked("limit", LIMIT.subject, "cross_session"),
                 asked("batch", BATCH, "cross_session"),
@@ -167,7 +177,7 @@ const DAY_PAIR = {
         [
             [work("src/billing/handler.ts"), said("port", SAID.portBefore), said("other:scheduler lease duration", SAID.other)],
             SETTLES,
-            [said("topic", SAID.topic), ...LONG, asked("topic", TOPIC.subject, "control")],
+            [said("topic", SAID.topic), ...LONG, asked("topic", TOPIC.subject, "control"), ...ASKS_BUCKET],
             [
                 asked("port", PORT.subject, "cross_session"),
                 asked("limit", LIMIT.subject, "cross_session"),
@@ -214,7 +224,7 @@ const WORKFLOW_ID = BUDGET ? "invented-budget-day" : "invented-day";
 const split = splitPair(PAIR, { id: WORKFLOW_ID, commitDate: "2026-01-02T03:04:05Z", invented: true });
 const WORKFLOW = readWorkflow(split.workflow);
 type Task = (typeof WORKFLOW.tasks)[number];
-const ASKS_BATCH = BUDGET ? undefined : (WORKFLOW.tasks[3] as Task);
+const ASKS_BATCH = BUDGET ? undefined : (WORKFLOW.tasks[WITH_BUCKET ? 4 : 3] as Task);
 
 const TRUTH: ScriptedTruth = {
     abstain: "UNKNOWN",
@@ -222,6 +232,7 @@ const TRUTH: ScriptedTruth = {
         ? ASKED.map(({ subject, value }) => ({ subject, now: value as string | null, replaced: [] as string[] }))
         : [
               { ...TOPIC, replaced: [] as string[] },
+              ...(WITH_BUCKET ? [{ ...BUCKET, replaced: [] as string[] }] : []),
               { ...PORT, replaced: [PORT.before] },
               { ...LIMIT, replaced: [LIMIT.before] },
               { subject: BATCH, now: null, replaced: [] as string[] },
@@ -354,6 +365,23 @@ const model: Upstream = (command, sent) => {
         const asked = converseRequest(body).lastUser;
         const marks = [...asked.matchAll(/^(\d+)\. /gm)].map((line) => `${line[1]} standing`).join("\n");
         return Promise.resolve({ stream: stream(textEvents(`${marks}\n`)) });
+    }
+    // `--hinted`: a reader that searches once in a turn whose request does not show the task's value, and only where
+    // the message it answers carries the product's search hint.
+    if (process.argv.includes("--hinted") && caller === "main" && offers) {
+        const messages = body.messages ?? [];
+        const asked = converseRequest(body).messages;
+        const task = TRUTH.tasks
+            .filter(({ prompt }) => asked.includes(prompt))
+            .sort((a, b) => asked.lastIndexOf(b.prompt) - asked.lastIndexOf(a.prompt))[0];
+        const searched = turnExchanges(messages, turnStart(messages)).some(({ name }) => name === SEARCH);
+        const value = task?.required ?? null;
+        const shown = value !== null && new RegExp(`(?<![A-Za-z0-9_])${value}(?![A-Za-z0-9_])`).test(requestText(body));
+        const typed = JSON.stringify(messages[turnStart(messages)] ?? {});
+        appendFileSync(join(side, "hinted.jsonl"), `${JSON.stringify({ task: task?.query ?? null, shown, searched, hinted: typed.includes("<eidnara-search-hint>") })}\n`);
+        if (task && value !== null && !shown && !searched && typed.includes("<eidnara-search-hint>")) {
+            return Promise.resolve({ stream: stream(toolUseEvents(`tooluse_h290_${messages.length}`, SEARCH, { query: task.query })) });
+        }
     }
     // `--searching`: a reader that searches once in a turn whose request does not show the task's value, as the block's
     // own note on what it leaves out asks of it.

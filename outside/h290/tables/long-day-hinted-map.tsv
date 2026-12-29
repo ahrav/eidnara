@@ -1,0 +1,12 @@
+o01	opencode	base
+p01	pi	base
+o02	opencode	hint-off
+p02	pi	hint-off
+o03	opencode	threshold-half
+p03	pi	threshold-half
+o04	opencode	half-hint-off
+p04	pi	half-hint-off
+r01	pi	threshold-half
+q01	opencode	threshold-half
+r02	pi	half-hint-off
+q02	opencode	half-hint-off

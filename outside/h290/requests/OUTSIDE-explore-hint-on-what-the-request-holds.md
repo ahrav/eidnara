@@ -1,4 +1,4 @@
-OUTSIDE explore: the search hint (`memory.auto_search`) is on with no measured figure, and behind the first fold it hung on 11 of 12 typed messages, each time for a fragment whose whole text the same request still held
+OUTSIDE explore: the search hint (`memory.auto_search`) has no measured figure; on my days it earned one task where a summary had left the request, and it hung on 11 of 12 typed messages behind the first fold for fragments that the same request still held whole
 
 ## What I need
 
@@ -16,7 +16,7 @@ Seat h290 (explore, system), build of the default branch's tip `64398ec5b` on x8
     PATH=/opt/node/line-24/bin:$PATH TMPDIR=<dir> bun outside-h290/day.ts <run dir> --variant hint-off
     sed -n 2p <run dir>/records/invented-harness-aged-eidnara.jsonl | jq -r '.stages.model_input.text' | grep -c 'Your memory may contain'
 
-What the last request of the long session held (the request of the task; 3 runs of each variant in OpenCode and 2 in Pi, 8 and 6 of `base`, the counts equal in every run):
+**Where it cost and could not earn.** What the last request of the long session held (the request of the task; 3 runs of each variant in OpenCode and 2 in Pi, 8 and 6 of `base`, the counts equal in every run):
 
 | | OpenCode | Pi |
 |---|---|---|
@@ -36,10 +36,17 @@ In OpenCode that request carried twelve typed messages whole, from the 24th read
     If these fragments seem relevant to the current request, you may run eidnara_search to search project memory for their topic. Otherwise ignore.
     </eidnara-search-hint>
 
-So a request to open file 24 is told that memory may hold something related, namely that file 1 was opened with the same words. And in each of these requests the segment that the fragment is cut from stood whole in the `<session-history>` block of the same request (7,970 bytes in OpenCode, 5,133 in Pi; `grep -c 'Open data/ledger-01.txt and walk me through what it does'` on that block prints 1, and so does the note's sentence with its value). The hint's candidates are the session's newest 100 stored segments whether or not the request still carries them: `run_user_hint_lexical_search` in `crates/daemon/src/transform.rs` reads `load_history_segment_candidates(session_id, USER_HINT_CANDIDATE_LIMIT)` (`crates/memory-store/src/lib.rs`, "ORDER BY sequence DESC LIMIT ?2") and holds no segment back for standing in the request.
+So a request to open file 24 is told that memory may hold something related, namely that file 1 was opened with the same words. And in each of these requests the segment that the fragment is cut from stood whole in the `<session-history>` block of the same request (7,970 bytes in OpenCode, 5,133 in Pi; `grep -c 'Open data/ledger-01.txt and walk me through what it does'` on that block prints 1, and so does the note's sentence with its value). The hint's candidates are the session's newest 100 stored segments whether or not the request still carries them: `run_user_hint_lexical_search` in `crates/daemon/src/transform.rs` reads `load_history_segment_candidates(session_id, USER_HINT_CANDIDATE_LIMIT)` (`crates/memory-store/src/lib.rs`, "ORDER BY sequence DESC LIMIT ?2") and holds no segment back for standing in the request. With the hint off the day sent 7,324 bytes more in OpenCode (+0.1%, the summarizer's calls fall otherwise) and 29,183 bytes fewer in Pi (-0.4%); no task changed.
 
-**What it cost and gave on the day.** With the hint off the day sent 7,324 bytes more in OpenCode (+0.1%, the summarizer's calls fall otherwise) and 29,183 bytes fewer in Pi (-0.4%); the four tasks' requests were 1,993 and 1,450 estimated tokens smaller in all. No task changed.
+**Where it earned.** A longer day (`--reads 48`) with a fifth task that asks for the note in the note's own words at the long session's end (`--bucket`), and a reader that searches once where the request lacks the value and only where the message it answers carries a hint (`--hinted`). At the default threshold the note's sentence still stands in the history block of the task's request, and the day answers 5 of 5 with the hint on and off. At half the threshold (19 and 18 folds) the note's value has left the request:
 
-**What the run does not show.** The scripted summarizer writes a summary out of the messages' own words, so a later message of the same shape matches it as well as can be; a live summary shares fewer words, and the count of 11 is an upper case. The scripted model follows no hint, so the run cannot show what a hint earns where a summary has left the request, which is the case the README names it for.
+| the longer day at half the threshold | OpenCode | Pi |
+|---|---|---|
+| hint on (the default) | 5 of 5: the task's message carries a hint, the reader searches, and `eidnara_search` returns the note (one more model call and one tool call) | 5 of 5 with no search: six of the eight hints that still stand in the request, hung on earlier readings, carry the value in their fragment ("…taging is zebra-finch-88.; Noted.; Open data/ledger-01.txt + walk me through w…") |
+| hint off | 4 of 5: the task answers UNKNOWN | 4 of 5: UNKNOWN |
 
-**What I would change.** (1) Leave out a candidate segment that the request still carries: the hint then speaks only where `eidnara_search` can return something that the model does not already have, and a run of like requests gets none. (2) Give the default a figure: a day of record whose oldest summaries have left the request, with the hint on and off, under a live model. (3) Until then my table carries `memory.auto_search.enabled` and its two sizes as on with no figure in any document.
+So the default earned one task of five there, and none where the summary still stood in the request.
+
+**What the run does not show.** The scripted summarizer writes a summary out of the messages' own words, so a later message of the same shape matches it as well as can be; a live summary shares fewer words, and the count of 11 is an upper case. The reader that searches on a hint is a scripted one: a live model may search without a hint, or not search with one. Each cell of the longer day at half the threshold was run twice in both harnesses, with the same answers and the same calls; the cells at the default threshold once.
+
+**What I would change.** (1) Leave out a candidate segment that the request still carries: the hint then speaks only where `eidnara_search` can return something that the model does not already have, which is the case where it earned, and a run of like requests gets none. (2) Give the default a figure: a day of record whose oldest summaries have left the request, with the hint on and off, under a live model. (3) The schema says of the hint "Does NOT inject full content"; in Pi fragments of 80 characters, hung on earlier messages, held the one value that the task asked for, which is worth a look by whoever owns what a fragment may show. (4) Until then my table carries `memory.auto_search.enabled` and its two sizes as on with no figure in any document.

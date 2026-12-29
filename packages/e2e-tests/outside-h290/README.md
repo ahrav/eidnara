@@ -49,3 +49,7 @@ Later additions of the same day:
 - A prototype outside this directory: `src/bedrock-peer/answers.ts` knows the product's sorting call (`block_order`) and
   answers every numbered statement as standing, and `src/ab-eval/gateway.ts` counts that caller as the product's. With
   it `day.ts --day budget` needs no `--judge`.
+- `day.ts --bucket` makes the long session's note a fact that a fifth task asks for in the note's own words, and
+  `--hinted` has the reader search once where the request lacks the value and the message it answers carries the
+  product's search hint; with `--reads 48` and the threshold halved the note has left the request, which is the case the
+  hint is for. `--dump` writes the first request of each caller beside the run.

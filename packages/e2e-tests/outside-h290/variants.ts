@@ -78,3 +78,4 @@ VARIANTS["budget-most"] = { over: { memory: { injection_budget_tokens: 20000 } }
 VARIANTS["threshold-50"] = { over: { execute_threshold_percentage: 50 }, note: "execute_threshold_percentage 65 -> 50" };
 VARIANTS["threshold-80"] = { over: { execute_threshold_percentage: 80 }, note: "execute_threshold_percentage 65 -> 80" };
 VARIANTS["threshold-90"] = { over: { execute_threshold_percentage: 90 }, note: "execute_threshold_percentage 65 -> 90, the most" };
+VARIANTS["half-hint-off"] = { over: { execute_threshold_percentage: 32.5, memory: { auto_search: { enabled: false } } }, note: "execute_threshold_percentage 32.5 and memory.auto_search.enabled false, for the day whose note leaves the request" };
