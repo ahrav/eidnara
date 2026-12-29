@@ -2101,6 +2101,7 @@ fn the_scripted_provider_refuses_a_caution_or_a_hide_at_a_pair_its_memory_no_lon
         directory: None,
         existing_project: false,
         resolves: true,
+        has_repository: true,
     };
     provider.seed(&workspace).unwrap();
     let memory = Memory {

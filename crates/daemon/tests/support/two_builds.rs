@@ -55,6 +55,7 @@ pub fn opened(daemon: Option<&Path>, scene: &Scene, workspace: &str) -> BuildPro
         directory: None,
         existing_project: false,
         resolves: true,
+        has_repository: true,
     };
     provider.seed(&stated).expect("the workspace is stated");
     provider

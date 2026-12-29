@@ -30,7 +30,10 @@ use portable_gateway::{
 use super::label::disposition;
 use super::sequences::{Rng, sent};
 use super::support::direct_host::FixtureProcess;
-use super::version_2::passes_but_for_the_operations_it_does_not_list;
+use super::version_2::{
+    makes_a_repository_entry_but_where_none_is_stated,
+    passes_but_for_the_operations_it_does_not_list,
+};
 use super::writes::writes;
 use super::{Daemon, bind_request, commit_answer, open_stores, route_on};
 
@@ -372,9 +375,11 @@ impl Provider for Library {
                 directory,
                 existing_project,
                 resolves,
+                has_repository,
             } => {
                 if let Some(directory) = directory.as_deref().filter(|_| *resolves) {
-                    std::fs::create_dir_all(format!("{directory}/.git"))
+                    let entry = if *has_repository { ".git" } else { "" };
+                    std::fs::create_dir_all(Path::new(directory).join(entry))
                         .map_err(|error| failed("a project directory", error))?;
                 }
                 let stated = Workspace {
@@ -808,6 +813,11 @@ fn every_case_of_version_2_that_the_library_serves_passes_through_it() {
     passes_but_for_the_operations_it_does_not_list(&mut Library::new(), "gateway-library");
 }
 
+#[test]
+fn the_library_makes_a_repository_entry_but_where_none_is_stated() {
+    makes_a_repository_entry_but_where_none_is_stated(&mut Library::new());
+}
+
 /// A case's restart of the store starts another daemon in place of the first. Rejects a provider that takes the step and
 /// leaves its daemon in place, which passes every case file.
 #[test]
@@ -831,6 +841,7 @@ fn a_store_stated_unavailable_twice_stays_unavailable() {
         directory: None,
         existing_project: false,
         resolves: true,
+        has_repository: true,
     };
     library.seed(&workspace).expect("a workspace");
     let memory = Memory {

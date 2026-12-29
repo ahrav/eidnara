@@ -151,6 +151,7 @@ fn opened(provider: &mut dyn Provider, race: &Race) -> Pairs {
         directory: None,
         existing_project: false,
         resolves: true,
+        has_repository: true,
     };
     provider.seed(&workspace).expect("a workspace");
     let mut pairs = Pairs::new();

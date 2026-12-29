@@ -228,7 +228,8 @@ pub enum Step {
 
 /// A workspace the case's Binds name. `directory` is one path component under the provider's root, and
 /// `existing_project` states that the workspace is the existing project there. With `unresolved`, the provider
-/// leaves the directory absent, so that a mapped Bind of it is refused.
+/// leaves the directory absent, so that a mapped Bind of it is refused, and with `without_repository` it makes the
+/// directory with no `.git` entry in it. Every statement of one directory says the same of both.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkspaceStatement {
@@ -239,6 +240,8 @@ pub struct WorkspaceStatement {
     pub existing_project: bool,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub unresolved: bool,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub without_repository: bool,
 }
 
 /// A memory of a declared workspace, under a new name (`check_refuses_each_case_no_answer_can_meet`). With `author` it
@@ -870,8 +873,8 @@ struct Declared {
     bound: HashMap<String, Grant>,
     /// The class that the Binds of version 2 so far expect of a source, or that it names none.
     classes: HashMap<String, Option<Retention>>,
-    /// Whether each directory a workspace names resolves.
-    directories: HashMap<String, bool>,
+    /// Whether each directory a workspace names resolves, and whether it is without a repository entry.
+    directories: HashMap<String, (bool, bool)>,
     finds: HashMap<String, bool>,
     reads: HashMap<String, bool>,
     /// The calls whose answers equal one another, each class with its calls' expectations together and, for
@@ -2039,14 +2042,16 @@ impl Case {
                     return Err(format!("{:?} is declared twice", statement.name));
                 }
                 if let Some(directory) = &statement.directory {
-                    let resolves = !statement.unresolved;
-                    if *declared
-                        .directories
-                        .entry(directory.clone())
-                        .or_insert(resolves)
-                        != resolves
-                    {
+                    let stated = (!statement.unresolved, statement.without_repository);
+                    let first = declared.directories.entry(directory.clone());
+                    let first = *first.or_insert(stated);
+                    if first.0 != stated.0 {
                         return Err(format!("{directory:?} both resolves and does not"));
+                    }
+                    if first.1 != stated.1 {
+                        return Err(format!(
+                            "{directory:?} both holds a repository entry and does not"
+                        ));
                     }
                 }
                 match statement.directory.as_deref() {
@@ -2054,6 +2059,9 @@ impl Case {
                         return Err(
                             "an existing project or an unresolved one needs a directory".into()
                         );
+                    }
+                    None if statement.without_repository => {
+                        return Err("a workspace without a repository needs a directory".into());
                     }
                     Some("" | "." | "..") => return Err("a directory is a name".into()),
                     Some(directory) if directory.len() > MAX_DIRECTORY_NAME_BYTES => {

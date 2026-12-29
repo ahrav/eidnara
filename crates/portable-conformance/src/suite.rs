@@ -449,6 +449,7 @@ impl Run<'_> {
                         directory: target.directory.clone(),
                         existing_project: statement.existing_project,
                         resolves: !statement.unresolved,
+                        has_repository: !statement.without_repository,
                     })
                     .map_err(failed)?;
                 state.workspaces.insert(statement.name.clone(), target);

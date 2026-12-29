@@ -1,8 +1,11 @@
 //! What a run of version 2's cases reports on this build, whose gateway lists no `write` and none of `capture`, `select`,
 //! `summarize` and `edit`, over the gateway library and over the real build alike.
 
+use std::path::Path;
+
 use portable_conformance::{
-    CaseReport, CaseResult, Needed, NotServed, Provider, fixtures_version_2_dir, load_cases, run,
+    CaseReport, CaseResult, Needed, NotServed, Provider, Statement, fixtures_version_2_dir,
+    load_cases, run,
 };
 use portable_contract::Operation;
 
@@ -59,4 +62,30 @@ pub fn passes_but_for_the_operations_it_does_not_list(
     assert_eq!(report.cases, expected);
     assert_eq!(report.not_served, unserved);
     assert!(report.passed);
+}
+
+/// A provider makes each stated directory that resolves, mapped or not, with a `.git` entry but where the statement says it
+/// has none. No case that this build serves states such a directory.
+pub fn makes_a_repository_entry_but_where_none_is_stated(provider: &mut dyn Provider) {
+    let root = provider.open(None).expect("a store opens").root;
+    for (name, existing_project, resolves, has_repository) in [
+        ("mapped", true, true, true),
+        ("plain", false, true, true),
+        ("mapped-bare", true, true, false),
+        ("plain-bare", false, true, false),
+        ("absent", true, false, true),
+    ] {
+        let directory = format!("{root}/{name}");
+        let stated = Statement::Workspace {
+            workspace: name.to_owned(),
+            directory: Some(directory.clone()),
+            existing_project,
+            resolves,
+            has_repository,
+        };
+        provider.seed(&stated).expect("the workspace is stated");
+        let made = Path::new(&directory);
+        let found = (made.is_dir(), made.join(".git").exists());
+        assert_eq!(found, (resolves, resolves && has_repository), "{name}");
+    }
 }

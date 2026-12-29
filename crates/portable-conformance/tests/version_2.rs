@@ -1453,6 +1453,7 @@ fn the_loader_holds_an_own_memory_to_its_reader() {
         directory: None,
         existing_project: false,
         resolves: true,
+        has_repository: true,
     };
     provider.seed(&stated).expect("the workspace is stated");
     let mut memory = Memory {

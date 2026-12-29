@@ -167,12 +167,14 @@ pub struct Opened {
 pub enum Statement {
     /// A workspace the case's Binds will name. With `existing_project`, the workspace is the existing project at
     /// `directory`, and its memory is that project's. The provider makes `directory` exist, as a project the
-    /// product's integrations would bind, unless `resolves` is false: then it leaves the path absent.
+    /// product's integrations would bind, unless `resolves` is false: then it leaves the path absent. Where
+    /// `has_repository` is false, the directory it makes holds no `.git` entry.
     Workspace {
         workspace: String,
         directory: Option<String>,
         existing_project: bool,
         resolves: bool,
+        has_repository: bool,
     },
     /// A new memory of the workspace.
     Put { workspace: String, memory: Memory },

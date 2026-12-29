@@ -394,6 +394,7 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
         directory: None,
         existing_project: false,
         resolves: true,
+        has_repository: true,
     };
     provider.seed(&statement).expect("the workspace is stated");
     let content = MemoryContent {
@@ -857,6 +858,7 @@ fn a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it() {
         directory: None,
         existing_project: false,
         resolves: true,
+        has_repository: true,
     };
     provider.seed(&workspace).expect("the workspace is stated");
     let put = |provider: &mut BuildProvider, summary: &str| {
@@ -957,6 +959,7 @@ fn a_gateway_that_ended_for_a_lost_daemon_answers_unavailable_and_binds_anew() {
         directory: None,
         existing_project: false,
         resolves: true,
+        has_repository: true,
     };
     provider.seed(&workspace).expect("the workspace is stated");
     let bind = || {
@@ -1904,6 +1907,7 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         directory: None,
         existing_project: false,
         resolves: true,
+        has_repository: true,
     };
     let memory = Memory {
         content: MemoryContent {
@@ -2263,6 +2267,7 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
         directory: None,
         existing_project: false,
         resolves: true,
+        has_repository: true,
     };
     provider.seed(&workspace).expect("the first statement");
     provider.open(None).expect("the next case opens");
@@ -2572,6 +2577,7 @@ fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemo
         directory: None,
         existing_project: false,
         resolves: true,
+        has_repository: true,
     };
     provider.seed(&workspace).expect("the workspace is stated");
     let memory = Memory {
@@ -3207,6 +3213,7 @@ fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_s
         directory: None,
         existing_project: false,
         resolves: true,
+        has_repository: true,
     };
     provider.seed(&statement).expect("the workspace is stated");
     let memory = Memory {
@@ -3347,6 +3354,14 @@ fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
         .stop()
         .expect("the last case's gateways close and the daemon stops");
     assert_eq!(build.state(), "stopped", "the run left its daemon running");
+}
+
+#[test]
+fn the_provider_of_a_real_build_makes_a_repository_entry_but_where_none_is_stated() {
+    let build = Build::new();
+    let mut provider = build.provider();
+    version_2::makes_a_repository_entry_but_where_none_is_stated(&mut provider);
+    provider.stop().expect("the daemon stops");
 }
 
 /// The build's own matcher, which counts the terms of a query of forty and more in one pass over a text: it finds a

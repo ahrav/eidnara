@@ -420,6 +420,7 @@ fn reopened<P: Provider>(mut provider: P) -> P {
             directory: None,
             existing_project: false,
             resolves: true,
+            has_repository: true,
         };
         provider.seed(&statement).expect("the workspace applies");
     }
@@ -710,6 +711,7 @@ fn an_unavailable_store_takes_no_memory_write() {
         directory: None,
         existing_project: false,
         resolves: true,
+        has_repository: true,
     };
     assert_eq!(provider.seed(&workspace), Ok(None));
 }
@@ -1374,6 +1376,7 @@ fn a_copy_behind_fills_the_place_of_a_record(statement: &str, gone: Gone) {
         directory: None,
         existing_project: false,
         resolves: true,
+        has_repository: true,
     };
     provider.seed(&workspace).expect("the workspace applies");
     let stored: Vec<Stored> = (0..3).map(|_| put(&mut provider, "a", "tango")).collect();

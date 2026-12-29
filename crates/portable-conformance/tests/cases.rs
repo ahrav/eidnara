@@ -579,6 +579,11 @@ fn check_refuses_each_case_no_answer_can_meet() {
         (r#", {"retire": {"memory": "lost"}}"#.to_owned(), "\"lost\" is not declared"),
         (r#", {"retire": {"memory": "kept"}}, {"retire": {"memory": "kept"}}"#.to_owned(), "is retired"),
         (r#", {"workspace": {"name": "b", "unresolved": true}}"#.to_owned(), "needs a directory"),
+        (r#", {"workspace": {"name": "b", "without_repository": true}}"#.to_owned(), "needs a directory"),
+        (
+            r#", {"workspace": {"name": "b", "directory": "d"}}, {"workspace": {"name": "c", "directory": "d", "without_repository": true}}"#.to_owned(),
+            "both holds a repository entry and does not",
+        ),
         (r#", {"workspace": {"name": "b", "directory": "x\u0000y"}}"#.to_owned(), "not one path component"),
     ];
     for (steps, reason) in refused {

@@ -640,6 +640,7 @@ impl Provider for ScriptedProvider {
                 directory,
                 existing_project,
                 resolves,
+                has_repository: _,
             } => {
                 let owner = Owner::of(workspace, directory.as_ref(), *existing_project);
                 if *resolves {

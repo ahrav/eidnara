@@ -766,12 +766,14 @@ impl Provider for BuildProvider {
                 directory,
                 existing_project,
                 resolves,
+                has_repository,
             } => {
                 if !self.stated.insert(workspace.clone()) {
                     return Err(error("a workspace id stated twice: one provider, one run"));
                 }
                 if let Some(directory) = directory.as_deref().filter(|_| *resolves) {
-                    std::fs::create_dir_all(Path::new(directory).join(".git"))
+                    let entry = if *has_repository { ".git" } else { "" };
+                    std::fs::create_dir_all(Path::new(directory).join(entry))
                         .map_err(|cause| failed("a project directory", cause))?;
                 }
                 let mut stated =
