@@ -64,8 +64,6 @@ fn mode_of(directory: &Path) -> u32 {
 fn start_build() -> (Box<dyn Any>, PathBuf) {
     let scene = super::support::held_calls::Scene::new();
     let root = scene.data_root();
-    let mode = std::fs::Permissions::from_mode(0o700);
-    std::fs::set_permissions(&root, mode).expect("the data root's mode");
     let started = scene.start();
     assert_eq!(
         (&started["ok"], &started["state"]),
@@ -979,8 +977,7 @@ fn a_wrong_answer_fails_the_helper_that_reads_it() {
 
 /// A site fails a project whose name is taken, fails a search of a store with no table, and keeps its scratch
 /// directory closed to other users. The data root's mode is held where the root is made: `start_daemon` asserts it
-/// ahead of the fixture daemon's start, which closes that root, and `start_build` closes a real build's ahead of its
-/// start.
+/// ahead of the fixture daemon's start, which closes that root, and `Scene::new` makes a real build's closed.
 #[tokio::test]
 async fn a_site_refuses_a_taken_name_and_an_empty_store_and_is_closed_to_others() {
     let site = Site::start().await;
