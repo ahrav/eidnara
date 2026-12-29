@@ -1200,6 +1200,22 @@ async fn an_invalid_report_costs_no_answer_and_a_part_taken_is_no_refusal() {
     assert_eq!(counted_for_the_project(&plugin).await, unreported_row(2, 0));
 }
 
+/// The parser's refusal stands also where the store then fails. Rejects one that is noted behind the store's write.
+#[tokio::test]
+async fn a_refused_answer_is_counted_so_where_the_store_fails_behind_it() {
+    let (handler, store, _dir, project) = handler_on_a_kernel().await;
+    let plugin = Host::bind(&handler, 7, binding_of(&project, "pi", "ses"));
+    plugin.offer("m1", "user", STATED).await;
+    let work = plugin.work().await;
+    sql(
+        &store,
+        "CREATE TRIGGER no_end BEFORE UPDATE ON memory_capture_jobs BEGIN SELECT RAISE(ABORT,'written'); END",
+    );
+    let settled = plugin.answer(&work, &json!("no document")).await;
+    assert_eq!(settled["state"], "store_failed", "{settled}");
+    assert_eq!(counted_for_the_project(&plugin).await, unreported_row(1, 1));
+}
+
 /// A statement reading and a change reading are calls of the same row, and an answer to one that the parser takes
 /// nothing of is refused. Rejects a count of extractions alone, and a refusal that only the extraction's parser notes.
 #[tokio::test]

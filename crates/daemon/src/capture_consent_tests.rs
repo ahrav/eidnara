@@ -485,6 +485,28 @@ async fn an_answer_of_the_model_is_not_kept_once_the_user_turned_capture_off() {
     );
 }
 
+/// The same where the session comes back with capture off in its own configuration while the model answers.
+#[tokio::test]
+async fn an_answer_to_a_session_that_turned_capture_off_is_counted_and_not_kept() {
+    let (handler, store, _dir, project) = capturing().await;
+    answer(&handler, "memory.capture", rule()).await;
+    let work = answer(&handler, "memory.capture.next", json!({})).await;
+    let mut off = capture_binding(&project, "pi");
+    off.config.memory_auto_capture = false;
+    handler.bind_route(test_route(7), off);
+    let submission = json!({"lease": work["lease"], "model": work["model"], "output": "{}"});
+    let submitted = answer(&handler, "memory.capture.submit", submission).await;
+    assert_eq!(submitted, json!({"state": "disabled"}));
+    let status = store.memory_capture_status(&capture_key(&project)).unwrap();
+    assert_eq!(status.pending, 1);
+    let request = json!({"method": "session.status", "session_id": "ses"});
+    let shown = tool_body(handler.dispatch_value(test_route(7), request).await);
+    assert_eq!(
+        shown["model_usage"]["project"],
+        json!([{"kind": "extraction", "calls": 1, "unreported": 1, "refused": 0}])
+    );
+}
+
 /// Has `handler` ask the user's file under `home`, as the daemon does.
 fn asks_the_file_under(handler: &mut Handler, home: &Path) {
     let base = Some(home.as_os_str().to_owned());
