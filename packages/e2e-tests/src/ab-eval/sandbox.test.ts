@@ -58,11 +58,14 @@ describe("sandbox keep list", () => {
     );
 
     it.skipIf(!Bun.which("node"))(
-        "puts the Node runtime on the sandbox PATH only for arms that launch it",
+        "gives every arm of a harness one PATH, with the Node runtime on it for the harness that runs under Node",
         () => {
             const node = join(nodeRoot(), "bin");
-            expect(sandboxPath(armSpec("pi-off")).split(":")).toContain(node);
-            expect(sandboxPath(armSpec("oc-on")).split(":")).toContain(node);
+            for (const arm of ["pi-off", "pi-on", "pi-keyed"])
+                expect(sandboxPath(armSpec(arm)).split(":")).toContain(node);
+            // A command that a task runs finds the same programs with each memory means.
+            for (const arm of ["oc-on", "oc-keyed"])
+                expect(sandboxPath(armSpec(arm))).toBe(sandboxPath(armSpec("oc-off")));
             expect(sandboxPath(armSpec("oc-off")).split(":")).not.toContain(node);
         },
     );
