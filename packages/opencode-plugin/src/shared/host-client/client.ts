@@ -1113,7 +1113,8 @@ export class HostClient {
         // seconds more; the driver of a run marks its own process and is passed over.
         const ofDriver = (globalThis as { H283_DRIVER?: true }).H283_DRIVER === true;
         if (process.env.H283_PLANT === "slow-2s-client" && !ofDriver) {
-            await new Promise((done) => setTimeout(done, 2_000));
+            // `H283_WAIT_MS` names another length of the wait.
+            await new Promise((done) => setTimeout(done, Number(process.env.H283_WAIT_MS ?? 2_000)));
         }
         // The daemon-binding gate runs before `generation.request` sends any bytes.
         this.assertExpectedDaemon(generation, params.options.expectedDaemonId);

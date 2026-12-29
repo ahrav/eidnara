@@ -18,7 +18,8 @@ comparison (`tests/compare-scripted.test.ts`) and read which of the scores of `e
 - `results/deadline.tar.xz` holds the two runs under a task deadline of 1,500 ms (`--deadline 1500`), with and without
   the plant `slow-2s`, and their scores under the invented bounds of `crates/eval-core/testdata/compare/thresholds.json`.
 - `results/slow-client.tar.xz` holds the runs of `slow-2s-client` (the wait in the plugins' client, where the driver's own
-  process is passed over) in OpenCode and in Pi, and the plugin's log of one arm kept with `--keep-arms`.
+  process is passed over) in OpenCode and in Pi, the plugin's log of one arm kept with `--keep-arms`, and a sweep of
+  the wait (`H283_WAIT_MS` of 500, 1,000 and 1,500) in OpenCode.
 
 To run one again, with the pinned OpenCode and Node on the path, the plugins built and the fixture and the scorer built
 from this branch:
