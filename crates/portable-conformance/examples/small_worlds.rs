@@ -432,6 +432,12 @@ fn revoke_worlds() -> Vec<World> {
 }
 
 impl World {
+    /// A world's size: ten for each grant, five for a revocation, and the layout's place in the list.
+    fn size(&self) -> usize {
+        let grants: usize = self.shapes.iter().map(|shape| shape.order.len()).sum();
+        grants * 10 + usize::from(self.revoked.is_some()) * 5 + self.layout as usize
+    }
+
     /// The gateways of a person: under version 2 one for each organization that holds a granted place, its first
     /// place the Bind's workspace and the others aliases; under version 1 one for each place.
     fn gateways(&self, person: usize) -> Vec<Vec<Place>> {
@@ -986,8 +992,8 @@ impl Player<'_> {
 
     fn differs(&mut self, scene: &Scene, kind: String, story: &str) {
         let world = scene.world;
-        let grants: usize = world.shapes.iter().map(|shape| shape.order.len()).sum();
-        let size = grants * 10 + usize::from(world.revoked.is_some()) * 5 + world.layout as usize;
+        // Of two worlds of one size the one of the lower number is the smaller.
+        let size = world.size() * 1_000_000 + world.number;
         let entry = self
             .counts
             .differences
@@ -1647,6 +1653,26 @@ fn census(tier: &str, worlds: &[World]) {
         .map(|(name, count)| format!("{name} {count}"))
         .collect();
     println!("  worlds that hold each named case: {}", each.join(", "));
+    // How a tier's revocations are sent: under version 1, as the `end` of an alias, or as the `end` of the binding.
+    let mut ways: BTreeMap<&str, usize> = BTreeMap::new();
+    for world in worlds {
+        let Some((person, place, _)) = world.revoked else {
+            continue;
+        };
+        let first = world
+            .gateways(person)
+            .iter()
+            .any(|places| places[0] == place);
+        let way = match (world.shapes[person].version, first) {
+            (1, _) => "version 1: `end` is denied and the gateway is ended",
+            (_, true) => "version 2: `end` of the binding, and a new gateway for the places left",
+            (_, false) => "version 2: `end` of the alias",
+        };
+        *ways.entry(way).or_default() += 1;
+    }
+    if !ways.is_empty() {
+        println!("  revocations by the way they are sent: {ways:?}");
+    }
     for (held, count) in &sets {
         let held = if held.is_empty() {
             "none of the six".to_owned()
@@ -1659,7 +1685,7 @@ fn census(tier: &str, worlds: &[World]) {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let usage = "small_worlds <eidnara-host> <scratch directory> <grants|revoke|one|census> [workers] [first] [count] [stride]";
+    let usage = "small_worlds <eidnara-host> <scratch directory> <grants|revoke|small-grants|small-revoke|one|census> [workers] [first] [count] [stride]";
     let [_, bin, scratch, tier, rest @ ..] = args.as_slice() else {
         eprintln!("{usage}");
         std::process::exit(2);
@@ -1687,6 +1713,16 @@ fn main() {
             census("grants", &grant_worlds());
             census("revoke", &revoke_worlds());
             return;
+        }
+        // A tier's worlds from the smallest on: by the grants they hold, then the revocation, then the layout.
+        "small-grants" | "small-revoke" => {
+            let mut worlds = if tier == "small-grants" {
+                grant_worlds()
+            } else {
+                revoke_worlds()
+            };
+            worlds.sort_by_key(|world| (world.size(), world.number));
+            chosen(worlds)
         }
         _ => {
             eprintln!("{usage}");
