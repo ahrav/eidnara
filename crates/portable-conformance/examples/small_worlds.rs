@@ -1610,9 +1610,56 @@ impl Player<'_> {
     }
 }
 
+/// Counts a tier's worlds without playing them: by layout, and by the set of the six named cases that a world holds.
+fn census(tier: &str, worlds: &[World]) {
+    let names = [
+        "two users",
+        "two overlapping teams",
+        "two organizations",
+        "a shared project",
+        "a revoked membership",
+        "identical names",
+    ];
+    let mut layouts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut sets: BTreeMap<Vec<&str>, usize> = BTreeMap::new();
+    let mut each = [0_usize; 6];
+    for world in worlds {
+        *layouts.entry(format!("{:?}", world.layout)).or_default() += 1;
+        let cases = world.cases();
+        let held: Vec<&str> = names
+            .iter()
+            .zip(cases)
+            .filter(|(_, holds)| *holds)
+            .map(|(name, _)| *name)
+            .collect();
+        *sets.entry(held).or_default() += 1;
+        for (count, holds) in each.iter_mut().zip(cases) {
+            *count += usize::from(holds);
+        }
+    }
+    println!(
+        "tier {tier}: {} worlds; by layout {layouts:?}",
+        worlds.len()
+    );
+    let each: Vec<String> = names
+        .iter()
+        .zip(each)
+        .map(|(name, count)| format!("{name} {count}"))
+        .collect();
+    println!("  worlds that hold each named case: {}", each.join(", "));
+    for (held, count) in &sets {
+        let held = if held.is_empty() {
+            "none of the six".to_owned()
+        } else {
+            held.join(" + ")
+        };
+        println!("  {count} worlds hold: {held}");
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    let usage = "small_worlds <eidnara-host> <scratch directory> <grants|revoke|one> [workers] [first] [count]";
+    let usage = "small_worlds <eidnara-host> <scratch directory> <grants|revoke|one|census> [workers] [first] [count] [stride]";
     let [_, bin, scratch, tier, rest @ ..] = args.as_slice() else {
         eprintln!("{usage}");
         std::process::exit(2);
@@ -1635,6 +1682,11 @@ fn main() {
         "one" => {
             let all = grant_worlds().into_iter().chain(revoke_worlds());
             all.filter(|world| world.number == first).collect()
+        }
+        "census" => {
+            census("grants", &grant_worlds());
+            census("revoke", &revoke_worlds());
+            return;
         }
         _ => {
             eprintln!("{usage}");
