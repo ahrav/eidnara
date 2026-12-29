@@ -223,6 +223,14 @@
             ]
         },
         {
+            "path": "tests/outside-h296-two-ledgers.test.ts",
+            "tier": "rust-only",
+            "rationale": "outside seat h296, a measurement that runs only where `H296_OUT` names its records: one scripted session of 200 turns with heavy tool output in a real OpenCode or Pi process, and at each request the body that the provider received laid beside what the daemon's context store holds for the session (the two frozen head texts, the rendered boundary, the numbered blocks and the frozen edits), plain and under one disturbance of an edit's confirmation",
+            "contract_refs": [
+                "U5-PORT"
+            ]
+        },
+        {
             "path": "tests/pair-memory.test.ts",
             "tier": "pi-rust",
             "rationale": "two open Pi sessions of one project on one daemon, by `scripts/pair-memory.ts`, while B stores, corrects and retires rules, A stores one and A folds: the other session's next typed turn holds a stored rule, no later request of it holds a corrected or retired one, and none holds a rule twice",
