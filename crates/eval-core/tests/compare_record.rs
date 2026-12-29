@@ -1,4 +1,4 @@
-//! The record form of a comparison run and its four scores of cost. The two runs
+//! The record form of a comparison run and its five scores of cost. The two runs
 //! under `testdata/compare/` are written by hand and every figure in them is invented; each expected
 //! figure below is worked by hand in the test that uses it.
 
@@ -232,7 +232,8 @@ fn cached_tokens_are_tokens_in() {
 
 /// Rejects a sum over every call (6,485 and 87 on the fixture), the harness's own sum (6,175 and
 /// 65), a count of the product's calls in place of their tokens, a missing figure read as zero,
-/// and a lower bound taken from a call of the other owner.
+/// a lower bound taken from a call of the other owner, a sum past `u64` taken for exact, and a sum
+/// that leaves out a row that was cut off.
 #[test]
 fn the_products_calls_have_tokens_of_their_own() {
     let cost = |tokens_in, tokens_out, lower_bound| TokensCost {
@@ -274,6 +275,13 @@ fn the_products_calls_have_tokens_of_their_own() {
         used(vec![unbounded, model_call(product)]),
         cost(u64::MAX, 400, true)
     );
+    // What the calls wrote can pass `u64` as well.
+    let mut wrote = model_call(product);
+    wrote.tokens_out = Some(u64::MAX);
+    assert_eq!(
+        used(vec![wrote, model_call(product)]),
+        cost(21_000, u64::MAX, true)
+    );
     let mut cut_off = model_call(product);
     cut_off.tokens_out = None;
     assert_eq!(used(vec![cut_off.clone()]), cost(10_500, 0, true));
@@ -284,6 +292,25 @@ fn the_products_calls_have_tokens_of_their_own() {
         }]),
         cost(0, 0, false)
     );
+    // Each figure of what a call read can be the one that never arrived: 10,500 less the 1,000,
+    // the 9,000 or the 500.
+    for (unread, tokens_in) in [9_500, 1_500, 10_000].into_iter().enumerate() {
+        let mut call = model_call(product);
+        let read = [
+            &mut call.tokens_in,
+            &mut call.cache_read,
+            &mut call.cache_write,
+        ];
+        *read[unread] = None;
+        assert_eq!(used(vec![call]), cost(tokens_in, 200, true));
+    }
+    // A row that its deadline cut off adds its product calls as any other row does.
+    let stopped = ComparisonRow {
+        censored: Some(CensorReason::HardDeadlineMs),
+        model_calls: vec![model_call(product)],
+        ..row()
+    };
+    assert_eq!(upkeep_tokens_cost(&[stopped]), cost(10_500, 200, false));
 }
 
 /// Rejects a sum of the cumulative readings, 13,312 bytes and 320 ms, a count of the last row's
@@ -827,7 +854,9 @@ fn a_manifest_and_a_head_state_what_the_run_was() {
 }
 
 /// Rejects a reader that takes what it does not know, one that takes a null for a member that is
-/// left out, and one that names the object around a member written as null.
+/// left out, one that names the object around a member written as null, one that reads a member
+/// left out as a zero, and one that takes a count below zero, a reason that is no text or a commit
+/// with a letter past `f`.
 #[test]
 fn what_the_stated_members_do_not_hold_is_refused_by_name() {
     use ComparisonFault::{MissingMember, UnknownMember};
@@ -850,11 +879,18 @@ fn what_the_stated_members_do_not_hold_is_refused_by_name() {
         (&*commit, &*of(&digits[1..]), "commit", value),
         (&*commit, &*of(&format!("{digits}5")), "commit", value),
         (&*commit, &*of(&digits.to_uppercase()), "commit", value),
+        (&*commit, &*of(&"5g".repeat(20)), "commit", value),
         (&*commit, r#""commit": null"#, "commit", value),
         (r#""clean": true"#, r#""clean": "PLANTED""#, "clean", value),
         (
             r#""contract_version": 2"#,
             r#""contract_version": "PLANTED""#,
+            "contract_version",
+            value,
+        ),
+        (
+            r#""contract_version": 2"#,
+            r#""contract_version": -2"#,
             "contract_version",
             value,
         ),
@@ -875,6 +911,22 @@ fn what_the_stated_members_do_not_hold_is_refused_by_name() {
         let outcome = parse_comparison_manifest(&form.to_string()).unwrap_err();
         refused(outcome, member, value);
         form[member] = held;
+    }
+    // A member that a stated form requires is missing by its own name, and is read as no zero.
+    let without = |form: &Value, at: &str, member: &str| {
+        let mut short = form.clone();
+        let around = short.pointer_mut(at).unwrap().as_object_mut().unwrap();
+        around.remove(member).unwrap();
+        short.to_string()
+    };
+    for (at, member) in [
+        ("/checkout", "commit"),
+        ("/checkout", "clean"),
+        ("/binaries/1", "name"),
+        ("/binaries/1", "digest"),
+    ] {
+        let outcome = parse_comparison_manifest(&without(&form, at, member)).unwrap_err();
+        refused(outcome, member, MissingMember);
     }
     // A `Value` writes `digest` ahead of `name`, so the entry does not end with it.
     form["binaries"][1]["digest"]["reason"] = json!(["PLANTED"]);
@@ -904,15 +956,38 @@ fn what_the_stated_members_do_not_hold_is_refused_by_name() {
         (r#"{"count":7}"#, "null", "stored_memories"),
         (r#""estimated""#, "null", "basis"),
         (r#""requests":2"#, r#""requests":null"#, "requests"),
+        (r#""count":7"#, r#""count":-7"#, "count"),
+        (r#""count":7"#, r#""unseen":7"#, "unseen"),
+        (r#""turn":1"#, r#""turn":-1"#, "turn"),
+        (r#""requests":2"#, r#""requests":-2"#, "requests"),
+        (
+            r#""request_bytes":2048"#,
+            r#""request_bytes":-2048"#,
+            "request_bytes",
+        ),
+        (
+            r#""input_tokens":512"#,
+            r#""input_tokens":-512"#,
+            "input_tokens",
+        ),
     ] {
         let outcome = parse_comparison_record(&stated(from, to)).unwrap_err();
         refused(outcome, member, value);
     }
-    let short = stated(r#""requests":2,"#, "");
-    let outcome = parse_comparison_record(&short).unwrap_err();
-    refused(outcome, "requests", MissingMember);
     let (head, row) = STATED_RECORD.split_once('\n').unwrap();
     let mut form: Value = serde_json::from_str(head).unwrap();
+    for (at, member) in [
+        ("/run/work_turns", "basis"),
+        ("/run/work_turns", "turns"),
+        ("/run/work_turns/turns/0", "turn"),
+        ("/run/work_turns/turns/0", "requests"),
+        ("/run/work_turns/turns/1", "request_bytes"),
+        ("/run/work_turns/turns/1", "input_tokens"),
+    ] {
+        let short = format!("{}\n{row}", without(&form, at, member));
+        let outcome = parse_comparison_record(&short).unwrap_err();
+        refused(outcome, member, MissingMember);
+    }
     form["run"]["work_turns"] = Value::Null;
     let outcome = parse_comparison_record(&format!("{form}\n{row}")).unwrap_err();
     refused(outcome, "work_turns", value);

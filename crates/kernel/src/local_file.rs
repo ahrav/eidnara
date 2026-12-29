@@ -22,6 +22,8 @@ pub const LOCAL_FILE_SOURCE_KIND: &str = "local_file";
 pub const LOCAL_FILE_DETAIL_VERSION: u32 = 1;
 const OBSERVATION_ID_PREFIX: &str = "localfile:";
 const OBJECT_ID_PREFIX: &str = "localfileobj:";
+/// Leads a capture's evidence id, ahead of the digest of its project.
+pub(crate) const CAPTURE_ID_PREFIX: &str = "curcap:";
 /// Captures one class sweep retires per call; the maintenance slice runs one sweep per expiring class.
 pub const MAX_EXPIRED_CAPTURES_PER_CALL: usize = 64;
 
@@ -123,7 +125,7 @@ pub fn local_file_capture_id(
     relative_path: &str,
 ) -> String {
     format!(
-        "curcap:{}:{}:{}:{}:{artifact_digest}:{:x}",
+        "{CAPTURE_ID_PREFIX}{}:{}:{}:{}:{artifact_digest}:{:x}",
         hold.project_digest,
         hold.memstore_incarnation,
         hold.subject,

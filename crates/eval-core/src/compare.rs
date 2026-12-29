@@ -1,4 +1,4 @@
-//! The files a comparison run leaves and the eight scores read from them. A manifest
+//! The files a comparison run leaves and the nine scores read from them. A manifest
 //! states what the run was asked to do; a record holds one harness with one memory means on one
 //! workflow at one project age, as a head line and then a line a task. The labels say what was
 //! right in each task and the thresholds what a score is held to; the run reads neither. The
@@ -1034,7 +1034,7 @@ pub struct ComparisonScores {
     pub verdicts: Option<ComparisonVerdicts>,
 }
 
-/// The eight scores of one record.
+/// The nine scores of one record.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct MeansScores {
     #[serde(flatten)]
