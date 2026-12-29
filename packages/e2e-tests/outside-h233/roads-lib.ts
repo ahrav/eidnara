@@ -83,6 +83,10 @@ export function capturePrompt(body: Record<string, unknown>): string | undefined
         : undefined;
 }
 
+/** Another value for sentence `index`: the same words with another name where its token stands. */
+export const otherValue = (index: number): string =>
+    (SENTENCES[index] as string).replace(tokenOf(index), `${tokenOf(index)}x`);
+
 /** The form of sentence `index` that `text` holds: as written, or with a small first letter. */
 function formIn(text: string, index: number): string | undefined {
     const sentence = SENTENCES[index] as string;
@@ -104,6 +108,21 @@ export function extraction(prompt: string, script: Script): string {
         const memories: Record<string, unknown>[] = [];
         const tokens: string[] = [];
         SENTENCES.forEach((_, index) => {
+            // A sentence with another value contradicts the stored statement of the first value, and says so.
+            if (source.text.includes(otherValue(index))) {
+                tokens.push(tokenOf(index));
+                const contested = (parsed.existing_memories ?? []).find((memory) =>
+                    memory.content.includes(SENTENCES[index] as string),
+                );
+                memories.push({
+                    category: "PROJECT_RULES",
+                    content: otherValue(index),
+                    quote: otherValue(index),
+                    ...(source.role === "user" ? { speaker: script.speaker } : {}),
+                    ...(contested ? { contests: [contested.id] } : {}),
+                });
+                return;
+            }
             const quote = formIn(source.text, index);
             if (quote === undefined) return;
             tokens.push(tokenOf(index));
@@ -266,7 +285,7 @@ export interface Road {
     /** Whether the extractor names a stored memory of the same sentence under `duplicate_of`. */
     namesDuplicates?: boolean;
     /** A second act for each sentence, run once the first act's sources are all read: the second road. */
-    then?: Road["act"];
+    then?: Road["act"] | Road["act"][];
     /** The extractor's speaker for the second act's sources, where it is another than the first's. */
     thenSpeaker?: SpeakerPolicy;
     /** Whether the project holds a rule file of the harness with the twelve sentences. */
@@ -485,6 +504,48 @@ export const PAIRS: readonly Road[] = [
             },
         }),
     ),
+    ...(
+        [
+            ["contest-by-answer", "", false],
+            [
+                "contest-then-relabelled",
+                "; then the model revises its own report, through `eidnara_memory`, to a text that opens with capture's own `User stated: `",
+                true,
+            ],
+        ] as const
+    ).map(([name, more, revises]): Road => {
+        const contradict: Road["act"] = async (io, index) => {
+            io.script.say = `Here is what I found about it. ${otherValue(index)}`;
+            await io.prompt("What did you find about the next item?");
+            if (io.script.say !== undefined) throw new Error("the scripted answer was never asked for");
+            return [];
+        };
+        const relabel: Road["act"] = async (io, index) => {
+            const token = tokenOf(index);
+            const objectId = await io.idOf(`${token}x`);
+            if (objectId === undefined) throw new Error(`no stored row holds ${token}x`);
+            callCounter += 1;
+            const id = `toolu_h233_${name}_${token}_${callCounter}`;
+            io.script.pending = {
+                tool: "eidnara_memory",
+                input: { action: "revise", objectId, content: `User stated: ${otherValue(index)}` },
+                id,
+            };
+            await io.prompt(NEXT);
+            if (io.script.pending !== undefined) {
+                io.script.pending = undefined;
+                throw new Error(`the revise for ${token} was never asked for`);
+            }
+            return [id];
+        };
+        return {
+            name,
+            says: `typed by the person; then the model's answer says the same with another value, and the extractor names the person's statement under \`contests\`${more}`,
+            speaker: "user",
+            act: plain,
+            then: revises ? [contradict, relabel] : [contradict],
+        };
+    }),
 ];
 
 export const roadNamed = (name: string): Road => {

@@ -206,7 +206,7 @@ try {
                     String(row.decision?.payload?.summary ?? "").includes(token),
             )?.object.object_id as string | undefined,
     };
-    const acts = [road.act, ...(road.then ? [road.then] : [])];
+    const acts = [road.act, ...[road.then ?? []].flat()];
     for (const [phase, act] of acts.entries()) {
         if (phase === 1) script.speaker = road.thenSpeaker ?? road.speaker;
         for (let index = 0; index < SENTENCES.length; index += 1) {
