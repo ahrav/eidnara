@@ -13,9 +13,9 @@ use crate::held::{Held, HeldContent};
 use crate::json::{Reader, text};
 use crate::{
     Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, EndAnswer, EndBody, EndOutcome, EndRequest,
-    FindAnswer, FindBody, FindRequest, FindResult, MAX_LINE_BYTES, REQUEST_ID_BYTES, ReachAnswer,
-    ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    Request,
+    FindAnswer, FindBody, FindRequest, FindResult, HOST_RECORDS_SOURCE, MAX_LINE_BYTES,
+    REQUEST_ID_BYTES, ReachAnswer, ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody,
+    ReadOutcome, ReadRequest, Refusal, Request,
 };
 
 /// The number of the next request of this process; a request id is `c` and its number.
@@ -25,17 +25,18 @@ static NEXT_REQUEST: AtomicU64 = AtomicU64::new(1);
 /// reader thread has yet to queue, behind a line it still holds, is seen by the next request's wait instead.
 const DRAIN_EVENTS: usize = 4;
 
-/// The reply to a Find or a Read.
+/// The reply to a Find, a Read, a `reach` or an `end`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[must_use]
 pub enum Reply<T> {
     /// The gateway's answer to this request, or the client's own `malformed_request` for a request the contract
     /// refuses, which the client never writes.
     Answer(T),
-    /// The client's own `unavailable`: no answer that the client delivers came within the deadline and the grace, the
-    /// caller cancelled, or the gateway has ended. A line that does not decode or does not fit its request is
-    /// discarded, as [`Client`] states, so a gateway that answered in time can stand behind this reply. The caller
-    /// acts on it as on the outcome `unavailable`; [`Client::take_end`] tells an end of the gateway apart.
+    /// The client's own `unavailable`: no answer that the client delivers came within the deadline and the grace, or
+    /// within the wait of a `reach` or an `end`, the caller cancelled, or the gateway has ended. A line that does not
+    /// decode or does not fit its request is discarded, as [`Client`] states, so a gateway that answered in time can
+    /// stand behind this reply. The caller acts on it as on the outcome `unavailable`; [`Client::take_end`] tells an
+    /// end of the gateway apart.
     Unavailable,
 }
 
@@ -110,7 +111,8 @@ impl Canceller {
 /// binding only of a version its Bind offered: a Bind bound to another version answers
 /// [`BindReply::UnofferedVersion`], and the client ends that gateway. Version 1 has no cancel message, so
 /// cancelling ([`Canceller`]) is the client's own act: the provider stops its work at the deadline. When the
-/// gateway's output ends, a pending Find or Read answers `unavailable`, a pending Bind [`BindReply::NoAnswer`],
+/// gateway's output ends, a pending Find, Read, `reach` or `end` answers `unavailable`, a pending Bind
+/// [`BindReply::NoAnswer`],
 /// and every later request answers `unavailable`. No line is written behind the latch, which the client's threads
 /// set when they end and the client sets when it ends the gateway: the client reads the latch before it hands a
 /// line to its writer, and a line handed over between that read and the latch's setting is dropped by the writer,
@@ -124,16 +126,18 @@ impl Canceller {
 /// which gives it beside a later Find's result that names the same source, key and revision.
 ///
 /// A host acts on [`Reply::Unavailable`] by asking [`Client::take_end`]: when it reports the end, the host starts
-/// a new gateway and binds again, and else it may resend later.
+/// a new gateway and binds again, unless it has sent an `end` for the whole binding. When it reports none, the host
+/// may resend later.
 /// The next Bind follows the rule at [`BindReply::UnofferedVersion`].
 ///
 /// The client works over any line reader and line writer. A reader thread and a writer thread move the lines,
 /// since the standard library reads and writes a pipe with no timeout, so the deadline and a cancel bound every
 /// wait of a call, its write among them. The writer writes one line at a time, and a call has two timed waits.
 /// While its line waits behind an earlier unwritten one, the request's time counts from the call; a Find or a
-/// Read still waiting when it ends answers `unavailable` and is never written, and the gateway keeps serving,
-/// while a Bind answers [`BindReply::NoAnswer`] and ends the gateway, as every Bind with no answer does. Once
-/// the line is handed to the writer, the request's whole time counts again from the hand-off. Checking and
+/// Read still waiting when it ends answers `unavailable` and is never written, and the gateway keeps serving, while a
+/// Bind answers [`BindReply::NoAnswer`] and ends the gateway, as every Bind with no answer does, and a `reach` or an
+/// `end` answers `unavailable` and ends it too. Once the line is handed to the writer, the request's whole time
+/// counts again from the hand-off. Checking and
 /// encoding the request count against the time from the call; decoding its answer and ending the gateway fall
 /// outside both waits.
 #[derive(Debug)]
@@ -322,16 +326,14 @@ impl Client {
     /// stood.
     pub fn reach(&mut self, mut request: ReachRequest, wait: Duration) -> Reply<ReachAnswer> {
         next_request(&mut request.request_id);
-        let outcome = self.exchange(&Request::Reach(request), wait);
+        let reply = reply(self.exchange(&Request::Reach(request), wait));
         let unknown = ReachBody::Answered {
             outcome: ReachOutcome::Unrecognized,
         };
-        match &outcome {
-            Outcome::Answer(ReachAnswer { body, .. }) if *body != unknown => {}
-            Outcome::Closed => {}
-            _ => self.end_gateway(),
+        if !matches!(&reply, Reply::Answer(ReachAnswer { body, .. }) if *body != unknown) {
+            self.end_gateway();
         }
-        reply(outcome)
+        reply
     }
 
     /// Sends an `end` of version 2 under a request id of the client's own and waits for its answer at most `wait`
@@ -340,26 +342,32 @@ impl Client {
     /// Ahead of the line, the client drops what it holds under the request's source, or under every source where the
     /// request names none, and keeps nothing of it again before the next Bind: from the instant a host writes an
     /// `end` it takes no text of that source, and no answer lifts that. So [`Client::held`] gives nothing of an
-    /// ended source from this call on, whatever the reply.
+    /// ended source from this call on, whatever the reply. Once more than sixteen names are ended on one binding, the
+    /// client holds nothing of any source before the next Bind.
     ///
     /// Only the outcome `ended` tells the host that the source, or the binding, is ended. Behind every other reply
     /// the contract has the host end the gateway, and the client does: at a `denied`, at a refusal, which a build
-    /// that serves no `end` gives and the client itself for a request the contract refuses, at an outcome word it
-    /// does not know, and where no answer comes within `wait` or the caller cancelled. The reply is then the
-    /// gateway's answer, the client's own refusal, or [`Reply::Unavailable`].
+    /// that serves no `end` gives and the client itself for a request that is out of the contract's bounds, at an
+    /// outcome word it does not know, and where no answer comes within `wait` or the caller cancelled. The reply is
+    /// then the gateway's answer, the client's own refusal, or [`Reply::Unavailable`].
+    ///
+    /// A `source` of `memory` or `host_records`, which the contract lets no `end` name, is refused ahead of all of
+    /// this: the client answers `malformed_request` by itself, writes no line, drops nothing and leaves the gateway
+    /// serving.
     pub fn end(&mut self, mut request: EndRequest, wait: Duration) -> Reply<EndAnswer> {
-        self.held.end(request.source.as_deref());
         next_request(&mut request.request_id);
-        let outcome = self.exchange(&Request::End(request), wait);
+        if let Some("memory" | HOST_RECORDS_SOURCE) = request.source.as_deref() {
+            return reply(self.exchange(&Request::End(request), wait));
+        }
+        self.held.end(request.source.as_deref());
+        let reply = reply(self.exchange(&Request::End(request), wait));
         let ended = EndBody::Answered {
             outcome: EndOutcome::Ended,
         };
-        match &outcome {
-            Outcome::Answer(EndAnswer { body, .. }) if *body == ended => {}
-            Outcome::Closed => {}
-            _ => self.end_gateway(),
+        if !matches!(&reply, Reply::Answer(EndAnswer { body, .. }) if *body == ended) {
+            self.end_gateway();
         }
-        reply(outcome)
+        reply
     }
 
     /// The content, source kind and lineage that a Read of this binding answered for the source, key and revision of
@@ -375,9 +383,9 @@ impl Client {
     /// withdraw it: it stands until the next Find, which decides anew. A pair the latest Find does not name stays held
     /// for a later one. [`Client::end`] withdraws what is held under the source it ends, at the call.
     /// The client holds at most 8 MiB of text: a record that would pass the bound is not held, and
-    /// what is held stays until the next Bind or the gateway's end, or until a Read answers a held pair with another
-    /// content, source kind, lineage, scope, author or applicability, which drops all of it and holds nothing more before
-    /// the next Bind.
+    /// what is held stays until the next Bind, an `end` or the gateway's end, or until a Read answers a held pair with
+    /// another content, source kind, lineage, scope, author or applicability, which drops all of it and holds nothing
+    /// more before the next Bind.
     #[must_use]
     pub fn held(&self, result: &FindResult) -> Option<HeldContent> {
         if self.closed.load(Ordering::SeqCst) {
@@ -388,8 +396,8 @@ impl Client {
 
     /// Reports the gateway's end once: `true` the first time it is called after the client came to treat the
     /// gateway as ended, by the end of its output, a failed read or write, a thread of the client that ended, a Bind
-    /// that answered [`BindReply::NoAnswer`] or a binding of a version its Bind did not offer, and `false` at every
-    /// other call.
+    /// that answered [`BindReply::NoAnswer`], a binding of a version its Bind did not offer, or a [`Client::reach`]
+    /// or [`Client::end`] behind which the client ends the gateway, and `false` at every other call.
     #[must_use = "the end is reported once"]
     pub fn take_end(&mut self) -> bool {
         self.see_end();
