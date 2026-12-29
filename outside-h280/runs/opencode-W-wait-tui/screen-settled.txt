@@ -1,0 +1,42 @@
+  ┃
+  ┃  ballast        Seat h244 scripted session
+  ┃
+  ┃  ballast        Context
+  ┃  ballast        21,750 tokens
+  ┃  ballast        73% used
+  ┃  ballast        $0.04 spent
+  ┃
+  ┃
+  ┃  ballast          ▼ Eidnara                   v0.1.0
+  ┃
+  ┃  ballast         ⚠ configuration root mismatch: run
+  ┃  ballast         `eidnara daemon restart`
+  ┃
+  ┃  ballast         96.6% / 25%               22K / 23K
+  ┃
+  ┃  ballast         HistorySegments             36 (0%)
+  ┃  ballast         Everything else*         22K (100%)
+  ┃  ballast         * System prompt, tools, memory and
+  ┃  ballast         conversation, not measured apart.
+  ┃  ballast         Hygiene excludes reasoning.
+  ┃  ballast         Hygiene        0.1% · 7 / 7,514 tok
+  ┃
+  ┃  ballast         HistorySummarizer              idle
+  ┃  ballast         HistorySegments                   1
+  ┃
+  ┃  ballast         Memory
+  ┃  ballast         Memories      1 (unavailable:
+  ┃  ballast                       no_required_consumer)
+  ┃  ballast         Count of  …de-e2e-my94tzmrn12t/work
+  ┃
+  ┃                                                                          Stats
+  ┃                                                                                                            Total tokens                    22K
+     Scripted answer 5: noted.
+                                                                                                              LSP
+     ▣  Build · Claude Haiku 4.5 (US) · 1m 23s                                                                LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my94tzmrn12t/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my94tzmrn12t/work                       21.8K (73%) · $0.04  ctrl+p commands    • OpenCode 1.19.6

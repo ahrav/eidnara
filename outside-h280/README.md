@@ -25,8 +25,9 @@ supplier.
   the plugins' own status lines) and for the daemon's stop and start. `--with-tui` registers the OpenCode package as
   `eidnara setup` does, so that its terminal plugin (the sidebar, the dialogs) is there.
 - `cell-up.sh`, `cell-down.sh`: a cell's start, and its end with its data cleared.
-- `cell.sh <pi|opencode> <F|X|A|R> <act> <base-port> [nap-seconds] [name-suffix]`: one cell from its lead-up to
-  its end. Moments: F a fold's summary, X capture's extraction, A `/eidnara-aug`, R a session review, S the
+- `cell.sh <pi|opencode> <F|X|A|R|S|W> <act> <base-port> [nap-seconds] [name-suffix]`: one cell from its lead-up to
+  its end. Moments: F a fold's summary, X capture's extraction, A `/eidnara-aug`, R a session review, W the wait
+  for a summary that the README names (the supplier then states a request's size as its usage), S the
   standing-or-remark sorting. Acts: `wait`
   (nothing), `esc`, `ctrlc`, `close`, `kill`, `kill9`, `new`, `model`, `sleep`, `net`, `daemonstop`, `late-esc`,
   `late-kill`, and `none` (set up and leave standing for the hand).
@@ -69,4 +70,5 @@ request `OUTSIDE-use-aug-stop-key-prototype` says what it was run on and what it
   next request would pass the model's limit while a summary is being made, it waits for that summary, for 90 seconds
   at most"). It did not occur: requests of up to 298 KB went out within 2.5 s of the summary call. The scripted
   supplier's stated usage does not follow a request's size, so the runs do not say whether that is the product's
-  doing. The cells otherwise behave as the F cells of the table.
+  doing. The cells otherwise behave as the F cells of the table. The moment `W` then brought the wait about in
+  OpenCode, with a supplier that states a request's own size as its usage (`opencode-W-*-tui`, the table's part 4).

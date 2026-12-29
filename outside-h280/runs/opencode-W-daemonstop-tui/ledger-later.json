@@ -1,0 +1,16 @@
+{
+  "label": "later",
+  "at": "2026-12-29T20:09:18.601Z",
+  "harness": "opencode",
+  "summarizerLive": "Error: direct host fixture control is unavailable",
+  "sessions": {
+    "ses_d3c963b65ffeZg65SA5buQU7Qz": {
+      "history_segment_count": null,
+      "model_usage": null,
+      "statusLines": [],
+      "captureStatus": {
+        "h280_error": "ConnectionFileError: connection file /data/tsw/tmp/opencode-e2e-my9504qzfwpg/data/eidnara/run/connection.json does not exist"
+      }
+    }
+  }
+}

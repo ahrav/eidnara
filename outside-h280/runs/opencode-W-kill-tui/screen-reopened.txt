@@ -1,0 +1,43 @@
+  ┃
+  ┃  ballast        Seat h244 scripted session
+  ┃
+  ┃  ballast        Context
+  ┃  ballast        12,868 tokens
+  ┃  ballast        43% used
+  ┃  ballast        $0.01 spent
+  ┃
+  ┃
+  ┃  ballast          ▼ Eidnara                   v0.1.0
+  ┃
+  ┃  ballast         ⚠ configuration root mismatch: run
+  ┃  ballast         `eidnara daemon restart`
+  ┃
+  ┃  ballast         57.2% / 25%               13K / 23K
+  ┃
+  ┃  ballast         HistorySegments              9 (0%)
+  ┃  ballast         Everything else*         13K (100%)
+  ┃  ballast         * System prompt, tools, memory and
+  ┃  ballast         conversation, not measured apart.
+  ┃  ballast         Hygiene excludes reasoning.
+  ┃  ballast         Hygiene 0.3% · 21 / 7,528 tok ·
+  ┃  ballast                 held until baseline refresh
+  ┃
+  ┃  ballast         HistorySummarizer              idle
+  ┃  ballast         HistorySegments                   1
+  ┃
+  ┃  ballast         Memory
+  ┃  ballast         Memories      1 (unavailable:
+  ┃  ballast                       no_required_consumer)
+  ┃  ballast         Count of  …de-e2e-my9503tig7xd/work
+  ┃
+  ┃  ballast         Stats
+  ┃                                                                          Total tokens                    13K
+  ┃
+     ▣  Build · Claude Haiku 4.5 (US) · interrupted                                                           LSP
+                                                                                                              LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my9503tig7xd/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my9503tig7xd/work                       12.9K (43%) · $0.01  ctrl+p commands    • OpenCode 1.19.6

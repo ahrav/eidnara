@@ -1,0 +1,8 @@
+20:02:11.974 cell opencode-W-esc-tui up; data root /data/tsw/tmp/opencode-e2e-my94tzmskpzj/data
+20:02:18.894 the summary's request stands at the supplier; harness turns at the supplier so far: 0
+20:02:23.949 harness pids: 334349 ; sessions: ["ses_d3c9a98d3ffeWtXE65NRxGiKJQ"]
+20:02:23.950 ACT esc
+20:02:24.967 Escape pressed a second time, as the screen asked
+20:04:03.059 settled, 95 s behind the act
+20:04:33.514 later read; cell ends
+down opencode-W-esc-tui

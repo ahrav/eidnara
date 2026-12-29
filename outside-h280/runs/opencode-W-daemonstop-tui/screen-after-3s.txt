@@ -1,0 +1,42 @@
+  ┃
+  ┃  ballast        Seat h244 scripted session
+  ┃  ballast┃                                                          ┃
+  ┃  ballast┃  Eidnara memory                                          ┃    Context
+  ┃  ballast┃                                                          ┃    21,655 tokens
+  ┃  ballast┃  There is no summary that makes enough room yet, so      ┃    72% used
+  ┃  ballast┃  the request goes out as it is. If the model refuses     ┃    $0.04 spent
+  ┃  ballast┃  it as too long, your message stays in the session:      ┃
+  ┃  ballast┃  send a short one in a minute, such as "go on".          ┃
+  ┃  ballast┃                                                          ┃      ▼ Eidnara                   v0.1.0
+  ┃
+  ┃  ballast         ⚠ configuration root mismatch: run
+  ┃  ballast         `eidnara daemon restart`
+  ┃
+  ┃  ballast         57.2% / 25%               13K / 23K
+  ┃
+  ┃  ballast         HistorySegments              9 (0%)
+  ┃  ballast         Everything else*         13K (100%)
+  ┃  ballast         * System prompt, tools, memory and
+  ┃  ballast         conversation, not measured apart.
+  ┃  ballast         Hygiene excludes reasoning.
+  ┃  ballast         Hygiene       0.3% · 21 / 7,528 tok
+  ┃
+  ┃  ballast         HistorySummarizer           unknown
+  ┃  ballast         HistorySegments                   0
+  ┃
+  ┃  ballast         Memory
+  ┃  ballast         Memories      1 (unavailable:
+  ┃  ballast                       no_required_consumer)
+  ┃  ballast         Count of  …de-e2e-my9504qzfwpg/work
+  ┃
+  ┃                                                                          Stats
+  ┃                                                                                                            Total tokens                    13K
+     Scripted answer 5: noted.
+                                                                                                              LSP
+     ▣  Build · Claude Haiku 4.5 (US) · 8.1s                                                                  LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my9504qzfwpg/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my9504qzfwpg/work                       21.7K (72%) · $0.04  ctrl+p commands    • OpenCode 1.19.6

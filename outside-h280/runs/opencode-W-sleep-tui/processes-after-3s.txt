@@ -1,0 +1,2 @@
+ 341749  341603 Sl         10:24 /data/tsw/tmp/h280.r6o1j9/target/release/examples/direct_host_fixture --state-root /data/tsw/tmp/opencode-e2e-my95052a5i92/data --harness
+ 342043  342041 Sl+        10:23 opencode --port 27748 -m amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0

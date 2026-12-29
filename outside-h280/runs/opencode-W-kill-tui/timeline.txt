@@ -1,0 +1,8 @@
+20:06:57.336 cell opencode-W-kill-tui up; data root /data/tsw/tmp/opencode-e2e-my9503tig7xd/data
+20:07:04.250 the summary's request stands at the supplier; harness turns at the supplier so far: 0
+20:07:09.306 harness pids: 341581 ; sessions: ["ses_d3c963e22ffe3CJDH3bqaFaklA"]
+20:07:09.307 ACT kill
+20:08:47.407 settled, 95 s behind the act
+20:08:47.421 the harness opened again with -c (continue the last session)
+20:09:32.876 later read; cell ends
+down opencode-W-kill-tui

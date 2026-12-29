@@ -94,6 +94,24 @@ A)
     note "the researcher's request stands at the supplier"
     settle=135
     ;;
+W)
+    # The one wait the README names for Escape: the supplier states a request's size as its usage (no figure from the
+    # control file), a large pasted message brings the conversation to the window's end, the daemon starts a summary
+    # (held 80 s), and the request waits for it.
+    ctl "$C" 'del(.harnessTurnInputTokens) | .hold={history_summarizer_fold:{ms:80000,times:1}}'
+    typed "$RULE"
+    if [ "$harness" = pi ]; then big=5000; else big=2500; fi
+    if [ "$harness" = pi ]; then
+        # Pi's first request is small, so the pasted message goes out and the summary starts with the message behind it.
+        typed "a long pasted message: $(printf 'ballast words %.0s' $(seq 1 $big))"
+        say "$C" "behind the pasted message: go on."
+    else
+        say "$C" "a long pasted message: $(printf 'ballast words %.0s' $(seq 1 $big))"
+    fi
+    waitmeter "$C" history_summarizer_fold arrived 1 60 >> "$out/timeline.txt"
+    note "the summary's request stands at the supplier; harness turns at the supplier so far: $(jq -c 'select(.purpose=="harness_turn" and .outcome=="arrived")' "$out/meter.jsonl" | wc -l)"
+    settle=95
+    ;;
 S)
     product=judging_run_sorting
     ctl "$C" ".hold={judging_run_sorting:{ms:$PH,times:1}}"

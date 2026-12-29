@@ -1,0 +1,7 @@
+20:06:57.235 cell opencode-W-new-tui up; data root /data/tsw/tmp/opencode-e2e-my95044uhref/data
+20:07:04.148 the summary's request stands at the supplier; harness turns at the supplier so far: 0
+20:07:09.205 harness pids: 341718 ; sessions: ["ses_d3c963e88ffeQmula2yGL6WpcM"]
+20:07:09.206 ACT new
+20:08:47.712 settled, 95 s behind the act
+20:09:18.172 later read; cell ends
+down opencode-W-new-tui

@@ -1,0 +1,43 @@
+  ┃
+  ┃  ballast        Seat h244 scripted session
+  ┃  ballast┃                                                          ┃
+  ┃  ballast┃  Eidnara memory                                          ┃    Context
+  ┃  ballast┃                                                          ┃    12,868 tokens
+  ┃  ballast┃  This conversation has reached the model's limit.        ┃    43% used
+  ┃  ballast┃  Eidnara waits for a summary of its beginning before     ┃    $0.01 spent
+  ┃  ballast┃  the next request goes out, a minute and a half at       ┃
+  ┃  ballast┃  most.                                                   ┃
+  ┃  ballast┃                                                          ┃      ▼ Eidnara                   v0.1.0
+  ┃
+  ┃  ballast         ⚠ configuration root mismatch: run
+  ┃  ballast         `eidnara daemon restart`
+  ┃
+  ┃  ballast         57.2% / 25%               13K / 23K
+  ┃
+  ┃  ballast         HistorySegments              9 (0%)
+  ┃  ballast         Everything else*         13K (100%)
+  ┃  ballast         * System prompt, tools, memory and
+  ┃  ballast         conversation, not measured apart.
+  ┃  ballast         Hygiene excludes reasoning.
+  ┃  ballast         Hygiene       0.3% · 21 / 7,528 tok
+  ┃
+  ┃  ballast         HistorySummarizer      comparting ⟳
+  ┃  ballast         HistorySegments                   0
+  ┃
+  ┃  ballast         Memory
+  ┃  ballast         Memories      1 (unavailable:
+  ┃  ballast                       no_required_consumer)
+  ┃  ballast         Count of  …de-e2e-my94tzmrn12t/work
+  ┃
+  ┃  ballast         Stats
+  ┃  ballast         Total tokens                    13K
+  ┃
+  ┃
+                                                                                                              LSP
+     ▣  Build · Claude Haiku 4.5 (US)                                                                         LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my94tzmrn12t/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ⬝⬝⬝⬝⬝■■■  esc interrupt                                            12.9K (43%) · $0.01  ctrl+p commands    • OpenCode 1.19.6

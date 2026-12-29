@@ -1,0 +1,41 @@
+  ┃
+  ┃  ballast        Seat h244 scripted session
+  ┃
+  ┃  ballast        Context
+  ┃  ballast        507 tokens
+  ┃  ballast        0% used
+  ┃  ballast        $0.04 spent
+  ┃
+  ┃
+  ┃  ballast          ▼ Eidnara                   v0.1.0
+  ┃
+  ┃  ballast         ⚠ configuration root mismatch: run
+  ┃  ballast         `eidnara daemon restart`
+  ┃
+  ┃  ballast         0.1% / 25%               500 / 872K
+  ┃
+  ┃  ballast         HistorySegments             36 (7%)
+  ┃  ballast         Everything else*          464 (93%)
+  ┃  ballast         * System prompt, tools, memory and
+  ┃  ballast         conversation, not measured apart.
+  ┃  ballast         Hygiene excludes reasoning.
+  ┃  ballast         Hygiene   99.9% · 7,521 / 7,527 tok
+  ┃
+  ┃                                                                          HistorySummarizer              idle
+  ┃                                                                                                            HistorySegments                   1
+     Scripted answer 5: noted.                                                                                 Memory
+                                                                                                               Memories      1 (unavailable:
+     ▣  Build · Claude Haiku 4.5 (US) · 1m 22s                                                                               no_required_consumer)
+                                                                                                               Count of  …de-e2e-my9504g0mdv4/work
+  ┃
+  ┃  after that: go on.                                                                                        Stats
+  ┃                                                                                                            Total tokens                    22K
+     Scripted answer 7: noted.
+                                                                                                              LSP
+     ▣  Build · Claude Sonnet 5.6 (US) · 55ms                                                                 LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Sonnet 5.6 (US) Amazon Bedrock                                                            my9504g0mdv4/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my9504g0mdv4/work                          507 (0%) · $0.04  ctrl+p commands    • OpenCode 1.19.6

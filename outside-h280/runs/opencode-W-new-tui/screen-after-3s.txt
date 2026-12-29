@@ -1,0 +1,21 @@
+                                                                                        ┃                                                          ┃
+                                                                                        ┃  Eidnara memory                                          ┃
+                                                                                        ┃                                                          ┃
+                                                                                        ┃  This conversation has reached the model's limit.        ┃
+                                                                                        ┃  Eidnara waits for a summary of its beginning before     ┃
+                                                                                        ┃  the next request goes out, a minute and a half at       ┃
+                                                                                        ┃  most.                                                   ┃
+                                                                                        ┃                                                          ┃
+                                                                                         ▄
+                                                        █▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█
+                                                        █  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀
+                                                        ▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀
+                                                          /update to upgrade to OpenCode 2.0
+                                      ┃
+                                      ┃  Ask anything… "Fix a TODO in the codebase"
+                                      ┃
+                                      ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock
+                                      ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+                                                                                      tab agents  ctrl+p commands
+                                       ● Tip Place TUI settings in ~/.config/opencode/tui.json for global config
+  /data/tsw/tmp/opencode-e2e-my95044uhref/work                                                                                                1.19.6

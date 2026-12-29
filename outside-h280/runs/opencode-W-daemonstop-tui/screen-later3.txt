@@ -1,0 +1,40 @@
+  ┃
+  ┃  ballast        Seat h244 scripted session           █
+  ┃  ballast                                             █
+  ┃  ballast        Context                              █
+  ┃  ballast        507 tokens                           █
+  ┃  ballast        2% used                              █
+  ┃  ballast        $0.04 spent
+  ┃
+  ┃
+  ┃  ballast          ▼ Eidnara                  v0.1.0
+  ┃
+  ┃  ballast         ⚠ configuration root mismatch: run
+  ┃  ballast         `eidnara daemon restart`
+  ┃
+  ┃  ballast         ⚠ Last summary failed: the call to
+  ┃                                                                          amazon-bedrock/us.anthropic.claude-
+  ┃                                                                                                            haiku-4-5-20251001-v1:0 failed. /
+                                                                                                               eidnara-status says what to do.
+     Scripted answer 5: noted.
+     ▣  Build · Claude Haiku 4.5 (US) · 8.1s                                                                   2.2% / 25%               500 / 23K
+  ┃                                                                                                            HistorySegments             9 (2%)
+  ┃  after that: go on.                                                                                        Everything else*         491 (98%)
+  ┃                                                                                                            * System prompt, tools, memory and
+                                                                                                               conversation, not measured apart.
+     Scripted answer 6: noted.                                                                                 Hygiene excludes reasoning.
+                                                                                                               Hygiene 0.3% · 21 / 7,528 tok ·
+     ▣  Build · Claude Haiku 4.5 (US) · 36ms                                                                           held until baseline refresh
+  ┃
+  ┃  after the restart: go on.                                                                                 HistorySummarizer  last try failed
+  ┃                                                                                                            HistorySegments                  0
+     Scripted answer 8: noted.                                                                                 Memory
+                                                                                                               Memories     1 (unavailable:
+     ▣  Build · Claude Haiku 4.5 (US) · 50ms                                                                                no_required_consumer)
+                                                                                                               Count of …de-e2e-my9504qzfwpg/work
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my9504qzfwpg/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   /data/tsw/tmp/opencode-e2e-my9504qzfwpg/work                          507 (2%) · $0.04  ctrl+p commands    • OpenCode 1.19.6

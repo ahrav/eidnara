@@ -1,0 +1,43 @@
+  ┃
+  ┃  ballast        Seat h244 scripted session
+  ┃  ballast┃                                                          ┃
+  ┃  ballast┃  Eidnara memory                                          ┃    Context
+  ┃  ballast┃                                                          ┃    12,868 tokens
+  ┃  ballast┃  This conversation has reached the model's limit.        ┃    43% used
+  ┃  ballast┃  Eidnara waits for a summary of its beginning before     ┃    $0.01 spent
+  ┃  ballast┃  the next request goes out, a minute and a half at       ┃
+  ┃  ballast┃  most.                                                   ┃
+  ┃  ballast┃                                                          ┃      ▼ Eidnara                   v0.1.0
+  ┃
+  ┃  ballas                                                                  ⚠ configuration root mismatch: run
+  ┃  ballas    Select model                                     esc          `eidnara daemon restart`
+  ┃  ballas
+  ┃  ballas    Search                                                        57.2% / 25%               13K / 23K
+  ┃  ballas
+  ┃  ballas    Recent                                                        HistorySegments              9 (0%)
+  ┃  ballas    Claude Sonnet 5.6 (US) Amazon Bedrock                         Everything else*         13K (100%)
+  ┃  ballas  ● Claude Haiku 4.5 (US) Amazon Bedrock                          * System prompt, tools, memory and
+  ┃  ballas                                                                  conversation, not measured apart.
+  ┃  ballas    OpenCode                                                      Hygiene excludes reasoning.
+  ┃  ballas    DeepSeek V4.1 Flash 1214 Free                   Free          Hygiene       0.3% · 21 / 7,528 tok
+  ┃  ballas    Muse Ember 1.1 Free                             Free
+  ┃  ballas    Flint 1.1 Free                                  Free          HistorySummarizer      comparting ⟳
+  ┃  ballas    Hy4.1 flash Free                                Free          HistorySegments                   0
+  ┃  ballas    Iceman Free                                     Free
+  ┃  ballas    Nemotron 3.5 Super VL Free                      Free          Memory
+  ┃  ballas    MiMo-V2.6-Flash Free                            Free          Memories      1 (unavailable:
+  ┃  ballas    Nemotron 3.5 Lightning Free                     Free                        no_required_consumer)
+  ┃  ballas    Big Pickle                                      Free          Count of  …de-e2e-my9504g0mdv4/work
+  ┃  ballas
+  ┃  ballas    Amazon Bedrock                                                Stats
+  ┃  ballas                                                                  Total tokens                    13K
+  ┃            Connect provider ctrl+a  Favorite ctrl+f
+  ┃
+                                                                                                              LSP
+     ▣  Build · Claude Haiku 4.5 (US)                                                                         LSPs are disabled
+  ┃
+  ┃
+  ┃                                                                                                           /data/tsw/tmp/opencode-e2e-
+  ┃  Build · Claude Haiku 4.5 (US) Amazon Bedrock                                                             my9504g0mdv4/work
+  ╹▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀▀
+   ⬝⬝⬝⬝⬝■■■  esc interrupt                                            12.9K (43%) · $0.01  ctrl+p commands    • OpenCode 1.19.6
