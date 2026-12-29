@@ -130,9 +130,9 @@ class Case {
     }
 
     /**
-     * Opens a session, greets until the daemon has queued a message of this sitting, types `text` or greets again, and quits once the queue
-     * of each session is read. Answers with the session's file. The extractor has to be asked in each sitting, but for one
-     * under a lost home in which the plugin says that memory is off.
+     * Opens a session, greets until the daemon has queued a message of this sitting, types `text` or greets again, and
+     * quits once the queue of each session is read. Answers with the session's file. The extractor has to be asked in each
+     * sitting, but for one under a lost home in which the plugin says that memory is off.
      */
     async sitting(at: string, text?: string, session?: string, isFork?: boolean): Promise<string> {
         this.at = `${at}: the opening`;
