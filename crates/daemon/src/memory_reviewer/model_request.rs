@@ -24,7 +24,7 @@ use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 use zeroize::Zeroizing;
 
-use super::broker::check_render;
+use super::broker::check_json;
 use crate::json_string::push_json_string;
 pub use memory_store::memory_reviewer_ledger::ResponseAllowance;
 
@@ -1139,7 +1139,7 @@ where
             accounting.decoded_text_bytes = text_bytes;
             let decoded = decoded.map_err(SendError::Decode)?;
             accounting.parser_scratch_bytes = decoded.scratch_bytes;
-            check_render(decoded.text.as_bytes(), None).map_err(|_| SendError::EgressCheck)?;
+            check_json(&decoded.text).map_err(|_| SendError::EgressCheck)?;
             Ok(AssistantText {
                 text: decoded.text,
                 stop_reason: decoded.stop_reason,

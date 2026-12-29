@@ -382,6 +382,23 @@ pub fn check_render(bytes: &[u8], alias: Option<&Alias>) -> Result<(), Refusal> 
     Ok(())
 }
 
+/// [`check_render`] of a text the review writes or reads as JSON. Behind a credential's name and `=`, the scan of the whole text reads the backslash that JSON puts before a double quote as the value, so a refusal stands only where a string of the JSON is refused by itself, as its reader takes it, or where the text is no JSON. A fence around the JSON is taken off, as the readers of an answer do.
+pub(super) fn check_json(text: &str) -> Result<(), Refusal> {
+    fn each_string(value: &serde_json::Value) -> Result<(), Refusal> {
+        match value {
+            serde_json::Value::String(text) => check_render(text.as_bytes(), None),
+            serde_json::Value::Array(values) => values.iter().try_for_each(each_string),
+            serde_json::Value::Object(members) => members.values().try_for_each(each_string),
+            _ => Ok(()),
+        }
+    }
+    let Err(refusal) = check_render(text.as_bytes(), None) else {
+        return Ok(());
+    };
+    let value = serde_json::from_str(super::steps::unfenced(text)).map_err(|_| refusal)?;
+    each_string(&value)
+}
+
 /// The whole-artifact form of [`check_render`]: an artifact may exceed the scanner's single-pass input limit, so secrets are detected in windows, the same way ingest checked the bytes. A scan that cannot prove the buffer secret-free refuses.
 pub(crate) fn check_whole_artifact(bytes: &[u8], alias: Option<&Alias>) -> Result<(), Refusal> {
     let text = std::str::from_utf8(bytes).map_err(|_| refuse(alias, RefusalCode::Undecodable))?;

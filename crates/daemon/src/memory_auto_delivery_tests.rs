@@ -4757,33 +4757,29 @@ async fn a_source_extracted_without_stored_rows_names_the_approved_copy_once_its
     assert_eq!(rows, expected.map(|(text, seen)| (text, seen.to_string())));
 }
 
+/// Rules of the user that say where a key comes from. JSON text puts a backslash before each of their quotes, which a scan of the whole text reads as a key's value.
+pub(super) const KEY_SOURCES: [&str; 3] = [
+    r#"The upload job always reads UPLOAD_API_TOKEN = "${UPLOAD_VAR}" at its start."#,
+    r#"Keep UPLOAD_PASSWORD = "" in the committed sample settings."#,
+    r#"Release scripts must set SIGNING_SECRET = process.env["SIGNING_VAR"] first."#,
+];
+
 /// A rule that says where a key comes from holds no key. It reaches the next
 /// session's block as the user typed it.
 #[tokio::test]
 async fn a_rule_that_says_where_a_key_comes_from_reaches_the_next_session_word_for_word() {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    let [token, password, secret] = KEY_SOURCES;
     let rules = [
-        (
-            "m1",
-            "user",
-            r#"The upload job always reads UPLOAD_API_TOKEN = "${UPLOAD_VAR}" at its start."#,
-        ),
-        (
-            "m2",
-            "user",
-            r#"Keep UPLOAD_PASSWORD = "" in the committed sample settings."#,
-        ),
-        (
-            "m3",
-            "user",
-            r#"Release scripts must set SIGNING_SECRET = process.env["SIGNING_VAR"] first."#,
-        ),
+        ("m1", "user", token),
+        ("m2", "user", password),
+        ("m3", "user", secret),
     ];
     capture(&handler, FIRST, "s1", &rules, |text, _| vec![fact(text)]).await;
     assert_eq!(queue_counts(&store, &project), (0, 0, 3));
     let delivered = serve(&handler, THIRD, "s3").await;
     let block = project_memory_block(&delivered).expect("a later session carries the block");
-    for (_, _, rule) in rules {
+    for rule in KEY_SOURCES {
         assert!(block.contains(&stated(rule)), "{rule}: {block}");
     }
 }

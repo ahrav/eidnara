@@ -5921,6 +5921,92 @@ async fn thursday_stated() -> Rig {
     rig
 }
 
+/// The block delivers rules that say where a key comes from beside another rule. In a later session the user corrects the other rule, and one of these rules by a sentence of its own form. The pass sends its request, reads the answer that quotes the sentence, in a fence as chat models write one, and each correction replaces its rule.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_review_beside_rules_that_say_where_a_key_comes_from_applies_each_correction() {
+    let rig = Rig::open_with(detection_config()).await;
+    let [token, password, secret] = memory_auto_delivery_tests::KEY_SOURCES;
+    rig.state_rules(&[THURSDAY, token, password, secret]).await;
+    rig.answers(&[NO_CHANGES]);
+    rig.drain().await;
+    let attempts = detection_attempts(&rig);
+    assert_eq!(attempts.len(), 1, "the pass read session s1");
+    let request: Value = serde_json::from_str(&attempts[0].prompt).unwrap();
+    let listed = request["statements"].as_array().unwrap();
+    assert_eq!(listed.len(), 4, "{request}");
+    let corrections = [
+        (THURSDAY, "Branches are cut on Tuesdays from now on."),
+        (
+            token,
+            r#"The upload job reads UPLOAD_API_TOKEN = "${DEPLOY_VAR}" from now on."#,
+        ),
+    ];
+    let mut changes = Vec::new();
+    for (index, (rule, later)) in corrections.into_iter().enumerate() {
+        let id = format!("later-{index}");
+        rig.publish_later(&id, 1_700_000_000_000 + index as u64, later)
+            .await;
+        let of_the_rule = |statement: &&Value| statement["text"] == stated(rule);
+        let statement = &listed.iter().find(of_the_rule).unwrap()["id"];
+        changes.push(json!({
+            "statement": statement, "effect": "replaced", "message": format!("m{}", index + 1),
+            "sentence": later, "speaker": "user", "confidence": "high",
+        }));
+    }
+    rig.settle_capture().await;
+    rig.answers(&[&format!("```json\n{}\n```", json!({"changes": changes}))]);
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 2);
+    let block = rig.block().await;
+    for (rule, later) in corrections {
+        assert!(
+            block.contains(&stated(later)) && !block.contains(&stated(rule)),
+            "{later}: {block}"
+        );
+    }
+    for rule in [password, secret] {
+        assert!(block.contains(&stated(rule)), "{rule}: {block}");
+    }
+}
+
+/// The user names a key in one message and types its value alone in the next. The scan finds nothing in either, and the pass sends no request that holds both. Behind a message that names no key the same value is sent.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_whose_messages_hold_a_keys_name_and_then_its_value_is_not_sent() {
+    let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+    for (ahead, sent) in [("Set UPLOAD_PASSWORD=", 0), ("Look at this name:", 1)] {
+        let rig = thursday_stated().await;
+        rig.publish_later("later-1", 1_700_000_000_000, ahead).await;
+        rig.publish_later("later-2", 1_700_000_000_001, &value)
+            .await;
+        rig.settle_capture().await;
+        rig.answers(&[NO_CHANGES]);
+        rig.drain().await;
+        assert_eq!(detection_attempts(&rig).len(), 1 + sent, "{ahead}");
+    }
+}
+
+/// A review of one memory whose requests quote such a rule asks both models.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_rule_that_says_where_a_key_comes_from_is_reviewed_on_a_later_message() {
+    let [token, ..] = memory_auto_delivery_tests::KEY_SOURCES;
+    let rig = Rig::open(ReviewApply::Contest).await;
+    rig.state_rules(&[token]).await;
+    let later = r#"The upload job reads UPLOAD_API_TOKEN = "${DEPLOY_VAR}" at its start now."#;
+    rig.user_says_later("later-1", 1_700_000_000_000, later)
+        .await;
+    rig.flagged(&[RETIRE_CITING_LATER]);
+    assert_eq!(rig.drain().await, 1);
+    let attempts = rig.attempts();
+    assert_eq!(
+        attempts.len(),
+        2,
+        "a stage-1 request and a proposal request"
+    );
+    let state: Value = serde_json::from_str(&attempts[0].prompt).unwrap();
+    assert_eq!(state["memory"]["text"], stated(token));
+    assert_eq!(state["later"][0]["text"], later);
+}
+
 /// At a session's end the review model reads the session's user messages beside every statement the block delivers. A later message that gives the rule a new value replaces the statement although it does not name the statement: the user's sentence is delivered as the user's statement, and the old statement leaves the block and stays on explicit search, labeled, with a record naming the effect, the sentence's row, and the message. A second drain reads nothing new and sends no request.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn a_later_message_that_replaces_a_statement_delivers_the_users_sentence() {

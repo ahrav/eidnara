@@ -21,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::broker::{
     BrokerId, EvidenceBroker, OriginClass, ProvenanceTag, Refusal, RefusalCode, RenderedBuffer,
-    check_render, hold_refusal,
+    check_json, check_render, hold_refusal,
 };
 use super::classifier::{Answers, ClassifierRoute, ClassifyError};
 use super::model_request::{
@@ -701,7 +701,7 @@ impl Disclosure<'_> {
         Ok(())
     }
 
-    /// The checks a stage-1 request passes before its marker: the broker judged its disclosures for the configured model, the hold names the live Memory Store, every alias the state quotes still stands, the hold covers their evidence, and `request` passes the size bound and the render check. Each quoted text passed the render check when the broker read it; the request is checked whole in both forms it takes, as the text that leaves the host and as the plain texts in order, which is what the decider reads once the JSON is parsed. A secret or marker formed where two fields meet stays with the host. Returns the digest of the policy union the request discloses under.
+    /// The checks a stage-1 request passes before its marker: the broker judged its disclosures for the configured model, the hold names the live Memory Store, every alias the state quotes still stands, the hold covers their evidence, and `request` passes the size bound and the render check. Each quoted text passed the render check when the broker read it; the request is checked in both forms it takes, as the JSON text that leaves the host ([`check_json`]) and as the plain texts in order, which is what the decider reads once the JSON is parsed. A secret or marker formed where two fields meet stays with the host. Returns the digest of the policy union the request discloses under.
     fn admit_stage_one(
         &self,
         review: &ReviewState,
@@ -997,7 +997,7 @@ impl Disclosure<'_> {
     }
 }
 
-/// Whether a stage-1 request may leave the host: it fits [`MAX_REQUEST_BYTES`] and passes the render check whole, as the text that is sent and as the plain texts of the state in order.
+/// Whether a stage-1 request may leave the host: it fits [`MAX_REQUEST_BYTES`] and passes the render check as the JSON text that is sent ([`check_json`]) and as the plain texts of the state in order, read as one text.
 fn admits_request(review: &ReviewState, request: &str) -> Result<(), DisclosureRefusal> {
     if request.len() > MAX_REQUEST_BYTES {
         return Err(DisclosureRefusal::Send {
@@ -1006,7 +1006,7 @@ fn admits_request(review: &ReviewState, request: &str) -> Result<(), DisclosureR
             sent: false,
         });
     }
-    check_render(request.as_bytes(), None).map_err(|_| DisclosureRefusal::RenderCheck)?;
+    check_json(request).map_err(|_| DisclosureRefusal::RenderCheck)?;
     check_render(review.plain_text().as_bytes(), None).map_err(|_| DisclosureRefusal::RenderCheck)
 }
 

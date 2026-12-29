@@ -32,7 +32,7 @@ use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tokio_util::sync::CancellationToken;
 
-use super::broker::{check_render, check_whole_artifact};
+use super::broker::{check_json, check_render, check_whole_artifact};
 use super::coordinator::{MAX_REPORTED_MODEL_CHARS, Rejection};
 use super::host_execution::{CHILD_SESSION_PREFIX, HostExecution};
 use super::model_request::{ResponseAccounting, SendError};
@@ -592,6 +592,15 @@ pub fn request_json(
         })
         .collect();
     serde_json::json!({ "statements": listed, "messages": written }).to_string()
+}
+
+/// Whether the render check keeps `request` on the host. Where it refuses the whole JSON text, a refusal stands for one string of the request, or for the user's messages read as one text: a value and its name can stand in two of them. The statements stay out of that text, or a stored one that ends in a key's name and `=` would take the text behind it for a value and stop its project's review.
+fn is_held_back(request: &str, read: &SessionRead) -> bool {
+    let said: Vec<&str> = (read.messages.iter())
+        .map(|message| message.text.as_str())
+        .collect();
+    let refuses = |text: &str| check_render(text.as_bytes(), None).is_err();
+    refuses(request) && (check_json(request).is_err() || refuses(&said.join("\n")))
 }
 
 /// The statements of `statements` split into requests: by section, in the block's order, each request at most [`MAX_STATEMENT_BYTES`] of statement text and at most 64 statements, and at most [`MAX_REQUESTS_PER_PASS`] requests. Returns the requests and how many statements they leave out: a statement larger than one request, and every statement past the last request.
@@ -1914,7 +1923,7 @@ pub async fn pass(
                 }
             }
             let prompt = request_json(&statements, &chunk, &read, &recorded);
-            if check_render(prompt.as_bytes(), None).is_err() {
+            if is_held_back(&prompt, &read) {
                 outcome.render_refused += 1;
                 continue;
             }
@@ -3262,6 +3271,33 @@ mod tests {
             omitted, 2,
             "the oversized statement and the one past the last request"
         );
+    }
+
+    /// A request that quotes a rule on where a key comes from is sent, also beside a statement that ends in a key's name. One with a statement or a message that holds a key is not.
+    #[test]
+    fn a_request_is_refused_for_a_value_in_its_texts_and_not_for_its_escaped_quotes() {
+        let rule =
+            r#"User stated: The upload job reads UPLOAD_API_TOKEN = "${UPLOAD_VAR}" on every run."#;
+        let value = ["Qd6Gj5", "Cc3Ly4"].concat();
+        let held = format!("Set UPLOAD_PASSWORD = \"{value}\" first.");
+        let empty = "End the sample with UPLOAD_PASSWORD=";
+        for (stated, said, passes) in [
+            (empty, r#"Keep UPLOAD_PASSWORD = "" in the sample."#, true),
+            (&held, "Thanks.", false),
+            (empty, &held, false),
+        ] {
+            let statements = vec![
+                statement("mem_a", rule, "PROJECT_RULES", 10),
+                statement("mem_b", stated, "PROJECT_RULES", 11),
+            ];
+            let session = read(vec![message("n2", said, 20)]);
+            let request = request_json(&statements, &[0, 1], &session, &HashMap::new());
+            assert!(
+                check_render(request.as_bytes(), None).is_err(),
+                "the whole text"
+            );
+            assert_eq!(is_held_back(&request, &session), !passes);
+        }
     }
 
     #[test]

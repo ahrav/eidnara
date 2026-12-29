@@ -12,7 +12,7 @@ use memory_store::memory_reviewer_ledger::{MAX_PROVIDER_BYTES, ResponseAllowance
 use sha2::{Digest, Sha256};
 use tokio::time::Instant;
 
-use super::broker::check_render;
+use super::broker::check_json;
 use super::model_request::{AssistantText, ResponseAccounting, SendError};
 use super::model_response::StopReason;
 use crate::HistorySummarizerProducerFactory;
@@ -330,7 +330,7 @@ impl HostExecution {
         if output.text.trim().is_empty() && !output.length_capped {
             return Err(sent(SendError::Transport));
         }
-        check_render(output.text.as_bytes(), None).map_err(|_| sent(SendError::EgressCheck))?;
+        check_json(&output.text).map_err(|_| sent(SendError::EgressCheck))?;
         Ok(AssistantText {
             text: output.text,
             stop_reason: Some(if output.length_capped {
