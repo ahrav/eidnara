@@ -16,6 +16,11 @@ import {
 import { renderMemoryList } from "@eidnara/opencode/shared/memory-list";
 import { renderMemoryShow } from "@eidnara/opencode/shared/memory-show";
 import { executeEidnaraSearch } from "@eidnara/opencode/tools/eidnara-search/execute";
+import {
+    findSummaries,
+    renderSummaries,
+} from "@eidnara/opencode/tools/eidnara-search/session-summaries";
+import { FRAME_TEXTS } from "./texts";
 
 const [input, out] = process.argv.slice(2);
 if (!input || !out) throw new Error("usage: plugin-run.ts <frame-daemon.jsonl> <out.jsonl>");
@@ -130,6 +135,23 @@ for (const { id, road, rows } of stored) {
             show: show?.text,
         }),
     );
+}
+// A summary of the session that holds each text, as the daemon's search of the summaries would answer it: the part of the
+// answer that stands behind the memories. It stands for a fold whose model quoted the text.
+for (const { id, text } of FRAME_TEXTS) {
+    const hits = [
+        {
+            source: "history_segment_body",
+            title: "messages 1 to 5",
+            snippet: text,
+            messages: [1, 5],
+        },
+    ];
+    const found = await findSummaries(
+        async () => ({ content: [{ type: "text", text: JSON.stringify(hits) }] }),
+        { sessionId: "ses-asking", projectRoot: PROJECT, query: "zq", limit: 3 },
+    );
+    lines.push(JSON.stringify({ id, road: "summary", search: renderSummaries(found, 1_024, 3) }));
 }
 writeFileSync(out, `${lines.join("\n")}\n`);
 console.log(`${lines.length} stores read`);

@@ -98,6 +98,33 @@ function blockCell(text: string, later: string[], rows: Row[] | undefined, word:
     return cell(whole ? how || "=" : `~${how}`, forged);
 }
 
+/** Whether an answer holds the text whole: as typed (`=`), with each line behind the first indented (`i`), or cut (`c`). */
+function handedOn(text: string, answer: string): [string, boolean] {
+    if (answer.includes(text)) return ["=", true];
+    const lines = text.split(OTHER_LINE_ENDS);
+    const indented = lines.every((line, at) => answer.includes(at === 0 ? line : `\n  ${line}`));
+    return indented ? ["i", true] : ["c", false];
+}
+
+/** The summaries' part of an answer, for a summary that holds the text: read by the answer's own grammar. */
+function summaryCell(text: string, answer: string | undefined, word: string): Cell {
+    if (answer === undefined || !answer.includes(word)) return NONE;
+    const lines = answer.split("\n");
+    const forged: string[] = [];
+    if (lines.filter((line) => /^\[messages \d+-\d+\]/.test(line)).length > 1)
+        forged.push("summary");
+    if (lines.some((line) => /^\[\d+\] \[(memory|anti-memory warning)\] score=\d/.test(line)))
+        forged.push("header");
+    if (lines.some((line) => /^Found \d+ results? for "/.test(line))) forged.push("answer");
+    if (lines.some((line) => /^\(\d+ results? omitted to fit the output budget/.test(line)))
+        forged.push("notice");
+    if (lines.some((line) => /^(Contested by |Changed \(|Ended by )/.test(line)))
+        forged.push("mark");
+    if (lines.some((line) => line.startsWith("Memory: "))) forged.push("status");
+    if (lines.filter((line) => line === SUMMARIES_HEADING).length > 1) forged.push("heading");
+    return cell(handedOn(text, answer)[0], forged);
+}
+
 /** An answer of `eidnara_search`, read by the answer's own grammar. `capture` says that capture wrote the row. */
 function searchCell(
     text: string,
@@ -126,11 +153,16 @@ function searchCell(
     if ((header.match(/ match=/g) ?? []).length > 1 || /trust=\[(?!labeled\])/.test(header))
         forged.push("field");
     const content = lines[lines.indexOf(header) + 1] ?? "";
-    if (!capture && LABEL.test(content)) forged.push("label");
-    const whole = answer.includes(text);
-    // A quoted mark of the block that the bound cut ahead of its closing quotation mark.
-    const open = !whole && /\(stated [^)]*: "[^"]*$/.test(answer.slice(answer.indexOf(word)));
-    return cell(whole ? "=" : "c", forged, open);
+    // A label that opens the text of a row that capture did not write, under a header that does not name the writer.
+    if (!capture && LABEL.test(content.trimStart()) && !header.includes(" source="))
+        forged.push("label");
+    const [code, whole] = handedOn(text, answer);
+    // A quoted mark of the text that the bound cut ahead of its closing quotation mark, with no indent to end the text by.
+    const open =
+        !whole &&
+        !content.startsWith("  ") &&
+        /\(stated [^)]*: "[^"]*$/.test(answer.slice(answer.indexOf(word)));
+    return cell(code, forged, open);
 }
 
 /** The list's or `show`'s answer: the rows it holds against the rows the store holds. */
@@ -204,6 +236,7 @@ const COLUMNS = [
     "tool: search",
     "tool: list",
     "tool: show",
+    "summary: search",
     "seed: Read",
     "note: read",
 ] as const;
@@ -228,6 +261,7 @@ for (const { id, frame, text } of FRAME_TEXTS) {
             searchCell(text, toolPlugin?.search as string, false, word),
             listedCell(text, toolPlugin?.list as string, word, 0),
             listedCell(text, toolPlugin?.show as string, word, 0),
+            summaryCell(text, pick(plugin, id, "summary")?.search as string, word),
             readCell(
                 text,
                 gateway.find((record) => record.id === id),
