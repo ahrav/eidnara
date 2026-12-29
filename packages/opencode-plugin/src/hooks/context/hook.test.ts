@@ -4508,6 +4508,10 @@ describe("eidnara hook", () => {
 
         const UNLISTED_TOLD = Symbol.for("eidnara.unlisted-models-told");
         const TOLD = "A message of yours was to be read for memory by ";
+        // Its tests alone in this file run the executor of the extractions.
+        afterEach(() => {
+            nativeCapture.__nativeCaptureTest.state.sweep = undefined;
+        });
         /** An instance whose OpenCode lists the model `provider/listed` alone, which answers. `turn` gives how often a toast
          * told of another one so far, and which one the status names behind it. */
         function unlisting({
