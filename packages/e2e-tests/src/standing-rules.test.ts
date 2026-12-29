@@ -10,6 +10,7 @@ import {
     shownAs,
     standingRules,
     state,
+    storedStatements,
     type Talk,
 } from "./standing-rules";
 
@@ -123,5 +124,49 @@ describe("standing rules", () => {
 
     it("is no pass where no request used a fold", async () => {
         await expect(laterSession(fakeTalk(99))).rejects.toThrow("NOT READ: 0 of two");
+    });
+});
+
+describe("storedStatements", () => {
+    const read = (answer: object) =>
+        storedStatements({ contextRequest: async () => answer } as unknown as Talk["host"], {
+            project_root: "/invented",
+            harness: "opencode",
+            session: "s",
+        });
+    const row = {
+        object: { domain_id: "memory" },
+        visibility: "visible",
+        decision: { payload: { summary: shownAs(RULE) } },
+    };
+
+    it("throws where the daemon refused the read or cut its page, and reads no memory as none", async () => {
+        const busy = { state: { kind: "unavailable", reason: "store_busy" } };
+        await expect(read(busy)).rejects.toThrow("store_busy");
+        await expect(read({ rows: [row], truncated: true })).rejects.toThrow("cut");
+        expect([...(await read({ rows: [row], truncated: false }))]).toEqual([
+            [shownAs(RULE), "visible"],
+        ]);
+        expect((await read({ rows: [] })).size).toBe(0);
+    });
+
+    it("counts two statements of one text once, and asks for what memory serves to a search alone", async () => {
+        const summaries = ["An invented fact.", "Another one.", "An invented fact."];
+        // What no surface serves, a rejected or a quarantined statement, the daemon leaves out of this surface's page:
+        // `a_rejected_rule_marked_stale_is_delivered_when_the_user_states_it_again` and
+        // `a_quarantined_rule_stays_out_when_it_is_stated_again_until_it_is_marked_stale` hold that half there.
+        const contextRequest = async (_: unknown, { surface }: Record<string, unknown>) => ({
+            rows: [
+                ...summaries.map((summary) => ({ ...row, decision: { payload: { summary } } })),
+                ...(surface === "explicit_search"
+                    ? []
+                    : [{ ...row, decision: { payload: { summary: "A rejected fact." } } }]),
+            ],
+        });
+        const host = { contextRequest } as unknown as Talk["host"];
+        const identity = { project_root: "/invented", harness: "opencode", session: "s" };
+        const stored = await storedStatements(host, identity);
+        expect(stored.size).toBe(2);
+        expect([...stored.keys()]).toEqual(["An invented fact.", "Another one."]);
     });
 });

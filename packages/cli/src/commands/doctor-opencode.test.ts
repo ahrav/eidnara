@@ -1027,7 +1027,7 @@ describe("doctor OpenCode read-only checks", () => {
         }
     });
 
-    it("warns that messages wait for a summarizer and can expire, until a model is named", async () => {
+    it("warns that messages wait for a summarizer and when they can be dropped, until a model is named", async () => {
         const { configDir, opencodeConfigPath } = installIsolatedHome();
         writeJsonc(opencodeConfigPath, REGISTERED_PLUGIN);
         writeJsonc(join(configDir, "tui.jsonc"), REGISTERED_TUI);

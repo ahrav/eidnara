@@ -1435,18 +1435,26 @@ describe("runSetup", () => {
                 getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
             },
         };
-        const prompts =
-            answer === undefined
-                ? new EnterPrompts()
-                : new MockPrompts({ confirms: [false, false] });
-        prompts.summarizer = answer;
-
-        expect(await runSetup({ prompts, env })).toBe(0);
+        const run = async (dryRun: boolean) => {
+            const prompts =
+                answer === undefined
+                    ? new EnterPrompts()
+                    : new MockPrompts({ confirms: [false, false] });
+            prompts.summarizer = answer;
+            expect(await runSetup({ prompts, env, dryRun })).toBe(0);
+            expect(prompts.messages).toContainEqual(
+                expect.stringMatching(
+                    /^warn:The proposed user configuration .* memory extraction waits\. A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected\.$/,
+                ),
+            );
+            return prompts;
+        };
+        await run(true);
+        const prompts = await run(false);
 
         const config = parseJsonc(readFileSync(configPath, "utf-8"));
         expect(config.history_summarizer).toEqual(written);
         const said = prompts.messages.join("\n");
-        expect(said).toMatch(/warn:The proposed user configuration .* memory extraction waits\./);
         expect(said).not.toContain("existing chain kept");
         expect(said.includes("it takes out history_summarizer.module_model and ")).toBe(
             answer === "remove",
