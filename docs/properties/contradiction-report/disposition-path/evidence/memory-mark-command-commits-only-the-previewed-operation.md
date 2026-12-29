@@ -42,9 +42,9 @@ today.
 - Actors in the current tree: `user:opencode` (`packages/opencode-plugin/src/hooks/context/command-handler.ts#MEMORY_MARK_ACTOR`),
   `user:pi` (`packages/pi-plugin/src/commands/eidnara-memory-mark.ts:34`).
 - Client: `targetIds` collects tokens for `supersede_decision` and
-  `retire_decision` only (`client.ts:752-759`), so a disposition commit
+  `retire_decision` only (`client.ts:763-770`), so a disposition commit
   sends no tokens; `previewDispositions` sends `commitBody(.., true)`,
-  which adds `preview: true` (`:704-749`, `:887`, `:903`).
+  which adds `preview: true` (`:715-760`, `:898`, `:914`).
 - Tests: the suite at `memory-mark-command.test.ts:471`, with the mismatched-
   verdict matrix at `:1262`; PR A adds `:313` (both bodies carry the same
   operation with its evidence and `source_kind: "user"`), `:340`, and
