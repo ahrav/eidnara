@@ -778,8 +778,10 @@ contradiction candidates: derived rows naming a live memory decision a
 published source descriptor overlaps lexically, written and reclaimed only
 while the user-only `contradiction_candidates.enabled` (default false) or
 `memory_reviewer.enabled` is on;
-the daemon ignores a project-tier value with a warning, and each plugin strips
-it from the project tier before merging. The counters are process-local, start
+the daemon ignores a project-tier value with a warning, but for a `false` of
+`memory_reviewer.enabled`, which turns the review off for that project and
+gives its routes no candidates that the review alone turned on, and each plugin
+strips it from the project tier before merging. The counters are process-local, start
 at zero when the daemon starts, and stay at zero until the flag is first on;
 turning the flag off pauses the sweep and leaves the held rows and the counts
 reached so far in place. Every field is a count, a byte total, or
@@ -2461,16 +2463,19 @@ hold, and changes nothing for it, but can turn capture off for one in the user's
 over a switch in another spelling or place, follows the user's `enabled`, reads one that is no boolean as `true` with a
 warning, and ignores a project's with a warning. The pinned build of the portable contract's release 1 follows
 `memory.enabled` alone. Where a route's project root holds no entry `.git` and a directory above it does, the project
-tier of the nearest such directory, the checkout's root, gives the route its `memory.enabled` and `memory.auto_capture`
-opt-outs and nothing
+tier of the nearest such directory, the checkout's root, gives the route its `memory.enabled`, `memory.auto_capture`
+and `memory_reviewer.enabled` opt-outs and nothing
 else: where that tier turns `memory.enabled` off, or its file gives no JSON object or cannot be looked up, the route's
 memory is off, and where it turns `memory.auto_capture` off, the route's capture is, with a warning, whatever the
-route's own project tier says, and no earlier object stands in for that file. `memory.statement_reading.enabled`,
+route's own project tier says, and no earlier object stands in for that file. A `false` of `memory_reviewer.enabled`
+there counts as one in the route's own project tier, with no warning, and a file there that gives no JSON object or
+cannot be looked up turns the review off as well. `memory.statement_reading.enabled`,
 `.model`, and `.changes` (the statement reading and the change reading, above) are user-only; the daemon ignores a
 project-tier value with a warning, each plugin strips the `memory.statement_reading` object from the project tier, and
 each plugin leaves a `.model` value that holds an `{env:}` or `{file:}` reference unset with a warning.
 `source_capture.enabled` is user-only and defaults to false; the daemon ignores a project-tier value with a warning, and
-each plugin strips it from the project tier before merging. The user-only `memory_reviewer.enabled` (default false) also
+each plugin strips it from the project tier before merging. `memory_reviewer.enabled` (default false), which the
+user tier alone turns on and a project tier can turn off for its project, also
 turns it on, together with `contradiction_candidates.enabled`, because a memory review reads the message blocks a memory
 cites and the source text recorded after it. `source_capture.enabled` consents to a different capture: the daemon
 retaining the exact bytes of user and completed assistant message text, tool outputs, tool errors, and the configured
