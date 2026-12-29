@@ -9,6 +9,13 @@ re-verified at the trees the Evidence trail names.
 
 ## Evidence trail
 
+A later change adds the `CHANGED_SINCE_STATED` element, whose lines tell what
+became of rules that the block's own session stated. They enter behind the trim
+(`crates/daemon/src/canonical_memory.rs#telling`), which computes the revision
+over the rows with them, and `crates/daemon/src/memory_render.rs#SECTIONS_AFTER_FACTS`
+places them last in the digest's order. The passages on that element were read
+at the change that adds them, and the numbered evidence stays at its heads.
+
 References are verified at the #1157 branch tip, the commit that carries this
 revision, except the last five tests named under Existing check and the
 `canonical_memory.rs` line of every reference: later changes added those
@@ -36,10 +43,10 @@ body of that tip, which predates the `ALSO_IN_MEMORY` element.
   supplied order, each line up to its last-change clause
   (`named_files::revised_part`), the positive-category rows in object-id
   order across their categories, rows of one id in category order, then the
-  `CURRENT_WORK` rows and the lines of the `ALSO_IN_MEMORY` element, each in
-  the supplied order (`crates/daemon/src/canonical_memory.rs:61-134`).
-- The rows come from the injectable snapshot, trimmed to the memory budget
-  before rendering (`injectable_snapshot_with`
+  `CURRENT_WORK` rows, the lines of the `ALSO_IN_MEMORY` element, and those of
+  the `CHANGED_SINCE_STATED` element, each in the supplied order (`crates/daemon/src/canonical_memory.rs:61-134`).
+- The rows other than those of the `CHANGED_SINCE_STATED` element come from the
+  injectable snapshot, trimmed to the memory budget before rendering (`injectable_snapshot_with`
   (`crates/daemon/src/canonical_memory.rs:1094`)).
 - The spec cited the `fn` lines of the first four tests named under Existing
   check, and the production code was not cited. The fifth covers the order
@@ -49,12 +56,13 @@ body of that tip, which predates the `ALSO_IN_MEMORY` element.
   element, which enter the revision and name no served object.
 
 - Guarantee under test: The composition revision is a digest over the
-  rendered rows after the token-budget trim, in the digest's own order: the
+  rendered rows, which are those the token-budget trim kept and behind them the
+  lines of the `CHANGED_SINCE_STATED` element, in the digest's own order: the
   `NAMED_FILES` rows in the supplied order, each line up to its last-change
   clause, the positive-category rows sorted by object id across their
   categories, rows of one id in category order, then the `CURRENT_WORK` rows
-  in the supplied order, then the lines of the `ALSO_IN_MEMORY` element in
-  the supplied order. The last-change clause of a `NAMED_FILES` line reads
+  in the supplied order, then the lines of the `ALSO_IN_MEMORY` element and
+  those of the `CHANGED_SINCE_STATED` element, each in the supplied order. The last-change clause of a `NAMED_FILES` line reads
   the work tree when the block is composed and is no input of the digest.
 - Existing check: `revision_changes_only_when_the_rendered_inputs_change`
   (`crates/daemon/src/canonical_memory.rs:2156`);
@@ -73,7 +81,11 @@ body of that tip, which predates the `ALSO_IN_MEMORY` element.
   `rows_of_one_id_enter_the_revision_in_category_order`
   (`crates/daemon/src/canonical_memory.rs:2648`);
   `the_element_is_served_as_no_object_and_enters_the_revision`
-  (`crates/daemon/src/canonical_memory.rs:2981`). Status: unaudited.
+  (`crates/daemon/src/canonical_memory.rs:2981`);
+  `a_session_is_told_what_became_of_a_rule_that_it_stated`
+  (`crates/daemon/src/own_rule_changes_tests.rs#a_session_is_told_what_became_of_a_rule_that_it_stated`),
+  whose block is composed anew once for a line of the `CHANGED_SINCE_STATED`
+  element. Status: unaudited.
 
 ## Failure scenario
 
@@ -89,14 +101,16 @@ None.
 
 ## What a test must construct
 
-The nine unit tests already construct each input class.
+The nine unit tests and the test of the `CHANGED_SINCE_STATED` element already
+construct each input class.
 
 Required faults and enabling state: Snapshots that differ only in rows the
 renderer drops, bytes past the render cap, rows past the memory budget, the
 order of the `CURRENT_WORK` rows, the presence and order of the
 `NAMED_FILES` rows, the last-change clause of a `NAMED_FILES` line, the
 input order of two rows of one id in two categories, or the presence,
-wording, and order of the `ALSO_IN_MEMORY` lines.
+wording, and order of the `ALSO_IN_MEMORY` and the `CHANGED_SINCE_STATED`
+lines.
 
 ## Investigation log
 

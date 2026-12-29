@@ -159,14 +159,17 @@ through `RowHandle::Number` in a snapshot or a binding whose
 `memory_numbered_block` holds, both built in tests
 Status: active
 Exercised: yes - nine unit tests in `canonical_memory.rs` vary each rendered
-input and each non-input
-Guarantee: The composition revision is a digest over the rendered rows after
-the token-budget trim, in the digest's own order: the `NAMED_FILES` rows in
+input and each non-input, and the tests in `own_rule_changes_tests.rs` compose
+the block anew for a changed line of the `CHANGED_SINCE_STATED` element and
+for no equal one
+Guarantee: The composition revision is a digest over the rendered rows, which
+are those the token-budget trim kept and behind them the lines of the
+`CHANGED_SINCE_STATED` element, in the digest's own order: the `NAMED_FILES` rows in
 the supplied order, each line up to its last-change clause, the
 positive-category rows sorted by object id across their categories, rows of
 one id in category order, then the `CURRENT_WORK` rows in the supplied
-order, then the lines of the `ALSO_IN_MEMORY` element in the supplied
-order. The block groups the positive-category rows by category, and the
+order, then the lines of the `ALSO_IN_MEMORY` element and those of the
+`CHANGED_SINCE_STATED` element, each in the supplied order. The block groups the positive-category rows by category, and the
 digest does not. The last-change clause of a `NAMED_FILES` line reads the
 work tree when the block is composed and is no input of the digest. Under
 the numbered handle (`RowHandle::Number`, which a Pi or OpenCode session takes
@@ -179,7 +182,8 @@ Check: `always` - two snapshots with equal ordered digest inputs and one
 handle have equal revisions, the same rows under the two handles have two,
 and a change to any rendered row outside a last-change clause, or
 to the order of the `NAMED_FILES` or the `CURRENT_WORK` rows, or to which
-lines the `ALSO_IN_MEMORY` element holds and their order, changes it; a
+lines the `ALSO_IN_MEMORY` or the `CHANGED_SINCE_STATED` element holds and
+their order, changes it; a
 row the block does not render and a last-change clause contribute no byte to
 it, and how the supplied-order sections interleave in the input, and
 which of two rows of one id in two categories the input holds first, change
@@ -190,7 +194,8 @@ renderer drops, bytes past the render cap, rows past the memory budget, the
 order of the `CURRENT_WORK` rows, the presence and order of the
 `NAMED_FILES` rows, the last-change clause of a `NAMED_FILES` line, the
 input order of two rows of one id in two categories, or the presence,
-wording, and order of the `ALSO_IN_MEMORY` lines.
+wording, and order of the `ALSO_IN_MEMORY` and the `CHANGED_SINCE_STATED`
+lines.
 Confidence: high -
 [evidence](evidence/uo-composition-revision-digests-exactly-the-rendered-rows.md).
 read at `crates/daemon/src/canonical_memory.rs#with_row_handle`; the revision is a
@@ -1184,11 +1189,12 @@ Exercised: yes - the recorded ids equal the ids of the stored objects the
 fold's snapshot renders, before and after a composition change and a
 dispute, and the record a CAS retry writes names the retry's persisted
 composition; a snapshot unit test shows the lines of the `ALSO_IN_MEMORY`
-element add no id
+element add no id, and the tests in `own_rule_changes_tests.rs` show it of the
+`CHANGED_SINCE_STATED` element
 Guarantee: The stored decision set equals, as a set, the object ids of the
 snapshot rows that deliver a stored object, which are the rendered rows
-outside the `ALSO_IN_MEMORY` element, of the composition the same fold
-persisted.
+outside the `ALSO_IN_MEMORY` and the `CHANGED_SINCE_STATED` element, of the
+composition the same fold persisted.
 Check: `always` - for every committed serve, the stored ids equal the ids
 of the stored objects the frozen snapshot of that attempt renders.
 Fault/timing angle: A CAS retry; a composition change between passes.
