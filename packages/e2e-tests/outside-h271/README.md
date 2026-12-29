@@ -20,16 +20,22 @@ typed sentence is the source, a road is a flow, and what the second person's ses
   contract (read under version 2, written by the seeding mode with and without what the Read's `provenance` says),
   and one Find over the second person's own workspace and the project reached under an alias (`reach`).
 - `table.ts`: the counts of a run, by surface and by what a stored row is. `shares.ts`: the share of an own
-  statement's words that each note carries, by the prototype's rule.
-- `runs/`: the tables of the eight runs (`tables-tip.md`, `tables-prototype.md`), the shares, and the records of seven
-  runs without the lists of what each capture prompt offered (those stayed under `~/research/outside/runs/`).
+  statement's words that each note carries, by the prototype's rule. `shares-fixture.ts` and `shares-variants.ts`:
+  the same rule on the repository's own sixty memories and twenty-four questions, under four settings.
+  `shares-model.ts`: the rule on the notes that two models wrote (`runs/model-notes-*.txt`).
+- `runs/`: the tables of the runs (`tables-tip.md`, `tables-prototype.md`, `tables-mark.md`), the shares, and the
+  records of thirteen runs without the lists of what each capture prompt offered (those stayed under `~/research/outside/runs/`).
 
-## The prototype on this branch
+## The two prototypes on this branch
 
-`packages/opencode-plugin/src/tools/eidnara-memory/execute.ts`: on a route that names a person, a note of the memory
-tool that restates one of that person's own statements is written as that person's own (`principal_only`), and the
-answer says so. `EIDNARA_H271_NOTES` is the measuring switch of the prototype alone: `off` writes every note as the
-workspace's, as the default branch does, and `all` keeps every note of a named route for its person.
+The first (commit `ab2763578`), in `packages/opencode-plugin/src/tools/eidnara-memory/execute.ts`: on a route that
+names a person, a note of the memory tool that restates one of that person's own statements is written as that
+person's own (`principal_only`), and the answer says so. `EIDNARA_H271_NOTES` is the measuring switch of the
+prototype alone: `off` writes every note as the workspace's, as the default branch does, and `all` keeps every note
+of a named route for its person.
+
+The second (commit `1a715e68b`), in the search's header, the list's line and the answer of `eidnara_memory` `get`:
+a row written in another person's name says in whose.
 
 ## To repeat a run
 
@@ -48,5 +54,6 @@ bun outside-h271/table.ts <out-dir>
 
 A run takes about two minutes in Pi and three in OpenCode on a 96-core host. A second argument names the phases to
 run (`early,typed,tool,derive,gateway`). Four roads run only where the argument names them: `reach` and `move` in Pi
-(behind `early,typed,tool,derive`), `review` in Pi with `H271_REVIEW=1` (behind `early,typed`), and `fold` in
-OpenCode by itself.
+(behind `early,typed,tool,derive`), `review` in Pi with `H271_REVIEW=1` (behind `early,typed`), `fold` in
+OpenCode by itself, `notes` in either by itself, `samename` in Pi behind `typed`, and `ownrevise` in Pi behind
+`early,typed,tool`.
