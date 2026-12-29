@@ -227,12 +227,15 @@ No build of `main` was read by an evaluator between the two runs, so no check co
    the revert, 4ecec05ee read 1,685 and 1,518, and 9bf1e8da9, the commit of `eidnara-2026.12.27`, 1,572 and 1,665.
    It reads the first request of a session in Pi. A loss that begins behind that request, or in OpenCode alone, does not
    show in it, and tests of their own have to hold these.
-2. The count over the 37 messages, with the labels of both readers, goes into the repository, and a change to capture, approval or the memory block states
-   it before and after.
+2. A change to capture, approval or the memory block states the count over the 37 messages before and after.
+   `packages/e2e-tests/release-checks/rules-that-arrive.ts` makes it. The messages and their labels stay outside the
+   repository. On 29 December it read 26 of the 54 on `eidnara-2026.12.27` and the same on dceebcec97de; the readings of 27
+   above come from another program.
 3. A change that admits more is checked with a store that fills the block, at 4,000 and at 1,350 tokens, for the rows that
    it pushes out. Which rows those are is a rule of the daemon's: work in progress first, then the last statement of the
    order (`a_statement_that_comes_into_a_full_block_costs_work_and_then_the_last_statement` in
-   `crates/daemon/src/m0_compose.rs`).
+   `crates/daemon/src/m0_compose.rs`). `/eidnara-memory-mark list` names those of a project's memories that find no
+   room.
 
 ### First: findings of the outside run of 2026-12-12
 

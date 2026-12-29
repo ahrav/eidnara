@@ -419,6 +419,8 @@ export class FakeKernel {
     });
     /** Every read reply carries this `truncated` flag, standing in for a daemon that dropped rows to fit its per-read bounds. */
     readTruncated = false;
+    /** What a read that asks for the room of a block names in `block_left_out`; `undefined` stands for a fit that failed. */
+    blockLeftOut: string[] | undefined = [];
     /** Rows served per unfiltered read when set, standing in for the daemon's newest-rows cap; a read with an `object_ids` filter ignores it, as the daemon's cap never binds a filter-sized read. */
     readRowCap: number | null = null;
     /** Rows served per filtered read when set, standing in for the daemon's serialization byte budget: the `object_ids` filter bypasses the row cap but not the budget, and the budget keeps a newest-first prefix of the filtered rows. */
@@ -646,6 +648,9 @@ export class FakeKernel {
             gated: body.gated === true,
             truncated,
             rows,
+            ...(body.block_room === true && this.blockLeftOut !== undefined
+                ? { block_left_out: this.blockLeftOut }
+                : {}),
         };
     }
 

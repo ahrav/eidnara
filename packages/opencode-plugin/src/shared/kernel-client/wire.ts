@@ -92,6 +92,8 @@ export interface ReadPayload {
     /** Whether the daemon dropped rows to fit its per-read row and byte bounds; dropped rows are the oldest, and objects they name still mutate through commit-side token checks. */
     truncated: boolean;
     rows: ReadRow[];
+    /** The memories that the block of a new session has no room for. Absent where nobody asked, or the daemon could not fit one. */
+    block_left_out?: string[];
 }
 
 /** The event kinds a host command may name; each is a disposition transition the kernel's fixed table resolves, never a maturity promotion. */
@@ -349,6 +351,8 @@ export function parseReadResponse(raw: unknown): Parsed<ReadPayload> {
         return failed();
     }
     const truncated = payload.truncated === true;
+    const { block_left_out } = payload;
+    if (block_left_out !== undefined && !isStringArray(block_left_out)) return failed();
     const rows: ReadRow[] = [];
     for (const item of payload.rows) {
         const row = parseReadRow(item);
@@ -365,6 +369,7 @@ export function parseReadResponse(raw: unknown): Parsed<ReadPayload> {
             gated: payload.gated,
             truncated,
             rows,
+            ...(block_left_out === undefined ? {} : { block_left_out }),
         },
     };
 }

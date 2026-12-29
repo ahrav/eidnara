@@ -62,7 +62,7 @@ Do not build a second fixture or a second three-way disposition oracle.
   ends the search ahead of the scan. The result still carries the label and the
   whole rationale, and its rendered field cuts the two texts together at 1,024
   bytes. [Its results](../../../../../packages/opencode-plugin/src/tools/eidnara-search/kernel-memory-search.ts#memoryResultFromRow)
-  render rejected approaches distinctly and carry their rationale.
+  render rejected approaches distinctly and carry their rationale. Since #2144, also later than the inspected revision, a finding's nonempty rationale is a field of its own behind its text, cut at 1,024 bytes by itself.
 - The delivery, in the same `executeEidnaraSearch`,
   separates pre-pack ranking from delivered results. The
   [search tests, lines 218-255, 497-517](../../../../../packages/opencode-plugin/src/tools/eidnara-search/tools.test.ts#L218)
