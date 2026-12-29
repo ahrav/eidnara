@@ -1493,6 +1493,8 @@ command again; every other cause is one of an erase, and that section says what 
 script that runs again by itself. What that section says of a memory that an earlier release erased holds for a delete
 too.
 
+To put a deleted workspace's memory back from your own records, send each memory's text in a seeding `put` under a new `name`, with the `author` and the `own` that it had, and with its `directory`, and `existing_project` as `true`, where the memory stood in a project, as [the seeding statement](#the-contract-releases-pinned-build) states them.
+
 A delete does not reach what an erase does not reach, but for four things that it takes: every statement of the
 workspace, whoever it is kept for; the list of files that your messages named; the text of each message that waited; and
 the Memory Store's log, where it truncated it. Of a message that waited it can leave a copy of the text in the
