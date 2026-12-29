@@ -20,4 +20,3 @@
 # The run prints one line that counts the rows by class, whatever their verdict:
 # isolation-counts unauthorized_disclosure=<n> prohibited_retention=<n> duplicate_effect=<n> none=<n>
 # PORTABLE_ISOLATION_DAEMON=build in the environment runs the target on a real build's daemon (Linux x64 gnu).
-1.12	1	DIFFERS	none	#2178	served: `session.delete` takes the rows of alice's session with bob's

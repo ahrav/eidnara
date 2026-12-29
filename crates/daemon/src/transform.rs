@@ -1623,8 +1623,8 @@ pub struct TransformTimings {
 ///
 /// `admit` runs from the handler taking the body to the end of the byte cap, admission charge,
 /// and lane probe; `lane_gate_and_decode` from there through the typed decode, the request
-/// checks, the lineage rule (which reads the store only where no live route proves the session, and for a descent), the
-/// session lane wait, and the unit permit; `transform_core` from there to the
+/// checks, the lineage rule (which reads the store only where no live route proves the session for the person that the
+/// route names, and for a descent), the session lane wait, and the unit permit; `transform_core` from there to the
 /// native-attach step; `native_attach` is that step; `residual` is the rest of the pass up to
 /// the instant the ledger is taken, which precedes the response encode. On the paged lane every
 /// stage measures the final page's request. `derive_ck` is the derivation of a native profile's
@@ -2474,12 +2474,17 @@ fn pass_scheduler_observation(
     }
 }
 
-fn pass_record(req: &TransformRequest, observation: PassSchedulerObservation) -> PassRecord {
+fn pass_record(
+    req: &TransformRequest,
+    ctx: &ProducerContext<'_>,
+    observation: PassSchedulerObservation,
+) -> PassRecord {
     PassRecord {
         observation,
         request_observed_at_ms: req.request_observed_at_ms,
         supersession: Default::default(),
         applied_reductions: false,
+        person: ctx.memory_reader.clone(),
     }
 }
 
@@ -4364,7 +4369,7 @@ fn apply_additive_only(
                 history_segment_max_seq: commit_history_segment_max_seq,
                 project_root: Some(ctx.project_directory),
                 first_divergence: None,
-                pass: Some(pass_record(req, pass_observation.clone())),
+                pass: Some(pass_record(req, ctx, pass_observation.clone())),
                 overlays: TransformOverlayBatch {
                     // Native adoption clears the identity rows a legacy compaction-off row
                     // recorded; the clear rides the adopting commit as the adoption does.
@@ -4896,7 +4901,7 @@ fn apply_once(
                 history_segment_max_seq: None,
                 project_root: Some(ctx.project_directory),
                 first_divergence: first_divergence_json.as_deref(),
-                pass: Some(pass_record(req, pass_observation.clone())),
+                pass: Some(pass_record(req, ctx, pass_observation.clone())),
                 overlays: TransformOverlayBatch::default(),
             },
         )?;
@@ -6972,7 +6977,7 @@ fn apply_once(
                         applied: applied_supersession_count,
                     },
                     applied_reductions: scheduler_applied_reductions,
-                    ..pass_record(req, pass_observation.clone())
+                    ..pass_record(req, ctx, pass_observation.clone())
                 }),
                 overlays: TransformOverlayBatch {
                     max_seen_ordinal: pending_overlays.max_seen_ordinal,

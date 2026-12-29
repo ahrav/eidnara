@@ -82,6 +82,26 @@ pub fn canonical_root(path: impl AsRef<Path>) -> PathBuf {
     std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
+/// Stands between a root and a person in the root value of a mark. A route's root is an absolute path without this
+/// character (`docs/host-wire-protocol.md` Section 7.1), so no root reads as a mark, and a mark names no path: an
+/// earlier build that reads one finds a root that is not the session's own, beside the session's own row.
+const MARK: char = '\0';
+
+/// The root value that marks `root` for one person: a route that names the person had a transform of the session
+/// accepted there. `term` is the `entity` term of the principal, a digest of its name.
+pub fn marked_root(root: impl AsRef<std::ffi::OsStr>, term: &str) -> PathBuf {
+    let mut marked = root.as_ref().to_owned();
+    marked.push(format!("{MARK}{term}"));
+    marked.into()
+}
+
+/// The person's term in `marked`, where it is a [`marked_root`] of `root`.
+pub fn marked_person<'a>(marked: &'a Path, root: &Path) -> Option<&'a str> {
+    let marked = marked.as_os_str().as_encoded_bytes();
+    let marked = marked.strip_prefix(root.as_os_str().as_encoded_bytes())?;
+    std::str::from_utf8(marked).ok()?.strip_prefix(MARK)
+}
+
 /// What a bound root names: [`canonical_root`], and for a root whose directory is gone the name that the directory had,
 /// so that a spelling through a link above it still names it. That root's own identity stays its spelling, as
 /// `canonical_root` gives it. A root whose own entry is a link to what is gone keeps its spelling here as well: the link
@@ -527,7 +547,7 @@ pub const PASS_SCHEDULER_TELEMETRY_MAX_BYTES: usize =
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum TransformRootPrune {
-    /// Deleted this many roots idle past the retention window.
+    /// Deleted this many rows, roots and the marks on them, idle past the retention window.
     Pruned(usize),
     /// The clock read before the epoch or past `i64` milliseconds, so retention kept every root.
     ClockUnreadable,
@@ -545,6 +565,24 @@ const NEWEST_RECORDED_WRITE_SQL: &str = "SELECT MAX(at) FROM (
 const PRUNE_IDLE_TRANSFORM_ROOTS_SQL: &str = "DELETE FROM transform_session_roots
   WHERE MAX(observed_at, COALESCE(session_activity_at, observed_at)) < ?1";
 
+/// Writes the person's mark on `root`, once. The caller has written the root's own row in the same transaction. The mark is
+/// dated 0, so the retention of [`PRUNE_IDLE_TRANSFORM_ROOTS_SQL`] keeps it by the session's activity alone, never longer
+/// than the root's row: an earlier build refuses a session on its own root where a mark stands without that row.
+fn mark_session_root(
+    tx: &GuardedConn<'_>,
+    session_id: &str,
+    root: &str,
+    person: &str,
+) -> rusqlite::Result<()> {
+    let marked = marked_root(root, person);
+    tx.prepare_cached(
+        "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
+         VALUES (?1, ?2, 0) ON CONFLICT(session_id, project_root) DO NOTHING",
+    )?
+    .execute(params![session_id, marked.to_string_lossy()])?;
+    Ok(())
+}
+
 /// Milliseconds since the epoch, or `None` for a clock before the epoch or past `i64` milliseconds.
 fn epoch_millis(elapsed: Result<std::time::Duration, std::time::SystemTimeError>) -> Option<i64> {
     i64::try_from(elapsed.ok()?.as_millis()).ok()
@@ -554,7 +592,7 @@ fn log_transform_root_prune(prune: TransformRootPrune) {
     match prune {
         TransformRootPrune::Pruned(0) => {}
         TransformRootPrune::Pruned(rows) => {
-            reportln!("memory-store: pruned {rows} idle transform session roots at open");
+            reportln!("memory-store: pruned {rows} rows of idle transform session roots at open");
         }
         TransformRootPrune::ClockUnreadable => {
             reportln!(
@@ -1442,6 +1480,8 @@ pub struct PassRecord {
     pub supersession: SupersessionCounts,
     /// Whether this pass added a previously-unfrozen reduction to the served output.
     pub applied_reductions: bool,
+    /// The `entity` term of the principal that the pass's route names. The commit marks the session's root for it.
+    pub person: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -8947,7 +8987,59 @@ impl MemoryStore {
     ) -> Result<bool, MemoryStoreError> {
         let candidate = canonical_root(project_root);
         self.any_committed_transform_session_root(session_id, |root| {
-            canonical_root(root) != candidate
+            !root.contains(MARK) && canonical_root(root) != candidate
+        })
+    }
+
+    /// The persons whose marks the session holds on `project_root`, by their terms.
+    pub fn persons_on_transform_session_root(
+        &self,
+        session_id: &str,
+        project_root: &Path,
+    ) -> Result<Vec<String>, MemoryStoreError> {
+        let candidate = canonical_root(project_root);
+        let mut persons = Vec::new();
+        self.any_committed_transform_session_root(session_id, |value| {
+            if let Some((root, person)) = value.split_once(MARK)
+                && canonical_root(root) == candidate
+            {
+                persons.push(person.to_owned());
+            }
+            false
+        })?;
+        Ok(persons)
+    }
+
+    /// Writes the row of `project_root` and the mark of `person` for an accepted transform that had nothing to commit, so
+    /// that no [`Self::commit_transform`] wrote them. A session with no cache row gets neither, and the answer is `false`.
+    pub fn mark_transform_session_root(
+        &self,
+        session_id: &str,
+        project_root: &str,
+        person: &str,
+        observed_at: i64,
+    ) -> Result<bool, MemoryStoreError> {
+        let root = canonical_root(project_root).to_string_lossy().into_owned();
+        let mut write = PreparedWrite::new(DurableWriteFamily::CacheState);
+        write.domain_owner("session", session_id, CACHE_STATE_RETAINED_OWNER_KEY);
+        write.identity("project_root", &root)?;
+        write.execute(&self.inner, |coordinated| {
+            let tx = coordinated.tx;
+            let cached = "SELECT EXISTS(SELECT 1 FROM cache_state WHERE session_id = ?1)";
+            if !tx.query_row(cached, params![session_id], |row| row.get(0))? {
+                return Ok(WriteDisposition::Replay(false));
+            }
+            let inserted = tx.execute(
+                "INSERT INTO transform_session_roots(session_id, project_root, observed_at)
+                 VALUES (?1, ?2, ?3) ON CONFLICT(session_id, project_root) DO NOTHING",
+                params![session_id, root, observed_at],
+            )?;
+            mark_session_root(tx, session_id, &root, person)?;
+            Ok(if inserted > 0 {
+                WriteDisposition::Applied(true)
+            } else {
+                WriteDisposition::Replay(true)
+            })
         })
     }
 
@@ -10484,6 +10576,7 @@ impl MemoryStore {
                     request_observed_at_ms: divergence.request_observed_at_ms,
                     supersession: SupersessionCounts::default(),
                     applied_reductions: false,
+                    person: None,
                 })
             })
             .transpose()?
@@ -12750,6 +12843,9 @@ impl MemoryStore {
                          observed_at = excluded.observed_at",
                 )?
                 .execute(params![session_id, project_root, created_at_ms])?;
+                if let Some(person) = pass.as_ref().and_then(|pass| pass.person.as_deref()) {
+                    mark_session_root(tx, session_id, project_root, person)?;
+                }
             }
 
             for input in &tag_mints {
@@ -23309,6 +23405,7 @@ mod tests {
             request_observed_at_ms: None,
             supersession: SupersessionCounts::default(),
             applied_reductions: false,
+            person: None,
         }
     }
 
@@ -24274,6 +24371,176 @@ mod tests {
             store.prune_transform_session_roots(Some(i64::MAX)).unwrap(),
             TransformRootPrune::Pruned(0)
         );
+    }
+
+    /// The `entity` term of a person, and `/root-a` as a transform on that person's route marks it, written out.
+    const HERS: &str = "principal:hers";
+    const MARKED: &str = "/root-a\0principal:hers";
+
+    /// Commits an accepted pass of `session_id` on `project_root` at `at_ms`, for `person` where the route names one, with
+    /// its cache row's activity at that time too.
+    fn pass_at(
+        store: &MemoryStore,
+        session_id: &str,
+        project_root: &str,
+        person: Option<&str>,
+        at_ms: i64,
+    ) -> Result<u64, MemoryStoreError> {
+        let loaded = store.load(session_id).unwrap();
+        let commit = TransformCommit {
+            project_root: Some(project_root),
+            pass: Some(PassRecord {
+                person: person.map(str::to_owned),
+                ..test_pass_record(&PassSchedulerObservation {
+                    scheduler_decision: "Defer".into(),
+                    ..Default::default()
+                })
+            }),
+            overlays: TransformOverlayBatch {
+                created_at_ms: at_ms,
+                ..Default::default()
+            },
+            ..base_commit(loaded.row_version, &loaded.core, &loaded.meta)
+        };
+        let version = store.commit_transform(session_id, commit)?;
+        let active = "UPDATE cache_state SET last_activity_at = ?2 WHERE session_id = ?1";
+        let dated = store
+            .with_fenced_conn_for_test(|conn| conn.execute(active, params![session_id, at_ms]));
+        assert_eq!(dated.unwrap(), 1);
+        Ok(version)
+    }
+
+    /// The root values of `session_id` and their dates.
+    fn dated_roots(store: &MemoryStore, session_id: &str) -> Vec<(String, i64)> {
+        let read = "SELECT project_root, observed_at FROM transform_session_roots
+                    WHERE session_id = ?1 ORDER BY project_root";
+        let rows = store.with_conn_for_test(|conn| {
+            conn.prepare(read)?
+                .query_map([session_id], |row| Ok((row.get(0)?, row.get(1)?)))?
+                .collect()
+        });
+        rows.unwrap()
+    }
+
+    /// A person's pass writes the root's row as a pass of nobody does and one row more, once, in one transaction: where
+    /// the mark fails, neither the root nor the pass is stored. The mark of a pass that commits nothing brings the row of
+    /// its root where that one is missing, leaves one that stands as it is, and is for a session with a cache row alone.
+    #[test]
+    fn a_mark_is_written_with_its_roots_row_or_not_at_all() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let row = |root: &str, at| (root.to_owned(), at);
+        let execute = |sql: &str| {
+            let raw = rusqlite::Connection::open(dir.path().join("memory.sqlite")).unwrap();
+            raw.execute_batch(sql).unwrap();
+        };
+        execute(
+            "CREATE TRIGGER fails BEFORE INSERT ON transform_session_roots
+             WHEN instr(NEW.project_root, char(0)) > 0 BEGIN SELECT RAISE(ABORT, 'no mark'); END",
+        );
+        assert!(pass_at(&store, "ses", "/root-a", Some(HERS), 5).is_err());
+        assert_eq!(store.load("ses").unwrap().row_version, None);
+        assert_eq!(dated_roots(&store, "ses"), []);
+        let mark =
+            |session, root| store.mark_transform_session_root(session, root, "principal:his", 9);
+        pass_at(&store, "ses", "/root-a", None, 5).unwrap();
+        assert!(mark("ses", "/root-b").is_err());
+        assert_eq!(dated_roots(&store, "ses"), [row("/root-a", 5)]);
+        execute("DROP TRIGGER fails");
+
+        for at in [6, 7] {
+            pass_at(&store, "ses", "/root-a", Some(HERS), at).unwrap();
+            assert_eq!(
+                dated_roots(&store, "ses"),
+                [row("/root-a", at), row(MARKED, 0)]
+            );
+        }
+        let receipts = || field_copy_counts(&store, "ses", &["project_root"])["project_root"];
+        let held = receipts();
+        assert!(!mark("other", "/root-a").unwrap());
+        assert_eq!(dated_roots(&store, "other"), []);
+        let his = "/root-a\0principal:his";
+        let both = [row("/root-a", 7), row(MARKED, 0), row(his, 0)];
+        for _ in 0..2 {
+            assert!(mark("ses", "/root-a").unwrap());
+            assert_eq!(dated_roots(&store, "ses"), both);
+        }
+        assert_eq!(receipts(), held);
+        assert!(mark("ses", "/root-b").unwrap());
+        assert_eq!(receipts(), held + 1);
+        let new = [row("/root-b", 9), row("/root-b\0principal:his", 0)];
+        assert_eq!(dated_roots(&store, "ses")[3..], new);
+        store.delete_session("ses", "git:none").unwrap();
+        assert_eq!(dated_roots(&store, "ses"), []);
+    }
+
+    /// The two questions about roots know nothing of a mark, also where it alone stands, and the question about persons
+    /// nothing of another root's marks. A root that ends as a mark does, with no directory of its name, is stored and
+    /// asked as the root it is.
+    #[test]
+    fn a_mark_is_no_root_and_no_root_is_a_mark() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let known = |root: &str| {
+            let own = store.knows_transform_session_root("ses", root).unwrap();
+            let other = store.knows_transform_session_root_other_than("ses", Path::new(root));
+            let persons = store.persons_on_transform_session_root("ses", Path::new(root));
+            (own, other.unwrap(), persons.unwrap())
+        };
+        let hers = || vec!["principal:hers".to_owned()];
+        pass_at(&store, "ses", "/root-a", Some(HERS), 5).unwrap();
+        assert_eq!(known("/root-a"), (true, false, hers()));
+        assert_eq!(known("/root-b"), (false, true, vec![]));
+        let spelled = "/root-a/principal:hers";
+        pass_at(&store, "ses", spelled, None, 6).unwrap();
+        assert_eq!(known(spelled), (true, true, vec![]));
+        assert_eq!(known("/root-a"), (true, true, hers()));
+        let gone = "DELETE FROM transform_session_roots WHERE observed_at > 0";
+        let gone = store.with_fenced_conn_for_test(|conn| conn.execute(gone, []));
+        assert_eq!(gone.unwrap(), 2);
+        assert_eq!(known("/root-a"), (false, false, hers()));
+        assert_eq!(known("/root-b"), (false, false, vec![]));
+    }
+
+    /// A project's directory that moved and left a link in its place is one root by either name, for a mark as for the
+    /// root's row.
+    #[cfg(unix)]
+    #[test]
+    fn a_mark_is_read_through_a_link_that_has_replaced_its_root() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        let [old, new] = ["old", "new"].map(|name| canonical_root(dir.path()).join(name));
+        std::fs::create_dir(&old).unwrap();
+        pass_at(&store, "ses", old.to_str().unwrap(), Some(HERS), 5).unwrap();
+        std::fs::rename(&old, &new).unwrap();
+        std::os::unix::fs::symlink(&new, &old).unwrap();
+        let known = store.knows_transform_session_root("ses", new.to_str().unwrap());
+        assert!(known.unwrap());
+        let persons = store.persons_on_transform_session_root("ses", &new);
+        assert_eq!(persons.unwrap(), [HERS]);
+    }
+
+    /// Retention takes both rows of a session with a cache row at once, and no mark outlives its root's row, whatever the
+    /// clock did between two passes: the last one here, of nobody, is dated ahead of the person's. A mark dated by its own
+    /// pass would stand alone there, and an earlier build would refuse the session on its own root.
+    #[test]
+    fn retention_takes_a_mark_no_later_than_its_roots_row() {
+        let now_ms =
+            epoch_millis(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH))
+                .unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open(&descriptor(dir.path())).unwrap();
+        for (session, last) in [("idle", now_ms - 40 * DAY_MS), ("live", now_ms - DAY_MS)] {
+            pass_at(&store, session, "/root-a", Some(HERS), now_ms - 2 * DAY_MS).unwrap();
+            pass_at(&store, session, "/root-a", None, last).unwrap();
+            assert_eq!(dated_roots(&store, session).len(), 2, "{session}");
+        }
+        assert_eq!(
+            store.prune_transform_session_roots(Some(now_ms)).unwrap(),
+            TransformRootPrune::Pruned(2)
+        );
+        assert_eq!(dated_roots(&store, "idle"), []);
+        assert_eq!(dated_roots(&store, "live").len(), 2);
     }
 
     #[test]
