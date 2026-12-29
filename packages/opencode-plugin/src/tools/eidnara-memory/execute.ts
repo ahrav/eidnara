@@ -37,7 +37,11 @@ import {
 } from "../../shared/kernel-client/anti-memory";
 import { MEMORY_MARK_COMMAND, markableId, namedFileAnswer } from "../../shared/memory-mark-command";
 import { MAX_RENDER_FIELD_BYTES, truncateUtf8Bytes } from "../eidnara-search/bounds";
-import { isCaptureRow, readObjectRowsChunked } from "../eidnara-search/kernel-memory-search";
+import {
+    CAPTURE_LABEL,
+    isCaptureRow,
+    readObjectRowsChunked,
+} from "../eidnara-search/kernel-memory-search";
 import { executeCandidates } from "./candidates";
 import {
     EIDNARA_MEMORY_RESPONSE_BUDGET_BYTES,
@@ -697,6 +701,15 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     const identity = { sessionId, toolCallId, projectRoot: client.projectRoot };
     // Every action reads at least one optional string field with `.trim()`, and the wrappers pass raw arguments through when schema parsing fails, so the type check runs once here rather than per action; archive has no shape assertion of its own to carry it.
     assertEidnaraMemoryFieldTypes(input.args);
+    // A later session's search prints a stored text as it stands, so the agent's own text under one of capture's labels would read as that speaker's words. The check takes the content that the call states: a revise that states none keeps its predecessor's text, which can be one that capture wrote.
+    if (action === "create" || action === "revise" || action === "merge") {
+        const label = input.args.content?.trimStart().match(CAPTURE_LABEL)?.[0].trimEnd();
+        if (label !== undefined) {
+            throw new MemoryInputError(
+                `content cannot open with "${label}": memory capture puts those words ahead of what was said in a session, and a later session would read your text as that speaker's words. Nothing was written. State the fact in your own words; a rule of the user's is the user's to state, in a message of their own.`,
+            );
+        }
+    }
     const args = withAntiMemoryExpiry(input.args);
     // A generated expiry drifts across UTC day boundaries, so a redelivered call renders a different expiry line under the same operation key; the replay probes compare such requests under the stored expiry instead.
     const generatedExpiry =
