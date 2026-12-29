@@ -462,6 +462,9 @@ async function runHealthChecks(options: {
 
     // Both `.jsonc` and `.json` are loadable config files, and `.jsonc` wins
     // when both exist, so a default `.jsonc` must not be written next to a `.json`.
+    // A link can come or go while the path is made, which then names the folded place, so a fault on either side of that
+    // counts, as for the loaders.
+    const before = homeFault();
     const userConfigBase = eidnaraUserConfigBasePath();
     if (userConfigBase === undefined) {
         // No absolute `HOME` or `XDG_CONFIG_HOME`: there is no user tier to check or create.
@@ -472,7 +475,7 @@ async function runHealthChecks(options: {
         );
     }
     // Under a home that no reader reads there is no user's file to check or create, and the load's warning says why.
-    const fault = homeFault();
+    const fault = before ?? homeFault();
     for (const [label, base, required] of [
         ...(userConfigBase === undefined || fault ? [] : [["user", userConfigBase, true] as const]),
         ["project", eidnaraProjectConfigBasePath(options.cwd), false] as const,

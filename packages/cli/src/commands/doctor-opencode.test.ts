@@ -796,6 +796,8 @@ describe("doctor OpenCode conflict repair", () => {
                 const said = warns.filter((line) => line.includes("Eidnara did not read"));
                 expect(said).toHaveLength(what === "comes" ? 1 : 0);
             }
+            // The variable was read through the stand-in, so the runs behind the first had their change.
+            expect(looks).toBeGreaterThan(0);
         } finally {
             process.env = given;
             infoSpy.mockRestore();

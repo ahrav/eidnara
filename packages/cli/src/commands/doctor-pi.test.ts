@@ -2805,6 +2805,62 @@ describe("Pi doctor", () => {
         expect(existsSync(join(root, "cfg"))).toBe(false);
     });
 
+    // One run for each look of the doctor at the variable, with the link made or taken away at that look. The folded place
+    // is the user's at no moment: with the link the file behind it is read, and without it none. Rejects a doctor that
+    // looks for the fault on one side alone of the path that it makes, and then judges the file at the folded place as
+    // the user's. The run without the change is the control: it judges the file behind the link, or says the sentence.
+    it.each([
+        "comes",
+        "goes away",
+    ])("judges no file at the folded place where a link %s at any look of a run at the home", async (what) => {
+        const root = realpathSync(makeTempRoot());
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        writeHealthyFiles(setEnv(root, cwd), cwd);
+        mkdirSync(join(root, "real", "deep"), { recursive: true });
+        for (const home of ["cfg", join("real", "cfg")]) {
+            mkdirSync(join(root, home, "eidnara"), { recursive: true });
+            writeFileSync(join(root, home, "eidnara", "eidnara.jsonc"), '{ "enabled": true }');
+        }
+        const makeLink = () => symlinkSync(join("real", "deep"), join(root, "link"));
+        const given = process.env;
+        let looks = 0;
+        for (let changesAt = 0; changesAt <= looks; changesAt++) {
+            rmSync(join(root, "link"), { force: true });
+            if (what === "goes away") makeLink();
+            process.env.XDG_CONFIG_HOME = `${root}/link/../cfg`;
+            let reads = 0;
+            process.env = new Proxy(given, {
+                get(env, name) {
+                    if (name === "XDG_CONFIG_HOME" && ++reads === changesAt) {
+                        if (what === "comes") makeLink();
+                        else rmSync(join(root, "link"));
+                    }
+                    return env[name as string];
+                },
+            });
+            const prompts = new MockPrompts();
+            try {
+                await runCapturing({ ...baseOptions(root, cwd, prompts), prompts });
+            } finally {
+                process.env = given;
+            }
+            looks = Math.max(looks, reads);
+            const judged = prompts.messages.filter((line) => / user eidnara\.jsonc /.test(line));
+            const folded = join(root, "cfg", "eidnara");
+            const wrong = judged.filter((line) => line.includes(folded));
+            expect({ changesAt, wrong }).toEqual({ changesAt, wrong: [] });
+            if (changesAt > 0) continue;
+            const behind = join(root, "real", "cfg", "eidnara", "eidnara.jsonc");
+            expect(judged.map((line) => line.replace(/^.*?PASS /, ""))).toEqual(
+                what === "comes" ? [] : [`user eidnara.jsonc is valid JSONC: ${behind}`],
+            );
+            const said = prompts.messages.filter((line) => line.includes("Eidnara did not read"));
+            expect(said).toHaveLength(what === "comes" ? 1 : 0);
+        }
+        // The variable was read through the stand-in, so the runs behind the first had their change.
+        expect(looks).toBeGreaterThan(0);
+    });
+
     it("makes no user config behind a directory link without a target", async () => {
         const { code, errors, configDir } = await forcedBeside((configDir, root) =>
             symlinkSync(join(root, "gone"), configDir),
