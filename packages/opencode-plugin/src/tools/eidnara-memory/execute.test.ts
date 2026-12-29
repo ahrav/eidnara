@@ -356,6 +356,46 @@ describe("executeEidnaraMemory", () => {
         }
     });
 
+    test("a create, a revise and a merge whose answer was lost name the memory to read, and an archive names none", async () => {
+        const lost =
+            "Error: The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect.";
+        const text = { category: "NAMING", content: "Made up.", reason: "made up" };
+        for (const [action, args] of [
+            ["create", text],
+            ["revise", { ...text, objectId: "mem_a" }],
+            ["merge", { ...text, objectIds: ["mem_a", "mem_b"] }],
+            ["archive", { objectId: "mem_a" }],
+        ] as const) {
+            const { kernel, transport, client } = harness();
+            for (const object_id of ["mem_a", "mem_b"])
+                kernel.seedDecision({ object_id, decision_kind: "NAMING", summary: object_id });
+            const send = transport.call.bind(transport);
+            // Each commit is applied and its answer lost, that of the client's own second send too.
+            transport.call = async (call) => {
+                const reply = await send(call);
+                if (call.method !== "kernel.commit") return reply;
+                throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+            };
+            const answer = await run(client, action, args as EidnaraMemoryArgs, "call-lost");
+            transport.call = send;
+            expect(kernel.receipts.size).toBe(1);
+            // The store says under which id the write stands.
+            const stored = kernel.liveRows().filter((row) => !/^mem_[ab]$/.test(row.object_id));
+            if (action === "archive") {
+                expect([answer, stored]).toEqual([lost, []]);
+                continue;
+            }
+            expect(stored).toHaveLength(1);
+            const id = stored[0]?.object_id ?? "";
+            expect([action, answer]).toEqual([
+                action,
+                `${lost} If this call was stored, its memory is \`${id}\`: read it before you send the call again.`,
+            ]);
+            const got = JSON.parse(await run(client, "get", { objectIds: [id] }, "call-get"));
+            expect(got.memories).toMatchObject([{ objectId: id, content: "Made up." }]);
+        }
+    });
+
     test("a redelivered merge lists every retired target alongside the survivor", async () => {
         const { kernel, client } = harness();
         kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
@@ -567,7 +607,7 @@ describe("executeEidnaraMemory", () => {
     });
 
     test("a create with a generated expiry whose stored text is masked names the memory that it wrote", async () => {
-        const { kernel, client } = harness();
+        const { kernel, transport, client } = harness();
         const args: EidnaraMemoryArgs = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
         try {
             setSystemTime(new Date("2026-01-01T12:00:00Z"));
@@ -583,6 +623,16 @@ describe("executeEidnaraMemory", () => {
             setSystemTime(new Date("2026-01-03T12:00:00Z"));
             expect(await run(client, "create", args, "call-anti-masked")).toStartWith(
                 `Error: The operation key was already used. A call with this tool-call id has already written ${first.objectId}.`,
+            );
+            // With the answers lost too, the answer names that memory as this tool-call id's, and not as one to look for.
+            const send = transport.call.bind(transport);
+            transport.call = async (call) => {
+                const reply = await send(call);
+                if (call.method !== "kernel.commit") return reply;
+                throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+            };
+            expect(await run(client, "create", args, "call-anti-masked")).toStartWith(
+                `Error: The memory request was interrupted after it was sent and may have been applied; read the memory back to see whether it took effect. A call with this tool-call id has already written ${first.objectId}.`,
             );
             expect(kernel.liveRows()).toHaveLength(1);
         } finally {
