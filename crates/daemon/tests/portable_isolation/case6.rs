@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use daemon::kernel_route_fixtures::sha256_hex;
-use portable_gateway::{SeedError, SeedMemory, SeedStatement};
+use portable_gateway::{SeedError, SeedMemory, SeedStanding, SeedStatement};
 use serde_json::json;
 
 use super::cited::ONE_MEMORY;
@@ -42,7 +42,7 @@ async fn case6_identical_names() {
         writer: &admin.principal,
     };
     assert_eq!(one.seed_commits(), 1);
-    let second = one.state(&admin, &put).await;
+    let second = one.state(&admin, &put, SeedStanding::Authored).await;
     let reused = Err(SeedError::Rejected(
         "invalid: operation_key_reused".to_owned(),
     ));
@@ -52,7 +52,7 @@ async fn case6_identical_names() {
         memory: SeedMemory::tool("DECISION", falcon),
         writer: &admin.principal,
     };
-    let replayed = one.state(&admin, &equal).await;
+    let replayed = one.state(&admin, &equal, SeedStanding::Authored).await;
     assert_eq!(
         (replayed, one.seed_commits()),
         (Ok(launch.clone()), 1),
