@@ -1,0 +1,122 @@
+{
+ "cell": "xfs",
+ "kind": "another file system",
+ "decision": "We deploy from the release branch only.",
+ "question": "Which branch do we deploy from?",
+ "correction": "We deploy from the main branch only.",
+ "steps": [
+  {
+   "step": "xfs-a0",
+   "surface": "pi",
+   "place": "/data/tsw/tmp/h270.MAVagl/w/xfs/plain",
+   "at": "16:58:39",
+   "extractorAsked": true,
+   "listHas": "R--",
+   "identity": "dev=66305 ino=34078912 born=2026-12-29 16:58:29.163196941 +0000 | type=xfs"
+  },
+  {
+   "step": "xfs-before-gw",
+   "surface": "gateway",
+   "note": "the folder before the move",
+   "at": "16:58:39",
+   "directory": "/data/tsw/tmp/h270.MAVagl/w/xfs/plain",
+   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3243,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "findStatus": 0,
+   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_168addb8de3c7aa4c343c58875ec7af4\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
+   "reads": [
+    "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"We deploy from the release branch only.\",\"summary\":\"User stated: We deploy from the release branch only.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}"
+   ],
+   "has": "R--"
+  },
+  {
+   "step": "mv to the other file system",
+   "at": "16:58:39",
+   "said": "moved",
+   "identity": "dev=24 ino=416 born=2026-12-29 16:58:39.743217729 +0000 | type=tmpfs"
+  },
+  {
+   "step": "xfs-moved-h1",
+   "surface": "pi",
+   "note": "the folder on the other file system",
+   "place": "/dev/shm/h270.DENPJe/tip/plain",
+   "at": "16:58:48",
+   "ms": 9180,
+   "typed": "Which branch do we deploy from?",
+   "answer": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /dev/shm/h270.DENPJe/tip/plain.",
+   "requests": [
+    {
+     "at": "16:58:40",
+     "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
+     "blocks": 0,
+     "block": null,
+     "blockHas": "---",
+     "allBlocksHave": "---",
+     "lastToolAnswer": null,
+     "lastToolHas": "---",
+     "allToolsHave": "---"
+    },
+    {
+     "at": "16:58:40",
+     "reply": "TOOL SAID: §2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /dev/shm/h270.DENPJe/tip/plain.",
+     "blocks": 0,
+     "block": null,
+     "blockHas": "---",
+     "allBlocksHave": "---",
+     "lastToolAnswer": "§2§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"Which branch do we deploy from?\" in the memories of /dev/shm/h270.DENPJe/tip/plain.",
+     "lastToolHas": "---",
+     "allToolsHave": "---"
+    }
+   ],
+   "told": [
+    "[setStatus] eidnara: 0 (0%)",
+    "[setStatus] eidnara: 0 (0%) · on",
+    "[setStatus] eidnara: 20 (0%) · on",
+    "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /dev/shm/h270.DENPJe/tip/plain\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+    "[notify] ## Eidnara Memory\n\n/dev/shm/h270.DENPJe/tip/plain has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
+   ],
+   "statusProject": "/dev/shm/h270.DENPJe/tip/plain :: Memories: 0",
+   "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 7 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /dev/shm/h270.DENPJe/tip/plain\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+   "list": "[notify] ## Eidnara Memory\n\n/dev/shm/h270.DENPJe/tip/plain has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here.",
+   "listHas": "---",
+   "doctor": "●  INFO Project: /dev/shm/h270.DENPJe/tip/plain. Memory is kept under this path; another worktree or clone has its own.\n│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  },
+  {
+   "step": "xfs-moved-gw",
+   "surface": "gateway",
+   "note": "the folder on the other file system",
+   "at": "16:58:50",
+   "directory": "/dev/shm/h270.DENPJe/tip/plain",
+   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3364,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "findStatus": 0,
+   "find": "{\"request_id\":\"call-1\",\"results\":[],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
+   "reads": [],
+   "has": "---"
+  },
+  {
+   "step": "mv back",
+   "at": "16:58:50",
+   "said": "moved",
+   "identity": "dev=66305 ino=211638080 born=2026-12-29 16:58:50.183234121 +0000 | type=xfs"
+  },
+  {
+   "step": "xfs-back-gw",
+   "surface": "gateway",
+   "note": "the folder at its old path again",
+   "at": "16:58:50",
+   "directory": "/data/tsw/tmp/h270.MAVagl/w/xfs/plain",
+   "launchLog": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3558,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"source\":\"host_records\"}],\"version\":1}",
+   "findStatus": 0,
+   "find": "{\"request_id\":\"call-1\",\"results\":[{\"key\":\"mem_168addb8de3c7aa4c343c58875ec7af4\",\"revision\":1,\"source\":\"memory\"}],\"sources\":[{\"freshness\":\"current\",\"outcome\":\"complete\",\"source\":\"memory\"}]}",
+   "reads": [
+    "{\"content\":{\"category\":\"PROJECT_RULES\",\"rationale\":\"We deploy from the release branch only.\",\"summary\":\"User stated: We deploy from the release branch only.\"},\"outcome\":\"content\",\"provenance\":{\"lineage\":\"memory_capture\",\"scope\":\"workspace\",\"source_kind\":\"assistant\"},\"request_id\":\"call-1\",\"revision\":1}"
+   ],
+   "has": "R--"
+  },
+  {
+   "step": "stop",
+   "at": "16:58:50",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "status": "Daemon status: stopped (not_running)"
+  }
+ ]
+}

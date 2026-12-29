@@ -23,6 +23,9 @@ an x86_64 host, and again on the build of this branch's first commit (the protot
 - `rig/probe-delete.ts`, `rig/probe-delete0.ts`, `rig/probe-table.ts`, `rig/probe-reuse.ts`: the delete of a project's
   memory behind a rename, the same delete under the folder's own name, a Bind's duration as the prototype's table grows,
   and a stranger that is given a removed folder's inode number.
+- `rig/probe-crossfs.ts`, `rig/probe-home.ts`, `rig/probe-home2.ts`: a plain folder moved to another file system and back,
+  and a plain folder under a home directory that is itself a checkout, without and with `allow_home_project`
+  (`out/xfs.json`, `out/pxfs.json`, `out/home.json`, `out/home2.json`, and Pi's own record of the first, `out/home-pi-session.jsonl`).
 - `rig/patch-late.ts`, `rig/build3.sh`: the round's late-read variant (`H270_LATE=1`: the scripted model holds capture's
   answer in s1 until the first harness is quit) and the third build, the head `1123bc8a8` of the open change's branch
   `eid/eid-1/2262-late-statement-kept-for-search`, built as it stood (`H270_BUILD=3`).

@@ -1,0 +1,136 @@
+{
+ "cell": "home",
+ "kind": "a home that is a checkout",
+ "decision": "We deploy from the release branch only.",
+ "question": "Which branch do we deploy from?",
+ "correction": "We deploy from the main branch only.",
+ "steps": [
+  {
+   "step": "home-pi",
+   "surface": "pi",
+   "place": "/data/tsw/tmp/h270.MAVagl/hh/work/plain",
+   "at": "17:03:43",
+   "typed": "We deploy from the release branch only.",
+   "said": "Noted.",
+   "extractorAsked": false,
+   "answer": "TOOL SAID:  Error: Could not resolve project identity for search.",
+   "requests": [
+    {
+     "at": "17:03:07",
+     "reply": "Noted.",
+     "blocks": 0,
+     "block": null,
+     "blockHas": "---",
+     "allBlocksHave": "---",
+     "lastToolAnswer": null,
+     "lastToolHas": "---",
+     "allToolsHave": "---"
+    },
+    {
+     "at": "17:03:35",
+     "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
+     "blocks": 0,
+     "block": null,
+     "blockHas": "---",
+     "allBlocksHave": "---",
+     "lastToolAnswer": null,
+     "lastToolHas": "---",
+     "allToolsHave": "---"
+    },
+    {
+     "at": "17:03:35",
+     "reply": "TOOL SAID: §4§ Error: Could not resolve project identity for search.",
+     "blocks": 0,
+     "block": null,
+     "blockHas": "---",
+     "allBlocksHave": "---",
+     "lastToolAnswer": "§4§ Error: Could not resolve project identity for search.",
+     "lastToolHas": "---",
+     "allToolsHave": "---"
+    }
+   ],
+   "told": [
+    "[setStatus] eidnara: 0 (0%)",
+    "[notify] Eidnara has no project for this session, since its project root is your home directory. To give it one, set \"allow_home_project\": true in /data/tsw/tmp/h270.MAVagl/hh/.config/eidnara/eidnara.jsonc, then restart Pi. To end this notice, set it to false. Until then Pi skips its own turn checkpoint and memory extraction here, and the eidnara_search, eidnara_memory and eidnara_note tools refuse to run. When Eidnara compaction is on, its passes still reach the daemon.",
+    "[setStatus] eidnara: 0 (0%) · off",
+    "[setStatus] eidnara: 20 (0%) · off",
+    "[setStatus] eidnara: 20 (0%) · on",
+    "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 18 tok\n- Reasoning is excluded from both terms.\n\n**Memory:** 1 message waits to be read for memory, the oldest since Dec 29, 2026, 5:03 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour."
+   ],
+   "statusProject": null,
+   "status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 10 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 10 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 18 tok\n- Reasoning is excluded from both terms.\n\n**Memory:** 1 message waits to be read for memory, the oldest since Dec 29, 2026, 5:03 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+   "list": "",
+   "listHas": "---",
+   "doctor": "│  Summary: PASS 9 / WARN 0 / FAIL 0"
+  },
+  {
+   "step": "home-opencode",
+   "surface": "opencode",
+   "place": "/data/tsw/tmp/h270.MAVagl/hh/work/plain",
+   "at": "17:04:13",
+   "typed": "We deploy from the release branch only.",
+   "said": "Noted.",
+   "extractorAsked": false,
+   "answer": "TOOL SAID: Error: Could not resolve project identity for search.",
+   "requests": [
+    {
+     "at": "17:03:46",
+     "reply": "Noted.",
+     "blocks": 0,
+     "block": null,
+     "blockHas": "---",
+     "allBlocksHave": "---",
+     "lastToolAnswer": null,
+     "lastToolHas": "---",
+     "allToolsHave": "---"
+    },
+    {
+     "at": "17:04:13",
+     "reply": "tool eidnara_search {\"query\":\"Which branch do we deploy from?\"}",
+     "blocks": 0,
+     "block": null,
+     "blockHas": "---",
+     "allBlocksHave": "---",
+     "lastToolAnswer": null,
+     "lastToolHas": "---",
+     "allToolsHave": "---"
+    },
+    {
+     "at": "17:04:13",
+     "reply": "TOOL SAID: Error: Could not resolve project identity for search.",
+     "blocks": 0,
+     "block": null,
+     "blockHas": "---",
+     "allBlocksHave": "---",
+     "lastToolAnswer": "Error: Could not resolve project identity for search.",
+     "lastToolHas": "---",
+     "allToolsHave": "---"
+    }
+   ],
+   "told": [
+    "[toast warning] ⚠️ Eidnara is off in this directory: To use Eidnara here, set \"allow_home_project\": true in /data/tsw/tmp/h270.MAVagl/hh/.config/eidnara/eidnara.jsonc and restart OpenCode. To end this notice, set it to false. This is your home directory, or its Git repository starts there, and the home directory is a project only when your user config allows it. Without a project Eidnara keeps no memory here and manages no context, and its tools refuse to run."
+   ],
+   "statusProject": null,
+   "status": "⚠️ Eidnara is off in this directory\n\n/eidnara-status did not run. To use Eidnara here, set \"allow_home_project\": true in /data/tsw/tmp/h270.MAVagl/hh/.config/eidnara/eidnara.jsonc and restart OpenCode. This is your home directory, or its Git repository starts there, and the home directory is a project only when your user config allows it. Without a project Eidnara keeps no memory here and manages no context, and its tools refuse to run.",
+   "list": "⚠️ Eidnara is off in this directory\n\n/eidnara-memory-mark did not run. To use Eidnara here, set \"allow_home_project\": true in /data/tsw/tmp/h270.MAVagl/hh/.config/eidnara/eidnara.jsonc and restart OpenCode. This is your home directory, or its Git repository starts there, and the home directory is a project only when your user config allows it. Without a project Eidnara keeps no memory here and manages no context, and its tools refuse to run.",
+   "listHas": "---",
+   "doctor": "│  Summary: PASS 11 / WARN 0 / FAIL 0"
+  },
+  {
+   "step": "home-gw",
+   "surface": "gateway",
+   "at": "17:04:15",
+   "directory": "/data/tsw/tmp/h270.MAVagl/hh/work/plain",
+   "status": 3,
+   "log": "{\"event\":\"answered\",\"outcome\":\"directory_unresolved\",\"duration_us\":130,\"wait_us\":0,\"mapped\":true}\n",
+   "answers": "[\"the server ended with status 3\"]"
+  },
+  {
+   "step": "stop",
+   "at": "17:04:15",
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "status": "Daemon status: stopped (not_running)"
+  }
+ ],
+ "dir": "/data/tsw/tmp/h270.MAVagl/hh/work/plain"
+}
