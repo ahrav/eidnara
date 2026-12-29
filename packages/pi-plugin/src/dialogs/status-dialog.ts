@@ -153,7 +153,7 @@ interface StatusDialogDetail extends ReturnType<typeof memoryCounts> {
     unreadFileNotice?: string | undefined;
     captureStatus?: string;
     memoryOff?: string;
-    /** What the model calls of Eidnara's daemon took, as the text status says it, heading first; empty where the daemon counts none. */
+    /** What the model calls of Eidnara took, as the text status says it, heading first; empty where the daemon counts none. */
     modelUsage: string[];
     newWorkTokens: number;
     totalInputTokens: number;

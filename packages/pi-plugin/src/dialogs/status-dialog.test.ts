@@ -520,7 +520,9 @@ describe("Pi status dialog", () => {
             await showStatusDialog(fakePi, ctx as never, deps(), daemonSource(status));
             const text = rows().join("\n");
             const isCounted = model_usage !== undefined;
-            expect(text.includes("Model calls of Eidnara's daemon since ")).toBe(isCounted);
+            expect(text.includes("Model calls of Eidnara since its daemon started, ")).toBe(
+                isCounted,
+            );
             expect(text.includes(" Summaries of this session: 3 calls, 5,000 tokens ")).toBe(
                 isCounted,
             );

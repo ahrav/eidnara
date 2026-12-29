@@ -2046,7 +2046,7 @@ describe("buildStatusDetail", () => {
             "- Publish to activation: max unknown over 0 (none), 1 pending",
         ]);
         expect(timed.modelUsage?.slice(0, 2)).toEqual([
-            "### Model calls of Eidnara's daemon since it started",
+            "### Model calls of Eidnara since its daemon started",
             "- Summaries of this session: 2 calls, 5,000 tokens read, 900 output tokens, with the model's reasoning.",
         ]);
         const project = [{ ...row, kind: "sorting" }];

@@ -12,9 +12,11 @@ const SUMMARIES = {
     cache_write: 0,
 };
 const none = { input: 0, output: 0, cache_read: 0, cache_write: 0 };
+const NOT_COUNTED =
+    "- Not counted: the other calls that your harness makes itself, such as /eidnara-aug. One call here can be more than one request, since a harness tries a failed request again, and a call or a report can be missing, so this is no bill.";
 const linesOf = (usage: unknown) => modelUsageLines({ model_usage: usage }, true).slice(1, -1);
 
-describe("the model calls of Eidnara's daemon", () => {
+describe("the model calls of Eidnara", () => {
     it("stand by kind, with what was refused and what nobody counted", () => {
         const review = { kind: "review", calls: 22, unreported: 2, refused: 0, ...none };
         const sorting = { kind: "sorting", calls: 1, unreported: 1, refused: 0 };
@@ -35,12 +37,28 @@ describe("the model calls of Eidnara's daemon", () => {
     it("begin with the daemon's start and end with what is not counted", () => {
         const model_usage = { since_ms: 1_766_880_000_000, session: [SUMMARIES] };
         const lines = modelUsageLines({ model_usage }, true);
-        expect(lines[0]).toMatch(/^### Model calls of Eidnara's daemon since it started, .*20\d\d/);
-        expect(lines.at(-1)).toContain("to read your messages for memory and for /eidnara-aug");
-        expect(lines.at(-1)).toContain("this is no bill");
+        expect(lines[0]).toMatch(/^### Model calls of Eidnara since its daemon started, .*20\d\d/);
+        expect(lines.at(-1)).toBe(NOT_COUNTED);
         expect(modelUsageLines({ model_usage: { session: [SUMMARIES] } }, true)[0]).toBe(
-            "### Model calls of Eidnara's daemon since it started",
+            "### Model calls of Eidnara since its daemon started",
         );
+    });
+
+    // Rejects a row under the wire's own word, and a last line that goes by whether the row is there.
+    it("name the harness's reading of messages in a row of its own, and end alike with it and without it", () => {
+        const row = { kind: "extraction", calls: 34, unreported: 0, refused: 0 };
+        const tokens = { input: 128_229, output: 2_520, cache_read: 0, cache_write: 0 };
+        const named =
+            "- Reading of your messages for memory, by your harness, for the whole project";
+        const project = [{ ...row, ...tokens }];
+        const lines = modelUsageLines({ model_usage: { session: [SUMMARIES], project } }, true);
+        expect(lines.slice(-2)).toEqual([
+            `${named}: 34 calls, 128,229 tokens read, 2,520 output tokens, with the model's reasoning.`,
+            NOT_COUNTED,
+        ]);
+        expect(linesOf({ project: [{ ...row, unreported: 34 }] })).toEqual([
+            `${named}: 34 calls, usage not reported.`,
+        ]);
     });
 
     it("say of a row that began later when it did, on a line of its own", () => {
@@ -109,7 +127,7 @@ describe("the model calls of Eidnara's daemon", () => {
         const word = "- Reviews under the recorded approval are not counted.";
         const recorded_review_usage_excluded = true;
         expect(modelUsageLines({ recorded_review_usage_excluded }, false)).toEqual([
-            "### Model calls of Eidnara's daemon",
+            "### Model calls of Eidnara",
             word,
         ]);
         const model_usage = { since_ms: 1, project: [{ ...SUMMARIES, kind: "review" }] };
