@@ -79,6 +79,8 @@ enum Act {
     Typed(String),
     /// The agent writes a note of the session with `eidnara_note`.
     Note(String),
+    /// The agent writes a memory of its own with the memory tool, which commits it through `kernel.commit`.
+    Memory(String),
     /// The person marks the standing memory of a topic stale.
     Mark(String),
     /// The person deletes the session of this number.
@@ -865,6 +867,27 @@ impl Play {
                     }
                 }
             }
+            Act::Memory(text) => {
+                // The tool's commit carries the call's id as its key, so the same call sent again is the same commit.
+                let spec = json!({
+                    "decision_id": format!("agent-decision-{}", event.key),
+                    "object_id": format!("agent-memory-{}", event.key),
+                    "domain_id": "memory",
+                    "decision_kind": "ARCHITECTURE",
+                    "payload": {"summary": text, "rationale": "noted by the agent"},
+                    "source_id": format!("agent-lineage-{}", event.key),
+                    "source_revision": 1,
+                });
+                let operation = json!({"op": "insert_decision", "spec": spec});
+                let request =
+                    commit_request(&self.project, &event.key, &event.key, vec![operation]);
+                for _ in 0..if twice { 2 } else { 1 } {
+                    let answer = self.call(session, request.clone()).await;
+                    if answer["state"]["kind"] != "available" {
+                        self.note(format!("the memory {} was answered {answer}", event.key));
+                    }
+                }
+            }
             Act::Mark(topic) => {
                 for _ in 0..if twice { 2 } else { 1 } {
                     self.mark(session, &event.key, topic).await;
@@ -1449,6 +1472,11 @@ fn asked_week() -> Vec<Event> {
         Ok(seed) => generated_week(seed.parse().unwrap(), sessions.unwrap_or(6), 10),
         Err(_) => the_week(),
     };
+    // `WEEK_AGENT_MEMORIES` adds one memory of the agent to each session.
+    let week = match std::env::var_os("WEEK_AGENT_MEMORIES") {
+        Some(_) => with_agent_memories(week),
+        None => week,
+    };
     (week.into_iter())
         .filter(|event| event.session <= sessions.unwrap_or(SESSIONS))
         .filter(|event| {
@@ -1456,6 +1484,25 @@ fn asked_week() -> Vec<Event> {
                 .is_none_or(|keep| keep.contains(event.key.as_str()))
         })
         .collect()
+}
+
+/// The week with one memory of the agent a session, written with the memory tool ahead of the session's end.
+fn with_agent_memories(week: Vec<Event>) -> Vec<Event> {
+    let mut with = Vec::with_capacity(week.len() + SESSIONS);
+    for event in week {
+        if event.act == Act::End {
+            let session = event.session;
+            with.push(Event {
+                key: format!("s{session:02}-agent"),
+                session,
+                act: Act::Memory(format!(
+                    "The build of the am{session:02} module needs the flag fl{session:02}."
+                )),
+            });
+        }
+        with.push(event);
+    }
+    with
 }
 
 fn asked_change() -> (Change, usize) {
@@ -2167,5 +2214,30 @@ async fn a_generated_week_ends_the_same_with_the_reading_on() {
         let equal = |_: &str, relation: &str| relation == "equal";
         failures.extend(broken(&week, change, equal, project.path()).await);
     }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+/// The agent's own memories, written with the memory tool through `kernel.commit`, beside what the user types: a
+/// generated week with one of them a session ends the same where each commit is sent twice, lost with the daemon and
+/// sent again, or met by a restart, and with the same lines in any order the person could have lived the week in.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_generated_week_with_memories_of_the_agent_ends_the_same() {
+    if ran_in_a_child("a_generated_week_with_memories_of_the_agent_ends_the_same") {
+        return;
+    }
+    play_briskly();
+    let project = project_dir();
+    let week = with_agent_memories(generated_week(1, 4, 8));
+    let mut failures = Vec::new();
+    for change in [(Change::Twice, 0), (Change::Lost, 0), (Change::Restart, 2)] {
+        let equal = |_: &str, relation: &str| relation == "equal";
+        failures.extend(broken(&week, change, equal, project.path()).await);
+    }
+    let same_lines = |part: &str, relation: &str| {
+        relation == "equal"
+            || part.starts_with("search")
+            || (relation == "equal as a set" && (part == "rows" || part.starts_with("block")))
+    };
+    failures.extend(broken(&week, (Change::Shuffle, 0), same_lines, project.path()).await);
     assert!(failures.is_empty(), "{}", failures.join("\n"));
 }
