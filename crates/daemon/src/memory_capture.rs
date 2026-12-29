@@ -8308,7 +8308,7 @@ fn write_captured_memories(
         }
         if unread {
             notes.borrow_mut().lines.push(format!(
-                "stored {id} for explicit search alone: the lookup of its text among the project's statement records was cut short"
+                "stored {id} for explicit search alone: the lookup of these words was cut short"
             ));
         }
         if unchecked {
@@ -17160,9 +17160,7 @@ mod tests {
     }
 
     fn cut_note(id: &str) -> String {
-        format!(
-            "stored {id} for explicit search alone: the lookup of its text among the project's statement records was cut short"
-        )
+        format!("stored {id} for explicit search alone: the lookup of these words was cut short")
     }
 
     fn unchecked_note(id: &str) -> String {
