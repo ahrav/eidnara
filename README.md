@@ -72,7 +72,8 @@ sessions, and a long session keeps working inside its context window.
   kept out as well, and that session says so once; a memory stored for search alone is only hidden. Where the memory has
   no valid approval, as such a memory usually has none, the reject cannot be taken back, and the answer says so before
   you confirm. Otherwise, to take it back, run the command that the reply to it or that notice names, then state the
-  rule again: it is normally stored as a new memory with its own id. Another copy of the same words
+  rule again: it is normally stored as a new memory with its own id. Where the daemon could not check this, the question
+  carries no such line, and the command can still be refused. Another copy of the same words
   that you took out can still hold them back. In OpenCode the answers of Eidnara's commands are no part of the
   conversation. In its terminal they open through Eidnara's terminal plugin. An answer that comes while the terminal
   shows another session or an open dialog waits until that is over, and of one command in one session the newest waits

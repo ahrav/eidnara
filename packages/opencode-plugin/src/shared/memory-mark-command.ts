@@ -18,7 +18,6 @@ import {
     type DispositionOperation,
     type DispositionPreview,
     type DispositionResult,
-    deriveRequestDigest,
     type EvidenceRef,
     invalid,
     isAvailable,
@@ -48,7 +47,7 @@ const MEMORY_MARK_PATH_FLAG = "--path";
 /** The events that must cite evidence. */
 const DISPUTE_EVENTS: readonly DispositionEvent[] = ["mark_disputed", "contradict"];
 
-/** The events that hide a memory from every read. */
+/** The marks whose replies name `mark_stale` as the way back (`takeBack`), so that `judgeWayBack` asks for its verdict. `contradict` hides a memory too, and its reply names no way back. */
 const REJECTING_EVENTS: readonly DispositionEvent[] = ["explicit_reject", "quarantine"];
 
 /** What each mark says of a memory and does to it. */
@@ -241,8 +240,8 @@ export function commandLine(args: MemoryMarkArgs): string {
     return `/${MEMORY_MARK_COMMAND} ${words.join(" ")}`;
 }
 
-/** `isFinal` says of a rejection or a quarantine that the daemon would deny the way back, `mark_stale`, behind it. */
-export type MemoryMarkOutcome = MarkOutcome & { isFinal?: true };
+/** `noWayBack` says of a rejection or a quarantine that the daemon would deny the way back, `mark_stale`, behind it. Without it that is open. */
+export type MemoryMarkOutcome = MarkOutcome & { noWayBack?: true };
 
 type MarkOutcome =
     /** The preview reported a visibility change and the user has not confirmed. `listed` is the memory as the list shows it. */
@@ -300,7 +299,7 @@ export interface MemoryMarkInput {
     readListed?: () => Promise<string | undefined>;
     /** Checked again before the commit, since the preview and any confirmation take time during which the session can end. */
     isCancelled?: () => boolean;
-    /** The caller's abort signal, passed to the preview and the commit. */
+    /** The caller's abort signal, passed to each preview and the commit. */
     signal?: AbortSignal;
 }
 
@@ -317,7 +316,7 @@ export function memoryMarkOperationId(sessionId: string, args: MemoryMarkArgs): 
     return [sessionId, event, field, ...evidenceFlags(args)].join(OPERATION_KEY_SEPARATOR);
 }
 
-/** The daemon returns one verdict for the single operation sent; only a verdict for `operation` may decide the confirmation and the reported outcome. */
+/** The daemon returns one verdict for each operation sent; `results` holds the one of `operation`, and only a verdict for `operation` may decide the confirmation and the reported outcome. */
 function verdictFor<R extends DispositionResult>(
     results: readonly R[],
     operation: DispositionOperation,
@@ -396,24 +395,30 @@ type MarkIntent = Omit<MarkCommit, "operations"> & { sourceKind: "user" | "assis
 /**
  * Asks the daemon for its verdict on `mark_stale` behind `mark`, in one preview under a key that nothing commits. Without
  * a verdict on both the way back counts as open: the replies then name its command and say that it can be refused.
+ * `before` is the disposition from which the mark's own preview judged it. A receipt has none: the memory can have been
+ * brought back since, so there it must be hidden still.
  */
 async function judgeWayBack(
     { client, operationId, isCancelled }: MemoryMarkInput,
     intent: MarkIntent,
     mark: DispositionOperation,
-): Promise<{ isFinal?: true }> {
+    before?: string,
+): Promise<{ noWayBack?: true }> {
     // The request would open the route of a session that is gone again.
     if (!REJECTING_EVENTS.includes(mark.event) || isCancelled?.()) return {};
     const back = { ...mark, event: "mark_stale" } as const;
-    const operations = [mark, back];
     const judged = await client.previewDispositions({
         ...intent,
         operationId: [operationId, "way-back"].join(OPERATION_KEY_SEPARATOR),
-        requestDigest: deriveRequestDigest({ operations, sourceKind: intent.sourceKind }),
-        operations,
+        operations: [mark, back],
     });
-    if (!isAvailable(judged) || !verdictFor(judged.previews.slice(0, 1), mark)) return {};
-    return verdictFor(judged.previews.slice(1), back)?.denied ? { isFinal: true } : {};
+    if (!isAvailable(judged)) return {};
+    const first = verdictFor(judged.previews.slice(0, 1), mark);
+    const second = verdictFor(judged.previews.slice(1), back);
+    if (!first || !second?.denied || !UNLISTED.has(second.disposition)) return {};
+    const seen = first.previous_disposition;
+    const isSame = before === undefined ? UNLISTED.has(seen) : seen === before;
+    return isSame && second.previous_disposition === first.disposition ? { noWayBack: true } : {};
 }
 
 async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
@@ -433,7 +438,6 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
         operationId: input.operationId,
         cause: input.cause ?? commandLine(args),
         sourceKind,
-        requestDigest: deriveRequestDigest({ operations, sourceKind }),
         ...(input.signal ? { signal: input.signal } : {}),
     };
     const unsettled = input.repeats ? unsettledCommits.get(unsettledKey(input)) : undefined;
@@ -458,7 +462,7 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
     const earlier = unsettled === undefined ? undefined : ("sent" as const);
     const open = earlier === undefined ? {} : { open: earlier };
     if (!isAvailable(previewed)) return refused("preview", previewed.state, earlier);
-    const wayBack = await judgeWayBack(input, intent, operation);
+    let wayBack: { noWayBack?: true } | undefined;
     // A recorded identity replays its receipt whatever the object's state is now, so the preview has nothing to judge and asks nothing.
     let visibilityChanged: boolean | undefined;
     if (previewed.receipt === undefined) {
@@ -466,6 +470,7 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
         // The reply decoded but does not answer the operation sent: a daemon contract violation.
         if (!preview) return refused("preview", invalid("internal"), earlier);
         if (preview.denied) return { kind: "denied", result: preview, ...open };
+        wayBack = await judgeWayBack(input, intent, operation, preview.previous_disposition);
         if (repeated && preview.disposition === preview.previous_disposition) {
             return { kind: "unchanged", result: preview, ...wayBack };
         }
@@ -484,15 +489,17 @@ async function judgeMark(input: MemoryMarkInput): Promise<MemoryMarkOutcome> {
         }
         visibilityChanged = preview.visibility_changes;
         if (preview.visibility_changes && !args.confirmed) {
-            const listed = await input.readListed?.().catch(() => undefined);
-            if (input.isCancelled?.()) return refused("preview", { kind: "cancelled" }, earlier);
+            const isGone = () => input.isCancelled?.() || input.signal?.aborted;
+            const listed = isGone() ? undefined : await input.readListed?.().catch(() => undefined);
+            if (isGone()) return refused("preview", { kind: "cancelled" }, earlier);
             if (!input.confirm)
                 return { kind: "needs_confirmation", preview, listed, ...wayBack, ...open };
-            const question = formatMemoryMarkConfirmation(preview, listed, wayBack.isFinal);
+            const question = formatMemoryMarkConfirmation(preview, listed, wayBack.noWayBack);
             if (!(await input.confirm(preview, question)))
                 return { kind: "declined", preview, ...open };
         }
     }
+    wayBack ??= await judgeWayBack(input, intent, operation);
     const recorded = earlier !== undefined && previewed.receipt !== undefined;
     const outcome = await commitMark(
         input,
@@ -572,13 +579,13 @@ const NO_WAY_BACK =
 export function formatMemoryMarkConfirmation(
     preview: DispositionPreview,
     listed?: string,
-    isFinal?: true,
+    noWayBack?: true,
 ): string {
     return [
         ...(listed === undefined ? [] : ["The memory, as the list shows it:", listed, ""]),
         `${preview.event} on ${markableId(preview.object_id)} changes what is served (${preview.previous_disposition} -> ${preview.disposition}):`,
         formatVisibilityDelta(preview),
-        ...(isFinal ? ["", NO_WAY_BACK] : []),
+        ...(noWayBack ? ["", NO_WAY_BACK] : []),
     ].join("\n");
 }
 
@@ -610,12 +617,12 @@ function appliedLine(event: DispositionEvent, before: string): string {
  * rejected or quarantined, and holds its words back when they are stated again, so a reply alone has its id. A command in
  * a reply has a line to itself, since a comma copied with an id would be read as part of it.
  */
-function takeBack(disposition: string, objectId: string, isFinal?: true): string[] {
+function takeBack(disposition: string, objectId: string, noWayBack?: true): string[] {
     const again = "state the rule again. A rule stored again has a new id.";
     if (disposition === "stale") return [`To have it back, ${again}`];
     if (disposition !== "rejected" && disposition !== "quarantined") return [];
     const kept = "The memory's text stays in the store and is hidden from every read";
-    if (isFinal) return [`${kept}.`, NO_WAY_BACK];
+    if (noWayBack) return [`${kept}.`, NO_WAY_BACK];
     return [
         `${kept} while the memory is ${disposition}.`,
         "To take it back, run:",
@@ -653,7 +660,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
                 `${earlier ?? "Nothing was written."} To apply it, run:`,
                 `${commandLine(args)} ${MEMORY_MARK_CONFIRM_FLAG}`,
                 "",
-                formatMemoryMarkConfirmation(outcome.preview, outcome.listed, outcome.isFinal),
+                formatMemoryMarkConfirmation(outcome.preview, outcome.listed, outcome.noWayBack),
             ].join("\n");
         case "declined":
             return `${title}: Not Applied\n\n${args.event} on ${named} was declined. ${earlier ?? "Nothing was written."}`;
@@ -663,7 +670,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
                 `${title}: Unchanged`,
                 "",
                 `${named} is ${disposition} already, so ${args.event} changes nothing. Nothing was written.`,
-                ...takeBack(disposition, args.objectId, outcome.isFinal),
+                ...takeBack(disposition, args.objectId, outcome.noWayBack),
             ].join("\n");
         }
         case "denied":
@@ -684,7 +691,7 @@ export function formatMemoryMarkOutcome(outcome: MemoryMarkOutcome, args: Memory
                 "",
                 appliedLine(event, before),
                 `Disposition ${before} -> ${disposition}, by ${event} on ${named}`,
-                ...takeBack(disposition, args.objectId, outcome.isFinal),
+                ...takeBack(disposition, args.objectId, outcome.noWayBack),
                 `Receipt #${outcome.commitSeq}.${since}`,
             ].join("\n");
         }
