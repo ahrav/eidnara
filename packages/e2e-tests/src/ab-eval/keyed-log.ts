@@ -5,7 +5,7 @@
 import { accessSync, appendFileSync, closeSync, constants, openSync, readFileSync } from "node:fs";
 import type { ToolExchange } from "./gateway";
 import { readJsonl } from "./results";
-import { standalone } from "./world";
+import { standalone, textOf } from "./world";
 
 /** The two files under a keyed arm's `keyed/` directory: the driver writes the first, the server the second. */
 export const TURNS_FILE = "turns.jsonl";
@@ -72,12 +72,6 @@ function rows(path: string): KeyedRow[] {
 
 export function lookup(path: string, { id }: { id: string }): KeyedRow | undefined {
     return rows(path).find((row) => row.id === id);
-}
-
-/** The names and values a tool input holds, as text; its JSON form would join an escaped line break to the word behind it. */
-export function textOf(value: unknown): string {
-    if (value === null || typeof value !== "object") return String(value);
-    return (Array.isArray(value) ? value : Object.entries(value).flat()).map(textOf).join("\n");
 }
 
 /** What the turn of a row said and did, as the text that a search reads. */

@@ -31,6 +31,8 @@ describe("recordText", () => {
         expect(recordText({ fixed } as unknown as RecordHead, [])).toBe(
             '{"fixed":{"time":{"digest":"d","value":{"a":3,"b":{"age":2,"tokens_in":1}}}}}\n',
         );
+        // Elsewhere a member that the form lacks has no place, and the reader would refuse it.
+        expect(() => recordText({ fixed, seed: 7 } as unknown as RecordHead, [])).toThrow("seed");
     });
 });
 
@@ -41,7 +43,10 @@ describe("compare", () => {
         means: ["none"],
         inputs: {
             time: { pace_ms: 0, session_gap_ms: 0, history_deadline_ms: 9, task_deadline_ms: 9 },
-            permissions: { sandbox: "off", tools: {} },
+            permissions: {
+                sandbox: "off",
+                tools: { none: [], keyed: [], eidnara: [], eidnara_off: [] },
+            },
             model: { identifier: "invented.model", output_tokens: 1 },
             budget: {
                 max_model_calls: 1,
@@ -59,18 +64,30 @@ describe("compare", () => {
 
     it("ends ahead of any arm where the model does not answer, or where a run stands already", async () => {
         const dir = mkdtempSync(join(tmpdir(), "compare-"));
+        const answering =
+            (...events: object[]) =>
+            async () => ({
+                stream: (async function* () {
+                    yield* events;
+                })(),
+            });
         try {
             const asked: unknown[] = [];
-            const silent = comparison(join(dir, "silent"), async ({ input }) => {
+            const silent = join(dir, "silent");
+            const refusing = comparison(silent, async ({ input }) => {
                 asked.push(input.modelId);
                 throw new Error("no such model");
             });
-            await expect(compare(silent)).rejects.toThrow("no such model");
+            await expect(compare(refusing)).rejects.toThrow("no such model");
             expect(asked).toEqual(["invented.model"]);
-            expect(existsSync(join(dir, "silent/records"))).toBe(false);
-            expect(existsSync(join(dir, "silent/arms"))).toBe(false);
+            // A stream that breaks off is no answer.
+            const broken = answering({ messageStart: { role: "assistant" } });
+            await expect(compare(comparison(silent, broken))).rejects.toThrow("does not answer");
+            // Neither took the directory, so the next run can.
+            expect(existsSync(silent)).toBe(false);
             writeFileSync(join(dir, "earlier.txt"), "");
-            await expect(compare(comparison(dir, async () => ({})))).rejects.toThrow("holds");
+            const whole = answering({ messageStop: { stopReason: "end_turn" } });
+            await expect(compare(comparison(dir, whole))).rejects.toThrow("an earlier run");
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }

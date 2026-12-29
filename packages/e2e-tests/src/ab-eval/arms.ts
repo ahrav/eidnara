@@ -49,7 +49,7 @@ export const MODEL = "global.anthropic.claude-opus-5-6";
 export const MODEL_REF = `amazon-bedrock/${MODEL}`;
 export const CONTEXT_LIMIT = 200_000;
 
-/** The model of an arm's harness and of the product's own calls, and the limits that both are told. */
+/** The model of an arm's harness and of the product's own calls. The harness alone is told the limits. */
 export interface ArmModel {
     id: string;
     contextTokens: number;
@@ -248,7 +248,7 @@ export abstract class Arm {
         return [process.execPath, join(import.meta.dir, "keyed-server.ts"), this.keyedDir];
     }
 
-    private keyedTools(): string[] {
+    keyedTools(): string[] {
         const tools = ["lookup", "search"] as const;
         return tools.map((tool) => keyedToolName(this.spec.harness, tool));
     }
@@ -287,11 +287,16 @@ export abstract class Arm {
         return this.keyedFile(TURNS_FILE, readUnlinked);
     }
 
+    /** The calls that the server of a keyed arm has answered. */
+    keyedCalls(): Buffer {
+        return this.keyedFile(CALLS_FILE, readUnlinked);
+    }
+
     /** Copies a keyed arm's call log to its results, whose own `calls.jsonl` holds the model calls. */
     saveCallLog(): void {
         if (this.spec.memory !== "keyed") return;
         const saved = join(this.ctx.resultsDir, "keyed-calls.jsonl");
-        writeFileSync(saved, this.keyedFile(CALLS_FILE, readUnlinked));
+        writeFileSync(saved, this.keyedCalls());
     }
 
     get connectionFile(): string {

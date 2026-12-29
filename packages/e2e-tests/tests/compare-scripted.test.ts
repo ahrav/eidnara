@@ -21,6 +21,7 @@
  * and 002 on the aged one: stale answers are 0 of 1 and 0 of 2. No task calls a tool twice with the same arguments.
  */
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
+import { createHash } from "node:crypto";
 import {
     mkdtempSync,
     readdirSync,
@@ -42,9 +43,11 @@ import {
     type RecordRow,
 } from "../src/ab-eval/compare";
 import {
+    type Caller,
     type ConverseBody,
     classify,
     converseRequest,
+    PRODUCT_CALLERS,
     type Upstream,
 } from "../src/ab-eval/gateway";
 import { readJsonl } from "../src/ab-eval/results";
@@ -191,7 +194,7 @@ const TRUTH: ScriptedTruth = {
     captures: Object.values(SAID).map((quote) => ({ category: "PROJECT_RULES", quote })),
 };
 
-const EIDNARA_TOOLS = ["eidnara_memory", "eidnara_search"];
+const EIDNARA_TOOLS = ["eidnara_memory", "eidnara_note", "eidnara_reduce", "eidnara_search"];
 const INPUTS: GivenInputs = {
     time: {
         pace_ms: 0,
@@ -220,8 +223,9 @@ const INPUTS: GivenInputs = {
 };
 
 /**
- * A cell of its own, in which the model never answers the first of two tasks. Its captures quote nothing, so the
- * product stores nothing. The deadline is an input of the test and says nothing of how long a turn should take.
+ * A cell of its own, in which the model answers the first of two tasks long behind the deadline, so that a turn which is
+ * stopped too late gets its answer. Its captures quote nothing, so the product stores nothing. The deadline is an input
+ * of the test and says nothing of how long a turn should take.
  */
 const DEADLINE_MS = 2_000;
 const STATED = WORKFLOW.projects.fresh.sessions[1]?.slice(0, 1) ?? [];
@@ -244,8 +248,15 @@ const SHORT: Partial<Comparison> = {
         // Behind the stopped turn its prompt stands beside the next one.
         const isBehind = converseRequest(body).lastUser.includes(ASKS_TOPIC.prompt);
         if (classify(body) !== "main" || isBehind) return silentModel(command, { abortSignal });
-        return new Promise((_, reject) => {
-            abortSignal.addEventListener("abort", () => reject(abortSignal.reason));
+        return new Promise((resolve, reject) => {
+            const late = setTimeout(
+                () => resolve(silentModel(command, { abortSignal })),
+                10 * DEADLINE_MS,
+            );
+            abortSignal.addEventListener("abort", () => {
+                clearTimeout(late);
+                reject(abortSignal.reason);
+            });
         });
     }) satisfies Upstream,
 };
@@ -258,8 +269,16 @@ const SHORT_LABELS = JSON.stringify({
     },
 });
 
+/** What the run asked of the model. */
+interface Asked {
+    model: unknown;
+    caller: Caller;
+    tools: (string | undefined)[];
+}
+
 interface Run {
     reports: ArmReport[];
+    asked: Asked[];
     files: string[];
     record(means: Means, age: Age): { head: RecordHead; rows: RecordRow[] };
     scores(means: Means, age: Age): any;
@@ -278,15 +297,22 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
     /** Lives a comparison in a directory of its own and scores its records with `labels`. */
     async function run(name: string, given: Partial<Comparison>, labels: string): Promise<Run> {
         const dir = join(root, name);
+        const asked: Asked[] = [];
+        const { upstream = scriptedModel(TRUTH), ...others } = given;
         const reports = await compare({
             workflow: WORKFLOW,
             harness: { driver: "opencode", name: "invented-harness", version: "0.0.0" },
             means: ["none", "keyed", "eidnara"],
             inputs: INPUTS,
-            upstream: scriptedModel(TRUTH),
+            upstream: (command, sent) => {
+                const body = { ...command.input } as ConverseBody;
+                const tools = (body.toolConfig?.tools ?? []).map(({ toolSpec }) => toolSpec?.name);
+                asked.push({ model: command.input.modelId, caller: classify(body), tools });
+                return upstream(command, sent);
+            },
             fixtureBin: await buildDirectHostFixture(),
             dir,
-            ...given,
+            ...others,
         });
         const records = join(dir, "records");
         const [labelled, out] = [join(dir, "labels.json"), join(dir, "scores.json")];
@@ -303,6 +329,7 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         const { scores } = JSON.parse(readFileSync(out, "utf8"));
         return {
             reports,
+            asked,
             files: readdirSync(records).sort(),
             record(means, age) {
                 const [head, ...rows] = readJsonl(join(records, `${age}-${means}.jsonl`));
@@ -341,8 +368,12 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         expect(manifest.kind).toBeUndefined();
         expect(manifest.fixed.model.value).toEqual({
             harness: INPUTS.model,
-            product: INPUTS.model,
+            product: { identifier: INPUTS.model.identifier },
         });
+        for (const { asked } of [main, off, short])
+            expect(new Set(asked.map(({ model }) => model))).toEqual(
+                new Set([INPUTS.model.identifier]),
+            );
     });
 
     it("scores each means and age as worked out ahead of the run", () => {
@@ -398,13 +429,12 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             const [, eidnara] = main.record("eidnara", age).rows;
             for (const row of [keyed, eidnara]) {
                 expect(row?.answer).toBe(LIMIT.now);
-                // Both statements were stored, and both stood in what the means gave the model.
-                for (const stage of [row?.stages.capture, row?.stages.selection]) {
-                    expect(textOf(stage)).toContain(SAID.limitBefore);
+                // The correction was stored, and it stood in what the means gave the model.
+                for (const stage of [row?.stages.capture, row?.stages.selection])
                     expect(textOf(stage)).toContain(SAID.limit);
-                }
             }
-            expect(textOf(keyed?.stages.retrieval)).toContain(SAID.limit);
+            for (const said of [SAID.limitBefore, SAID.limit])
+                expect(textOf(keyed?.stages.retrieval)).toContain(said);
             expect(eidnara?.stages.retrieval).toHaveProperty("unseen");
         }
         // The value replaced on the aged project alone is in the log of that project alone.
@@ -413,14 +443,27 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
         expect(port("aged")).toContain(PORT.before);
     });
 
+    it("keys a tool call by its name and its arguments", () => {
+        const keys = AGES.map((age) =>
+            main.record("keyed", age).rows.flatMap(({ tool_calls }) => tool_calls),
+        );
+        expect(keys[1]).toEqual(keys[0] as (typeof keys)[number]);
+        expect(new Set(keys[0]?.map(({ key }) => key)).size).toBe(4);
+        const [first] = TRUTH.tasks;
+        const asked = `["keyed_search",{"query":"${first?.query}"}]`;
+        const key = createHash("sha256").update(asked).digest("hex");
+        expect(keys[0]?.[0]).toEqual({ name: "keyed_search", key });
+    });
+
     it("reads the upkeep of the index, of the log and of none", () => {
         for (const age of AGES) {
-            const kinds = MEANS.map((means) => main.scores(means, age).index_upkeep);
-            expect(kinds).toEqual([
-                "none",
-                { log: { bytes: expect.any(Number) } },
-                { index: expect.anything() },
-            ]);
+            const [none, keyed, eidnara] = MEANS.map(
+                (means) => main.scores(means, age).index_upkeep,
+            );
+            expect(none).toBe("none");
+            expect(keyed.log.bytes).toBeGreaterThan(0);
+            expect(eidnara.index.store.file).toBeGreaterThan(0);
+            expect(eidnara.index.processor_ms).toBeGreaterThan(0);
         }
     });
 
@@ -433,12 +476,21 @@ describe.skipIf(!active)("a scripted comparison of memory means in OpenCode", ()
             });
             expect(turnedOff).toEqual(alone as NonNullable<typeof alone>);
             expect(off.scores("eidnara_off", age).calls).toEqual(off.scores("none", age).calls);
-            // The plugin was there, since each task's request offered its tools, and memory held nothing.
             for (const { stages, upkeep } of off.record("eidnara_off", age).rows) {
                 expect(stages).toMatchObject({ capture: { text: "" }, selection: { text: "" } });
                 expect(upkeep).toHaveProperty("index");
             }
         }
+        // The plugin was there: each task's request offered its tools. Turned off, it made no call of its own, as it
+        // does with memory on.
+        const byPlugin = ({ asked }: Run) => ({
+            offers: asked.filter(
+                ({ caller, tools }) => caller === "main" && tools.includes("eidnara_search"),
+            ).length,
+            calls: asked.filter(({ caller }) => PRODUCT_CALLERS.includes(caller)).length,
+        });
+        expect(byPlugin(off)).toEqual({ offers: 2 * WORKFLOW.tasks.length, calls: 0 });
+        expect(byPlugin(main).calls).toBeGreaterThan(0);
     });
 
     it("stops a turn at its deadline, records it as censored and keeps it in the latency count", () => {

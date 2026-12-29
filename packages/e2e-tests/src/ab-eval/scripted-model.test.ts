@@ -55,6 +55,8 @@ describe("the scripted model", () => {
         expect(await texts(said("The port is settled."))).toBe("UNKNOWN");
         // A longer word that holds the value is another value.
         expect(await texts(said("The port is 418770."))).toBe("UNKNOWN");
+        // At the start of a line the value stands behind no letter, as it would in the request's JSON.
+        expect(await texts(said("The port is\n41877"))).toBe("41877");
         expect(await texts([user(TOPIC)])).toBe("UNKNOWN");
     });
 
@@ -78,13 +80,17 @@ describe("the scripted model", () => {
                 stop: "tool_use",
             });
             const call = { toolUse: { toolUseId: "t1", name: search, input: first.input } };
-            const found = { toolUseId: "t1", content: [{ text: '[{"snippet":"it is 41877."}]' }] };
-            const behind = [
+            const behindOf = (text: string) => [
                 user(PORT),
                 { role: "assistant", content: [call] },
-                { role: "user", content: [{ toolResult: found }] },
+                {
+                    role: "user",
+                    content: [{ toolResult: { toolUseId: "t1", content: [{ text }] } }],
+                },
             ];
+            const behind = behindOf('[{"snippet":"it is 41877."}]');
             expect(await agent(behind, search)).toMatchObject({ text: "41877", stop: "end_turn" });
+            expect((await agent(behindOf("[]"), search)).text).toBe("UNKNOWN");
             // The call of an earlier task is not this one's.
             const next = await agent([...behind, assistant("41877"), user(TOPIC)], search);
             expect(next).toMatchObject({ tool: search, input: { query: "payouts topic" } });

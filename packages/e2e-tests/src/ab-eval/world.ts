@@ -1152,6 +1152,12 @@ export function carries(text: string, token: string): boolean {
     return standalone(token).test(text);
 }
 
+/** The names and values a tool input holds, as text; its JSON form would join an escaped line break to the word behind it. */
+export function textOf(value: unknown): string {
+    if (value === null || typeof value !== "object") return String(value);
+    return (Array.isArray(value) ? value : Object.entries(value).flat()).map(textOf).join("\n");
+}
+
 /** The shapes the world's answers take: five-digit numbers and `adjective-noun-NN` codenames. */
 const CANDIDATE_VALUE = /\b\d{5}\b|\b[a-z]+-[a-z]+-\d{2}\b/i;
 

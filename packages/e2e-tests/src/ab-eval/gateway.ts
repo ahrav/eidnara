@@ -19,8 +19,7 @@ import {
 } from "@aws-sdk/client-bedrock-runtime";
 import { type ConverseRequest, callerOf } from "../bedrock-peer/answers";
 import { encodeEvent } from "../bedrock-peer/eventstream";
-import { textOf } from "./keyed-log";
-import { carries, type Turn } from "./world";
+import { carries, type Turn, textOf } from "./world";
 
 export type Caller =
     | "main"
@@ -358,6 +357,12 @@ interface MainTurn {
     exchanges: ToolExchange[];
 }
 
+interface ToolEvent {
+    contentBlockIndex?: number;
+    start?: { toolUse?: { name: string } };
+    delta?: { toolUse?: { input?: string } };
+}
+
 export class BedrockGateway {
     scope: TurnScope | null = null;
     forwardedCalls = 0;
@@ -366,6 +371,8 @@ export class BedrockGateway {
     private readonly openCalls = new Set<AbortController>();
     /** Forwarded calls by the turn they began under, since a call can finish during a later turn. */
     private readonly forwardedByTurn = new Map<string, number>();
+    /** Each tool call that a forwarded answer asked the harness for, also where no later request holds it. */
+    readonly toolCalls: { turn: string | null; name: string; input: unknown }[] = [];
     scriptMismatches = 0;
     private http1: Server | undefined;
     private h2: Http2Server | undefined;
@@ -647,16 +654,36 @@ export class BedrockGateway {
         await this.forward(modelId, streaming, body, sink, base, started, deadlineAt);
     }
 
+    /** Reads one event of a forwarded answer; the input of a tool call that is no JSON stands as its text. */
+    private noteToolUse(
+        uses: Map<unknown, { name: string; input: string }>,
+        turn: string | null,
+        type: string,
+        { contentBlockIndex: at, start, delta }: ToolEvent,
+    ): void {
+        const use = uses.get(at);
+        if (type === "contentBlockStart" && start?.toolUse) {
+            uses.set(at, { name: start.toolUse.name, input: "" });
+        } else if (type === "contentBlockDelta" && use) {
+            use.input += delta?.toolUse?.input ?? "";
+        } else if (type === "contentBlockStop" && use) {
+            let input: unknown = use.input;
+            try {
+                input = JSON.parse(use.input || "{}");
+            } catch {}
+            this.toolCalls.push({ turn, name: use.name, input });
+        }
+    }
+
     private scriptedStep(body: ConverseBody, turn: Turn): AnswerEvents | null {
         const messages = body.messages ?? [];
         const anchor = turnStart(messages);
         if (anchor < 0) return null;
-        const anchorText = blockText(messages[anchor]?.content);
-        if (
-            !anchorText.includes(turn.user.slice(0, 80)) ||
-            anchorText.length > turn.user.length + 6000
-        )
-            return null;
+        // A block of memory can stand in the same message, ahead of the prompt's own text.
+        const prompt = messages[anchor]?.content
+            .map(({ text }) => (typeof text === "string" ? text : ""))
+            .find((text) => text.includes(turn.user.slice(0, 80)));
+        if (prompt === undefined || prompt.length > turn.user.length + 6000) return null;
         const done = messages.slice(anchor + 1).filter((m) => m.role === "assistant").length;
         const step = turn.steps[done] ?? { kind: "text" as const, text: "Done." };
         if (step.kind === "text") return textEvents(step.text);
@@ -710,8 +737,10 @@ export class BedrockGateway {
             this.temperatureStripped++;
         }
         const open = new AbortController();
-        if (!PRODUCT_CALLERS.includes(base.caller)) this.openCalls.add(open);
+        const isHarness = !PRODUCT_CALLERS.includes(base.caller);
+        if (isHarness) this.openCalls.add(open);
         const signal = AbortSignal.any([sink.signal, open.signal]);
+        const uses = new Map<unknown, { name: string; input: string }>();
         let localRetries = 0;
         const send = (command: ConverseStreamCommand | ConverseCommand): Promise<any> =>
             sendWithRetry(() => this.upstream(command, { abortSignal: signal }), {
@@ -746,6 +775,7 @@ export class BedrockGateway {
                             Object.assign(usage, (member as { usage?: object }).usage ?? {});
                         // A complete stream carries both `messageStop` and the `metadata` after it.
                         if (type === "messageStop") stopped = true;
+                        if (isHarness) this.noteToolUse(uses, base.turn, type, member as ToolEvent);
                         if (type === "metadata") metadata = true;
                         // Bedrock reports a failure after the response began as a stream member,
                         // so the record carries it as the call's outcome while the harness

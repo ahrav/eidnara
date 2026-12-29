@@ -886,4 +886,98 @@ describe("what a request offers and what its turn did", () => {
             rmSync(dumpDir, { recursive: true, force: true });
         }
     });
+
+    it("answers a scripted turn whose message holds a block of memory ahead of the prompt", async () => {
+        const dumpDir = mkdtempSync(join(tmpdir(), "ab-gateway-"));
+        const callers: string[] = [];
+        const gateway = new BedrockGateway({
+            arm: "test",
+            role: "main",
+            workdir: dumpDir,
+            dumpDir,
+            stripTemperature: false,
+            onCall: ({ caller }) => callers.push(caller),
+            upstream: async () => ({ usage: {} }),
+        });
+        try {
+            await gateway.start();
+            const prompt = "An invented prompt.";
+            gateway.scope = {
+                key: "0:0",
+                turn: turn(prompt),
+                probe: null,
+                deadlineAt: Date.now() + 10_000,
+            };
+            const send = (...texts: string[]) =>
+                fetch(`${gateway.http1Url}/model/x/converse`, {
+                    method: "POST",
+                    body: JSON.stringify({
+                        messages: [{ role: "user", content: texts.flatMap(text) }],
+                        toolConfig: { tools: [{ toolSpec: { name: "bash" } }] },
+                    }),
+                });
+            await send("m".repeat(20_000), prompt);
+            expect([callers, gateway.scriptMismatches]).toEqual([["main_scripted"], 0]);
+            await send(`${prompt} ${"m".repeat(20_000)}`);
+            expect([callers, gateway.scriptMismatches]).toEqual([["main_scripted", "main"], 1]);
+        } finally {
+            await gateway.stop();
+            rmSync(dumpDir, { recursive: true, force: true });
+        }
+    });
+
+    it("notes the tool calls of a stream, and ends one that is abandoned behind its first events", async () => {
+        const dumpDir = mkdtempSync(join(tmpdir(), "ab-gateway-"));
+        const records: CallRecord[] = [];
+        const piece = (input: string) => ({
+            contentBlockDelta: { contentBlockIndex: 1, delta: { toolUse: { input } } },
+        });
+        const gateway = new BedrockGateway({
+            arm: "test",
+            role: "main",
+            workdir: dumpDir,
+            dumpDir,
+            stripTemperature: false,
+            onCall: (record) => records.push(record),
+            upstream: async (_, { abortSignal }) => ({
+                stream: (async function* () {
+                    const start = { toolUse: { toolUseId: "t1", name: "bash" } };
+                    yield { contentBlockStart: { contentBlockIndex: 1, start } };
+                    yield piece('{"command":');
+                    yield piece('"sleep 9"}');
+                    yield { contentBlockStop: { contentBlockIndex: 1 } };
+                    await new Promise((resolve) => abortSignal.addEventListener("abort", resolve));
+                    yield { messageStop: { stopReason: "tool_use" } };
+                    yield { metadata: { usage: { inputTokens: 3 } } };
+                })(),
+            }),
+        });
+        try {
+            await gateway.start();
+            gateway.scope = {
+                key: "0:1",
+                turn: { ...turn("An invented prompt."), kind: "probe" },
+                probe: null,
+                deadlineAt: Date.now() + 10_000,
+            };
+            const answered = fetch(`${gateway.http1Url}/model/x/converse-stream`, {
+                method: "POST",
+                body: JSON.stringify({
+                    messages: [{ role: "user", content: text("An invented prompt.") }],
+                    toolConfig: { tools: [{ toolSpec: { name: "bash" } }] },
+                }),
+            }).then((response) => response.arrayBuffer());
+            while (gateway.toolCalls.length === 0) await Bun.sleep(5);
+            expect(gateway.toolCalls).toEqual([
+                { turn: "0:1", name: "bash", input: { command: "sleep 9" } },
+            ]);
+            expect(gateway.mainTurn("0:1")?.exchanges).toEqual([]);
+            gateway.abandonCalls();
+            await answered;
+            expect(records.map(({ status }) => status)).toEqual([499]);
+        } finally {
+            await gateway.stop();
+            rmSync(dumpDir, { recursive: true, force: true });
+        }
+    });
 });

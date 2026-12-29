@@ -111,7 +111,10 @@ export async function storedStatements(
         surface: "explicit_search",
         gated: false,
     });
-    const rows = (read.rows ?? []) as {
+    if (!Array.isArray(read.rows)) {
+        throw new Error(`memory was not read: ${JSON.stringify(read.state ?? read)}`);
+    }
+    const rows = read.rows as {
         object?: { domain_id?: unknown };
         visibility?: unknown;
         decision?: { payload?: { summary?: unknown } } | null;
