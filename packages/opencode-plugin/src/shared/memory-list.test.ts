@@ -445,12 +445,18 @@ describe("renderMemoryList", () => {
                 "/eidnara-memory-mark mark_stale ID",
             ].join("\n"),
         );
-        // A form that begins as one of the two is neither.
+        // A form that begins as one of the two is neither, and so is one that ends as one, or whose digest is in capitals.
+        const capitals = (scope: string) =>
+            scope.replace(/[0-9a-f]{64}$/, (digest) => digest.toUpperCase());
         for (const other of [
             `${aliceScopeId(PROJECT)}0`,
             `${fakeProjectScopeId(PROJECT)}:entity:team`,
             "project:a:principal:nobody",
             `project:${"a".repeat(63)}`,
+            `workspace:${fakeProjectScopeId(PROJECT)}`,
+            `x${aliceScopeId(PROJECT)}`,
+            capitals(fakeProjectScopeId(PROJECT)),
+            capitals(aliceScopeId(PROJECT)),
         ]) {
             h.kernel.scopeIds.set(id(6), other);
             const page = await h.list("list 1");
@@ -1603,6 +1609,11 @@ describe("a rule marked stale", () => {
         expect(await h.list("list 2")).toContain(`\n\n${second.join("\n")}\n\n`);
         for (const [at, row] of [...first, ...second].entries())
             expect(await listedMemory(h.client, id([9, 4, 3, 2, 1][at] as number))).toBe(row);
+        // A named person reads whose it is behind what the tool's writing says of it.
+        h.transport.person = ALICE;
+        expect(await h.list()).toContain(
+            `\n- ${id(4)}\n  not in block (written with the memory tool; a search finds it), the project's: ${RULE}\n`,
+        );
     });
 
     test("puts no answer of one daemon beside the rows of another", async () => {

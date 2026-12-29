@@ -779,15 +779,25 @@ describe("createEidnaraCommandHandler", () => {
         // Rejects a status that names whom the user file names now, and one that names nobody by saying nothing.
         it("says the name that the session's route was opened with, its file and its time, or that there is none", async () => {
             const asked: string[][] = [];
+            // A name and a path that hold a line break: each is shown on the one line, its break escaped.
+            const odd = { ...ALICE, name: "al\nice", file: "/home/al\nice/eidnara.jsonc" };
+            const persons: Partial<Record<string, typeof ALICE>> = {
+                "ses-alice": ALICE,
+                "ses-odd": odd,
+            };
             const personOf = (...session: [string, string]) => {
                 asked.push(session);
-                return session[0] === "ses-alice" ? ALICE : undefined;
+                return persons[session[0]];
             };
             configurePrincipal({ ...ALICE, name: "mallory" });
             try {
                 for (const [sessionId, line] of [
                     ["ses-alice", ALICE_LINE],
                     ["ses-nobody", "Name: none"],
+                    [
+                        "ses-odd",
+                        "Name: al\\u000aice (from /home/al\\nice/eidnara.jsonc, read at Dec 28, 2026, 8:40 PM)",
+                    ],
                 ] as const) {
                     const more = { resolveProjectRoot: () => "/repo/project" };
                     const { run } = setup(() => STATUS_RESPONSE, more, { personOf });
@@ -801,6 +811,7 @@ describe("createEidnaraCommandHandler", () => {
             expect(asked).toEqual([
                 ["ses-alice", "/repo/project"],
                 ["ses-nobody", "/repo/project"],
+                ["ses-odd", "/repo/project"],
             ]);
         });
 
@@ -1444,6 +1455,13 @@ describe("createEidnaraCommandHandler", () => {
                 expect(said).toBe(`${applied}${reach}${reach && `\n${ALICE_BACK}`}`);
                 expect(kernel.receipts.size).toBe(1);
                 expect(transport.methods()).toEqual(["kernel.commit", ...read, "kernel.commit"]);
+                // The name stands in what the person is shown, and in nothing that the daemon is sent, whose commit it stores.
+                const { intent } = transport.calls.at(-1)?.body as { intent: object };
+                expect(intent).toMatchObject({
+                    actor: "user:opencode",
+                    cause: `/eidnara-memory-mark mark_stale ${RULE}`,
+                });
+                expect(JSON.stringify(transport.calls)).not.toContain("alice");
             }
             // The session's route named nobody, and the preview opens it anew under the name of now.
             for (const [args, end] of [

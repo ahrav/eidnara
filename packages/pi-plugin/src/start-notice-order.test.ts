@@ -464,6 +464,12 @@ describe("Pi start notice delivery order", () => {
             subagent(pi);
             for (const start of handlers.get("session_start") ?? []) await start({}, {});
             expect(principalSpy.mock.calls).toEqual([alice, alice]);
+
+            // With the name taken out of the file, the next load of the extension, as at a reload, names nobody.
+            writeFileSync(file, "{}");
+            activeTest.clearPiEidnaraActive();
+            await module.default(orderedPi().pi);
+            expect(principalSpy.mock.calls).toEqual([alice, alice, [undefined]]);
         } finally {
             principalSpy.mockRestore();
             cwd.mockRestore();

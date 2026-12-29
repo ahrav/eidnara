@@ -295,6 +295,21 @@ describe("Pi /eidnara-status", () => {
             expect(without).toBe(withProject.slice(0, -section.length));
             const noticed = await textAt(tree.linked, "proj", { memoryNotice: "A notice." });
             expect(noticed).toEndWith(`${section}\n\n**Memory:** A notice.`);
+            // The name is of the root that the status is asked for, and not of the directory that Pi stands in.
+            const personOf = (root: string) => (_session: string, asked: string) => ({
+                ...ALICE,
+                name: asked === root ? "the root's" : "another directory's",
+            });
+            const below = harness();
+            const still = fakeModuleClient(() => ({ result: DAEMON_STATUS }));
+            const named = { ...still.client, personOf: personOf(tree.first) };
+            registerCtxStatusCommand(below.pi, statusDeps(named));
+            const drawn: string[] = [];
+            const { ui } = dialogUi(async (dialog) => {
+                drawn.push(...dialog.render(120));
+            });
+            await below.run("eidnara-status", "", { cwd: tree.below, hasUI: true, ui });
+            expect(drawn.join("\n")).toContain("Name: the root's (from ");
             for (const [cwd, checkout, root] of [
                 [tree.below, tree.below, tree.first],
                 [tree.plain, tree.base, tree.plain],
@@ -304,11 +319,10 @@ describe("Pi /eidnara-status", () => {
                     return { result: DAEMON_STATUS };
                 });
                 const { pi, run } = harness();
-                // The name is of the root that the status was asked for.
-                const personOf = (_session: string, asked: string) => ({ ...ALICE, name: asked });
-                registerCtxStatusCommand(pi, statusDeps({ ...moving.client, personOf }));
+                const asked = { ...moving.client, personOf: personOf(root) };
+                registerCtxStatusCommand(pi, statusDeps(asked));
                 const [during] = await run("eidnara-status", "", { cwd });
-                expect(during?.text).toContain(`\nName: ${root.slice(0, 40)}`);
+                expect(during?.text).toContain("\nName: the root's (from ");
                 expect(moving.calls.map((call) => call.projectRoot)).toEqual([root]);
                 expect(during?.text).toEndWith(`\n\n### Memory Project\n- ${root}\n- Memories: 0`);
             }
@@ -370,12 +384,17 @@ describe("Pi /eidnara-status", () => {
                 };
                 registerCtxStatusCommand(pi, statusDeps({ ...module.client, personOf }));
                 const shown: string[] = [];
+                const narrow: string[] = [];
                 const { ui } = dialogUi(async (dialog) => {
                     shown.push(dialog.render(120).join("\n"));
                     await dialog.refresh();
                     shown.push(dialog.render(120).join("\n"));
+                    narrow.push(...dialog.render(60));
                 });
                 await run("eidnara-status", "", { hasUI: true, ui });
+                // A dialog that is narrower than the line wraps it and cuts nothing of it.
+                const wrapped = evenBlanks(narrow.join("")).replace(/[│\s]/g, "");
+                expect(wrapped).toContain(line.replace(/\s/g, ""));
                 expect(JSON.stringify(log.mock.calls)).not.toMatch(/alice|Name: /);
                 const notify = (text: string) => shown.push(text);
                 log.mockClear();

@@ -488,6 +488,30 @@ describe("Pi /eidnara-memory-mark", () => {
         expect(h.entries).toEqual([]);
     });
 
+    // Rejects a reach that is read for a session that Pi has replaced, whose route that read would open anew.
+    it("reads the reach of a mark behind its preview, and not once the session is replaced by then", async () => {
+        for (const leaves of [false, true]) {
+            const h = harness();
+            h.transport.person = ALICE;
+            h.kernel.seedDecision({
+                object_id: "mem_verified",
+                decision_kind: "PROJECT_RULES",
+                summary: "v",
+                labeled: false,
+            });
+            const reply = h.transport.call.bind(h.transport);
+            h.transport.call = async (args) => {
+                const answer = await reply(args);
+                if (leaves) h.leaveSession();
+                return answer;
+            };
+            await h.run("mark_stale mem_verified", false);
+            const asked = ["kernel.commit", "kernel.read"];
+            expect(h.transport.methods()).toEqual(leaves ? asked.slice(0, 1) : asked);
+            expect(h.entries).toHaveLength(leaves ? 0 : 1);
+        }
+    });
+
     it("falls back to the confirm flag when no dialog is available", async () => {
         const h = harness();
         h.kernel.seedDecision({
@@ -796,6 +820,11 @@ describe("Pi /eidnara-memory-mark", () => {
             expect(entry?.text).toContain("- auto_inject: visible -> hidden");
             expect(JSON.stringify(entry)).not.toContain("clippy");
             expect(h.transport.methods()).toEqual(["kernel.commit"]);
+            // The reach of a mark on the project's memory is told where no dialog asks and no memory is shown.
+            h.transport.person = ALICE;
+            await h.run("mark_stale mem_rule", false);
+            expect(h.entries[1]?.text).toBe(`${entry?.text}\n${ALICE_REACH}`);
+            expect(h.transport.methods().slice(1)).toEqual(["kernel.commit", "kernel.read"]);
         });
     }
 

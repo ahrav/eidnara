@@ -2359,9 +2359,17 @@ test("an applied mark says under its reach that it holds back no rule that a per
 
 test("a mark is not sent under another name than the one that its question was asked under", async () => {
     const mark = args("mark_stale", "mem_verified");
-    for (const later of [undefined, { ...ALICE, name: "bob" }, ALICE]) {
+    const bob = { ...ALICE, name: "bob" };
+    // A name that comes to a session of none is another name too, and no name stays the same.
+    for (const [asked, later] of [
+        [ALICE, undefined],
+        [ALICE, bob],
+        [ALICE, ALICE],
+        [undefined, ALICE],
+        [undefined, undefined],
+    ] as const) {
         const h = harness();
-        h.transport.person = ALICE;
+        h.transport.person = asked;
         const outcome = await runMemoryMarkCommand({
             client: h.client,
             operationId: memoryMarkOperationId(SESSION, mark),
@@ -2372,7 +2380,7 @@ test("a mark is not sent under another name than the one that its question was a
                 return true;
             },
         });
-        const isSame = later === ALICE;
+        const isSame = later === asked;
         expect(outcome.kind).toBe(isSame ? "applied" : "refused");
         expect(h.kernel.receipts.size).toBe(isSame ? 1 : 0);
     }

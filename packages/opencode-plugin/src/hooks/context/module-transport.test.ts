@@ -572,6 +572,9 @@ describe("the connection of one process", () => {
         for (const anew of ["a changed key", "a restart of the daemon"]) {
             await overOneFile(async ({ transport, bring }) => {
                 const names: unknown[] = [];
+                const bob = { ...ALICE, name: "bob" };
+                /** Runs behind the close of a route that a new one replaces, while the new one's opening waits for it. */
+                let atClose = () => {};
                 const serving = () =>
                     asClient(
                         servingClient({
@@ -581,6 +584,10 @@ describe("the connection of one process", () => {
                             ) => {
                                 names.push(identity.principal);
                                 return new RouteHandle(6 + names.length, 1);
+                            },
+                            closeRoute: async () => {
+                                await Promise.resolve();
+                                atClose();
                             },
                         }).client,
                     );
@@ -598,12 +605,23 @@ describe("the connection of one process", () => {
                     if (anew === "a changed key") process.env[key] = `${previous ?? ""}changed`;
                     else opened.disconnect();
                     expect(await said(), anew).toBeUndefined();
+                    expect(names, anew).toEqual(["alice", undefined]);
+                    if (anew === "a changed key") {
+                        // A name that comes while the opening waits is the next route's: this one is bound under the
+                        // name that its opening began with, and answers with that one.
+                        configurePrincipal(bob);
+                        const carol = { ...ALICE, name: "carol" };
+                        atClose = () => configurePrincipal(carol);
+                        process.env[key] = `${previous ?? ""}changed again`;
+                        expect(await said(), anew).toBe(bob);
+                        expect(names, anew).toEqual(["alice", undefined, "bob"]);
+                        expect(opened.personOf("a session with no route", tmpdir())).toBe(carol);
+                    }
                 } finally {
                     configurePrincipal(undefined);
                     if (previous === undefined) delete process.env[key];
                     else process.env[key] = previous;
                 }
-                expect(names, anew).toEqual(["alice", undefined]);
             });
         }
     });
