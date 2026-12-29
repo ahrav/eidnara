@@ -37,7 +37,8 @@ revision.
   `crates/daemon/src/lib.rs#ArtifactHandOver` makes the hand-overs once the
   deletion has let go of the gate, on each way out of it but a panic: under the
   gate a capture of any other session would wait for two write transactions and
-  an unlink for each artifact, where it now waits for the hand-over under way.
+  an unlink for each artifact. Now a capture that commits to the Kernel waits
+  for the writer, which one hand-over holds at a time.
   The retirement that named the artifacts has ended its listing thread. That of
   another deletion can run beside a hand-over and holds one of the two pooled
   readers while it waits for a page to be taken; a hand-over that finds no

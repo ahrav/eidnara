@@ -8458,7 +8458,7 @@ impl HandlerCore {
                 core.source_capture.count_deletion();
                 deleted
             };
-            // Here, so that a panic in the work below loses no hand-over: a retry names no artifact of evidence that has ended.
+            // Here, ahead of the purges below, as the hand-overs stood while the gate held them: a panic in that work loses no hand-over, where a retry would name no artifact of evidence that has ended.
             drop(ended);
             core.cancel_history_summarizer_work(&session_id);
             core.summarizer_failures.forget_gave_way(&session_id);

@@ -584,7 +584,8 @@ slow hand-over, a hand-in of another session during a hand-over, and the size
 of a page, three of them with the evidence of the session's captures; the
 use-outcome step runs in the same Kernel step. Unexercised: a stop between a
 page's commit and the hand-over, a hand-over behind a lock of another process,
-and a panic, in which no hand-over is made
+and a panic: under the gate it makes no hand-over, and behind the gated block
+the hand-over is made already
 Guarantee: `session.delete` holds the capture commit gate, retires the session's
 Kernel sources in pages, each source with its evidence where no other live row
 cites it, then the uncited evidence of sources that ended earlier, then deletes
