@@ -17,6 +17,7 @@ import {
     mkdtempSync,
     readFileSync,
     realpathSync,
+    renameSync,
     rmSync,
     symlinkSync,
     truncateSync,
@@ -7497,6 +7498,33 @@ describe("Pi daemon transport across runtime teardown", () => {
             } finally {
                 failed.mockRestore();
             }
+        });
+
+        it("offers a refused message again only at a start at which the parent's file can be read", async () => {
+            refused = FIRST;
+            const { file, own, sessions } = parentSession();
+            const fork = SessionManager.forkFrom(file, own, sessions);
+            const run = await started(fork, "startup");
+            const id = await run.type(FIRST);
+            await run.quit();
+            expect(requests.map(({ state }) => state)).toContain("store_failed");
+            refused = undefined;
+            requests.length = 0;
+            const aside = `${file}.aside`;
+            renameSync(file, aside);
+            const unread = reopen(fork);
+            const later = await started(unread, "startup");
+            await later.endRun();
+            expect(requests).toEqual([]);
+            await later.type(SECOND);
+            await later.quit();
+            expect(texts()).toEqual([[SECOND]]);
+            requests.length = 0;
+            renameSync(aside, file);
+            await (await started(reopen(unread), "startup")).endRun();
+            expect(texts()).toEqual([[FIRST, SECOND]]);
+            expect(requests[0]?.sessionId).toBe(fork.getSessionId());
+            expect(requests[0]?.messages[0]).toEqual({ id, role: "user", text: FIRST });
         });
     });
 
