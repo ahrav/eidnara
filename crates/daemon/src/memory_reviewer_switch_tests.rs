@@ -7501,6 +7501,74 @@ async fn a_session_given_up_counts_with_its_receipt_and_again_for_later_messages
     );
 }
 
+/// A give-up covers the messages of the window that the pass considered and no more: behind three timeouts at the first window, the next request brings the paste that the window had no room for.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_give_up_covers_the_window_of_its_pass_alone() {
+    let rig = thursday_stated().await;
+    rig.publish_later(
+        "later-0",
+        1_700_000_000_000,
+        "Branches are cut on Tuesdays from now on.",
+    )
+    .await;
+    for index in 1..=4u64 {
+        let paste = format!("paste {index}: {}", "a line of the log. ".repeat(400));
+        rig.publish_later(&format!("later-{index}"), 1_700_000_000_000 + index, &paste)
+            .await;
+    }
+    rig.settle_capture().await;
+    for _ in 0..2 {
+        rig.times_out();
+        rig.drain().await;
+        rig.worker.end_detection_waits_for_test();
+    }
+    rig.times_out();
+    rig.answers(&[NO_CHANGES]);
+    rig.drain().await;
+    let sent = detection_messages(&rig);
+    let brings_the_last =
+        |request: &[String]| request.iter().any(|text| text.starts_with("paste 4:"));
+    let brought: Vec<bool> = sent
+        .iter()
+        .map(|request| brings_the_last(request))
+        .collect();
+    assert_eq!(brought, [false, false, false, true]);
+    assert_eq!(rig.session_counts()[2], 1);
+}
+
+/// A session can be given up behind complete answers: the Kernel takes no commit of the change that each of three attempts brings, and it takes the receipt. The statement stays as it is, and the session is asked no more once the Kernel takes changes again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_session_whose_changes_the_kernel_never_takes_is_given_up() {
+    let later = "Branches are cut on Tuesdays from now on.";
+    let rig = thursday_stated().await;
+    rig.publish_later("later-1", 1_700_000_000_000, later).await;
+    rig.settle_capture().await;
+    let kernel = rig.handler.kernel.kernel_store().unwrap();
+    let refusal = rusqlite::Connection::open(kernel.db_path_for_test()).unwrap();
+    // An overflow is a fault of the store. A constraint would read as another writer's change, which settles the finding.
+    refusal
+        .execute_batch(
+            "CREATE TRIGGER no_change BEFORE INSERT ON commit_log WHEN NEW.operation_key LIKE '%#change#%'
+             BEGIN SELECT abs(-9223372036854775807 - 1); END;",
+        )
+        .unwrap();
+    let replaced = change("s1", "replaced", "m1", later, "user", "high");
+    for given_up in [0, 0, 1] {
+        rig.answers(&[&replaced]);
+        rig.drain().await;
+        assert_eq!(rig.session_counts()[2], given_up);
+        rig.worker.end_detection_waits_for_test();
+    }
+    assert!(rig.given_up_at_ms().is_some());
+    refusal.execute_batch("DROP TRIGGER no_change").unwrap();
+    rig.answers(&[&replaced]);
+    rig.drain().await;
+    assert_eq!(detection_attempts(&rig).len(), 4);
+    let block = rig.block().await;
+    assert!(block.contains(&stated(THURSDAY)), "{block}");
+    assert!(searched(&rig, later).await.is_empty());
+}
+
 /// The block counts a request where a model answered it, whichever model that is, or can have seen it. A connection that fails, a refusal of the host ahead of a run and the daemon's own cancel leave a pass and no request.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn requests_that_a_model_can_have_seen_are_counted() {
