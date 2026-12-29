@@ -105,6 +105,74 @@ const EARLIER_CALL = {
  * `printf 'plugin\x1fagent:opencode\x1fses-1\x1fcall-1' | sha256sum`. */
 const CALL_KEY = "0d1f0127c2cf97267a4643227fd55e2ab27eeb5e5fd18e33bc3ec5b0424e0719";
 
+/** The bodies of the commits that `transport` sent, in order. */
+function sentCommits(transport: FakeKernelTransport): Commit[] {
+    return transport.calls
+        .filter(({ method }) => method === "kernel.commit")
+        .map(({ body }) => body as Commit);
+}
+
+describe("a create asked again under another call id", () => {
+    const args: EidnaraMemoryArgs = { category: "ARCHITECTURE", content: CONTENT };
+
+    test("is answered with the memory that the first call stored, and writes none", async () => {
+        const { kernel, transport, client } = harness();
+        const first = await createOne(client);
+        const again = JSON.parse(await run(client, "create", args, "call-create-2")) as CommitReply;
+        // The first call's id and commit, by hand: one row, one commit, and the second answer names that row.
+        expect(again).toMatchObject({
+            outcome: "already stored",
+            objectId: first,
+            objects: [first],
+        });
+        expect(kernel.liveRows()).toHaveLength(1);
+        expect(sentCommits(transport)).toHaveLength(1);
+        // From another session of the project too, since the look reads the project's rows.
+        const other = JSON.parse(
+            await run(client, "create", args, "call-create-1", undefined, "ses-other"),
+        ) as CommitReply;
+        expect(other).toMatchObject({ outcome: "already stored", objectId: first });
+        expect(kernel.liveRows()).toHaveLength(1);
+    });
+
+    test("stores a memory of its own where the words, the category or the reason differ", async () => {
+        const { kernel, client } = harness();
+        await createOne(client);
+        const others: EidnaraMemoryArgs[] = [
+            { ...args, content: `${CONTENT}.` },
+            { ...args, category: "NAMING" },
+            { ...args, reason: "decided on Monday" },
+        ];
+        for (const [at, other] of others.entries()) {
+            const reply = JSON.parse(await run(client, "create", other, `call-other-${at}`));
+            expect(reply).toMatchObject({ outcome: "applied" });
+        }
+        expect(kernel.liveRows()).toHaveLength(4);
+    });
+
+    test("stores the words anew where the equal memory is marked stale or was archived", async () => {
+        const { kernel, client } = harness();
+        const stale = await createOne(client);
+        const marked = await client.commit({
+            actor: "user",
+            cause: "mark",
+            operationId: "mark-1",
+            operations: [{ op: "disposition", object_id: stale, event: "mark_stale" }],
+        });
+        expect(marked.state.kind).toBe("available");
+        const second = JSON.parse(
+            await run(client, "create", args, "call-create-2"),
+        ) as CommitReply;
+        expect(second.outcome).toBe("applied");
+        expect(second.objectId).not.toBe(stale);
+        await run(client, "archive", { objectId: second.objectId }, "call-archive");
+        const third = JSON.parse(await run(client, "create", args, "call-create-3")) as CommitReply;
+        expect(third.outcome).toBe("applied");
+        expect(new Set([stale, second.objectId, third.objectId]).size).toBe(3);
+        expect(kernel.liveRows()).toHaveLength(2);
+    });
+});
+
 describe("the ids of a write", () => {
     test("one session id and call id give two ids in two projects, and both records stand", async () => {
         const kernel = new FakeKernel();
@@ -113,7 +181,7 @@ describe("the ids of a write", () => {
             const { transport, call } = vectorTool(kernel, root);
             const reply = JSON.parse(await call("create", args)) as CommitReply;
             expect(reply.outcome).toBe("applied");
-            const commit = transport.calls[0]?.body as Commit;
+            const commit = sentCommits(transport)[0] as Commit;
             expect(commit.operations[0]?.spec).toMatchObject(ids);
         }
         expect(kernel.liveRows()).toHaveLength(2);
@@ -131,7 +199,7 @@ describe("the ids of a write", () => {
         const input = { client, args, identity, actor: EIDNARA_MEMORY_ACTOR };
         await executeEidnaraMemory({ ...input, action: "create", disputeAdmitted: false });
         const { root: _, ...ids } = first ?? { root: "" };
-        const sent = transport.calls[0]?.body as Commit;
+        const sent = sentCommits(transport)[0] as Commit;
         expect(sent.intent.operation_key).toBe(CALL_KEY);
         expect(sent.operations[0]?.spec).toMatchObject(ids);
         // A path may hold the separator of the digest's fields.
@@ -139,17 +207,29 @@ describe("the ids of a write", () => {
         expect(JSON.parse(await call("create", args))).toMatchObject({ outcome: "applied" });
     });
 
-    test("a create that an earlier build delivered answers operation_key_reused and its record keeps its id", async () => {
+    test("a create that an earlier build delivered is answered with the record that build wrote, which keeps its id", async () => {
         const kernel = new FakeKernel();
         const { transport, client, call } = vectorTool(kernel, "/srv/acme/app");
         await client.create(earlierSpec(CONTENT, 1), EARLIER_CALL);
-        const again = await call("create", { category: "NAMING", content: CONTENT });
-        expect(again).toStartWith("Error: The operation key was already used");
-        const keys = transport.calls.map(({ body }) => (body as Commit).intent.operation_key);
-        expect(keys).toEqual([CALL_KEY, CALL_KEY]);
         const { object_id: objectId } = vector.earlier;
+        const again = await call("create", { category: "NAMING", content: CONTENT });
+        expect(JSON.parse(again)).toMatchObject({ outcome: "already stored", objectId });
+        // The earlier build's commit alone: this build's delivery sent none under the key.
+        const keys = sentCommits(transport).map(({ intent }) => intent.operation_key);
+        expect(keys).toEqual([CALL_KEY]);
         const got = await call("get", { objectIds: [objectId] });
         expect(JSON.parse(got)).toMatchObject({ memories: [{ objectId, content: CONTENT }] });
+        expect(kernel.liveRows()).toHaveLength(1);
+    });
+
+    test("a create that an earlier build delivered with other words answers operation_key_reused", async () => {
+        const kernel = new FakeKernel();
+        const { transport, client, call } = vectorTool(kernel, "/srv/acme/app");
+        await client.create(earlierSpec("Use the daemon, always", 1), EARLIER_CALL);
+        const again = await call("create", { category: "NAMING", content: CONTENT });
+        expect(again).toStartWith("Error: The operation key was already used");
+        const keys = sentCommits(transport).map(({ intent }) => intent.operation_key);
+        expect(keys).toEqual([CALL_KEY, CALL_KEY]);
         expect(kernel.liveRows()).toHaveLength(1);
     });
 
