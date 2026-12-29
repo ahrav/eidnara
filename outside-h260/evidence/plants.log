@@ -1,0 +1,55 @@
+named  K01 (base K): one commit taken out of the middle of the commit log: 0 -> 1; also K03:0>8
+named  K02 (base K): the record of acknowledged commits names the tip plus five in both slots: 0 -> 2
+named  K03 (base K): a memory row names an evidence row that does not exist (a broken foreign key): 0 -> 1
+named  K04 (base K): a live memory's row removed from `decisions`, its registry row left: 0 -> 1; also K16:0>3
+named  K05 (base K): a live memory given a successor without its end (two live heads): 0 -> 1
+named  K06 (base K): the change event of one object's birth removed: 0 -> 1
+named  K07 (base K): the object file of a live evidence row removed: 0 -> 2
+named  K08 (base K): one byte of an object file changed: 0 -> 1
+named  K09 (base K): an object file that no evidence row names, under its own digest: 0 -> 1
+named  K10 (base K): the store's newest commit stamped 40 days later, so that files of ended evidence are overdue for the collector: 0 -> 105
+named  K11 (base K): a purge tombstone for a digest whose file and live evidence row stand: 0 -> 3
+named  K12 (base K): a file left in `artifacts/tmp`: 0 -> 1
+named  K13 (base K): the one live descriptor of a never-expiring evidence row ended, the evidence row left live: 1143 -> 1144; also K06:0>1
+named  K14 (base H): the evidence that a live memory cites ended: 0 -> 1; also K06:0>1
+named  K15 (base K): a descriptor of an ended memory made live again: 0 -> 1; also K13:1143>1142 S06:0>1
+named  K16 (base K): a memory's descriptor renamed to a memory that does not exist: 0 -> 1
+named  K17 (base H): every memory that one approval approves ended, the approval left live: 0 -> 1; also K06:0>1 K15:0>1
+named  K18 (base K): a use record's count raised by one: 0 -> 1
+named  K19 (base K): a consumer's checkpoint set ten commits beyond the tip: 0 -> 1
+named  K20 (base K): the kernel's lease file set back to epoch 0: 0 -> 1
+named  K21 (base K): one early commit stamped with a writer epoch a thousand above its neighbours: 0 -> 2
+named  K22 (base K): an open ingestion reservation: 0 -> 1
+named  K23 (base H): a memory's event renumbered from 1 to 6: 0 -> 1
+named  K24 (base K): the receipt of one commit removed: 0 -> 1
+named  K25 (base K): every live descriptor of one live memory ended: 0 -> 1; also K06:0>3
+named  M01 (base W): a workspace member row whose workspace does not exist (a broken foreign key): 0 -> 1
+named  M02 (base W): the session record of a session that has tags removed: 0 -> 4; also U02:0>1
+named  M03 (base W): the Memory Store's lease file set back to epoch 0: 0 -> 1
+named  Q01 (base W): a stored capture job marked one commit before its receipt: 0 -> 1
+named  Q02 (base W): a stored capture job set back to waiting, its receipt left in the kernel: 0 -> 1
+named  Q03 (base K): a waiting capture job queued for a session whose use records all read deleted: 0 -> 1; also Q04:1>2
+named  Q04 (base K): the session record of a session with a waiting capture job removed: 1 -> 2
+named  Q05 (base W): the use records of a session with captured memories stamped deleted at the epoch's first millisecond: 0 -> 2
+named  X01 (base K): a captured message of a deleted session, stored before the delete, made live again: 0 -> 1; also X02:0>1 X03:0>1 S06:0>1
+named  X02 (base K): the session record and root of a session with a live captured message removed: 0 -> 1; also Q04:1>2 U02:0>1
+named  X03 (base K): the evidence row of a live descriptor given another digest: 0 -> 1; also K07:0>1 S07:0>1
+named  X04 (base K): the use records of a session with live captured messages stamped deleted at the epoch's first millisecond: 0 -> 1; also Q03:0>1
+named  U01 (base K): the use records of a session that has its session record stamped deleted in the far future: 0 -> 1; also Q03:0>1
+named  U02 (base K): the session record of a session with a use record that is not deleted removed: 0 -> 1; also Q04:1>2
+named  D01 (base K): a noted deletion left under `context/deletions`: 0 -> 1
+named  S01 (base K): the search profile names a family that has no directory: 0 -> 1; also S11:21>22 F02:1>0
+named  S02 (base K): a search row names a payload that does not exist (a broken foreign key): 0 -> 1; also F02:1>0
+named  S03 (base K): the projection's kernel incarnation changed: 0 -> 1; also F02:1>0
+named  S04 (base K): the projection's checkpoint set seven commits beyond the kernel's tip: 0 -> 1; also S05:0>36 S06:0>520 F02:1>0
+named  S05 (base H): the end of a search row removed, its kernel object still ended: 0 -> 1; also S09:0>1
+named  S06 (base K): a live search row of a live descriptor marked ended in the search: 0 -> 1; also S09:0>1 F02:1>0
+named  S07 (base K): a search row's recorded digest changed: 0 -> 1; also F02:1>0
+named  S08 (base K): a payload that no search row uses: 0 -> 1; also F02:1>0
+named  S09 (base K): a live search row that the words index does not hold: 0 -> 1; also S10:0>1 F02:1>0
+named  S10 (base K): the vector and the jobs of a live search row removed: 0 -> 1; also F02:1>0
+named  S11 (base K): a family directory that holds a lease file alone, beside the selected one: 21 -> 22
+named  S12 (base K): the selected family's lease file set back to epoch 0: 0 -> 1
+named  F01 (base K): a lifecycle record that says a daemon runs: 0 -> 1
+named  F02 (base W): a write-ahead log of 64 bytes beside the Memory Store: 0 -> 1
+54 plants named, 0 missed, of 54

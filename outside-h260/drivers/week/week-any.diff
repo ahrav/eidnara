@@ -1,0 +1,4 @@
+95c95
+< const RULE = /Remember this rule: ([^.\n]+\.)/g;
+---
+> const RULE = /^([^\n]{9,120})/g;

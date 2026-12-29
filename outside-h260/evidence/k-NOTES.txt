@@ -1,0 +1,6 @@
+after copies that are not a clean stop (details: /home/tsw/research/outside/h260/kill/README.md)
+L4/k026-after  daemon alive at the copy (lifecycle record phase stopping; stop answered shutdown_timeout)
+L5/k045-after  daemon alive at the copy (lifecycle record phase running; stop answered lifecycle_busy)
+L6/k050-after  pid gone, lifecycle record phase stopping left behind (stop: shutdown_timeout, then already_stopped)
+stop answered shutdown_timeout first, pid gone before the copy, no lifecycle record in the copy:
+L1 k029; L2 k024 k026 k051; L3 k026; L4 k023; L5 k022 k025 k026; L6 k024 k026 k030 k051; L7 k023 k024 k026 k027 k051; L8 k023 k024 k026

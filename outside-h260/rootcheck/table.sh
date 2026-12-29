@@ -1,0 +1,5 @@
+#!/bin/bash
+# table.sh OUT.jsonl: one line a root (rules broken, residue, notes with their counts), then one line a rule over all roots.
+jq -r '[(.summary.root | split("/") | .[-2:] | join("/")), "mem=\(.summary.sizes.memories)", "obj=\(.summary.sizes.object_files)", "ses=\(.summary.sizes.sessions)", "jobs=\(.summary.sizes.capture_jobs)", "srch=\(.summary.sizes.search_rows)", "BAD:" + ([.results[] | select(.bad>0 and .kind=="break") | "\(.rule)=\(.bad)"] | join(",")), "LEFT:" + ([.results[] | select(.bad>0 and .kind=="residue") | "\(.rule)=\(.bad)"] | join(",")), "note:" + ([.results[] | select(.bad>0 and .kind=="info") | "\(.rule)=\(.bad)"] | join(",")), "\(.summary.elapsed_ms)ms"] | join(" ")' "$1" | sort
+echo "--- by rule: roots where the rule broke / roots where it applied, and the sum of breaks"
+jq -r '.results[] | [.rule, .kind, (if .bad>0 then 1 else 0 end), (if (.note // "" | startswith("not applicable")) then 0 else 1 end), .bad] | @tsv' "$1" | awk -F'\t' '{k[$1]=$2; b[$1]+=$3; a[$1]+=$4; s[$1]+=$5} END {for (r in k) printf "%s %s roots_broken=%d of %d breaks=%d\n", r, k[r], b[r], a[r], s[r]}' | sort

@@ -1,0 +1,24 @@
+Copies that exist: /data/tsw/tmp/h260.FVfAD5/w/out/week/ (stopped root of the two-day week), /data/tsw/tmp/h260.FVfAD5/w/out/week-killed-before/ (root right behind SIGKILL of the daemon, no restart), /data/tsw/tmp/h260.FVfAD5/w/out/week-killed-after/ (the same root behind a 30-second daemon run and a clean stop).
+
+Week (root /data/tsw/tmp/h260.FVfAD5/w/a, data root a/d, H203_DAYS=2 H203_TURNS=30 H203_PROBE=20), from a.log and a/out/*.jsonl:
+- The driver ran to its end ("driver done", exit 0, no failed session, no early end). Records: day 0 behind the first start, days 1 and 2, day 3 behind the restart.
+- Days typed: 2. Each day's sessions took 36 seconds.
+- Sessions: 40 typed (20 a day: 10 Pi, 10 OpenCode; 30 turns each), 8 probe sessions in Pi (20 turns each), 2 OpenCode start sessions (2 prompts each). 1360 turns in sessions.jsonl.
+- Rules typed: 64 (32 a day).
+- Sessions deleted: 4 OpenCode sessions (2 a day, project p2). opencode.db held 18 session rows at the end.
+- Folds: yes. The scripted model answered 20 history_summarizer calls on each day; store.db held 152 history_segments rows at the end.
+- Capture stored memories: yes. 663 memory_capture calls; the driver's direct kernel.read list for project p1 returned 0 rows on day 0, 44 behind day 1, 88 behind day 2 and 88 behind the restart (domain "memory"). kernel.sqlite at the end: decisions=60, observations=180, admission_decisions=240, object_registry=425.
+- Capture jobs still waiting when the daemon stopped: 150 of 2390 job rows (174 at the end of day 2).
+- With 30 turns a session, the driver's turn-40 search and turn-50 "/eidnara-memory-mark list" did not run in the typed sessions. The search tool ran in the probe sessions only (20 calls per day record, 80 in all).
+- Daemon: stopped by the driver ("Daemon stop: stopped (stopped)" twice); the installed "eidnara daemon status" with the rig's HOME and XDG_DATA_HOME then read "stopped (not_running)"; a/d/eidnara/run is empty. out/week is identical to a/d by diff -rq.
+
+Killed pair (root /data/tsw/tmp/h260.FVfAD5/w/b, H203_DAYS=1 H203_TURNS=30 H203_PROBE=20):
+- Driver started 12:24:50.8Z, day 0 recorded 12:25:07.3Z, daemon pid 111179 (from b/d/eidnara/run/host-lifecycle.json, phase running) got SIGKILL at 12:25:22.75Z: 32 seconds after the driver's start, 15 seconds into day 1. The driver and its 9 harness processes were frozen with SIGSTOP one moment before and got SIGKILL right behind, with the daemon's 2 children; no process of the root was left. The driver's log therefore ends at day 0, and b/out/sessions.jsonl holds the 2 probe sessions and 8 typed sessions that had ended (6 Pi, 2 OpenCode; 1 OpenCode session was deleted).
+- week-killed-before: copied with every process ended; its eidnara/run holds connection.json, host-lifecycle.json (phase running) and setup.sock.
+- week-killed-after: "eidnara daemon start" read "running (started)"; status 30 seconds later read running, capture queue "waiting 189, retrying 10, prepared 1", stored 0 since the start (the scripted model was gone: the daemon had made-up AWS values and a proxy at 127.0.0.1:9 where nothing listens); "eidnara daemon stop" read "stopped (stopped)", status then "stopped (not_running)"; eidnara/run is empty.
+
+Rig changes: the dead paths in week.ts, env.sh, run.sh, stop-root.sh, prereq.ts, build-rest.sh, table.ts, stages.ts, holders.ts; new pack-install.sh, kill-daemon.sh, after-kill.sh. /home/tsw/research/outside/h260/week/README.md says the rest.
+Prerequisites: prereq.ts found the pinned Node 24.24.0 and OpenCode 1.19.6; ensurePiInstall installed the pinned Pi closure with npm into /data/tsw/tmp/h260.FVfAD5/w/cache. No Node release was downloaded.
+Failures: none. No tool or provider call was stopped.
+Processes: the drivers, Pi, OpenCode, peers and daemons this helper started are all ended (a /proc scan for executables or HOME/XDG/TMPDIR values below /data/tsw/tmp/h260.FVfAD5/w found none). The checkout has no changed tracked file (git status is empty, tip 6b2eedd55).
+Observation: an empty directory ~/.config/procps appeared at 12:22:05Z. This helper ran ps once, at 12:25:22Z inside kill-daemon.sh, so it did not come from that call; its origin is not known to this helper.

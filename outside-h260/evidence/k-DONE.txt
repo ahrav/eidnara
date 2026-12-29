@@ -1,0 +1,1 @@
+445 pairs under /data/tsw/tmp/h260.FVfAD5/k/out/ (kills.jsonl has 445 lines; 3 after copies are not clean stops, see out/NOTES.txt)

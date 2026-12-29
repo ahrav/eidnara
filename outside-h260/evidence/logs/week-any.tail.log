@@ -1,0 +1,16 @@
+2026-12-29T13:26:10.976Z root /data/tsw/tmp/h260.FVfAD5/w/b; install /data/tsw/tmp/h260.FVfAD5/w/inst; days 1; turns 10; plan {"p1":{"pi":4,"oc":3},"p2":{"pi":3,"oc":4},"p3":{"pi":3,"oc":3}}; front http://127.0.0.1:36505
+2026-12-29T13:26:16.478Z first start: {"label":"first start","opened_ms":2989,"first_prompt_ms":1884,"serving_after_first_prompt_ms":13,"second_prompt_ms":454,"total_ms":5502}
+2026-12-29T13:26:19.126Z day 0 (behind the first start) recorded: pids 540090 rss 99552 kB fds 33 threads 15 waiting 203
+2026-12-29T13:27:01.057Z day 1: sessions done in 31884 ms
+2026-12-29T13:27:04.007Z day 1 (end of day 1) recorded: pids 540090 rss 156536 kB fds 259 threads 14 waiting 52
+2026-12-29T13:27:04.444Z daemon stop: exit 0 in 437 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-29T13:27:09.982Z start behind the week: {"label":"start behind the week","opened_ms":2982,"first_prompt_ms":1921,"serving_after_first_prompt_ms":4,"second_prompt_ms":471,"total_ms":5537}
+2026-12-29T13:27:12.882Z day 2 (behind the restart) recorded: pids 547227 rss 124456 kB fds 33 threads 15 waiting 54
+2026-12-29T13:27:13.321Z last daemon stop: exit 0 in 439 ms: Daemon stop: stopped (stopped)
+Check lifecycle.fences: pass (healthy)
+Check lifecycle.publication: skip (healthy)
+Versions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0
+2026-12-29T13:27:13.322Z driver done

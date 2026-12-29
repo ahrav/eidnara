@@ -1,0 +1,54 @@
+{"rule":"K01","base":"K","what":"one commit taken out of the middle of the commit log","before":0,"after":1,"named":true,"others":["K03:0>8"]}
+{"rule":"K02","base":"K","what":"the record of acknowledged commits names the tip plus five in both slots","before":0,"after":2,"named":true,"others":[]}
+{"rule":"K03","base":"K","what":"a memory row names an evidence row that does not exist (a broken foreign key)","before":0,"after":1,"named":true,"others":[]}
+{"rule":"K04","base":"K","what":"a live memory's row removed from `decisions`, its registry row left","before":0,"after":1,"named":true,"others":["K16:0>3"]}
+{"rule":"K05","base":"K","what":"a live memory given a successor without its end (two live heads)","before":0,"after":1,"named":true,"others":[]}
+{"rule":"K06","base":"K","what":"the change event of one object's birth removed","before":0,"after":1,"named":true,"others":[]}
+{"rule":"K07","base":"K","what":"the object file of a live evidence row removed","before":0,"after":2,"named":true,"others":[]}
+{"rule":"K08","base":"K","what":"one byte of an object file changed","before":0,"after":1,"named":true,"others":[]}
+{"rule":"K09","base":"K","what":"an object file that no evidence row names, under its own digest","before":0,"after":1,"named":true,"others":[]}
+{"rule":"K10","base":"K","what":"the store's newest commit stamped 40 days later, so that files of ended evidence are overdue for the collector","before":0,"after":105,"named":true,"others":[]}
+{"rule":"K11","base":"K","what":"a purge tombstone for a digest whose file and live evidence row stand","before":0,"after":3,"named":true,"others":[]}
+{"rule":"K12","base":"K","what":"a file left in `artifacts/tmp`","before":0,"after":1,"named":true,"others":[]}
+{"rule":"K13","base":"K","what":"the one live descriptor of a never-expiring evidence row ended, the evidence row left live","before":1143,"after":1144,"named":true,"others":["K06:0>1"]}
+{"rule":"K14","base":"H","what":"the evidence that a live memory cites ended","before":0,"after":1,"named":true,"others":["K06:0>1"]}
+{"rule":"K15","base":"K","what":"a descriptor of an ended memory made live again","before":0,"after":1,"named":true,"others":["K13:1143>1142","S06:0>1"]}
+{"rule":"K16","base":"K","what":"a memory's descriptor renamed to a memory that does not exist","before":0,"after":1,"named":true,"others":[]}
+{"rule":"K17","base":"H","what":"every memory that one approval approves ended, the approval left live","before":0,"after":1,"named":true,"others":["K06:0>1","K15:0>1"]}
+{"rule":"K18","base":"K","what":"a use record's count raised by one","before":0,"after":1,"named":true,"others":[]}
+{"rule":"K19","base":"K","what":"a consumer's checkpoint set ten commits beyond the tip","before":0,"after":1,"named":true,"others":[]}
+{"rule":"K20","base":"K","what":"the kernel's lease file set back to epoch 0","before":0,"after":1,"named":true,"others":[]}
+{"rule":"K21","base":"K","what":"one early commit stamped with a writer epoch a thousand above its neighbours","before":0,"after":2,"named":true,"others":[]}
+{"rule":"K22","base":"K","what":"an open ingestion reservation","before":0,"after":1,"named":true,"others":[]}
+{"rule":"K23","base":"H","what":"a memory's event renumbered from 1 to 6","before":0,"after":1,"named":true,"others":[]}
+{"rule":"K24","base":"K","what":"the receipt of one commit removed","before":0,"after":1,"named":true,"others":[]}
+{"rule":"K25","base":"K","what":"every live descriptor of one live memory ended","before":0,"after":1,"named":true,"others":["K06:0>3"]}
+{"rule":"M01","base":"W","what":"a workspace member row whose workspace does not exist (a broken foreign key)","before":0,"after":1,"named":true,"others":[]}
+{"rule":"M02","base":"W","what":"the session record of a session that has tags removed","before":0,"after":4,"named":true,"others":["U02:0>1"]}
+{"rule":"M03","base":"W","what":"the Memory Store's lease file set back to epoch 0","before":0,"after":1,"named":true,"others":[]}
+{"rule":"Q01","base":"W","what":"a stored capture job marked one commit before its receipt","before":0,"after":1,"named":true,"others":[]}
+{"rule":"Q02","base":"W","what":"a stored capture job set back to waiting, its receipt left in the kernel","before":0,"after":1,"named":true,"others":[]}
+{"rule":"Q03","base":"K","what":"a waiting capture job queued for a session whose use records all read deleted","before":0,"after":1,"named":true,"others":["Q04:1>2"]}
+{"rule":"Q04","base":"K","what":"the session record of a session with a waiting capture job removed","before":1,"after":2,"named":true,"others":[]}
+{"rule":"Q05","base":"W","what":"the use records of a session with captured memories stamped deleted at the epoch's first millisecond","before":0,"after":2,"named":true,"others":[]}
+{"rule":"X01","base":"K","what":"a captured message of a deleted session, stored before the delete, made live again","before":0,"after":1,"named":true,"others":["X02:0>1","X03:0>1","S06:0>1"]}
+{"rule":"X02","base":"K","what":"the session record and root of a session with a live captured message removed","before":0,"after":1,"named":true,"others":["Q04:1>2","U02:0>1"]}
+{"rule":"X03","base":"K","what":"the evidence row of a live descriptor given another digest","before":0,"after":1,"named":true,"others":["K07:0>1","S07:0>1"]}
+{"rule":"X04","base":"K","what":"the use records of a session with live captured messages stamped deleted at the epoch's first millisecond","before":0,"after":1,"named":true,"others":["Q03:0>1"]}
+{"rule":"U01","base":"K","what":"the use records of a session that has its session record stamped deleted in the far future","before":0,"after":1,"named":true,"others":["Q03:0>1"]}
+{"rule":"U02","base":"K","what":"the session record of a session with a use record that is not deleted removed","before":0,"after":1,"named":true,"others":["Q04:1>2"]}
+{"rule":"D01","base":"K","what":"a noted deletion left under `context/deletions`","before":0,"after":1,"named":true,"others":[]}
+{"rule":"S01","base":"K","what":"the search profile names a family that has no directory","before":0,"after":1,"named":true,"others":["S11:21>22","F02:1>0"]}
+{"rule":"S02","base":"K","what":"a search row names a payload that does not exist (a broken foreign key)","before":0,"after":1,"named":true,"others":["F02:1>0"]}
+{"rule":"S03","base":"K","what":"the projection's kernel incarnation changed","before":0,"after":1,"named":true,"others":["F02:1>0"]}
+{"rule":"S04","base":"K","what":"the projection's checkpoint set seven commits beyond the kernel's tip","before":0,"after":1,"named":true,"others":["S05:0>36","S06:0>520","F02:1>0"]}
+{"rule":"S05","base":"H","what":"the end of a search row removed, its kernel object still ended","before":0,"after":1,"named":true,"others":["S09:0>1"]}
+{"rule":"S06","base":"K","what":"a live search row of a live descriptor marked ended in the search","before":0,"after":1,"named":true,"others":["S09:0>1","F02:1>0"]}
+{"rule":"S07","base":"K","what":"a search row's recorded digest changed","before":0,"after":1,"named":true,"others":["F02:1>0"]}
+{"rule":"S08","base":"K","what":"a payload that no search row uses","before":0,"after":1,"named":true,"others":["F02:1>0"]}
+{"rule":"S09","base":"K","what":"a live search row that the words index does not hold","before":0,"after":1,"named":true,"others":["S10:0>1","F02:1>0"]}
+{"rule":"S10","base":"K","what":"the vector and the jobs of a live search row removed","before":0,"after":1,"named":true,"others":["F02:1>0"]}
+{"rule":"S11","base":"K","what":"a family directory that holds a lease file alone, beside the selected one","before":21,"after":22,"named":true,"others":[]}
+{"rule":"S12","base":"K","what":"the selected family's lease file set back to epoch 0","before":0,"after":1,"named":true,"others":[]}
+{"rule":"F01","base":"K","what":"a lifecycle record that says a daemon runs","before":0,"after":1,"named":true,"others":[]}
+{"rule":"F02","base":"W","what":"a write-ahead log of 64 bytes beside the Memory Store","before":0,"after":1,"named":true,"others":[]}
