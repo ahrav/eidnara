@@ -2725,20 +2725,22 @@ again. The `<project-memory>` block of a session's m0 holds the live, project-sc
 and leaves out facts captured from that session's own messages, with one exception. Where a pass that Eidnara folds
 composes m0 behind a summary, the block can have a lasting fact of the session's own whose message the request does not
 send behind that summary. These facts take a quarter of the budget at most, the newest first, and they stand ahead of
-the others in it: work in progress gives way first, and then the last facts of the order. The newest 64 that a block may
+the others in it: work in progress gives way first, and then the last facts of the order. A line that finds no room is
+passed over, so a shorter one behind it can stay. The newest 64 that a block may
 hold are fitted, whatever else the session recorded for the search alone, and the line that tells of more counts none of
 these facts. A summary that takes such a message away composes m0 anew for that, with the `materialize_reason`
-`coverage_fold`. Between two compositions the ones that have a line are read again
+`coverage_fold` where no other reason composes it. Between two compositions the ones that have a line are read again
 by their ids at each pass, so one that is withdrawn or reads otherwise composes the block anew as any other line does,
 and one that has no line waits. Where no summary of Eidnara's stands, as behind a compaction by the harness itself,
 none joins until the next one does. A fact also comes back from a message that the user undid. A fact stays out where
-no whole message stands for it: that of an answer to a question, of a line comment, of the line of a command and of a
-piece of a message over the capture limit. So does work in progress, and, in a window with `suffix_follows`, a fact
-whose message is not in the window, until a window shows it. The question for these facts goes over the newest 8,192
+no whole message stands for it: that of an answer to a question, of a line comment, of the line of a command that runs in
+a subagent and of a piece of a message over the capture limit. So does work in progress, and, in a window with `suffix_follows`, a fact
+whose message is not in the window and that has no line yet, until a window shows it. The question for these facts goes over the newest 8,192
 decisions of the project's scope and 64 MiB of their payloads, and takes 250 ms at most with the reads of what it
 finds. Where the walk over the decisions fails, those that had a line are read by their ids, for 250 ms more at most,
 and each one whose message is sent goes. Where the reads fail, the block keeps those that it had. In each case the next
-composition asks again. Where the look by ids at the head of a pass fails, the pass goes as with any withheld read.
+composition asks again. Where the look by ids at the head of a pass fails, the pass goes as with any withheld read, unless it composes
+m0 behind a summary and the question of that composition succeeds.
 These facts join where m0 is shorter than 256 KiB with them. From there on the pass goes as it does for a session that has
 none: a composition leaves them out, and a summary that can stand behind the m0 of before does. A pass that composes
 m0 more than once puts one serve on record, that of the block in its answer. Where the block is there, it is the last

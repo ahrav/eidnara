@@ -2926,10 +2926,13 @@ async fn more_own_statements_than_a_quarter_of_the_budget_bring_the_newest_and_m
     let [lead, _] = OwnSession::parts(&folded);
     let block = &lead[lead.find("<project-memory>").unwrap()..];
     let tokens = crate::token_cache::cached_estimate_tokens(block);
-    assert!(
-        tokens as f64 <= s.0.bound.config.memory_budget_tokens,
-        "{tokens}"
-    );
+    let budget = s.0.bound.config.memory_budget_tokens;
+    assert!(tokens as f64 <= budget, "{tokens}");
+    let is_own = |line: &&str| own.iter().any(|n| line.contains(&OwnSession::rule(*n)));
+    let lines: Vec<&str> = block.lines().filter(is_own).collect();
+    assert_eq!(lines.len(), own.len());
+    let tokens = crate::token_cache::cached_estimate_tokens(&lines.join("\n"));
+    assert!(tokens as f64 <= budget / 4.0, "{tokens}");
     let next = s.pass().await;
     assert_ne!(next["action"], "HARD");
     assert_eq!(next["native_messages"], folded["native_messages"]);
@@ -3021,12 +3024,12 @@ async fn a_summary_behind_a_long_m0_goes_the_way_it_goes_without_an_own_statemen
 
 /// What the session said and capture keeps for the search alone takes no place of a rule that has a line in the block: neither
 /// what no rule of the store lets into a block, nor what stands under a heading that a block does not have. There are 70 of
-/// each here, all newer than the rule, and a read by ids names 64.
+/// each here, all newer than the rule, and a read by ids names 64. A rule that had no line yet is found behind them too.
 #[tokio::test(flavor = "current_thread")]
 async fn an_own_statement_keeps_its_line_behind_many_that_are_for_the_search_alone() {
     let mut s = OwnSession::new().await;
     for turn in 1..=6 {
-        s.turn(turn, turn == 1).await;
+        s.turn(turn, turn == 1 || turn == 3).await;
     }
     s.summarize(1, (1, 4));
     assert_eq!(OwnSession::shown(&s.flushed().await, 1), IN_BLOCK);
@@ -3053,7 +3056,10 @@ async fn an_own_statement_keeps_its_line_behind_many_that_are_for_the_search_alo
     s.summarize(2, (5, 8));
     let folded = s.flushed().await;
     assert_eq!(folded["boundary"]["mid"], "00000008", "{folded}");
-    assert_eq!(OwnSession::shown(&folded, 1), IN_BLOCK);
+    assert_eq!(
+        [1, 3].map(|turn| OwnSession::shown(&folded, turn)),
+        [IN_BLOCK; 2]
+    );
     assert!((101..=240).all(|turn| OwnSession::shown(&folded, turn) == NOWHERE));
 }
 
@@ -3135,8 +3141,12 @@ async fn the_reads_behind_a_look_for_own_statements_end_by_its_time() {
         canonical_memory::cut_read_for_test(point, move || {
             held.send(hold_readers(&kernel)).unwrap();
         });
+        let start = std::time::Instant::now();
         let found = look_for_a_fold(&s, &common, &[]);
         assert_eq!(found, Err(late.clone()), "{point}");
+        // Each read ends by itself, ahead of the readers' own release.
+        let took = start.elapsed();
+        assert!(took < std::time::Duration::from_secs(9), "{point} {took:?}");
         is_held.recv().unwrap()();
     }
 }

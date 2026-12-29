@@ -2685,7 +2685,7 @@ exception and no precedent.
   in its block asks nothing.
 - Their room: a quarter of the block's budget at most, inside it. The budget is a bound that somebody chose. Work in
   progress gives way first and then the last statements, which is the order in which a full block pays for any new
-  line.
+  line. A line that finds no room is passed over, so a shorter one behind it can stay.
 - They join where m0 is shorter than 256 KiB with them, half of what the store keeps in one text. A copy of the session
   scans m0 with all that stands beside it, escaped as JSON. From there on the pass goes as for a session without such
   statements, so a summary that can stand behind the m0 of before does, and the request is served.
@@ -2700,14 +2700,16 @@ exception and no precedent.
   250 ms more at most. Where that fails too, or the reads of what the walk found, the block keeps what stood there. A
   failed look at the ids at the head of a pass does not prove that a statement still stands, so the pass goes as with
   any read of the memory that fails: m0 has no memory in it for that request, and has it again with the next that can
-  read.
+  read. Where such a pass composes m0 behind a summary and that question succeeds, the block has them at once.
 - Rejected: to read these statements at the head of the pass, with the common read. That was built, and it came back
   from review more than once. The end of the summary and the messages that are sent are not known there, so the read
   had to guess which statements would join, keep room for both guesses and carry both through a wait for a summary.
   Most of the findings were places where the guess and the answer did not agree.
 - Rejected: to hide a rule whose message the user undid. Undo changes the conversation, and the memory of the project
   keeps the rule and shows it to every other session. README says what ends it.
-- Cost: a summary that takes the message of such a rule writes m0 into the cache once more. The question walks the
+- Cost: a summary that takes the message of such a rule writes m0 into the cache once more. All summaries are then
+  rendered in the history's budget, as at each composition of m0. So an old one can be shortened, or go out for the line
+  that tells of it, one or a few summaries sooner than the pressure of m1 would have done it. The question walks the
   decisions of the project's scope, newest first, 8,192 of them, and takes 250 ms at most with the reads behind it. The
   walk's own statement took 5 to 8 ms at the median over 4,000 decisions, in SQLite alone and on an ARM host. No
   measurement in the daemon exists.
@@ -2718,7 +2720,7 @@ exception and no precedent.
   summary. With `compaction.enabled` set to `false` it stays out of its own session. A session that has no summary yet
   asks nothing either, so a rule that the user has just undone there does not come into the block.
 - Known limits: a statement stands for a whole message alone. One from an answer to a question, a comment on a line,
-  the line of a command or a piece of a long text stays out of its own session. Of rules that find no room in the
+  the line of a command that runs in a subagent or a piece of a long text stays out of its own session. Of rules that find no room in the
   quarter no line says that a search finds more. Their lines carry no day where the block lists a file. A walk that
   does not come to an end in its time finds nothing new, at each composition of that project. A return to a branch
   above the same summary can send a message again whose rule stands in the block, until the next composition. A pass

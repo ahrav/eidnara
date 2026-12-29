@@ -6208,6 +6208,10 @@ fn apply_once(
                     None
                 };
                 let refold = refold.filter(|_| served_m1_body.is_none() || takes_own);
+                if refold.is_none() {
+                    // The composition that is not served read the project's documents too.
+                    crate::project_docs::clear_reads(ctx.document_reads);
+                }
                 if let Some((comp, folded, systems)) = refold {
                     let ctx = &folded;
                     covered_systems = systems;
