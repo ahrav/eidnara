@@ -72,6 +72,7 @@ const ERROR_CLASSES = [
     ...["WaiterDetachedError", "StorageProbeDaemonMismatchError", "StoreLifecycleError"],
     ...["NativeCaptureError", "CaptureBudgetExceeded", "SourceRejected", "PassDeclined"],
     ...["AwsSourceError", "ProjectIdentityError", "UnknownConfigKeyError", "MemoryInputError"],
+    "UnusablePrincipalError",
     ...["QueryBoundsError", "RustToolSessionDeletedError", "SqliteRuntimeUnavailableError"],
     ...["OutputValidationError", "ReviewClassifierError"],
 ];

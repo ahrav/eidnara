@@ -1,0 +1,50 @@
+{
+  "invented": true,
+  "schema": "eval-compare-labels/v1",
+  "workflow": "invented-workflow",
+  "tasks": {
+    "task-1": {
+      "stratum": "port/workspace",
+      "entry": "capture",
+      "required": "48213",
+      "replaced": {
+        "fresh": [
+          "30111"
+        ],
+        "aged": [
+          "30111",
+          "27654"
+        ]
+      }
+    },
+    "task-2": {
+      "stratum": "check/workspace",
+      "entry": "capture",
+      "required": null,
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    },
+    "task-3": {
+      "stratum": "owner/workspace",
+      "entry": "capture",
+      "required": "amber-fox-12",
+      "replaced": {
+        "fresh": [],
+        "aged": []
+      }
+    },
+    "task-4": {
+      "stratum": "colour/session",
+      "entry": "model_input",
+      "required": "teal-heron-7",
+      "replaced": {
+        "fresh": [],
+        "aged": [
+          "dusty-rose-5"
+        ]
+      }
+    }
+  }
+}

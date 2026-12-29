@@ -6,11 +6,11 @@
 import { shownPlainText } from "../config/schema/eidnara";
 import { EIDNARA_MEMORY_SOURCE_ID } from "../tools/eidnara-memory/execute";
 import {
-    capturedSource,
+    captureRecordOf,
     contestMemoryId,
     type MemorySearchResult,
 } from "../tools/eidnara-search/kernel-memory-search";
-import type { KernelClient, ReadRow } from "./kernel-client";
+import { type KernelClient, type ReadRow, unavailable } from "./kernel-client";
 import {
     BLOCK_CATEGORIES,
     entersBlock,
@@ -22,7 +22,7 @@ import {
     noMemoryText,
     readListedMemory,
     readMemoryRow,
-    unreadMemoryList,
+    unreadList,
 } from "./memory-list";
 import { markableId } from "./memory-mark-command";
 
@@ -41,7 +41,7 @@ function quoted(text: string): string {
 }
 
 function sourceLines(row: ReadRow): string[] {
-    const line = capturedSource(row);
+    const line = captureRecordOf(row);
     if (line === undefined) {
         const lineage = row.object.source_id;
         return [
@@ -67,13 +67,14 @@ function sourceLines(row: ReadRow): string[] {
 /** Whether the row can enter the block, or the first reason that it gives why not. A contest is none: a contested rule stays in the block. */
 async function blockSentence(
     client: KernelClient,
-    { row, result, keptForSearch }: ListedMemory,
+    { row, result, isStale, keptForSearch }: ListedMemory,
     signal: AbortSignal | undefined,
 ): Promise<string> {
     if (entersBlock(row)) return "It can enter the block.";
     const { changedBy, work }: Pick<MemorySearchResult, "changedBy" | "work"> =
         result.source === "memory" ? result : {};
     const cannot = "It cannot enter the block:";
+    if (isStale) return `${cannot} you marked it stale.`;
     if (changedBy || work?.state === "ended") {
         const id = changedBy ? changedBy.memory : work?.endedBy;
         // A caller can write any text in the id's place, so it is printed where it is plain by the rule of the agent's search.
@@ -84,7 +85,8 @@ async function blockSentence(
         const state = `${cannot} ${changedBy ? "no longer applies" : "ended"}.`;
         if (later === undefined) return state;
         const { row: stated } = await readMemoryRow(client, later, signal);
-        const text = capturedSource(stated)?.quote ?? stated?.decision?.payload.summary;
+        const text =
+            (stated && captureRecordOf(stated)?.quote) ?? stated?.decision?.payload.summary;
         const sentence = typeof text === "string" ? `: ${quoted(text)}` : ".";
         return `${state} The later memory is ${markableId(later)}${sentence}`;
     }
@@ -104,7 +106,7 @@ function contestLines({ result }: ListedMemory): string[] {
     if (contest === undefined) return [];
     const id = whole(contestMemoryId(contest.memory));
     return contest.excerpt === undefined
-        ? [`It may be contested by ${id}, which could not be read.`]
+        ? [`It may be contested by ${id}, which could not be checked.`]
         : [`Contested by ${id}: ${whole(contest.excerpt)}`];
 }
 
@@ -114,13 +116,20 @@ export async function renderMemoryShow(
     projectRoot: string,
     objectId: string,
     signal?: AbortSignal,
+    isAgain = false,
 ): Promise<MemoryList | undefined> {
+    const connection = client.connectionIdentity();
     const { state, memory: named } = await readListedMemory(client, objectId, signal);
-    if (state.kind !== "available") return signal?.aborted ? undefined : unreadMemoryList(state);
+    if (state.kind !== "available") return signal?.aborted ? undefined : unreadList(state);
     const newest = named ? undefined : await listedNewest(client, objectId, signal);
     const memory = named ?? newest;
     const block = memory && (await blockSentence(client, memory, signal));
     if (signal?.aborted) return undefined;
+    // Another daemon can have answered a part of it, so it is read once more, as a page of the list is.
+    if (client.connectionIdentity() !== connection) {
+        if (isAgain) return unreadList(unavailable("snapshot_diverged"));
+        return renderMemoryShow(client, projectRoot, objectId, signal, true);
+    }
     const lines = memory
         ? [
               ...(newest ? [newest.sentence] : []),

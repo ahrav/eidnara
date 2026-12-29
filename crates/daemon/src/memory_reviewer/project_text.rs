@@ -37,6 +37,8 @@ pub const MAX_DEPTH: usize = crate::confined_path::MAX_COMPONENTS;
 pub const MAX_PATH_BYTES: usize = kernel::MAX_TEXT_FIELD_BYTES;
 pub const MAX_QUERY_BYTES: usize = 256;
 const SOURCE_KIND: &str = kernel::LOCAL_FILE_SOURCE_KIND;
+/// What precedes the evidence id in the object id of a captured file.
+pub(crate) const CAPTURE_OBJECT_ID_PREFIX: &str = "curcapobj:";
 const MEDIA_TYPE: &str = "text/plain; charset=utf-8";
 
 /// The host's own store locations, by device and inode and by canonical path.
@@ -451,7 +453,7 @@ impl ProjectText {
                         intent: intent(&evidence_id, &digest),
                         payload: file.bytes.clone(),
                         evidence_id: evidence_id.clone(),
-                        object_id: format!("curcapobj:{evidence_id}"),
+                        object_id: format!("{CAPTURE_OBJECT_ID_PREFIX}{evidence_id}"),
                         object_kind: "evidence".to_string(),
                         domain_id: self.binding.domain_id.clone(),
                         source_kind: SOURCE_KIND.to_string(),

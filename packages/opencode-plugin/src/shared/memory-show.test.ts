@@ -201,15 +201,16 @@ describe("the block", () => {
         h.seed(11, { source_id: "eidnara_memory", labeled: true });
         // Of a row with several reasons the first in this order is said: changed, ended, its kind, its sensitivity, the tool.
         const tool = { source_id: "eidnara_memory", ...out };
+        const pasted = { ...out, decision_kind: "PASTED_TEXT" };
         h.seed(12, { ...tool, decision_kind: "PASTED_TEXT", sensitivity: "sensitive" });
         h.seed(13, { ...tool, sensitivity: "sensitive" });
-        // The mark of a user is not the tool's own reason, and no search by rank finds the row.
+        // What else keeps a row out no longer matters once its user marked it.
         h.seed(16, { ...tool, disposition: "stale" });
-        const pasted = { ...out, decision_kind: "PASTED_TEXT" };
+        h.capture(17, changed("moot", id(90)), { ...pasted, disposition: "stale" });
         h.capture(14, { ...work, ended_by, ...changed("moot") }, pasted);
         h.capture(15, { ...work, ended_by: { ...ended_by, memory: "" } }, pasted);
         const states = [];
-        for (let n = 1; n <= 16; n += 1) states.push(await h.block(n));
+        for (let n = 1; n <= 17; n += 1) states.push(await h.block(n));
         const cannot = "It cannot enter the block:";
         const later = `The later memory is ${id(90)}`;
         expect(states).toEqual([
@@ -229,8 +230,16 @@ describe("the block", () => {
             `${cannot} its sensitivity is sensitive, and the block takes normal alone.`,
             `${cannot} no longer applies.`,
             `${cannot} ended.`,
-            NOT_APPROVED,
+            `${cannot} you marked it stale.`,
+            `${cannot} you marked it stale.`,
         ]);
+        // Without an answer on the marks nobody is said to have made one.
+        const reply = h.kernel.reply.bind(h.kernel);
+        h.kernel.reply = (call) =>
+            call.method === "kernel.chain"
+                ? { state: { kind: "unavailable", reason: "store_unavailable" } }
+                : reply(call);
+        expect(await h.block(16)).toBe(NOT_APPROVED);
     });
 
     test.each([
@@ -277,7 +286,8 @@ describe("the block", () => {
             h.capture(n + 11, { changed_by: { effect: "moot", memory, ...LATER } }, out);
             expect(await h.block(n + 11)).toBe("It cannot enter the block: no longer applies.");
         }
-        expect(h.transport.calls).toHaveLength(6);
+        // Each row is read, and asked for its mark.
+        expect(h.transport.calls).toHaveLength(12);
     });
 
     test("names a later memory that is hidden by its id alone", async () => {
@@ -304,12 +314,12 @@ describe("the block", () => {
                 ? { state: { kind: "unavailable", reason: "store_unavailable" } }
                 : reply(call);
         expect(await h.block(1)).toBe(
-            `It can enter the block.\nIt may be contested by ${id(9)}, which could not be read.`,
+            `It can enter the block.\nIt may be contested by ${id(9)}, which could not be checked.`,
         );
         // A caller can write any text in the id's place, and a contest names it quoted, on its one line.
         h.capture(3, { contested_by: { memory: 'x"\n\u202e', stated_seq: 1 } });
         expect(await h.block(3)).toBe(
-            'It can enter the block.\nIt may be contested by "x\\" \\u202e", which could not be read.',
+            'It can enter the block.\nIt may be contested by "x\\" \\u202e", which could not be checked.',
         );
     });
 });
@@ -338,7 +348,7 @@ describe("the requests", () => {
         const expected: Record<number, string[]> = {
             1: [read],
             3: [read, "kernel.chain"],
-            4: [read, "kernel.chain", read],
+            4: [read, "kernel.chain", read, "kernel.chain"],
             6: [read, "kernel.chain"],
             7: [read, "kernel.chain"],
             8: [read, "kernel.chain"],
@@ -348,7 +358,7 @@ describe("the requests", () => {
             expect(await sent(h.list, Number(n)), n).toEqual(methods);
         }
         // What contests a rule is in the list's page here, and `show` reads it by its id.
-        expect(await sent(h.show, 2)).toEqual([read, read]);
+        expect(await sent(h.show, 2)).toEqual([read, read, "kernel.chain"]);
         // Both are of one state of the store.
         expect(h.transport.calls[1]?.body).toMatchObject({ as_of: h.kernel.tip });
         expect(h.kernel.receipts.size).toBe(0);
@@ -360,16 +370,14 @@ describe("the requests", () => {
         h.capture(8);
         h.capture(9, { contested_by: { memory: id(8), stated_seq: 1 } });
         for (const [n, effect, asked] of [
-            [1, "moot", [[id(1)], [id(9)]]],
-            [2, "replaced", [[id(2)]]],
+            [1, "moot", [{ object_ids: [id(1)] }, { ids: [id(1)] }, { object_ids: [id(9)] }]],
+            [2, "replaced", [{ object_ids: [id(2)] }, { ids: [id(2)] }]],
         ] as const) {
             const changed_by = { effect, memory: id(9), session: "s2", message: "m2" };
             h.capture(n, { changed_by }, { labeled: true });
             h.transport.calls.length = 0;
             await h.show(id(n));
-            expect(h.transport.calls).toMatchObject(
-                asked.map((object_ids) => ({ method: "kernel.read", body: { object_ids } })),
-            );
+            expect(h.transport.calls).toMatchObject(asked.map((body) => ({ body })));
         }
     });
 
@@ -425,6 +433,27 @@ test("the id of a rule that a typed correction replaced leads to the source of t
     expect(newest.join("\n")).toBe(await h.show(id(2)));
     expect(newest).toContain("  session: ses-later");
     expect(newest).toContain(`  quoted sentence: "${typed.quote}"`);
+});
+
+test("an answer that a second daemon can have had a part in is read once more", async () => {
+    for (const [changes, first] of [
+        [1, `- ${id(1)}`],
+        [99, "Memory is unavailable because the known snapshot is ahead of the store;"],
+    ] as const) {
+        const h = harness();
+        h.capture(1);
+        let replaced = 0;
+        const reply = h.transport.call.bind(h.transport);
+        h.transport.call = async (args) => {
+            const answer = await reply(args);
+            if (replaced < changes) replaced += 1;
+            return answer;
+        };
+        Object.assign(h.transport, { connectionIdentity: () => String(replaced) });
+        expect(await h.show(id(1))).toStartWith(first);
+        const reads = h.transport.methods().filter((method) => method === "kernel.read");
+        expect(reads).toHaveLength(2);
+    }
 });
 
 test("an id that the list's read does not serve is answered as the list answers it", async () => {

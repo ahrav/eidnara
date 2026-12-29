@@ -18,7 +18,7 @@ pub const WORLD_USAGE: &str = "stale-world --subjects <n> --seed <u64> --publish
 pub const ARMS_USAGE: &str = "stale-arms --capture <file> --publish <dir>";
 pub const MERGE_USAGE: &str = "stale-merge --inputs <file,...> --publish <dir>";
 
-fn publish(dir: &Path, file: &str, bytes: &[u8]) -> Result<PathBuf, String> {
+pub fn publish(dir: &Path, file: &str, bytes: &[u8]) -> Result<PathBuf, String> {
     let refused =
         |(path, kind): (PathBuf, std::io::ErrorKind)| format!("{}: {kind}", path.display());
     prepare_publish(dir, &[file]).map_err(refused)?;

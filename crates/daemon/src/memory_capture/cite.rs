@@ -296,8 +296,8 @@ fn read_blocks(
 impl Citation {
     /// Reads the live descriptors of the job's message inside `envelope`, so
     /// the read, the anchor, the decisions, and their citation events share
-    /// one view. `settlement` is what the session's source publish reached
-    /// before the submit; `Off` means consent is off and nothing is read.
+    /// one view. `settlement` is what the session's source publish reached before the
+    /// submit; `Off` means consent is off or the route names a principal: nothing is read.
     pub(super) fn lookup(
         envelope: &Envelope<'_>,
         job: &CaptureJob,
@@ -407,7 +407,7 @@ pub(super) fn anchor_spec(job: &CaptureJob, head: &FrozenHead) -> Option<AnchorS
     let digest = lower_hex(&Sha256::digest(format!("{}:{oid}", job.job_id).as_bytes()));
     Some(AnchorSpec {
         anchor_id: format!("anchor_{}", &digest[..32]),
-        object_id: format!("anchorobj_{}", &digest[..32]),
+        object_id: format!("{ANCHOR_OBJECT_ID_PREFIX}{}", &digest[..32]),
         domain_id: "memory".into(),
         source_kind: "assistant".into(),
         source_id: "memory_capture".into(),
@@ -970,3 +970,8 @@ mod tests {
         }
     }
 }
+
+// Placed after the test module so the cited lines above keep their numbers.
+/// What precedes the digest in the object id of a job's anchor.
+#[allow(clippy::items_after_test_module)]
+pub(crate) const ANCHOR_OBJECT_ID_PREFIX: &str = "anchorobj_";
