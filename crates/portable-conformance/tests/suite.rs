@@ -300,7 +300,7 @@ fn a_failed_case_names_the_rule_or_the_bound_its_provider_broke() {
         (
             Fault::OtherFindRefusal,
             REFUSALS,
-            "the Find is refused with AlreadyBound",
+            "a word the contract never sends",
         ),
         (
             Fault::ServesMalformedRead,
@@ -2181,10 +2181,9 @@ fn a_malformed_read_refused_with_another_word_fails_where_its_case_states_no_out
         malformed(r#""expect": {"equal_to": "x"}"#)
     ));
     assert_eq!(alone(&mut Stub::new(memory_only), &case), CaseResult::Pass);
-    // A run that holds the refusal's word only where the case states a refusal passes this case.
     let result = alone(&mut faulty(Fault::OtherReadRefusal), &case);
     assert!(
-        matches!(&result, CaseResult::Fail { step: Some(3), reason } if reason.contains("the Read is refused with AlreadyBound")),
+        matches!(&result, CaseResult::Fail { step: Some(3), reason } if reason.contains("a word the contract never sends")),
         "{result:?}"
     );
 }

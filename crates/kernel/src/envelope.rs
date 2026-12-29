@@ -1080,8 +1080,26 @@ impl Envelope<'_> {
         &self,
         intent: CommitIntent,
     ) -> Result<Option<CommitReceipt>, KernelError> {
+        self.look_up_receipt(intent, false)
+    }
+
+    /// [`Self::stored_receipt`] for a caller that must not confirm a guess of an erased text: a key whose commit wrote a
+    /// decision that a later commit remediated answers `Conflict` under every digest, as
+    /// [`KernelStore::commit_with_cancellable_wait`] refuses it.
+    pub fn stored_receipt_unless_remediated(
+        &self,
+        intent: CommitIntent,
+    ) -> Result<Option<CommitReceipt>, KernelError> {
+        self.look_up_receipt(intent, true)
+    }
+
+    fn look_up_receipt(
+        &self,
+        intent: CommitIntent,
+        refuse_remediated: bool,
+    ) -> Result<Option<CommitReceipt>, KernelError> {
         intent.refuse_reserved_producer()?;
-        let receipt = stored_receipt(self.tx, &RedactedIntent::new(intent)?);
+        let receipt = stored_receipt(self.tx, &RedactedIntent::new(intent)?, refuse_remediated);
         // A key held under another digest, which answers `Conflict`, proves its commit as a receipt does.
         let proves = matches!(receipt, Ok(Some(_)) | Err(KernelError::Conflict));
         if let (true, Some(store)) = (proves, self.previewed) {
@@ -1244,7 +1262,7 @@ impl KernelStore {
         intent: CommitIntent,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     ) -> Result<CommitReceipt, KernelError> {
-        self.commit_inner(intent, operation, || Ok(()), None, None)
+        self.commit_inner(intent, false, operation, || Ok(()), None, None)
     }
 
     #[cfg(feature = "test-support")]
@@ -1253,7 +1271,14 @@ impl KernelStore {
         intent: CommitIntent,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     ) -> Result<CommitReceipt, KernelError> {
-        self.commit_inner(intent, operation, || Err(KernelError::Fault), None, None)
+        self.commit_inner(
+            intent,
+            false,
+            operation,
+            || Err(KernelError::Fault),
+            None,
+            None,
+        )
     }
 
     /// `commit` takes the writer with `Mutex::lock`, which has no timeout.
@@ -1285,11 +1310,15 @@ impl KernelStore {
     /// instead of sleeping inside SQLite. `stopped` is checked while acquiring or replacing
     /// the pooled writer, while waiting for SQLite's write lock, and again before admission.
     /// It need not be relayed to `budget`. Once admitted, the transaction runs to its own outcome.
+    ///
+    /// With `refuse_remediated`, a key whose commit wrote a decision that a later commit remediated answers `Conflict`
+    /// under every digest, ahead of `operation` and of any row of the store, so no answer confirms a guess of the erased text.
     pub fn commit_with_cancellable_wait(
         &self,
         budget: &crate::applicability::EvalBudget,
         stopped: impl Fn() -> bool,
         intent: CommitIntent,
+        refuse_remediated: bool,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     ) -> Result<CommitReceipt, KernelError> {
         let stopped = || stopped() || budget.is_exhausted();
@@ -1298,6 +1327,7 @@ impl KernelStore {
         }
         self.commit_inner(
             intent,
+            refuse_remediated,
             operation,
             || Ok(()),
             Some(budget.acquire_limit()),
@@ -1313,13 +1343,21 @@ impl KernelStore {
         intent: CommitIntent,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     ) -> Result<CommitReceipt, KernelError> {
-        self.commit_inner(intent, operation, || Ok(()), Some(limit.clone()), None)
+        self.commit_inner(
+            intent,
+            false,
+            operation,
+            || Ok(()),
+            Some(limit.clone()),
+            None,
+        )
     }
 
     /// `limit` of `None` waits for the writer without a bound.
     fn commit_inner(
         &self,
         intent: CommitIntent,
+        refuse_remediated: bool,
         operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
         after_events: impl FnOnce() -> Result<(), KernelError>,
         limit: Option<AcquireLimit>,
@@ -1336,6 +1374,7 @@ impl KernelStore {
             &mut writer,
             self,
             intent,
+            refuse_remediated,
             transaction_id,
             operation,
             after_events,
@@ -1908,7 +1947,7 @@ pub(crate) fn recorded_receipt(
     tx: &Transaction<'_>,
     intent: &PreparedIntent,
 ) -> Result<Option<CommitReceipt>, KernelError> {
-    stored_receipt(tx, &intent.0)
+    stored_receipt(tx, &intent.0, false)
 }
 
 /// `PreparedIntent` reuses a single redaction across receipt lookups and commits.
@@ -1942,9 +1981,12 @@ impl PreparedIntent {
 
 /// The receipt a repeat of `intent` replays; a stored key under a different
 /// digest is `Conflict`, since the caller reused an identity for other bytes.
+/// With `refuse_remediated`, so is a key whose commit wrote a decision that was
+/// remediated since. That is asked ahead of the digest, so every digest takes one road.
 fn stored_receipt(
     tx: &Transaction<'_>,
     intent: &RedactedIntent,
+    refuse_remediated: bool,
 ) -> Result<Option<CommitReceipt>, KernelError> {
     let Some((digest, commit_seq, result)) = tx
         .query_row_cached(
@@ -1964,6 +2006,9 @@ fn stored_receipt(
     else {
         return Ok(None);
     };
+    if refuse_remediated && wrote_remediated_decision(tx, commit_seq)? {
+        return Err(KernelError::Conflict);
+    }
     if digest != intent.request_digest {
         return Err(KernelError::Conflict);
     }
@@ -1974,11 +2019,34 @@ fn stored_receipt(
     }))
 }
 
+/// Whether a later commit remediated a decision that the commit `commit_seq` inserted, or corrected another into. It
+/// reads change events and not `created_commit_seq`: a fold's survivor was created by an earlier commit, and a domain
+/// that this commit created can be remediated while its decisions keep their text.
+pub(crate) fn wrote_remediated_decision(
+    tx: &Transaction<'_>,
+    commit_seq: i64,
+) -> Result<bool, KernelError> {
+    tx.query_row_cached(
+        "SELECT EXISTS(SELECT 1 FROM change_event
+          WHERE commit_seq>?1 AND change_kind=?4 AND object_id IN (
+            SELECT object_id FROM change_event WHERE commit_seq=?1 AND change_kind IN (?2,?3)))",
+        params![
+            commit_seq,
+            super::DECISION_INSERT_KIND,
+            super::DECISION_CORRECT_KIND,
+            super::OPERATOR_REMEDIATION_KIND,
+        ],
+        |row| row.get(0),
+    )
+    .map_err(map_sqlite)
+}
+
 #[allow(clippy::too_many_arguments)]
 fn commit_prepared_with_writer(
     writer: &mut Connection,
     store: &KernelStore,
     intent: RedactedIntent,
+    refuse_remediated: bool,
     transaction_id: String,
     operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     after_events: impl FnOnce() -> Result<(), KernelError>,
@@ -1996,7 +2064,7 @@ fn commit_prepared_with_writer(
     // it failed, and a commit there would be one more that is durable and answered as failed.
     store.record_acknowledged_tip(&tx)?;
 
-    if let Some(receipt) = stored_receipt(&tx, &intent)? {
+    if let Some(receipt) = stored_receipt(&tx, &intent, refuse_remediated)? {
         let repair_alignment = commit_affects_alignment(&tx, receipt.commit_seq)?;
         tx.commit().map_err(map_sqlite)?;
         if repair_alignment {
@@ -2265,6 +2333,7 @@ pub(crate) fn commit_intent_with_writer(
         writer,
         store,
         intent.0,
+        false,
         transaction_id,
         operation,
         after_events,
@@ -3170,10 +3239,12 @@ fn rewrite_user_version(writer: &mut Connection, lease_epoch: u64) -> Result<(),
 }
 
 /// [`commit_prepared_with_writer`] under the store's watch: every intent commit runs through here.
+#[allow(clippy::too_many_arguments)]
 fn commit_watched(
     writer: &mut Connection,
     store: &KernelStore,
     intent: RedactedIntent,
+    refuse_remediated: bool,
     transaction_id: String,
     operation: impl FnOnce(&mut Envelope<'_>) -> Result<String, KernelError>,
     after_events: impl FnOnce() -> Result<(), KernelError>,
@@ -3184,6 +3255,7 @@ fn commit_watched(
             writer,
             store,
             intent,
+            refuse_remediated,
             transaction_id,
             operation,
             after_events,

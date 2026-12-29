@@ -11,7 +11,7 @@ import {
 } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
-import { dirname, join, relative } from "node:path";
+import { basename, dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -94,6 +94,15 @@ const PAYLOAD_TARBALL = [
 ]
     .map((path) => `package/${path}`)
     .sort();
+const { pi } = JSON.parse(
+    readFileSync(join(rootDir, "release/production-inputs.lock.json"), "utf8"),
+).harnesses as {
+    pi: { closure: { manifest_path: string }; also_qualified?: { closure: { manifest_path: string } }[] };
+};
+/** The files of each pinned Pi, which setup and doctor of the CLI compare a Pi with. */
+const PI_MANIFESTS = [pi, ...(pi.also_qualified ?? [])].map(
+    ({ closure }) => `package/dist/${basename(closure.manifest_path)}`,
+);
 const TEST_FILE = /\.test\./;
 type Pattern = string | RegExp;
 interface TarballRule {
@@ -156,8 +165,9 @@ const TARBALL_RULES: Record<string, TarballRule> = {
             "package/package.json",
             "package/dist/index.js",
             "package/dist/dispatch.js",
+            ...PI_MANIFESTS,
         ],
-        ships: ["package/dist/index.js", "package/dist/dispatch.js"],
+        ships: ["package/dist/index.js", "package/dist/dispatch.js", ...PI_MANIFESTS],
         omits: [TEST_FILE],
     },
     "@eidnara/shm-native": {
