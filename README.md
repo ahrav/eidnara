@@ -193,6 +193,7 @@ sessions, and a long session keeps working inside its context window.
   compaction, and nothing says so. For all of them take `/fork` and choose the last prompt from before the compaction:
   the new session has everything that stood ahead of that prompt. This helps behind an `/undo` as well.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
+  In a standard installation the memory and the history of every project are in `$XDG_DATA_HOME/eidnara/context`.
   Text is redacted for secrets before it is stored. The model that summarizes gets what you and the agent wrote, and the
   pieces of a tool's output that it is shown, as they stand, with the secrets in them; of a tool that you name in
   `retention.transient_tools` it gets no output. In the command, the path or the
@@ -650,7 +651,8 @@ What a fresh install does:
   makes no memory of what a drop took, also when its session is opened again within 30 days. A fork that you made of
   that session can offer the messages again, and so can the session itself where you delete it and bring it back. Where
   you turned `memory_reviewer.enabled` on, turn it off first and leave it off for 30 days: its reviews read what you
-  said from the store of sources, which serves it that long, removes its file no sooner than 14 days after the commit
+  said from the store of sources, which serves it that long in a standard installation, and can serve it longer where
+  the two admission records of the search index are installed, removes its file no sooner than 14 days after the commit
   that retires it, though it can do so sooner where you delete the session in OpenCode, keeps a message for as long as a
   stored memory cites it, and is left as it is by a drop, so they can send what you dropped and change a memory by it.
   The review of one memory that is under way at that moment goes on. What a model has

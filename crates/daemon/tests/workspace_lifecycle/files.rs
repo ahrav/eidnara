@@ -6,8 +6,11 @@ use daemon::kernel_route_fixtures::commit_request;
 use portable_gateway::unmapped_root;
 use serde_json::{Value, json};
 
+use super::route::write;
 use super::scene::*;
+use super::support::data_files::holding;
 use super::support::direct_host::{FixtureProcess, Launch, request_json, wait_for_store};
+use super::support::kernel_daemon::{self, KernelDaemon, StartOptions, state_kind};
 
 const SESSION: &str = "operator";
 
@@ -108,4 +111,49 @@ async fn an_erase_leaves_no_file_with_the_text_of_any_revision() {
     assert_gone(&root, &texts);
     assert_holds(&root, &neighbour, KERNEL_STORE);
     daemon.shutdown();
+}
+
+/// In a standard installation the memory of each of two projects and what a user typed in a session stand in files of
+/// `eidnara/context`, and in no other file of the data home. It rejects a store that lies elsewhere, and a file beside
+/// that directory that takes one of the texts.
+#[tokio::test]
+async fn the_memory_and_the_history_stand_in_the_context_directory_alone() {
+    let settings = tempfile::tempdir().unwrap();
+    std::fs::create_dir(settings.path().join("eidnara")).unwrap();
+    let summarizer = json!({"history_summarizer": {"model": "fixture/m"}});
+    let file = settings.path().join("eidnara/eidnara.jsonc");
+    std::fs::write(file, summarizer.to_string()).unwrap();
+    let daemon = KernelDaemon::start_with(StartOptions {
+        harness: "opencode".to_owned(),
+        config_home: Some(settings.path().to_owned()),
+        ..StartOptions::default()
+    })
+    .await;
+    write(&daemon, "ours", vec![insert("ours-1", "ours")]).await;
+    let session = kernel_daemon::SESSION;
+    let another = tempfile::tempdir().unwrap();
+    let route = daemon.bind_root(8, another.path()).await;
+    let theirs = vec![insert("theirs-1", "theirs")];
+    let theirs = commit_request(another.path(), session, "theirs", theirs, vec![]);
+    let answer = daemon.call_on(route, theirs).await;
+    assert_eq!(state_kind(&answer), "available", "{answer}");
+    let typed = prose("typed", 12);
+    let pass = json!({
+        "method": "transform", "kind": "transform", "boundary": null, "base_revision": "base-1",
+        "session_id": session, "serializer_profile": "opencode-aisdk", "render_config": "cfg0",
+        "tool_present": true,
+        "native_messages": [{
+            "info": {"id": "msg-1", "sessionID": session, "role": "user", "time": {"created": 1}},
+            "parts": [{"id": "part-1", "type": "text", "text": typed}],
+        }],
+    });
+    let served = daemon.call(pass).await;
+    assert_eq!(served["committed"], true, "{served}");
+
+    let texts = [&*prose("ours", 12), &*prose("theirs", 12), &*typed];
+    for (text, files) in texts.iter().zip(holding(daemon.data_home(), &texts)) {
+        assert!(!files.is_empty(), "{text}");
+        let in_context = |file: &String| file.starts_with("eidnara/context/");
+        assert!(files.iter().all(in_context), "{text}: {files:?}");
+    }
 }
