@@ -778,11 +778,12 @@ async fn a_fold_over_a_transient_answer_is_shown_its_size_and_its_tools_alone() 
 /// The harness can take the result out of the window and keep the answer, as Pi's own compaction does: it cuts at an
 /// assistant message and never at a result. The daemon still keeps nothing of the answer then, also where the harness
 /// folds the session and its passes store no other identity, and where no pass has seen the answer behind a message of its
-/// own. A daemon that knows the answer by what stands ahead of it takes it for any other message.
+/// own. A daemon that knows the answer by what stands ahead of it takes it for any other message. Where no pass has shown the
+/// daemon the result, or the answer beside it, the answer is any other message.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn an_answer_stays_withheld_once_its_result_has_left_the_window() {
     let needles = needles("pi");
-    for (is_native, seen) in [(true, 5), (true, 3), (false, 5)] {
+    for (is_native, seen) in [(true, 5), (true, 3), (false, 5), (false, 0)] {
         for is_listed in [true, false] {
             let case = format!("native: {is_native}, seen: {seen}, listed: {is_listed}");
             let (handler, store, dir, project) =
@@ -797,7 +798,10 @@ async fn an_answer_stays_withheld_once_its_result_has_left_the_window() {
             let mut first = request("pi", &rows[..seen], 0, 1_000);
             first["mid_turn"] = json!(true);
             first["suffix_follows"] = json!(seen == 3);
-            pass(&handler, first).await;
+            if seen > 0 {
+                pass(&handler, first).await;
+            }
+            let is_withheld = is_listed && seen > 0;
             let kept = [
                 &[row("pi", "s1", "ask")],
                 &rows[3..],
@@ -808,7 +812,14 @@ async fn an_answer_stays_withheld_once_its_result_has_left_the_window() {
                 pass(&handler, request("pi", &kept, 0, 1_000)).await;
             }
             let found = found_below(dir.path(), &needles);
-            assert_eq!(found.is_empty(), is_listed, "{case}: {found:#?}");
+            assert_eq!(found.is_empty(), is_withheld, "{case}: {found:#?}");
+            let tagged = "store.db:tags.source_bytes: \"copper";
+            let is_tagged = !is_native && !is_withheld;
+            assert_eq!(
+                found.iter().any(|found| found.contains(tagged)),
+                is_tagged,
+                "{case}"
+            );
             let stored = store.all_block_identities_for_test(SESSION).into_keys();
             let of_the_answer: &[&str] = if is_listed { &["a2", "r2"] } else { &[] };
             assert!(
@@ -817,7 +828,7 @@ async fn an_answer_stays_withheld_once_its_result_has_left_the_window() {
             );
             assert_eq!(
                 queued(&dir).contains(&"a2".to_owned()),
-                !is_listed,
+                !is_withheld,
                 "{case}"
             );
         }
@@ -1310,10 +1321,25 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
     let mut capped = window(&shown[..3]);
     capped["suffix_follows"] = json!(true);
     pass(&handler, capped).await;
-    let taken = commit("eight", "assistant", create("eight", "plain words")).await;
+    let eight = create("eight", REMINDED);
+    let digest = sha256_hex(eight.to_string().as_bytes()).into_bytes();
+    let taken = commit("eight", "assistant", eight).await;
     assert_eq!(taken["state"]["kind"], "available", "{taken}");
-    let taken = note(json!({ "action": "write", "content": "plain words" })).await;
+    let taken = note(json!({ "action": "write", "content": REMINDED })).await;
     assert_eq!(taken["isError"], false, "{taken}");
+    // Each stores what it wrote, as any such write does.
+    let text = ("the text".to_owned(), REMINDED.as_bytes().to_vec());
+    let found = found_below(dir.path(), &[text, ("the digest".to_owned(), digest)]);
+    for place in [
+        "decisions.decision_payload: the text",
+        "notes.content: the text",
+        "commit_log.request_digest: the digest",
+    ] {
+        assert!(
+            found.iter().any(|found| found.contains(place)),
+            "{place}: {found:#?}"
+        );
+    }
     // A to-do list can be an argument of the answer there, and a later pass reads it.
     let listed_there = json!({ "method": "todo_state.set", "session_id": SESSION, "owner_message_id": "c9",
         "state_json": json!([{ "id": "1", "content": TODO, "status": "pending", "priority": "high" }]).to_string() });

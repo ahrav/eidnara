@@ -3125,22 +3125,23 @@ text, reasoning and tool-call arguments. Several results carried in that request
 harness records several model steps in one message, the rule follows the step that answers the result. A step that broke
 off ahead of the answer, because the provider refused it, the person aborted it or its process ended, is withheld as the
 answer is, and the next step is the answer. Where the provider ran the transient tool within a step, what the step says
-behind the result is the answer. The daemon neither writes nor summarizes that content, and writes no digest of it. The
-History Summarizer is shown `A: [answer withheld; bytes=N]` in its place and `TC: <tool>` for each of its calls, and
-source capture publishes no unit of it. A later message that is not itself withheld is kept as any message is, also
-where it repeats the content. The result of a to-do call in the transient answer is withheld as a transient result, even
-where the harness records it as a later message, but it does not itself cause another answer to be withheld unless its
-tool is transient on the route. When the tool list is nonempty, invalid or unreadable, an assistant fragment sent to
-`memory.capture` can enter the queue only after a committed pass classifies its message as durable. Until then the
-daemon holds it in memory alone, under a bound in count and in bytes, and it drops it when its route ends or is bound
-again or its session is deleted, at a restart, past that bound, where a pass shows that its message holds a transient
-answer, and where, at the pass that classifies its message as durable, capture is off for the session, the message is
-passed over for its time, or `memory.capture` would answer `project_mismatch` for it. Where the queue is full, the store
-fails or the user's file does not answer in time, the fragment stays held for a later pass that classifies its message
-as durable. So a session's last assistant message is queued only when a later request of the session follows it. A pass
-that answers `PASSTHROUGH` classifies no message. A transient fragment is skipped, and `accepted` does not acknowledge
-durable queueing of a held or skipped fragment. Neither plugin's search returns a hit from content withheld under this
-rule.
+behind the result is the answer. The daemon neither writes nor summarizes that content, and writes no digest of it, but
+for a memory or note write that a call of the answer makes and that Section 7.19 does not refuse. The History Summarizer
+is shown `A: [answer withheld; bytes=N]` in its place and `TC: <tool>` for each of its calls, and source capture
+publishes no unit of it. A later message that is not itself withheld is kept as any message is, also where it repeats
+the content. An answer that first reaches the daemon in a window that no longer holds the result can be kept as any
+message is. The result of a to-do call in the transient answer is withheld as a transient result, even where the harness
+records it as a later message, but it does not itself cause another answer to be withheld unless its tool is transient
+on the route. When the tool list is nonempty, invalid or unreadable, an assistant fragment sent to `memory.capture` can
+enter the queue only after a committed pass classifies its message as durable. Until then the daemon holds it in memory
+alone, under a bound in count and in bytes, and it drops it when its route ends or is bound again or its session is
+deleted, at a restart, past that bound, where a pass shows that its message holds a transient answer, and where, at the
+pass that classifies its message as durable, capture is off for the session, the message is passed over for its time, or
+`memory.capture` would answer `project_mismatch` for it. Where the queue is full, the store fails or the user's file
+does not answer in time, the fragment stays held for a later pass that classifies its message as durable. So a session's
+last assistant message is queued only when a later request of the session follows it. A pass that answers `PASSTHROUGH`
+classifies no message. A transient fragment is skipped, and `accepted` does not acknowledge durable queueing of a held
+or skipped fragment. Neither plugin's search returns a hit from content withheld under this rule.
 
 Of the selected reference memories, up to
 32 are ranked by BM25 (k1 1.2, b 0.75, over the project's memory summaries)
