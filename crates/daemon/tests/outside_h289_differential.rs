@@ -1755,11 +1755,15 @@ fn compared(scripted: &[Value], real: &[Value], verdicts: &[Value; 2]) -> Option
 
 struct Lane {
     out: PathBuf,
-    /// The real build and its provider, made at the first case and anew behind a case in which the provider failed.
-    real: Option<(Build, BuildProvider)>,
-    /// The cases that the real build has served: a store that holds many cases' rows answers more slowly, so the lane
+    /// The real builds and their providers, each made at its first case and anew behind a case in which the provider
+    /// failed: the second serves the control in which a real build is held against a real build.
+    real: [Option<(Build, BuildProvider)>; 2],
+    /// The cases that the real builds have served: a store that holds many cases' rows answers more slowly, so the lane
     /// takes a new build with a new data root every forty cases.
     served: u64,
+    /// Which two providers the lane holds against each other: `scripted-real`, or one of the two controls in which a
+    /// provider is held against itself, `scripted-scripted` and `real-real`, as `H289_PAIR` names them.
+    pair: String,
     tag: String,
     runs: u64,
 }
@@ -1769,11 +1773,51 @@ impl Lane {
         std::fs::create_dir_all(out.join("load")).expect("the lane's directory");
         Self {
             out: out.to_owned(),
-            real: None,
+            real: [None, None],
             served: 0,
+            pair: std::env::var("H289_PAIR").unwrap_or_else(|_| "scripted-real".to_owned()),
             tag: tag.to_owned(),
             runs: 0,
         }
+    }
+
+    /// The case on a scripted provider of its own: the verdict and the stream.
+    fn on_scripted(cases: &[portable_conformance::Case]) -> (Value, Vec<Value>) {
+        let mut scripted = ScriptedProvider::both_versions();
+        let mut recorder = Recorder {
+            inner: &mut scripted,
+            events: Vec::new(),
+        };
+        let report = run(&mut recorder, cases, HOST_REVISION);
+        let verdict = serde_json::to_value(&report.cases[0].result).expect("a verdict encodes");
+        (verdict, normalised(&recorder.events))
+    }
+
+    /// The case on the real build of a slot: the verdict and the stream. A provider that failed is stopped.
+    fn on_real(
+        &mut self,
+        slot: usize,
+        cases: &[portable_conformance::Case],
+    ) -> (Value, Vec<Value>) {
+        let (_, provider) = self.real[slot].get_or_insert_with(|| {
+            let build = Build::new();
+            let provider = build.provider();
+            (build, provider)
+        });
+        let mut recorder = Recorder {
+            inner: provider,
+            events: Vec::new(),
+        };
+        let report = run(&mut recorder, cases, HOST_REVISION);
+        let verdict = serde_json::to_value(&report.cases[0].result).expect("a verdict encodes");
+        let stream = normalised(&recorder.events);
+        let failed = verdict["reason"]
+            .as_str()
+            .is_some_and(|reason| reason.contains("provider failed"));
+        if failed {
+            self.stop_slot(slot);
+        }
+        (verdict, stream)
     }
 
     /// Loads `case` as a case file under a workspace name of this run alone and runs it on both providers.
@@ -1792,56 +1836,42 @@ impl Lane {
             Ok(cases) => cases,
             Err(refused) => return Played::Refused(refused.reason),
         };
-        let verdict = |report: portable_conformance::Report| {
-            serde_json::to_value(&report.cases[0].result).expect("a verdict encodes")
-        };
-        let mut scripted = ScriptedProvider::both_versions();
-        let mut recorder = Recorder {
-            inner: &mut scripted,
-            events: Vec::new(),
-        };
-        let first = verdict(run(&mut recorder, &cases, HOST_REVISION));
-        let scripted = normalised(&recorder.events);
         if self.served >= 40 {
             self.stop();
         }
         self.served += 1;
-        let (_, provider) = self.real.get_or_insert_with(|| {
-            let build = Build::new();
-            let provider = build.provider();
-            (build, provider)
-        });
-        let mut recorder = Recorder {
-            inner: provider,
-            events: Vec::new(),
+        let (first, one) = match self.pair.as_str() {
+            "real-real" => self.on_real(1, &cases),
+            _ => Self::on_scripted(&cases),
         };
-        let second = verdict(run(&mut recorder, &cases, HOST_REVISION));
-        let real = normalised(&recorder.events);
-        let failed = second["reason"]
-            .as_str()
-            .is_some_and(|reason| reason.contains("provider failed"));
-        if failed {
-            self.stop();
-        }
+        let (second, other) = match self.pair.as_str() {
+            "scripted-scripted" => Self::on_scripted(&cases),
+            _ => self.on_real(0, &cases),
+        };
         let verdicts = [first, second];
-        let parted = compared(&scripted, &real, &verdicts).map(Box::new);
+        let parted = compared(&one, &other, &verdicts).map(Box::new);
         Played::Ran {
             verdicts,
-            streams: [scripted, real],
+            streams: [one, other],
             parted,
         }
     }
 
-    /// Stops the real build's daemon and removes its data root with its scratch directory.
-    fn stop(&mut self) {
-        self.served = 0;
-        if let Some((build, mut provider)) = self.real.take() {
+    fn stop_slot(&mut self, slot: usize) {
+        if let Some((build, mut provider)) = self.real[slot].take() {
             if let Err(ProviderError(said)) = provider.stop() {
                 eprintln!("h289: the provider's stop: {said}");
             }
             drop(provider);
             drop(build);
         }
+    }
+
+    /// Stops each real build's daemon and removes its data root with its scratch directory.
+    fn stop(&mut self) {
+        self.served = 0;
+        self.stop_slot(0);
+        self.stop_slot(1);
     }
 }
 

@@ -28,6 +28,8 @@ H289_OUT=<out> H289_MODE=dir H289_CASE=crates/daemon/tests/outside_h289 $lane --
 H289_OUT=<out> H289_MODE=shrink H289_NAME=<a name> H289_CASE=<out>/cases/seed-5000184.json $lane --exact differential
 # The suite once on each provider and fixture directory, with each report kept whole in <out>/joint/.
 H289_OUT=<out> H289_MODE=joint $lane --exact differential --nocapture
+# The control: one provider held against itself, H289_PAIR=real-real or H289_PAIR=scripted-scripted beside any of the above.
+H289_PAIR=real-real H289_OUT=<out> H289_MODE=run H289_SEEDS=5000000..5000300 $lane --exact differential
 ```
 
 A workspace name in a file here holds the word `UNIQ`, which each run replaces, since one real build refuses a

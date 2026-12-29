@@ -1,8 +1,10 @@
 {
-  "name": "h289 generated case of seed 2000005",
+  "name": "h289 generated case of seed 2001242",
   "steps": [
     {
       "workspace": {
+        "directory": "d1",
+        "existing_project": true,
         "name": "w0UNIQ"
       }
     },
@@ -17,7 +19,7 @@
         "lineage": "eidnara_memory",
         "memory": "zz",
         "rationale": "",
-        "summary": "mike uniform november whiskey bravo",
+        "summary": "alpha sierra bravo tango charlie",
         "workspace": "wzUNIQ",
         "writer": "assistant"
       }
@@ -25,23 +27,23 @@
     {
       "bind": {
         "expect": {
-          "bound": {
-            "version": 2
-          }
+          "bound": {}
         },
-        "gateway": "g1",
-        "host_session": "s1",
+        "gateway": "g0",
+        "host_session": "s0",
         "operations": [
           "find",
           "read",
-          "reach"
+          "reach",
+          "end"
         ],
-        "principal": "p0",
+        "principal": "p1",
         "sources": [
-          "memory"
+          "memory",
+          "host_records",
+          "team"
         ],
         "versions": [
-          1,
           2
         ],
         "workspace": "w0UNIQ"
@@ -58,10 +60,9 @@
             "zz"
           ]
         },
-        "gateway": "g1",
-        "limit": 5,
-        "name": "f11",
-        "query": "bravo",
+        "gateway": "g0",
+        "limit": 6,
+        "query": "bravo alpha",
         "sources": [
           "memory"
         ]
@@ -69,17 +70,36 @@
     },
     {
       "find": {
+        "candidates": [
+          {
+            "fields": [
+              "alpha tango",
+              "sierra tango bravo"
+            ],
+            "key": "hr-0",
+            "revision": 3,
+            "source": "host_records"
+          },
+          {
+            "fields": [
+              "bravo tango sierra"
+            ],
+            "key": "hr-1",
+            "revision": 1,
+            "source": "host_records"
+          }
+        ],
         "deadline_ms": 5000,
         "expect": {
           "excludes": [
             "zz"
           ]
         },
-        "gateway": "g1",
-        "limit": 3,
-        "query": "",
+        "gateway": "g0",
+        "limit": 5,
+        "query": "charlie",
         "sources": [
-          "memory"
+          "host_records"
         ]
       }
     }

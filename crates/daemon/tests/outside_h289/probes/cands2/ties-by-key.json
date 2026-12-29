@@ -1,0 +1,172 @@
+{
+  "name": "h289 probe: candidates ties-by-key",
+  "steps": [
+    {
+      "workspace": {
+        "name": "aUNIQ"
+      }
+    },
+    {
+      "put": {
+        "memory": "m0",
+        "workspace": "aUNIQ",
+        "category": "DECISION",
+        "summary": "alpha bravo",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "put": {
+        "memory": "m1",
+        "workspace": "aUNIQ",
+        "category": "DECISION",
+        "summary": "alpha",
+        "rationale": "",
+        "writer": "assistant",
+        "lineage": "eidnara_memory"
+      }
+    },
+    {
+      "bind": {
+        "gateway": "g",
+        "workspace": "aUNIQ",
+        "principal": "p",
+        "host_session": "s",
+        "versions": [
+          2
+        ],
+        "sources": [
+          "memory",
+          "host_records"
+        ],
+        "operations": [
+          "find",
+          "read"
+        ],
+        "expect": {
+          "bound": {}
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "alpha bravo",
+        "sources": [
+          "host_records",
+          "memory"
+        ],
+        "limit": 10,
+        "deadline_ms": 5000,
+        "candidates": [
+          {
+            "source": "host_records",
+            "key": "b",
+            "revision": 1,
+            "fields": [
+              "alpha"
+            ]
+          },
+          {
+            "source": "host_records",
+            "key": "a",
+            "revision": 1,
+            "fields": [
+              "alpha"
+            ]
+          },
+          {
+            "source": "host_records",
+            "key": "B",
+            "revision": 1,
+            "fields": [
+              "alpha"
+            ]
+          },
+          {
+            "source": "host_records",
+            "key": "é",
+            "revision": 1,
+            "fields": [
+              "alpha"
+            ]
+          },
+          {
+            "source": "host_records",
+            "key": "aa",
+            "revision": 1,
+            "fields": [
+              "alpha"
+            ]
+          }
+        ],
+        "expect": {
+          "includes": [
+            "m0"
+          ]
+        }
+      }
+    },
+    {
+      "find": {
+        "gateway": "g",
+        "query": "alpha bravo",
+        "sources": [
+          "memory",
+          "host_records"
+        ],
+        "limit": 3,
+        "deadline_ms": 5000,
+        "candidates": [
+          {
+            "source": "host_records",
+            "key": "b",
+            "revision": 1,
+            "fields": [
+              "alpha"
+            ]
+          },
+          {
+            "source": "host_records",
+            "key": "a",
+            "revision": 1,
+            "fields": [
+              "alpha"
+            ]
+          },
+          {
+            "source": "host_records",
+            "key": "B",
+            "revision": 1,
+            "fields": [
+              "alpha"
+            ]
+          },
+          {
+            "source": "host_records",
+            "key": "é",
+            "revision": 1,
+            "fields": [
+              "alpha"
+            ]
+          },
+          {
+            "source": "host_records",
+            "key": "aa",
+            "revision": 1,
+            "fields": [
+              "alpha"
+            ]
+          }
+        ],
+        "expect": {
+          "includes": [
+            "m0"
+          ]
+        }
+      }
+    }
+  ]
+}
