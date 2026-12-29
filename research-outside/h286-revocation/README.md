@@ -65,3 +65,5 @@ were equal in every run of an arm; the times show a shape and are no release bui
   -D warnings`, `cargo doc --workspace --no-deps --all-features --locked` under `RUSTDOCFLAGS=-D warnings`, `cargo
   check --workspace --no-default-features --locked`, `cargo fmt --all -- --check`, the comment-marker script), with the
   two refusals that the first runs gave and their cures. The workspace's whole test set was not run.
+- `last/rows-head-0aa116118.tsv`: the rig's fourteen probes in one run at the head `0aa116118` (140 rows), whose cells
+  equal the prototype's earlier whole run outside the timed probe `h286_m` and the column `h286_o`.
