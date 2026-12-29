@@ -2746,6 +2746,47 @@ mod rerun_tests {
         );
     }
 
+    /// Two calls publish one unit alone, and each looks at the store ahead of the other's commit. Rejects the conflict of
+    /// the call that commits second taken for a reused identity, behind which a claim that stands published would be
+    /// left out for good.
+    #[test]
+    fn a_unit_that_another_call_commits_behind_the_preview_is_a_conflict_and_replays() {
+        let (_dir, kernel) = seeded_store();
+        let publisher = publisher(&kernel);
+        let unit = generation(100);
+        let staged = kernel.staged_artifacts_for_test();
+        let (held, holds) = std::sync::mpsc::channel();
+        let (release, released) = std::sync::mpsc::channel::<()>();
+        let mut ends = std::thread::scope(|scope| {
+            let store = &kernel;
+            scope.spawn(move || {
+                store.commit(intent("holds-the-writer"), |_| {
+                    held.send(()).unwrap();
+                    released.recv().unwrap();
+                    Err::<String, _>(KernelError::Busy)
+                })
+            });
+            holds.recv().unwrap();
+            let alone = || publisher.publish_in_one_commit(&unit, 1_000, None);
+            let calls = [scope.spawn(alone), scope.spawn(alone)];
+            // A call stages its bytes behind its preview, and then waits for the writer.
+            while kernel.staged_artifacts_for_test() < staged + 2
+                && !calls.iter().any(|call| call.is_finished())
+            {
+                std::thread::yield_now();
+            }
+            release.send(()).unwrap();
+            calls.map(|call| call.join().unwrap())
+        });
+        ends.sort_by_key(Result::is_err);
+        let [Ok(first), Err(PublishError::Kernel { error, .. })] = &ends else {
+            panic!("{ends:?}");
+        };
+        assert_eq!((first.replayed, *error), (false, KernelError::Conflict));
+        let again = publisher.publish_in_one_commit(&unit, 1_000, None).unwrap();
+        assert_eq!((again.replayed, &again.object_id), (true, &first.object_id));
+    }
+
     #[test]
     fn a_tool_inventory_read_stops_at_an_exhausted_budget() {
         let (_dir, kernel) = seeded_store();

@@ -493,13 +493,21 @@ fn a_damaged_row_or_descriptor_names_no_holder() {
     store.ingest_artifact(other).unwrap();
     let unscoped = request("source-evidence:unscoped", "unscoped");
     store.ingest_artifact(unscoped).unwrap();
-    for (id, scope) in [("unit", Some("ours")), ("unscoped", None)] {
+    let renamed = request("source-evidence:renamed", "renamed");
+    store.ingest_artifact(renamed).unwrap();
+    let described = [
+        ("unit", Some("ours")),
+        ("unscoped", None),
+        ("renamed", Some("ours")),
+    ];
+    for (id, scope) in described {
         let described = store.commit(intent(&format!("source-descriptor:{id}")), |envelope| {
             describe(envelope, id, id, scope)
         });
         described.unwrap();
     }
     assert_eq!(fixture.holder("unit"), Some(fixture.ours.clone()));
+    assert_eq!(fixture.holder("renamed"), Some(fixture.ours.clone()));
 
     let db = Connection::open(fixture.dir.path().join("kernel/kernel.sqlite")).unwrap();
     db.execute_batch(
@@ -508,6 +516,7 @@ fn a_damaged_row_or_descriptor_names_no_holder() {
          WHERE evidence_id='ours';
          UPDATE observations SET evidence_id='other' WHERE evidence_id='unit';
          PRAGMA foreign_keys=OFF;
+         UPDATE observations SET object_id='srcdesc:elsewhere' WHERE evidence_id='renamed';
          INSERT INTO scopes SELECT '','blank',domain_id,created_commit_seq,NULL,NULL,sensitivity_class
              FROM scopes WHERE scope_id='ours';
          INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
@@ -519,6 +528,9 @@ fn a_damaged_row_or_descriptor_names_no_holder() {
     assert_eq!(fixture.holder("unscoped"), None);
     let moved = store.evidence_holder("other");
     assert_eq!(moved, Err(KernelError::CorruptCanonicalRow));
+    // A descriptor that stands under an object id which its own identity does not encode is no writer's word.
+    let renamed = store.evidence_holder("renamed");
+    assert_eq!(renamed, Err(KernelError::CorruptCanonicalRow));
 }
 
 /// A held batch that meets a full device at a commit names it as a single ingest does, and is stored when it is sent

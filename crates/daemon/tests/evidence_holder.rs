@@ -5,8 +5,9 @@
 
 mod support;
 
+use std::fs::Permissions;
 use std::os::unix::ffi::OsStrExt as _;
-use std::os::unix::fs::symlink;
+use std::os::unix::fs::{PermissionsExt as _, symlink};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -685,14 +686,13 @@ fn refused_now_and_published_later(
     }
 }
 
-/// [`refused_now_and_published_later`] where the create of an artifact's temporary file fails with `errno`.
-fn refused_at_the_create(errno: rustix::io::Errno, kind: ArtifactErrorKind) {
+/// [`refused_now_and_published_later`] where `step` of the artifact store fails with `errno`.
+fn refused_at(step: ArtifactStorageStep, errno: rustix::io::Errno, kind: ArtifactErrorKind) {
     let dir = tempfile::tempdir().unwrap();
     let store = KernelStore::open(dir.path().join("kernel")).unwrap();
-    let create = ArtifactStorageStep::TempCreate;
-    store.on_storage_step_for_test(create, move || Some(errno.raw_os_error()));
+    store.on_storage_step_for_test(step, move || Some(errno.raw_os_error()));
     refused_now_and_published_later(&dir, store, kind, |store| {
-        store.on_storage_step_for_test(create, || None);
+        store.on_storage_step_for_test(step, || None);
         store
     });
 }
@@ -700,13 +700,57 @@ fn refused_at_the_create(errno: rustix::io::Errno, kind: ArtifactErrorKind) {
 #[test]
 fn a_claim_that_finds_no_free_file_descriptor_is_refused_by_that_name_and_published_later() {
     let kind = ArtifactErrorKind::IngestionFailClosed;
-    refused_at_the_create(rustix::io::Errno::MFILE, kind);
+    refused_at(
+        ArtifactStorageStep::TempCreate,
+        rustix::io::Errno::MFILE,
+        kind,
+    );
 }
 
+/// The disk is full where the bytes are written, and then where they are given their place in the store.
 #[test]
 fn a_claim_that_finds_the_disk_full_is_refused_by_that_name_and_published_later() {
     let kind = ArtifactErrorKind::StorageExhausted;
-    refused_at_the_create(rustix::io::Errno::NOSPC, kind);
+    for step in [ArtifactStorageStep::TempCreate, ArtifactStorageStep::Rename] {
+        refused_at(step, rustix::io::Errno::NOSPC, kind);
+    }
+}
+
+/// A write of the store that fails for no lack of room closes its ingestion until it is opened again, and the claim that
+/// comes behind it is refused by that name. Rejects a closed store named by the batch's error alone.
+#[test]
+fn a_claim_that_finds_the_ingestion_closed_is_refused_by_that_name_and_published_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("kernel");
+    let store = KernelStore::open(&path).unwrap();
+    let failed = rustix::io::Errno::IO.raw_os_error();
+    store.on_storage_step_for_test(ArtifactStorageStep::TempCreate, move || Some(failed));
+    let kind = ArtifactErrorKind::IngestionFailClosed;
+    refused_now_and_published_later(&dir, store, kind, |store| {
+        drop(store);
+        KernelStore::open(&path).unwrap()
+    });
+}
+
+/// Other bytes stand in the store under the digest of the claim's text. Rejects a damaged object named by the batch's
+/// error alone.
+#[test]
+fn a_claim_whose_bytes_stand_damaged_in_the_store_is_refused_by_that_name_and_published_later() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("kernel");
+    let store = KernelStore::open(&path).unwrap();
+    let digest = format!("{:x}", Sha256::digest(TEXT));
+    let shard = path.join("artifacts/objects").join(&digest[..2]);
+    let object = shard.join(&digest[2..]);
+    std::fs::create_dir_all(&shard).unwrap();
+    std::fs::set_permissions(&shard, Permissions::from_mode(0o700)).unwrap();
+    std::fs::write(&object, "The harbour lights are out.").unwrap();
+    std::fs::set_permissions(&object, Permissions::from_mode(0o600)).unwrap();
+    refused_now_and_published_later(&dir, store, ArtifactErrorKind::CorruptObject, |store| {
+        drop(store);
+        std::fs::remove_file(&object).unwrap();
+        KernelStore::open(&path).unwrap()
+    });
 }
 
 #[test]
@@ -842,6 +886,106 @@ fn a_claim_refused_for_good_waits_for_the_end_of_its_retained_evidence() {
                  (SELECT 1 FROM observations o WHERE o.evidence_id=e.evidence_id)";
     let alone: i64 = db.query_row(alone, [], |row| row.get(0)).unwrap();
     assert_eq!(alone, 0);
+}
+
+/// A claim refused for good whose earlier evidence another live row cites is left out, and that evidence stays for the
+/// row that cites it. Rejects a retirement that a citation refuses taken for one to be tried again, behind which the
+/// consumer passes no later commit.
+#[test]
+fn a_claim_refused_for_good_leaves_the_evidence_that_another_row_cites() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("harbour");
+    std::fs::create_dir(&root).unwrap();
+    let store = Arc::new(KernelStore::open(dir.path().join("kernel")).unwrap());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    decide(&store, &root, TEXT, &[("claim", "memory")]);
+    publisher_as(&store, "claim", ProviderEgress::LocalOnly, Some("9"))();
+    cut_short(&store, publisher_of(&store, "claim"));
+    let db = Connection::open(store.db_path_for_test()).unwrap();
+    let retained = "SELECT evidence_id FROM evidence_meta WHERE created_commit_seq=?1";
+    let retained: String = db
+        .query_row(retained, [store.tip().unwrap()], |row| row.get(0))
+        .unwrap();
+    let cited = store.commit(fixtures::intent("citer"), |envelope| {
+        let (_, scope) = fixtures::ensure_route_scope(envelope, &root)?;
+        let spec = fixtures::memory_decision_spec("citer", &scope, "PROJECT_RULES", "Lit.");
+        envelope.insert_decision(DecisionSpec {
+            evidence_id: Some(retained.clone()),
+            ..spec
+        })?;
+        let classes = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+        envelope.record_admission(fixtures::admission(
+            "citer",
+            EventKind::Other,
+            None,
+            classes,
+        ))?;
+        Ok(String::new())
+    });
+    cited.unwrap();
+
+    let report = run_episode(&store);
+    let reached = matches!(report.end, MaterializationEnd::ReachedTarget);
+    assert!(reached && report.published == 2, "{report:?}");
+    let refused = ClaimExclusion::PublicationRefused(Representation::DecisionSummary);
+    assert!(report.exclusions.contains(&("claim".to_owned(), refused)));
+    let live = "SELECT invalidated_commit_seq IS NULL FROM evidence_meta WHERE evidence_id=?1";
+    let live: bool = db.query_row(live, [&retained], |row| row.get(0)).unwrap();
+    assert!(live, "{retained} was retired under the row that cites it");
+}
+
+/// A claim's summary and its rationale are one text, and an earlier run retained the summary's row alone, which was
+/// retired since. A batch has the rationale cite that row and is refused; alone, the rationale is published with a row of
+/// its own, and the summary alone is left out, as it was before. Rejects a new unit left out for a row that is not its
+/// own.
+#[test]
+fn a_new_unit_beside_a_retired_row_of_equal_text_is_published_with_a_row_of_its_own() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("harbour");
+    std::fs::create_dir(&root).unwrap();
+    let store = Arc::new(KernelStore::open(dir.path().join("kernel")).unwrap());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    let decided = store.commit(fixtures::intent("claim"), |envelope| {
+        let (_, scope) = fixtures::ensure_route_scope(envelope, &root)?;
+        fixtures::ensure_domain(envelope, "memory")?;
+        let mut spec = fixtures::memory_decision_spec("claim", &scope, "PROJECT_RULES", TEXT);
+        spec.payload.rationale = TEXT.to_owned();
+        envelope.insert_decision(spec)?;
+        let classes = (SourceClass::ExplicitUser, TaintClass::UserExplicit);
+        envelope.record_admission(fixtures::admission(
+            "claim",
+            EventKind::Other,
+            None,
+            classes,
+        ))?;
+        Ok(String::new())
+    });
+    decided.unwrap();
+    cut_short(&store, publisher_of(&store, "claim"));
+    let db = Connection::open(store.db_path_for_test()).unwrap();
+    let object = "SELECT object_id FROM evidence_meta";
+    let object: String = db.query_row(object, [], |row| row.get(0)).unwrap();
+    let retired = store.commit(fixtures::intent("retire"), |envelope| {
+        envelope.retire_evidence(&object)?;
+        Ok(String::new())
+    });
+    retired.unwrap();
+
+    let report = run_episode(&store);
+    let reached = matches!(report.end, MaterializationEnd::ReachedTarget);
+    assert!(reached && report.published == 2, "{report:?}");
+    let refused = ClaimExclusion::PublicationRefused(Representation::DecisionSummary);
+    assert_eq!(report.exclusions, [("claim".to_owned(), refused)]);
+    let mut live = db
+        .prepare("SELECT evidence_id FROM evidence_meta WHERE invalidated_commit_seq IS NULL")
+        .unwrap();
+    let live = live.query_map([], |row| row.get(0)).unwrap();
+    let live: Vec<String> = live.map(Result::unwrap).collect();
+    assert_eq!(live.len(), 2, "{live:?}");
+    for evidence_id in live {
+        let holder = store.evidence_holder(&evidence_id).unwrap();
+        assert_eq!(holder, Some(digest_of(&root)));
+    }
 }
 
 /// The message `id` of the project `digest`, whose text is [`TEXT`].
