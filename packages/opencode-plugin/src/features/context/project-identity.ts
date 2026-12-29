@@ -561,9 +561,69 @@ function gitRootDirectory(canonical: string): string | null {
     }
 }
 
+/**
+ * The root of the process's own working directory where the runtime could not decode its name. A name that is no
+ * UTF-8 reads with U+FFFD in the place of each invalid byte, so two directories can read alike, and a root taken
+ * from that spelling would give both one project. Where `resolved` is the working directory's spelling and the
+ * directory's bytes are not the UTF-8 of it, the nearest `.git` is looked for along the bytes, as
+ * `nearestGitAncestor` looks along a string. A root whose own bytes are UTF-8 is returned as its text; any other is
+ * spelled with U+FFFD and two hexadecimal digits in the place of each invalid byte and of each byte of a U+FFFD
+ * that the name holds, so that two such directories have two spellings. `undefined` for every other directory,
+ * the bytes of which the runtime does not give.
+ */
+function undecodableWorkingRoot(resolved: string): string | undefined {
+    if (!resolved.includes("\uFFFD")) return undefined;
+    let bytes: Buffer;
+    try {
+        if (resolved !== path.resolve(process.cwd())) return undefined;
+        bytes = realpathSync.native(".", { encoding: "buffer" });
+    } catch {
+        return undefined;
+    }
+    if (bytes.equals(Buffer.from(resolved))) return undefined;
+    let root = bytes;
+    for (let end = bytes.length; end > 0; end = bytes.lastIndexOf(0x2f, end - 1)) {
+        if (existsSync(Buffer.concat([bytes.subarray(0, end), Buffer.from("/.git")]))) {
+            root = bytes.subarray(0, end);
+            break;
+        }
+    }
+    const decoder = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true });
+    let spelled = "";
+    let whole = true;
+    for (let at = 0; at < root.length; ) {
+        // A sequence of UTF-8 is one to four bytes, and the shortest that decodes at `at` is the character there.
+        let character: string | undefined;
+        let length = 0;
+        while (character === undefined && length < 4) {
+            length += 1;
+            try {
+                character = decoder.decode(root.subarray(at, at + length));
+            } catch {
+                // No character in these bytes: a longer sequence is tried, and at four the byte is no UTF-8.
+            }
+        }
+        if (character === undefined) {
+            whole = false;
+            length = 1;
+        }
+        if (character === undefined || character === "\uFFFD") {
+            character = "";
+            for (const byte of root.subarray(at, at + length)) {
+                character += `\uFFFD${byte.toString(16).padStart(2, "0")}`;
+            }
+        }
+        spelled += character;
+        at += length;
+    }
+    return whole ? root.toString("utf8") : spelled;
+}
+
 /** Answers the git worktree root containing `directory`, or the directory's canonical path when no `.git` is found, matching the daemon's canonical project root. */
 export function resolveProjectRootDirectory(directory: string): string {
     const resolved = path.resolve(directory);
+    const undecodable = undecodableWorkingRoot(resolved);
+    if (undecodable !== undefined) return undecodable;
     // Git discovers the repository from the physical path, so a symlinked subtree beneath another checkout belongs to the link target's repository, not the outer one; walking the raw spelling first would find the outer `.git`. The daemon's `ProjectBinding` hashes the root a route opens with after the same `canonical_root` symlink resolution, so a raw spelling would also derive a distinct import identity inside one daemon scope.
     let canonical: string;
     try {
