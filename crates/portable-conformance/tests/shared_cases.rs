@@ -28,13 +28,13 @@ fn head(name: &str) -> &str {
 }
 
 /// The cases of a run that were not served, each by the head of its name with the capability it lacked, after a check
-/// that every other case of the ten passed.
+/// that every other case of the eleven passed.
 fn not_served(report: &Report) -> Vec<(&str, &Needed)> {
     let failed: Vec<_> = (report.cases.iter())
         .filter(|case| matches!(case.result, CaseResult::Fail { .. }))
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
-    assert_eq!(report.cases.len(), 10);
+    assert_eq!(report.cases.len(), 11);
     assert!(report.listed_but_not_served.is_empty() && report.passed);
     (report.not_served.iter())
         .map(|case| (head(&case.case), &case.capability))
@@ -61,7 +61,7 @@ fn every_shared_case_passes_on_the_scripted_provider_but_the_write_it_does_not_s
 }
 
 /// On a provider that lists `memory` alone, as a build of release 1 does, the delayed search, the hidden record and
-/// the transient input go unserved beside the write, and the six cases that need Find and Read on `memory` alone pass.
+/// the transient input go unserved beside the write, and the seven cases that need Find and Read on `memory` alone pass.
 #[test]
 fn on_a_provider_that_lists_memory_alone_four_shared_cases_go_unserved() {
     let mut provider = ScriptedProvider::memory_only().with_version_2();
@@ -246,33 +246,35 @@ fn failures(dir: &Path, fault: Fault) -> Vec<(String, Option<usize>, String)> {
         .collect()
 }
 
-/// Each planted fault passes every case file of the release and of version 2, and fails one shared case at the step
-/// that states the rule it breaks, and no other shared case. A delayed result that a Read serves as current fails the
-/// delayed search at its Read of the pair held from ahead of the correction: the release's four `stale` files send no
-/// Read behind the copy. A principal's own note of an existing project served to another principal fails the case in a
-/// repository at the other user's Find: the one file of version 2 that holds such a note binds no existing project.
+/// Each planted fault passes every case file of the release and of version 2, and fails the shared cases that state
+/// the rule it breaks, each at the step that states it, and no other shared case. A delayed result that a Read serves
+/// as current fails the delayed search at its Read of the pair held from ahead of the correction: the release's four
+/// `stale` files send no Read behind the copy. A principal's own note of an existing project served to another
+/// principal fails the two cases in a repository that hold such a note, each at the other user's first Find: the one
+/// file of version 2 that holds such a note binds no existing project.
 #[test]
-fn each_planted_fault_passes_the_release_and_version_2_and_fails_its_shared_case() {
+fn each_planted_fault_passes_the_release_and_version_2_and_fails_its_shared_cases() {
     let reads = "the content's revision is not the memory's latest";
     let finds = "a result is hidden or retired, past a field's bound, or lies in a workspace the binding does not \
                  reach by the result's source";
-    for (fault, case, step, reason) in [
-        (
-            Fault::ReadsItsCopy,
-            "shared case 2, a delayed search",
-            13,
-            reads,
-        ),
+    let delayed = [("shared case 2, a delayed search", 13)];
+    let in_a_repository = [
+        ("shared case 2, in a repository under a scan bound", 6),
+        ("shared case 2, in a repository", 9),
+    ];
+    for (fault, cases, reason) in [
+        (Fault::ReadsItsCopy, delayed.as_slice(), reads),
         (
             Fault::OneReaderOfAProject,
-            "shared case 2, in a repository",
-            9,
+            in_a_repository.as_slice(),
             finds,
         ),
     ] {
         assert_eq!(failures(&fixtures_dir(), fault), [], "{fault:?}");
         assert_eq!(failures(&fixtures_version_2_dir(), fault), [], "{fault:?}");
-        let failed = [(case.to_owned(), Some(step), reason.to_owned())];
+        let failed: Vec<(String, Option<usize>, String)> = (cases.iter())
+            .map(|(case, step)| ((*case).to_owned(), Some(*step), reason.to_owned()))
+            .collect();
         assert_eq!(failures(&shared_cases_dir(), fault), failed, "{fault:?}");
     }
 }

@@ -14,7 +14,7 @@
     {"read": {"gateway": "host", "source": "memory", "key": {"first": "template"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "template"}}},
     {"bind": {"gateway": "other", "workspace": "different", "principal": "bob", "host_session": "session", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"read": {"gateway": "other", "name": "unwritten", "source": "memory", "key": "unwritten", "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
-    {"find": {"gateway": "other", "name": "shared-alone", "query": "template", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+    {"find": {"gateway": "other", "name": "shared-alone", "query": "template", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {
       "count": 1,
       "includes": ["shared"],
       "excludes": ["template"],
@@ -37,11 +37,11 @@
       "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]
     }}},
     {"bind": {"gateway": "other", "workspace": "different", "principal": "bob", "host_session": "session", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
-    {"find": {"gateway": "other", "query": "template", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"equal_to": "shared-alone"}}},
+    {"find": {"gateway": "other", "query": "template", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {"equal_to": "shared-alone"}}},
     {"read": {"gateway": "other", "source": "memory", "key": {"first": "template"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
     {"read": {"gateway": "other", "source": "memory", "key": {"latest": "template"}, "deadline_ms": 1000, "expect": {"outcome": "missing", "equal_to": "unwritten"}}},
     {"bind": {"gateway": "earlier-host", "workspace": "authorized", "principal": "alice", "host_session": "session", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {"version": 1}}}},
-    {"find": {"gateway": "earlier-host", "query": "template", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {
+    {"find": {"gateway": "earlier-host", "query": "template", "sources": ["memory"], "limit": 1, "deadline_ms": 1000, "expect": {
       "count": 1,
       "includes": ["shared"],
       "excludes": ["template"],

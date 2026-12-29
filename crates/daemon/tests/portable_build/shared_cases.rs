@@ -66,7 +66,7 @@ fn every_shared_case_passes_on_a_real_build_but_the_three_it_does_not_serve() {
         .filter(|case| case.result != CaseResult::Pass)
         .collect();
     assert!(failed.is_empty(), "{failed:#?}");
-    assert_eq!(served.count(), 7);
+    assert_eq!(served.count(), 8);
     assert!(report.listed_but_not_served.is_empty() && report.passed);
 }
 
@@ -126,6 +126,7 @@ fn the_shared_cases_answer_alike_on_the_scripted_provider_and_a_real_build() {
         names,
         [
             "shared case 2, in a repository, the principal's limit",
+            "shared case 2, in a repository under a scan bound",
             "shared case 2, in a repository",
             "shared case 2, outside a repository",
             "shared case 3, a fresh run behind a restriction of the record",
@@ -235,6 +236,7 @@ fn the_shared_cases_a_tool_call_carries_give_the_same_results_through_the_tool_m
         [
             "shared case 2, a delayed search",
             "shared case 2, in a repository, the principal's limit",
+            "shared case 2, in a repository under a scan bound",
             "shared case 2, in a repository",
             "shared case 2, outside a repository",
             "shared case 3, a fresh run behind a restriction of the record's class",
@@ -254,7 +256,10 @@ fn the_shared_cases_a_tool_call_carries_give_the_same_results_through_the_tool_m
             .map(|case| case.result == CaseResult::Pass)
             .collect()
     };
-    assert_eq!(served(&through), [false, true, true, true, false, true]);
+    assert_eq!(
+        served(&through),
+        [false, true, true, true, true, false, true]
+    );
     let asked = (cases.iter().zip(served(&through)))
         .filter(|(_, passed)| *passed)
         .flat_map(|(case, _)| &case.steps)
@@ -262,7 +267,7 @@ fn the_shared_cases_a_tool_call_carries_give_the_same_results_through_the_tool_m
         .count();
     assert_eq!(calls, "call\n".repeat(asked), "one call for each step");
     println!(
-        "{asked} Finds and Reads of four shared cases went through the tool mode as tool calls"
+        "{asked} Finds and Reads of five shared cases went through the tool mode as tool calls"
     );
 }
 
