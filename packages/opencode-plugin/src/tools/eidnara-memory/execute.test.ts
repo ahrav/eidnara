@@ -1,4 +1,5 @@
 import { describe, expect, setSystemTime, test } from "bun:test";
+import vector from "../../../../../crates/daemon/tests/fixtures/memory-tool-ids.json";
 import { HostCallError } from "../../shared/host-client/errors";
 import { KernelClient, LaneFullError } from "../../shared/kernel-client";
 import { MemoryInputError, renderAntiMemoryContent } from "../../shared/kernel-client/anti-memory";
@@ -20,26 +21,21 @@ const ANTI_MEMORY = {
     rejectionReason: "it creates split ownership",
 };
 
+interface Commit {
+    intent: { operation_key: string };
+    operations: { spec: object }[];
+}
+
 interface CommitReply {
     outcome: string;
     objectId: string;
     objects: string[];
 }
 
-function harness() {
-    const kernel = new FakeKernel();
+function harness(kernel = new FakeKernel(), projectRoot = PROJECT, sessionId = SESSION) {
     const transport = new FakeKernelTransport(kernel);
-    const client = new KernelClient({
-        transport,
-        enabled: true,
-        sessionId: SESSION,
-        projectRoot: PROJECT,
-    });
+    const client = new KernelClient({ transport, enabled: true, sessionId, projectRoot });
     return { kernel, transport, client };
-}
-
-function identityFor(toolCallId: string): EidnaraMemoryWriteIdentity {
-    return { sessionId: SESSION, toolCallId };
 }
 
 /** The wrappers pass raw arguments through when schema parsing fails, so the executor can receive `null` where the type says `string | undefined`. */
@@ -53,13 +49,14 @@ function run(
     args: EidnaraMemoryArgs,
     toolCallId: string,
     signal?: AbortSignal,
+    sessionId = SESSION,
 ): Promise<string> {
     return executeEidnaraMemory({
         client,
         ...(signal ? { signal } : {}),
         args: { ...args, action },
         action,
-        identity: identityFor(toolCallId),
+        identity: { sessionId, toolCallId },
         actor: EIDNARA_MEMORY_ACTOR,
         disputeAdmitted: false,
     });
@@ -77,6 +74,120 @@ async function createOne(client: KernelClient): Promise<string> {
     expect(reply.objectId.startsWith("mem_")).toBe(true);
     return reply.objectId;
 }
+
+/** A client of the shared vector's session at `projectRoot`, and one call of the tool on it under the vector's call id. */
+function vectorTool(kernel: FakeKernel, projectRoot: string) {
+    const { transport, client } = harness(kernel, projectRoot, vector.session);
+    const call = (action: EidnaraMemoryAction, args: EidnaraMemoryArgs) =>
+        run(client, action, args, vector.call, undefined, vector.session);
+    return { transport, client, call };
+}
+
+/** The spec that a build whose ids hold no root wrote for the vector's call, with `summary` at `sourceRevision`. */
+function earlierSpec(summary: string, sourceRevision: number) {
+    return {
+        ...vector.earlier,
+        domain_id: "memory",
+        decision_kind: "NAMING",
+        payload: { summary, rationale: "" },
+        source_id: "eidnara_memory",
+        source_revision: sourceRevision,
+    };
+}
+
+const EARLIER_CALL = {
+    actor: EIDNARA_MEMORY_ACTOR,
+    operationId: `${vector.session}\u001f${vector.call}`,
+    cause: vector.call,
+};
+
+/** The operation key of that call, for an earlier build and for this one:
+ * `printf 'plugin\x1fagent:opencode\x1fses-1\x1fcall-1' | sha256sum`. */
+const CALL_KEY = "0d1f0127c2cf97267a4643227fd55e2ab27eeb5e5fd18e33bc3ec5b0424e0719";
+
+describe("the ids of a write", () => {
+    test("one session id and call id give two ids in two projects, and both records stand", async () => {
+        const kernel = new FakeKernel();
+        const args: EidnaraMemoryArgs = { category: "NAMING", content: CONTENT };
+        for (const { root, ...ids } of vector.projects) {
+            const { transport, call } = vectorTool(kernel, root);
+            const reply = JSON.parse(await call("create", args)) as CommitReply;
+            expect(reply.outcome).toBe("applied");
+            const commit = transport.calls[0]?.body as Commit;
+            expect(commit.operations[0]?.spec).toMatchObject(ids);
+        }
+        expect(kernel.liveRows()).toHaveLength(2);
+        // An identity may hold its two fields as getters of its class.
+        const identity = Object.create({
+            get sessionId() {
+                return vector.session;
+            },
+            get toolCallId() {
+                return vector.call;
+            },
+        }) as EidnaraMemoryWriteIdentity;
+        const [first] = vector.projects;
+        const { client, transport } = harness(undefined, first?.root, vector.session);
+        const input = { client, args, identity, actor: EIDNARA_MEMORY_ACTOR };
+        await executeEidnaraMemory({ ...input, action: "create", disputeAdmitted: false });
+        const { root: _, ...ids } = first ?? { root: "" };
+        const sent = transport.calls[0]?.body as Commit;
+        expect(sent.intent.operation_key).toBe(CALL_KEY);
+        expect(sent.operations[0]?.spec).toMatchObject(ids);
+        // A path may hold the separator of the digest's fields.
+        const { call } = vectorTool(kernel, "/srv/a\u001fb");
+        expect(JSON.parse(await call("create", args))).toMatchObject({ outcome: "applied" });
+    });
+
+    test("a create that an earlier build delivered answers operation_key_reused and its record keeps its id", async () => {
+        const kernel = new FakeKernel();
+        const { transport, client, call } = vectorTool(kernel, "/srv/acme/app");
+        await client.create(earlierSpec(CONTENT, 1), EARLIER_CALL);
+        const again = await call("create", { category: "NAMING", content: CONTENT });
+        expect(again).toStartWith("Error: The operation key was already used");
+        const keys = transport.calls.map(({ body }) => (body as Commit).intent.operation_key);
+        expect(keys).toEqual([CALL_KEY, CALL_KEY]);
+        const { object_id: objectId } = vector.earlier;
+        const got = await call("get", { objectIds: [objectId] });
+        expect(JSON.parse(got)).toMatchObject({ memories: [{ objectId, content: CONTENT }] });
+        expect(kernel.liveRows()).toHaveLength(1);
+    });
+
+    test("a revise and a merge that an earlier build delivered send no commit and find their targets gone", async () => {
+        const targets = ["mem_a", "mem_b"];
+        const revised = { objectId: "mem_a", content: "Both." };
+        const merged = { objectIds: targets, category: "NAMING", content: "Both." };
+        for (const [action, count, args] of [
+            ["revise", 1, revised],
+            ["merge", 2, merged],
+        ] as const) {
+            const kernel = new FakeKernel();
+            const { transport, client, call } = vectorTool(kernel, "/srv/acme/app");
+            const named = targets.slice(0, count);
+            for (const objectId of named) {
+                kernel.seedDecision({ object_id: objectId, decision_kind: "NAMING", summary: "." });
+            }
+            const spec = earlierSpec("Both.", 2);
+            const first = await client.commit({
+                ...EARLIER_CALL,
+                tokens: named.map((id) => ({ object_id: id, known_as_of: kernel.tip })),
+                operations: named.map((id) => ({
+                    op: "supersede_decision" as const,
+                    replaced_object_id: id,
+                    spec,
+                })),
+            });
+            expect(first.state.kind).toBe("available");
+            const sent = transport.calls.length;
+            await expect(call(action, args as EidnaraMemoryArgs)).rejects.toThrow(
+                `memory not found or not visible from this project: ${named.join(", ")}`,
+            );
+            const later = transport.calls.slice(sent).map(({ method }) => method);
+            expect(later).not.toContain("kernel.commit");
+            expect(kernel.liveRows().map((row) => row.object_id)).toEqual([spec.object_id]);
+        }
+    });
+});
 
 describe("executeEidnaraMemory", () => {
     test("get by explicit id returns the created content", async () => {
@@ -338,7 +449,7 @@ describe("executeEidnaraMemory", () => {
     });
 
     test("a create replay recovered from the row reports the creating commit as knownAsOf", async () => {
-        const { kernel, client } = harness();
+        const { kernel, transport, client } = harness();
         const args: EidnaraMemoryArgs = { category: "REJECTED_APPROACH", antiMemory: ANTI_MEMORY };
         try {
             setSystemTime(new Date("2026-01-01T12:00:00Z"));
@@ -370,6 +481,15 @@ describe("executeEidnaraMemory", () => {
             expect(second.commitSeq).toBe(first.commitSeq);
             expect(second.knownAsOf).toBe(first.commitSeq);
             expect(second.objects).toEqual(first.objects);
+            // The answer to this delivery's own first send is lost too, so the client's second send meets the used key.
+            const send = transport.call.bind(transport);
+            transport.call = async (args) => {
+                transport.call = send;
+                await send(args);
+                throw new HostCallError("outcome_unknown", "dropped", "connection_dropped");
+            };
+            const third = await run(client, "create", args, "call-anti-replay");
+            expect(JSON.parse(third)).toEqual(second);
             expect(kernel.liveRows()).toHaveLength(3);
         } finally {
             setSystemTime();
@@ -392,7 +512,7 @@ describe("executeEidnaraMemory", () => {
             };
             setSystemTime(new Date("2026-01-03T12:00:00Z"));
             expect(await run(client, "create", args, "call-anti-masked")).toStartWith(
-                `Error: The operation key was reused with a different request digest. A call with this tool-call id has already written ${first.objectId}.`,
+                `Error: The operation key was already used. A call with this tool-call id has already written ${first.objectId}.`,
             );
             expect(kernel.liveRows()).toHaveLength(1);
         } finally {
@@ -483,7 +603,7 @@ describe("executeEidnaraMemory", () => {
             "call-shared-identity",
         );
         expect(text).toStartWith(
-            `Error: The operation key was reused with a different request digest. A call with this tool-call id has already written ${revised.objectId}.`,
+            `Error: The operation key was already used. A call with this tool-call id has already written ${revised.objectId}.`,
         );
         expect(kernel.liveRows()).toHaveLength(1);
     });

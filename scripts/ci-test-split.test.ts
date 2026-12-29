@@ -5,46 +5,67 @@ import { Glob } from "bun";
 
 const ROOT = join(import.meta.dir, "..");
 
-test("each Rust test target runs in the tests of exactly one job", () => {
-    const { jobs } = Bun.YAML.parse(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")) as {
-        jobs: Record<
-            "test-shards" | "eval-campaign",
-            {
-                strategy?: { matrix: { include: { targets: string }[] } };
-                steps: { name?: string; run?: string }[];
-            }
-        >;
-    };
-    const tests = (job: "test-shards" | "eval-campaign") =>
-        jobs[job].steps.filter((step) => step.name === "Tests").map((step) => step.run ?? "");
-    const shards = jobs["test-shards"].strategy?.matrix.include ?? [];
-    const commands = [
-        ...shards.flatMap(({ targets }) =>
-            tests("test-shards").map((run) => run.replace("${{ matrix.targets }}", targets)),
-        ),
-        ...tests("eval-campaign"),
-    ];
-    expect(commands).toHaveLength(3);
-    for (const command of commands) {
-        expect(command).toContain("--workspace");
-        expect(command).toContain("--all-features");
-        // Cargo negates a set with `!` alone, and Bun with `^` as well.
-        expect(command).not.toContain("[^");
-    }
-    for (const kind of ["--lib", "--bins", "--examples", "--benches"]) {
-        expect(commands.filter((command) => command.split(/\s+/).includes(kind))).toHaveLength(1);
-    }
+type Job = {
+    strategy?: { matrix: { include: { targets: string }[] } };
+    steps: { name?: string; run?: string }[];
+};
 
-    const patterns = commands.map((command) => {
-        const named = [...command.matchAll(/--test[ =]['"]?([^\s'"]+)/g)].map((match) => new Glob(match[1] ?? ""));
-        return (target: string) => named.some((glob) => glob.match(target));
+// The tests run on two compilers, and each run is divided among two jobs.
+for (const [compiler, cargo, args, names] of [
+    [
+        "the pinned compiler",
+        "cargo +1.98",
+        "nextest run --profile ci --workspace --all-features --locked",
+        ["test-shards", "eval-campaign"],
+    ],
+    [
+        "the stable compiler",
+        "cargo +${{ needs.changes.outputs.stable }}",
+        "test --workspace --all-features --locked",
+        ["stable", "stable-tests"],
+    ],
+] as const) {
+    test(`each Rust test target runs in the tests of exactly one job on ${compiler}`, () => {
+        const { jobs } = Bun.YAML.parse(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")) as {
+            jobs: Record<string, Job | undefined>;
+        };
+        const commands = names.flatMap((name) => {
+            const job = jobs[name];
+            const runs = (job?.steps ?? []).filter((step) => step.name === "Tests").map((step) => step.run ?? "");
+            const shards = job?.strategy?.matrix.include;
+            if (!shards) return runs;
+            return shards.flatMap(({ targets }) => runs.map((run) => run.replace("${{ matrix.targets }}", targets)));
+        });
+        // One more argument, as `--exclude` or the name of a test, can take tests out of a share, and `--all-targets`
+        // runs those of the others again. So each command is this list, and behind it the choice of its targets alone.
+        expect(commands).toHaveLength(3);
+        for (const command of commands) {
+            expect(command).toStartWith(`${cargo} ${args} `);
+            expect(command.slice(`${cargo} ${args}`.length).trimEnd()).toMatch(
+                /^(?: --(?:lib|bins|examples|benches|test '[^' ]+'))+$/,
+            );
+            // Cargo negates a set with `!` alone, and Bun with `^` as well.
+            expect(command).not.toContain("[^");
+        }
+        // The steps beside the tests share their build directory, so they call the same compiler.
+        const steps = names.flatMap((name) => jobs[name]?.steps ?? []).map((step) => step.run ?? "");
+        const calls = steps.flatMap((run) => run.match(/cargo ["']?\+(?:\$\{\{.*?\}\}|\S+)/g) ?? []);
+        expect([...new Set(calls)]).toEqual([cargo]);
+        for (const kind of ["--lib", "--bins", "--examples", "--benches"]) {
+            expect(commands.filter((command) => command.split(/\s+/).includes(kind))).toHaveLength(1);
+        }
+
+        const patterns = commands.map((command) => {
+            const named = [...command.matchAll(/--test[ =]['"]?([^\s'"]+)/g)].map((match) => new Glob(match[1] ?? ""));
+            return (target: string) => named.some((glob) => glob.match(target));
+        });
+        const targets = ["crates/*/tests/*.rs", "crates/*/tests/*/main.rs"]
+            .flatMap((files) => [...new Glob(files).scanSync(ROOT)])
+            .map((file) => file.replace(/^.*\/tests\//, "").replace(/(\/main)?\.rs$/, ""));
+        expect(targets).toEqual(expect.arrayContaining(["kernel_proofs", "portable_gateway"]));
+        // A target that a later change adds can begin with any of these.
+        const later = [..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"];
+        const lost = [...targets, ...later].filter((name) => patterns.filter((runs) => runs(name)).length !== 1);
+        expect(lost).toEqual([]);
     });
-    const targets = ["crates/*/tests/*.rs", "crates/*/tests/*/main.rs"]
-        .flatMap((files) => [...new Glob(files).scanSync(ROOT)])
-        .map((file) => file.replace(/^.*\/tests\//, "").replace(/(\/main)?\.rs$/, ""));
-    expect(targets).toEqual(expect.arrayContaining(["kernel_proofs", "portable_gateway"]));
-    // A target that a later change adds can begin with any of these.
-    const later = [..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"];
-    const lost = [...targets, ...later].filter((name) => patterns.filter((runs) => runs(name)).length !== 1);
-    expect(lost).toEqual([]);
-});
+}

@@ -35,6 +35,7 @@ import {
     parseCandidatesResponse,
     parseChainHeads,
     parseCommitResponse,
+    parseContestMarks,
     parsePreviewResponse,
     parseQueryResponse,
     parseReadResponse,
@@ -225,11 +226,14 @@ export interface CandidatesArgs extends CallOptions {
 export type CandidatesResult = KernelResult<CandidatesPayload>;
 
 /**
- * A read projected to the value injectors and status surfaces carry: the
- * state, the rows (empty unless `available`), and the snapshot position the
- * rows were read at (`null` unless `available`).
+ * A read projected to the value injectors and status surfaces carry: the state, the rows, and the snapshot position the
+ * rows were read at. Without an `available` read there are no rows and no position, but for one case: where
+ * `leavesCanonicalRows` holds of the gate's state, `readSearchMemorySnapshot` puts the rows and the position of an ungated
+ * read under that state.
  */
 export interface KernelMemorySnapshot {
+    /** Those of `rows` that a person marked stale, `atLeast` where not every row that can be was asked about. `null` where the daemon did not say; absent where no row can be, and where nobody asked. */
+    markedStale?: { ids: ReadonlySet<string>; atLeast: boolean } | null;
     state: MemoryState;
     rows: ReadRow[];
     knownAsOf: number | null;
@@ -585,14 +589,15 @@ export class KernelClient {
                 : { connectionIdentity: invoked.connectionIdentity };
         const parsed = parse(invoked.raw);
         if (parsed.state.kind !== "available" || parsed.payload === null) {
-            // A daemon-produced negative state is taken as proof that a mutating request was not applied, but for two answers where a definitive-looking error would invite a fresh-identity retry. An undecodable response proves nothing: the commit may have succeeded and only its receipt was lost to a malformed payload. An `admission_policy` behind a reissue proves nothing of the first send: a route whose memory is off refuses ahead of the receipt lookup. An `unavailable` behind a reissue is still returned as it came, though a store that is not open looked for no receipt either.
+            // A daemon-produced negative state is taken as proof that a mutating request was not applied, but for three answers where a definitive-looking error would invite a fresh-identity retry. An undecodable response proves nothing: the commit may have succeeded and only its receipt was lost to a malformed payload. An `admission_policy` behind a reissue proves nothing of the first send: a route whose memory is off refuses ahead of the receipt lookup. Nor does an `operation_key_reused` behind a reissue, which sends the same digest: it says that the key is used, as where the first send was applied and its memory erased since. An `unavailable` behind a reissue is still returned as it came, though a store that is not open looked for no receipt either.
             const undecodable =
                 (parsed.state.kind === "invalid" && parsed.state.reason === "unrecognized_state") ||
                 (parsed.state.kind === "available" && parsed.payload === null);
             const refusedBehindReissue =
                 invoked.reissued &&
                 parsed.state.kind === "invalid" &&
-                parsed.state.reason === "admission_policy";
+                (parsed.state.reason === "admission_policy" ||
+                    parsed.state.reason === "operation_key_reused");
             if ((undecodable || refusedBehindReissue) && options.mutating) {
                 return { result: { state: nonAvailable(unavailable("outcome_unknown")) } };
             }
@@ -661,11 +666,26 @@ export class KernelClient {
         return this.transport.connectionIdentity?.();
     }
 
-    /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. The answer only adds to rows that are read already, so a caller that names no deadline waits 2 s for it at most. */
+    /** A budget on this client's clock, for calls that share it. */
+    startDeadline(timeoutMs: number): Deadline {
+        return Deadline.start(timeoutMs, this.clock);
+    }
+
+    /** Which of `objectIds`, 1 to 64, the daemon holds as marked stale. A read's row says that it is labeled and not why. The answer is the tip's, also for rows read at an older snapshot: a mark made since is the person's later word, and it counts for each id asked about. */
     async staleMarks(
         args: CallOptions & { objectIds: readonly string[] },
     ): Promise<KernelResult<{ stale: string[] }>> {
-        return await this.chain({ ...args, deadlineMs: args.deadlineMs ?? 2_000 }, parseStaleMarks);
+        return await this.chain(args, parseStaleMarks);
+    }
+
+    /** The tip's own-head cautions and unread ids for contest excerpts, in 2 s at most where the caller names no deadline. */
+    async contestMarks(
+        args: CallOptions & { objectIds: readonly string[] },
+    ): Promise<KernelResult<{ marked: string[]; unread: string[] }>> {
+        return await this.chain(
+            { ...args, deadlineMs: args.deadlineMs ?? 2_000 },
+            parseContestMarks,
+        );
     }
 
     /** One `retrieval.query` ranking within the call's deadline. Each attempt floors the remaining monotonic budget to whole milliseconds for `remaining_ms`, which the daemon decodes as a `u64`. A ranking has no side effects, so an ambiguous transport outcome reissues once. */

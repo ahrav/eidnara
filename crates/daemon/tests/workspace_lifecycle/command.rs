@@ -20,7 +20,7 @@ use super::scene::*;
 use super::support::data_files::rows_holding;
 use super::support::direct_host::{FixtureProcess, request_json, wait_for_store};
 use super::support::gateway_process::{
-    GatewayProcess, bind, ended, erase_command, find, handle_of, read,
+    GatewayProcess, bind, ended, erase_command, find, gateway_command, handle_of, put, read,
 };
 
 const DONE: &str = "eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed\n";
@@ -197,6 +197,36 @@ async fn a_done_erase_with_joined_records_exits_0() {
     assert_eq!(gateway.finish().0, 0);
     erased("whole", &["one", "two"]);
     assert_eq!(payload(&root, "two")["summary"], prose("two", 12));
+    daemon.shutdown();
+}
+
+/// A seeding statement sent again prints what its first send printed. Behind the erase of the memory that it wrote it is
+/// refused as a reused key, with status 1 and nothing on standard output, and the statement of a memory that stands
+/// still prints its first line.
+#[tokio::test]
+async fn a_seeding_statement_is_refused_behind_the_erase_of_the_memory_it_wrote() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let daemon = start(&root);
+    std::fs::write(root.join("eidnara/portable-seeding.marker"), b"").expect("the marker");
+    let project = unmapped_root("workspace-a");
+    // The read waits until the store is open.
+    let request = read_request(&project, "operator", "explicit_search", None);
+    send(&daemon, &project, request).await;
+    let seed = |name: &str| {
+        let statement = put("workspace-a", name, &format!("the words of {name}"));
+        ended(gateway_command(&root, &["--seed", &statement]))
+    };
+    let (first, stands) = (seed("first"), seed("stands"));
+    assert_eq!((first.0, stands.0), (0, 0), "{first:?} {stands:?}");
+    assert_eq!(seed("first"), first);
+
+    let key = printed(&first.1)["object_id"].as_str().unwrap().to_owned();
+    let erase = erase_in(&root, &["--workspace", "workspace-a"], &key);
+    assert_eq!(erase, applied(0, done()));
+    let refused = "eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written\n";
+    assert_eq!(seed("first"), (1, String::new(), refused.to_owned()));
+    assert_eq!(seed("stands"), stands);
     daemon.shutdown();
 }
 

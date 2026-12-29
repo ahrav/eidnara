@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { HostCallError, HostClient } from "../../shared/host-client";
 import * as hostLifecycle from "../../shared/host-lifecycle";
 import { connectionFilePath } from "../../shared/host-lifecycle/paths";
+import { setSessionOutdated } from "../../shared/host-lifecycle/unconfirmed-daemon";
 import {
     ConnectionIdentityChangedError,
     isAvailable,
@@ -21,6 +22,8 @@ import {
 import { FakeKernel, FakeKernelTransport } from "../../shared/kernel-client-testing/fake-kernel";
 import * as logger from "../../shared/logger";
 import { renderMemoryList } from "../../shared/memory-list";
+import { UPDATED_SENTENCE } from "../../testing/updated-package";
+import { executeEidnaraMemory } from "../../tools/eidnara-memory/execute";
 import { executeEidnaraSearch } from "../../tools/eidnara-search/execute";
 import { summariesCall } from "../../tools/eidnara-search/session-summaries";
 import {
@@ -455,7 +458,7 @@ describe("createKernelTransport full lane translation", () => {
     });
 });
 
-describe("a start that a running daemon refused", () => {
+describe("a refused start", () => {
     // Written by hand from the start notice that the user reads.
     const SENTENCE =
         "The daemon that runs is not confirmed as this install's. It can be from before an upgrade. " +
@@ -465,12 +468,18 @@ describe("a start that a running daemon refused", () => {
         "Then open the harness. If this comes back and you use two harnesses, install the same release for both.";
 
     test.each([
-        ["running", "native_payload_invalid", true],
-        ["running", "incompatible_daemon", true],
-        ["running", "authentication_failed", false],
-        ["stopped", "native_payload_invalid", false],
-        ["stopped", "incompatible_daemon", false],
-    ] as const)("is told by its cause to a caller, the list and a search: %s, %s", async (state, reason, isUnconfirmed) => {
+        ["running", "native_payload_invalid", "as it was", SENTENCE],
+        ["running", "incompatible_daemon", "as it was", SENTENCE],
+        ["running", "authentication_failed", "as it was", undefined],
+        ["stopped", "native_payload_invalid", "as it was", undefined],
+        ["stopped", "incompatible_daemon", "as it was", undefined],
+        ["running", "incompatible_daemon", "updated", UPDATED_SENTENCE],
+        ["stopped", "native_payload_invalid", "updated", UPDATED_SENTENCE],
+        ["stopped", "authentication_failed", "updated", undefined],
+    ] as const)("is told by its cause to a caller, the tools and the list: %s, %s, package %s", async (state, reason, found, said) => {
+        const isUpdated = found === "updated";
+        const isUnconfirmed = said !== undefined;
+        setSessionOutdated(isUpdated);
         let asked = 0;
         let now: string = state;
         // The pause is a second at first, and a slow host may take longer between two calls.
@@ -502,12 +511,12 @@ describe("a start that a running daemon refused", () => {
                         body: { method: "session.status" },
                     })
                     .then(String, ({ code, message }) => [code, message]);
-            const refused = isUnconfirmed ? SENTENCE : `managed daemon demand failed: ${reason}`;
+            const refused = said ?? `managed daemon demand failed: ${reason}`;
             expect(await failed()).toEqual([reason, refused]);
             // The second call meets the pause that the first one began.
             const [code, paused] = await failed();
             expect(code).toBe("EIDNARA_HOST_CONNECTION_BACKOFF");
-            if (isUnconfirmed) expect(paused).toBe(SENTENCE);
+            if (isUnconfirmed) expect(paused).toBe(said);
             else expect(paused).toStartWith("daemon connection backoff active for another ");
             expect(asked).toBe(1);
 
@@ -527,13 +536,22 @@ describe("a start that a running daemon refused", () => {
                 projectRoot: PROJECT,
                 request: { page: 1, words: [] },
             });
-            expect(list?.text).toBe(`${SENTENCE} (unavailable:daemon_unconfirmed)`);
+            expect(list?.text).toBe(`${said} (unavailable:daemon_unconfirmed)`);
+            const got = await executeEidnaraMemory({
+                client: kernel,
+                args: { action: "get", objectIds: ["mem_asked"] },
+                action: "get",
+                identity: { sessionId: SESSION, toolCallId: "call-get" },
+                actor: "a test",
+                disputeAdmitted: false,
+            });
+            expect(got).toBe(`Error: ${said}`);
             const found = await executeEidnaraSearch(
                 { kernelClient: () => kernel, resolveProjectPath: () => PROJECT },
                 { query: "tabs", sources: ["memory"] },
                 { sessionID: SESSION, directory: "/tmp" },
             );
-            expect(found).toEqual({ status: "invalid", text: `Error: ${SENTENCE}` });
+            expect(found).toEqual({ status: "invalid", text: `Error: ${said}` });
             const summaries = await executeEidnaraSearch(
                 {
                     kernelClient: () => kernel,
@@ -543,13 +561,17 @@ describe("a start that a running daemon refused", () => {
                 { query: "tabs", sources: ["session"] },
                 { sessionID: SESSION, directory: "/tmp" },
             );
-            expect(summaries).toEqual({ status: "invalid", text: `Error: ${SENTENCE}` });
+            expect(summaries).toEqual({ status: "invalid", text: `Error: ${said}` });
 
-            // Once the other daemon has ended, the same reason is told by its code again.
+            // Once the other daemon has ended, the same reason is told by its code again. An update lasts.
             now = "stopped";
             module.endBackoff();
-            expect(await failed()).toEqual([reason, `managed daemon demand failed: ${reason}`]);
+            expect(await failed()).toEqual([
+                reason,
+                isUpdated ? said : `managed daemon demand failed: ${reason}`,
+            ]);
         } finally {
+            setSessionOutdated(false);
             clock.mockRestore();
             policy.mockRestore();
         }

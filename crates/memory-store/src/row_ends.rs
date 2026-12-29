@@ -84,8 +84,10 @@ const SWEPT: RowEnd = Clock("delete_aged", "STAGING_RETENTION_MS");
 const STATE: FamilyRows = Kind("cache_state", "a session's", Words, &[DELETE, DESCENT]);
 const PASS_TRACE: FamilyRows = All("pass_trace", Words, &[DELETE]);
 const PASS_ENDS: &[RowEnd] = &[DELETE, RESET, DESCENT, Displaced("commit_transform")];
+/// The result of a tool that the user lists as transient has a fixed word here in the place of its digest.
 const IDENTITIES: FamilyRows = All("block_identities", Digest("identities"), PASS_ENDS);
 const FRONTIERS: FamilyRows = All("overlay_frontiers", Neither, &[DELETE, DESCENT]);
+/// The row of a result of a tool that the user lists as transient holds none of its words.
 const TAGS: FamilyRows = All("tags", Words, &[DELETE, DESCENT]);
 const MARKS: FamilyRows = All("temporal_marks", Words, &[DELETE, DESCENT]);
 const HINTS: FamilyRows = All("user_hints", Words, &[DELETE, DESCENT, SYNC]);
@@ -391,7 +393,7 @@ impl DurableWriteFamily {
                 Kernel("change_event", Words, REFUSED),
                 Kernel("operation_receipts", Words, REFUSED),
                 OBJECTS,
-                Kernel("outbox", Words, &[Uncalled("prune_outbox")]),
+                Kernel("outbox", Words, &[Delivered("prune_outbox")]),
                 KernelKind(
                     "durable_text_redactions",
                     "of a commit and what it writes",
@@ -402,7 +404,7 @@ impl DurableWriteFamily {
                     "durable_text_redactions",
                     "of the outbox",
                     Neither,
-                    &[Uncalled("prune_outbox")],
+                    &[Delivered("prune_outbox")],
                 ),
             ],
             // The overwrite of the name. The row itself stays.
@@ -503,7 +505,7 @@ impl DurableWriteFamily {
             ],
             // The first two kinds hold the text, which each of their ends but the session's own empties: the row is then of
             // the third. A failure or a refusal does so at the cap of attempts alone, and a conflict below the cap turns the
-            // second kind into the first. Of the product's calls a later enqueue alone reads the clocks.
+            // second kind into the first. Of the product's calls a later enqueue and the daemon's pass read the clocks.
             Self::MemoryCapture => &[
                 Kind(
                     "memory_capture_jobs",

@@ -5,8 +5,10 @@ import {
     mkdirSync,
     mkdtempSync,
     readFileSync,
+    renameSync,
     rmSync,
     statSync,
+    symlinkSync,
     writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -279,6 +281,107 @@ describe("PiAdapter settings safety", () => {
         expect(result.message).toContain("is not installed beside @eidnara/cli");
         expect(readFileSync(settingsPath, "utf-8")).toBe(before);
     });
+
+    it("keeps a save between the read and the write, and says so", () => {
+        const settingsPath = tempSettings(`{ "packages": ["npm:other"] }`);
+        const saved = `{ "packages": ["npm:theirs"] }`;
+
+        const result = ensurePiPackageEntry(settingsPath, () => {
+            writeFileSync(settingsPath, saved);
+            return installedPiPackage();
+        });
+
+        expect(readFileSync(settingsPath, "utf-8")).toBe(saved);
+        expect(result).toEqual({
+            ok: false,
+            action: "error",
+            message: `Failed to update ${settingsPath}: ${settingsPath} changed while setup was running, so setup wrote nothing there and that edit is kept. Run \`eidnara setup\` again.`,
+            configPath: settingsPath,
+        });
+    });
+
+    it.if(process.platform !== "win32")(
+        "keeps a save that takes the place of the link to the settings",
+        () => {
+            const settingsPath = tempSettings("");
+            const dotfile = join(settingsPath, "..", "dotfile.json");
+            const before = `{ "packages": ["npm:other"] }`;
+            writeFileSync(dotfile, before);
+            rmSync(settingsPath);
+            symlinkSync(dotfile, settingsPath);
+            const saved = `{ "packages": ["npm:theirs"] }`;
+
+            const result = ensurePiPackageEntry(settingsPath, () => {
+                rmSync(settingsPath);
+                writeFileSync(settingsPath, saved);
+                return installedPiPackage();
+            });
+
+            expect(result.message).toContain(`${settingsPath} changed while setup was running`);
+            expect(readFileSync(settingsPath, "utf-8")).toBe(saved);
+            expect(readFileSync(dotfile, "utf-8")).toBe(before);
+        },
+    );
+
+    it("takes back no save that differs from its own write in a broken byte alone", () => {
+        const settingsPath = tempSettings(JSON.stringify({ name: "\u{fffd}", packages: [] }));
+        const { undo } = ensurePiPackageEntry(settingsPath);
+        const [ahead, behind] = readFileSync(settingsPath, "utf-8").split("\u{fffd}") as [
+            string,
+            string,
+        ];
+        const saved = Buffer.concat([Buffer.from(ahead), Buffer.from([0xff]), Buffer.from(behind)]);
+        writeFileSync(settingsPath, saved);
+
+        expect(() => undo?.()).toThrow(`${settingsPath} changed after setup wrote it`);
+        expect(readFileSync(settingsPath).equals(saved)).toBe(true);
+    });
+
+    it.if(process.platform !== "win32")(
+        "takes back nothing through a link that took the place of the settings",
+        () => {
+            const settingsPath = tempSettings(`{ "packages": [] }`);
+            const { undo } = ensurePiPackageEntry(settingsPath);
+            const written = readFileSync(settingsPath, "utf-8");
+            const other = join(settingsPath, "..", "other.json");
+            writeFileSync(other, written);
+            rmSync(settingsPath);
+            symlinkSync(other, settingsPath);
+
+            expect(() => undo?.()).toThrow(`${settingsPath} changed after setup wrote it`);
+            expect(readFileSync(other, "utf-8")).toBe(written);
+        },
+    );
+
+    it.if(process.platform !== "win32")(
+        "names settings that it made and that were moved with the link to their directory",
+        () => {
+            const settingsPath = tempSettings("");
+            rmSync(settingsPath);
+            const agentDir = join(settingsPath, "..");
+            const [mine, other] = [`${agentDir}-mine`, `${agentDir}-other`];
+            renameSync(agentDir, mine);
+            mkdirSync(other);
+            symlinkSync(mine, agentDir);
+            const { undo } = ensurePiPackageEntry(settingsPath);
+            renameSync(join(mine, "settings.json"), join(other, "settings.json"));
+            rmSync(agentDir);
+            symlinkSync(other, agentDir);
+
+            expect(() => undo?.()).toThrow(`${settingsPath} changed after setup wrote it`);
+            expect(existsSync(join(other, "settings.json"))).toBe(true);
+        },
+    );
+
+    it.if(process.platform !== "win32" && process.getuid?.() !== 0)(
+        "writes over empty settings that it may not open, as its preview says",
+        () => {
+            const settingsPath = tempSettings("");
+            chmodSync(settingsPath, 0o000);
+            expect(previewPiPackageEntry(settingsPath).ok).toBe(true);
+            expect(ensurePiPackageEntry(settingsPath)).toMatchObject({ ok: true, action: "added" });
+        },
+    );
 
     it("aborts plugin updates when existing settings are malformed", async () => {
         const root = mkdtempSync(join(tmpdir(), "eidnara-pi-adapter-"));

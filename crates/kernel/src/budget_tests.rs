@@ -153,6 +153,7 @@ fn a_direct_stop_ends_the_writer_mutex_wait_without_cancelling_the_budget() {
                 &budget,
                 || stop.load(Ordering::Acquire),
                 write_wait_intent("mutex-stop"),
+                false,
                 |_| panic!("the stopped write must not run"),
             );
             send.send(result).unwrap();
@@ -198,6 +199,7 @@ fn a_stopped_sqlite_wait_restores_the_writer_timeout() {
         &budget,
         || store.writer_wait_polls_for_test() > previous,
         write_wait_intent("sqlite-wait-stop"),
+        false,
         |_| panic!("the stopped write must not run"),
     );
     assert_eq!(result.unwrap_err(), KernelError::Deadline);
@@ -249,6 +251,7 @@ fn a_stop_after_begin_rolls_back_and_restores_the_admitted_writer_timeout() {
         &EvalBudget::unbounded(),
         || began.load(Ordering::Acquire),
         write_wait_intent("after-begin-stop"),
+        false,
         |_| panic!("the stop behind BEGIN must refuse admission"),
     );
     assert_eq!(result.unwrap_err(), KernelError::Deadline);

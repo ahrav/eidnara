@@ -401,6 +401,33 @@ describe("the Pi package that setup registers", () => {
         }
     });
 
+    it("goes into no settings that another program saves meanwhile, and setup says so", async () => {
+        const { env, settingsPath, configPath } = settingsWith(`{ "packages": [] }`);
+        const source = installedPiPackage();
+        // The previews ask for the package too, so the last of these saves is the one ahead of the write.
+        let saved = "";
+        const lookup = spyOn(piHelpers, "installedPiPackage").mockImplementation(() => {
+            saved = `{ "packages": ["npm:theirs"], "save": ${lookup.mock.calls.length} }`;
+            writeFileSync(settingsPath, saved);
+            return source;
+        });
+        const prompts = new MockPrompts({ confirms: [true, false] });
+        let code: number;
+        try {
+            code = await runSetup({ prompts, env });
+        } finally {
+            lookup.mockRestore();
+        }
+
+        expect(code).toBe(1);
+        expect(readFileSync(settingsPath, "utf-8")).toBe(saved);
+        expect(existsSync(configPath)).toBe(false);
+        expect(prompts.messages.slice(-2)).toEqual([
+            `error:Failed to update ${settingsPath}: ${settingsPath} changed while setup was running, so setup wrote nothing there and that edit is kept. Run \`eidnara setup\` again.`,
+            "outro:Setup stopped: nothing was changed.",
+        ]);
+    });
+
     it.each([
         ["an empty file", ""],
         ["a byte order mark", `\uFEFF{ "packages": ["npm:other"] }`],
@@ -2002,3 +2029,48 @@ describe("runSetup", () => {
         );
     });
 });
+
+describe.if(process.platform === "linux" && process.arch === "x64")(
+    "the fetch of a Pi for the daemon's own calls",
+    () => {
+        const setUp = async (last: boolean, dryRun = false) => {
+            const root = makeTempRoot();
+            setConfigEnv(root, join(root, ".pi", "agent"));
+            const prompts = new MockPrompts({ confirms: [true, false, last] });
+            const did: unknown[] = [];
+            const env: SetupEnvironment = {
+                detectPiBinary: () => ({ path: "/usr/bin/pi", source: "path" }),
+                getPiVersion: () => "99.0.0",
+                getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+                paths: {
+                    getPiAgentConfigDir: () => join(root, ".pi", "agent"),
+                    getPiUserConfigPath: () => join(root, ".config", "eidnara", "eidnara.jsonc"),
+                    getPiUserExtensionsPath: () => join(root, ".pi", "agent", "settings.json"),
+                },
+                runner: {
+                    root: () => ({ root }),
+                    settle: () => undefined,
+                    hasPi: (_root, pi) => did.push(pi) < 0,
+                    freeBytes: () => undefined,
+                    fetch: async (_root, pi) => void did.push(`for ${pi.path}`),
+                },
+            };
+            const code = await runSetup({ prompts, env, dryRun });
+            const asked = prompts.asked.filter((question) => question.includes("Fetch Pi "));
+            return { code, did, asked: asked.length, said: prompts.messages.join("\n") };
+        };
+
+        it("goes by the settings that setup writes and the Pi that it found, and by a yes", async () => {
+            const looked = { path: "/usr/bin/pi", version: "99.0.0" };
+            expect(await setUp(true)).toMatchObject({
+                code: 0,
+                asked: 1,
+                did: [looked, "for /usr/bin/pi"],
+            });
+            expect(await setUp(false)).toMatchObject({ code: 0, asked: 1, did: [looked] });
+            const dry = await setUp(true, true);
+            expect(dry).toMatchObject({ code: 0, asked: 0, did: [looked] });
+            expect(dry.said).toContain("[dry-run] would ask whether to fetch a Pi ");
+        });
+    },
+);
