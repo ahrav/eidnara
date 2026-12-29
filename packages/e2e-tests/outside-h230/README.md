@@ -12,7 +12,8 @@ the product leaves.
 
 - `drive.ts`: one process with the scripted model, the daemon and one harness. It serves commands from a control
   directory: `open`, `say`, `many`, `cmd` (a slash command), `settle`, `waitfold`, `status`, `route` (a route of the
-  daemon, by hand), `script` (what the model drops, ignores or leaves out of a summary), `hostlog`, `captures`,
+  daemon, by hand), `script` (what the model drops, ignores or leaves out of a summary, and `summaryChars`, the
+  most characters a summary keeps of a message), `hostlog`, `captures`,
   `facts`, `close`, `stop`. The request behind each `say` goes to `<control>/requests/`.
 - `start.sh <pi|opencode> <control>`: starts it in the background. `H230_SCRATCH` names a directory of your own under
   `$TMPDIR`; `H230_FIXTURE` a built `direct_host_fixture` (default: this checkout's release example); `H230_CONFIG`
@@ -23,7 +24,8 @@ the product leaves.
   of memory means, for `eval_runner compare-score`. It reads `rows.json` and `sessions.json` of the control
   directory: the stored rows by asking session (`route` with `kernel.read`) and the sessions' ids (`facts`).
 - `results/raw.tar.xz`: the commands and answers of the seat's runs (`run2-*`: the tip; `run6-*`: both commits of the
-  prototype; `run7-oc` and `trial-oc`: OpenCode with capture off at its start), the daemon's and the plugins' logs,
+  prototype; `run7-oc` and `trial-oc`: OpenCode with capture off at its start; `run8-pi`: a session's own rule behind
+  a fold with short summaries, and capture turned off and on in the user's own file), the daemon's and the plugins' logs,
   the nine requests behind the questions, the records and scores of the comparison, and the times of the traces.
   The made-up token of the redaction miss is taken out of the typed message there.
 
