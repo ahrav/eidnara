@@ -4,11 +4,15 @@ import type { HermeticHostStack } from "../rust-runner/hermetic-host";
 import type { Talk } from "../standing-rules";
 import { AWS_ENV, MODEL, MODEL_REF, type Peers, peerDiagnostics } from "./scenario";
 
-/** Pi over its RPC mode with the plugin that `env` links, one process for each session. */
+/**
+ * Pi over its RPC mode with the plugin that `env` links, one process for each session. `extraEnv` is what the user's
+ * shell has beside.
+ */
 export function piTalk(
     peers: Peers,
     env: PiIsolatedEnv,
     host: HermeticHostStack,
+    extraEnv?: Record<string, string>,
 ): Talk & { close(): Promise<void> } {
     let rpc: PiRpcClient | undefined;
     const diagnostics = (): string =>
@@ -27,6 +31,7 @@ export function piTalk(
             rpc = new PiRpcClient({
                 mockProviderURL: peers.sentinel.http1Url,
                 env,
+                extraEnv,
                 modelContextLimit: 30_000,
                 bedrock: {
                     baseUrl: peers.live.h2Url,
