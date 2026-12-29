@@ -1,0 +1,12 @@
+[proto-opencode-200-32-slow20] 2026-12-29T00:02:05.994Z scripted models at http://127.0.0.1:35215; plan 0:A/m200,40:A/m32; 60 turns of about 1000 tokens; 300 rules
+[proto-opencode-200-32-slow20] 2026-12-29T00:02:06.163Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7xyujvqul4/data (58 bytes)
+[proto-opencode-200-32-slow20] 2026-12-29T00:02:13.799Z seeded 300 rules in 4806 ms
+[proto-opencode-200-32-slow20] 2026-12-29T00:02:13.813Z session ses_d40e5354cffe2NCGfqxfT66hf1
+[proto-opencode-200-32-slow20] 2026-12-29T00:02:15.096Z turn 20 done
+[proto-opencode-200-32-slow20] 2026-12-29T00:02:16.441Z turn 40: the model changes to A/m32 (takes 32000, states 32000, factor 1): the next prompt names pa/m32
+[proto-opencode-200-32-slow20] 2026-12-29T00:03:44.536Z turn 40: not answered (1 refused of 1) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 35473 tokens > 32000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 35473 tokens > 32000 maximum\"}}"}}
+[proto-opencode-200-32-slow20] 2026-12-29T00:03:44.536Z turn 40 done
+[proto-opencode-200-32-slow20] 2026-12-29T00:04:06.015Z turn 47: not answered (1 refused of 1) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 32804 tokens > 32000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 32804 tokens > 32000 maximum\"}}"}}
+[proto-opencode-200-32-slow20] 2026-12-29T00:04:33.649Z turn 56: not answered (1 refused of 1) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 32187 tokens > 32000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 32187 tokens > 32000 maximum\"}}"}}
+[proto-opencode-200-32-slow20] 2026-12-29T00:05:03.020Z turn 60 done
+[proto-opencode-200-32-slow20] 2026-12-29T00:05:05.639Z done 60 of 60 turns; first refused 40; first unanswered 40; 12 refused of 64

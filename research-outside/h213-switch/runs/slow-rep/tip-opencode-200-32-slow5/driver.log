@@ -1,0 +1,10 @@
+[tip-opencode-200-32-slow5] 2026-12-28T23:55:57.870Z scripted models at http://127.0.0.1:41471; plan 0:A/m200,40:A/m32; 60 turns of about 1000 tokens; 300 rules
+[tip-opencode-200-32-slow5] 2026-12-28T23:55:58.043Z daemon up, data root /data/tsw/tmp/h213.UyGNNX/t/opencode-e2e-my7xqyi6mphq/data (58 bytes)
+[tip-opencode-200-32-slow5] 2026-12-28T23:56:05.382Z seeded 300 rules in 4506 ms
+[tip-opencode-200-32-slow5] 2026-12-28T23:56:05.386Z session ses_d40ead477ffeFM4kzZgdAzxqtN
+[tip-opencode-200-32-slow5] 2026-12-28T23:56:06.669Z turn 20 done
+[tip-opencode-200-32-slow5] 2026-12-28T23:56:08.007Z turn 40: the model changes to A/m32 (takes 32000, states 32000, factor 1): the next prompt names pa/m32
+[tip-opencode-200-32-slow5] 2026-12-28T23:56:11.104Z turn 40: not answered (1 refused of 1) {"name":"ContextOverflowError","data":{"message":"prompt is too long: 51945 tokens > 32000 maximum","responseBody":"{\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"prompt is too long: 51945 tokens > 32000 maximum\"}}"}}
+[tip-opencode-200-32-slow5] 2026-12-28T23:56:11.104Z turn 40 done
+[tip-opencode-200-32-slow5] 2026-12-28T23:57:08.631Z turn 60 done
+[tip-opencode-200-32-slow5] 2026-12-28T23:57:11.249Z done 60 of 60 turns; first refused 40; first unanswered 40; 5 refused of 64

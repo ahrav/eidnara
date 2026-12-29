@@ -1,0 +1,14 @@
+{
+  "cell": "tip-pi-200-32-slow5",
+  "harness": "pi",
+  "plan": "0:A/m200,40:A/m32",
+  "rules": 300,
+  "turns": 60,
+  "turnTokens": 1000,
+  "done": 60,
+  "firstRefused": 40,
+  "firstUnanswered": 40,
+  "requests": 65,
+  "refused": 2,
+  "base": "/data/tsw/tmp/h213.UyGNNX/t/pi-e2e-1798502157872-44t2hc"
+}

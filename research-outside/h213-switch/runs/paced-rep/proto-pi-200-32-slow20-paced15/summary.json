@@ -1,0 +1,12 @@
+{
+  "cell": "proto-pi-200-32-slow20-paced15",
+  "harness": "pi",
+  "plan": "0:A/m200,40:A/m32",
+  "rules": 300,
+  "turns": 60,
+  "turnTokens": 1000,
+  "done": 60,
+  "requests": 63,
+  "refused": 0,
+  "base": "/data/tsw/tmp/h213.UyGNNX/t/pi-e2e-1798502525987-aq8e4b"
+}

@@ -98,3 +98,7 @@ seat's host.
 - `proto2-all`: the seventeen cells of OpenCode with a switch on the bundles of both prototypes, a control: the
   turns done, the requests refused and the first refused turn are those of `proto` in sixteen, and
   `opencode-nowin` has one refused request and its 120 turns.
+- `slow-rep`, `paced-rep`: the cells of `slow` and `paced` a second time. The requests refused and the turns
+  without an answer are those of the first run in eleven of the twelve cells; Pi at the tip with 20 seconds a
+  summary and no pause has 8 refused requests and 6 turns in a row in the first run and 6 and 5 in the second.
+  The turn of the switch lasts within about a second of the first run in every cell.
