@@ -1349,16 +1349,17 @@ fn a_case_writes_its_record_where_the_variable_names_a_directory() {
         }
         return table.finish(&names);
     }
-    // The child works in the directory that is counted, so a record under a bare file name is seen there.
+    // The child works in a directory of its own, so a record under a bare file name is seen there and not where the
+    // variable points. The counts are of the named directory and of the working one.
     let written_under = |variable: &str, named: bool| {
-        let directory = private_dir();
+        let (directory, working) = (private_dir(), private_dir());
         let own = std::env::current_exe().expect("this test's program");
         let mut child = std::process::Command::new(own);
         child.args([
             "harness::a_case_writes_its_record_where_the_variable_names_a_directory",
             "--exact",
         ]);
-        child.current_dir(directory.path());
+        child.current_dir(working.path());
         child.env_remove("PORTABLE_ISOLATION_RECORD");
         let name = if named {
             directory.path()
@@ -1368,12 +1369,14 @@ fn a_case_writes_its_record_where_the_variable_names_a_directory() {
         child.env(CHILD, "1").env(variable, name);
         let ended = child.output().expect("the child runs");
         assert!(ended.status.success(), "{ended:?}");
-        let files = std::fs::read_dir(directory.path()).expect("the directory");
-        files.count()
+        [directory, working].map(|at| {
+            let files = std::fs::read_dir(at.path()).expect("the directory");
+            files.count()
+        })
     };
-    assert_eq!(written_under("PORTABLE_ISOLATION_RECORD", true), 1);
-    assert_eq!(written_under("PORTABLE_ISOLATION_RECORDS", true), 0);
-    assert_eq!(written_under("PORTABLE_ISOLATION_RECORD", false), 0);
+    assert_eq!(written_under("PORTABLE_ISOLATION_RECORD", true), [1, 0]);
+    assert_eq!(written_under("PORTABLE_ISOLATION_RECORDS", true), [0, 0]);
+    assert_eq!(written_under("PORTABLE_ISOLATION_RECORD", false), [0, 0]);
 }
 
 /// A case that ends without its last step fails, which the same case with that step does not; one that fails at a
