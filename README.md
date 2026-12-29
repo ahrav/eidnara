@@ -1259,9 +1259,12 @@ session file holds the summaries.
 4. Start the harness processes again and check what each host resolves.
 
 To take one workspace's memory out of use and keep it, archive it: `eidnara-host workspace archive --workspace <id>
---operator <id>`. Its people are then served as with memory off, and `eidnara-host workspace restore` with the same
-arguments brings back what stood. `memory.enabled` in the daemon's user file is no archive of one workspace: it turns
-memory off for every workspace of the data root.
+--operator <id>`. Its people are then served as with memory off, what they type is not read into memory later, and
+`eidnara-host workspace restore` with the same arguments brings back what stood. `memory.enabled` in the daemon's user
+file is no archive of one workspace: it turns memory off for every workspace of the data root.
+
+A project's own file is no archive either: what is typed while it says no can still be read into memory once it says
+yes again.
 
 Disabling or removing Eidnara restores no native setting it changed, so the host's own compaction can stay off until
 you set the value you want in the file that supplied it. Eidnara's setup, `eidnara doctor --force`, or the OpenCode
