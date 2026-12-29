@@ -118,5 +118,5 @@ nobody can tell, it is `provider_address_mismatch`.
 | Eidnara's own compaction is off | no | yes |
 | `memory.enabled`, `memory.auto_capture` or `memory.auto_promote` is `false`, or no boolean, in the user's file or the project's | yes | no |
 | A settings file cannot be read | no | no |
-| The session began in another folder | yes | no |
-| The session's id has a history in another folder, and the session shows no message of it: each request is refused with `session_unresolved` | no | yes, and none reaches this session |
+| The session began in another folder, and shows there a message that the daemon holds of it | yes | no |
+| The session's id has a history in another folder, and the daemon cannot tell from the request that it is the same conversation: its passes are refused with `session_unresolved`. That is another conversation under that id. It can also be the same one: where an earlier version stored its messages in a form that differs, where the daemon holds summaries of it and none of its messages, or, with Eidnara's own compaction off, where its first or its newest message has left the window | no | yes, unless the daemon still keeps typed text of that id for the other folder. No memory reaches this session |

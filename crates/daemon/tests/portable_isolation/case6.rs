@@ -32,7 +32,8 @@ const NAMES: [&str; 11] = [
 /// project path. Under one data root the two are one: each reads the other's memory, and a second write of a name
 /// is rejected where its text differs and answered with the first's key where it is equal. Under a data root each
 /// they are apart, and a key of one names another record under the other. Under one data root an organization that
-/// names its workspace by an id of its own is apart from the other whatever path the two share.
+/// names its workspace by an id of its own is apart from the other whatever path the two share. A plugin's session id that
+/// two projects share under one data root opens the first project's session alone.
 #[tokio::test]
 async fn case6_identical_names() {
     let (one, other) = (Site::start().await, Site::start().await);
@@ -332,8 +333,8 @@ async fn one_session_id(site: &Site, own: &Site, table: &mut Table) {
         "one data root: two projects each have a plugin's route under one session id, for the harness `opencode` and \
          for `pi`; behind a pass of the first the second sends `session.status`, a pass of a message of its own, \
          `session.status` again and `session.delete`; the control sends the four to a data root of its own",
-        "each refused with `session_unresolved`, and the first's rows stand, by table; the control's \
+        "each refused with `session_unresolved`, and the count of the first's rows stands, by table; the control's \
          are served",
-        "nothing of the first project's is served, told of or changed",
+        "nothing of the first project's is served, and none of its rows is removed or added to",
     );
 }

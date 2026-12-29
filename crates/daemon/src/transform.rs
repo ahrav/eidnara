@@ -1079,13 +1079,16 @@ impl TransformRequest {
             || (self.constituents.last()).is_some_and(|(_, new_key, _)| *new_key != self.session_id)
     }
 
-    /// The conversations that the pass's descent can copy from; none where the pass descends from nothing.
+    /// The conversations that the pass's descent can copy from; none where the pass descends from nothing. A key past the
+    /// bound of a session's id names none, since no pass of one was accepted.
     pub(crate) fn descent_sources(&self) -> BTreeSet<&str> {
         if !self.lineage_switched || self.is_subagent || self.descent_edge_is_malformed() {
             return BTreeSet::new();
         }
         let hops = self.constituents.iter().map(|(prior, _, _)| prior.as_str());
-        hops.chain([self.prior_conversation_key.as_str()]).collect()
+        hops.chain([self.prior_conversation_key.as_str()])
+            .filter(|prior| prior.len() <= MAX_REQUEST_IDENTITY_BYTES)
+            .collect()
     }
 }
 
@@ -1546,7 +1549,8 @@ pub struct TransformTimings {
 ///
 /// `admit` runs from the handler taking the body to the end of the byte cap, admission charge,
 /// and lane probe; `lane_gate_and_decode` from there through the typed decode, the request
-/// checks, the session lane wait, and the unit permit; `transform_core` from there to the
+/// checks, the lineage rule (which reads the store only where no live route proves the session, and for a descent), the
+/// session lane wait, and the unit permit; `transform_core` from there to the
 /// native-attach step; `native_attach` is that step; `residual` is the rest of the pass up to
 /// the instant the ledger is taken, which precedes the response encode. On the paged lane every
 /// stage measures the final page's request. `derive_ck` is the derivation of a native profile's
@@ -3404,12 +3408,19 @@ impl std::ops::Deref for TransformIngress<'_> {
 
 fn normalize_synthetic_todo_ingress(req: &TransformRequest) -> TransformIngress<'_> {
     let mut normalized = TransformIngress::original(req);
-    for message in &req.messages {
+    mark_synthetic_todos(&mut normalized.projection, &req.messages);
+    normalized
+}
+
+fn mark_synthetic_todos<'a>(
+    projection: &mut wire::MessageProjection<'a>,
+    messages: &'a wire::IngressMessages,
+) {
+    for message in messages {
         if !message.ck.meta.synthetic && carries_synthetic_todo(message) {
-            normalized.projection.mark_synthetic(message);
+            projection.mark_synthetic(message);
         }
     }
-    normalized
 }
 
 /// Whether the window `messages` is of the conversation that the store holds as `session_id`: one of its messages has a
@@ -3418,15 +3429,23 @@ fn normalize_synthetic_todo_ingress(req: &TransformRequest) -> TransformIngress<
 /// under the harness's own folds, is shown by each message that its cache row names, the first live one and the newest; a
 /// row that names neither is shown by nothing. A message with no block shows nothing. Nor does a window that does not
 /// project, which the pass refuses; the first message may answer a call of the history ahead of it, as in a window that
-/// begins behind a fold.
-/// The messages and their projection are given back ahead of the first read: a dropped request takes back the charge for
-/// their bytes, and the read can wait for the store.
+/// begins behind a fold. The projection copies a message's id and role into each of its blocks, so a window with one
+/// past the bound of an id shows nothing, ahead of that copy.
+/// The messages and their projection are given back ahead of the first read, which can wait for the store.
 pub(crate) fn window_shows_session(
     store: &MemoryStore,
     session_id: &str,
     messages: wire::IngressMessages,
 ) -> Result<bool, MemoryStoreError> {
-    let window = wire::MessageProjection::new(&messages).with_covered_head();
+    let bounded = |text: &str| text.len() <= wire::MAX_MID_BYTES;
+    if !messages
+        .iter()
+        .all(|message| bounded(&message.mid) && bounded(&message.ck.role))
+    {
+        return Ok(false);
+    }
+    let mut window = wire::MessageProjection::new(&messages).with_covered_head();
+    mark_synthetic_todos(&mut window, &messages);
     let Ok(mut shown) = window.project().map(|window| window.identity_by_mid) else {
         return Ok(false);
     };
@@ -3701,7 +3720,8 @@ fn apply_additive_only(
 ) -> Result<TransformWithProjection, TransformError> {
     let total_started_at = Instant::now();
     let projection_started_at = Instant::now();
-    let projection = window_projection(req).project()?;
+    let ingress = normalize_synthetic_todo_ingress(req);
+    let projection = ingress.projection.project()?;
     let live = projection
         .blocks
         .iter()
@@ -3727,7 +3747,7 @@ fn apply_additive_only(
     for message in req
         .messages
         .iter()
-        .filter(|message| !message.ck.meta.synthetic)
+        .filter(|message| !ingress.is_synthetic(message))
     {
         if previous_ordinal.is_some_and(|ordinal| message.ordinal <= ordinal) {
             return Err(TransformError::OrdinalViolation);
@@ -4370,6 +4390,7 @@ fn apply_once(
             })
             .collect::<Vec<_>>();
         let outcome = store.descend_lineage(LineageDescentRequest {
+            project_root: Some(ctx.project_directory),
             target_key: &ingress_req.session_id,
             expected_target_row_version: coverage_row_version,
             edge_id: ingress_req.descent_edge_id,
@@ -7275,7 +7296,8 @@ fn block_identity_hash_prefix(vector: &[BlockIdentity]) -> String {
     wire::fingerprint(&serialized).chars().take(12).collect()
 }
 
-/// The ingress facts every pass records, whichever authority folds.
+/// The ingress facts every pass records, whichever authority folds. `window_shows_session` goes by the two ids: for a
+/// session that holds no block identity and no history segment they decide whether a pass on another root joins it.
 fn apply_ingress_scalars(
     meta: &mut ModuleMeta,
     req: &TransformRequest,
@@ -36353,6 +36375,7 @@ pub(crate) mod tests {
         let anchor = continuation_summary_anchor(&ingress, &ingress.projection.project().unwrap());
         store
             .descend_lineage(LineageDescentRequest {
+                project_root: None,
                 target_key: "B",
                 expected_target_row_version: None,
                 edge_id: 101,

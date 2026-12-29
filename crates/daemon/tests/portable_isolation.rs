@@ -11,8 +11,9 @@
 //! library's `seed_as`, bound as the writing principal, named as the note's author and the commit's actor, for a note to
 //! the workspace or for one of its own, a route with the harness `opencode` at a project's root, in 2.5, 3.5, 4.8, 5.8
 //! and 6.5 at an unmapped workspace's and in 6.4 at two absent paths, as a plugin's memory tool writes, or, in
-//! 1.8, a route with the harness `pi` that captures what its user typed, as a plugin does. Version 1 of the contract
-//! defines no write, so these three are the writes a host has.
+//! 1.8, a route with the harness `pi` that captures what its user typed, as a plugin does, or, in 6.11, a `transform` on
+//! a route with the harness `opencode` and on one with `pi`. Version 1 of the contract defines no write, so these are the
+//! writes a host has.
 //!
 //! A probe is one named row of its case's test. It asserts the answer the build gives today, so a changed answer
 //! fails there, and it reports itself as `same` or as registered. It is `same` where isolation requires that answer,

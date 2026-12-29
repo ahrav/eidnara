@@ -9,7 +9,7 @@
  *
  * A pass at the second root under the same session id is refused as well, unless it shows a message that the daemon holds
  * of the session, with its bytes. So another conversation there reads no history segment and removes none: as the bare
- * request, in a Pi session with the built extension, and through OpenCode's transform adapter, under message ids of its
+ * request, in a Pi session with the extension's source, and through OpenCode's transform adapter, under message ids of its
  * own and under those of the first root's messages with other text. A daemon that takes such a pass, or takes the ids for
  * the proof, fails these tests.
  *
@@ -18,6 +18,7 @@
  * changefeed does; a call that is refused or that fails passes it. That the daemon answers the name as an unknown
  * method is the check of its unit test `mirror_pull_is_answered_as_an_unknown_method_and_gives_no_note`.
  */
+import { Database } from "bun:sqlite";
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
@@ -34,7 +35,6 @@ import {
     pluginModules,
     startFixture,
     type Told,
-    textOf,
 } from "../src/pi-runner/rust-fixture";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
 import { detectRustModePrereqs } from "../src/rust-runner/hermetic-host";
@@ -60,7 +60,26 @@ const HERON = (n: number) => `heron message ${n}`;
 const EQUAL_IDS: Told = { id: (n) => `m${n}`, text: HERON };
 const OWN_IDS: Told = { id: (n) => `heron-${n}`, text: HERON };
 
+interface Segment {
+    title: string;
+    content: string;
+}
+
 type FirstRoot = Awaited<ReturnType<typeof firstRootWithNote>>;
+
+/** Every string that `value` holds, at any depth, a line each. */
+const stringsIn = (value: unknown): string[] =>
+    typeof value === "string"
+        ? [value]
+        : value && typeof value === "object"
+          ? Object.values(value).flatMap(stringsIn)
+          : [];
+
+/** The segments of which `sent` holds the whole content or the title, as a low tier renders one. */
+const shownIn = (sent: string, segments: Segment[]) =>
+    segments.filter(({ title, content }) =>
+        [title, content].some((part) => part.length > 0 && sent.includes(part)),
+    );
 
 /** What a provider is sent for one turn of a second Pi session, with a home and a session file of its own. */
 async function piTurnAtSecondRoot({ root, stack, rootB }: FirstRoot, told: Told): Promise<string> {
@@ -80,7 +99,7 @@ async function piTurnAtSecondRoot({ root, stack, rootB }: FirstRoot, told: Told)
     try {
         await second.harness.session.prompt("in the second project");
         expect(second.harness.requests).toHaveLength(1);
-        return second.harness.requests[0]!.messages.map(textOf).join("\n");
+        return stringsIn(second.harness.requests[0]).join("\n");
     } finally {
         await second.close();
     }
@@ -107,7 +126,7 @@ async function openCodeWindowAtSecondRoot({ client, rootB }: FirstRoot, told: To
     );
     const output = { messages: openCodeTranscript(SESSION, MESSAGES + 1, told) };
     await openCode.run(SESSION, output);
-    return output.messages.map(textOf).join("\n");
+    return stringsIn(output.messages).join("\n");
 }
 
 /** What `turn` gives, where the plugin has logged the daemon's refusal of its one pass. A plugin that sends none shows nothing. */
@@ -128,11 +147,13 @@ async function refusedTurn(turn: () => Promise<string>): Promise<string> {
 
 /** A daemon whose store holds a folded session, that session opened in Pi at the first root, and a note of it. */
 async function firstRootWithNote() {
-    const fixture = await startFixture(binaries, [SESSION]);
+    let dataDir = "";
+    const fixture = await startFixture(binaries, [SESSION], undefined, undefined, (dir) => {
+        dataDir = dir;
+    });
     roots.push(fixture.root);
     const rootA = join(fixture.root, "a", "proj");
     const rootB = join(fixture.root, "b", "proj");
-    mkdirSync(rootB, { recursive: true });
     let first: Awaited<ReturnType<typeof openPiSession>> | undefined;
     let disconnect = () => {};
     const close = async () => {
@@ -141,12 +162,28 @@ async function firstRootWithNote() {
         await fixture.stack.stop();
     };
     try {
+        mkdirSync(rootB, { recursive: true });
         const { transport } = await pluginModules();
         const client = transport.createHostModuleClient(fixture.stack.connectionFile);
         disconnect = () => client.disconnect();
         first = await openPiSession(fixture.root, fixture.stack, SESSION, rootA);
         // The first pass forms the session's lineage on the first root.
         await first.harness.session.prompt("in the first project");
+        const served = stringsIn(first.harness.requests[0]).join("\n");
+        // A message whose id the second session's window shows too has a stored identity, so its bytes decide there.
+        const store = new Database(join(dataDir, "eidnara", "context", "store.db"), {
+            readonly: true,
+        });
+        try {
+            const stored = store
+                .query<{ identities: string }, [string, string]>(
+                    "SELECT identities FROM block_identities WHERE session_id = ? AND mid = ?",
+                )
+                .get(SESSION, EQUAL_IDS.id(MESSAGES));
+            expect(JSON.parse(stored?.identities ?? "[]")).not.toEqual([]);
+        } finally {
+            store.close();
+        }
         await client.call({
             sessionId: SESSION,
             projectRoot: rootA,
@@ -160,7 +197,12 @@ async function firstRootWithNote() {
         const own = { project_root: rootA, harness: "pi", session: SESSION };
         const held = async () => {
             const { row_version, history_segments } = await fixture.stack.contextRequest(own, PAGE);
-            return { row_version, segments: history_segments as { content: string }[] };
+            expect(row_version).toBeNumber();
+            const segments = history_segments as Segment[];
+            for (const { title, content } of segments) {
+                expect([typeof title, typeof content]).toEqual(["string", "string"]);
+            }
+            return { row_version, segments };
         };
         return {
             root: fixture.root,
@@ -168,6 +210,7 @@ async function firstRootWithNote() {
             client,
             rootA,
             rootB,
+            served,
             note,
             held,
             close,
@@ -271,9 +314,11 @@ describe.skipIf(!active)("a route of one project root and what another root hold
             try {
                 const { segments } = await first.held();
                 expect(segments).toHaveLength(COVERED / 2);
+                // The control: the same look finds the segments in what the first root's own turn sent.
+                expect(shownIn(first.served, segments).length).toBeGreaterThan(COVERED / 4);
                 const sent = await refusedTurn(() => turn(first, EQUAL_IDS));
                 expect(sent).toContain(HERON(MESSAGES));
-                expect(segments.filter(({ content }) => sent.includes(content))).toEqual([]);
+                expect(shownIn(sent, segments)).toEqual([]);
             } finally {
                 await first.close();
             }

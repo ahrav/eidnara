@@ -556,12 +556,8 @@ async fn four_parked_units_keep_fifth_waiter_off_the_blocking_pool() {
     let input = request(vec![ck("m1", 1, "fifth unit")]);
     let pool = TestPool::with_capacity(footprint_of(&serde_json::to_vec(&input).unwrap()));
     let mut fifth = Box::pin(metered_transform(&handler, input.clone(), &*runner, &pool));
-    // One explicit poll reaches the exhausted permit acquisition without a scheduling race.
-    poll_fn(|cx| {
-        assert!(fifth.as_mut().poll(cx).is_pending());
-        Poll::Ready(())
-    })
-    .await;
+    // It parks on the exhausted permit acquisition, without a scheduling race.
+    park(&mut fifth).await;
     assert_eq!(runner.submitted.load(Ordering::SeqCst), 4);
     assert!(
         pool.try_reserve(1).is_none(),
@@ -578,11 +574,7 @@ async fn four_parked_units_keep_fifth_waiter_off_the_blocking_pool() {
     assert_eq!(handler.transform_units.available_permits(), 0);
 
     let mut replacement = Box::pin(metered_transform(&handler, input, &*runner, &pool));
-    poll_fn(|cx| {
-        assert!(replacement.as_mut().poll(cx).is_pending());
-        Poll::Ready(())
-    })
-    .await;
+    park(&mut replacement).await;
     assert!(pool.try_reserve(1).is_none());
     assert_eq!(runner.submitted.load(Ordering::SeqCst), 4);
     assert_eq!(handler.transform_units.available_permits(), 0);
@@ -665,11 +657,7 @@ async fn admission_refuses_the_request_past_the_waiter_bound_and_declares_it() {
     for index in TRANSFORM_UNITS_AT_ONCE..TRANSFORM_ADMISSION_PERMITS {
         let (route, queued) = queued_on(index);
         let mut queued = Box::pin(handler.handle_transform_with_runner(route, queued, &*runner));
-        poll_fn(|cx| {
-            assert!(queued.as_mut().poll(cx).is_pending());
-            Poll::Ready(())
-        })
-        .await;
+        park(&mut queued).await;
         waiting.push(queued);
     }
     assert_eq!(
@@ -723,11 +711,7 @@ async fn admission_refuses_the_request_past_the_waiter_bound_and_declares_it() {
     let (route, readmitted) = queued_on(TRANSFORM_ADMISSION_PERMITS - 1);
     let mut readmitted =
         Box::pin(handler.handle_transform_with_runner(route, readmitted, &*runner));
-    poll_fn(|cx| {
-        assert!(readmitted.as_mut().poll(cx).is_pending());
-        Poll::Ready(())
-    })
-    .await;
+    park(&mut readmitted).await;
     waiting.push(readmitted);
 
     drop(waiting);
@@ -997,11 +981,16 @@ fn same_session_pass(handler: &Handler, project: &Path, route: u16, text: &str) 
     request(vec![ck("m1", 1, text)])
 }
 
-/// Polls `future` once, where it must park.
+/// Polls `future` until it parks on something else than a job of the store: a pass that no live route proves asks one for
+/// the session's lineage, ahead of its admission and in its lane.
 pub(super) async fn park<F: Future + Unpin>(future: &mut F) {
     poll_fn(|cx| {
         assert!(Pin::new(&mut *future).poll(cx).is_pending());
-        Poll::Ready(())
+        if crate::kernel_routes::STORE_JOBS.is_empty() {
+            return Poll::Ready(());
+        }
+        cx.waker().wake_by_ref();
+        Poll::Pending
     })
     .await;
 }
@@ -1628,6 +1617,7 @@ async fn a_pass_at_a_second_root_is_refused_in_its_place_and_as_a_whole_series()
     let last = page_of_two(&request(vec![ck("x2", 2, "its answer")]), "theirs", 1);
     let first = call(8, page_of_two(&theirs, "theirs", 0)).await;
     assert_eq!(tool_body(first)["staged"], true);
+    assert_ne!(staged(), (0, 0));
     refusal(call(8, last).await);
     assert_eq!(staged(), (0, 0));
 
@@ -1640,6 +1630,7 @@ async fn a_pass_at_a_second_root_is_refused_in_its_place_and_as_a_whole_series()
     let sibling = error_code(call(9, theirs).await);
     assert_eq!(sibling, "authority_transform_page_in_progress");
     assert_eq!(staged(), collected);
+    passes_settled(&handler).await;
     assert_eq!(held(&handler, &store), before);
     assert_eq!(tool_body(call(7, own.clone()).await)["status"], "ok");
     assert_eq!(staged(), (0, 0));

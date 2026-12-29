@@ -1282,8 +1282,8 @@ stage and the daemon total, the transport round trip less the daemon's own
 span, so it holds the transport and the daemon's response encode. The
 daemon ledger is `admit_us` (from the handler taking the body through the byte
 cap, admission charge, and lane probe), `lane_gate_and_decode_us` (the typed
-decode, request checks, session lane wait, and unit permit, less the
-derivation), `derivation_us` (the charge and derivation of a native profile's CK
+decode, request checks, the lineage rule, session lane wait, and unit permit,
+less the derivation), `derivation_us` (the charge and derivation of a native profile's CK
 from its native window, `null` for a CK profile),
 `transform_core_us`, `native_attach_us`, and `daemon_residual_us`; they sum to
 `daemon_total_us`, which the transform response carries as `timings.ledger`
@@ -1291,7 +1291,8 @@ measured just before the response encode; a pass the daemon serves
 untransformed, such as a child session's, carries no ledger.
 `lane_gate_and_decode_us` holds the session lane wait and the unit-permit wait
 beside the decode, near zero in a closed-loop single-session run and a
-confounded figure under concurrency. On a pass that does not rerun for an
+confounded figure under concurrency. A session's first pass in a daemon also
+asks the store there for the session's lineage. On a pass that does not rerun for an
 Emergency95 fold, the native encode runs beside the summarizer step, so its time
 falls in `transform_core_us` and `native_attach_us` holds the native output
 store and the recipe inputs; an Emergency95 pass encodes inside

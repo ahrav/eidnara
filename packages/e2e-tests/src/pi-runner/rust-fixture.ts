@@ -366,27 +366,35 @@ export async function openPiSession(
     const file = join(root, `${sessionId}.jsonl`);
     writeTextSession(file, sessionId, project, count, toolResultAt, told);
     const saved = process.env.XDG_CONFIG_HOME;
-    process.env.XDG_CONFIG_HOME = configHome;
-    modules.extension.__test.clearPiEidnaraActive();
-    const harness = await modules.agent.createTestAgentSession({
-        cwd: project,
-        extensionFactories: [modules.extension.default],
-        sessionManager: modules.agent.openSessionFile(file, project),
-        contextWindow: 1_000_000,
-        settings,
-        ...(tools ? { tools } : {}),
-    });
-    return {
-        harness,
-        async close() {
-            try {
-                await harness.dispose();
-            } finally {
-                if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
-                else process.env.XDG_CONFIG_HOME = saved;
-            }
-        },
+    const restore = () => {
+        if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+        else process.env.XDG_CONFIG_HOME = saved;
     };
+    process.env.XDG_CONFIG_HOME = configHome;
+    try {
+        modules.extension.__test.clearPiEidnaraActive();
+        const harness = await modules.agent.createTestAgentSession({
+            cwd: project,
+            extensionFactories: [modules.extension.default],
+            sessionManager: modules.agent.openSessionFile(file, project),
+            contextWindow: 1_000_000,
+            settings,
+            ...(tools ? { tools } : {}),
+        });
+        return {
+            harness,
+            async close() {
+                try {
+                    await harness.dispose();
+                } finally {
+                    restore();
+                }
+            },
+        };
+    } catch (error) {
+        restore();
+        throw error;
+    }
 }
 
 export const CROSS_ROOT = "this session is not open on this route; start a new session.";
