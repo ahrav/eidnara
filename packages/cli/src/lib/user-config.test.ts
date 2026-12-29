@@ -76,7 +76,9 @@ describe("the user's configuration as setup takes it", () => {
     });
 
     // No reader reads a file under such a home. The write makes the directory of its file, so behind `missing` it would write
-    // over the one at the folded place. Rejects a check that looks at the folded path, or for one sign alone.
+    // over the one at the folded place. Rejects a check that looks at the folded path, or for one sign alone, and a take
+    // that reads the file ahead of the look at the home: of a file that the writer would refuse it then says that refusal,
+    // and the cure it names is of a file that nobody reads.
     it.each([
         [
             "home-\uFFFD",
@@ -94,11 +96,13 @@ describe("the user's configuration as setup takes it", () => {
         try {
             const file = join(root, stands, "eidnara", "eidnara.jsonc");
             mkdirSync(join(root, stands, "eidnara"), { recursive: true });
-            writeFileSync(file, '{ "memory": { "enabled": false } }\n');
-            expect(() => takeUserConfig(getSharedUserConfigPath() ?? "")).toThrow(
-                `Eidnara did not read your configuration: ${why}`,
-            );
-            expect(readFileSync(file, "utf8")).toBe('{ "memory": { "enabled": false } }\n');
+            for (const text of ['{ "memory": { "enabled": false } }\n', "{ no JSONC"]) {
+                writeFileSync(file, text);
+                expect(() => takeUserConfig(getSharedUserConfigPath() ?? "")).toThrow(
+                    `Eidnara did not read your configuration: ${why}`,
+                );
+                expect(readFileSync(file, "utf8")).toBe(text);
+            }
         } finally {
             if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
             else process.env.XDG_CONFIG_HOME = saved;

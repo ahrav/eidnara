@@ -9751,7 +9751,7 @@ mod memory_switch {
         );
     }
 
-    /// The warnings of a route's load under each fault of a home, with a file that turns memory on where the name or the folded path leads. Rejects a sign without its cause and cure, a dangling link that is no sign, and a sign that takes the place of the cause that the open gives where something else than a directory stands ahead of the `..`.
+    /// The warnings of a route's load under each fault of a home, with a file that turns memory on where the name or the folded path leads. Rejects a sign without its cause and cure, a dangling link that is no sign, a sign that takes the place of the cause that the open gives where something else than a directory stands ahead of the `..`, and a daemon that reads an `eidnara.json` where the sign holds for an `eidnara.jsonc` alone.
     #[test]
     fn a_home_that_is_not_followed_is_told_with_its_cause() {
         const NOT_DECODED: &str = "was not read: the name of the configuration home is not UTF-8; memory is off until it is";
@@ -9762,12 +9762,18 @@ mod memory_switch {
         for home in ["home-\u{fffd}", "cfg"] {
             write_tier(dir.path().join(home).join("eidnara"), Some(ON), 1_000);
         }
-        for (home, cause) in [
-            ("home-\u{fffd}", NOT_DECODED),
-            ("missing/../cfg", NOT_RESOLVED),
-            ("dead/../cfg", NOT_RESOLVED),
+        // The one file of this home is an `eidnara.json`, which counts where no `eidnara.jsonc` stands.
+        let json = dir.path().join("json-\u{fffd}/eidnara");
+        std::fs::create_dir_all(&json).unwrap();
+        std::fs::write(json.join("eidnara.json"), ON).unwrap();
+        for (home, name, cause) in [
+            ("home-\u{fffd}", "eidnara.jsonc", NOT_DECODED),
+            ("json-\u{fffd}", "eidnara.json", NOT_DECODED),
+            ("missing/../cfg", "eidnara.jsonc", NOT_RESOLVED),
+            ("dead/../cfg", "eidnara.jsonc", NOT_RESOLVED),
             (
                 "plain/../cfg",
+                "eidnara.jsonc",
                 "could not be read (Not a directory (os error 20))",
             ),
         ] {
@@ -9775,7 +9781,7 @@ mod memory_switch {
             let (config, warnings) =
                 ConfigCache::default().effective_for_env(home.to_str(), None, dir.path());
             assert!(!config.memory_enabled, "{home:?}");
-            let file = home.join("eidnara/eidnara.jsonc");
+            let file = home.join("eidnara").join(name);
             let told = format!("config file {} {cause}", file.display());
             let is_told = |warning: &String| warning.starts_with(&told);
             assert!(warnings.iter().any(is_told), "{told}: {warnings:#?}");
