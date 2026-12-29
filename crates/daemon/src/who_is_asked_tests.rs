@@ -356,7 +356,13 @@ impl Desk {
         core.review_reads = UserConsent::of_user_tier(base.clone(), ConfigCache::review_reads);
 
         let status = Arc::new(MemoryReviewerStatus::default());
-        let mut worker = new_worker(&handler, &state, &store, dir.path(), &status);
+        let mut worker = new_worker(
+            &handler,
+            Arc::clone(&handler.producer_factory),
+            &store,
+            dir.path(),
+            &status,
+        );
         let (project_store, bindings) = (Arc::clone(&store), Arc::clone(&handler.bindings));
         let review_config = std::sync::Mutex::new(ConfigCache::default());
         // As the daemon builds it: the reviewer's keys are the user tier's as it stands at each pass.

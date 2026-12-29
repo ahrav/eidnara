@@ -714,6 +714,7 @@ impl<D: Daemon> Gateway<D> {
                 version,
                 handle,
                 capabilities: capabilities(version),
+                unsupported: Vec::new(),
                 scope,
             },
         }
