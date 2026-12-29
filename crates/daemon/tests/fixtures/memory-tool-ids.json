@@ -1,0 +1,21 @@
+{
+  "about": "The ids that the memory tool gives a new record in two projects for one session id and one call id. packages/opencode-plugin/src/tools/eidnara-memory/execute.test.ts holds the tool to them, and probe 6.4 of crates/daemon/tests/portable_isolation.rs commits under them. Each is worked with sha256sum: the prefix and the first 32 digits of the SHA-256 of the SHA-256 of the root in lower-case hexadecimal, the session, the call, the prefix without its underscore and 0, joined by U+001F. `earlier` holds the ids of a build ahead of the root, which leave out the first field and are equal in both projects.",
+  "session": "ses-1",
+  "call": "call-1",
+  "projects": [
+    {
+      "root": "/srv/acme/app",
+      "object_id": "mem_e79cfc4570617281f03e110fab77915d",
+      "decision_id": "dec_580048188e1ddde710d945bb55b3cc59"
+    },
+    {
+      "root": "/srv/globex/app",
+      "object_id": "mem_30c571715ae764088f6cb90ebb908032",
+      "decision_id": "dec_ae6fe36b5a478d3336c792d25ec6a97d"
+    }
+  ],
+  "earlier": {
+    "object_id": "mem_c55d867eda2b0adedf1c87cb92dfd441",
+    "decision_id": "dec_68c26f0d193c70f3c8fab6d596346b2d"
+  }
+}

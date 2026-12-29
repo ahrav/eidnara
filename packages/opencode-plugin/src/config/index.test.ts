@@ -1,11 +1,13 @@
-import { describe, expect, it, spyOn } from "bun:test";
+import { afterEach, beforeEach, describe, expect, it, spyOn } from "bun:test";
 import { execFileSync } from "node:child_process";
 import * as nodeFs from "node:fs";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { askedModels } from "../shared/asked-models";
 import { parseConfigJsonc } from "../shared/jsonc-parser";
+import { reading as readingModels } from "./__fixtures__/memory-reviewer-model-parity.json";
 import { isCompactionEnabled, isContextResearcherRunnable } from "./agent-disable";
 import { MAX_CONFIG_TIER_BYTES } from "./config-paths";
 import {
@@ -124,7 +126,7 @@ function loadDetailedWithUserAndProjectConfig(
 }
 
 function loadDetailedWithTierFiles(
-    userFiles: Record<string, string>,
+    userFiles: Record<string, string | Buffer>,
     projectFiles: Record<string, string>,
     extraEnv: Record<string, string> = {},
 ) {
@@ -135,7 +137,7 @@ function loadDetailedWithTierFiles(
     fs.mkdirSync(configDir, { recursive: true });
     fs.mkdirSync(join(projectDir, ".eidnara"), { recursive: true });
     for (const [name, text] of Object.entries(userFiles)) {
-        writeFileSync(join(configDir, name), text, "utf-8");
+        writeFileSync(join(configDir, name), text);
     }
     for (const [name, text] of Object.entries(projectFiles)) {
         writeFileSync(join(projectDir, ".eidnara", name), text, "utf-8");
@@ -765,6 +767,51 @@ describe("a field that its block cannot do without", () => {
         expect(missing.host).toBeUndefined();
         expect(missing.language).toBe("fr");
         expect((missing.configWarnings ?? []).join("\n")).not.toContain("field(s) ,");
+    });
+
+    it("puts the default in the place of a time in a slipped unit, and nowhere else", () => {
+        const context_researcher = { model: "anthropic/example" };
+        for (const [wrong, stands] of [
+            [{ cache_ttl: "300" }, { cache_ttl: "5m" }],
+            [
+                { cache_ttl: { default: "5", "openai/gpt-6": "10m" } },
+                { cache_ttl: { default: "5m", "openai/gpt-6": "10m" } },
+            ],
+            [
+                { cache_ttl: { default: "1h", "openai/gpt-6": "5", "a/b": "0" } },
+                { cache_ttl: { default: "1h", "a/b": "0" } },
+            ],
+            [{ toast_duration_ms: 5 }, { toast_duration_ms: 5_000 }],
+            [
+                { context_researcher: { ...context_researcher, timeout_ms: 30 } },
+                { context_researcher: { ...context_researcher, timeout_ms: 30_000 } },
+            ],
+        ]) {
+            const { config } = loadDetailedWithUserConfig(JSON.stringify({ ...rest, ...wrong }));
+            expect(config).toMatchObject({ ...rest, ...stands });
+            const [key = ""] = Object.keys(wrong ?? {});
+            expect(config.configWarnings?.join("\n")).toContain(`"${key}": invalid `);
+        }
+        const zero = {
+            cache_ttl: "0",
+            context_researcher: { ...context_researcher, timeout_ms: 0 },
+        };
+        const { config } = loadDetailedWithUserConfig(JSON.stringify(zero));
+        expect(config).toMatchObject(zero);
+        expect(config.configWarnings ?? []).toEqual([]);
+    });
+
+    // The daemon reads the same cases: `a_time_that_the_plugins_pass_over_is_none_for_the_daemon`.
+    it("reads a cache time from the user's file as the daemon does", () => {
+        const { settings } = JSON.parse(
+            readFileSync(join(import.meta.dir, "__fixtures__", "cache-ttl-settings.json"), "utf-8"),
+        ) as { settings: { cache_ttl: unknown; default: string; models: object }[] };
+        for (const { cache_ttl, default: stands, models } of settings) {
+            const { config } = loadDetailedWithUserConfig(JSON.stringify({ cache_ttl }));
+            const read = config.cache_ttl;
+            const { default: own, ...others } = typeof read === "string" ? { default: read } : read;
+            expect([cache_ttl, own.trim(), others]).toEqual([cache_ttl, stands, models]);
+        }
     });
 
     it("has a default of its own in cache_ttl, so that a time for one model can stand alone", () => {
@@ -2599,7 +2646,10 @@ describe("fold-authority parity fixture", () => {
         const longest = `provider/${"m".repeat(503)}`;
         for (const [model, kept] of [
             [longest, true],
+            [longest.replace("/", " /\t"), true],
             [`${longest}m`, false],
+            // The file can be large, and the bound is asked of the name alone.
+            [`pro${" ".repeat(300_000)}vider/model`, false],
             ["provider/mo\u0007del", false],
         ] as const) {
             const loaded = loadDetailedWithTierFiles(
@@ -2612,6 +2662,21 @@ describe("fold-authority parity fixture", () => {
             ).config;
             expect(loaded.memory.statement_reading?.enabled).toBe(true);
             expect(loaded.memory.statement_reading?.model === model).toBe(kept);
+        }
+        // Both sides go by one value, so the plugin says of its provider where the calls go.
+        expect(readingModels.length).toBeGreaterThan(0);
+        for (const { value, model } of readingModels) {
+            const statement_reading = { enabled: true, model: value };
+            const { config: loaded } = loadDetailedWithTierFiles(
+                { "eidnara.jsonc": JSON.stringify({ memory: { statement_reading } }) },
+                {},
+            );
+            const isWarned = loaded.configWarnings?.some((w) => w.includes("statement_reading"));
+            expect([value, askedModels(loaded), isWarned === true]).toEqual([
+                value,
+                model === null ? [] : [model],
+                model === null,
+            ]);
         }
         expect(
             literal.configWarnings?.some((w) => w.includes("memory.statement_reading.model")),
@@ -2719,6 +2784,73 @@ describe("project-docs parity fixture", () => {
                 files: row.expected_files,
                 warned: row.expected_project_warning ? 1 : 0,
             });
+        }
+    });
+});
+
+describe("transient-tools fixture", () => {
+    interface TransientToolsRow {
+        name: string;
+        user: string;
+        cause?: string;
+        plugins_refuse?: true;
+    }
+    const fixture = JSON.parse(
+        readFileSync(join(import.meta.dir, "__fixtures__", "transient-tools.json"), "utf-8"),
+    ) as { line: string; rows: TransientToolsRow[] };
+
+    beforeEach(() => {
+        process.env.MADE_UP_TOOL = "bash";
+    });
+    afterEach(() => {
+        delete process.env.MADE_UP_TOOL;
+    });
+
+    it("a list that cannot be read gives the daemon's line first, and no other one names the key", () => {
+        expect(fixture.rows.length).toBeGreaterThan(0);
+        for (const row of fixture.rows) {
+            const load = () => loadDetailedWithTierFiles({ "eidnara.jsonc": row.user }, {});
+            if (row.plugins_refuse) {
+                expect(load, row.name).toThrow(/transient_tool/);
+                continue;
+            }
+            const { config } = load();
+            const warnings = config.configWarnings ?? [];
+            // No reference in the list is replaced, so none takes another setting with it or has a file read.
+            expect(config.enabled, row.name).toBe(!row.user.includes('"enabled":false'));
+            expect(warnings.join(), row.name).not.toContain("tool.txt");
+            const line = fixture.line.replace("{cause}", row.cause ?? "").split("{path}")[1];
+            const named = warnings.filter((warning) => /retention|transient/.test(warning));
+            expect(named, row.name).toEqual(
+                row.cause === undefined
+                    ? []
+                    : [expect.stringMatching(/^\[user config\] \/.*\/eidnara\/eidnara\.jsonc: /)],
+            );
+            if (row.cause === undefined) continue;
+            expect(warnings[0], row.name).toBe(named[0]);
+            expect(named[0], row.name).toEndWith(`/eidnara.jsonc${line}`);
+        }
+    });
+
+    it("a file that parses and is not UTF-8 is none that the daemon reads", () => {
+        const text = '{ "language": "fr" } // r\u00e9glages';
+        const { config } = loadDetailedWithTierFiles(
+            { "eidnara.jsonc": Buffer.from(text, "latin1") },
+            {},
+        );
+        expect(config.configWarnings?.[0]).toContain("every tool's result is transient");
+    });
+
+    it("a project's list draws the project's warning alone, also where it cannot be read", () => {
+        for (const list of ['["vault"]', '"vault"']) {
+            const project = `{ "retention": { "transient_tools": ${list} } }`;
+            const { config } = loadDetailedWithTierFiles(
+                { "eidnara.jsonc": "{}" },
+                { "eidnara.jsonc": project },
+            );
+            expect(config.configWarnings, list).toEqual([
+                "[project config] Ignoring retention from project config (security: which tools' results Eidnara keeps is a user-level choice).",
+            ]);
         }
     });
 });

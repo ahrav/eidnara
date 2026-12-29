@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { RGBA } from "@opentui/core";
 import { getEidnaraStorageDir } from "../src/shared/data-path";
 import { EidnaraRpcServer } from "../src/shared/rpc-server";
+import { UPDATED_SENTENCE } from "../src/testing/updated-package";
 import { check, finish, installRuntimeRegistryStandIn, pluginRoot } from "./tui-smoke";
 
 const SESSION = "ses_smoke_sidebar";
@@ -71,8 +72,8 @@ const NOTICE = { short: "Last summary failed: a reason", text: "not here", first
 /** As long as the server cuts one. */
 const ROOT = `…${"/worktrees/the-first-repo".slice(-24)}`;
 const BLOCK_ROOT = `…${"/the-first-repo/services/api".slice(-24)}`;
-const rootRows = (root: string, block: string) =>
-    new RegExp(`^ *Memories +12 *\\n *Count of +${root} *\\n *Block of +${block} *$`, "m");
+const rootRows = (root: string, block: string, count = "12") =>
+    new RegExp(`^ *Memories +${count} *\\n *Count of +${root} *\\n *Block of +${block} *$`, "m");
 const ROOT_ROWS = rootRows(ROOT, BLOCK_ROOT);
 const WIDE_ROOT = "…リ長い名前のディレクトリ";
 /** Longer than the sidebar waits between two looks. */
@@ -89,16 +90,19 @@ for (const label of ["HistorySummarizer", "HistorySegments", "Memories"]) {
 
 let running = true;
 let failing = false;
+let failure = "sidebar snapshot unavailable";
 let reads = 0;
 let noSummary = false;
 let undrawable = false;
 let compacts = true;
 let countRoot = ROOT;
+let memories = 12;
+let inParts = {};
 const server = new EidnaraRpcServer(getEidnaraStorageDir(), directory);
 server.handle("sidebar-snapshot", async () => {
     reads += 1;
     return failing
-        ? { error: "sidebar snapshot unavailable" }
+        ? { error: failure }
         : {
               sessionId: SESSION,
               inputTokens: 1_000,
@@ -106,8 +110,9 @@ server.handle("sidebar-snapshot", async () => {
               pendingOpsCount: 0,
               history_segmentCount: 3,
               history_summarizerRunning: running,
-              memoryCount: 12,
+              memoryCount: memories,
               memoryState: "available",
+              ...inParts,
               memoryRoot: countRoot,
               blockRoot: BLOCK_ROOT,
               compaction_enabled: compacts,
@@ -133,11 +138,57 @@ check(
     shown,
 );
 countRoot = ROOT;
+/** OpenCode's event, which the sidebar answers at once and not with its next look. */
+const announce = () => {
+    for (const handler of updated) handler({ properties: { info: { id: SESSION } } });
+};
+const FOUR_IN_PARTS = {
+    memoryCount: 4,
+    memoryBySearchAlone: 1,
+    memoryMarkedStale: { count: 2, atLeast: false },
+};
+inParts = FOUR_IN_PARTS;
+announce();
+const parts = rootRows(ROOT, BLOCK_ROOT, "4, 1 by search alone \\(2 *\\n *marked stale\\)");
+check(
+    "a count in parts goes on in a second row and leaves its label whole",
+    await shows(parts, 10_000),
+    shown,
+);
+inParts = {};
+announce();
+await shows(ROOT_ROWS, 10_000);
 const notes = shown.replace(/[^\x20-\x7e]|\s/g, "").match(/hygieneexcludes/gi) ?? [];
 check("the note at the star stands in the sidebar once", notes.length === 1, shown);
 failing = true;
 check("a failed read leaves the summary open", await shows(/izer +unknown/, 10_000), shown);
 check("and keeps the counts", /Memories +12/.test(shown), shown);
+failure = UPDATED_SENTENCE;
+const OFF_ROW = /⚠ +Eidnara is off: close and open\s+this harness again/;
+const offRows = () => shown.split(OFF_ROW).length - 1;
+check(
+    "an update takes the counts' place by one row",
+    (await shows(OFF_ROW, 10_000)) && offRows() === 1,
+    shown,
+);
+check("and leaves no value", !/Memor|History|unknown/.test(shown), shown);
+failure = "sidebar snapshot unavailable";
+const failed = reads;
+await Bun.sleep(ONE_MORE_LOOK_MS);
+check(
+    "and a failed read behind it keeps that row",
+    reads > failed && (await shows(OFF_ROW, 500)) && offRows() === 1,
+    shown,
+);
+failing = false;
+memories = 13;
+check(
+    "and the counts come back without it",
+    (await shows(/Memories +13/, 10_000)) && offRows() === 0,
+    shown,
+);
+memories = 12;
+failing = true;
 // With the clock ahead the client takes the server for a stranger, and its look ends after ten tries.
 const now = Date.now;
 Date.now = () => now() + 5 * 60_000;
@@ -165,17 +216,32 @@ check("and one look later that it is over", await shows(/izer +idle/, 10_000), s
 // A collapsed sidebar has places of its own for the count, one of them for a session that Eidnara does not fold.
 const preferences = { eidnara: { startCollapsed: true } };
 writeFileSync(process.env.OPENCODE_TUI_PREFERENCES_FILE, JSON.stringify(preferences));
+inParts = FOUR_IN_PARTS;
 for (const folds of [true, false]) {
     compacts = folds;
     const collapsed = createSidebarContentSlot({ ...api, event: { on: () => () => undefined } });
     const view = await draw(collapsed);
     const name = `collapsed, with compaction ${folds ? "on" : "off"}, it has both roots too`;
-    check(name, await shows(ROOT_ROWS, 5_000, view), shown);
+    check(name, await shows(parts, 5_000, view), shown);
     check("and is collapsed", !shown.includes("Everything else"), shown);
     collapsed.dispose();
     view.renderer.destroy();
 }
 compacts = true;
+inParts = {};
+failing = true;
+failure = UPDATED_SENTENCE;
+const narrow = createSidebarContentSlot({ ...api, event: { on: () => () => undefined } });
+const off = await draw(narrow);
+check(
+    "collapsed, an update leaves the one row",
+    (await shows(OFF_ROW, 5_000, off)) && offRows() === 1,
+    shown,
+);
+check("and no value either", !/Memor|History|Status|unknown/.test(shown), shown);
+narrow.dispose();
+off.renderer.destroy();
+failing = false;
 
 // Last, since Solid does not promise a whole screen behind a drawing that threw.
 running = true;

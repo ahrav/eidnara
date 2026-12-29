@@ -107,9 +107,12 @@ export interface Terminal {
     after?: After;
 }
 
-/** Whether `key` ends the command: Ctrl-C, or Ctrl-D, which says that no more input comes. */
-const endsCommand = (key: Key): boolean =>
-    key.ctrl === true && (key.name === "c" || key.name === "d");
+/**
+ * Whether `key` ends the command: Ctrl-C, or Ctrl-D, which says that no more input comes. Behind an Escape in one read the
+ * decoder makes one key of the two and gives it no name.
+ */
+const endsCommand = ({ sequence = "" }: Key): boolean =>
+    sequence.endsWith("\u0003") || sequence.endsWith("\u0004");
 
 /** Long enough for the event loop to read what the terminal holds. */
 const DROP_MS = 10;
@@ -159,8 +162,8 @@ async function answerOf<T>(
         // One read can hold an Enter and a Ctrl-C behind it. The question is over then, and nobody else hears the second.
         if (!endsCommand(key)) return;
         isEnded = true;
-        // The question ends itself by a Ctrl-C.
-        if (key.name === "d") stop();
+        // The question ends itself by a Ctrl-C alone.
+        if (key.name !== "c") stop();
     };
     const asked = ask(end.signal);
     input.on("keypress", onKey);
@@ -210,14 +213,45 @@ export function note(message: string, title?: string): void {
     clackNote(message, title);
 }
 
+/** What ends a command that waits under a spinner, and the status that it ends with. */
+const BREAKS = [
+    ["SIGINT", 1],
+    ["SIGTERM", 143],
+    ["SIGHUP", 129],
+] as const;
+
+/**
+ * Under a spinner Clack ends the process by itself for a Ctrl-C, with status 0, so that no caller hears of it. The command is
+ * cancelled then as by a question, and its status is 1. Clack also hears the first key alone of those that arrive at once, and
+ * for a signal it ends the spinner and not the command. So each of these is looked for here as well, by the keys that end
+ * the command at a question.
+ */
 export function spinner(): PromptSpinner {
-    const s = clackSpinner();
+    const s = clackSpinner({ cancelMessage: "Cancelled." });
+    const breaksOff = (status: number): void => {
+        if (status === 0) process.exitCode = 1;
+    };
+    const onKey = (_text: string | undefined, key: Key): void => {
+        if (endsCommand(key)) process.exit(1);
+    };
+    const signals = BREAKS.map(([name, status]) => [name, () => process.exit(status)] as const);
     return {
         start(message?: string) {
+            process.on("exit", breaksOff);
             s.start(message);
+            process.stdin.on("keypress", onKey);
+            for (const [name, end] of signals) process.on(name, end);
         },
         stop(message?: string) {
+            process.off("exit", breaksOff);
+            process.stdin.off("keypress", onKey);
             s.stop(message);
+            // One that came while the command worked without a pause is read by the event loop only once this turn is over, and
+            // the turn can be behind its reads already.
+            const release = () => {
+                for (const [name, end] of signals) process.off(name, end);
+            };
+            setImmediate(() => setImmediate(release));
         },
         message(message: string) {
             s.message(message);

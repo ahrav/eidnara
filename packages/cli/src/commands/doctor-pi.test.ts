@@ -34,6 +34,7 @@ import productionInputs from "../../../../release/production-inputs.lock.json";
 import { PI_INSTALLERS_LAUNCHER } from "../lib/__tests__/pi-installer-launcher";
 import { NO_SETTINGS } from "../lib/configuration-tier";
 import type { PiDiagnosticReport } from "../lib/diagnostics-pi";
+import * as piHelpers from "../lib/pi-helpers";
 import { installedPiPackage, PI_MINIMUM_VERSION } from "../lib/pi-helpers";
 import type { PromptIO, PromptSpinner, SelectOption } from "../lib/prompts";
 import { EXPLICIT_CONNECTION_STORAGE, observeDaemonStorage } from "./daemon";
@@ -829,6 +830,40 @@ describe("Pi doctor", () => {
         expect(output).toContain(`PASS Pi version meets minimum ${PI_MINIMUM_VERSION} requirement`);
     });
 
+    it("leaves settings that another program saves during a --force repair, and says so", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const settingsPath = join(setEnv(root, cwd), "settings.json");
+        const source = installedPiPackage();
+        // The checks ask for the package too: each save has to find the one ahead of it.
+        const saves = [`{ "packages": [] }`];
+        const found: string[] = [];
+        writeFileSync(settingsPath, saves[0]);
+        const lookup = spyOn(piHelpers, "installedPiPackage").mockImplementation(() => {
+            found.push(readFileSync(settingsPath, "utf-8"));
+            saves.push(`{ "packages": ["npm:theirs"], "save": ${saves.length} }`);
+            writeFileSync(settingsPath, saves.at(-1) ?? "");
+            return source;
+        });
+        const prompts = new MockPrompts();
+        try {
+            const run = await runCapturing({
+                ...baseOptions(root, cwd, prompts),
+                prompts,
+                force: true,
+            });
+            expect(run.code).toBe(1);
+            expect(run.output.split("\n")).toContain(
+                `FAIL Failed to update ${settingsPath}: ${settingsPath} changed while the doctor was running, so the doctor wrote nothing there and that edit is kept. Run \`eidnara doctor --harness pi --force\` again.`,
+            );
+        } finally {
+            lookup.mockRestore();
+        }
+
+        expect([...found, readFileSync(settingsPath, "utf-8")]).toEqual(saves);
+        expect(found.length).toBeGreaterThan(0);
+    });
+
     it("names the settings without effect in the user's file, and asks for no thinking level of the summarizer", async () => {
         const root = makeTempRoot();
         const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
@@ -873,6 +908,28 @@ describe("Pi doctor", () => {
                 "INFO By the files that doctor reads: What you say still waits ",
             ),
         ]);
+    });
+
+    it("prints the loader's own line on a list of transient tools that cannot be read, and none on one that can", async () => {
+        const root = makeTempRoot();
+        const cwd = makeTempRoot("eidnara-pi-doctor-cwd-");
+        const agentDir = setEnv(root, cwd);
+        writeHealthyFiles(agentDir, cwd);
+        const user = join(process.env.XDG_CONFIG_HOME ?? "", "eidnara", "eidnara.jsonc");
+        for (const [transient_tools, lines] of [
+            [["bash"], []],
+            [
+                "bash",
+                [
+                    `warn:WARN [user config] ${user}: /retention/transient_tools is not an array, so retention.transient_tools cannot be read and every tool's result is transient: Eidnara keeps, summarizes and captures none until you repair the file and start your harness again`,
+                ],
+            ],
+        ] as const) {
+            writeFileSync(user, JSON.stringify({ retention: { transient_tools } }));
+            const prompts = new MockPrompts();
+            await runDoctor(baseOptions(root, cwd, prompts));
+            expect(prompts.messages.filter((m) => m.includes("retention"))).toEqual([...lines]);
+        }
     });
 
     it("writes a user config that both plugins resolve like the defaults the schema writes out, and that keeps a project opt-out in Pi", async () => {

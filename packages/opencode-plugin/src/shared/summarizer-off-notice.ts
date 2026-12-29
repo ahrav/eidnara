@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { isCompactionEnabled } from "../config/agent-disable";
-import { namesModel, SUMMARIZER_DISABLED } from "../config/fold-authority";
+import { namesModel } from "../config/fold-authority";
 import { writeFileAtomicSync } from "./atomic-file";
 import { getEidnaraStorageDir } from "./data-path";
 import { getHarness } from "./harness";
@@ -11,6 +11,7 @@ import {
     memoryAutoCaptureEnabled,
     messagesWaitWhileOff,
 } from "./memory-capture";
+import { fitNotice, type NoticePart, wholeNotice } from "./notice-limit";
 import { KEEP_ANSWER, SETUP_FOR_OPENCODE } from "./setup-answers";
 
 type NoticeConfig = Parameters<typeof memoryAutoCaptureEnabled>[0] &
@@ -22,9 +23,11 @@ type NoticeConfig = Parameters<typeof memoryAutoCaptureEnabled>[0] &
 /**
  * What `history_summarizer.disable: true` ends for a user whose file names a model as well, or one for the review alone. Releases up to
  * `eidnara-2026.12.27.2` did not read the key, so an old one ends the summaries with the update. `undefined` where it
- * ends nothing.
+ * ends nothing. `whole` is for the log.
  */
-export function summarizerOffNotice(config: NoticeConfig): string | undefined {
+export function summarizerOffNotice(
+    config: NoticeConfig,
+): { shown: string; whole: string } | undefined {
     if (config.enabled === false || !isSummarizerTurnedOff(config)) return undefined;
     const block = config.history_summarizer as Record<string, unknown>;
     const history_summarizer = { ...block, disable: false };
@@ -45,16 +48,31 @@ export function summarizerOffNotice(config: NoticeConfig): string | undefined {
     const isPi = getHarness() === "pi";
     const compacts = isPi
         ? "Pi compacts by itself unless you turned that off in its own settings."
-        : `OpenCode's own compaction stays off where setup turned it off: run ${SETUP_FOR_OPENCODE} and answer \`${KEEP_ANSWER}\`, or type /compact in a long session.`;
-    return (
-        `${SUMMARIZER_DISABLED} in your eidnara.jsonc. Earlier releases did not read that key, and this one does: ` +
-        `Eidnara ${all}. ${compacts} ` +
-        (memoryAutoCaptureEnabled(config) ? `${messagesWaitWhileOff(block)} ` : "") +
-        `To have the summarizer back, take the key out and restart ${isPi ? "Pi" : "OpenCode"}.` +
-        (reviewed && reviewer.model
-            ? " To have the review alone, take the summarizer's models out in place of the key."
-            : "")
-    );
+        : `Setup can have turned OpenCode's own compaction off: run ${SETUP_FOR_OPENCODE} and answer \`${KEEP_ANSWER}\`, or type /compact in a long session.`;
+    const parts: NoticePart[] = [
+        {
+            text: `To have the summarizer back, take \`history_summarizer.disable\` out of your eidnara.jsonc and restart ${isPi ? "Pi" : "OpenCode"}.`,
+            rank: 0,
+        },
+        {
+            text: `Earlier releases ignored it. Now Eidnara ${all}.`,
+            rank: 1,
+        },
+        { text: compacts, rank: 4 },
+        // A user who wants no model to read his sessions has to hear that they are kept, and only the doctor says it beside this.
+        ...(memoryAutoCaptureEnabled(config)
+            ? [{ text: messagesWaitWhileOff(block), rank: 2 }]
+            : []),
+        ...(reviewed && reviewer.model
+            ? [
+                  {
+                      text: "To have the review alone, take the summarizer's models out in place of the key.",
+                      rank: 3,
+                  },
+              ]
+            : []),
+    ];
+    return { shown: fitNotice(parts), whole: wholeNotice(parts) };
 }
 
 /** The files of the notices that this process has shown, or is showing. */

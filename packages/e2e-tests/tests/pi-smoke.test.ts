@@ -1,10 +1,11 @@
 import { afterAll, beforeAll, describe, expect, it } from "bun:test";
-import { mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, realpathSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PiTestHarness } from "../src/pi-harness";
 import { awaitStore, textOf } from "../src/pi-runner/rust-fixture";
 import { detectPiPrereqs } from "../src/pi-runner/spawn";
+import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
 import {
     buildDirectHostFixture,
     detectRustModePrereqs,
@@ -34,7 +35,9 @@ describe.skipIf(!prereqs.ok)("pi smoke", () => {
     let hostRoot: string | undefined;
 
     beforeAll(async () => {
-        hostRoot = realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-smoke-host-")));
+        hostRoot = noteFixtureRoot(
+            realpathSync(mkdtempSync(join(tmpdir(), "eidnara-pi-smoke-host-"))),
+        );
         const dataDir = join(hostRoot, "data");
         mkdirSync(dataDir, { recursive: true });
         stack = await HermeticHostStack.start({
@@ -52,7 +55,7 @@ describe.skipIf(!prereqs.ok)("pi smoke", () => {
     afterAll(async () => {
         await h?.dispose();
         await stack?.stop();
-        if (hostRoot) rmSync(hostRoot, { recursive: true, force: true });
+        if (hostRoot) removeFixtureRoot(hostRoot);
     });
 
     it("loads the built extension, completes one mock turn, and leaves no storage file", async () => {
