@@ -70,6 +70,8 @@ export interface LiveSessionState {
      * process got no daemon behind it.
      */
     foldsNothing?: () => boolean;
+    /** Whether a terminal has taken the notice that this process gets no daemon, and none has served since. */
+    isRefusalShown?: () => boolean;
     /** What a notice said of a session whose requests go out as OpenCode made them, until one goes out with what
      * Eidnara made. OpenCode takes a notice off the screen, and each comes once. */
     standingNotices: BoundedSessionMap<string>;
