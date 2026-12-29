@@ -385,6 +385,10 @@ enum Fault {
     StoresTheOfferOfARead,
     /// An erased record is in every answer again behind a restart of the store.
     RevivesAnErasedRecord,
+    /// An erased record is in no answer and takes its place at a Find's cut.
+    KeepsThePlaceOfAnErasedRecord,
+    /// An erase takes each record of every other workspace too.
+    ErasesInEveryWorkspace,
     /// A delete leaves the record that its workspace held first.
     LeavesARecordOfADelete,
     /// A delete takes the memory of each workspace of the case.
@@ -439,17 +443,23 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::ReadsAcrossSources, "sources-not-reached", 23),
         (Fault::FindsUnderAnyHandle, "sources-not-reached", 29),
         (Fault::FindsARetiredRecord, "records-of-an-alias", 9),
-        (Fault::FindsARetiredRecord, "erased-behind-a-restart", 12),
-        (Fault::RevivesAnErasedRecord, "erased-behind-a-restart", 19),
+        (Fault::FindsARetiredRecord, "erased-behind-a-restart", 19),
+        (Fault::ErasesInEveryWorkspace, "erased-behind-a-restart", 23),
+        (Fault::RevivesAnErasedRecord, "erased-behind-a-restart", 30),
+        (
+            Fault::KeepsThePlaceOfAnErasedRecord,
+            "erased-behind-a-restart",
+            36,
+        ),
         (
             Fault::LeavesARecordOfADelete,
             "deleted-beside-a-workspace",
-            20,
+            21,
         ),
         (
             Fault::DeletesEveryWorkspace,
             "deleted-beside-a-workspace",
-            23,
+            25,
         ),
         (Fault::KeepsAnExpiredMemory, "records-of-an-alias", 9),
         (Fault::ReadsTheHeadAtAnyRevision, "records-of-an-alias", 10),
@@ -1824,32 +1834,48 @@ fn the_loader_holds_an_own_memory_to_its_reader() {
 }
 
 /// The loader refuses the erase of a principal's own memory, and a delete leaves her own Read of it `missing`, as it does
-/// one of a memory that a `write` put. Rejects a loader or a scripted provider that takes the memories of the whole
-/// workspace alone, and a loader that takes those of its statements alone.
+/// one of a memory that a `write` put, whose erase the loader refuses too. An erase of the workspace's memory holds on a
+/// binding of version 2. Rejects a loader or a scripted provider whose delete takes the memories of the whole workspace
+/// alone, a loader whose delete takes those of its statements alone, and an erase of a memory that a provider's seeding
+/// holds no pair of.
 #[test]
-fn a_delete_takes_a_principal_s_own_memory_and_one_that_a_write_put() {
-    let case = |act: Value| {
+fn a_delete_takes_a_principal_s_own_memory_and_one_that_a_write_put_and_an_erase_neither() {
+    let case = |act: Value, taken: &[&str]| {
         let bind = json!({"bind": {"gateway": "g", "workspace": "a", "principal": "alice", "host_session": "s", "versions": [2],
             "sources": ["memory"], "operations": ["read", "write"], "expect": {"bound": {}}}});
         let write = json!({"write": {"gateway": "g", "source": "memory", "write_id": "w-1", "deadline_ms": 1000,
             "form": {"put": {"content": {"category": "DECISION", "summary": "delta", "rationale": ""}}},
             "expect": {"written": {"memory": "written"}}}});
-        let read = |memory| {
+        let mut steps = vec![
+            json!({"workspace": {"name": "a"}}),
+            json!({"put": {"memory": "hers", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "",
+                "writer": "assistant", "lineage": "hers", "author": "alice", "own": true}}),
+            json!({"put": {"memory": "shared", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "",
+                "writer": "assistant", "lineage": "shared"}}),
+            bind,
+            write,
+            act,
+        ];
+        steps.extend(taken.iter().map(|memory| {
             json!({"read": {"gateway": "g", "source": "memory", "key": {"latest": memory}, "deadline_ms": 1000,
                 "expect": {"outcome": "missing"}}})
-        };
-        let steps = json!([{"workspace": {"name": "a"}},
-            {"put": {"memory": "hers", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "",
-                "writer": "assistant", "lineage": "hers", "author": "alice", "own": true}},
-            bind, write, act, read("hers"), read("written")]);
+        }));
         serde_json::from_value::<Case>(json!({"name": "t", "steps": steps})).expect("it decodes")
     };
-    let erased = case(json!({"erase": {"memory": "hers"}})).check();
-    let refused = erased.expect_err("an erase of an own memory");
-    assert!(refused.contains("an erase names no principal"), "{refused}");
-    let deleted = case(json!({"delete": {"workspace": "a"}}));
-    let report = run(&mut serving_a_write(), &[deleted], "t");
-    assert_eq!(report.cases[0].result, CaseResult::Pass);
+    let erase = |memory| case(json!({"erase": {"memory": memory}}), &[memory]);
+    for (memory, words) in [
+        ("hers", "an erase names no principal"),
+        ("written", "seeding holds no pair of it"),
+    ] {
+        let refused = erase(memory).check().expect_err(memory);
+        assert!(refused.contains(words), "{refused}");
+    }
+    let all = ["hers", "shared", "written"];
+    let deleted = case(json!({"delete": {"workspace": "a"}}), &all);
+    for case in [erase("shared"), deleted] {
+        let report = run(&mut serving_a_write(), &[case], "t");
+        assert_eq!(report.cases[0].result, CaseResult::Pass);
+    }
 }
 
 /// The judge holds the answers of an alias to its records also where the case states no memory and no outcome: each row
@@ -2165,9 +2191,10 @@ struct Faulty {
     copied: Option<Vec<FindResult>>,
     /// The gateway and the key of a `retire` that its own gateway alone is to see.
     retired_on: Option<(String, String)>,
-    /// The key of an erased record that no answer holds until the store restarts, under the fault that revives it.
+    /// The key of an erased record that no answer holds, under the faults that leave it in the memory: until the store
+    /// restarts, or for good.
     erased: Option<String>,
-    /// Each put's workspace and pair.
+    /// Each put's workspace and the memory's latest pair.
     puts: Vec<(String, Stored)>,
     /// Whether a Bind of the run has been accepted.
     has_bound: bool,
@@ -2366,9 +2393,22 @@ impl Provider for Faulty {
             {
                 return Ok(None);
             }
-            Statement::Erase { key, .. } if self.has(Fault::RevivesAnErasedRecord) => {
+            Statement::Erase { key, .. }
+                if self.has(Fault::RevivesAnErasedRecord)
+                    || self.has(Fault::KeepsThePlaceOfAnErasedRecord) =>
+            {
                 self.erased = Some(key.clone());
                 return Ok(None);
+            }
+            Statement::Erase { key, .. } if self.has(Fault::ErasesInEveryWorkspace) => {
+                let home = self.puts.iter().find(|(_, pair)| pair.key == *key);
+                let home = home.map(|(home, _)| home.clone());
+                for (_, Stored { key, revision }) in (self.puts.iter())
+                    .filter(|(other, _)| home.as_ref() != Some(other))
+                    .cloned()
+                {
+                    self.inner.seed(&Statement::Retire { key, revision })?;
+                }
             }
             Statement::Delete { workspace } if self.has(Fault::LeavesARecordOfADelete) => {
                 let taken = self.puts.iter().filter(|(home, _)| home == workspace);
@@ -2405,14 +2445,21 @@ impl Provider for Faulty {
         if let Statement::Retire { key, .. } | Statement::Erase { key, .. } = statement {
             self.stored.remove(key);
         }
-        if let (Statement::Put { workspace, .. }, Some(pair)) = (statement, &stored) {
-            self.puts.push((workspace.clone(), pair.clone()));
+        match (statement, &stored) {
+            (Statement::Put { workspace, .. }, Some(pair)) => {
+                self.puts.push((workspace.clone(), pair.clone()));
+            }
+            (Statement::Correct { key, .. }, Some(pair)) => {
+                let held = self.puts.iter_mut().find(|(_, held)| held.key == *key);
+                held.expect("a put memory").1 = pair.clone();
+            }
+            _ => {}
         }
         Ok(stored)
     }
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
-        if *state == StoreState::Restarted {
+        if *state == StoreState::Restarted && self.has(Fault::RevivesAnErasedRecord) {
             self.erased = None;
         }
         if self.has(Fault::KeepsNoCopy) && matches!(state, StoreState::Behind { .. }) {

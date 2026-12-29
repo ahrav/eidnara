@@ -2724,6 +2724,16 @@ fn an_erase_and_a_delete_retire_what_they_take_and_nothing_beside_it() {
         read(r#""outcome": "missing""#),
         read(r#""outcome": "content", "memory": "kept""#),
     );
+    // Two Finds stay joined under a scan bound across a delete that takes nothing, since the one memory was gone ahead
+    // of it.
+    let without = r#""name": "x", "expect": {"excludes": ["kept"]}"#;
+    let [without, again] = [without, r#""expect": {"equal_to": "x"}"#]
+        .map(|rest| find_on("g", r#"["memory"]"#, 5, rest));
+    let bounded = base("", &format!("{erase}{without}{delete}{again}")).replacen(
+        r#"{"name": "t", "#,
+        r#"{"name": "t", "scan_bound": 9, "#,
+        1,
+    );
     let mut rows_of = vec![
         (base("", &format!("{b}{delete_b}{find}{content}")), None),
         (
@@ -2732,6 +2742,7 @@ fn an_erase_and_a_delete_retire_what_they_take_and_nothing_beside_it() {
         ),
         (base("", &format!("{OTHER}{erase}{delete}")), None),
         (base("", &format!("{delete}{delete}")), None),
+        (bounded, None),
         (base("", delete_b), Some("\"b\" is not declared")),
         (
             base("", r#", {"erase": {"memory": "m"}}"#),
