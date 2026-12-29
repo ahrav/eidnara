@@ -273,7 +273,7 @@ it("a_session_whose_file_pi_removed_is_deleted_by_the_command_and_by_nothing_els
         return input.mock.calls.length;
     };
     await pi.emit("agent_end", {}, { ...pi.ctx, sessionManager: ofPi });
-    // Pi writes the file with the first answer, and until then nothing says that there was one.
+    // Pi writes the file with the first message, and until then there is nothing to note.
     expect(await forget("yes")).toBe(0);
     writeFileSync(file, "{}\n");
     await pi.emit("agent_end", {}, { ...pi.ctx, sessionManager: ofPi });
