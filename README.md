@@ -22,7 +22,8 @@ sessions, and a long session keeps working inside its context window.
   window itself, an open session keeps its block while every line in it still stands: what another session adds comes
   in when the block is next built, and `eidnara_search` finds it before that. Where Eidnara manages it, the block is
   built anew for the next request after another session has added to it, and the provider's cache of the conversation
-  is written once more then. When the block is over its budget it tries the file and document lines first, then the
+  is written once more then. When the block is over its budget it tries the file and document lines first (the lines
+  that name files and changed documents, not your rules), then the
   lasting statements, newest first and with those that a model has sorted as remarks about one piece of work last
   among them, and then the open work, newest first, in the room that is left, up to a quarter of the budget. When it
   leaves out a standing rule or open work and room remains for a notice, it ends with a notice that `eidnara_search`
@@ -282,6 +283,23 @@ sessions, and a long session keeps working inside its context window.
   those turns. Eidnara writes it once more with every summary that the daemon still serves, behind an answer, once some
   20,000 tokens of text stand behind it, or else with the next fold. A session that went to another branch before that,
   and a session file whose store is gone, do not get them back.
+
+### A rule file beside memory
+
+Your harness has a rule file of its own for a project, such as `AGENTS.md`. It is the project's: it is in the
+repository, and it is the same for everyone who works there. Eidnara makes no memory of a line of it on its own: a line
+of the file becomes a memory only where you or the agent say it in the conversation, or where you hand the file in with
+a message, and then it is kept for search at most.
+
+Memory is yours on this checkout: it is not in the repository, and a second clone at another path has none of it. Rules
+that hold for everyone who works on this repository belong in a file of the repository. A colleague's rules that you
+paste inside a code fence are kept for search at most and are not given to the agent as your own statements.
+
+A rule that stands in the rule file and in memory reaches the model from both, since Eidnara does not compare the two:
+keep it in one place. After you change the file, `/eidnara-memory-mark list WORDS` finds the memories that repeat the
+old line, and `mark_stale <object_id>` retires them. Several plain sentences in one message are stored as several rules.
+Where a rule of yours and a file of the project disagree, the agent is told to name the disagreement to you before it
+acts on either.
 
 ## Supported harnesses and platform
 
@@ -1721,7 +1739,8 @@ it names the prompt from which on the model has them: tell it what it needs from
 A user config `"project_docs": { "files": [] }` leaves the block out. An existing session gets the frame line at its
 next composition of the session-start message: the start of a new session or a session's next HARD fold. The daemon
 reads `project_docs.files` when a session's route binds, so an edited or emptied list reaches an open session after its
-harness process restarts, at its next composition.
+harness process restarts, at its next composition. Do not list your harness's rule file there: a listed file is given
+as reference material, whatever its name, and an instruction inside it carries no authority from the user.
 
 A session starts without the `<project-memory>` block when the memory store opens but this build cannot use the Kernel
 store (one of another baseline, or a foreign or corrupt one), or that store could not be opened or read (as with a
