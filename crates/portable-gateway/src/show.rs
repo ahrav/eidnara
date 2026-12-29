@@ -1,6 +1,6 @@
-//! The count of one workspace's memories for an operator: one `kernel.project.show` for the workspace or the existing
-//! project a Bind names. It is no operation of the contract. `docs/host-wire-protocol.md` states the method in
-//! Section 7.19.
+//! The count of one workspace's memories and its state for an operator: one `kernel.project.show` for the workspace or the
+//! existing project a Bind names. It is no operation of the contract. `docs/host-wire-protocol.md` states the method in
+//! Section 7.19 and the state in Section 7.20.
 
 use serde::Serialize;
 use serde_json::Value;

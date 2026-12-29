@@ -14,13 +14,14 @@ use daemon::kernel_route_fixtures::read_request;
 use portable_gateway::unmapped_root;
 use serde_json::{Value, json};
 
+use super::archive::{archive, restore};
 use super::command::printed;
 use super::files::{send, start};
 use super::scene::{OPERATOR, done};
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{
     GatewayProcess, bind, delete_command, ended, find, gateway_command, handle_of, read,
-    show_command, text, workspace_command,
+    show_command, text,
 };
 use super::workspaces::{answers, missing, parsed, rows};
 
@@ -161,13 +162,6 @@ fn delete_subject(root: &Path) {
     let args = ["--workspace", SUBJECT, "--operator", OPERATOR];
     let (status, stdout, stderr) = ended(delete_command(root, &args));
     assert_eq!((status, printed(&stdout)), (0, done()), "{stderr}");
-}
-
-/// Archives the subject, or ends its archive.
-fn order_subject(root: &Path, act: &str) {
-    let args = ["--workspace", SUBJECT, "--operator", OPERATOR];
-    let (status, stdout, stderr) = ended(workspace_command(root, act, &args));
-    assert_eq!(status, 0, "{act}: {stdout}{stderr}");
 }
 
 impl Scene {
@@ -418,12 +412,12 @@ const SHOW: Act = Act {
 };
 const ARCHIVE: Act = Act {
     name: "an archive of the subject",
-    run: |scene| order_subject(&scene.roots[0], "archive"),
+    run: |scene| archive(&scene.roots[0], SUBJECT),
     subject: Behind::Nothing,
 };
 const RESTORE: Act = Act {
     name: "a restore of the subject",
-    run: |scene| order_subject(&scene.roots[0], "restore"),
+    run: |scene| restore(&scene.roots[0], SUBJECT),
     subject: Behind::TheFirstLook,
 };
 

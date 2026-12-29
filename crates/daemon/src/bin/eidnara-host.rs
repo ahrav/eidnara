@@ -1121,7 +1121,8 @@ fn order_memory(order: &portable_gateway::MemoryOrder) -> i32 {
 }
 
 const ARCHIVED: &str = "the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it";
-const RESTORED: &str = "the workspace is open again with what it held at the archive";
+const RESTORED: &str =
+    "the workspace is open again; the memory that it holds is served as before the archive";
 const DELETE_DONE: &str = "the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
 const DELETE_PENDING: &str = "the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the cause names may still hold a text; a delete does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a copy of a waiting message's text in a gap of the Memory Store's file";
 
@@ -1253,7 +1254,7 @@ usage: eidnara-host <command>
   workspace archive --workspace <id> [--directory <dir>] --operator <id>
       (takes one workspace's memory out of use and keeps it; its people are served as with memory off)
   workspace restore --workspace <id> [--directory <dir>] --operator <id>
-      (ends the archive; the workspace is served what it held)
+      (ends the archive; the workspace is served the memory that it holds)
   gateway [--scan-bound <rows>]
   gateway --tools <bind> [--deadline-ms <ms>] [--scan-bound <rows>]
       (the options in this order)

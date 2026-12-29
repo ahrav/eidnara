@@ -819,16 +819,21 @@ impl Envelope<'_> {
             .map_err(map_sqlite)
     }
 
-    /// The commits of `producer`, oldest first. Inside a commit's operation the log holds that commit too.
-    pub fn commits_of(&self, producer: &str) -> Result<Vec<LoggedCommit>, KernelError> {
+    /// The commits of `producer` whose operation key begins with `prefix`, oldest first. Inside a commit's operation the
+    /// log holds that commit too.
+    pub fn commits_of(
+        &self,
+        producer: &str,
+        prefix: &str,
+    ) -> Result<Vec<LoggedCommit>, KernelError> {
         let mut statement = self
             .tx
             .prepare_cached(
                 "SELECT commit_seq,operation_key,actor,recorded_at FROM commit_log
-                 WHERE producer=?1 ORDER BY commit_seq",
+                 WHERE producer=?1 AND substr(operation_key,1,length(?2))=?2 ORDER BY commit_seq",
             )
             .map_err(map_sqlite)?;
-        let commits = statement.query_map([producer], |row| {
+        let commits = statement.query_map([producer, prefix], |row| {
             Ok(LoggedCommit {
                 commit_seq: row.get(0)?,
                 operation_key: row.get(1)?,

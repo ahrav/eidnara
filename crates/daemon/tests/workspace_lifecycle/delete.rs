@@ -33,7 +33,7 @@ use super::scene::*;
 use super::support::data_files::{holding, rows_holding};
 use super::support::direct_host::FixtureProcess;
 use super::support::gateway_process::{
-    GatewayProcess, bind, delete_command, ended, find, handle_of, read,
+    GatewayProcess, bind, delete_command, ended, find, handle_of, read, workspace_command,
 };
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, StartOptions, commit_request, retire_decision, state_kind, state_reason,
@@ -1440,11 +1440,18 @@ fn a_wrong_argument_of_the_delete_is_a_usage_error() {
             "--workspace requires 1 to 256 bytes",
         ),
     ] {
-        let (status, stdout, stderr) = ended(delete_command(root.path(), &args));
-        assert_eq!((status, stdout.as_str()), (2, ""), "{args:?}: {stderr}");
-        let said = format!("eidnara-host: {reason}\nusage: eidnara-host <command>\n");
-        assert!(stderr.starts_with(&said), "{args:?}: {stderr}");
-        assert!(!stderr.contains("zebrine"), "{stderr}");
+        for act in ["delete-memory", "archive", "restore"] {
+            let (status, stdout, stderr) = ended(workspace_command(root.path(), act, &args));
+            assert_eq!(
+                (status, stdout.as_str()),
+                (2, ""),
+                "{act} {args:?}: {stderr}"
+            );
+            let reason = reason.replace("delete-memory", act);
+            let said = format!("eidnara-host: {reason}\nusage: eidnara-host <command>\n");
+            assert!(stderr.starts_with(&said), "{act} {args:?}: {stderr}");
+            assert!(!stderr.contains("zebrine"), "{stderr}");
+        }
     }
 }
 
@@ -1598,6 +1605,52 @@ async fn each_end_of_a_delete_without_a_line_says_whether_anything_was_written()
             "deadline_ms": 25_000,
         })
     );
+
+    // An archive and a restore go through the same sender and end each in the act's own word.
+    for act in ["archive", "restore"] {
+        let unknown = |words: &str| {
+            format!(
+                "{act} outcome unknown ({words}); the {act} may have been written, so run the same command again"
+            )
+        };
+        let mut carries = state("invalid", "not_found");
+        carries.as_mut().unwrap()["archive"] = json!({"state": "open"});
+        let other = if act == "archive" {
+            json!({"state": "open"})
+        } else {
+            json!({"state": "archived", "operator_id": "other", "at_ms": 7})
+        };
+        let mut overtaken = answer(Value::Null);
+        overtaken.as_mut().unwrap()["archive"] = other;
+        for (given, line) in [
+            (
+                Err("invalid_params"),
+                format!(
+                    "{act} rejected (host.invalid_params); nothing was written; a daemon older than this command answers so"
+                ),
+            ),
+            (
+                state("invalid", "invalid_input"),
+                format!("{act} rejected (invalid: invalid_input); nothing was written"),
+            ),
+            (
+                state("unavailable", "store_busy"),
+                unknown("unavailable: store_busy"),
+            ),
+            (carries, unknown("invalid: not_found")),
+            (
+                overtaken,
+                format!(
+                    "{act} applied, and another order has changed the state since; read it with `workspace show`"
+                ),
+            ),
+        ] {
+            *host.answer.lock().unwrap() = given;
+            let line = format!("eidnara-host workspace: {line}\n");
+            let ended = ended(workspace_command(&root, act, &args));
+            assert_eq!(ended, (1, String::new(), line));
+        }
+    }
     stop.cancel();
     running.await.unwrap().expect("the host ends");
 }

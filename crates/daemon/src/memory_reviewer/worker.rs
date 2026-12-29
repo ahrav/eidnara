@@ -335,14 +335,13 @@ pub(crate) fn module_projects(
                 .values()
                 .map(|found| (true, found))
                 .chain(unreviewed.map(|(_, found)| (false, found)))
+                .filter(|(_, (_, binding))| !binding.config.is_archived())
                 .map(|(reviews, (seq, binding))| (reviews, *seq, (*binding).clone()))
                 .collect(),
             latest.keys().copied().map(Path::to_path_buf).collect(),
         )
     };
     roots.sort_by_key(|(reviews, seq, _)| std::cmp::Reverse((*reviews, *seq)));
-    // An archived project is passed over whole, by the reviews of the switch and by the jobs of the owner's record.
-    roots.retain(|(_, _, binding)| !binding.config.is_archived());
     let mut projects: BTreeMap<String, ProjectRoute> = BTreeMap::new();
     for (reviews, _, binding) in roots {
         let root = binding.project_root.to_string_lossy().to_string();
@@ -427,7 +426,8 @@ pub(crate) fn open_routes(
     // Each route's root as it was spelled, its directory, and what it states where its harness has a say.
     let bound_now = move || {
         let bindings = (bindings.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
-        let routes = bindings.participating().map(|(_, route)| {
+        let open = (bindings.participating()).filter(|(_, route)| !route.config.is_archived());
+        let routes = open.map(|(_, route)| {
             let stated = STATING_HARNESSES.contains(&route.harness.as_str());
             let stated = stated.then(|| route.provider_addresses.clone());
             let directory = route.kernel_project.root().to_path_buf();

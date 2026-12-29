@@ -1306,8 +1306,12 @@ async fn an_archive_is_refused_for_its_route_ahead_of_its_shape() {
 #[tokio::test]
 async fn a_restore_turns_no_memory_on_that_a_file_turns_off() {
     let records = Records::with_memory_off("pi", OFF).await;
-    for archived in [true, false] {
-        set_archive(&records.handler, &records.project, archived).await;
+    records.write_file(OFF);
+    for (archived, state, pending) in [(true, "archived", 0), (false, "open", 1)] {
+        let set = set_archive(&records.handler, &records.project, archived).await;
+        assert_eq!(set["archive"]["state"], state, "{set}");
+        // The session's route that was opened with memory on shows that the act reached the project.
+        assert_eq!(records.queued(OTHER).await["pending"], pending);
         let wrong = records.withheld(Open::BothStores).await;
         assert!(wrong.is_empty(), "archived {archived}: {wrong:#?}");
     }
@@ -1325,10 +1329,23 @@ async fn a_pass_under_an_archive_composes_no_memory() {
     let kernel = handler.kernel.kernel_store().unwrap();
     seed_memories(&kernel, &project, &[("mem-a", "Rule a.")]);
     let window = [("a1b2c3d1", "user", "Run the suite.")];
+    let taken = handler
+        .bindings
+        .lock()
+        .unwrap()
+        .get(&test_route(7))
+        .unwrap()
+        .clone();
     for archived in [None, Some(true), Some(false)] {
         if let Some(archived) = archived {
             set_archive(&handler, &project, archived).await;
         }
+        let anew = handler.effective_config(&taken).memory_enabled;
+        assert_eq!(
+            anew,
+            archived != Some(true),
+            "a binding taken ahead: {archived:?}"
+        );
         let answer = pass(&handler, native_turns("pi", &window, None)).await;
         let holds = archived != Some(true);
         let case = format!("{archived:?}: {answer}");

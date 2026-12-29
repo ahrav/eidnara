@@ -2138,7 +2138,9 @@ pub async fn pass(
     }
     let settled = outcome.rejection.is_none() && !cancel.is_cancelled();
     let mut gave_up = false;
-    if settled && !complete && !exhausted && !answered_before {
+    let is_open = || archive::refuse(store, project.digest()).is_ok();
+    let failed = settled && !complete && !exhausted && !answered_before;
+    if failed && tokio::task::block_in_place(is_open) {
         // A failure counts toward the bound when a request reached the model or a verdict or the delivered block could not be read; a request held back because the Kernel now refuses its text, or one the host proves unsent, waits without counting.
         let counted = memory.note_failure(&frontier, sent_any || unjudged, crate::now_ms());
         gave_up = counted >= MAX_ATTEMPTS;

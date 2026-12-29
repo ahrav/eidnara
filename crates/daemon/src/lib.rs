@@ -298,7 +298,7 @@ impl SessionBinding {
             .read_by(self.principal.as_deref())
     }
 
-    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where its memory is off. Its capture work names no model, waits for no summarizer chain and is made as [`Self::capture_keeps_to`] says, and its drained queue starts no judging.
+    /// An observational binding authorizes and resolves its project like any route and is excluded from every background view; see [`RouteBindings::participating`]. `kernel.commit` commits on it also where a file turns its memory off, and takes the operator's orders alone where its project is archived. Its capture work names no model, waits for no summarizer chain and is made as [`Self::capture_keeps_to`] says, and its drained queue starts no judging.
     pub(crate) fn is_observational(&self) -> bool {
         self.harness == OBSERVATIONAL_HARNESS
     }
@@ -322,7 +322,7 @@ impl SessionBinding {
     }
 }
 
-/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory is off, where it refuses every other harness. `SessionBinding::is_observational` says what capture does on such a route.
+/// The harness whose bindings are observational. `harness` is scoping metadata the client claims on `route.open`, never authority: the value selects observation, and that `kernel.commit` commits on a route whose memory a file turns off, where it refuses every other harness; on an archived project's route it takes the operator's orders alone. `SessionBinding::is_observational` says what capture does on such a route.
 pub const OBSERVATIONAL_HARNESS: &str = memory_store::memory_capture::OBSERVATIONAL_CAPTURE_HARNESS;
 
 #[derive(Default)]
@@ -331,7 +331,7 @@ pub(crate) struct RouteBindings {
     next_bind_seq: u64,
     /// The newest participating binding of each root that set the review switch, kept after its route closes: the switch is the user's consent, and a review of a session's memories starts when a worker pass next runs, which can be after the session's route is gone. A later bind of the root with the switch off drops the entry.
     reviewed: HashMap<PathBuf, (u64, SessionBinding)>,
-    /// What the Kernel store says of each project that an operator archived or restored, held here so that no request reads it there.
+    /// What the Kernel store says of each project that an operator archived or restored, held here so that no `kernel.read` or other read of memories asks the store for it.
     archives: kernel_routes::archive::Archives,
 }
 
@@ -399,12 +399,12 @@ impl fold_authority::SiblingFence for BindingFence<'_> {
 impl RouteBindings {
     /// Holds `archive` as the state of the project `digest` and sets it on each binding of the project. A state that a later commit has replaced here changes nothing.
     pub(crate) fn set_archive(&mut self, digest: &str, archive: kernel_routes::archive::Archive) {
-        let held = self.archives.entry(digest.to_owned()).or_default();
-        if held.newest() > archive.newest() {
+        let held = self.archives.get(digest).and_then(|held| held.newest());
+        if held > archive.newest() || archive.newest().is_none() {
             return;
         }
-        *held = archive;
-        let archived = held.is_archived();
+        let archived = archive.is_archived();
+        self.archives.insert(digest.to_owned(), archive);
         let routes = self.by_route.values_mut().map(|route| &mut route.binding);
         let kept = self.reviewed.values_mut().map(|(_, binding)| binding);
         for binding in routes.chain(kept) {
@@ -6014,10 +6014,11 @@ impl HandlerCore {
         })
     }
 
-    /// The configuration of a bound route behind its open. It takes the binding, so the project's tier is read through the root the bind pinned and not through the spelling, whose link may have moved. The load looks that root up once more ([`ConfigCache::effective_for_project`]), so a link in its place, or in the place of a directory above it, is followed. An archive that stands on the binding stands on it too.
+    /// The configuration of a bound route behind its open. It takes the binding, so the project's tier is read through the root the bind pinned and not through the spelling, whose link may have moved. The load looks that root up once more ([`ConfigCache::effective_for_project`]), so a link in its place, or in the place of a directory above it, is followed. An archive that stands now is an off too, also one that came behind the binding's copy.
     fn effective_config(&self, binding: &SessionBinding) -> Arc<DaemonConfig> {
         let mut config = self.config_loader()(binding.kernel_project.root());
-        if binding.config.is_archived() {
+        let bindings = self.bindings.lock().expect("bindings mutex");
+        if bindings.is_archived(binding.kernel_project.digest()) {
             Arc::make_mut(&mut config).set_archived(true);
         }
         config
@@ -45648,6 +45649,19 @@ mod tests {
             .handler
             .bind_session(test_route(17), held, Some(&differs), loaded);
         assert_eq!(said(PROJECT), Some(vec![13, 14, 15, 16, 17]));
+        let archives = |archived: bool| {
+            let mut bindings = harness.handler.bindings.lock().unwrap();
+            for bound in bindings.by_route.values_mut() {
+                bound.binding.config.set_archived(archived);
+            }
+        };
+        archives(true);
+        assert_eq!(
+            said(PROJECT),
+            Some(vec![]),
+            "no route of an archived project"
+        );
+        archives(false);
         [14, 17].into_iter().for_each(close);
         assert_eq!(said(PROJECT), Some(vec![13, 15, 16]));
         // The last sessions on the root's own spelling close, and the one on the other spelling still has its say.

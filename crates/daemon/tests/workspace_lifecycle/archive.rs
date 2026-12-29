@@ -5,6 +5,7 @@
 use std::path::Path;
 
 use daemon::dispatch::PreparedOutcome;
+use daemon::kernel_route_fixtures::route_request;
 use kernel::CommitIntent;
 use portable_gateway::unmapped_root;
 use serde_json::{Value, json};
@@ -14,17 +15,16 @@ use super::files::{commit, send, start};
 use super::scene::*;
 use super::support::data_files::rows_holding;
 use super::support::gateway_process::{
-    GatewayProcess, bind, delete_command, ended, erase_command, find, gateway_command, handle_of,
-    put, read, show_command, workspace_command,
+    GatewayProcess, bind, ended, erase_command, find, gateway_command, handle_of, put, read,
+    show_command, workspace_command,
 };
 use super::support::kernel_daemon::{
     KernelDaemon, SESSION, StartOptions, commit_request, retire_decision, state_reason,
 };
-use super::workspaces::rows;
+use super::workspaces::{answers, missing, parsed, rows};
 
 const ARCHIVED: &str = "eidnara-host workspace: the workspace is archived; its memory is kept and its people are served as with memory off; `workspace restore` ends it\n";
-const RESTORED: &str =
-    "eidnara-host workspace: the workspace is open again with what it held at the archive\n";
+const RESTORED: &str = "eidnara-host workspace: the workspace is open again; the memory that it holds is served as before the archive\n";
 const OPEN: &str = "{\"state\":\"open\"}\n";
 const SUBJECT: &str = "workspace-a";
 
@@ -34,13 +34,13 @@ fn act(root: &Path, act: &str, workspace: &str, operator: &str) -> (i32, String,
     ended(workspace_command(root, act, &args))
 }
 
-fn archive(root: &Path, workspace: &str) {
+pub fn archive(root: &Path, workspace: &str) {
     let (status, stdout, stderr) = act(root, "archive", workspace, OPERATOR);
     assert_eq!((status, stderr.as_str()), (0, ARCHIVED), "{stdout}");
     assert_eq!(printed(&stdout)["state"], "archived");
 }
 
-fn restore(root: &Path, workspace: &str) {
+pub fn restore(root: &Path, workspace: &str) {
     let restored = act(root, "restore", workspace, OPERATOR);
     assert_eq!(restored, (0, OPEN.to_owned(), RESTORED.to_owned()));
 }
@@ -246,6 +246,10 @@ async fn an_alias_of_an_archived_workspace_serves_nothing_and_the_rest_of_its_bi
     assert_eq!(look(&mut reader), expected, "the id's workspace");
     restore(&root, SUBJECT);
     assert_eq!(look(&mut reader), first, "behind its restore");
+    // The id alone names a workspace of its own, and not the project that the harness works in.
+    archive(&root, "desk");
+    assert_eq!(look(&mut reader), first, "without --directory");
+    restore(&root, "desk");
     on_desk("archive");
     assert_eq!(
         look(&mut reader),
@@ -267,13 +271,18 @@ async fn a_write_under_an_archive_is_refused_and_an_erase_passes() {
     let state = tempfile::tempdir().expect("a state root");
     let root = std::fs::canonicalize(state.path()).expect("the root resolves");
     let daemon = noted(&root).await;
+    let seed_of = |statement: &str| ended(gateway_command(&root, &["--seed", statement]));
+    let early = put(SUBJECT, "early", "the early words");
+    assert_eq!(seed_of(&early).0, 0);
     archive(&root, SUBJECT);
     let stood = rows(&root);
     let statement = put(SUBJECT, "late", "the late words");
-    let seed = || ended(gateway_command(&root, &["--seed", &statement]));
+    let seed = || seed_of(&statement);
     let refused =
         "eidnara-host gateway: seeding rejected (invalid: admission_policy); nothing was written\n";
-    assert_eq!(seed(), (1, String::new(), refused.to_owned()));
+    let refused = (1, String::new(), refused.to_owned());
+    assert_eq!(seed(), refused);
+    assert_eq!(seed_of(&early), refused, "a statement sent again");
     let project = unmapped_root(SUBJECT);
     let mark = json!({"op": "disposition", "object_id": "ours-note", "event": "mark_stale"});
     for (key, operation) in [
@@ -306,6 +315,17 @@ async fn a_write_under_an_archive_is_refused_and_an_erase_passes() {
     restore(&root, SUBJECT);
     let stored = seed();
     assert_eq!((stored.0, stored.2.as_str()), (0, ""), "{stored:?}");
+    let written = printed(&stored.1);
+    let key = written["object_id"].as_str().expect("an object id");
+    assert_eq!(
+        payload(&root, key)["summary"],
+        "the late words",
+        "{written}"
+    );
+    let keys = [("ours-other", 1), ("ours-note", 1)];
+    let looked = parsed(&answers(&root, SUBJECT, &[], &keys));
+    assert!(missing(&looked[0]), "erased under the archive: {looked:?}");
+    assert_eq!(looked[1]["outcome"], "content", "{looked:?}");
     daemon.shutdown();
 }
 
@@ -324,6 +344,14 @@ async fn archive_and_restore_sent_again_change_nothing() {
     ];
     let copies = || texts.map(|text| rows_holding(&kernel(&root), text));
     let (stood, decisions) = (copies(), rows(&root).remove("decisions"));
+    let pieces = needles(&root, &["ours-note", "ours-other"]);
+    // A checkpoint moves rows between the Kernel store's two files, whose rows `copies` counts.
+    let elsewhere = || {
+        let mut files = standing(&root, &pieces);
+        files.retain(|(file, _)| ![KERNEL_STORE, KERNEL_LOG].contains(&file.as_str()));
+        files
+    };
+    let held = elsewhere();
     assert!(stood.iter().all(|tables| !tables.is_empty()), "{stood:?}");
 
     let first = act(&root, "archive", SUBJECT, "operator-1");
@@ -331,6 +359,7 @@ async fn archive_and_restore_sent_again_change_nothing() {
     assert_eq!([state.as_str(), actor.as_str()], ["archived", "operator-1"]);
     let line = format!("{{\"state\":\"archived\",\"at\":\"{at}\"}}\n");
     assert_eq!(first, (0, line, ARCHIVED.to_owned()));
+    assert_eq!((copies(), elsewhere()), (stood.clone(), held.clone()));
     for operator in ["operator-2", "operator-1"] {
         assert_eq!(act(&root, "archive", SUBJECT, operator), first);
     }
@@ -341,6 +370,7 @@ async fn archive_and_restore_sent_again_change_nothing() {
         assert_eq!(act(&root, "restore", SUBJECT, "operator-2"), restored);
     }
     assert_eq!(acts(&root).len(), 2);
+    assert_eq!((copies(), elsewhere()), (stood.clone(), held.clone()));
     let again = act(&root, "archive", SUBJECT, "operator-1");
     assert_eq!((again.0, again.2.as_str()), (0, ARCHIVED));
     let states: Vec<String> = acts(&root)
@@ -354,7 +384,7 @@ async fn archive_and_restore_sent_again_change_nothing() {
     ];
     assert_eq!(states, told);
 
-    assert_eq!(copies(), stood);
+    assert_eq!((copies(), elsewhere()), (stood, held));
     assert_eq!(rows(&root).remove("decisions"), decisions);
     daemon.shutdown();
 }
@@ -405,10 +435,7 @@ async fn an_archived_workspace_is_shown_and_deleted() {
     assert_eq!(show(), shown(2, &stands));
     assert_eq!(act(&root, "archive", SUBJECT, "another"), archived);
     assert_eq!(show(), shown(2, &stands));
-    let delete = |workspace: &str| {
-        let args = ["--workspace", workspace, "--operator", OPERATOR];
-        ended(delete_command(&root, &args))
-    };
+    let delete = |workspace: &str| act(&root, "delete-memory", workspace, OPERATOR);
     let deleted = delete(SUBJECT);
     assert_eq!((deleted.0, printed(&deleted.1)), (0, done()), "{deleted:?}");
     assert_gone(&root, &texts);
@@ -457,6 +484,9 @@ async fn an_archive_is_refused_ahead_of_the_receipt_and_acts_on_its_replay() {
     let archive = &first["archive"];
     assert_eq!(archive["operator_id"], "operator-1", "{first}");
     let tip = daemon.tip();
+    let recorded = |commit_seq: i64| daemon.store().commit_recorded_at(commit_seq).unwrap();
+    assert!(recorded(tip).is_some());
+    assert_eq!(archive["at_ms"].as_i64(), recorded(tip));
     let changed = format!("api_key={}", "Zx81".repeat(8));
     let long = "o".repeat(513);
     let invalid = json!({"state": {"kind": "invalid", "reason": "invalid_input"}});
@@ -483,10 +513,15 @@ async fn an_archive_is_refused_ahead_of_the_receipt_and_acts_on_its_replay() {
 
     let restored = ask("restore", vec![set("operator-1", false)]).await;
     assert_eq!(restored["archive"], json!({"state": "open"}));
+    let tip = daemon.tip();
     let again = ask("archive", vec![set("operator-1", true)]).await;
     assert_eq!(again["receipt"]["replayed"], true, "{again}");
     assert_eq!(again["archive"]["state"], "archived", "{again}");
-    assert!(archive["at_ms"].as_i64() <= again["archive"]["at_ms"].as_i64());
+    // The request replays, so the one new commit is the daemon's own.
+    assert_eq!(daemon.tip(), tip + 1);
+    assert_eq!(again["archive"]["at_ms"].as_i64(), recorded(tip + 1));
+    let page = daemon.read("explicit_search", None, None).await;
+    assert_eq!(page["rows"], json!([]), "{page}");
 }
 
 /// The whole answer to an archive or a restore that is applied, whose own commit stands at `commit_seq`.
@@ -630,10 +665,27 @@ async fn a_write_admitted_ahead_of_the_archive_is_refused_inside_its_commit() {
         OWN,
         format!("{digest}:commit:archive_state:archived:0"),
     );
+    log(&daemon, OWN, format!("{digest}:commit:archived:0"));
+    let shown = async || {
+        let ask = route_request("kernel.project.show", SESSION, daemon.project());
+        daemon.call(ask).await["archive"]["state"].clone()
+    };
+    assert_eq!(shown().await, "open");
     let open = daemon.commit("open", vec![insert("open", "open")]).await;
     assert_eq!(open["state"]["kind"], "available", "{open}");
     log(&daemon, OWN, format!("{digest}:archive_state:archived:0"));
+    log(&daemon, OWN, format!("{digest}:erase:open:0"));
+    assert_eq!(shown().await, "archived");
     let tip = daemon.tip();
+    let mark = json!({"op": "disposition", "object_id": "note", "event": "mark_stale"});
+    let mut preview = commit_request(daemon.project(), "mark", "mark", vec![mark]);
+    preview["preview"] = json!(true);
+    let refused = daemon.call(preview).await;
+    assert_eq!(
+        state_reason(&refused),
+        Some("admission_policy"),
+        "a preview"
+    );
     for (key, operation) in [
         ("late", insert("late", "late")),
         ("retire", retire_decision("note")),
@@ -644,6 +696,14 @@ async fn a_write_admitted_ahead_of_the_archive_is_refused_inside_its_commit() {
     assert_eq!(daemon.tip(), tip);
     let erased = daemon.commit("erase", vec![erase("note")]).await;
     assert_eq!(erased["state"]["kind"], "available", "{erased}");
+    let tip = daemon.tip();
+    // A harness's restore that was admitted ahead of the archive commits its request and ends nothing.
+    let restored = daemon
+        .commit("restore", vec![set("operator-1", false)])
+        .await;
+    assert_eq!(restored["archive"]["state"], "archived", "{restored}");
+    assert_eq!(daemon.tip(), tip + 1);
+    assert_eq!(shown().await, "archived");
 }
 
 /// A message's plan that was frozen ahead of the archive is published by the work that began then, whose binding still

@@ -1108,7 +1108,7 @@ fn help_exits_0_with_the_usage_in_lines() {
   workspace archive --workspace <id> [--directory <dir>] --operator <id>
       (takes one workspace's memory out of use and keeps it; its people are served as with memory off)
   workspace restore --workspace <id> [--directory <dir>] --operator <id>
-      (ends the archive; the workspace is served what it held)
+      (ends the archive; the workspace is served the memory that it holds)
 ";
     assert!(usage.contains(archive), "{usage}");
     assert!(usage.lines().all(|line| line.len() <= 110), "{usage}");
