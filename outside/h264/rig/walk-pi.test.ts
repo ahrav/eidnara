@@ -148,6 +148,9 @@ it(`walks the Pi cell ${name}`, async () => {
         await stack.restartHost();
         await open(s1File);
         await say("c1.s1-after-change", `The first session goes on behind the change. ${order({ verb: "say", text: "Going on." })}`);
+        // The variant `stale`: forty short turns behind the change, to count how long the stored copy is shown.
+        if (variant === "stale")
+            for (let i = 1; i <= 40; i++) await say(`c1.small${i}`, `A short turn, number ${i}. ${order({ verb: "say", text: "Yes." })}`);
         for (const doc of ["ARCHITECTURE.md", "STRUCTURE.md", "docs/GUIDE.md", "docs/LOCKED.md"])
             await say(`c1.s1-quote ${doc}`, `Quote ${doc} once more. ${order({ verb: "quote", file: doc })}`);
         facts.fold2 = await fold("c2", 6);

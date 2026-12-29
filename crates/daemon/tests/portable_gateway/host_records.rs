@@ -168,10 +168,10 @@ fn files_under(root: &Path, out: &mut Vec<(std::path::PathBuf, Vec<u8>)>) {
         };
         if kind.is_dir() {
             files_under(&path, out);
-        } else if kind.is_file() {
-            if let Ok(bytes) = std::fs::read(&path) {
-                out.push((path, bytes));
-            }
+        } else if kind.is_file()
+            && let Ok(bytes) = std::fs::read(&path)
+        {
+            out.push((path, bytes));
         }
     }
 }
@@ -220,7 +220,10 @@ async fn a_finds_candidates_leave_no_byte_under_the_data_root() {
         .iter()
         .enumerate()
         .map(|(n, [s, q, k])| {
-            format!("marked candidate {n}: harbor silent {s} quoted {q} handle {k} {}", "lorem ".repeat(300 + 7 * n))
+            format!(
+                "marked candidate {n}: harbor silent {s} quoted {q} handle {k} {}",
+                "lorem ".repeat(300 + 7 * n)
+            )
         })
         .collect();
     let candidates: Vec<Candidate> = texts
@@ -237,10 +240,16 @@ async fn a_finds_candidates_leave_no_byte_under_the_data_root() {
     let mut found = 0;
     for round in 0..10 {
         for (sources, query) in [
-            (vec!["memory", "host_records"], format!("harbor {}", WORDS[round % 4][2])),
+            (
+                vec!["memory", "host_records"],
+                format!("harbor {}", WORDS[round % 4][2]),
+            ),
             (vec!["host_records"], WORDS[(round + 1) % 4][2].to_owned()),
             (vec!["memory", "host_records"], "lantern".to_owned()),
-            (vec!["host_records"], "no candidate holds this term".to_owned()),
+            (
+                vec!["host_records"],
+                "no candidate holds this term".to_owned(),
+            ),
         ] {
             let request = FindRequest {
                 sources: sources.into_iter().map(str::to_owned).collect(),
@@ -267,7 +276,13 @@ async fn a_finds_candidates_leave_no_byte_under_the_data_root() {
     for text in &texts {
         let digest = Sha256::digest(text.as_bytes());
         needles.push(digest.to_vec());
-        needles.push(digest.iter().map(|byte| format!("{byte:02x}")).collect::<String>().into_bytes());
+        needles.push(
+            digest
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect::<String>()
+                .into_bytes(),
+        );
     }
     needles.push(b"host-key-".to_vec());
     let mut files = Vec::new();
@@ -279,12 +294,23 @@ async fn a_finds_candidates_leave_no_byte_under_the_data_root() {
         .flat_map(|(path, bytes)| {
             needles
                 .iter()
-                .filter(|needle| bytes.windows(needle.len()).any(|window| window == needle.as_slice()))
+                .filter(|needle| {
+                    bytes
+                        .windows(needle.len())
+                        .any(|window| window == needle.as_slice())
+                })
                 .map(|needle| (path.as_path(), String::from_utf8_lossy(needle).into_owned()))
         })
         .collect();
-    println!("h264: {} files, {bytes} bytes under the two roots; {found} candidate results in 40 Finds; hits {hits:?}", files.len());
-    assert!(files.len() > 3 && bytes > 100_000, "the roots were read: {} files, {bytes} bytes", files.len());
+    println!(
+        "h264: {} files, {bytes} bytes under the two roots; {found} candidate results in 40 Finds; hits {hits:?}",
+        files.len()
+    );
+    assert!(
+        files.len() > 3 && bytes > 100_000,
+        "the roots were read: {} files, {bytes} bytes",
+        files.len()
+    );
     // The control: the scan sees a text that the store does keep, the seeded memory.
     assert!(
         files

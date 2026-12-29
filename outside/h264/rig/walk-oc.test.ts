@@ -134,7 +134,7 @@ it(`walks the OpenCode cell ${cell}`, async () => {
         await say(s1, "c1.s1-after-change", `The first session goes on behind the change. ${order({ verb: "say", text: "Going on." })}`);
         for (const name of ["ARCHITECTURE.md", "STRUCTURE.md", "docs/GUIDE.md", "docs/LOCKED.md"])
             await say(s1, `c1.s1-quote ${name}`, `Quote ${name} once more. ${order({ verb: "quote", file: name })}`);
-        facts.fold2 = await fold(s1, "c2", 6);
+        facts.fold2 = await fold(s1, "c2", Number(process.env.H264_C2_FILLS ?? 6));
         for (const name of ["ARCHITECTURE.md", "STRUCTURE.md", "docs/GUIDE.md", "docs/LOCKED.md"])
             await say(s1, `c2.s1-quote ${name}`, `Behind the second fold, quote ${name}. ${order({ verb: "quote", file: name })}`);
         flush("c1+c2");

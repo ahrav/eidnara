@@ -8,7 +8,7 @@ import { OUT } from "./lib.ts";
 import { type Cell, ROADS, textsOf } from "./markers.ts";
 
 for (const cell of process.argv.slice(2)) {
-    const texts = textsOf(cell.replace(/-keep$/, "") as Cell);
+    const texts = textsOf(cell.replace(/(-(keep|search|stale))+$/, "") as Cell);
     const lines = readFileSync(join(OUT, cell, "requests.jsonl"), "utf8").split("\n").filter(Boolean);
     const phases = new Map<string, { all: number; main: number; hits: Map<string, number> }>();
     for (const line of lines) {
