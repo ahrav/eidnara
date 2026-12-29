@@ -1,0 +1,1602 @@
+{
+ "cell": "rule-mark-mark",
+ "kind": "typed rule",
+ "pair": "the same mark twice",
+ "what": "Pi and OpenCode both mark stale",
+ "began": "2026-12-29T17:21:43.105Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "brh01",
+   "first": "mem_0bf2aa510757530e13b5f1ce3f0ece63",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_0bf2aa510757530e13b5f1ce3f0ece63 --yes",
+    "start": "17:21:53.981",
+    "end": "17:21:54.265",
+    "startMs": 1798564913981,
+    "endMs": 1798564914265,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_0bf2aa510757530e13b5f1ce3f0ece63\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3149."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_0bf2aa510757530e13b5f1ce3f0ece63 --yes",
+    "start": "17:21:53.981",
+    "end": "17:21:54.195",
+    "startMs": 1798564913981,
+    "endMs": 1798564914195,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_0bf2aa510757530e13b5f1ce3f0ece63\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3150."
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_0bf2aa510757530e13b5f1ce3f0ece63\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3149."
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 213 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brh01\".\n- mem_0bf2aa510757530e13b5f1ce3f0ece63\n  stale, not in block: User stated: For brh01 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3150,\"memories\":[{\"objectId\":\"mem_0bf2aa510757530e13b5f1ce3f0ece63\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brh01 we use amber.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"09814122\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brh01 we use amber.\\\",\\\"session\\\":\\\"01a2c2d2-77df-731f-a4e3-eb4b02010986\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3150}],\"missingObjectIds\":[]}",
+    "show": "- mem_0bf2aa510757530e13b5f1ce3f0ece63\n  stale, not in block: User stated: For brh01 we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d2-77df-731f-a4e3-eb4b02010986\n  message: 09814122\n  quoted sentence: \"For brh01 we use amber.\"\n\nIt cannot enter the block: you marked it stale.",
+    "find": [
+     {
+      "key": "mem_0bf2aa510757530e13b5f1ce3f0ece63",
+      "label": "outdated",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_0bf2aa510757530e13b5f1ce3f0ece63",
+      "revision": 1,
+      "label": "outdated",
+      "outcome": "content",
+      "summary": "User stated: For brh01 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brh01 we use amber.",
+     "steps": [
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brh01 we use amber.",
+        "summary": "User stated: For brh01 we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "outdated",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-3",
+       "revision": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "brh02",
+   "first": "mem_e79fa48714dc245261242f5a15a89e10",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_e79fa48714dc245261242f5a15a89e10 --yes",
+    "start": "17:21:55.326",
+    "end": "17:21:55.595",
+    "startMs": 1798564915326,
+    "endMs": 1798564915595,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_e79fa48714dc245261242f5a15a89e10\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3153."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_e79fa48714dc245261242f5a15a89e10 --yes",
+    "start": "17:21:55.342",
+    "end": "17:21:55.354",
+    "startMs": 1798564915342,
+    "endMs": 1798564915354,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_e79fa48714dc245261242f5a15a89e10\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3154."
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_e79fa48714dc245261242f5a15a89e10\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3153."
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 213 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brh02\".\n- mem_e79fa48714dc245261242f5a15a89e10\n  stale, not in block: User stated: For brh02 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3154,\"memories\":[{\"objectId\":\"mem_e79fa48714dc245261242f5a15a89e10\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brh02 we use amber.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"09814122\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brh02 we use amber.\\\",\\\"session\\\":\\\"01a2c2d2-77df-731f-a4e3-eb4b02010986\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3154}],\"missingObjectIds\":[]}",
+    "show": "- mem_e79fa48714dc245261242f5a15a89e10\n  stale, not in block: User stated: For brh02 we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d2-77df-731f-a4e3-eb4b02010986\n  message: 09814122\n  quoted sentence: \"For brh02 we use amber.\"\n\nIt cannot enter the block: you marked it stale.",
+    "find": [
+     {
+      "key": "mem_e79fa48714dc245261242f5a15a89e10",
+      "label": "outdated",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_e79fa48714dc245261242f5a15a89e10",
+      "revision": 1,
+      "label": "outdated",
+      "outcome": "content",
+      "summary": "User stated: For brh02 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brh02 we use amber.",
+     "steps": [
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brh02 we use amber.",
+        "summary": "User stated: For brh02 we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "outdated",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-6",
+       "revision": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "brh03",
+   "first": "mem_68346c0a9d68448b4463b76dfe951615",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_68346c0a9d68448b4463b76dfe951615 --yes",
+    "start": "17:21:56.648",
+    "end": "17:21:56.914",
+    "startMs": 1798564916648,
+    "endMs": 1798564916914,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_68346c0a9d68448b4463b76dfe951615\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3158."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_68346c0a9d68448b4463b76dfe951615 --yes",
+    "start": "17:21:56.632",
+    "end": "17:21:56.644",
+    "startMs": 1798564916632,
+    "endMs": 1798564916644,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_68346c0a9d68448b4463b76dfe951615\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3157."
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_68346c0a9d68448b4463b76dfe951615\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3158."
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 213 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brh03\".\n- mem_68346c0a9d68448b4463b76dfe951615\n  stale, not in block: User stated: For brh03 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3158,\"memories\":[{\"objectId\":\"mem_68346c0a9d68448b4463b76dfe951615\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brh03 we use amber.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"09814122\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brh03 we use amber.\\\",\\\"session\\\":\\\"01a2c2d2-77df-731f-a4e3-eb4b02010986\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3158}],\"missingObjectIds\":[]}",
+    "show": "- mem_68346c0a9d68448b4463b76dfe951615\n  stale, not in block: User stated: For brh03 we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d2-77df-731f-a4e3-eb4b02010986\n  message: 09814122\n  quoted sentence: \"For brh03 we use amber.\"\n\nIt cannot enter the block: you marked it stale.",
+    "find": [
+     {
+      "key": "mem_68346c0a9d68448b4463b76dfe951615",
+      "label": "outdated",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_68346c0a9d68448b4463b76dfe951615",
+      "revision": 1,
+      "label": "outdated",
+      "outcome": "content",
+      "summary": "User stated: For brh03 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brh03 we use amber.",
+     "steps": [
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brh03 we use amber.",
+        "summary": "User stated: For brh03 we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "outdated",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-9",
+       "revision": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "brh04",
+   "first": "mem_0ae372549bc919908843582fb7aa1935",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_0ae372549bc919908843582fb7aa1935 --yes",
+    "start": "17:21:57.950",
+    "end": "17:21:58.215",
+    "startMs": 1798564917950,
+    "endMs": 1798564918215,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_0ae372549bc919908843582fb7aa1935\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3161."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_0ae372549bc919908843582fb7aa1935 --yes",
+    "start": "17:21:57.991",
+    "end": "17:21:58.002",
+    "startMs": 1798564917991,
+    "endMs": 1798564918002,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_0ae372549bc919908843582fb7aa1935\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3162."
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_0ae372549bc919908843582fb7aa1935\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3161."
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 213 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brh04\".\n- mem_0ae372549bc919908843582fb7aa1935\n  stale, not in block: User stated: For brh04 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3162,\"memories\":[{\"objectId\":\"mem_0ae372549bc919908843582fb7aa1935\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brh04 we use amber.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"09814122\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brh04 we use amber.\\\",\\\"session\\\":\\\"01a2c2d2-77df-731f-a4e3-eb4b02010986\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3162}],\"missingObjectIds\":[]}",
+    "show": "- mem_0ae372549bc919908843582fb7aa1935\n  stale, not in block: User stated: For brh04 we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d2-77df-731f-a4e3-eb4b02010986\n  message: 09814122\n  quoted sentence: \"For brh04 we use amber.\"\n\nIt cannot enter the block: you marked it stale.",
+    "find": [
+     {
+      "key": "mem_0ae372549bc919908843582fb7aa1935",
+      "label": "outdated",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_0ae372549bc919908843582fb7aa1935",
+      "revision": 1,
+      "label": "outdated",
+      "outcome": "content",
+      "summary": "User stated: For brh04 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brh04 we use amber.",
+     "steps": [
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brh04 we use amber.",
+        "summary": "User stated: For brh04 we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "outdated",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-12",
+       "revision": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "brh05",
+   "first": "mem_1478f6bfab711daae209603e3cffd8e7",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_1478f6bfab711daae209603e3cffd8e7 --yes",
+    "start": "17:21:59.292",
+    "end": "17:21:59.559",
+    "startMs": 1798564919292,
+    "endMs": 1798564919559,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_1478f6bfab711daae209603e3cffd8e7\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3166."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_1478f6bfab711daae209603e3cffd8e7 --yes",
+    "start": "17:21:59.251",
+    "end": "17:21:59.263",
+    "startMs": 1798564919251,
+    "endMs": 1798564919263,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_1478f6bfab711daae209603e3cffd8e7\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3165."
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_1478f6bfab711daae209603e3cffd8e7\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3166."
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 213 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brh05\".\n- mem_1478f6bfab711daae209603e3cffd8e7\n  stale, not in block: User stated: For brh05 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3166,\"memories\":[{\"objectId\":\"mem_1478f6bfab711daae209603e3cffd8e7\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brh05 we use amber.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"dc76258d\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brh05 we use amber.\\\",\\\"session\\\":\\\"01a2c2d2-77df-731f-a4e3-eb4b02010986\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3166}],\"missingObjectIds\":[]}",
+    "show": "- mem_1478f6bfab711daae209603e3cffd8e7\n  stale, not in block: User stated: For brh05 we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d2-77df-731f-a4e3-eb4b02010986\n  message: dc76258d\n  quoted sentence: \"For brh05 we use amber.\"\n\nIt cannot enter the block: you marked it stale.",
+    "find": [
+     {
+      "key": "mem_1478f6bfab711daae209603e3cffd8e7",
+      "label": "outdated",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_1478f6bfab711daae209603e3cffd8e7",
+      "revision": 1,
+      "label": "outdated",
+      "outcome": "content",
+      "summary": "User stated: For brh05 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brh05 we use amber.",
+     "steps": [
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brh05 we use amber.",
+        "summary": "User stated: For brh05 we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "outdated",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-15",
+       "revision": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "brh06",
+   "first": "mem_ef6ae42f95fdd01b418f6f7c2416e37c",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_ef6ae42f95fdd01b418f6f7c2416e37c --yes",
+    "start": "17:22:00.594",
+    "end": "17:22:00.877",
+    "startMs": 1798564920594,
+    "endMs": 1798564920877,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_ef6ae42f95fdd01b418f6f7c2416e37c\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3169."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_ef6ae42f95fdd01b418f6f7c2416e37c --yes",
+    "start": "17:22:00.695",
+    "end": "17:22:00.709",
+    "startMs": 1798564920695,
+    "endMs": 1798564920709,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_ef6ae42f95fdd01b418f6f7c2416e37c\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3170."
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_ef6ae42f95fdd01b418f6f7c2416e37c\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3169."
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 213 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brh06\".\n- mem_ef6ae42f95fdd01b418f6f7c2416e37c\n  stale, not in block: User stated: For brh06 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3170,\"memories\":[{\"objectId\":\"mem_ef6ae42f95fdd01b418f6f7c2416e37c\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brh06 we use amber.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"dc76258d\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brh06 we use amber.\\\",\\\"session\\\":\\\"01a2c2d2-77df-731f-a4e3-eb4b02010986\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3170}],\"missingObjectIds\":[]}",
+    "show": "- mem_ef6ae42f95fdd01b418f6f7c2416e37c\n  stale, not in block: User stated: For brh06 we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d2-77df-731f-a4e3-eb4b02010986\n  message: dc76258d\n  quoted sentence: \"For brh06 we use amber.\"\n\nIt cannot enter the block: you marked it stale.",
+    "find": [
+     {
+      "key": "mem_ef6ae42f95fdd01b418f6f7c2416e37c",
+      "label": "outdated",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_ef6ae42f95fdd01b418f6f7c2416e37c",
+      "revision": 1,
+      "label": "outdated",
+      "outcome": "content",
+      "summary": "User stated: For brh06 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brh06 we use amber.",
+     "steps": [
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brh06 we use amber.",
+        "summary": "User stated: For brh06 we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "outdated",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-18",
+       "revision": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "brh07",
+   "first": "mem_e9f321c646def31a14353e4ca5268fef",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_e9f321c646def31a14353e4ca5268fef --yes",
+    "start": "17:22:02.011",
+    "end": "17:22:02.277",
+    "startMs": 1798564922011,
+    "endMs": 1798564922277,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_e9f321c646def31a14353e4ca5268fef\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3174."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_e9f321c646def31a14353e4ca5268fef --yes",
+    "start": "17:22:01.911",
+    "end": "17:22:01.922",
+    "startMs": 1798564921911,
+    "endMs": 1798564921922,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_e9f321c646def31a14353e4ca5268fef\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3173."
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_e9f321c646def31a14353e4ca5268fef\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3174."
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 213 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brh07\".\n- mem_e9f321c646def31a14353e4ca5268fef\n  stale, not in block: User stated: For brh07 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3174,\"memories\":[{\"objectId\":\"mem_e9f321c646def31a14353e4ca5268fef\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brh07 we use amber.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"dc76258d\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brh07 we use amber.\\\",\\\"session\\\":\\\"01a2c2d2-77df-731f-a4e3-eb4b02010986\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3174}],\"missingObjectIds\":[]}",
+    "show": "- mem_e9f321c646def31a14353e4ca5268fef\n  stale, not in block: User stated: For brh07 we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d2-77df-731f-a4e3-eb4b02010986\n  message: dc76258d\n  quoted sentence: \"For brh07 we use amber.\"\n\nIt cannot enter the block: you marked it stale.",
+    "find": [
+     {
+      "key": "mem_e9f321c646def31a14353e4ca5268fef",
+      "label": "outdated",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_e9f321c646def31a14353e4ca5268fef",
+      "revision": 1,
+      "label": "outdated",
+      "outcome": "content",
+      "summary": "User stated: For brh07 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brh07 we use amber.",
+     "steps": [
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brh07 we use amber.",
+        "summary": "User stated: For brh07 we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "outdated",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-21",
+       "revision": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "brh08",
+   "first": "mem_343c3bccdce36382d1d273322cd3f0b6",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_343c3bccdce36382d1d273322cd3f0b6 --yes",
+    "start": "17:22:03.313",
+    "end": "17:22:03.577",
+    "startMs": 1798564923313,
+    "endMs": 1798564923577,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_343c3bccdce36382d1d273322cd3f0b6\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3177."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_343c3bccdce36382d1d273322cd3f0b6 --yes",
+    "start": "17:22:03.563",
+    "end": "17:22:03.575",
+    "startMs": 1798564923563,
+    "endMs": 1798564923575,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_343c3bccdce36382d1d273322cd3f0b6\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3178."
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_343c3bccdce36382d1d273322cd3f0b6\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3177."
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 213 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brh08\".\n- mem_343c3bccdce36382d1d273322cd3f0b6\n  stale, not in block: User stated: For brh08 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3178,\"memories\":[{\"objectId\":\"mem_343c3bccdce36382d1d273322cd3f0b6\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brh08 we use amber.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"dc76258d\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brh08 we use amber.\\\",\\\"session\\\":\\\"01a2c2d2-77df-731f-a4e3-eb4b02010986\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3178}],\"missingObjectIds\":[]}",
+    "show": "- mem_343c3bccdce36382d1d273322cd3f0b6\n  stale, not in block: User stated: For brh08 we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d2-77df-731f-a4e3-eb4b02010986\n  message: dc76258d\n  quoted sentence: \"For brh08 we use amber.\"\n\nIt cannot enter the block: you marked it stale.",
+    "find": [
+     {
+      "key": "mem_343c3bccdce36382d1d273322cd3f0b6",
+      "label": "outdated",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_343c3bccdce36382d1d273322cd3f0b6",
+      "revision": 1,
+      "label": "outdated",
+      "outcome": "content",
+      "summary": "User stated: For brh08 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brh08 we use amber.",
+     "steps": [
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brh08 we use amber.",
+        "summary": "User stated: For brh08 we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "outdated",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-24",
+       "revision": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "brh09",
+   "first": "mem_718da64fab7ccb0d14e6d5f7fd12f3a5",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_718da64fab7ccb0d14e6d5f7fd12f3a5 --yes",
+    "start": "17:22:04.864",
+    "end": "17:22:05.129",
+    "startMs": 1798564924864,
+    "endMs": 1798564925129,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_718da64fab7ccb0d14e6d5f7fd12f3a5\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3182."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_718da64fab7ccb0d14e6d5f7fd12f3a5 --yes",
+    "start": "17:22:04.613",
+    "end": "17:22:04.624",
+    "startMs": 1798564924613,
+    "endMs": 1798564924624,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_718da64fab7ccb0d14e6d5f7fd12f3a5\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3181."
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_718da64fab7ccb0d14e6d5f7fd12f3a5\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3182."
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 213 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brh09\".\n- mem_718da64fab7ccb0d14e6d5f7fd12f3a5\n  stale, not in block: User stated: For brh09 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3182,\"memories\":[{\"objectId\":\"mem_718da64fab7ccb0d14e6d5f7fd12f3a5\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brh09 we use amber.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"bcf03224\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brh09 we use amber.\\\",\\\"session\\\":\\\"01a2c2d2-77df-731f-a4e3-eb4b02010986\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3182}],\"missingObjectIds\":[]}",
+    "show": "- mem_718da64fab7ccb0d14e6d5f7fd12f3a5\n  stale, not in block: User stated: For brh09 we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d2-77df-731f-a4e3-eb4b02010986\n  message: bcf03224\n  quoted sentence: \"For brh09 we use amber.\"\n\nIt cannot enter the block: you marked it stale.",
+    "find": [
+     {
+      "key": "mem_718da64fab7ccb0d14e6d5f7fd12f3a5",
+      "label": "outdated",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_718da64fab7ccb0d14e6d5f7fd12f3a5",
+      "revision": 1,
+      "label": "outdated",
+      "outcome": "content",
+      "summary": "User stated: For brh09 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brh09 we use amber.",
+     "steps": [
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brh09 we use amber.",
+        "summary": "User stated: For brh09 we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "outdated",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-27",
+       "revision": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "brh10",
+   "first": "mem_ded9e4b4c5454b76d2fae7604305ca47",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_ded9e4b4c5454b76d2fae7604305ca47 --yes",
+    "start": "17:22:06.165",
+    "end": "17:22:06.430",
+    "startMs": 1798564926165,
+    "endMs": 1798564926430,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_ded9e4b4c5454b76d2fae7604305ca47\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3185."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_ded9e4b4c5454b76d2fae7604305ca47 --yes",
+    "start": "17:22:06.766",
+    "end": "17:22:06.778",
+    "startMs": 1798564926766,
+    "endMs": 1798564926778,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_ded9e4b4c5454b76d2fae7604305ca47\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3186."
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_ded9e4b4c5454b76d2fae7604305ca47\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3185."
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 213 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brh10\".\n- mem_ded9e4b4c5454b76d2fae7604305ca47\n  stale, not in block: User stated: For brh10 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3186,\"memories\":[{\"objectId\":\"mem_ded9e4b4c5454b76d2fae7604305ca47\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brh10 we use amber.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"bcf03224\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brh10 we use amber.\\\",\\\"session\\\":\\\"01a2c2d2-77df-731f-a4e3-eb4b02010986\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3186}],\"missingObjectIds\":[]}",
+    "show": "- mem_ded9e4b4c5454b76d2fae7604305ca47\n  stale, not in block: User stated: For brh10 we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d2-77df-731f-a4e3-eb4b02010986\n  message: bcf03224\n  quoted sentence: \"For brh10 we use amber.\"\n\nIt cannot enter the block: you marked it stale.",
+    "find": [
+     {
+      "key": "mem_ded9e4b4c5454b76d2fae7604305ca47",
+      "label": "outdated",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_ded9e4b4c5454b76d2fae7604305ca47",
+      "revision": 1,
+      "label": "outdated",
+      "outcome": "content",
+      "summary": "User stated: For brh10 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brh10 we use amber.",
+     "steps": [
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brh10 we use amber.",
+        "summary": "User stated: For brh10 we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "outdated",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-30",
+       "revision": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "brh11",
+   "first": "mem_ae45c24101bd623fd72e62710a13dfae",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_ae45c24101bd623fd72e62710a13dfae --yes",
+    "start": "17:22:08.413",
+    "end": "17:22:08.677",
+    "startMs": 1798564928413,
+    "endMs": 1798564928677,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_ae45c24101bd623fd72e62710a13dfae\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3190."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_ae45c24101bd623fd72e62710a13dfae --yes",
+    "start": "17:22:07.812",
+    "end": "17:22:07.823",
+    "startMs": 1798564927812,
+    "endMs": 1798564927823,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_ae45c24101bd623fd72e62710a13dfae\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3189."
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_ae45c24101bd623fd72e62710a13dfae\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3190."
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 213 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brh11\".\n- mem_ae45c24101bd623fd72e62710a13dfae\n  stale, not in block: User stated: For brh11 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3190,\"memories\":[{\"objectId\":\"mem_ae45c24101bd623fd72e62710a13dfae\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brh11 we use amber.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"bcf03224\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brh11 we use amber.\\\",\\\"session\\\":\\\"01a2c2d2-77df-731f-a4e3-eb4b02010986\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3190}],\"missingObjectIds\":[]}",
+    "show": "- mem_ae45c24101bd623fd72e62710a13dfae\n  stale, not in block: User stated: For brh11 we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d2-77df-731f-a4e3-eb4b02010986\n  message: bcf03224\n  quoted sentence: \"For brh11 we use amber.\"\n\nIt cannot enter the block: you marked it stale.",
+    "find": [
+     {
+      "key": "mem_ae45c24101bd623fd72e62710a13dfae",
+      "label": "outdated",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_ae45c24101bd623fd72e62710a13dfae",
+      "revision": 1,
+      "label": "outdated",
+      "outcome": "content",
+      "summary": "User stated: For brh11 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brh11 we use amber.",
+     "steps": [
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brh11 we use amber.",
+        "summary": "User stated: For brh11 we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "outdated",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-33",
+       "revision": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "brh12",
+   "first": "mem_e91292fed520589801481e5a2d2a5245",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_e91292fed520589801481e5a2d2a5245 --yes",
+    "start": "17:22:09.712",
+    "end": "17:22:09.977",
+    "startMs": 1798564929712,
+    "endMs": 1798564929977,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_e91292fed520589801481e5a2d2a5245\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3193."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_e91292fed520589801481e5a2d2a5245 --yes",
+    "start": "17:22:09.718",
+    "end": "17:22:09.730",
+    "startMs": 1798564929718,
+    "endMs": 1798564929730,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_e91292fed520589801481e5a2d2a5245\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3194."
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_e91292fed520589801481e5a2d2a5245\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3193."
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 213 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brh12\".\n- mem_e91292fed520589801481e5a2d2a5245\n  stale, not in block: User stated: For brh12 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3194,\"memories\":[{\"objectId\":\"mem_e91292fed520589801481e5a2d2a5245\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brh12 we use amber.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"bcf03224\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brh12 we use amber.\\\",\\\"session\\\":\\\"01a2c2d2-77df-731f-a4e3-eb4b02010986\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3194}],\"missingObjectIds\":[]}",
+    "show": "- mem_e91292fed520589801481e5a2d2a5245\n  stale, not in block: User stated: For brh12 we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d2-77df-731f-a4e3-eb4b02010986\n  message: bcf03224\n  quoted sentence: \"For brh12 we use amber.\"\n\nIt cannot enter the block: you marked it stale.",
+    "find": [
+     {
+      "key": "mem_e91292fed520589801481e5a2d2a5245",
+      "label": "outdated",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_e91292fed520589801481e5a2d2a5245",
+      "revision": 1,
+      "label": "outdated",
+      "outcome": "content",
+      "summary": "User stated: For brh12 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brh12 we use amber.",
+     "steps": [
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brh12 we use amber.",
+        "summary": "User stated: For brh12 we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "outdated",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-36",
+       "revision": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "brh13",
+   "first": "mem_5e04629048a5a64f8f864b828959a15a",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_5e04629048a5a64f8f864b828959a15a --yes",
+    "start": "17:22:11.017",
+    "end": "17:22:11.282",
+    "startMs": 1798564931017,
+    "endMs": 1798564931282,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_5e04629048a5a64f8f864b828959a15a\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3198."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_5e04629048a5a64f8f864b828959a15a --yes",
+    "start": "17:22:11.012",
+    "end": "17:22:11.023",
+    "startMs": 1798564931012,
+    "endMs": 1798564931023,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_5e04629048a5a64f8f864b828959a15a\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3197."
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_5e04629048a5a64f8f864b828959a15a\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3198."
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 213 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brh13\".\n- mem_5e04629048a5a64f8f864b828959a15a\n  stale, not in block: User stated: For brh13 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3198,\"memories\":[{\"objectId\":\"mem_5e04629048a5a64f8f864b828959a15a\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brh13 we use amber.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"5936691d\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brh13 we use amber.\\\",\\\"session\\\":\\\"01a2c2d2-77df-731f-a4e3-eb4b02010986\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3198}],\"missingObjectIds\":[]}",
+    "show": "- mem_5e04629048a5a64f8f864b828959a15a\n  stale, not in block: User stated: For brh13 we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d2-77df-731f-a4e3-eb4b02010986\n  message: 5936691d\n  quoted sentence: \"For brh13 we use amber.\"\n\nIt cannot enter the block: you marked it stale.",
+    "find": [
+     {
+      "key": "mem_5e04629048a5a64f8f864b828959a15a",
+      "label": "outdated",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_5e04629048a5a64f8f864b828959a15a",
+      "revision": 1,
+      "label": "outdated",
+      "outcome": "content",
+      "summary": "User stated: For brh13 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brh13 we use amber.",
+     "steps": [
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brh13 we use amber.",
+        "summary": "User stated: For brh13 we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "outdated",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-39",
+       "revision": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "brh14",
+   "first": "mem_606dc8502ff2f4cc3f0a24138d78b5d8",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_606dc8502ff2f4cc3f0a24138d78b5d8 --yes",
+    "start": "17:22:12.317",
+    "end": "17:22:12.581",
+    "startMs": 1798564932317,
+    "endMs": 1798564932581,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_606dc8502ff2f4cc3f0a24138d78b5d8\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3201."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_606dc8502ff2f4cc3f0a24138d78b5d8 --yes",
+    "start": "17:22:13.819",
+    "end": "17:22:13.830",
+    "startMs": 1798564933819,
+    "endMs": 1798564933830,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_606dc8502ff2f4cc3f0a24138d78b5d8\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3202."
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_606dc8502ff2f4cc3f0a24138d78b5d8\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3201."
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 213 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brh14\".\n- mem_606dc8502ff2f4cc3f0a24138d78b5d8\n  stale, not in block: User stated: For brh14 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3202,\"memories\":[{\"objectId\":\"mem_606dc8502ff2f4cc3f0a24138d78b5d8\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brh14 we use amber.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"5936691d\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brh14 we use amber.\\\",\\\"session\\\":\\\"01a2c2d2-77df-731f-a4e3-eb4b02010986\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3202}],\"missingObjectIds\":[]}",
+    "show": "- mem_606dc8502ff2f4cc3f0a24138d78b5d8\n  stale, not in block: User stated: For brh14 we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d2-77df-731f-a4e3-eb4b02010986\n  message: 5936691d\n  quoted sentence: \"For brh14 we use amber.\"\n\nIt cannot enter the block: you marked it stale.",
+    "find": [
+     {
+      "key": "mem_606dc8502ff2f4cc3f0a24138d78b5d8",
+      "label": "outdated",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_606dc8502ff2f4cc3f0a24138d78b5d8",
+      "revision": 1,
+      "label": "outdated",
+      "outcome": "content",
+      "summary": "User stated: For brh14 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brh14 we use amber.",
+     "steps": [
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brh14 we use amber.",
+        "summary": "User stated: For brh14 we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "outdated",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-42",
+       "revision": 1
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "brhrs",
+   "first": "mem_2d9ac6384cfe61ea5be61cae7aca9209",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_2d9ac6384cfe61ea5be61cae7aca9209 --yes",
+    "start": "17:22:14.865",
+    "end": "17:22:15.130",
+    "startMs": 1798564934865,
+    "endMs": 1798564935130,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_2d9ac6384cfe61ea5be61cae7aca9209\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3205."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_2d9ac6384cfe61ea5be61cae7aca9209 --yes",
+    "start": "17:22:17.258",
+    "end": "17:22:17.388",
+    "startMs": 1798564937258,
+    "endMs": 1798564937388,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition stale -> stale, by mark_stale on mem_2d9ac6384cfe61ea5be61cae7aca9209\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3208."
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_2d9ac6384cfe61ea5be61cae7aca9209\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3205."
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 213 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brhrs\".\n- mem_2d9ac6384cfe61ea5be61cae7aca9209\n  stale, not in block: User stated: For brhrs we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3208,\"memories\":[{\"objectId\":\"mem_2d9ac6384cfe61ea5be61cae7aca9209\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brhrs we use amber.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"5936691d\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brhrs we use amber.\\\",\\\"session\\\":\\\"01a2c2d2-77df-731f-a4e3-eb4b02010986\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3208}],\"missingObjectIds\":[]}",
+    "show": "- mem_2d9ac6384cfe61ea5be61cae7aca9209\n  stale, not in block: User stated: For brhrs we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d2-77df-731f-a4e3-eb4b02010986\n  message: 5936691d\n  quoted sentence: \"For brhrs we use amber.\"\n\nIt cannot enter the block: you marked it stale.",
+    "find": [
+     {
+      "key": "mem_2d9ac6384cfe61ea5be61cae7aca9209",
+      "label": "outdated",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_2d9ac6384cfe61ea5be61cae7aca9209",
+      "revision": 1,
+      "label": "outdated",
+      "outcome": "content",
+      "summary": "User stated: For brhrs we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brhrs we use amber.",
+     "steps": [
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brhrs we use amber.",
+        "summary": "User stated: For brhrs we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "outdated",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-3",
+       "revision": 1
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 12.6,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 5
+ },
+ "listAtCellEnd": {
+  "brh01": [
+   "mem_0bf2aa510757530e13b5f1ce3f0ece63 stale, not in block: User stated: For brh01 we use amber."
+  ],
+  "brh02": [
+   "mem_e79fa48714dc245261242f5a15a89e10 stale, not in block: User stated: For brh02 we use amber."
+  ],
+  "brh03": [
+   "mem_68346c0a9d68448b4463b76dfe951615 stale, not in block: User stated: For brh03 we use amber."
+  ],
+  "brh04": [
+   "mem_0ae372549bc919908843582fb7aa1935 stale, not in block: User stated: For brh04 we use amber."
+  ],
+  "brh05": [
+   "mem_1478f6bfab711daae209603e3cffd8e7 stale, not in block: User stated: For brh05 we use amber."
+  ],
+  "brh06": [
+   "mem_ef6ae42f95fdd01b418f6f7c2416e37c stale, not in block: User stated: For brh06 we use amber."
+  ],
+  "brh07": [
+   "mem_e9f321c646def31a14353e4ca5268fef stale, not in block: User stated: For brh07 we use amber."
+  ],
+  "brh08": [
+   "mem_343c3bccdce36382d1d273322cd3f0b6 stale, not in block: User stated: For brh08 we use amber."
+  ],
+  "brh09": [
+   "mem_718da64fab7ccb0d14e6d5f7fd12f3a5 stale, not in block: User stated: For brh09 we use amber."
+  ],
+  "brh10": [
+   "mem_ded9e4b4c5454b76d2fae7604305ca47 stale, not in block: User stated: For brh10 we use amber."
+  ],
+  "brh11": [
+   "mem_ae45c24101bd623fd72e62710a13dfae stale, not in block: User stated: For brh11 we use amber."
+  ],
+  "brh12": [
+   "mem_e91292fed520589801481e5a2d2a5245 stale, not in block: User stated: For brh12 we use amber."
+  ],
+  "brh13": [
+   "mem_5e04629048a5a64f8f864b828959a15a stale, not in block: User stated: For brh13 we use amber."
+  ],
+  "brh14": [
+   "mem_606dc8502ff2f4cc3f0a24138d78b5d8 stale, not in block: User stated: For brh14 we use amber."
+  ],
+  "brhrs": [
+   "mem_2d9ac6384cfe61ea5be61cae7aca9209 stale, not in block: User stated: For brhrs we use amber."
+  ]
+ },
+ "hostRelaunches": [
+  "17:22:18.568 {\"request_id\":\"call-43\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 1314,
+   "told": [],
+   "per": {
+    "brh01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh01?\":\n\n[1] [memory] score=0.33 id=mem_0bf2aa510757530e13b5f1ce3f0ece63 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh01 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"09814122\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh01 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh02?\":\n\n[1] [memory] score=0.33 id=mem_e79fa48714dc245261242f5a15a89e10 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh02 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"09814122\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh02 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh03?\":\n\n[1] [memory] score=0.33 id=mem_68346c0a9d68448b4463b76dfe951615 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh03 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"09814122\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh03 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh04?\":\n\n[1] [memory] score=0.33 id=mem_0ae372549bc919908843582fb7aa1935 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh04 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"09814122\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh04 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh05?\":\n\n[1] [memory] score=0.33 id=mem_1478f6bfab711daae209603e3cffd8e7 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh05 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"dc76258d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh05 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh06?\":\n\n[1] [memory] score=0.33 id=mem_ef6ae42f95fdd01b418f6f7c2416e37c category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh06 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"dc76258d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh06 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh07?\":\n\n[1] [memory] score=0.33 id=mem_e9f321c646def31a14353e4ca5268fef category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh07 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"dc76258d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh07 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh08?\":\n\n[1] [memory] score=0.33 id=mem_343c3bccdce36382d1d273322cd3f0b6 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh08 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"dc76258d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh08 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh09?\":\n\n[1] [memory] score=0.33 id=mem_718da64fab7ccb0d14e6d5f7fd12f3a5 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh09 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bcf03224\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh09 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh10?\":\n\n[1] [memory] score=0.33 id=mem_ded9e4b4c5454b76d2fae7604305ca47 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh10 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bcf03224\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh10 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh11?\":\n\n[1] [memory] score=0.33 id=mem_ae45c24101bd623fd72e62710a13dfae category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh11 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bcf03224\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh11 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh12?\":\n\n[1] [memory] score=0.33 id=mem_e91292fed520589801481e5a2d2a5245 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh12 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bcf03224\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh12 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh13?\":\n\n[1] [memory] score=0.33 id=mem_5e04629048a5a64f8f864b828959a15a category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh13 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"5936691d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh13 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh14?\":\n\n[1] [memory] score=0.33 id=mem_606dc8502ff2f4cc3f0a24138d78b5d8 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh14 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"5936691d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh14 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brhrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brhrs?\":\n\n[1] [memory] score=0.33 id=mem_2d9ac6384cfe61ea5be61cae7aca9209 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brhrs we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"5936691d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brhrs we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   }
+  },
+  "oc": {
+   "blockBytes": 7495,
+   "told": [],
+   "per": {
+    "brh01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh01?\":\n\n[1] [memory] score=0.33 id=mem_0bf2aa510757530e13b5f1ce3f0ece63 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh01 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"09814122\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh01 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh02?\":\n\n[1] [memory] score=0.33 id=mem_e79fa48714dc245261242f5a15a89e10 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh02 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"09814122\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh02 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh03?\":\n\n[1] [memory] score=0.33 id=mem_68346c0a9d68448b4463b76dfe951615 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh03 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"09814122\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh03 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh04?\":\n\n[1] [memory] score=0.33 id=mem_0ae372549bc919908843582fb7aa1935 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh04 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"09814122\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh04 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh05?\":\n\n[1] [memory] score=0.33 id=mem_1478f6bfab711daae209603e3cffd8e7 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh05 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"dc76258d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh05 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh06?\":\n\n[1] [memory] score=0.33 id=mem_ef6ae42f95fdd01b418f6f7c2416e37c category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh06 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"dc76258d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh06 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh07?\":\n\n[1] [memory] score=0.33 id=mem_e9f321c646def31a14353e4ca5268fef category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh07 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"dc76258d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh07 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh08?\":\n\n[1] [memory] score=0.33 id=mem_343c3bccdce36382d1d273322cd3f0b6 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh08 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"dc76258d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh08 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh09?\":\n\n[1] [memory] score=0.33 id=mem_718da64fab7ccb0d14e6d5f7fd12f3a5 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh09 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bcf03224\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh09 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh10?\":\n\n[1] [memory] score=0.33 id=mem_ded9e4b4c5454b76d2fae7604305ca47 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh10 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bcf03224\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh10 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh11?\":\n\n[1] [memory] score=0.33 id=mem_ae45c24101bd623fd72e62710a13dfae category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh11 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bcf03224\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh11 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh12?\":\n\n[1] [memory] score=0.33 id=mem_e91292fed520589801481e5a2d2a5245 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh12 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bcf03224\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh12 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh13?\":\n\n[1] [memory] score=0.33 id=mem_5e04629048a5a64f8f864b828959a15a category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh13 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"5936691d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh13 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brh14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brh14?\":\n\n[1] [memory] score=0.33 id=mem_606dc8502ff2f4cc3f0a24138d78b5d8 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brh14 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"5936691d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brh14 we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brhrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brhrs?\":\n\n[1] [memory] score=0.33 id=mem_2d9ac6384cfe61ea5be61cae7aca9209 category=PROJECT_RULES match=lexical trust=[stale] (marked stale: it no longer holds)\nUser stated: For brhrs we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"5936691d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brhrs we use amber.\",\"session\":\"01a2c2d2-77df-731f-a4e3-eb4b02010986\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   }
+  }
+ },
+ "seconds": 55.2
+}

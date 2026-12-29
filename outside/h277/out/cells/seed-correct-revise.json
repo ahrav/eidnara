@@ -1,0 +1,1917 @@
+{
+ "cell": "seed-correct-revise",
+ "kind": "host-seeded record",
+ "pair": "correct + correct (other words)",
+ "what": "the host corrects to birch, Pi's agent revises to cedar",
+ "began": "2026-12-29T17:18:12.703Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "bsa01",
+   "first": "mem_5e48ffe1969214b9890e5c1004b0f2b2",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_5e48ffe1969214b9890e5c1004b0f2b2@1 -> birch",
+    "start": "17:18:12.877",
+    "end": "17:18:12.890",
+    "startMs": 1798564692877,
+    "endMs": 1798564692890,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_0ffdd34c6bf4504e4d649c34897d1a55\",\"revision\":2} | stderr: "
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_5e48ffe1969214b9890e5c1004b0f2b2\",\"content\":\"For bsa01 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:12.878",
+    "end": "17:18:13.188",
+    "startMs": 1798564692878,
+    "endMs": 1798564693188,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_5e48ffe1969214b9890e5c1004b0f2b2"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:13.079",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_5e48ffe1969214b9890e5c1004b0f2b2\",\"content\":\"For bsa01 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:13.143",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §2§ Error: memory not found or not visible from t"
+    },
+    {
+     "at": "17:18:13.173",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 165 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsa01\".\n- mem_0ffdd34c6bf4504e4d649c34897d1a55\n  not in block: For bsa01 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2359,\"memories\":[{\"objectId\":\"mem_0ffdd34c6bf4504e4d649c34897d1a55\",\"category\":\"FACT\",\"content\":\"For bsa01 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2359}],\"notes\":[\"mem_5e48ffe1969214b9890e5c1004b0f2b2 is an earlier version of mem_0ffdd34c6bf4504e4d649c34897d1a55; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_5e48ffe1969214b9890e5c1004b0f2b2 is an earlier version of mem_0ffdd34c6bf4504e4d649c34897d1a55; this answer is for the newest.\n- mem_0ffdd34c6bf4504e4d649c34897d1a55\n  not in block: For bsa01 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_5e48ffe1969214b9890e5c1004b0f2b2",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_5e48ffe1969214b9890e5c1004b0f2b2",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsa01 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsa01 we use birch.",
+     "steps": [
+      {
+       "key": "mem_5e48ffe1969214b9890e5c1004b0f2b2",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bsa01 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "bsa02",
+   "first": "mem_695cc2f45180683b2790cac968d74092",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_695cc2f45180683b2790cac968d74092@1 -> birch",
+    "start": "17:18:14.530",
+    "end": "17:18:14.541",
+    "startMs": 1798564694530,
+    "endMs": 1798564694541,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_f34dc2ddb5befcc9648ec45c813d0953\",\"revision\":2} | stderr: "
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_695cc2f45180683b2790cac968d74092\",\"content\":\"For bsa02 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:14.545",
+    "end": "17:18:14.654",
+    "startMs": 1798564694545,
+    "endMs": 1798564694654,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_695cc2f45180683b2790cac968d74092"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:14.588",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_695cc2f45180683b2790cac968d74092\",\"content\":\"For bsa02 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:14.620",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §5§ Error: memory not found or not visible from t"
+    },
+    {
+     "at": "17:18:14.649",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 165 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsa02\".\n- mem_f34dc2ddb5befcc9648ec45c813d0953\n  not in block: For bsa02 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2364,\"memories\":[{\"objectId\":\"mem_f34dc2ddb5befcc9648ec45c813d0953\",\"category\":\"FACT\",\"content\":\"For bsa02 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2364}],\"notes\":[\"mem_695cc2f45180683b2790cac968d74092 is an earlier version of mem_f34dc2ddb5befcc9648ec45c813d0953; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_695cc2f45180683b2790cac968d74092 is an earlier version of mem_f34dc2ddb5befcc9648ec45c813d0953; this answer is for the newest.\n- mem_f34dc2ddb5befcc9648ec45c813d0953\n  not in block: For bsa02 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_695cc2f45180683b2790cac968d74092",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_695cc2f45180683b2790cac968d74092",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsa02 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsa02 we use birch.",
+     "steps": [
+      {
+       "key": "mem_695cc2f45180683b2790cac968d74092",
+       "outcome": "changed",
+       "request_id": "call-7",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bsa02 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-8",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "bsa03",
+   "first": "mem_6ee7bbef53e71379255d3512d8500389",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_6ee7bbef53e71379255d3512d8500389@1 -> birch",
+    "start": "17:18:15.768",
+    "end": "17:18:15.782",
+    "startMs": 1798564695768,
+    "endMs": 1798564695782,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_8f76657abc53809ec81247a05f0a3f3b\",\"revision\":2} | stderr: "
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_6ee7bbef53e71379255d3512d8500389\",\"content\":\"For bsa03 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:15.752",
+    "end": "17:18:15.859",
+    "startMs": 1798564695752,
+    "endMs": 1798564695859,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_6ee7bbef53e71379255d3512d8500389"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:15.793",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_6ee7bbef53e71379255d3512d8500389\",\"content\":\"For bsa03 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:15.824",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §8§ Error: memory not found or not visible from t"
+    },
+    {
+     "at": "17:18:15.850",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 165 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsa03\".\n- mem_8f76657abc53809ec81247a05f0a3f3b\n  not in block: For bsa03 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2369,\"memories\":[{\"objectId\":\"mem_8f76657abc53809ec81247a05f0a3f3b\",\"category\":\"FACT\",\"content\":\"For bsa03 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2369}],\"notes\":[\"mem_6ee7bbef53e71379255d3512d8500389 is an earlier version of mem_8f76657abc53809ec81247a05f0a3f3b; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_6ee7bbef53e71379255d3512d8500389 is an earlier version of mem_8f76657abc53809ec81247a05f0a3f3b; this answer is for the newest.\n- mem_8f76657abc53809ec81247a05f0a3f3b\n  not in block: For bsa03 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_6ee7bbef53e71379255d3512d8500389",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_6ee7bbef53e71379255d3512d8500389",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsa03 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsa03 we use birch.",
+     "steps": [
+      {
+       "key": "mem_6ee7bbef53e71379255d3512d8500389",
+       "outcome": "changed",
+       "request_id": "call-11",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bsa03 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-12",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "bsa04",
+   "first": "mem_ff66031ec6a9edf3b9a478864dd0da89",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_ff66031ec6a9edf3b9a478864dd0da89@1 -> birch",
+    "start": "17:18:16.957",
+    "end": "17:18:16.970",
+    "startMs": 1798564696957,
+    "endMs": 1798564696970,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_30aa7742bfd64d3cf79fb46edb89d78d\",\"revision\":2} | stderr: "
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_ff66031ec6a9edf3b9a478864dd0da89\",\"content\":\"For bsa04 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:16.999",
+    "end": "17:18:17.105",
+    "startMs": 1798564696999,
+    "endMs": 1798564697105,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_ff66031ec6a9edf3b9a478864dd0da89"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:17.034",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_ff66031ec6a9edf3b9a478864dd0da89\",\"content\":\"For bsa04 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:17.065",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §11§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:18:17.090",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 165 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsa04\".\n- mem_30aa7742bfd64d3cf79fb46edb89d78d\n  not in block: For bsa04 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2376,\"memories\":[{\"objectId\":\"mem_30aa7742bfd64d3cf79fb46edb89d78d\",\"category\":\"FACT\",\"content\":\"For bsa04 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2376}],\"notes\":[\"mem_ff66031ec6a9edf3b9a478864dd0da89 is an earlier version of mem_30aa7742bfd64d3cf79fb46edb89d78d; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_ff66031ec6a9edf3b9a478864dd0da89 is an earlier version of mem_30aa7742bfd64d3cf79fb46edb89d78d; this answer is for the newest.\n- mem_30aa7742bfd64d3cf79fb46edb89d78d\n  not in block: For bsa04 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_ff66031ec6a9edf3b9a478864dd0da89",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_ff66031ec6a9edf3b9a478864dd0da89",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsa04 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsa04 we use birch.",
+     "steps": [
+      {
+       "key": "mem_ff66031ec6a9edf3b9a478864dd0da89",
+       "outcome": "changed",
+       "request_id": "call-15",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bsa04 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-16",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "bsa05",
+   "first": "mem_224b27563869992fbc99bdb74de6671c",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_224b27563869992fbc99bdb74de6671c@1 -> birch",
+    "start": "17:18:18.243",
+    "end": "17:18:18.255",
+    "startMs": 1798564698243,
+    "endMs": 1798564698255,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_00f0f467b0746c5afb53f2715456c947\",\"revision\":2} | stderr: "
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_224b27563869992fbc99bdb74de6671c\",\"content\":\"For bsa05 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:18.202",
+    "end": "17:18:18.309",
+    "startMs": 1798564698202,
+    "endMs": 1798564698309,
+    "answer": "TOOL SAID:  Error: The object was superseded; read again and target its replacement. Re-read mem_224b27563869992fbc99bdb74de6671c with eidnara_memory get, then retry."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:18.242",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_224b27563869992fbc99bdb74de6671c\",\"content\":\"For bsa05 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:18.280",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §14§ Error: The object was superseded; read again"
+    },
+    {
+     "at": "17:18:18.304",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 165 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsa05\".\n- mem_00f0f467b0746c5afb53f2715456c947\n  not in block: For bsa05 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2381,\"memories\":[{\"objectId\":\"mem_00f0f467b0746c5afb53f2715456c947\",\"category\":\"FACT\",\"content\":\"For bsa05 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2381}],\"notes\":[\"mem_224b27563869992fbc99bdb74de6671c is an earlier version of mem_00f0f467b0746c5afb53f2715456c947; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_224b27563869992fbc99bdb74de6671c is an earlier version of mem_00f0f467b0746c5afb53f2715456c947; this answer is for the newest.\n- mem_00f0f467b0746c5afb53f2715456c947\n  not in block: For bsa05 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_224b27563869992fbc99bdb74de6671c",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_224b27563869992fbc99bdb74de6671c",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsa05 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsa05 we use birch.",
+     "steps": [
+      {
+       "key": "mem_224b27563869992fbc99bdb74de6671c",
+       "outcome": "changed",
+       "request_id": "call-19",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bsa05 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-20",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "bsa06",
+   "first": "mem_30d2f09c1443bdda14f8c97c2dadb279",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_30d2f09c1443bdda14f8c97c2dadb279@1 -> birch",
+    "start": "17:18:19.409",
+    "end": "17:18:19.421",
+    "startMs": 1798564699409,
+    "endMs": 1798564699421,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_e5173c1f469bedbf7a5590d839ebac65\",\"revision\":2} | stderr: "
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_30d2f09c1443bdda14f8c97c2dadb279\",\"content\":\"For bsa06 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:19.510",
+    "end": "17:18:19.619",
+    "startMs": 1798564699510,
+    "endMs": 1798564699619,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_30d2f09c1443bdda14f8c97c2dadb279"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:19.555",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_30d2f09c1443bdda14f8c97c2dadb279\",\"content\":\"For bsa06 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:19.591",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §17§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:18:19.619",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 165 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsa06\".\n- mem_e5173c1f469bedbf7a5590d839ebac65\n  not in block: For bsa06 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2386,\"memories\":[{\"objectId\":\"mem_e5173c1f469bedbf7a5590d839ebac65\",\"category\":\"FACT\",\"content\":\"For bsa06 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2386}],\"notes\":[\"mem_30d2f09c1443bdda14f8c97c2dadb279 is an earlier version of mem_e5173c1f469bedbf7a5590d839ebac65; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_30d2f09c1443bdda14f8c97c2dadb279 is an earlier version of mem_e5173c1f469bedbf7a5590d839ebac65; this answer is for the newest.\n- mem_e5173c1f469bedbf7a5590d839ebac65\n  not in block: For bsa06 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_30d2f09c1443bdda14f8c97c2dadb279",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_30d2f09c1443bdda14f8c97c2dadb279",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsa06 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsa06 we use birch.",
+     "steps": [
+      {
+       "key": "mem_30d2f09c1443bdda14f8c97c2dadb279",
+       "outcome": "changed",
+       "request_id": "call-23",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bsa06 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-24",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "bsa07",
+   "first": "mem_5d2e862965a7b9154412c48ec445a2cc",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_5d2e862965a7b9154412c48ec445a2cc@1 -> birch",
+    "start": "17:18:20.819",
+    "end": "17:18:20.827",
+    "startMs": 1798564700819,
+    "endMs": 1798564700827,
+    "answer": "exit 1 | stdout:  | stderr: eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_5d2e862965a7b9154412c48ec445a2cc\",\"content\":\"For bsa07 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:20.719",
+    "end": "17:18:20.825",
+    "startMs": 1798564700719,
+    "endMs": 1798564700825,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":2389,\"knownAsOf\":2389,\"objectId\":\"mem_dee6c925d8b415f14f6d66bd69f79495\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_5d2e862965a7b9154412c48ec445a2cc\",\"mem_dee6c925d8b415f14f6d66bd69f79495\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:20.761",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_5d2e862965a7b9154412c48ec445a2cc\",\"content\":\"For bsa07 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:20.801",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §20§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:18:20.826",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 165 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsa07\".\n- mem_dee6c925d8b415f14f6d66bd69f79495\n  not in block: For bsa07 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2391,\"memories\":[{\"objectId\":\"mem_dee6c925d8b415f14f6d66bd69f79495\",\"category\":\"ARCHITECTURE\",\"content\":\"For bsa07 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2391}],\"notes\":[\"mem_5d2e862965a7b9154412c48ec445a2cc is an earlier version of mem_dee6c925d8b415f14f6d66bd69f79495; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_5d2e862965a7b9154412c48ec445a2cc is an earlier version of mem_dee6c925d8b415f14f6d66bd69f79495; this answer is for the newest.\n- mem_dee6c925d8b415f14f6d66bd69f79495\n  not in block: For bsa07 we use cedar.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt is not approved for the block; the row does not say why. See the bullet \"What stays out of the block\" in the README.",
+    "find": [
+     {
+      "key": "mem_5d2e862965a7b9154412c48ec445a2cc",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_5d2e862965a7b9154412c48ec445a2cc",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsa07 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsa07 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_5d2e862965a7b9154412c48ec445a2cc",
+       "outcome": "changed",
+       "request_id": "call-27",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bsa07 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-28",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "bsa08",
+   "first": "mem_a081a89fea9703c1b394048e02340d8a",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_a081a89fea9703c1b394048e02340d8a@1 -> birch",
+    "start": "17:18:21.925",
+    "end": "17:18:21.939",
+    "startMs": 1798564701925,
+    "endMs": 1798564701939,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_6713912552f02b072b40376980db6d5f\",\"revision\":2} | stderr: "
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_a081a89fea9703c1b394048e02340d8a\",\"content\":\"For bsa08 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:22.177",
+    "end": "17:18:22.283",
+    "startMs": 1798564702177,
+    "endMs": 1798564702283,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_a081a89fea9703c1b394048e02340d8a"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:22.214",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_a081a89fea9703c1b394048e02340d8a\",\"content\":\"For bsa08 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:22.248",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §23§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:18:22.272",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 165 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsa08\".\n- mem_6713912552f02b072b40376980db6d5f\n  not in block: For bsa08 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2397,\"memories\":[{\"objectId\":\"mem_6713912552f02b072b40376980db6d5f\",\"category\":\"FACT\",\"content\":\"For bsa08 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2397}],\"notes\":[\"mem_a081a89fea9703c1b394048e02340d8a is an earlier version of mem_6713912552f02b072b40376980db6d5f; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_a081a89fea9703c1b394048e02340d8a is an earlier version of mem_6713912552f02b072b40376980db6d5f; this answer is for the newest.\n- mem_6713912552f02b072b40376980db6d5f\n  not in block: For bsa08 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_a081a89fea9703c1b394048e02340d8a",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_a081a89fea9703c1b394048e02340d8a",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsa08 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsa08 we use birch.",
+     "steps": [
+      {
+       "key": "mem_a081a89fea9703c1b394048e02340d8a",
+       "outcome": "changed",
+       "request_id": "call-31",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bsa08 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-32",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "bsa09",
+   "first": "mem_6c2c552c9479fbd1d563c40c24e48b32",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_6c2c552c9479fbd1d563c40c24e48b32@1 -> birch",
+    "start": "17:18:23.633",
+    "end": "17:18:23.641",
+    "startMs": 1798564703633,
+    "endMs": 1798564703641,
+    "answer": "exit 1 | stdout:  | stderr: eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_6c2c552c9479fbd1d563c40c24e48b32\",\"content\":\"For bsa09 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:23.382",
+    "end": "17:18:23.590",
+    "startMs": 1798564703382,
+    "endMs": 1798564703590,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":2400,\"knownAsOf\":2400,\"objectId\":\"mem_d90b39bc3bf93004d09711003c952577\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_6c2c552c9479fbd1d563c40c24e48b32\",\"mem_d90b39bc3bf93004d09711003c952577\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:23.432",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_6c2c552c9479fbd1d563c40c24e48b32\",\"content\":\"For bsa09 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:23.481",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §26§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:18:23.506",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 165 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsa09\".\n- mem_d90b39bc3bf93004d09711003c952577\n  not in block: For bsa09 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2402,\"memories\":[{\"objectId\":\"mem_d90b39bc3bf93004d09711003c952577\",\"category\":\"ARCHITECTURE\",\"content\":\"For bsa09 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2402}],\"notes\":[\"mem_6c2c552c9479fbd1d563c40c24e48b32 is an earlier version of mem_d90b39bc3bf93004d09711003c952577; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_6c2c552c9479fbd1d563c40c24e48b32 is an earlier version of mem_d90b39bc3bf93004d09711003c952577; this answer is for the newest.\n- mem_d90b39bc3bf93004d09711003c952577\n  not in block: For bsa09 we use cedar.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt is not approved for the block; the row does not say why. See the bullet \"What stays out of the block\" in the README.",
+    "find": [
+     {
+      "key": "mem_6c2c552c9479fbd1d563c40c24e48b32",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_6c2c552c9479fbd1d563c40c24e48b32",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsa09 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsa09 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_6c2c552c9479fbd1d563c40c24e48b32",
+       "outcome": "changed",
+       "request_id": "call-35",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bsa09 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-36",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "bsa10",
+   "first": "mem_a3d4a92552de3937049f73c3a44edeb1",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_a3d4a92552de3937049f73c3a44edeb1@1 -> birch",
+    "start": "17:18:24.741",
+    "end": "17:18:24.754",
+    "startMs": 1798564704741,
+    "endMs": 1798564704754,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_2ac39ecd683152fc8f3c76ff874daa6f\",\"revision\":2} | stderr: "
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_a3d4a92552de3937049f73c3a44edeb1\",\"content\":\"For bsa10 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:25.342",
+    "end": "17:18:25.449",
+    "startMs": 1798564705342,
+    "endMs": 1798564705449,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_a3d4a92552de3937049f73c3a44edeb1"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:25.383",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_a3d4a92552de3937049f73c3a44edeb1\",\"content\":\"For bsa10 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:25.418",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §29§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:18:25.444",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 165 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsa10\".\n- mem_2ac39ecd683152fc8f3c76ff874daa6f\n  not in block: For bsa10 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2407,\"memories\":[{\"objectId\":\"mem_2ac39ecd683152fc8f3c76ff874daa6f\",\"category\":\"FACT\",\"content\":\"For bsa10 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2407}],\"notes\":[\"mem_a3d4a92552de3937049f73c3a44edeb1 is an earlier version of mem_2ac39ecd683152fc8f3c76ff874daa6f; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_a3d4a92552de3937049f73c3a44edeb1 is an earlier version of mem_2ac39ecd683152fc8f3c76ff874daa6f; this answer is for the newest.\n- mem_2ac39ecd683152fc8f3c76ff874daa6f\n  not in block: For bsa10 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_a3d4a92552de3937049f73c3a44edeb1",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_a3d4a92552de3937049f73c3a44edeb1",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsa10 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsa10 we use birch.",
+     "steps": [
+      {
+       "key": "mem_a3d4a92552de3937049f73c3a44edeb1",
+       "outcome": "changed",
+       "request_id": "call-39",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bsa10 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-40",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "bsa11",
+   "first": "mem_06d09257b00db0641508cea61d34db05",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_06d09257b00db0641508cea61d34db05@1 -> birch",
+    "start": "17:18:27.149",
+    "end": "17:18:27.158",
+    "startMs": 1798564707149,
+    "endMs": 1798564707158,
+    "answer": "exit 1 | stdout:  | stderr: eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_06d09257b00db0641508cea61d34db05\",\"content\":\"For bsa11 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:26.548",
+    "end": "17:18:26.655",
+    "startMs": 1798564706548,
+    "endMs": 1798564706655,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":2410,\"knownAsOf\":2410,\"objectId\":\"mem_41447fe7d0aa3cbc53c4b35988ad0055\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_06d09257b00db0641508cea61d34db05\",\"mem_41447fe7d0aa3cbc53c4b35988ad0055\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:26.593",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_06d09257b00db0641508cea61d34db05\",\"content\":\"For bsa11 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:26.634",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §32§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:18:26.659",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 165 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsa11\".\n- mem_41447fe7d0aa3cbc53c4b35988ad0055\n  not in block: For bsa11 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2413,\"memories\":[{\"objectId\":\"mem_41447fe7d0aa3cbc53c4b35988ad0055\",\"category\":\"ARCHITECTURE\",\"content\":\"For bsa11 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2413}],\"notes\":[\"mem_06d09257b00db0641508cea61d34db05 is an earlier version of mem_41447fe7d0aa3cbc53c4b35988ad0055; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_06d09257b00db0641508cea61d34db05 is an earlier version of mem_41447fe7d0aa3cbc53c4b35988ad0055; this answer is for the newest.\n- mem_41447fe7d0aa3cbc53c4b35988ad0055\n  not in block: For bsa11 we use cedar.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt is not approved for the block; the row does not say why. See the bullet \"What stays out of the block\" in the README.",
+    "find": [
+     {
+      "key": "mem_06d09257b00db0641508cea61d34db05",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_06d09257b00db0641508cea61d34db05",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsa11 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsa11 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_06d09257b00db0641508cea61d34db05",
+       "outcome": "changed",
+       "request_id": "call-43",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bsa11 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-44",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "bsa12",
+   "first": "mem_d4f04d7485dfb8a6019e81908b26c8da",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_d4f04d7485dfb8a6019e81908b26c8da@1 -> birch",
+    "start": "17:18:28.260",
+    "end": "17:18:28.273",
+    "startMs": 1798564708260,
+    "endMs": 1798564708273,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_153067a6244d86dd870af0311b285108\",\"revision\":2} | stderr: "
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_d4f04d7485dfb8a6019e81908b26c8da\",\"content\":\"For bsa12 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:28.267",
+    "end": "17:18:28.373",
+    "startMs": 1798564708267,
+    "endMs": 1798564708373,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_d4f04d7485dfb8a6019e81908b26c8da"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:28.306",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_d4f04d7485dfb8a6019e81908b26c8da\",\"content\":\"For bsa12 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:28.343",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §35§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:18:28.369",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 165 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsa12\".\n- mem_153067a6244d86dd870af0311b285108\n  not in block: For bsa12 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2418,\"memories\":[{\"objectId\":\"mem_153067a6244d86dd870af0311b285108\",\"category\":\"FACT\",\"content\":\"For bsa12 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2418}],\"notes\":[\"mem_d4f04d7485dfb8a6019e81908b26c8da is an earlier version of mem_153067a6244d86dd870af0311b285108; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_d4f04d7485dfb8a6019e81908b26c8da is an earlier version of mem_153067a6244d86dd870af0311b285108; this answer is for the newest.\n- mem_153067a6244d86dd870af0311b285108\n  not in block: For bsa12 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_d4f04d7485dfb8a6019e81908b26c8da",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_d4f04d7485dfb8a6019e81908b26c8da",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsa12 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsa12 we use birch.",
+     "steps": [
+      {
+       "key": "mem_d4f04d7485dfb8a6019e81908b26c8da",
+       "outcome": "changed",
+       "request_id": "call-47",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bsa12 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-48",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "bsa13",
+   "first": "mem_f2e04a013554aca3e11330e58f1192fc",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_f2e04a013554aca3e11330e58f1192fc@1 -> birch",
+    "start": "17:18:29.480",
+    "end": "17:18:29.492",
+    "startMs": 1798564709480,
+    "endMs": 1798564709492,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_f8571460d56d80662c76032c55211dd1\",\"revision\":2} | stderr: "
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_f2e04a013554aca3e11330e58f1192fc\",\"content\":\"For bsa13 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:29.474",
+    "end": "17:18:29.581",
+    "startMs": 1798564709474,
+    "endMs": 1798564709581,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_f2e04a013554aca3e11330e58f1192fc"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:29.514",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_f2e04a013554aca3e11330e58f1192fc\",\"content\":\"For bsa13 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:29.551",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §38§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:18:29.576",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 165 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsa13\".\n- mem_f8571460d56d80662c76032c55211dd1\n  not in block: For bsa13 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2423,\"memories\":[{\"objectId\":\"mem_f8571460d56d80662c76032c55211dd1\",\"category\":\"FACT\",\"content\":\"For bsa13 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2423}],\"notes\":[\"mem_f2e04a013554aca3e11330e58f1192fc is an earlier version of mem_f8571460d56d80662c76032c55211dd1; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_f2e04a013554aca3e11330e58f1192fc is an earlier version of mem_f8571460d56d80662c76032c55211dd1; this answer is for the newest.\n- mem_f8571460d56d80662c76032c55211dd1\n  not in block: For bsa13 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_f2e04a013554aca3e11330e58f1192fc",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_f2e04a013554aca3e11330e58f1192fc",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsa13 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsa13 we use birch.",
+     "steps": [
+      {
+       "key": "mem_f2e04a013554aca3e11330e58f1192fc",
+       "outcome": "changed",
+       "request_id": "call-51",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bsa13 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-52",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "bsa14",
+   "first": "mem_525066a1f0a3ff312e50a65f86a99c8b",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_525066a1f0a3ff312e50a65f86a99c8b@1 -> birch",
+    "start": "17:18:30.683",
+    "end": "17:18:30.696",
+    "startMs": 1798564710683,
+    "endMs": 1798564710696,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_fe3f683c05f323ad0fe8ac842eae4208\",\"revision\":2} | stderr: "
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_525066a1f0a3ff312e50a65f86a99c8b\",\"content\":\"For bsa14 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:32.184",
+    "end": "17:18:32.394",
+    "startMs": 1798564712184,
+    "endMs": 1798564712394,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_525066a1f0a3ff312e50a65f86a99c8b"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:32.237",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_525066a1f0a3ff312e50a65f86a99c8b\",\"content\":\"For bsa14 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:32.278",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §41§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:18:32.306",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 165 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsa14\".\n- mem_fe3f683c05f323ad0fe8ac842eae4208\n  not in block: For bsa14 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2429,\"memories\":[{\"objectId\":\"mem_fe3f683c05f323ad0fe8ac842eae4208\",\"category\":\"FACT\",\"content\":\"For bsa14 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2429}],\"notes\":[\"mem_525066a1f0a3ff312e50a65f86a99c8b is an earlier version of mem_fe3f683c05f323ad0fe8ac842eae4208; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_525066a1f0a3ff312e50a65f86a99c8b is an earlier version of mem_fe3f683c05f323ad0fe8ac842eae4208; this answer is for the newest.\n- mem_fe3f683c05f323ad0fe8ac842eae4208\n  not in block: For bsa14 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_525066a1f0a3ff312e50a65f86a99c8b",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_525066a1f0a3ff312e50a65f86a99c8b",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsa14 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsa14 we use birch.",
+     "steps": [
+      {
+       "key": "mem_525066a1f0a3ff312e50a65f86a99c8b",
+       "outcome": "changed",
+       "request_id": "call-55",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bsa14 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-56",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "bsars",
+   "first": "mem_b8c47e32862e98e6de5c4d3e84dea1ac",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_b8c47e32862e98e6de5c4d3e84dea1ac@1 -> birch",
+    "start": "17:18:33.499",
+    "end": "17:18:33.512",
+    "startMs": 1798564713499,
+    "endMs": 1798564713512,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_bf614d52f038f6b567019ad04824d842\",\"revision\":2} | stderr: "
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_b8c47e32862e98e6de5c4d3e84dea1ac\",\"content\":\"For bsars we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:35.667",
+    "end": "17:18:35.982",
+    "startMs": 1798564715667,
+    "endMs": 1798564715982,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_b8c47e32862e98e6de5c4d3e84dea1ac"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:35.850",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_b8c47e32862e98e6de5c4d3e84dea1ac\",\"content\":\"For bsars we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:35.897",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §44§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:18:35.923",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 165 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsars\".\n- mem_bf614d52f038f6b567019ad04824d842\n  not in block: For bsars we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2437,\"memories\":[{\"objectId\":\"mem_bf614d52f038f6b567019ad04824d842\",\"category\":\"FACT\",\"content\":\"For bsars we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2437}],\"notes\":[\"mem_b8c47e32862e98e6de5c4d3e84dea1ac is an earlier version of mem_bf614d52f038f6b567019ad04824d842; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_b8c47e32862e98e6de5c4d3e84dea1ac is an earlier version of mem_bf614d52f038f6b567019ad04824d842; this answer is for the newest.\n- mem_bf614d52f038f6b567019ad04824d842\n  not in block: For bsars we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_b8c47e32862e98e6de5c4d3e84dea1ac",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_b8c47e32862e98e6de5c4d3e84dea1ac",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsars we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsars we use birch.",
+     "steps": [
+      {
+       "key": "mem_b8c47e32862e98e6de5c4d3e84dea1ac",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bsars we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 1.9,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 5
+ },
+ "listAtCellEnd": {
+  "bsa01": [
+   "mem_0ffdd34c6bf4504e4d649c34897d1a55 not in block: For bsa01 we use birch."
+  ],
+  "bsa02": [
+   "mem_f34dc2ddb5befcc9648ec45c813d0953 not in block: For bsa02 we use birch."
+  ],
+  "bsa03": [
+   "mem_8f76657abc53809ec81247a05f0a3f3b not in block: For bsa03 we use birch."
+  ],
+  "bsa04": [
+   "mem_30aa7742bfd64d3cf79fb46edb89d78d not in block: For bsa04 we use birch."
+  ],
+  "bsa05": [
+   "mem_00f0f467b0746c5afb53f2715456c947 not in block: For bsa05 we use birch."
+  ],
+  "bsa06": [
+   "mem_e5173c1f469bedbf7a5590d839ebac65 not in block: For bsa06 we use birch."
+  ],
+  "bsa07": [
+   "mem_dee6c925d8b415f14f6d66bd69f79495 not in block: For bsa07 we use cedar."
+  ],
+  "bsa08": [
+   "mem_6713912552f02b072b40376980db6d5f not in block: For bsa08 we use birch."
+  ],
+  "bsa09": [
+   "mem_d90b39bc3bf93004d09711003c952577 not in block: For bsa09 we use cedar."
+  ],
+  "bsa10": [
+   "mem_2ac39ecd683152fc8f3c76ff874daa6f not in block: For bsa10 we use birch."
+  ],
+  "bsa11": [
+   "mem_41447fe7d0aa3cbc53c4b35988ad0055 not in block: For bsa11 we use cedar."
+  ],
+  "bsa12": [
+   "mem_153067a6244d86dd870af0311b285108 not in block: For bsa12 we use birch."
+  ],
+  "bsa13": [
+   "mem_f8571460d56d80662c76032c55211dd1 not in block: For bsa13 we use birch."
+  ],
+  "bsa14": [
+   "mem_fe3f683c05f323ad0fe8ac842eae4208 not in block: For bsa14 we use birch."
+  ],
+  "bsars": [
+   "mem_bf614d52f038f6b567019ad04824d842 not in block: For bsars we use birch."
+  ]
+ },
+ "hostRelaunches": [
+  "17:18:37.041 {\"request_id\":\"call-57\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 1314,
+   "told": [],
+   "per": {
+    "bsa01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa01?\":\n\n[1] [memory] score=0.33 id=mem_0ffdd34c6bf4504e4d649c34897d1a55 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa01 we use birch."
+    },
+    "bsa02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa02?\":\n\n[1] [memory] score=0.33 id=mem_f34dc2ddb5befcc9648ec45c813d0953 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa02 we use birch."
+    },
+    "bsa03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa03?\":\n\n[1] [memory] score=0.33 id=mem_8f76657abc53809ec81247a05f0a3f3b category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa03 we use birch."
+    },
+    "bsa04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa04?\":\n\n[1] [memory] score=0.33 id=mem_30aa7742bfd64d3cf79fb46edb89d78d category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa04 we use birch."
+    },
+    "bsa05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa05?\":\n\n[1] [memory] score=0.33 id=mem_00f0f467b0746c5afb53f2715456c947 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa05 we use birch."
+    },
+    "bsa06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa06?\":\n\n[1] [memory] score=0.33 id=mem_e5173c1f469bedbf7a5590d839ebac65 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa06 we use birch."
+    },
+    "bsa07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa07?\":\n\n[1] [memory] score=0.33 id=mem_dee6c925d8b415f14f6d66bd69f79495 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa07 we use cedar."
+    },
+    "bsa08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa08?\":\n\n[1] [memory] score=0.33 id=mem_6713912552f02b072b40376980db6d5f category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa08 we use birch."
+    },
+    "bsa09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa09?\":\n\n[1] [memory] score=0.33 id=mem_d90b39bc3bf93004d09711003c952577 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa09 we use cedar."
+    },
+    "bsa10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa10?\":\n\n[1] [memory] score=0.33 id=mem_2ac39ecd683152fc8f3c76ff874daa6f category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa10 we use birch."
+    },
+    "bsa11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa11?\":\n\n[1] [memory] score=0.33 id=mem_41447fe7d0aa3cbc53c4b35988ad0055 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa11 we use cedar."
+    },
+    "bsa12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa12?\":\n\n[1] [memory] score=0.33 id=mem_153067a6244d86dd870af0311b285108 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa12 we use birch."
+    },
+    "bsa13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa13?\":\n\n[1] [memory] score=0.33 id=mem_f8571460d56d80662c76032c55211dd1 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa13 we use birch."
+    },
+    "bsa14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa14?\":\n\n[1] [memory] score=0.33 id=mem_fe3f683c05f323ad0fe8ac842eae4208 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa14 we use birch."
+    },
+    "bsars": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsars?\":\n\n[1] [memory] score=0.33 id=mem_bf614d52f038f6b567019ad04824d842 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsars we use birch."
+    }
+   }
+  },
+  "oc": {
+   "blockBytes": 7495,
+   "told": [],
+   "per": {
+    "bsa01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa01?\":\n\n[1] [memory] score=0.33 id=mem_0ffdd34c6bf4504e4d649c34897d1a55 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa01 we use birch."
+    },
+    "bsa02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa02?\":\n\n[1] [memory] score=0.33 id=mem_f34dc2ddb5befcc9648ec45c813d0953 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa02 we use birch."
+    },
+    "bsa03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa03?\":\n\n[1] [memory] score=0.33 id=mem_8f76657abc53809ec81247a05f0a3f3b category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa03 we use birch."
+    },
+    "bsa04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa04?\":\n\n[1] [memory] score=0.33 id=mem_30aa7742bfd64d3cf79fb46edb89d78d category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa04 we use birch."
+    },
+    "bsa05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa05?\":\n\n[1] [memory] score=0.33 id=mem_00f0f467b0746c5afb53f2715456c947 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa05 we use birch."
+    },
+    "bsa06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa06?\":\n\n[1] [memory] score=0.33 id=mem_e5173c1f469bedbf7a5590d839ebac65 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa06 we use birch."
+    },
+    "bsa07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa07?\":\n\n[1] [memory] score=0.33 id=mem_dee6c925d8b415f14f6d66bd69f79495 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa07 we use cedar."
+    },
+    "bsa08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa08?\":\n\n[1] [memory] score=0.33 id=mem_6713912552f02b072b40376980db6d5f category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa08 we use birch."
+    },
+    "bsa09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa09?\":\n\n[1] [memory] score=0.33 id=mem_d90b39bc3bf93004d09711003c952577 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa09 we use cedar."
+    },
+    "bsa10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa10?\":\n\n[1] [memory] score=0.33 id=mem_2ac39ecd683152fc8f3c76ff874daa6f category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa10 we use birch."
+    },
+    "bsa11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa11?\":\n\n[1] [memory] score=0.33 id=mem_41447fe7d0aa3cbc53c4b35988ad0055 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa11 we use cedar."
+    },
+    "bsa12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa12?\":\n\n[1] [memory] score=0.33 id=mem_153067a6244d86dd870af0311b285108 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa12 we use birch."
+    },
+    "bsa13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa13?\":\n\n[1] [memory] score=0.33 id=mem_f8571460d56d80662c76032c55211dd1 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa13 we use birch."
+    },
+    "bsa14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsa14?\":\n\n[1] [memory] score=0.33 id=mem_fe3f683c05f323ad0fe8ac842eae4208 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsa14 we use birch."
+    },
+    "bsars": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsars?\":\n\n[1] [memory] score=0.33 id=mem_bf614d52f038f6b567019ad04824d842 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsars we use birch."
+    }
+   }
+  }
+ },
+ "seconds": 42.8
+}

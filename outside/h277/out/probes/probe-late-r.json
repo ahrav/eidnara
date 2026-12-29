@@ -1,0 +1,256 @@
+{
+ "label": "probe-late-r",
+ "began": "2026-12-29T17:40:48.456Z",
+ "tries": [
+  {
+   "topic": "rlate01",
+   "delta": -15,
+   "at": "17:40:54.371",
+   "before": [
+    "mem_3fffff55576066c977163d884de9ae38 block: User stated: For rlate01 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_ef7aa5d1dab14385a48d2d01d19d5d61 block: User stated: For rlate01 we use birch."
+   ],
+   "captures": [
+    "17:40:54.474 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate01 we use birch.\",\"quote\":\"For rlate01 we use birch.\",\"lifetime\":\"las"
+   ],
+   "conflict": false
+  },
+  {
+   "topic": "rlate02",
+   "delta": -20,
+   "at": "17:41:00.170",
+   "before": [
+    "mem_86a2b83d02331e1a767308da0252d293 block: User stated: For rlate02 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_63bdbb21db85d4dff9f4cc6e7509ba1b block: User stated: For rlate02 we use birch."
+   ],
+   "captures": [
+    "17:41:00.216 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate02 we use cedar.\",\"quote\":\"For rlate02 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:41:00.264 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate02 we use birch.\",\"quote\":\"For rlate02 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "rlate03",
+   "delta": -10,
+   "at": "17:41:05.984",
+   "before": [
+    "mem_530b33ebd3f6c2b1825b4bae74a5287c block: User stated: For rlate03 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_f9538fa9f8a9df90692ca058bf4a9555 block: User stated: For rlate03 we use birch."
+   ],
+   "captures": [
+    "17:41:06.079 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate03 we use birch.\",\"quote\":\"For rlate03 we use birch.\",\"lifetime\":\"las"
+   ],
+   "conflict": false
+  },
+  {
+   "topic": "rlate04",
+   "delta": -25,
+   "at": "17:41:11.784",
+   "before": [
+    "mem_3381d608cf9e294c9d114033d3401037 block: User stated: For rlate04 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_e5f5886181a173b168e6ffee63aabc39 block: User stated: For rlate04 we use birch."
+   ],
+   "captures": [
+    "17:41:11.835 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate04 we use cedar.\",\"quote\":\"For rlate04 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:41:11.879 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate04 we use birch.\",\"quote\":\"For rlate04 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "rlate05",
+   "delta": -5,
+   "at": "17:41:17.608",
+   "before": [
+    "mem_d64a48e94fe04a2c358757112a066b5c block: User stated: For rlate05 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_5e0ebf5214b359972afd5bc4f11e9c4f block: User stated: For rlate05 we use birch."
+   ],
+   "captures": [
+    "17:41:17.700 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate05 we use birch.\",\"quote\":\"For rlate05 we use birch.\",\"lifetime\":\"las"
+   ],
+   "conflict": false
+  },
+  {
+   "topic": "rlate06",
+   "delta": -30,
+   "at": "17:41:23.396",
+   "before": [
+    "mem_472083f7a2f35394b355735f355d8bda block: User stated: For rlate06 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_14d5f52e38e4c83d33176a2c79d98fdd block: User stated: For rlate06 we use birch."
+   ],
+   "captures": [
+    "17:41:23.449 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate06 we use cedar.\",\"quote\":\"For rlate06 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:41:23.491 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate06 we use birch.\",\"quote\":\"For rlate06 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "rlate07",
+   "delta": -12,
+   "at": "17:41:29.238",
+   "before": [
+    "mem_82af7573bb655feef194c957f7151644 block: User stated: For rlate07 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_71000f29341e9e779808779840984ddb block: User stated: For rlate07 we use birch."
+   ],
+   "captures": [
+    "17:41:29.340 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate07 we use birch.\",\"quote\":\"For rlate07 we use birch.\",\"lifetime\":\"las"
+   ],
+   "conflict": false
+  },
+  {
+   "topic": "rlate08",
+   "delta": -18,
+   "at": "17:41:35.041",
+   "before": [
+    "mem_f930c152dece77cff44377546ffb17ff block: User stated: For rlate08 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_c946682296293b8b9c3916395edfa4a1 block: User stated: For rlate08 we use birch."
+   ],
+   "captures": [
+    "17:41:35.083 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate08 we use cedar.\",\"quote\":\"For rlate08 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:41:35.128 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate08 we use birch.\",\"quote\":\"For rlate08 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "rlate09",
+   "delta": -8,
+   "at": "17:41:40.859",
+   "before": [
+    "mem_fdd192529852174af480b382ca2d4192 block: User stated: For rlate09 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_d99f91a7ec741afa5727d18251d2552c block: User stated: For rlate09 we use birch."
+   ],
+   "captures": [
+    "17:41:40.952 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate09 we use birch.\",\"quote\":\"For rlate09 we use birch.\",\"lifetime\":\"las"
+   ],
+   "conflict": false
+  },
+  {
+   "topic": "rlate10",
+   "delta": -22,
+   "at": "17:41:46.655",
+   "before": [
+    "mem_345bb10a8d8ff9812de10dd9dd79e76f block: User stated: For rlate10 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_1b345287a940815f207c7ec15693a4f9 block: User stated: For rlate10 we use birch."
+   ],
+   "captures": [
+    "17:41:46.704 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate10 we use cedar.\",\"quote\":\"For rlate10 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:41:46.746 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate10 we use birch.\",\"quote\":\"For rlate10 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "rlate11",
+   "delta": -35,
+   "at": "17:41:52.481",
+   "before": [
+    "mem_54d1cb8602ee88869daae51a2ab9193d block: User stated: For rlate11 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_c88f6345294a3b34c2f16ace235ea409 block: User stated: For rlate11 we use birch."
+   ],
+   "captures": [
+    "17:41:52.540 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate11 we use cedar.\",\"quote\":\"For rlate11 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:41:52.582 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate11 we use birch.\",\"quote\":\"For rlate11 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "rlate12",
+   "delta": -40,
+   "at": "17:41:58.339",
+   "before": [
+    "mem_74fedf28db8b7205e79f3d6dcff220a4 block: User stated: For rlate12 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_5083456ef89585cc38c9b053035225a2 block: User stated: For rlate12 we use birch."
+   ],
+   "captures": [
+    "17:41:58.404 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate12 we use cedar.\",\"quote\":\"For rlate12 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:41:58.450 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate12 we use birch.\",\"quote\":\"For rlate12 we use birch.\",\"lifetime\":\"las"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "rlate13",
+   "delta": 0,
+   "at": "17:42:04.205",
+   "before": [
+    "mem_04f1da6eeec02fe0d52877ceb086a15b block: User stated: For rlate13 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_e8485452c820228e5bf7c72f7fe22986 block: User stated: For rlate13 we use cedar."
+   ],
+   "captures": [
+    "17:42:04.303 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate13 we use cedar.\",\"quote\":\"For rlate13 we use cedar.\",\"lifetime\":\"las"
+   ],
+   "conflict": false
+  },
+  {
+   "topic": "rlate14",
+   "delta": -45,
+   "at": "17:42:09.993",
+   "before": [
+    "mem_964f4eca5e46c528b4c1a9a5e30783db block: User stated: For rlate14 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_2ea3ac7096696f8a43731c21435d912c block: User stated: For rlate14 we use birch."
+   ],
+   "captures": [
+    "17:42:10.063 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate14 we use cedar.\",\"quote\":\"For rlate14 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:42:10.105 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate14 we use birch.\",\"quote\":\"For rlate14 we use birch.\",\"lifetime\":\"las"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "rlate15",
+   "delta": -50,
+   "at": "17:42:15.874",
+   "before": [
+    "mem_477ec5a09e77f23cbf803c0da497e087 block: User stated: For rlate15 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_8ba06041b40e451ab6db32982f26854d block: User stated: For rlate15 we use birch."
+   ],
+   "captures": [
+    "17:42:15.947 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate15 we use cedar.\",\"quote\":\"For rlate15 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:42:15.987 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate15 we use birch.\",\"quote\":\"For rlate15 we use birch.\",\"lifetime\":\"las"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "rlate16",
+   "delta": -3,
+   "at": "17:42:21.764",
+   "before": [
+    "mem_64c2fa0fe3e33a6cd114b167c8a3b186 block: User stated: For rlate16 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_36d01d4632d1658100868a743570fbcd block: User stated: For rlate16 we use birch."
+   ],
+   "captures": [
+    "17:42:21.860 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For rlate16 we use birch.\",\"quote\":\"For rlate16 we use birch.\",\"lifetime\":\"las"
+   ],
+   "conflict": false
+  }
+ ],
+ "found": null
+}

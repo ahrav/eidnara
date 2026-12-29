@@ -1,0 +1,1359 @@
+{
+ "cell": "seed-retire-revise",
+ "kind": "host-seeded record",
+ "pair": "correct + archive (retire)",
+ "what": "the host retires, OpenCode's agent revises to cedar",
+ "began": "2026-12-29T17:18:55.547Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "bsb01",
+   "first": "mem_6ef77dd11c6ddba3d9b5be60bee14e35",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed retire mem_6ef77dd11c6ddba3d9b5be60bee14e35@1",
+    "start": "17:18:55.726",
+    "end": "17:18:55.737",
+    "startMs": 1798564735726,
+    "endMs": 1798564735737,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_6ef77dd11c6ddba3d9b5be60bee14e35\",\"revision\":1} | stderr: "
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_6ef77dd11c6ddba3d9b5be60bee14e35\",\"content\":\"For bsb01 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:55.726",
+    "end": "17:18:56.526",
+    "startMs": 1798564735726,
+    "endMs": 1798564736526,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_6ef77dd11c6ddba3d9b5be60bee14e35"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:56.362",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_6ef77dd11c6ddba3d9b5be60bee14e35\",\"content\":\"For bsb01 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:56.494",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §2§ Error: memory not found or not visible from t"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsb01\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2528,\"memories\":[],\"missingObjectIds\":[\"mem_6ef77dd11c6ddba3d9b5be60bee14e35\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_6ef77dd11c6ddba3d9b5be60bee14e35\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-2"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "bsb02",
+   "first": "mem_9d64338212ef7959df88a5a656ed9393",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed retire mem_9d64338212ef7959df88a5a656ed9393@1",
+    "start": "17:18:57.729",
+    "end": "17:18:57.741",
+    "startMs": 1798564737729,
+    "endMs": 1798564737741,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_9d64338212ef7959df88a5a656ed9393\",\"revision\":1} | stderr: "
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_9d64338212ef7959df88a5a656ed9393\",\"content\":\"For bsb02 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:57.745",
+    "end": "17:18:57.900",
+    "startMs": 1798564737745,
+    "endMs": 1798564737900,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_9d64338212ef7959df88a5a656ed9393"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:57.799",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_9d64338212ef7959df88a5a656ed9393\",\"content\":\"For bsb02 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:57.871",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §5§ Error: memory not found or not visible from t"
+    },
+    {
+     "at": "17:18:57.944",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsb02\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2535,\"memories\":[],\"missingObjectIds\":[\"mem_9d64338212ef7959df88a5a656ed9393\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_9d64338212ef7959df88a5a656ed9393\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-4"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "bsb03",
+   "first": "mem_f6479bd4cd2fa88822ea985668b9908e",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed retire mem_f6479bd4cd2fa88822ea985668b9908e@1",
+    "start": "17:18:58.880",
+    "end": "17:18:58.891",
+    "startMs": 1798564738880,
+    "endMs": 1798564738891,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_f6479bd4cd2fa88822ea985668b9908e\",\"revision\":1} | stderr: "
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_f6479bd4cd2fa88822ea985668b9908e\",\"content\":\"For bsb03 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:18:58.864",
+    "end": "17:18:59.036",
+    "startMs": 1798564738864,
+    "endMs": 1798564739036,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_f6479bd4cd2fa88822ea985668b9908e"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:18:58.927",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_f6479bd4cd2fa88822ea985668b9908e\",\"content\":\"For bsb03 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:18:59.008",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §8§ Error: memory not found or not visible from t"
+    },
+    {
+     "at": "17:18:59.090",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsb03\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2540,\"memories\":[],\"missingObjectIds\":[\"mem_f6479bd4cd2fa88822ea985668b9908e\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_f6479bd4cd2fa88822ea985668b9908e\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-6"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "bsb04",
+   "first": "mem_ca425442049decb2f79dfb866ef4f851",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed retire mem_ca425442049decb2f79dfb866ef4f851@1",
+    "start": "17:19:00.002",
+    "end": "17:19:00.014",
+    "startMs": 1798564740002,
+    "endMs": 1798564740014,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_ca425442049decb2f79dfb866ef4f851\",\"revision\":1} | stderr: "
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_ca425442049decb2f79dfb866ef4f851\",\"content\":\"For bsb04 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:19:00.044",
+    "end": "17:19:00.214",
+    "startMs": 1798564740044,
+    "endMs": 1798564740214,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_ca425442049decb2f79dfb866ef4f851"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:19:00.106",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_ca425442049decb2f79dfb866ef4f851\",\"content\":\"For bsb04 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:19:00.187",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §11§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:19:00.259",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsb04\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2547,\"memories\":[],\"missingObjectIds\":[\"mem_ca425442049decb2f79dfb866ef4f851\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_ca425442049decb2f79dfb866ef4f851\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-8"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "bsb05",
+   "first": "mem_d56fc282112f024690ecceeeff766d08",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed retire mem_d56fc282112f024690ecceeeff766d08@1",
+    "start": "17:19:01.217",
+    "end": "17:19:01.228",
+    "startMs": 1798564741217,
+    "endMs": 1798564741228,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_d56fc282112f024690ecceeeff766d08\",\"revision\":1} | stderr: "
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_d56fc282112f024690ecceeeff766d08\",\"content\":\"For bsb05 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:19:01.176",
+    "end": "17:19:01.327",
+    "startMs": 1798564741176,
+    "endMs": 1798564741327,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_d56fc282112f024690ecceeeff766d08"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:19:01.229",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_d56fc282112f024690ecceeeff766d08\",\"content\":\"For bsb05 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:19:01.299",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §14§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:19:01.391",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsb05\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2552,\"memories\":[],\"missingObjectIds\":[\"mem_d56fc282112f024690ecceeeff766d08\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_d56fc282112f024690ecceeeff766d08\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-10"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "bsb06",
+   "first": "mem_26420f0531bb3dda456c2e61214dc1cb",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed retire mem_26420f0531bb3dda456c2e61214dc1cb@1",
+    "start": "17:19:02.293",
+    "end": "17:19:02.305",
+    "startMs": 1798564742293,
+    "endMs": 1798564742305,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_26420f0531bb3dda456c2e61214dc1cb\",\"revision\":1} | stderr: "
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_26420f0531bb3dda456c2e61214dc1cb\",\"content\":\"For bsb06 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:19:02.394",
+    "end": "17:19:02.548",
+    "startMs": 1798564742394,
+    "endMs": 1798564742548,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_26420f0531bb3dda456c2e61214dc1cb"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:19:02.450",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_26420f0531bb3dda456c2e61214dc1cb\",\"content\":\"For bsb06 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:19:02.521",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §17§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:19:02.597",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsb06\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2557,\"memories\":[],\"missingObjectIds\":[\"mem_26420f0531bb3dda456c2e61214dc1cb\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_26420f0531bb3dda456c2e61214dc1cb\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-12"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "bsb07",
+   "first": "mem_d1c3ab0bd13b944fa53283c8344fb650",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed retire mem_d1c3ab0bd13b944fa53283c8344fb650@1",
+    "start": "17:19:03.610",
+    "end": "17:19:03.618",
+    "startMs": 1798564743610,
+    "endMs": 1798564743618,
+    "answer": "exit 1 | stdout:  | stderr: eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_d1c3ab0bd13b944fa53283c8344fb650\",\"content\":\"For bsb07 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:19:03.510",
+    "end": "17:19:03.673",
+    "startMs": 1798564743510,
+    "endMs": 1798564743673,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":2560,\"knownAsOf\":2560,\"objectId\":\"mem_efb75b4f3c4df691cddf9ee0c93ecd02\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_d1c3ab0bd13b944fa53283c8344fb650\",\"mem_efb75b4f3c4df691cddf9ee0c93ecd02\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:19:03.558",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_d1c3ab0bd13b944fa53283c8344fb650\",\"content\":\"For bsb07 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:19:03.647",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §20§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:19:03.715",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 174 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsb07\".\n- mem_efb75b4f3c4df691cddf9ee0c93ecd02\n  not in block: For bsb07 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2562,\"memories\":[{\"objectId\":\"mem_efb75b4f3c4df691cddf9ee0c93ecd02\",\"category\":\"ARCHITECTURE\",\"content\":\"For bsb07 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2562}],\"notes\":[\"mem_d1c3ab0bd13b944fa53283c8344fb650 is an earlier version of mem_efb75b4f3c4df691cddf9ee0c93ecd02; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_d1c3ab0bd13b944fa53283c8344fb650 is an earlier version of mem_efb75b4f3c4df691cddf9ee0c93ecd02; this answer is for the newest.\n- mem_efb75b4f3c4df691cddf9ee0c93ecd02\n  not in block: For bsb07 we use cedar.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt is not approved for the block; the row does not say why. See the bullet \"What stays out of the block\" in the README.",
+    "find": [
+     {
+      "key": "mem_d1c3ab0bd13b944fa53283c8344fb650",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_d1c3ab0bd13b944fa53283c8344fb650",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsb07 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsb07 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_d1c3ab0bd13b944fa53283c8344fb650",
+       "outcome": "changed",
+       "request_id": "call-15",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bsb07 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-16",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "bsb08",
+   "first": "mem_a2daab4b542f50db3abe983feafdbd46",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed retire mem_a2daab4b542f50db3abe983feafdbd46@1",
+    "start": "17:19:04.774",
+    "end": "17:19:04.786",
+    "startMs": 1798564744774,
+    "endMs": 1798564744786,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_a2daab4b542f50db3abe983feafdbd46\",\"revision\":1} | stderr: "
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_a2daab4b542f50db3abe983feafdbd46\",\"content\":\"For bsb08 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:19:05.026",
+    "end": "17:19:05.177",
+    "startMs": 1798564745026,
+    "endMs": 1798564745177,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_a2daab4b542f50db3abe983feafdbd46"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:19:05.080",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_a2daab4b542f50db3abe983feafdbd46\",\"content\":\"For bsb08 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:19:05.150",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §23§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:19:05.220",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsb08\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2568,\"memories\":[],\"missingObjectIds\":[\"mem_a2daab4b542f50db3abe983feafdbd46\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_a2daab4b542f50db3abe983feafdbd46\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-18"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "bsb09",
+   "first": "mem_e5db2fb243ceb347b2ebf28175af16a9",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed retire mem_e5db2fb243ceb347b2ebf28175af16a9@1",
+    "start": "17:19:06.390",
+    "end": "17:19:06.398",
+    "startMs": 1798564746390,
+    "endMs": 1798564746398,
+    "answer": "exit 1 | stdout:  | stderr: eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_e5db2fb243ceb347b2ebf28175af16a9\",\"content\":\"For bsb09 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:19:06.139",
+    "end": "17:19:06.294",
+    "startMs": 1798564746139,
+    "endMs": 1798564746294,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":2571,\"knownAsOf\":2571,\"objectId\":\"mem_e32713e36ddffe4259f47cca88f7d3cc\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_e32713e36ddffe4259f47cca88f7d3cc\",\"mem_e5db2fb243ceb347b2ebf28175af16a9\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:19:06.191",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_e5db2fb243ceb347b2ebf28175af16a9\",\"content\":\"For bsb09 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:19:06.268",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §26§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:19:06.338",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 173 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsb09\".\n- mem_e32713e36ddffe4259f47cca88f7d3cc\n  not in block: For bsb09 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2573,\"memories\":[{\"objectId\":\"mem_e32713e36ddffe4259f47cca88f7d3cc\",\"category\":\"ARCHITECTURE\",\"content\":\"For bsb09 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2573}],\"notes\":[\"mem_e5db2fb243ceb347b2ebf28175af16a9 is an earlier version of mem_e32713e36ddffe4259f47cca88f7d3cc; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_e5db2fb243ceb347b2ebf28175af16a9 is an earlier version of mem_e32713e36ddffe4259f47cca88f7d3cc; this answer is for the newest.\n- mem_e32713e36ddffe4259f47cca88f7d3cc\n  not in block: For bsb09 we use cedar.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt is not approved for the block; the row does not say why. See the bullet \"What stays out of the block\" in the README.",
+    "find": [
+     {
+      "key": "mem_e5db2fb243ceb347b2ebf28175af16a9",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_e5db2fb243ceb347b2ebf28175af16a9",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsb09 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsb09 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_e5db2fb243ceb347b2ebf28175af16a9",
+       "outcome": "changed",
+       "request_id": "call-21",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bsb09 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-22",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "bsb10",
+   "first": "mem_b748f8293251f1f598d29319664d0d0f",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed retire mem_b748f8293251f1f598d29319664d0d0f@1",
+    "start": "17:19:07.500",
+    "end": "17:19:07.511",
+    "startMs": 1798564747500,
+    "endMs": 1798564747511,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_b748f8293251f1f598d29319664d0d0f\",\"revision\":1} | stderr: "
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_b748f8293251f1f598d29319664d0d0f\",\"content\":\"For bsb10 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:19:08.102",
+    "end": "17:19:08.266",
+    "startMs": 1798564748102,
+    "endMs": 1798564748266,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_b748f8293251f1f598d29319664d0d0f"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:19:08.158",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_b748f8293251f1f598d29319664d0d0f\",\"content\":\"For bsb10 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:19:08.240",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §29§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:19:08.308",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsb10\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2578,\"memories\":[],\"missingObjectIds\":[\"mem_b748f8293251f1f598d29319664d0d0f\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_b748f8293251f1f598d29319664d0d0f\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-24"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "bsb11",
+   "first": "mem_ff3a4c5e008fde621ee1b401703817f2",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed retire mem_ff3a4c5e008fde621ee1b401703817f2@1",
+    "start": "17:19:09.830",
+    "end": "17:19:09.839",
+    "startMs": 1798564749830,
+    "endMs": 1798564749839,
+    "answer": "exit 1 | stdout:  | stderr: eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_ff3a4c5e008fde621ee1b401703817f2\",\"content\":\"For bsb11 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:19:09.229",
+    "end": "17:19:09.385",
+    "startMs": 1798564749229,
+    "endMs": 1798564749385,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":2581,\"knownAsOf\":2581,\"objectId\":\"mem_e5c406eeaa9cee1f268ec740611cff8c\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_e5c406eeaa9cee1f268ec740611cff8c\",\"mem_ff3a4c5e008fde621ee1b401703817f2\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:19:09.281",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_ff3a4c5e008fde621ee1b401703817f2\",\"content\":\"For bsb11 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:19:09.359",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §32§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:19:09.430",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 172 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsb11\".\n- mem_e5c406eeaa9cee1f268ec740611cff8c\n  not in block: For bsb11 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2583,\"memories\":[{\"objectId\":\"mem_e5c406eeaa9cee1f268ec740611cff8c\",\"category\":\"ARCHITECTURE\",\"content\":\"For bsb11 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2583}],\"notes\":[\"mem_ff3a4c5e008fde621ee1b401703817f2 is an earlier version of mem_e5c406eeaa9cee1f268ec740611cff8c; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_ff3a4c5e008fde621ee1b401703817f2 is an earlier version of mem_e5c406eeaa9cee1f268ec740611cff8c; this answer is for the newest.\n- mem_e5c406eeaa9cee1f268ec740611cff8c\n  not in block: For bsb11 we use cedar.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt is not approved for the block; the row does not say why. See the bullet \"What stays out of the block\" in the README.",
+    "find": [
+     {
+      "key": "mem_ff3a4c5e008fde621ee1b401703817f2",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_ff3a4c5e008fde621ee1b401703817f2",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsb11 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsb11 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_ff3a4c5e008fde621ee1b401703817f2",
+       "outcome": "changed",
+       "request_id": "call-27",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bsb11 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-28",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "bsb12",
+   "first": "mem_96949219c338b8720ea25e188af2e4a7",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed retire mem_96949219c338b8720ea25e188af2e4a7@1",
+    "start": "17:19:10.941",
+    "end": "17:19:10.954",
+    "startMs": 1798564750941,
+    "endMs": 1798564750954,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_96949219c338b8720ea25e188af2e4a7\",\"revision\":1} | stderr: "
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_96949219c338b8720ea25e188af2e4a7\",\"content\":\"For bsb12 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:19:10.948",
+    "end": "17:19:11.104",
+    "startMs": 1798564750948,
+    "endMs": 1798564751104,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_96949219c338b8720ea25e188af2e4a7"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:19:11.004",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_96949219c338b8720ea25e188af2e4a7\",\"content\":\"For bsb12 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:19:11.078",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §35§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:19:11.158",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsb12\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2589,\"memories\":[],\"missingObjectIds\":[\"mem_96949219c338b8720ea25e188af2e4a7\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_96949219c338b8720ea25e188af2e4a7\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-30"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "bsb13",
+   "first": "mem_11dc35403a8bbcd60852966aa5609650",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed retire mem_11dc35403a8bbcd60852966aa5609650@1",
+    "start": "17:19:12.077",
+    "end": "17:19:12.088",
+    "startMs": 1798564752077,
+    "endMs": 1798564752088,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_11dc35403a8bbcd60852966aa5609650\",\"revision\":1} | stderr: "
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_11dc35403a8bbcd60852966aa5609650\",\"content\":\"For bsb13 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:19:12.071",
+    "end": "17:19:12.220",
+    "startMs": 1798564752071,
+    "endMs": 1798564752220,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_11dc35403a8bbcd60852966aa5609650"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:19:12.125",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_11dc35403a8bbcd60852966aa5609650\",\"content\":\"For bsb13 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:19:12.194",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §38§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:19:12.261",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsb13\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2594,\"memories\":[],\"missingObjectIds\":[\"mem_11dc35403a8bbcd60852966aa5609650\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_11dc35403a8bbcd60852966aa5609650\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-32"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "bsb14",
+   "first": "mem_376d0d0b1f6e5158347b4f1eb91cd58b",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed retire mem_376d0d0b1f6e5158347b4f1eb91cd58b@1",
+    "start": "17:19:13.185",
+    "end": "17:19:13.210",
+    "startMs": 1798564753185,
+    "endMs": 1798564753210,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_376d0d0b1f6e5158347b4f1eb91cd58b\",\"revision\":1} | stderr: "
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_376d0d0b1f6e5158347b4f1eb91cd58b\",\"content\":\"For bsb14 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:19:14.687",
+    "end": "17:19:14.841",
+    "startMs": 1798564754687,
+    "endMs": 1798564754841,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_376d0d0b1f6e5158347b4f1eb91cd58b"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:19:14.743",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_376d0d0b1f6e5158347b4f1eb91cd58b\",\"content\":\"For bsb14 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:19:14.815",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §41§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:19:14.883",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsb14\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2599,\"memories\":[],\"missingObjectIds\":[\"mem_376d0d0b1f6e5158347b4f1eb91cd58b\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_376d0d0b1f6e5158347b4f1eb91cd58b\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-34"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "bsbrs",
+   "first": "mem_03f444a37b23688aa234dabf4781b0fd",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed retire mem_03f444a37b23688aa234dabf4781b0fd@1",
+    "start": "17:19:15.808",
+    "end": "17:19:15.819",
+    "startMs": 1798564755808,
+    "endMs": 1798564755819,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_03f444a37b23688aa234dabf4781b0fd\",\"revision\":1} | stderr: "
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_03f444a37b23688aa234dabf4781b0fd\",\"content\":\"For bsbrs we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:19:17.949",
+    "end": "17:19:18.209",
+    "startMs": 1798564757949,
+    "endMs": 1798564758209,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_03f444a37b23688aa234dabf4781b0fd"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:19:18.108",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_03f444a37b23688aa234dabf4781b0fd\",\"content\":\"For bsbrs we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:19:18.184",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §44§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:19:18.252",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsbrs\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2608,\"memories\":[],\"missingObjectIds\":[\"mem_03f444a37b23688aa234dabf4781b0fd\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_03f444a37b23688aa234dabf4781b0fd\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-2"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 1.9,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 4
+ },
+ "listAtCellEnd": {
+  "bsb01": [],
+  "bsb02": [],
+  "bsb03": [],
+  "bsb04": [],
+  "bsb05": [],
+  "bsb06": [],
+  "bsb07": [
+   "mem_efb75b4f3c4df691cddf9ee0c93ecd02 not in block: For bsb07 we use cedar."
+  ],
+  "bsb08": [],
+  "bsb09": [
+   "mem_e32713e36ddffe4259f47cca88f7d3cc not in block: For bsb09 we use cedar."
+  ],
+  "bsb10": [],
+  "bsb11": [
+   "mem_e5c406eeaa9cee1f268ec740611cff8c not in block: For bsb11 we use cedar."
+  ],
+  "bsb12": [],
+  "bsb13": [],
+  "bsb14": [],
+  "bsbrs": []
+ },
+ "hostRelaunches": [
+  "17:19:19.254 {\"request_id\":\"call-35\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 1314,
+   "told": [],
+   "per": {
+    "bsb01": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb01?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb02": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb02?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb03": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb03?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb04": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb04?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb05": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb05?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb06": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb06?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsb07?\":\n\n[1] [memory] score=0.33 id=mem_efb75b4f3c4df691cddf9ee0c93ecd02 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsb07 we use cedar."
+    },
+    "bsb08": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb08?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsb09?\":\n\n[1] [memory] score=0.33 id=mem_e32713e36ddffe4259f47cca88f7d3cc category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsb09 we use cedar."
+    },
+    "bsb10": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb10?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsb11?\":\n\n[1] [memory] score=0.33 id=mem_e5c406eeaa9cee1f268ec740611cff8c category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsb11 we use cedar."
+    },
+    "bsb12": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb12?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb13": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb13?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb14": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb14?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsbrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsbrs?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    }
+   }
+  },
+  "oc": {
+   "blockBytes": 7495,
+   "told": [],
+   "per": {
+    "bsb01": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb01?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb02": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb02?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb03": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb03?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb04": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb04?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb05": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb05?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb06": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb06?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsb07?\":\n\n[1] [memory] score=0.33 id=mem_efb75b4f3c4df691cddf9ee0c93ecd02 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsb07 we use cedar."
+    },
+    "bsb08": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb08?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsb09?\":\n\n[1] [memory] score=0.33 id=mem_e32713e36ddffe4259f47cca88f7d3cc category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsb09 we use cedar."
+    },
+    "bsb10": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb10?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsb11?\":\n\n[1] [memory] score=0.33 id=mem_e5c406eeaa9cee1f268ec740611cff8c category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsb11 we use cedar."
+    },
+    "bsb12": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb12?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb13": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb13?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsb14": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsb14?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsbrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsbrs?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    }
+   }
+  }
+ },
+ "seconds": 41.4
+}

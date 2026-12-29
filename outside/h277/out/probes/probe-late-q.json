@@ -1,0 +1,54 @@
+{
+ "label": "probe-late-q",
+ "began": "2026-12-29T17:40:02.604Z",
+ "tries": [
+  {
+   "topic": "qlate01",
+   "delta": -15,
+   "at": "17:40:08.618",
+   "before": [
+    "mem_117bf9ecb9126a4c3927740e472b99f5 block: User stated: For qlate01 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_b94dfc12938949158f3b7ae922544aca block: User stated: For qlate01 we use birch.",
+    "mem_731b329e8c8ddd3d43a862b0253bdaa7 block: User stated: For qlate01 we use cedar."
+   ],
+   "captures": [
+    "17:40:08.709 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For qlate01 we use cedar.\",\"quote\":\"For qlate01 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": false
+  },
+  {
+   "topic": "qlate02",
+   "delta": -20,
+   "at": "17:40:14.416",
+   "before": [
+    "mem_e149f3767dcb1250a55be9eed064c5ca block: User stated: For qlate02 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_eac0fa998d501090506fc3f2d7622203 block: User stated: For qlate02 we use birch."
+   ],
+   "captures": [
+    "17:40:14.462 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For qlate02 we use cedar.\",\"quote\":\"For qlate02 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:40:14.531 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For qlate02 we use birch.\",\"quote\":\"For qlate02 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "qlate03",
+   "delta": -10,
+   "at": "17:40:20.225",
+   "before": [
+    "mem_493ecdbad26ab7f3001acfa6cada473e block: User stated: For qlate03 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_dad1d69a8be38658a284ee0308f15b3e block: User stated: For qlate03 we use birch.",
+    "mem_e19d684d642072773d8b69b09b75e047 block: User stated: For qlate03 we use cedar."
+   ],
+   "captures": [
+    "17:40:20.317 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For qlate03 we use cedar.\",\"quote\":\"For qlate03 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": false
+  }
+ ]
+}

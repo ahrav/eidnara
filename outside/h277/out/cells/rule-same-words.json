@@ -1,0 +1,2102 @@
+{
+ "cell": "rule-same-words",
+ "kind": "typed rule",
+ "pair": "the same correction twice",
+ "what": "Pi and OpenCode both type birch",
+ "began": "2026-12-29T17:28:27.051Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "bre01",
+   "first": "mem_3455b812e8d6014f4aed09161e7379a3",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bre01 we use birch.",
+    "start": "17:28:38.350",
+    "end": "17:28:38.563",
+    "startMs": 1798565318350,
+    "endMs": 1798565318563,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bre01 we use birch.",
+    "start": "17:28:38.350",
+    "end": "17:28:39.120",
+    "startMs": 1798565318350,
+    "endMs": 1798565319120,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:28:38.521",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:28:38.568",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre01 we use birch.\",\"quote\":\"For bre01 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:28:39.056",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:28:39.920",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 285 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bre01\".\n- mem_a972fb001011aa8ed54a23d6f4cf405b\n  block: User stated: For bre01 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":4122,\"memories\":[{\"objectId\":\"mem_a972fb001011aa8ed54a23d6f4cf405b\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bre01 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"8154e7b6\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bre01 we use birch.\\\",\\\"session\\\":\\\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":4122}],\"notes\":[\"mem_3455b812e8d6014f4aed09161e7379a3 is an earlier version of mem_a972fb001011aa8ed54a23d6f4cf405b; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_3455b812e8d6014f4aed09161e7379a3 is an earlier version of mem_a972fb001011aa8ed54a23d6f4cf405b; this answer is for the newest.\n- mem_a972fb001011aa8ed54a23d6f4cf405b\n  block: User stated: For bre01 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\n  message: 8154e7b6\n  quoted sentence: \"For bre01 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_3455b812e8d6014f4aed09161e7379a3",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_3455b812e8d6014f4aed09161e7379a3",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bre01 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bre01 we use birch.",
+     "steps": [
+      {
+       "key": "mem_3455b812e8d6014f4aed09161e7379a3",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bre01 we use birch.",
+        "summary": "User stated: For bre01 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "bre02",
+   "first": "mem_9262f0738ed310d9693aa97e086cf1e2",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bre02 we use birch.",
+    "start": "17:28:42.496",
+    "end": "17:28:42.602",
+    "startMs": 1798565322496,
+    "endMs": 1798565322602,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bre02 we use birch.",
+    "start": "17:28:42.511",
+    "end": "17:28:42.623",
+    "startMs": 1798565322511,
+    "endMs": 1798565322623,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:28:42.560",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:28:42.593",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:28:42.601",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre02 we use birch.\",\"quote\":\"For bre02 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:28:42.690",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 285 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bre02\".\n- mem_dabeeaafe219c8480becadbcb359b6e0\n  block: User stated: For bre02 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":4132,\"memories\":[{\"objectId\":\"mem_dabeeaafe219c8480becadbcb359b6e0\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bre02 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"569867ee\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bre02 we use birch.\\\",\\\"session\\\":\\\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":4132}],\"notes\":[\"mem_9262f0738ed310d9693aa97e086cf1e2 is an earlier version of mem_dabeeaafe219c8480becadbcb359b6e0; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_9262f0738ed310d9693aa97e086cf1e2 is an earlier version of mem_dabeeaafe219c8480becadbcb359b6e0; this answer is for the newest.\n- mem_dabeeaafe219c8480becadbcb359b6e0\n  block: User stated: For bre02 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\n  message: 569867ee\n  quoted sentence: \"For bre02 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_9262f0738ed310d9693aa97e086cf1e2",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_9262f0738ed310d9693aa97e086cf1e2",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bre02 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bre02 we use birch.",
+     "steps": [
+      {
+       "key": "mem_9262f0738ed310d9693aa97e086cf1e2",
+       "outcome": "changed",
+       "request_id": "call-7",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bre02 we use birch.",
+        "summary": "User stated: For bre02 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-8",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "bre03",
+   "first": "mem_35e4a31f2a4e720e2d77bd3a2f0204b3",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bre03 we use birch.",
+    "start": "17:28:45.286",
+    "end": "17:28:45.393",
+    "startMs": 1798565325286,
+    "endMs": 1798565325393,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bre03 we use birch.",
+    "start": "17:28:45.271",
+    "end": "17:28:45.393",
+    "startMs": 1798565325271,
+    "endMs": 1798565325393,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:28:45.363",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:28:45.364",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:28:45.405",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre03 we use birch.\",\"quote\":\"For bre03 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:28:45.445",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre03 we use birch.\",\"quote\":\"For bre03 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 285 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bre03\".\n- mem_5e1a1827db64a8d379b0acfd2f2b5cdc\n  block: User stated: For bre03 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":4140,\"memories\":[{\"objectId\":\"mem_5e1a1827db64a8d379b0acfd2f2b5cdc\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bre03 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"2e608435\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bre03 we use birch.\\\",\\\"session\\\":\\\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":4140}],\"notes\":[\"mem_35e4a31f2a4e720e2d77bd3a2f0204b3 is an earlier version of mem_5e1a1827db64a8d379b0acfd2f2b5cdc; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_35e4a31f2a4e720e2d77bd3a2f0204b3 is an earlier version of mem_5e1a1827db64a8d379b0acfd2f2b5cdc; this answer is for the newest.\n- mem_5e1a1827db64a8d379b0acfd2f2b5cdc\n  block: User stated: For bre03 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\n  message: 2e608435\n  quoted sentence: \"For bre03 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_35e4a31f2a4e720e2d77bd3a2f0204b3",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_35e4a31f2a4e720e2d77bd3a2f0204b3",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bre03 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bre03 we use birch.",
+     "steps": [
+      {
+       "key": "mem_35e4a31f2a4e720e2d77bd3a2f0204b3",
+       "outcome": "changed",
+       "request_id": "call-11",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bre03 we use birch.",
+        "summary": "User stated: For bre03 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-12",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "bre04",
+   "first": "mem_89d5d0655f16cc081a14df208bba3af0",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bre04 we use birch.",
+    "start": "17:28:48.035",
+    "end": "17:28:48.142",
+    "startMs": 1798565328035,
+    "endMs": 1798565328142,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bre04 we use birch.",
+    "start": "17:28:48.076",
+    "end": "17:28:48.192",
+    "startMs": 1798565328076,
+    "endMs": 1798565328192,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:28:48.091",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:28:48.140",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre04 we use birch.\",\"quote\":\"For bre04 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:28:48.164",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:28:48.251",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 285 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bre04\".\n- mem_2a975bcc6d8ed887a16903a76ddef465\n  block: User stated: For bre04 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":4151,\"memories\":[{\"objectId\":\"mem_2a975bcc6d8ed887a16903a76ddef465\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bre04 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"032cffe1\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bre04 we use birch.\\\",\\\"session\\\":\\\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":4151}],\"notes\":[\"mem_89d5d0655f16cc081a14df208bba3af0 is an earlier version of mem_2a975bcc6d8ed887a16903a76ddef465; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_89d5d0655f16cc081a14df208bba3af0 is an earlier version of mem_2a975bcc6d8ed887a16903a76ddef465; this answer is for the newest.\n- mem_2a975bcc6d8ed887a16903a76ddef465\n  block: User stated: For bre04 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\n  message: 032cffe1\n  quoted sentence: \"For bre04 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_89d5d0655f16cc081a14df208bba3af0",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_89d5d0655f16cc081a14df208bba3af0",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bre04 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bre04 we use birch.",
+     "steps": [
+      {
+       "key": "mem_89d5d0655f16cc081a14df208bba3af0",
+       "outcome": "changed",
+       "request_id": "call-15",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bre04 we use birch.",
+        "summary": "User stated: For bre04 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-16",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "bre05",
+   "first": "mem_d7cb0c2a0ea36d4d486c523d625f0b07",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bre05 we use birch.",
+    "start": "17:28:50.883",
+    "end": "17:28:50.989",
+    "startMs": 1798565330883,
+    "endMs": 1798565330989,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bre05 we use birch.",
+    "start": "17:28:50.842",
+    "end": "17:28:50.946",
+    "startMs": 1798565330842,
+    "endMs": 1798565330946,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:28:50.917",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:28:50.945",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:28:50.995",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre05 we use birch.\",\"quote\":\"For bre05 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:28:51.018",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre05 we use birch.\",\"quote\":\"For bre05 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 285 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bre05\".\n- mem_199cad784e040ee8a5eb5564543c68bd\n  block: User stated: For bre05 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":4159,\"memories\":[{\"objectId\":\"mem_199cad784e040ee8a5eb5564543c68bd\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bre05 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"198eedce\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bre05 we use birch.\\\",\\\"session\\\":\\\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":4159}],\"notes\":[\"mem_d7cb0c2a0ea36d4d486c523d625f0b07 is an earlier version of mem_199cad784e040ee8a5eb5564543c68bd; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_d7cb0c2a0ea36d4d486c523d625f0b07 is an earlier version of mem_199cad784e040ee8a5eb5564543c68bd; this answer is for the newest.\n- mem_199cad784e040ee8a5eb5564543c68bd\n  block: User stated: For bre05 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\n  message: 198eedce\n  quoted sentence: \"For bre05 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_d7cb0c2a0ea36d4d486c523d625f0b07",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_d7cb0c2a0ea36d4d486c523d625f0b07",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bre05 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bre05 we use birch.",
+     "steps": [
+      {
+       "key": "mem_d7cb0c2a0ea36d4d486c523d625f0b07",
+       "outcome": "changed",
+       "request_id": "call-19",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bre05 we use birch.",
+        "summary": "User stated: For bre05 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-20",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "bre06",
+   "first": "mem_b7f6d2d57aa5b34833914a3d70563a03",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bre06 we use birch.",
+    "start": "17:28:53.639",
+    "end": "17:28:53.745",
+    "startMs": 1798565333639,
+    "endMs": 1798565333745,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bre06 we use birch.",
+    "start": "17:28:53.739",
+    "end": "17:28:53.840",
+    "startMs": 1798565333739,
+    "endMs": 1798565333840,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:28:53.696",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:28:53.732",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre06 we use birch.\",\"quote\":\"For bre06 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:28:53.812",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:28:53.895",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 285 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bre06\".\n- mem_362afa6fba400e39cff30fc17774c5a4\n  block: User stated: For bre06 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":4170,\"memories\":[{\"objectId\":\"mem_362afa6fba400e39cff30fc17774c5a4\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bre06 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"6c80de24\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bre06 we use birch.\\\",\\\"session\\\":\\\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":4170}],\"notes\":[\"mem_b7f6d2d57aa5b34833914a3d70563a03 is an earlier version of mem_362afa6fba400e39cff30fc17774c5a4; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_b7f6d2d57aa5b34833914a3d70563a03 is an earlier version of mem_362afa6fba400e39cff30fc17774c5a4; this answer is for the newest.\n- mem_362afa6fba400e39cff30fc17774c5a4\n  block: User stated: For bre06 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\n  message: 6c80de24\n  quoted sentence: \"For bre06 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_b7f6d2d57aa5b34833914a3d70563a03",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_b7f6d2d57aa5b34833914a3d70563a03",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bre06 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bre06 we use birch.",
+     "steps": [
+      {
+       "key": "mem_b7f6d2d57aa5b34833914a3d70563a03",
+       "outcome": "changed",
+       "request_id": "call-23",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bre06 we use birch.",
+        "summary": "User stated: For bre06 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-24",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "bre07",
+   "first": "mem_a55a1e335de236b48df8e34d46e58394",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bre07 we use birch.",
+    "start": "17:28:56.597",
+    "end": "17:28:56.707",
+    "startMs": 1798565336597,
+    "endMs": 1798565336707,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bre07 we use birch.",
+    "start": "17:28:56.497",
+    "end": "17:28:56.604",
+    "startMs": 1798565336497,
+    "endMs": 1798565336604,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:28:56.575",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:28:56.671",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre07 we use birch.\",\"quote\":\"For bre07 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:28:56.672",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:28:56.712",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre07 we use birch.\",\"quote\":\"For bre07 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 285 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bre07\".\n- mem_b630e26b4868eb866ab849b054b55d32\n  block: User stated: For bre07 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":4177,\"memories\":[{\"objectId\":\"mem_b630e26b4868eb866ab849b054b55d32\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bre07 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2d915b30017gV6twYJhvs8M0\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bre07 we use birch.\\\",\\\"session\\\":\\\"ses_d3d275efcffeGugN3ADowPmGZ4\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":4177}],\"notes\":[\"mem_a55a1e335de236b48df8e34d46e58394 is an earlier version of mem_b630e26b4868eb866ab849b054b55d32; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_a55a1e335de236b48df8e34d46e58394 is an earlier version of mem_b630e26b4868eb866ab849b054b55d32; this answer is for the newest.\n- mem_b630e26b4868eb866ab849b054b55d32\n  block: User stated: For bre07 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d275efcffeGugN3ADowPmGZ4\n  message: msg_2c2d915b30017gV6twYJhvs8M0\n  quoted sentence: \"For bre07 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_a55a1e335de236b48df8e34d46e58394",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_a55a1e335de236b48df8e34d46e58394",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bre07 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bre07 we use birch.",
+     "steps": [
+      {
+       "key": "mem_a55a1e335de236b48df8e34d46e58394",
+       "outcome": "changed",
+       "request_id": "call-27",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bre07 we use birch.",
+        "summary": "User stated: For bre07 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-28",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "bre08",
+   "first": "mem_56d8fe3f80c68d469a1f85a3c75a924b",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bre08 we use birch.",
+    "start": "17:28:59.259",
+    "end": "17:28:59.367",
+    "startMs": 1798565339259,
+    "endMs": 1798565339367,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bre08 we use birch.",
+    "start": "17:28:59.510",
+    "end": "17:28:59.610",
+    "startMs": 1798565339510,
+    "endMs": 1798565339610,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:28:59.288",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:28:59.320",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:28:59.337",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre08 we use birch.\",\"quote\":\"For bre08 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]}]}"
+    },
+    {
+     "at": "17:28:59.380",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:28:59.581",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:28:59.669",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:29:00.001",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 285 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bre08\".\n- mem_4f3bc40896c064a13df50268610772a0\n  block: User stated: For bre08 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":4188,\"memories\":[{\"objectId\":\"mem_4f3bc40896c064a13df50268610772a0\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bre08 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"d10d41ed\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bre08 we use birch.\\\",\\\"session\\\":\\\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":4188}],\"notes\":[\"mem_56d8fe3f80c68d469a1f85a3c75a924b is an earlier version of mem_4f3bc40896c064a13df50268610772a0; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_56d8fe3f80c68d469a1f85a3c75a924b is an earlier version of mem_4f3bc40896c064a13df50268610772a0; this answer is for the newest.\n- mem_4f3bc40896c064a13df50268610772a0\n  block: User stated: For bre08 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\n  message: d10d41ed\n  quoted sentence: \"For bre08 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_56d8fe3f80c68d469a1f85a3c75a924b",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_56d8fe3f80c68d469a1f85a3c75a924b",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bre08 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bre08 we use birch.",
+     "steps": [
+      {
+       "key": "mem_56d8fe3f80c68d469a1f85a3c75a924b",
+       "outcome": "changed",
+       "request_id": "call-31",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bre08 we use birch.",
+        "summary": "User stated: For bre08 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-32",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "bre09",
+   "first": "mem_3ae251378efc68f7458b13344acddff3",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bre09 we use birch.",
+    "start": "17:29:02.521",
+    "end": "17:29:02.627",
+    "startMs": 1798565342521,
+    "endMs": 1798565342627,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bre09 we use birch.",
+    "start": "17:29:02.271",
+    "end": "17:29:02.365",
+    "startMs": 1798565342271,
+    "endMs": 1798565342365,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:29:02.337",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:02.421",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre09 we use birch.\",\"quote\":\"For bre09 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:29:02.578",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:02.616",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 285 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bre09\".\n- mem_7a78d1b480f0994b38e5f2a5ed09e337\n  block: User stated: For bre09 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":4197,\"memories\":[{\"objectId\":\"mem_7a78d1b480f0994b38e5f2a5ed09e337\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bre09 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2d92c41001sLO41EpiUNaOde\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bre09 we use birch.\\\",\\\"session\\\":\\\"ses_d3d275efcffeGugN3ADowPmGZ4\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":4197}],\"notes\":[\"mem_3ae251378efc68f7458b13344acddff3 is an earlier version of mem_7a78d1b480f0994b38e5f2a5ed09e337; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_3ae251378efc68f7458b13344acddff3 is an earlier version of mem_7a78d1b480f0994b38e5f2a5ed09e337; this answer is for the newest.\n- mem_7a78d1b480f0994b38e5f2a5ed09e337\n  block: User stated: For bre09 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d275efcffeGugN3ADowPmGZ4\n  message: msg_2c2d92c41001sLO41EpiUNaOde\n  quoted sentence: \"For bre09 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_3ae251378efc68f7458b13344acddff3",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_3ae251378efc68f7458b13344acddff3",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bre09 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bre09 we use birch.",
+     "steps": [
+      {
+       "key": "mem_3ae251378efc68f7458b13344acddff3",
+       "outcome": "changed",
+       "request_id": "call-35",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bre09 we use birch.",
+        "summary": "User stated: For bre09 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-36",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "bre10",
+   "first": "mem_5c63236163d911371637e1433a2cea60",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bre10 we use birch.",
+    "start": "17:29:05.192",
+    "end": "17:29:05.301",
+    "startMs": 1798565345192,
+    "endMs": 1798565345301,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bre10 we use birch.",
+    "start": "17:29:05.793",
+    "end": "17:29:05.904",
+    "startMs": 1798565345793,
+    "endMs": 1798565345904,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:29:05.257",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:05.296",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre10 we use birch.\",\"quote\":\"For bre10 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:29:05.876",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:05.958",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:05.959",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 285 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bre10\".\n- mem_3eb8621dc8c87d1eefd90a1b944159b8\n  block: User stated: For bre10 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":4205,\"memories\":[{\"objectId\":\"mem_3eb8621dc8c87d1eefd90a1b944159b8\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bre10 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"63d20bb8\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bre10 we use birch.\\\",\\\"session\\\":\\\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":4205}],\"notes\":[\"mem_5c63236163d911371637e1433a2cea60 is an earlier version of mem_3eb8621dc8c87d1eefd90a1b944159b8; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_5c63236163d911371637e1433a2cea60 is an earlier version of mem_3eb8621dc8c87d1eefd90a1b944159b8; this answer is for the newest.\n- mem_3eb8621dc8c87d1eefd90a1b944159b8\n  block: User stated: For bre10 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\n  message: 63d20bb8\n  quoted sentence: \"For bre10 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_5c63236163d911371637e1433a2cea60",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_5c63236163d911371637e1433a2cea60",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bre10 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bre10 we use birch.",
+     "steps": [
+      {
+       "key": "mem_5c63236163d911371637e1433a2cea60",
+       "outcome": "changed",
+       "request_id": "call-39",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bre10 we use birch.",
+        "summary": "User stated: For bre10 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-40",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "bre11",
+   "first": "mem_82fa3e503063178cac380a90434dbbd0",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bre11 we use birch.",
+    "start": "17:29:09.177",
+    "end": "17:29:09.285",
+    "startMs": 1798565349177,
+    "endMs": 1798565349285,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bre11 we use birch.",
+    "start": "17:29:08.577",
+    "end": "17:29:08.674",
+    "startMs": 1798565348577,
+    "endMs": 1798565348674,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:29:08.646",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:08.730",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre11 we use birch.\",\"quote\":\"For bre11 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:29:09.239",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:09.277",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 285 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bre11\".\n- mem_e5d62cfe1078cc1a1ca0297b0964645c\n  block: User stated: For bre11 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":4214,\"memories\":[{\"objectId\":\"mem_e5d62cfe1078cc1a1ca0297b0964645c\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bre11 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2d944e3001BAKlQt0sEKO815\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bre11 we use birch.\\\",\\\"session\\\":\\\"ses_d3d275efcffeGugN3ADowPmGZ4\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":4214}],\"notes\":[\"mem_82fa3e503063178cac380a90434dbbd0 is an earlier version of mem_e5d62cfe1078cc1a1ca0297b0964645c; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_82fa3e503063178cac380a90434dbbd0 is an earlier version of mem_e5d62cfe1078cc1a1ca0297b0964645c; this answer is for the newest.\n- mem_e5d62cfe1078cc1a1ca0297b0964645c\n  block: User stated: For bre11 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d275efcffeGugN3ADowPmGZ4\n  message: msg_2c2d944e3001BAKlQt0sEKO815\n  quoted sentence: \"For bre11 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_82fa3e503063178cac380a90434dbbd0",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_82fa3e503063178cac380a90434dbbd0",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bre11 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bre11 we use birch.",
+     "steps": [
+      {
+       "key": "mem_82fa3e503063178cac380a90434dbbd0",
+       "outcome": "changed",
+       "request_id": "call-43",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bre11 we use birch.",
+        "summary": "User stated: For bre11 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-44",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "bre12",
+   "first": "mem_c2d20be7d916d6f03b3df6a586dc17e9",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bre12 we use birch.",
+    "start": "17:29:11.857",
+    "end": "17:29:11.963",
+    "startMs": 1798565351857,
+    "endMs": 1798565351963,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bre12 we use birch.",
+    "start": "17:29:11.862",
+    "end": "17:29:11.972",
+    "startMs": 1798565351862,
+    "endMs": 1798565351972,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:29:11.942",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:11.944",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:11.982",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre12 we use birch.\",\"quote\":\"For bre12 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:29:12.026",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre12 we use birch.\",\"quote\":\"For bre12 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 285 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bre12\".\n- mem_9eb96114adff84c22fef9e897062a5b9\n  block: User stated: For bre12 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":4221,\"memories\":[{\"objectId\":\"mem_9eb96114adff84c22fef9e897062a5b9\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bre12 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"a657c15b\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bre12 we use birch.\\\",\\\"session\\\":\\\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":4221}],\"notes\":[\"mem_c2d20be7d916d6f03b3df6a586dc17e9 is an earlier version of mem_9eb96114adff84c22fef9e897062a5b9; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_c2d20be7d916d6f03b3df6a586dc17e9 is an earlier version of mem_9eb96114adff84c22fef9e897062a5b9; this answer is for the newest.\n- mem_9eb96114adff84c22fef9e897062a5b9\n  block: User stated: For bre12 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\n  message: a657c15b\n  quoted sentence: \"For bre12 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_c2d20be7d916d6f03b3df6a586dc17e9",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_c2d20be7d916d6f03b3df6a586dc17e9",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bre12 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bre12 we use birch.",
+     "steps": [
+      {
+       "key": "mem_c2d20be7d916d6f03b3df6a586dc17e9",
+       "outcome": "changed",
+       "request_id": "call-47",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bre12 we use birch.",
+        "summary": "User stated: For bre12 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-48",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "bre13",
+   "first": "mem_565c141060160a5723f362c748253463",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bre13 we use birch.",
+    "start": "17:29:14.650",
+    "end": "17:29:14.757",
+    "startMs": 1798565354650,
+    "endMs": 1798565354757,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bre13 we use birch.",
+    "start": "17:29:14.644",
+    "end": "17:29:14.760",
+    "startMs": 1798565354644,
+    "endMs": 1798565354760,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:29:14.728",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:14.730",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:14.767",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre13 we use birch.\",\"quote\":\"For bre13 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:29:14.823",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre13 we use birch.\",\"quote\":\"For bre13 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m2\"}]},{\"message_id\":\"source_3\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 285 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bre13\".\n- mem_71dcaed6e45069bda4f354206b46b325\n  block: User stated: For bre13 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":4231,\"memories\":[{\"objectId\":\"mem_71dcaed6e45069bda4f354206b46b325\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bre13 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"168d8c33\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bre13 we use birch.\\\",\\\"session\\\":\\\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":4231}],\"notes\":[\"mem_565c141060160a5723f362c748253463 is an earlier version of mem_71dcaed6e45069bda4f354206b46b325; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_565c141060160a5723f362c748253463 is an earlier version of mem_71dcaed6e45069bda4f354206b46b325; this answer is for the newest.\n- mem_71dcaed6e45069bda4f354206b46b325\n  block: User stated: For bre13 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\n  message: 168d8c33\n  quoted sentence: \"For bre13 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_565c141060160a5723f362c748253463",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_565c141060160a5723f362c748253463",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bre13 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bre13 we use birch.",
+     "steps": [
+      {
+       "key": "mem_565c141060160a5723f362c748253463",
+       "outcome": "changed",
+       "request_id": "call-51",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bre13 we use birch.",
+        "summary": "User stated: For bre13 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-52",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "bre14",
+   "first": "mem_ba46ccc2a24b3816eb269c997eec08ba",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bre14 we use birch.",
+    "start": "17:29:17.427",
+    "end": "17:29:17.534",
+    "startMs": 1798565357427,
+    "endMs": 1798565357534,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bre14 we use birch.",
+    "start": "17:29:18.928",
+    "end": "17:29:19.029",
+    "startMs": 1798565358928,
+    "endMs": 1798565359029,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:29:17.486",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:17.523",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bre14 we use birch.\",\"quote\":\"For bre14 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:29:19.001",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 285 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bre14\".\n- mem_a236ea674a89bd116476f8284f76e6f7\n  block: User stated: For bre14 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":4242,\"memories\":[{\"objectId\":\"mem_a236ea674a89bd116476f8284f76e6f7\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bre14 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"ae11b09c\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bre14 we use birch.\\\",\\\"session\\\":\\\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":4242}],\"notes\":[\"mem_ba46ccc2a24b3816eb269c997eec08ba is an earlier version of mem_a236ea674a89bd116476f8284f76e6f7; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_ba46ccc2a24b3816eb269c997eec08ba is an earlier version of mem_a236ea674a89bd116476f8284f76e6f7; this answer is for the newest.\n- mem_a236ea674a89bd116476f8284f76e6f7\n  block: User stated: For bre14 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\n  message: ae11b09c\n  quoted sentence: \"For bre14 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_ba46ccc2a24b3816eb269c997eec08ba",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_ba46ccc2a24b3816eb269c997eec08ba",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bre14 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bre14 we use birch.",
+     "steps": [
+      {
+       "key": "mem_ba46ccc2a24b3816eb269c997eec08ba",
+       "outcome": "changed",
+       "request_id": "call-55",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bre14 we use birch.",
+        "summary": "User stated: For bre14 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-56",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "brers",
+   "first": "mem_79a740b68820bb854c19e9f8f49aac9e",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brers we use birch.",
+    "start": "17:29:20.066",
+    "end": "17:29:20.174",
+    "startMs": 1798565360066,
+    "endMs": 1798565360174,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brers we use birch.",
+    "start": "17:29:23.867",
+    "end": "17:29:24.067",
+    "startMs": 1798565363867,
+    "endMs": 1798565364067,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:29:20.128",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:20.163",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brers we use birch.\",\"quote\":\"For brers we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:29:21.297",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:24.040",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 285 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brers\".\n- mem_8a46e9a23dd713d85bc76cf2ac136a84\n  block: User stated: For brers we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":4254,\"memories\":[{\"objectId\":\"mem_8a46e9a23dd713d85bc76cf2ac136a84\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brers we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"b11648d2\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brers we use birch.\\\",\\\"session\\\":\\\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":4254}],\"notes\":[\"mem_79a740b68820bb854c19e9f8f49aac9e is an earlier version of mem_8a46e9a23dd713d85bc76cf2ac136a84; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_79a740b68820bb854c19e9f8f49aac9e is an earlier version of mem_8a46e9a23dd713d85bc76cf2ac136a84; this answer is for the newest.\n- mem_8a46e9a23dd713d85bc76cf2ac136a84\n  block: User stated: For brers we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\n  message: b11648d2\n  quoted sentence: \"For brers we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_79a740b68820bb854c19e9f8f49aac9e",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_79a740b68820bb854c19e9f8f49aac9e",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For brers we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brers we use birch.",
+     "steps": [
+      {
+       "key": "mem_79a740b68820bb854c19e9f8f49aac9e",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brers we use birch.",
+        "summary": "User stated: For brers we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 13,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 5
+ },
+ "listAtCellEnd": {
+  "bre01": [
+   "mem_a972fb001011aa8ed54a23d6f4cf405b block: User stated: For bre01 we use birch."
+  ],
+  "bre02": [
+   "mem_dabeeaafe219c8480becadbcb359b6e0 block: User stated: For bre02 we use birch."
+  ],
+  "bre03": [
+   "mem_5e1a1827db64a8d379b0acfd2f2b5cdc block: User stated: For bre03 we use birch."
+  ],
+  "bre04": [
+   "mem_2a975bcc6d8ed887a16903a76ddef465 block: User stated: For bre04 we use birch."
+  ],
+  "bre05": [
+   "mem_199cad784e040ee8a5eb5564543c68bd block: User stated: For bre05 we use birch."
+  ],
+  "bre06": [
+   "mem_362afa6fba400e39cff30fc17774c5a4 block: User stated: For bre06 we use birch."
+  ],
+  "bre07": [
+   "mem_b630e26b4868eb866ab849b054b55d32 block: User stated: For bre07 we use birch."
+  ],
+  "bre08": [
+   "mem_4f3bc40896c064a13df50268610772a0 block: User stated: For bre08 we use birch."
+  ],
+  "bre09": [
+   "mem_7a78d1b480f0994b38e5f2a5ed09e337 block: User stated: For bre09 we use birch."
+  ],
+  "bre10": [
+   "mem_3eb8621dc8c87d1eefd90a1b944159b8 block: User stated: For bre10 we use birch."
+  ],
+  "bre11": [
+   "mem_e5d62cfe1078cc1a1ca0297b0964645c block: User stated: For bre11 we use birch."
+  ],
+  "bre12": [
+   "mem_9eb96114adff84c22fef9e897062a5b9 block: User stated: For bre12 we use birch."
+  ],
+  "bre13": [
+   "mem_71dcaed6e45069bda4f354206b46b325 block: User stated: For bre13 we use birch."
+  ],
+  "bre14": [
+   "mem_a236ea674a89bd116476f8284f76e6f7 block: User stated: For bre14 we use birch."
+  ],
+  "brers": [
+   "mem_8a46e9a23dd713d85bc76cf2ac136a84 block: User stated: For brers we use birch."
+  ]
+ },
+ "hostRelaunches": [
+  "17:29:25.096 {\"request_id\":\"call-57\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 6714,
+   "told": [],
+   "per": {
+    "bre01": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_a972fb001011aa8ed54a23d6f4cf405b: User stated: For bre01 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre01?\":\n\n[1] [memory] score=0.33 id=mem_a972fb001011aa8ed54a23d6f4cf405b category=PROJECT_RULES match=lexical\nUser stated: For bre01 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"8154e7b6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre01 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre02": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_dabeeaafe219c8480becadbcb359b6e0: User stated: For bre02 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre02?\":\n\n[1] [memory] score=0.33 id=mem_dabeeaafe219c8480becadbcb359b6e0 category=PROJECT_RULES match=lexical\nUser stated: For bre02 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"569867ee\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre02 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre03": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_5e1a1827db64a8d379b0acfd2f2b5cdc: User stated: For bre03 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre03?\":\n\n[1] [memory] score=0.33 id=mem_5e1a1827db64a8d379b0acfd2f2b5cdc category=PROJECT_RULES match=lexical\nUser stated: For bre03 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"2e608435\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre03 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre04": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_2a975bcc6d8ed887a16903a76ddef465: User stated: For bre04 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre04?\":\n\n[1] [memory] score=0.33 id=mem_2a975bcc6d8ed887a16903a76ddef465 category=PROJECT_RULES match=lexical\nUser stated: For bre04 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"032cffe1\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre04 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre05": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_199cad784e040ee8a5eb5564543c68bd: User stated: For bre05 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre05?\":\n\n[1] [memory] score=0.33 id=mem_199cad784e040ee8a5eb5564543c68bd category=PROJECT_RULES match=lexical\nUser stated: For bre05 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"198eedce\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre05 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre06": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_362afa6fba400e39cff30fc17774c5a4: User stated: For bre06 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre06?\":\n\n[1] [memory] score=0.33 id=mem_362afa6fba400e39cff30fc17774c5a4 category=PROJECT_RULES match=lexical\nUser stated: For bre06 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"6c80de24\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre06 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre07": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_b630e26b4868eb866ab849b054b55d32: User stated: For bre07 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre07?\":\n\n[1] [memory] score=0.33 id=mem_b630e26b4868eb866ab849b054b55d32 category=PROJECT_RULES match=lexical\nUser stated: For bre07 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d915b30017gV6twYJhvs8M0\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre07 we use birch.\",\"session\":\"ses_d3d275efcffeGugN3ADowPmGZ4\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre08": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_4f3bc40896c064a13df50268610772a0: User stated: For bre08 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre08?\":\n\n[1] [memory] score=0.33 id=mem_4f3bc40896c064a13df50268610772a0 category=PROJECT_RULES match=lexical\nUser stated: For bre08 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"d10d41ed\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre08 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre09": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_7a78d1b480f0994b38e5f2a5ed09e337: User stated: For bre09 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre09?\":\n\n[1] [memory] score=0.33 id=mem_7a78d1b480f0994b38e5f2a5ed09e337 category=PROJECT_RULES match=lexical\nUser stated: For bre09 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d92c41001sLO41EpiUNaOde\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre09 we use birch.\",\"session\":\"ses_d3d275efcffeGugN3ADowPmGZ4\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre10": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_3eb8621dc8c87d1eefd90a1b944159b8: User stated: For bre10 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre10?\":\n\n[1] [memory] score=0.33 id=mem_3eb8621dc8c87d1eefd90a1b944159b8 category=PROJECT_RULES match=lexical\nUser stated: For bre10 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"63d20bb8\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre10 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre11": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_e5d62cfe1078cc1a1ca0297b0964645c: User stated: For bre11 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre11?\":\n\n[1] [memory] score=0.33 id=mem_e5d62cfe1078cc1a1ca0297b0964645c category=PROJECT_RULES match=lexical\nUser stated: For bre11 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d944e3001BAKlQt0sEKO815\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre11 we use birch.\",\"session\":\"ses_d3d275efcffeGugN3ADowPmGZ4\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre12": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_9eb96114adff84c22fef9e897062a5b9: User stated: For bre12 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre12?\":\n\n[1] [memory] score=0.33 id=mem_9eb96114adff84c22fef9e897062a5b9 category=PROJECT_RULES match=lexical\nUser stated: For bre12 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"a657c15b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre12 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre13": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_71dcaed6e45069bda4f354206b46b325: User stated: For bre13 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre13?\":\n\n[1] [memory] score=0.33 id=mem_71dcaed6e45069bda4f354206b46b325 category=PROJECT_RULES match=lexical\nUser stated: For bre13 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"168d8c33\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre13 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre14": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_a236ea674a89bd116476f8284f76e6f7: User stated: For bre14 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre14?\":\n\n[1] [memory] score=0.33 id=mem_a236ea674a89bd116476f8284f76e6f7 category=PROJECT_RULES match=lexical\nUser stated: For bre14 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae11b09c\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre14 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brers": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_8a46e9a23dd713d85bc76cf2ac136a84: User stated: For brers we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brers?\":\n\n[1] [memory] score=0.33 id=mem_8a46e9a23dd713d85bc76cf2ac136a84 category=PROJECT_RULES match=lexical\nUser stated: For brers we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b11648d2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brers we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:29:33.289Z"
+  },
+  "oc": {
+   "blockBytes": 12895,
+   "told": [],
+   "per": {
+    "bre01": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_a972fb001011aa8ed54a23d6f4cf405b: User stated: For bre01 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre01?\":\n\n[1] [memory] score=0.33 id=mem_a972fb001011aa8ed54a23d6f4cf405b category=PROJECT_RULES match=lexical\nUser stated: For bre01 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"8154e7b6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre01 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre02": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_dabeeaafe219c8480becadbcb359b6e0: User stated: For bre02 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre02?\":\n\n[1] [memory] score=0.33 id=mem_dabeeaafe219c8480becadbcb359b6e0 category=PROJECT_RULES match=lexical\nUser stated: For bre02 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"569867ee\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre02 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre03": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_5e1a1827db64a8d379b0acfd2f2b5cdc: User stated: For bre03 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre03?\":\n\n[1] [memory] score=0.33 id=mem_5e1a1827db64a8d379b0acfd2f2b5cdc category=PROJECT_RULES match=lexical\nUser stated: For bre03 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"2e608435\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre03 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre04": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_2a975bcc6d8ed887a16903a76ddef465: User stated: For bre04 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre04?\":\n\n[1] [memory] score=0.33 id=mem_2a975bcc6d8ed887a16903a76ddef465 category=PROJECT_RULES match=lexical\nUser stated: For bre04 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"032cffe1\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre04 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre05": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_199cad784e040ee8a5eb5564543c68bd: User stated: For bre05 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre05?\":\n\n[1] [memory] score=0.33 id=mem_199cad784e040ee8a5eb5564543c68bd category=PROJECT_RULES match=lexical\nUser stated: For bre05 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"198eedce\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre05 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre06": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_362afa6fba400e39cff30fc17774c5a4: User stated: For bre06 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre06?\":\n\n[1] [memory] score=0.33 id=mem_362afa6fba400e39cff30fc17774c5a4 category=PROJECT_RULES match=lexical\nUser stated: For bre06 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"6c80de24\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre06 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre07": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_b630e26b4868eb866ab849b054b55d32: User stated: For bre07 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre07?\":\n\n[1] [memory] score=0.33 id=mem_b630e26b4868eb866ab849b054b55d32 category=PROJECT_RULES match=lexical\nUser stated: For bre07 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d915b30017gV6twYJhvs8M0\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre07 we use birch.\",\"session\":\"ses_d3d275efcffeGugN3ADowPmGZ4\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre08": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_4f3bc40896c064a13df50268610772a0: User stated: For bre08 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre08?\":\n\n[1] [memory] score=0.33 id=mem_4f3bc40896c064a13df50268610772a0 category=PROJECT_RULES match=lexical\nUser stated: For bre08 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"d10d41ed\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre08 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre09": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_7a78d1b480f0994b38e5f2a5ed09e337: User stated: For bre09 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre09?\":\n\n[1] [memory] score=0.33 id=mem_7a78d1b480f0994b38e5f2a5ed09e337 category=PROJECT_RULES match=lexical\nUser stated: For bre09 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d92c41001sLO41EpiUNaOde\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre09 we use birch.\",\"session\":\"ses_d3d275efcffeGugN3ADowPmGZ4\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre10": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_3eb8621dc8c87d1eefd90a1b944159b8: User stated: For bre10 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre10?\":\n\n[1] [memory] score=0.33 id=mem_3eb8621dc8c87d1eefd90a1b944159b8 category=PROJECT_RULES match=lexical\nUser stated: For bre10 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"63d20bb8\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre10 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre11": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_e5d62cfe1078cc1a1ca0297b0964645c: User stated: For bre11 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre11?\":\n\n[1] [memory] score=0.33 id=mem_e5d62cfe1078cc1a1ca0297b0964645c category=PROJECT_RULES match=lexical\nUser stated: For bre11 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d944e3001BAKlQt0sEKO815\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre11 we use birch.\",\"session\":\"ses_d3d275efcffeGugN3ADowPmGZ4\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre12": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_9eb96114adff84c22fef9e897062a5b9: User stated: For bre12 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre12?\":\n\n[1] [memory] score=0.33 id=mem_9eb96114adff84c22fef9e897062a5b9 category=PROJECT_RULES match=lexical\nUser stated: For bre12 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"a657c15b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre12 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre13": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_71dcaed6e45069bda4f354206b46b325: User stated: For bre13 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre13?\":\n\n[1] [memory] score=0.33 id=mem_71dcaed6e45069bda4f354206b46b325 category=PROJECT_RULES match=lexical\nUser stated: For bre13 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"168d8c33\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre13 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bre14": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_a236ea674a89bd116476f8284f76e6f7: User stated: For bre14 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bre14?\":\n\n[1] [memory] score=0.33 id=mem_a236ea674a89bd116476f8284f76e6f7 category=PROJECT_RULES match=lexical\nUser stated: For bre14 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ae11b09c\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bre14 we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brers": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_8a46e9a23dd713d85bc76cf2ac136a84: User stated: For brers we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brers?\":\n\n[1] [memory] score=0.33 id=mem_8a46e9a23dd713d85bc76cf2ac136a84 category=PROJECT_RULES match=lexical\nUser stated: For brers we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b11648d2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brers we use birch.\",\"session\":\"01a2c2d8-9cb4-7044-af24-e7a6a5c049b3\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:29:38.510Z"
+  }
+ },
+ "seconds": 78
+}

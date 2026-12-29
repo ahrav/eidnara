@@ -1,0 +1,1922 @@
+{
+ "cell": "rule-new-other-words",
+ "kind": "no memory yet",
+ "pair": "two new rules that say the opposite",
+ "what": "Pi types amber, OpenCode types cedar",
+ "began": "2026-12-29T17:47:01.821Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "brj01",
+   "first": "",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brj01 we use amber.",
+    "start": "17:47:01.822",
+    "end": "17:47:02.033",
+    "startMs": 1798566421822,
+    "endMs": 1798566422033,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brj01 we use cedar.",
+    "start": "17:47:01.823",
+    "end": "17:47:02.690",
+    "startMs": 1798566421823,
+    "endMs": 1798566422690,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:47:01.823",
+     "who": "pi",
+     "caller": "refused-host",
+     "reply": ""
+    },
+    {
+     "at": "17:47:01.828",
+     "who": "pi",
+     "caller": "refused-host",
+     "reply": ""
+    },
+    {
+     "at": "17:47:01.829",
+     "who": "pi",
+     "caller": "refused-host",
+     "reply": ""
+    },
+    {
+     "at": "17:47:01.930",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:01.990",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj01 we use amber.\",\"quote\":\"For brj01 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:02.626",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:02.722",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 534 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brj01\". 143 of the 534 find no room in the block.\n- mem_13a7634535042fef1257e13c41241c68\n  block: User stated: For brj01 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_13a7634535042fef1257e13c41241c68",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_13a7634535042fef1257e13c41241c68",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For brj01 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 2,
+   "topic": "brj02",
+   "first": "",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brj02 we use amber.",
+    "start": "17:47:04.019",
+    "end": "17:47:04.226",
+    "startMs": 1798566424019,
+    "endMs": 1798566424226,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brj02 we use cedar.",
+    "start": "17:47:04.034",
+    "end": "17:47:04.202",
+    "startMs": 1798566424034,
+    "endMs": 1798566424202,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:47:04.138",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:04.173",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:04.204",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj02 we use amber.\",\"quote\":\"For brj02 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:04.284",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj02 we use cedar.\",\"quote\":\"For brj02 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:05.811",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "2 of 536 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brj02\". 145 of the 536 find no room in the block.\n- mem_1a46a4a3f8d33354333a2cfc31072748\n  block: User stated: For brj02 we use cedar.\n- mem_b5c41edc459f117034e920ab9971cbfa\n  block: User stated: For brj02 we use amber.",
+    "listValues": [
+     "cedar",
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_1a46a4a3f8d33354333a2cfc31072748",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_b5c41edc459f117034e920ab9971cbfa",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_1a46a4a3f8d33354333a2cfc31072748",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brj02 we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_b5c41edc459f117034e920ab9971cbfa",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brj02 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 3,
+   "topic": "brj03",
+   "first": "",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brj03 we use amber.",
+    "start": "17:47:06.415",
+    "end": "17:47:06.622",
+    "startMs": 1798566426415,
+    "endMs": 1798566426622,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brj03 we use cedar.",
+    "start": "17:47:06.400",
+    "end": "17:47:06.599",
+    "startMs": 1798566426400,
+    "endMs": 1798566426599,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:47:06.568",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:06.569",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:06.648",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj03 we use amber.\",\"quote\":\"For brj03 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:06.671",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj03 we use cedar.\",\"quote\":\"For brj03 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 538 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brj03\". 147 of the 538 find no room in the block.\n- mem_14901dda41c4353c564bc404a95823df\n  block: User stated: For brj03 we use cedar.\n- mem_e27213935c87a274d4432eab45159494\n  block: User stated: For brj03 we use amber.",
+    "listValues": [
+     "cedar",
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_14901dda41c4353c564bc404a95823df",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_e27213935c87a274d4432eab45159494",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_14901dda41c4353c564bc404a95823df",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brj03 we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_e27213935c87a274d4432eab45159494",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brj03 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 4,
+   "topic": "brj04",
+   "first": "",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brj04 we use amber.",
+    "start": "17:47:08.781",
+    "end": "17:47:08.989",
+    "startMs": 1798566428781,
+    "endMs": 1798566428989,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brj04 we use cedar.",
+    "start": "17:47:08.822",
+    "end": "17:47:09.004",
+    "startMs": 1798566428822,
+    "endMs": 1798566429004,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:47:08.903",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:08.904",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:08.964",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj04 we use amber.\",\"quote\":\"For brj04 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:08.975",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:09.087",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj04 we use cedar.\",\"quote\":\"For brj04 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 539 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brj04\". 148 of the 539 find no room in the block.\n- mem_25eb2df79b0038fac865d78fa6a6ef14\n  block: User stated: For brj04 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_db291e2ec4bfe32de6a3546f24f28075",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_db291e2ec4bfe32de6a3546f24f28075",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For brj04 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 5,
+   "topic": "brj05",
+   "first": "",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brj05 we use amber.",
+    "start": "17:47:11.158",
+    "end": "17:47:11.364",
+    "startMs": 1798566431158,
+    "endMs": 1798566431364,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brj05 we use cedar.",
+    "start": "17:47:11.117",
+    "end": "17:47:11.272",
+    "startMs": 1798566431117,
+    "endMs": 1798566431272,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:47:11.243",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:11.272",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:11.322",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:11.356",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj05 we use amber.\",\"quote\":\"For brj05 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:11.380",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj05 we use cedar.\",\"quote\":\"For brj05 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 541 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brj05\". 150 of the 541 find no room in the block.\n- mem_6668c3cf9c9f543dd50405a2a9cc292d\n  block: User stated: For brj05 we use cedar.\n- mem_c14ed4bbdba167c80c0521a171611c30\n  block: User stated: For brj05 we use amber.",
+    "listValues": [
+     "cedar",
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_6668c3cf9c9f543dd50405a2a9cc292d",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_c14ed4bbdba167c80c0521a171611c30",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_6668c3cf9c9f543dd50405a2a9cc292d",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brj05 we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_c14ed4bbdba167c80c0521a171611c30",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brj05 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 6,
+   "topic": "brj06",
+   "first": "",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brj06 we use amber.",
+    "start": "17:47:13.436",
+    "end": "17:47:13.646",
+    "startMs": 1798566433436,
+    "endMs": 1798566433646,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brj06 we use cedar.",
+    "start": "17:47:13.536",
+    "end": "17:47:13.674",
+    "startMs": 1798566433536,
+    "endMs": 1798566433674,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:47:13.531",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:13.612",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj06 we use amber.\",\"quote\":\"For brj06 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:13.640",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:13.647",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:13.750",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj06 we use cedar.\",\"quote\":\"For brj06 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 542 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brj06\". 151 of the 542 find no room in the block.\n- mem_c34463a96e6f508de55191ab03be0502\n  block: User stated: For brj06 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_50780b6117bb7f5eaa54b9e8af37fc46",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_50780b6117bb7f5eaa54b9e8af37fc46",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For brj06 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 7,
+   "topic": "brj07",
+   "first": "",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brj07 we use amber.",
+    "start": "17:47:15.899",
+    "end": "17:47:16.108",
+    "startMs": 1798566435899,
+    "endMs": 1798566436108,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brj07 we use cedar.",
+    "start": "17:47:15.799",
+    "end": "17:47:15.934",
+    "startMs": 1798566435799,
+    "endMs": 1798566435934,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:47:15.905",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:16.001",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:16.009",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj07 we use cedar.\",\"quote\":\"For brj07 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:16.016",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:16.078",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj07 we use amber.\",\"quote\":\"For brj07 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:16.824",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "2 of 544 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brj07\". 153 of the 544 find no room in the block.\n- mem_b0011da926c36bab99071d9caeba3acb\n  block: User stated: For brj07 we use amber.\n- mem_b2465f0ddff7f0f22c956a9f7528d3e4\n  block: User stated: For brj07 we use cedar.",
+    "listValues": [
+     "amber",
+     "cedar"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_b0011da926c36bab99071d9caeba3acb",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_b2465f0ddff7f0f22c956a9f7528d3e4",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_b0011da926c36bab99071d9caeba3acb",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brj07 we use amber.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_b2465f0ddff7f0f22c956a9f7528d3e4",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brj07 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 8,
+   "topic": "brj08",
+   "first": "",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brj08 we use amber.",
+    "start": "17:47:18.196",
+    "end": "17:47:18.403",
+    "startMs": 1798566438196,
+    "endMs": 1798566438403,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brj08 we use cedar.",
+    "start": "17:47:18.447",
+    "end": "17:47:18.574",
+    "startMs": 1798566438447,
+    "endMs": 1798566438574,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:47:18.304",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:18.362",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj08 we use amber.\",\"quote\":\"For brj08 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:18.545",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:18.653",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj08 we use cedar.\",\"quote\":\"For brj08 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:19.056",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 545 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brj08\". 154 of the 545 find no room in the block.\n- mem_cc6bc3f6c9425ebe4bf613a3809da666\n  block: User stated: For brj08 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_784c167fcfcdc170b18548d674f399b6",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_784c167fcfcdc170b18548d674f399b6",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For brj08 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 9,
+   "topic": "brj09",
+   "first": "",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brj09 we use amber.",
+    "start": "17:47:20.969",
+    "end": "17:47:21.176",
+    "startMs": 1798566440969,
+    "endMs": 1798566441176,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brj09 we use cedar.",
+    "start": "17:47:20.718",
+    "end": "17:47:20.853",
+    "startMs": 1798566440718,
+    "endMs": 1798566440853,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:47:20.824",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:20.928",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj09 we use cedar.\",\"quote\":\"For brj09 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:21.077",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:21.136",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj09 we use amber.\",\"quote\":\"For brj09 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:21.860",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 546 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brj09\". 155 of the 546 find no room in the block.\n- mem_ef27b082258e1645280d20d03aa60383\n  block: User stated: For brj09 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_23990f83de91eb61c833f3b7aa5f0130",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_23990f83de91eb61c833f3b7aa5f0130",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For brj09 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 10,
+   "topic": "brj10",
+   "first": "",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brj10 we use amber.",
+    "start": "17:47:23.202",
+    "end": "17:47:23.408",
+    "startMs": 1798566443202,
+    "endMs": 1798566443408,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brj10 we use cedar.",
+    "start": "17:47:23.802",
+    "end": "17:47:23.936",
+    "startMs": 1798566443802,
+    "endMs": 1798566443936,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:47:23.306",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:23.372",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj10 we use amber.\",\"quote\":\"For brj10 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:23.907",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:24.018",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj10 we use cedar.\",\"quote\":\"For brj10 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:24.124",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 547 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brj10\". 156 of the 547 find no room in the block.\n- mem_15f3ba9688c9fb199db8a33600221437\n  block: User stated: For brj10 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_a937246ce7bbfce95cbc189c1901b6b5",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_a937246ce7bbfce95cbc189c1901b6b5",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For brj10 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 11,
+   "topic": "brj11",
+   "first": "",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brj11 we use amber.",
+    "start": "17:47:26.678",
+    "end": "17:47:26.884",
+    "startMs": 1798566446678,
+    "endMs": 1798566446884,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brj11 we use cedar.",
+    "start": "17:47:26.078",
+    "end": "17:47:26.226",
+    "startMs": 1798566446078,
+    "endMs": 1798566446226,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:47:26.189",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:26.299",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj11 we use cedar.\",\"quote\":\"For brj11 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:26.784",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:26.839",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj11 we use amber.\",\"quote\":\"For brj11 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 548 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brj11\". 157 of the 548 find no room in the block.\n- mem_85ea9af7484e2c4b993fc7504df762b4\n  block: User stated: For brj11 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_49e5a0fbd1e394c360497b620a994047",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_49e5a0fbd1e394c360497b620a994047",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For brj11 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 12,
+   "topic": "brj12",
+   "first": "",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brj12 we use amber.",
+    "start": "17:47:28.914",
+    "end": "17:47:29.221",
+    "startMs": 1798566448914,
+    "endMs": 1798566449221,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brj12 we use cedar.",
+    "start": "17:47:28.920",
+    "end": "17:47:29.147",
+    "startMs": 1798566448920,
+    "endMs": 1798566449147,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:47:29.108",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:29.119",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:29.196",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj12 we use amber.\",\"quote\":\"For brj12 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:29.230",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj12 we use cedar.\",\"quote\":\"For brj12 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:29.802",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "2 of 550 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brj12\". 159 of the 550 find no room in the block.\n- mem_03cfeec9f974b0d5a64e966ad778f789\n  block: User stated: For brj12 we use cedar.\n- mem_2a7ee05b6e645aeaf5256982479b07c3\n  block: User stated: For brj12 we use amber.",
+    "listValues": [
+     "cedar",
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_03cfeec9f974b0d5a64e966ad778f789",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_2a7ee05b6e645aeaf5256982479b07c3",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_03cfeec9f974b0d5a64e966ad778f789",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brj12 we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_2a7ee05b6e645aeaf5256982479b07c3",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brj12 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 13,
+   "topic": "brj13",
+   "first": "",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brj13 we use amber.",
+    "start": "17:47:31.320",
+    "end": "17:47:31.527",
+    "startMs": 1798566451320,
+    "endMs": 1798566451527,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brj13 we use cedar.",
+    "start": "17:47:31.315",
+    "end": "17:47:31.529",
+    "startMs": 1798566451315,
+    "endMs": 1798566451529,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:47:31.499",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:31.501",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:31.588",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj13 we use amber.\",\"quote\":\"For brj13 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:31.608",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj13 we use cedar.\",\"quote\":\"For brj13 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:32.136",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "2 of 552 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brj13\". 161 of the 552 find no room in the block.\n- mem_5eb1480b3faacbfc21c7b3ac38fd802e\n  block: User stated: For brj13 we use cedar.\n- mem_96150575692def7dcb5db534ead38886\n  block: User stated: For brj13 we use amber.",
+    "listValues": [
+     "cedar",
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_5eb1480b3faacbfc21c7b3ac38fd802e",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_96150575692def7dcb5db534ead38886",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_5eb1480b3faacbfc21c7b3ac38fd802e",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brj13 we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_96150575692def7dcb5db534ead38886",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brj13 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 14,
+   "topic": "brj14",
+   "first": "",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brj14 we use amber.",
+    "start": "17:47:33.731",
+    "end": "17:47:33.937",
+    "startMs": 1798566453731,
+    "endMs": 1798566453937,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brj14 we use cedar.",
+    "start": "17:47:35.233",
+    "end": "17:47:35.383",
+    "startMs": 1798566455233,
+    "endMs": 1798566455383,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:47:33.884",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:33.944",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj14 we use amber.\",\"quote\":\"For brj14 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:34.549",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:35.354",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:35.462",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brj14 we use cedar.\",\"quote\":\"For brj14 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 553 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brj14\". 162 of the 553 find no room in the block.\n- mem_9fe353697dc73b1be64b73ae2d287c9b\n  block: User stated: For brj14 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_d43e843f33c413e3b523626ddf474bb0",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_d43e843f33c413e3b523626ddf474bb0",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For brj14 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 15,
+   "topic": "brjrs",
+   "first": "",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brjrs we use amber.",
+    "start": "17:47:37.518",
+    "end": "17:47:37.725",
+    "startMs": 1798566457518,
+    "endMs": 1798566457725,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brjrs we use cedar.",
+    "start": "17:47:41.387",
+    "end": "17:47:41.624",
+    "startMs": 1798566461387,
+    "endMs": 1798566461624,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:47:37.618",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:37.684",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brjrs we use amber.\",\"quote\":\"For brjrs we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:47:37.692",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:47:41.596",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 554 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brjrs\". 163 of the 554 find no room in the block.\n- mem_91ef35496a715a57b4829f3cad3efa53\n  block: User stated: For brjrs we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_8bc5b1928571cf0ce54f410b35e11bff",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_8bc5b1928571cf0ce54f410b35e11bff",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For brjrs we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  }
+ ],
+ "setupSeconds": 1.7,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 6
+ },
+ "listAtCellEnd": {
+  "brj01": [
+   "mem_506875dc68825f9b4d1420a13e58e29a block: User stated: For brj01 we use cedar."
+  ],
+  "brj02": [
+   "mem_1a46a4a3f8d33354333a2cfc31072748 block: User stated: For brj02 we use cedar.",
+   "mem_b5c41edc459f117034e920ab9971cbfa block: User stated: For brj02 we use amber."
+  ],
+  "brj03": [
+   "mem_14901dda41c4353c564bc404a95823df block: User stated: For brj03 we use cedar.",
+   "mem_e27213935c87a274d4432eab45159494 block: User stated: For brj03 we use amber."
+  ],
+  "brj04": [
+   "mem_25eb2df79b0038fac865d78fa6a6ef14 block: User stated: For brj04 we use cedar."
+  ],
+  "brj05": [
+   "mem_6668c3cf9c9f543dd50405a2a9cc292d block: User stated: For brj05 we use cedar.",
+   "mem_c14ed4bbdba167c80c0521a171611c30 block: User stated: For brj05 we use amber."
+  ],
+  "brj06": [
+   "mem_c34463a96e6f508de55191ab03be0502 block: User stated: For brj06 we use cedar."
+  ],
+  "brj07": [
+   "mem_b0011da926c36bab99071d9caeba3acb block: User stated: For brj07 we use amber.",
+   "mem_b2465f0ddff7f0f22c956a9f7528d3e4 block: User stated: For brj07 we use cedar."
+  ],
+  "brj08": [
+   "mem_cc6bc3f6c9425ebe4bf613a3809da666 block: User stated: For brj08 we use cedar."
+  ],
+  "brj09": [
+   "mem_ef27b082258e1645280d20d03aa60383 block: User stated: For brj09 we use amber."
+  ],
+  "brj10": [
+   "mem_15f3ba9688c9fb199db8a33600221437 block: User stated: For brj10 we use cedar."
+  ],
+  "brj11": [
+   "mem_85ea9af7484e2c4b993fc7504df762b4 block: User stated: For brj11 we use amber."
+  ],
+  "brj12": [
+   "mem_03cfeec9f974b0d5a64e966ad778f789 block: User stated: For brj12 we use cedar.",
+   "mem_2a7ee05b6e645aeaf5256982479b07c3 block: User stated: For brj12 we use amber."
+  ],
+  "brj13": [
+   "mem_5eb1480b3faacbfc21c7b3ac38fd802e block: User stated: For brj13 we use cedar.",
+   "mem_96150575692def7dcb5db534ead38886 block: User stated: For brj13 we use amber."
+  ],
+  "brj14": [
+   "mem_9fe353697dc73b1be64b73ae2d287c9b block: User stated: For brj14 we use cedar."
+  ],
+  "brjrs": [
+   "mem_91ef35496a715a57b4829f3cad3efa53 block: User stated: For brjrs we use cedar."
+  ]
+ },
+ "hostRelaunches": [
+  "17:47:42.313 {\"request_id\":\"call-35\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 8815,
+   "told": [],
+   "per": {
+    "brj01": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_506875dc68825f9b4d1420a13e58e29a: User stated: For brj01 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brj01?\":\n\n[1] [memory] score=0.33 id=mem_506875dc68825f9b4d1420a13e58e29a category=PROJECT_RULES match=lexical\nUser stated: For brj01 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9a54f0010C5iXzPk4I2DgM\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj01 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj02": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_1a46a4a3f8d33354333a2cfc31072748: User stated: For brj02 we use cedar.",
+      "mem_b5c41edc459f117034e920ab9971cbfa: User stated: For brj02 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about brj02?\":\n\n[1] [memory] score=0.33 id=mem_1a46a4a3f8d33354333a2cfc31072748 category=PROJECT_RULES match=lexical\nUser stated: For brj02 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9ade5001fYZubwoHCVAKzP\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj02 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_b5c41edc459f117034e920ab9971cbfa category=PROJECT_RULES match=lexical\nUser stated: For brj02 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"61884530\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj02 we use amber.\",\"session\":\"01a2c2e9-9f3e-7336-93f6-ee661d2112bf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj03": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_14901dda41c4353c564bc404a95823df: User stated: For brj03 we use cedar.",
+      "mem_e27213935c87a274d4432eab45159494: User stated: For brj03 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about brj03?\":\n\n[1] [memory] score=0.33 id=mem_14901dda41c4353c564bc404a95823df category=PROJECT_RULES match=lexical\nUser stated: For brj03 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9b723001LbRZ29abKS4cVF\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj03 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_e27213935c87a274d4432eab45159494 category=PROJECT_RULES match=lexical\nUser stated: For brj03 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"04a305be\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj03 we use amber.\",\"session\":\"01a2c2e9-9f3e-7336-93f6-ee661d2112bf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj04": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_25eb2df79b0038fac865d78fa6a6ef14: User stated: For brj04 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brj04?\":\n\n[1] [memory] score=0.33 id=mem_25eb2df79b0038fac865d78fa6a6ef14 category=PROJECT_RULES match=lexical\nUser stated: For brj04 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9c099001YoUfbqrKpWXtZc\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj04 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj05": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_6668c3cf9c9f543dd50405a2a9cc292d: User stated: For brj05 we use cedar.",
+      "mem_c14ed4bbdba167c80c0521a171611c30: User stated: For brj05 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about brj05?\":\n\n[1] [memory] score=0.33 id=mem_6668c3cf9c9f543dd50405a2a9cc292d category=PROJECT_RULES match=lexical\nUser stated: For brj05 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9c990001jAuuNwRqwqPepr\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj05 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_c14ed4bbdba167c80c0521a171611c30 category=PROJECT_RULES match=lexical\nUser stated: For brj05 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"966fa696\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj05 we use amber.\",\"session\":\"01a2c2e9-9f3e-7336-93f6-ee661d2112bf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj06": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_c34463a96e6f508de55191ab03be0502: User stated: For brj06 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brj06?\":\n\n[1] [memory] score=0.33 id=mem_c34463a96e6f508de55191ab03be0502 category=PROJECT_RULES match=lexical\nUser stated: For brj06 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9d303001dUvmCIjV0lBbqi\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj06 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj07": {
+     "block": [
+      "amber",
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_b0011da926c36bab99071d9caeba3acb: User stated: For brj07 we use amber.",
+      "mem_b2465f0ddff7f0f22c956a9f7528d3e4: User stated: For brj07 we use cedar."
+     ],
+     "search": [
+      "amber",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about brj07?\":\n\n[1] [memory] score=0.33 id=mem_b0011da926c36bab99071d9caeba3acb category=PROJECT_RULES match=lexical\nUser stated: For brj07 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"fe6737f9\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj07 we use amber.\",\"session\":\"01a2c2e9-9f3e-7336-93f6-ee661d2112bf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_b2465f0ddff7f0f22c956a9f7528d3e4 category=PROJECT_RULES match=lexical\nUser stated: For brj07 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9dbda00120G1AVk2dKw3B8\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj07 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj08": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_cc6bc3f6c9425ebe4bf613a3809da666: User stated: For brj08 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brj08?\":\n\n[1] [memory] score=0.33 id=mem_cc6bc3f6c9425ebe4bf613a3809da666 category=PROJECT_RULES match=lexical\nUser stated: For brj08 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9e631001ZOKsVHNE3rmpjV\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj08 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj09": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_ef27b082258e1645280d20d03aa60383: User stated: For brj09 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brj09?\":\n\n[1] [memory] score=0.33 id=mem_ef27b082258e1645280d20d03aa60383 category=PROJECT_RULES match=lexical\nUser stated: For brj09 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"8258a990\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj09 we use amber.\",\"session\":\"01a2c2e9-9f3e-7336-93f6-ee661d2112bf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj10": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_15f3ba9688c9fb199db8a33600221437: User stated: For brj10 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brj10?\":\n\n[1] [memory] score=0.33 id=mem_15f3ba9688c9fb199db8a33600221437 category=PROJECT_RULES match=lexical\nUser stated: For brj10 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9fb1d001BWZOOb8EIeBkAZ\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj10 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj11": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_85ea9af7484e2c4b993fc7504df762b4: User stated: For brj11 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brj11?\":\n\n[1] [memory] score=0.33 id=mem_85ea9af7484e2c4b993fc7504df762b4 category=PROJECT_RULES match=lexical\nUser stated: For brj11 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"94e14e5c\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj11 we use amber.\",\"session\":\"01a2c2e9-9f3e-7336-93f6-ee661d2112bf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj12": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_03cfeec9f974b0d5a64e966ad778f789: User stated: For brj12 we use cedar.",
+      "mem_2a7ee05b6e645aeaf5256982479b07c3: User stated: For brj12 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about brj12?\":\n\n[1] [memory] score=0.33 id=mem_03cfeec9f974b0d5a64e966ad778f789 category=PROJECT_RULES match=lexical\nUser stated: For brj12 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2ea0f1b001ap2WLr0XTuOAPp\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj12 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_2a7ee05b6e645aeaf5256982479b07c3 category=PROJECT_RULES match=lexical\nUser stated: For brj12 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"24f74ddc\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj12 we use amber.\",\"session\":\"01a2c2e9-9f3e-7336-93f6-ee661d2112bf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj13": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_5eb1480b3faacbfc21c7b3ac38fd802e: User stated: For brj13 we use cedar.",
+      "mem_96150575692def7dcb5db534ead38886: User stated: For brj13 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about brj13?\":\n\n[1] [memory] score=0.33 id=mem_5eb1480b3faacbfc21c7b3ac38fd802e category=PROJECT_RULES match=lexical\nUser stated: For brj13 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2ea1875001Jqt0aun4ibkTEP\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj13 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_96150575692def7dcb5db534ead38886 category=PROJECT_RULES match=lexical\nUser stated: For brj13 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"fc43c4f7\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj13 we use amber.\",\"session\":\"01a2c2e9-9f3e-7336-93f6-ee661d2112bf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj14": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_9fe353697dc73b1be64b73ae2d287c9b: User stated: For brj14 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brj14?\":\n\n[1] [memory] score=0.33 id=mem_9fe353697dc73b1be64b73ae2d287c9b category=PROJECT_RULES match=lexical\nUser stated: For brj14 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2ea27c3001TGfIacgEWbXNV3\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj14 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brjrs": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_91ef35496a715a57b4829f3cad3efa53: User stated: For brjrs we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brjrs?\":\n\n[1] [memory] score=0.33 id=mem_91ef35496a715a57b4829f3cad3efa53 category=PROJECT_RULES match=lexical\nUser stated: For brjrs we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2ea3fce001n7SZAA49pXTWby\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brjrs we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:47:51.470Z"
+  },
+  "oc": {
+   "blockBytes": 14996,
+   "told": [],
+   "per": {
+    "brj01": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_506875dc68825f9b4d1420a13e58e29a: User stated: For brj01 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brj01?\":\n\n[1] [memory] score=0.33 id=mem_506875dc68825f9b4d1420a13e58e29a category=PROJECT_RULES match=lexical\nUser stated: For brj01 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9a54f0010C5iXzPk4I2DgM\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj01 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj02": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_1a46a4a3f8d33354333a2cfc31072748: User stated: For brj02 we use cedar.",
+      "mem_b5c41edc459f117034e920ab9971cbfa: User stated: For brj02 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about brj02?\":\n\n[1] [memory] score=0.33 id=mem_1a46a4a3f8d33354333a2cfc31072748 category=PROJECT_RULES match=lexical\nUser stated: For brj02 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9ade5001fYZubwoHCVAKzP\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj02 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_b5c41edc459f117034e920ab9971cbfa category=PROJECT_RULES match=lexical\nUser stated: For brj02 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"61884530\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj02 we use amber.\",\"session\":\"01a2c2e9-9f3e-7336-93f6-ee661d2112bf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj03": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_14901dda41c4353c564bc404a95823df: User stated: For brj03 we use cedar.",
+      "mem_e27213935c87a274d4432eab45159494: User stated: For brj03 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about brj03?\":\n\n[1] [memory] score=0.33 id=mem_14901dda41c4353c564bc404a95823df category=PROJECT_RULES match=lexical\nUser stated: For brj03 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9b723001LbRZ29abKS4cVF\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj03 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_e27213935c87a274d4432eab45159494 category=PROJECT_RULES match=lexical\nUser stated: For brj03 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"04a305be\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj03 we use amber.\",\"session\":\"01a2c2e9-9f3e-7336-93f6-ee661d2112bf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj04": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_25eb2df79b0038fac865d78fa6a6ef14: User stated: For brj04 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brj04?\":\n\n[1] [memory] score=0.33 id=mem_25eb2df79b0038fac865d78fa6a6ef14 category=PROJECT_RULES match=lexical\nUser stated: For brj04 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9c099001YoUfbqrKpWXtZc\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj04 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj05": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_6668c3cf9c9f543dd50405a2a9cc292d: User stated: For brj05 we use cedar.",
+      "mem_c14ed4bbdba167c80c0521a171611c30: User stated: For brj05 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about brj05?\":\n\n[1] [memory] score=0.33 id=mem_6668c3cf9c9f543dd50405a2a9cc292d category=PROJECT_RULES match=lexical\nUser stated: For brj05 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9c990001jAuuNwRqwqPepr\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj05 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_c14ed4bbdba167c80c0521a171611c30 category=PROJECT_RULES match=lexical\nUser stated: For brj05 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"966fa696\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj05 we use amber.\",\"session\":\"01a2c2e9-9f3e-7336-93f6-ee661d2112bf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj06": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_c34463a96e6f508de55191ab03be0502: User stated: For brj06 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brj06?\":\n\n[1] [memory] score=0.33 id=mem_c34463a96e6f508de55191ab03be0502 category=PROJECT_RULES match=lexical\nUser stated: For brj06 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9d303001dUvmCIjV0lBbqi\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj06 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj07": {
+     "block": [
+      "amber",
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_b0011da926c36bab99071d9caeba3acb: User stated: For brj07 we use amber.",
+      "mem_b2465f0ddff7f0f22c956a9f7528d3e4: User stated: For brj07 we use cedar."
+     ],
+     "search": [
+      "amber",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about brj07?\":\n\n[1] [memory] score=0.33 id=mem_b0011da926c36bab99071d9caeba3acb category=PROJECT_RULES match=lexical\nUser stated: For brj07 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"fe6737f9\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj07 we use amber.\",\"session\":\"01a2c2e9-9f3e-7336-93f6-ee661d2112bf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_b2465f0ddff7f0f22c956a9f7528d3e4 category=PROJECT_RULES match=lexical\nUser stated: For brj07 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9dbda00120G1AVk2dKw3B8\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj07 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj08": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_cc6bc3f6c9425ebe4bf613a3809da666: User stated: For brj08 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brj08?\":\n\n[1] [memory] score=0.33 id=mem_cc6bc3f6c9425ebe4bf613a3809da666 category=PROJECT_RULES match=lexical\nUser stated: For brj08 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9e631001ZOKsVHNE3rmpjV\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj08 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj09": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_ef27b082258e1645280d20d03aa60383: User stated: For brj09 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brj09?\":\n\n[1] [memory] score=0.33 id=mem_ef27b082258e1645280d20d03aa60383 category=PROJECT_RULES match=lexical\nUser stated: For brj09 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"8258a990\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj09 we use amber.\",\"session\":\"01a2c2e9-9f3e-7336-93f6-ee661d2112bf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj10": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_15f3ba9688c9fb199db8a33600221437: User stated: For brj10 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brj10?\":\n\n[1] [memory] score=0.33 id=mem_15f3ba9688c9fb199db8a33600221437 category=PROJECT_RULES match=lexical\nUser stated: For brj10 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e9fb1d001BWZOOb8EIeBkAZ\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj10 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj11": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_85ea9af7484e2c4b993fc7504df762b4: User stated: For brj11 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brj11?\":\n\n[1] [memory] score=0.33 id=mem_85ea9af7484e2c4b993fc7504df762b4 category=PROJECT_RULES match=lexical\nUser stated: For brj11 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"94e14e5c\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj11 we use amber.\",\"session\":\"01a2c2e9-9f3e-7336-93f6-ee661d2112bf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj12": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_03cfeec9f974b0d5a64e966ad778f789: User stated: For brj12 we use cedar.",
+      "mem_2a7ee05b6e645aeaf5256982479b07c3: User stated: For brj12 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about brj12?\":\n\n[1] [memory] score=0.33 id=mem_03cfeec9f974b0d5a64e966ad778f789 category=PROJECT_RULES match=lexical\nUser stated: For brj12 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2ea0f1b001ap2WLr0XTuOAPp\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj12 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_2a7ee05b6e645aeaf5256982479b07c3 category=PROJECT_RULES match=lexical\nUser stated: For brj12 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"24f74ddc\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj12 we use amber.\",\"session\":\"01a2c2e9-9f3e-7336-93f6-ee661d2112bf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj13": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_5eb1480b3faacbfc21c7b3ac38fd802e: User stated: For brj13 we use cedar.",
+      "mem_96150575692def7dcb5db534ead38886: User stated: For brj13 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about brj13?\":\n\n[1] [memory] score=0.33 id=mem_5eb1480b3faacbfc21c7b3ac38fd802e category=PROJECT_RULES match=lexical\nUser stated: For brj13 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2ea1875001Jqt0aun4ibkTEP\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj13 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_96150575692def7dcb5db534ead38886 category=PROJECT_RULES match=lexical\nUser stated: For brj13 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"fc43c4f7\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj13 we use amber.\",\"session\":\"01a2c2e9-9f3e-7336-93f6-ee661d2112bf\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brj14": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_9fe353697dc73b1be64b73ae2d287c9b: User stated: For brj14 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brj14?\":\n\n[1] [memory] score=0.33 id=mem_9fe353697dc73b1be64b73ae2d287c9b category=PROJECT_RULES match=lexical\nUser stated: For brj14 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2ea27c3001TGfIacgEWbXNV3\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brj14 we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brjrs": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_91ef35496a715a57b4829f3cad3efa53: User stated: For brjrs we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brjrs?\":\n\n[1] [memory] score=0.33 id=mem_91ef35496a715a57b4829f3cad3efa53 category=PROJECT_RULES match=lexical\nUser stated: For brjrs we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2ea3fce001n7SZAA49pXTWby\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brjrs we use cedar.\",\"session\":\"ses_d3d165c72ffe5CZhrQ2eQTV97j\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:47:58.706Z"
+  }
+ },
+ "seconds": 65.1
+}

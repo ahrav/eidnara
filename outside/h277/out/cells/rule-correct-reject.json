@@ -1,0 +1,1747 @@
+{
+ "cell": "rule-correct-reject",
+ "kind": "typed rule",
+ "pair": "correct + archive (explicit_reject)",
+ "what": "Pi types birch, OpenCode rejects the rule",
+ "began": "2026-12-29T17:24:30.380Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "brb01",
+   "first": "mem_4aad7f81986807751c05a72b5687ae19",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brb01 we use birch.",
+    "start": "17:24:41.482",
+    "end": "17:24:41.694",
+    "startMs": 1798565081482,
+    "endMs": 1798565081694,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_4aad7f81986807751c05a72b5687ae19 --yes",
+    "start": "17:24:41.482",
+    "end": "17:24:41.697",
+    "startMs": 1798565081482,
+    "endMs": 1798565081697,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> rejected, by explicit_reject on mem_4aad7f81986807751c05a72b5687ae19\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_4aad7f81986807751c05a72b5687ae19\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #3534."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:24:41.652",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:24:41.696",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brb01 we use birch.\",\"quote\":\"For brb01 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"brb01\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3535,\"memories\":[],\"missingObjectIds\":[\"mem_4aad7f81986807751c05a72b5687ae19\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_4aad7f81986807751c05a72b5687ae19\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-2"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "brb02",
+   "first": "mem_7682b40f42c0776d315563093c1c2ab5",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brb02 we use birch.",
+    "start": "17:24:44.111",
+    "end": "17:24:44.218",
+    "startMs": 1798565084111,
+    "endMs": 1798565084218,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_7682b40f42c0776d315563093c1c2ab5 --yes",
+    "start": "17:24:44.126",
+    "end": "17:24:44.143",
+    "startMs": 1798565084126,
+    "endMs": 1798565084143,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> rejected, by explicit_reject on mem_7682b40f42c0776d315563093c1c2ab5\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_7682b40f42c0776d315563093c1c2ab5\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #3538."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:24:44.137",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brb01 we use birch.\",\"quote\":\"For brb01 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}"
+    },
+    {
+     "at": "17:24:44.170",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:24:44.182",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brb02 we use birch.\",\"quote\":\"For brb02 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]}]}"
+    },
+    {
+     "at": "17:24:44.241",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 243 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brb02\".\n- mem_67d45062219d486d2e3b48dd4091607c\n  block: User stated: For brb02 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3544,\"memories\":[],\"missingObjectIds\":[\"mem_7682b40f42c0776d315563093c1c2ab5\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_7682b40f42c0776d315563093c1c2ab5\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_67d45062219d486d2e3b48dd4091607c",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_67d45062219d486d2e3b48dd4091607c",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brb02 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-5"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "brb03",
+   "first": "mem_819297b8d6cdb0e89d48207354ac9500",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brb03 we use birch.",
+    "start": "17:24:46.789",
+    "end": "17:24:46.898",
+    "startMs": 1798565086789,
+    "endMs": 1798565086898,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_819297b8d6cdb0e89d48207354ac9500 --yes",
+    "start": "17:24:46.774",
+    "end": "17:24:46.787",
+    "startMs": 1798565086774,
+    "endMs": 1798565086787,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> rejected, by explicit_reject on mem_819297b8d6cdb0e89d48207354ac9500\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_819297b8d6cdb0e89d48207354ac9500\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #3547."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:24:46.841",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:24:46.871",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brb03 we use birch.\",\"quote\":\"For brb03 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 243 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brb03\".\n- mem_caa19785ea527b214adbc1f8c1b20704\n  block: User stated: For brb03 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3551,\"memories\":[],\"missingObjectIds\":[\"mem_819297b8d6cdb0e89d48207354ac9500\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_819297b8d6cdb0e89d48207354ac9500\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_caa19785ea527b214adbc1f8c1b20704",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_caa19785ea527b214adbc1f8c1b20704",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brb03 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-8"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "brb04",
+   "first": "mem_b9609b59c3e7cfabbe3aaccfaa8a2b22",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brb04 we use birch.",
+    "start": "17:24:49.357",
+    "end": "17:24:49.464",
+    "startMs": 1798565089357,
+    "endMs": 1798565089464,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_b9609b59c3e7cfabbe3aaccfaa8a2b22 --yes",
+    "start": "17:24:49.398",
+    "end": "17:24:49.415",
+    "startMs": 1798565089398,
+    "endMs": 1798565089415,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> rejected, by explicit_reject on mem_b9609b59c3e7cfabbe3aaccfaa8a2b22\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_b9609b59c3e7cfabbe3aaccfaa8a2b22\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #3554."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:24:49.407",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:24:49.440",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brb04 we use birch.\",\"quote\":\"For brb04 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 243 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brb04\".\n- mem_7c2a50c351f90a0c3e4ba50f20e239c7\n  block: User stated: For brb04 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3558,\"memories\":[],\"missingObjectIds\":[\"mem_b9609b59c3e7cfabbe3aaccfaa8a2b22\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_b9609b59c3e7cfabbe3aaccfaa8a2b22\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_7c2a50c351f90a0c3e4ba50f20e239c7",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_7c2a50c351f90a0c3e4ba50f20e239c7",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brb04 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-11"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "brb05",
+   "first": "mem_048151454f56c0f080c211a59773d21b",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brb05 we use birch.",
+    "start": "17:24:51.966",
+    "end": "17:24:52.072",
+    "startMs": 1798565091966,
+    "endMs": 1798565092072,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_048151454f56c0f080c211a59773d21b --yes",
+    "start": "17:24:51.925",
+    "end": "17:24:51.939",
+    "startMs": 1798565091925,
+    "endMs": 1798565091939,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> rejected, by explicit_reject on mem_048151454f56c0f080c211a59773d21b\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_048151454f56c0f080c211a59773d21b\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #3561."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:24:52.018",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:24:52.050",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brb05 we use birch.\",\"quote\":\"For brb05 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 243 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brb05\".\n- mem_93bae7819ca30b4774f0b42d75fd6ae6\n  block: User stated: For brb05 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3565,\"memories\":[],\"missingObjectIds\":[\"mem_048151454f56c0f080c211a59773d21b\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_048151454f56c0f080c211a59773d21b\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_93bae7819ca30b4774f0b42d75fd6ae6",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_93bae7819ca30b4774f0b42d75fd6ae6",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brb05 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-14"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "brb06",
+   "first": "mem_661c7acca35e7ce5fb8212e949c85499",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brb06 we use birch.",
+    "start": "17:24:54.532",
+    "end": "17:24:54.639",
+    "startMs": 1798565094532,
+    "endMs": 1798565094639,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_661c7acca35e7ce5fb8212e949c85499 --yes",
+    "start": "17:24:54.633",
+    "end": "17:24:54.644",
+    "startMs": 1798565094633,
+    "endMs": 1798565094644,
+    "answer": "Eidnara Memory: Not Applied\n\nmem_661c7acca35e7ce5fb8212e949c85499 is an earlier version of mem_068fdade692a58dbaee0fd9ca59ce3fd; this answer is for the newest.\n- mem_068fdade692a58dbaee0fd9ca59ce3fd\n  block: User stated: For brb06 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark explicit_reject mem_068fdade692a58dbaee0fd9ca59ce3fd"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Not Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:24:54.582",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:24:54.614",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brb06 we use birch.\",\"quote\":\"For brb06 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 243 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brb06\".\n- mem_068fdade692a58dbaee0fd9ca59ce3fd\n  block: User stated: For brb06 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3571,\"memories\":[{\"objectId\":\"mem_068fdade692a58dbaee0fd9ca59ce3fd\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brb06 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"be383345\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brb06 we use birch.\\\",\\\"session\\\":\\\"01a2c2d5-0037-745e-bf39-8b56578123d0\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3571}],\"notes\":[\"mem_661c7acca35e7ce5fb8212e949c85499 is an earlier version of mem_068fdade692a58dbaee0fd9ca59ce3fd; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_661c7acca35e7ce5fb8212e949c85499 is an earlier version of mem_068fdade692a58dbaee0fd9ca59ce3fd; this answer is for the newest.\n- mem_068fdade692a58dbaee0fd9ca59ce3fd\n  block: User stated: For brb06 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d5-0037-745e-bf39-8b56578123d0\n  message: be383345\n  quoted sentence: \"For brb06 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_661c7acca35e7ce5fb8212e949c85499",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_661c7acca35e7ce5fb8212e949c85499",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For brb06 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brb06 we use birch.",
+     "steps": [
+      {
+       "key": "mem_661c7acca35e7ce5fb8212e949c85499",
+       "outcome": "changed",
+       "request_id": "call-17",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brb06 we use birch.",
+        "summary": "User stated: For brb06 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-18",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "brb07",
+   "first": "mem_5bd8c5dce074c79e9542c723ea2bf00c",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brb07 we use birch.",
+    "start": "17:24:57.272",
+    "end": "17:24:57.379",
+    "startMs": 1798565097272,
+    "endMs": 1798565097379,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_5bd8c5dce074c79e9542c723ea2bf00c --yes",
+    "start": "17:24:57.172",
+    "end": "17:24:57.185",
+    "startMs": 1798565097172,
+    "endMs": 1798565097185,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> rejected, by explicit_reject on mem_5bd8c5dce074c79e9542c723ea2bf00c\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_5bd8c5dce074c79e9542c723ea2bf00c\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #3574."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:24:57.325",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:24:57.358",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brb07 we use birch.\",\"quote\":\"For brb07 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 243 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brb07\".\n- mem_2c0c81cdb26ce99f923186c5eac6b019\n  block: User stated: For brb07 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3578,\"memories\":[],\"missingObjectIds\":[\"mem_5bd8c5dce074c79e9542c723ea2bf00c\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_5bd8c5dce074c79e9542c723ea2bf00c\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_2c0c81cdb26ce99f923186c5eac6b019",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_2c0c81cdb26ce99f923186c5eac6b019",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brb07 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-21"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "brb08",
+   "first": "mem_e122da08a44baf8586fa072245184adb",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brb08 we use birch.",
+    "start": "17:24:59.839",
+    "end": "17:24:59.946",
+    "startMs": 1798565099839,
+    "endMs": 1798565099946,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_e122da08a44baf8586fa072245184adb --yes",
+    "start": "17:25:00.090",
+    "end": "17:25:00.098",
+    "startMs": 1798565100090,
+    "endMs": 1798565100098,
+    "answer": "Eidnara Memory: Not Applied\n\nmem_e122da08a44baf8586fa072245184adb is an earlier version of mem_69a5a93a80397c10e7d23c48d40c1bea; this answer is for the newest.\n- mem_69a5a93a80397c10e7d23c48d40c1bea\n  block: User stated: For brb08 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark explicit_reject mem_69a5a93a80397c10e7d23c48d40c1bea"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Not Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:24:59.889",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:24:59.921",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brb08 we use birch.\",\"quote\":\"For brb08 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 243 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brb08\".\n- mem_69a5a93a80397c10e7d23c48d40c1bea\n  block: User stated: For brb08 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3584,\"memories\":[{\"objectId\":\"mem_69a5a93a80397c10e7d23c48d40c1bea\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brb08 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"c66940b2\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brb08 we use birch.\\\",\\\"session\\\":\\\"01a2c2d5-0037-745e-bf39-8b56578123d0\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3584}],\"notes\":[\"mem_e122da08a44baf8586fa072245184adb is an earlier version of mem_69a5a93a80397c10e7d23c48d40c1bea; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_e122da08a44baf8586fa072245184adb is an earlier version of mem_69a5a93a80397c10e7d23c48d40c1bea; this answer is for the newest.\n- mem_69a5a93a80397c10e7d23c48d40c1bea\n  block: User stated: For brb08 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d5-0037-745e-bf39-8b56578123d0\n  message: c66940b2\n  quoted sentence: \"For brb08 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_e122da08a44baf8586fa072245184adb",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_e122da08a44baf8586fa072245184adb",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For brb08 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brb08 we use birch.",
+     "steps": [
+      {
+       "key": "mem_e122da08a44baf8586fa072245184adb",
+       "outcome": "changed",
+       "request_id": "call-24",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brb08 we use birch.",
+        "summary": "User stated: For brb08 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-25",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "brb09",
+   "first": "mem_ee0800464b5f98da41e564a7ca44da36",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brb09 we use birch.",
+    "start": "17:25:02.777",
+    "end": "17:25:02.883",
+    "startMs": 1798565102777,
+    "endMs": 1798565102883,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_ee0800464b5f98da41e564a7ca44da36 --yes",
+    "start": "17:25:02.526",
+    "end": "17:25:02.539",
+    "startMs": 1798565102526,
+    "endMs": 1798565102539,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> rejected, by explicit_reject on mem_ee0800464b5f98da41e564a7ca44da36\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_ee0800464b5f98da41e564a7ca44da36\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #3587."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:25:02.831",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:25:02.862",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brb09 we use birch.\",\"quote\":\"For brb09 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 243 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brb09\".\n- mem_83ad947b79e0ffc9232442c676a0e521\n  block: User stated: For brb09 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3591,\"memories\":[],\"missingObjectIds\":[\"mem_ee0800464b5f98da41e564a7ca44da36\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_ee0800464b5f98da41e564a7ca44da36\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_83ad947b79e0ffc9232442c676a0e521",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_83ad947b79e0ffc9232442c676a0e521",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brb09 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-28"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "brb10",
+   "first": "mem_17eb96081608115df5b3ec98fec88173",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brb10 we use birch.",
+    "start": "17:25:05.345",
+    "end": "17:25:05.451",
+    "startMs": 1798565105345,
+    "endMs": 1798565105451,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_17eb96081608115df5b3ec98fec88173 --yes",
+    "start": "17:25:05.945",
+    "end": "17:25:05.953",
+    "startMs": 1798565105945,
+    "endMs": 1798565105953,
+    "answer": "Eidnara Memory: Not Applied\n\nmem_17eb96081608115df5b3ec98fec88173 is an earlier version of mem_abe61089c227227839ff3e148edf6ed4; this answer is for the newest.\n- mem_abe61089c227227839ff3e148edf6ed4\n  block: User stated: For brb10 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark explicit_reject mem_abe61089c227227839ff3e148edf6ed4"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Not Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:25:05.395",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:25:05.431",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brb10 we use birch.\",\"quote\":\"For brb10 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 243 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brb10\".\n- mem_abe61089c227227839ff3e148edf6ed4\n  block: User stated: For brb10 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3597,\"memories\":[{\"objectId\":\"mem_abe61089c227227839ff3e148edf6ed4\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brb10 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"d803cad8\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brb10 we use birch.\\\",\\\"session\\\":\\\"01a2c2d5-0037-745e-bf39-8b56578123d0\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3597}],\"notes\":[\"mem_17eb96081608115df5b3ec98fec88173 is an earlier version of mem_abe61089c227227839ff3e148edf6ed4; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_17eb96081608115df5b3ec98fec88173 is an earlier version of mem_abe61089c227227839ff3e148edf6ed4; this answer is for the newest.\n- mem_abe61089c227227839ff3e148edf6ed4\n  block: User stated: For brb10 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d5-0037-745e-bf39-8b56578123d0\n  message: d803cad8\n  quoted sentence: \"For brb10 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_17eb96081608115df5b3ec98fec88173",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_17eb96081608115df5b3ec98fec88173",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For brb10 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brb10 we use birch.",
+     "steps": [
+      {
+       "key": "mem_17eb96081608115df5b3ec98fec88173",
+       "outcome": "changed",
+       "request_id": "call-31",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brb10 we use birch.",
+        "summary": "User stated: For brb10 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-32",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "brb11",
+   "first": "mem_5ff8dbcba4be2d2bb4e0d2c0b3783ea6",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brb11 we use birch.",
+    "start": "17:25:08.578",
+    "end": "17:25:08.686",
+    "startMs": 1798565108578,
+    "endMs": 1798565108686,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_5ff8dbcba4be2d2bb4e0d2c0b3783ea6 --yes",
+    "start": "17:25:07.977",
+    "end": "17:25:07.991",
+    "startMs": 1798565107977,
+    "endMs": 1798565107991,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> rejected, by explicit_reject on mem_5ff8dbcba4be2d2bb4e0d2c0b3783ea6\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_5ff8dbcba4be2d2bb4e0d2c0b3783ea6\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #3600."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:25:08.631",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:25:08.666",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brb11 we use birch.\",\"quote\":\"For brb11 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 243 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brb11\".\n- mem_1bba5cf010830557b937f16e478e7db8\n  block: User stated: For brb11 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3605,\"memories\":[],\"missingObjectIds\":[\"mem_5ff8dbcba4be2d2bb4e0d2c0b3783ea6\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_5ff8dbcba4be2d2bb4e0d2c0b3783ea6\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_1bba5cf010830557b937f16e478e7db8",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_1bba5cf010830557b937f16e478e7db8",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brb11 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-35"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "brb12",
+   "first": "mem_062b1331f8f931153326af46969204d0",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brb12 we use birch.",
+    "start": "17:25:11.158",
+    "end": "17:25:11.264",
+    "startMs": 1798565111158,
+    "endMs": 1798565111264,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_062b1331f8f931153326af46969204d0 --yes",
+    "start": "17:25:11.164",
+    "end": "17:25:11.176",
+    "startMs": 1798565111164,
+    "endMs": 1798565111176,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> rejected, by explicit_reject on mem_062b1331f8f931153326af46969204d0\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_062b1331f8f931153326af46969204d0\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #3608."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:25:11.210",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:25:11.240",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brb12 we use birch.\",\"quote\":\"For brb12 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 243 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brb12\".\n- mem_17b40d4745e54eadb19e470934807e00\n  block: User stated: For brb12 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3612,\"memories\":[],\"missingObjectIds\":[\"mem_062b1331f8f931153326af46969204d0\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_062b1331f8f931153326af46969204d0\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_17b40d4745e54eadb19e470934807e00",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_17b40d4745e54eadb19e470934807e00",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brb12 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-38"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "brb13",
+   "first": "mem_608f891ccc22987fa278bf6849047563",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brb13 we use birch.",
+    "start": "17:25:13.737",
+    "end": "17:25:13.843",
+    "startMs": 1798565113737,
+    "endMs": 1798565113843,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_608f891ccc22987fa278bf6849047563 --yes",
+    "start": "17:25:13.731",
+    "end": "17:25:13.744",
+    "startMs": 1798565113731,
+    "endMs": 1798565113744,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition active -> rejected, by explicit_reject on mem_608f891ccc22987fa278bf6849047563\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_608f891ccc22987fa278bf6849047563\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #3615."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:25:13.790",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:25:13.820",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brb13 we use birch.\",\"quote\":\"For brb13 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 243 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brb13\".\n- mem_a752c971405b0959044ef83ac78f1189\n  block: User stated: For brb13 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3620,\"memories\":[],\"missingObjectIds\":[\"mem_608f891ccc22987fa278bf6849047563\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_608f891ccc22987fa278bf6849047563\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_a752c971405b0959044ef83ac78f1189",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_a752c971405b0959044ef83ac78f1189",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brb13 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-41"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "brb14",
+   "first": "mem_f7e13f4425abc63eafff708b2e936788",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brb14 we use birch.",
+    "start": "17:25:16.315",
+    "end": "17:25:16.420",
+    "startMs": 1798565116315,
+    "endMs": 1798565116420,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_f7e13f4425abc63eafff708b2e936788 --yes",
+    "start": "17:25:17.816",
+    "end": "17:25:17.823",
+    "startMs": 1798565117816,
+    "endMs": 1798565117823,
+    "answer": "Eidnara Memory: Not Applied\n\nmem_f7e13f4425abc63eafff708b2e936788 is an earlier version of mem_27ca9ba37141784261114c3de42ffb91; this answer is for the newest.\n- mem_27ca9ba37141784261114c3de42ffb91\n  block: User stated: For brb14 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark explicit_reject mem_27ca9ba37141784261114c3de42ffb91"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Not Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:25:16.366",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:25:16.398",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brb14 we use birch.\",\"quote\":\"For brb14 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 243 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brb14\".\n- mem_27ca9ba37141784261114c3de42ffb91\n  block: User stated: For brb14 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3625,\"memories\":[{\"objectId\":\"mem_27ca9ba37141784261114c3de42ffb91\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brb14 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"bc324aa1\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brb14 we use birch.\\\",\\\"session\\\":\\\"01a2c2d5-0037-745e-bf39-8b56578123d0\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3625}],\"notes\":[\"mem_f7e13f4425abc63eafff708b2e936788 is an earlier version of mem_27ca9ba37141784261114c3de42ffb91; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_f7e13f4425abc63eafff708b2e936788 is an earlier version of mem_27ca9ba37141784261114c3de42ffb91; this answer is for the newest.\n- mem_27ca9ba37141784261114c3de42ffb91\n  block: User stated: For brb14 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d5-0037-745e-bf39-8b56578123d0\n  message: bc324aa1\n  quoted sentence: \"For brb14 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_f7e13f4425abc63eafff708b2e936788",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_f7e13f4425abc63eafff708b2e936788",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For brb14 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brb14 we use birch.",
+     "steps": [
+      {
+       "key": "mem_f7e13f4425abc63eafff708b2e936788",
+       "outcome": "changed",
+       "request_id": "call-44",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brb14 we use birch.",
+        "summary": "User stated: For brb14 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-45",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "brbrs",
+   "first": "mem_131600ef13c3e026548497bb721dcc3d",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brbrs we use birch.",
+    "start": "17:25:18.939",
+    "end": "17:25:19.045",
+    "startMs": 1798565118939,
+    "endMs": 1798565119045,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_131600ef13c3e026548497bb721dcc3d --yes",
+    "start": "17:25:22.728",
+    "end": "17:25:22.848",
+    "startMs": 1798565122728,
+    "endMs": 1798565122848,
+    "answer": "Eidnara Memory: Not Applied\n\nmem_131600ef13c3e026548497bb721dcc3d is an earlier version of mem_c9f3fc06f78ed91c59fe111c1ed399f5; this answer is for the newest.\n- mem_c9f3fc06f78ed91c59fe111c1ed399f5\n  block: User stated: For brbrs we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark explicit_reject mem_c9f3fc06f78ed91c59fe111c1ed399f5"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Not Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:25:18.991",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:25:19.022",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brbrs we use birch.\",\"quote\":\"For brbrs we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 243 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brbrs\".\n- mem_c9f3fc06f78ed91c59fe111c1ed399f5\n  block: User stated: For brbrs we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3634,\"memories\":[{\"objectId\":\"mem_c9f3fc06f78ed91c59fe111c1ed399f5\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brbrs we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"34aba22f\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brbrs we use birch.\\\",\\\"session\\\":\\\"01a2c2d5-0037-745e-bf39-8b56578123d0\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3634}],\"notes\":[\"mem_131600ef13c3e026548497bb721dcc3d is an earlier version of mem_c9f3fc06f78ed91c59fe111c1ed399f5; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_131600ef13c3e026548497bb721dcc3d is an earlier version of mem_c9f3fc06f78ed91c59fe111c1ed399f5; this answer is for the newest.\n- mem_c9f3fc06f78ed91c59fe111c1ed399f5\n  block: User stated: For brbrs we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d5-0037-745e-bf39-8b56578123d0\n  message: 34aba22f\n  quoted sentence: \"For brbrs we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_131600ef13c3e026548497bb721dcc3d",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_131600ef13c3e026548497bb721dcc3d",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For brbrs we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brbrs we use birch.",
+     "steps": [
+      {
+       "key": "mem_131600ef13c3e026548497bb721dcc3d",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brbrs we use birch.",
+        "summary": "User stated: For brbrs we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 12.8,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 5
+ },
+ "listAtCellEnd": {
+  "brb01": [
+   "mem_be108a076b57927a8936669de4aa22d5 block: User stated: For brb01 we use birch."
+  ],
+  "brb02": [
+   "mem_67d45062219d486d2e3b48dd4091607c block: User stated: For brb02 we use birch."
+  ],
+  "brb03": [
+   "mem_caa19785ea527b214adbc1f8c1b20704 block: User stated: For brb03 we use birch."
+  ],
+  "brb04": [
+   "mem_7c2a50c351f90a0c3e4ba50f20e239c7 block: User stated: For brb04 we use birch."
+  ],
+  "brb05": [
+   "mem_93bae7819ca30b4774f0b42d75fd6ae6 block: User stated: For brb05 we use birch."
+  ],
+  "brb06": [
+   "mem_068fdade692a58dbaee0fd9ca59ce3fd block: User stated: For brb06 we use birch."
+  ],
+  "brb07": [
+   "mem_2c0c81cdb26ce99f923186c5eac6b019 block: User stated: For brb07 we use birch."
+  ],
+  "brb08": [
+   "mem_69a5a93a80397c10e7d23c48d40c1bea block: User stated: For brb08 we use birch."
+  ],
+  "brb09": [
+   "mem_83ad947b79e0ffc9232442c676a0e521 block: User stated: For brb09 we use birch."
+  ],
+  "brb10": [
+   "mem_abe61089c227227839ff3e148edf6ed4 block: User stated: For brb10 we use birch."
+  ],
+  "brb11": [
+   "mem_1bba5cf010830557b937f16e478e7db8 block: User stated: For brb11 we use birch."
+  ],
+  "brb12": [
+   "mem_17b40d4745e54eadb19e470934807e00 block: User stated: For brb12 we use birch."
+  ],
+  "brb13": [
+   "mem_a752c971405b0959044ef83ac78f1189 block: User stated: For brb13 we use birch."
+  ],
+  "brb14": [
+   "mem_27ca9ba37141784261114c3de42ffb91 block: User stated: For brb14 we use birch."
+  ],
+  "brbrs": [
+   "mem_c9f3fc06f78ed91c59fe111c1ed399f5 block: User stated: For brbrs we use birch."
+  ]
+ },
+ "hostRelaunches": [
+  "17:25:23.854 {\"request_id\":\"call-46\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 3564,
+   "told": [],
+   "per": {
+    "brb01": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_be108a076b57927a8936669de4aa22d5: User stated: For brb01 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb01?\":\n\n[1] [memory] score=0.33 id=mem_be108a076b57927a8936669de4aa22d5 category=PROJECT_RULES match=lexical\nUser stated: For brb01 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"72550633\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb01 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb02": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_67d45062219d486d2e3b48dd4091607c: User stated: For brb02 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb02?\":\n\n[1] [memory] score=0.33 id=mem_67d45062219d486d2e3b48dd4091607c category=PROJECT_RULES match=lexical\nUser stated: For brb02 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8696cfc\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb02 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb03": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_caa19785ea527b214adbc1f8c1b20704: User stated: For brb03 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb03?\":\n\n[1] [memory] score=0.33 id=mem_caa19785ea527b214adbc1f8c1b20704 category=PROJECT_RULES match=lexical\nUser stated: For brb03 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"36915249\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb03 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb04": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_7c2a50c351f90a0c3e4ba50f20e239c7: User stated: For brb04 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb04?\":\n\n[1] [memory] score=0.33 id=mem_7c2a50c351f90a0c3e4ba50f20e239c7 category=PROJECT_RULES match=lexical\nUser stated: For brb04 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1d5fed20\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb04 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb05": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_93bae7819ca30b4774f0b42d75fd6ae6: User stated: For brb05 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb05?\":\n\n[1] [memory] score=0.33 id=mem_93bae7819ca30b4774f0b42d75fd6ae6 category=PROJECT_RULES match=lexical\nUser stated: For brb05 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"6f02aa21\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb05 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb06": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_068fdade692a58dbaee0fd9ca59ce3fd: User stated: For brb06 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb06?\":\n\n[1] [memory] score=0.33 id=mem_068fdade692a58dbaee0fd9ca59ce3fd category=PROJECT_RULES match=lexical\nUser stated: For brb06 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"be383345\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb06 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb07": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_2c0c81cdb26ce99f923186c5eac6b019: User stated: For brb07 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb07?\":\n\n[1] [memory] score=0.33 id=mem_2c0c81cdb26ce99f923186c5eac6b019 category=PROJECT_RULES match=lexical\nUser stated: For brb07 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"dcad1ca9\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb07 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb08": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_69a5a93a80397c10e7d23c48d40c1bea: User stated: For brb08 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb08?\":\n\n[1] [memory] score=0.33 id=mem_69a5a93a80397c10e7d23c48d40c1bea category=PROJECT_RULES match=lexical\nUser stated: For brb08 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"c66940b2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb08 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb09": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_83ad947b79e0ffc9232442c676a0e521: User stated: For brb09 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb09?\":\n\n[1] [memory] score=0.33 id=mem_83ad947b79e0ffc9232442c676a0e521 category=PROJECT_RULES match=lexical\nUser stated: For brb09 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ccbd39da\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb09 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb10": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_abe61089c227227839ff3e148edf6ed4: User stated: For brb10 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb10?\":\n\n[1] [memory] score=0.33 id=mem_abe61089c227227839ff3e148edf6ed4 category=PROJECT_RULES match=lexical\nUser stated: For brb10 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"d803cad8\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb10 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb11": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_1bba5cf010830557b937f16e478e7db8: User stated: For brb11 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb11?\":\n\n[1] [memory] score=0.33 id=mem_1bba5cf010830557b937f16e478e7db8 category=PROJECT_RULES match=lexical\nUser stated: For brb11 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b81a50a0\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb11 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb12": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_17b40d4745e54eadb19e470934807e00: User stated: For brb12 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb12?\":\n\n[1] [memory] score=0.33 id=mem_17b40d4745e54eadb19e470934807e00 category=PROJECT_RULES match=lexical\nUser stated: For brb12 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"8de00564\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb12 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb13": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_a752c971405b0959044ef83ac78f1189: User stated: For brb13 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb13?\":\n\n[1] [memory] score=0.33 id=mem_a752c971405b0959044ef83ac78f1189 category=PROJECT_RULES match=lexical\nUser stated: For brb13 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"0ca86b3c\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb13 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb14": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_27ca9ba37141784261114c3de42ffb91: User stated: For brb14 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb14?\":\n\n[1] [memory] score=0.33 id=mem_27ca9ba37141784261114c3de42ffb91 category=PROJECT_RULES match=lexical\nUser stated: For brb14 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bc324aa1\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb14 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brbrs": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_c9f3fc06f78ed91c59fe111c1ed399f5: User stated: For brbrs we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brbrs?\":\n\n[1] [memory] score=0.33 id=mem_c9f3fc06f78ed91c59fe111c1ed399f5 category=PROJECT_RULES match=lexical\nUser stated: For brbrs we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"34aba22f\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brbrs we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:25:32.362Z"
+  },
+  "oc": {
+   "blockBytes": 9745,
+   "told": [],
+   "per": {
+    "brb01": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_be108a076b57927a8936669de4aa22d5: User stated: For brb01 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb01?\":\n\n[1] [memory] score=0.33 id=mem_be108a076b57927a8936669de4aa22d5 category=PROJECT_RULES match=lexical\nUser stated: For brb01 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"72550633\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb01 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb02": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_67d45062219d486d2e3b48dd4091607c: User stated: For brb02 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb02?\":\n\n[1] [memory] score=0.33 id=mem_67d45062219d486d2e3b48dd4091607c category=PROJECT_RULES match=lexical\nUser stated: For brb02 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"e8696cfc\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb02 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb03": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_caa19785ea527b214adbc1f8c1b20704: User stated: For brb03 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb03?\":\n\n[1] [memory] score=0.33 id=mem_caa19785ea527b214adbc1f8c1b20704 category=PROJECT_RULES match=lexical\nUser stated: For brb03 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"36915249\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb03 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb04": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_7c2a50c351f90a0c3e4ba50f20e239c7: User stated: For brb04 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb04?\":\n\n[1] [memory] score=0.33 id=mem_7c2a50c351f90a0c3e4ba50f20e239c7 category=PROJECT_RULES match=lexical\nUser stated: For brb04 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1d5fed20\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb04 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb05": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_93bae7819ca30b4774f0b42d75fd6ae6: User stated: For brb05 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb05?\":\n\n[1] [memory] score=0.33 id=mem_93bae7819ca30b4774f0b42d75fd6ae6 category=PROJECT_RULES match=lexical\nUser stated: For brb05 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"6f02aa21\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb05 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb06": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_068fdade692a58dbaee0fd9ca59ce3fd: User stated: For brb06 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb06?\":\n\n[1] [memory] score=0.33 id=mem_068fdade692a58dbaee0fd9ca59ce3fd category=PROJECT_RULES match=lexical\nUser stated: For brb06 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"be383345\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb06 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb07": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_2c0c81cdb26ce99f923186c5eac6b019: User stated: For brb07 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb07?\":\n\n[1] [memory] score=0.33 id=mem_2c0c81cdb26ce99f923186c5eac6b019 category=PROJECT_RULES match=lexical\nUser stated: For brb07 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"dcad1ca9\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb07 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb08": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_69a5a93a80397c10e7d23c48d40c1bea: User stated: For brb08 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb08?\":\n\n[1] [memory] score=0.33 id=mem_69a5a93a80397c10e7d23c48d40c1bea category=PROJECT_RULES match=lexical\nUser stated: For brb08 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"c66940b2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb08 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb09": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_83ad947b79e0ffc9232442c676a0e521: User stated: For brb09 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb09?\":\n\n[1] [memory] score=0.33 id=mem_83ad947b79e0ffc9232442c676a0e521 category=PROJECT_RULES match=lexical\nUser stated: For brb09 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ccbd39da\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb09 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb10": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_abe61089c227227839ff3e148edf6ed4: User stated: For brb10 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb10?\":\n\n[1] [memory] score=0.33 id=mem_abe61089c227227839ff3e148edf6ed4 category=PROJECT_RULES match=lexical\nUser stated: For brb10 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"d803cad8\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb10 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb11": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_1bba5cf010830557b937f16e478e7db8: User stated: For brb11 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb11?\":\n\n[1] [memory] score=0.33 id=mem_1bba5cf010830557b937f16e478e7db8 category=PROJECT_RULES match=lexical\nUser stated: For brb11 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b81a50a0\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb11 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb12": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_17b40d4745e54eadb19e470934807e00: User stated: For brb12 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb12?\":\n\n[1] [memory] score=0.33 id=mem_17b40d4745e54eadb19e470934807e00 category=PROJECT_RULES match=lexical\nUser stated: For brb12 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"8de00564\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb12 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb13": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_a752c971405b0959044ef83ac78f1189: User stated: For brb13 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb13?\":\n\n[1] [memory] score=0.33 id=mem_a752c971405b0959044ef83ac78f1189 category=PROJECT_RULES match=lexical\nUser stated: For brb13 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"0ca86b3c\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb13 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brb14": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_27ca9ba37141784261114c3de42ffb91: User stated: For brb14 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brb14?\":\n\n[1] [memory] score=0.33 id=mem_27ca9ba37141784261114c3de42ffb91 category=PROJECT_RULES match=lexical\nUser stated: For brb14 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"bc324aa1\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brb14 we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brbrs": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_c9f3fc06f78ed91c59fe111c1ed399f5: User stated: For brbrs we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brbrs?\":\n\n[1] [memory] score=0.33 id=mem_c9f3fc06f78ed91c59fe111c1ed399f5 category=PROJECT_RULES match=lexical\nUser stated: For brbrs we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"34aba22f\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brbrs we use birch.\",\"session\":\"01a2c2d5-0037-745e-bf39-8b56578123d0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:25:37.512Z"
+  }
+ },
+ "seconds": 73.4
+}

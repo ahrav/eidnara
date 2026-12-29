@@ -1,0 +1,223 @@
+{
+ "label": "probe-window-w",
+ "delayMs": 3000,
+ "began": "2026-12-29T18:00:34.976Z",
+ "tries": [
+  {
+   "topic": "wwin01",
+   "gapMs": 300,
+   "typedFirst": "Pi (birch)",
+   "typedSecond": "OpenCode (cedar)",
+   "at": "18:00:46.759",
+   "captures": [
+    "18:00:46.850 Pi offered: amber",
+    "18:00:47.221 OpenCode offered: amber"
+   ],
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For wwin01 we use birch."
+   ],
+   "valueThen": "birch",
+   "valueAfterTheSecondTypistTypedAgain": "cedar",
+   "valueAfterBothTypedAgain": "cedar",
+   "laterTypedWord": "cedar"
+  },
+  {
+   "topic": "wwin02",
+   "gapMs": -300,
+   "typedFirst": "OpenCode (cedar)",
+   "typedSecond": "Pi (birch)",
+   "at": "18:01:10.346",
+   "captures": [
+    "18:01:10.492 OpenCode offered: amber",
+    "18:01:10.730 Pi offered: amber"
+   ],
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For wwin02 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "valueAfterTheSecondTypistTypedAgain": "birch",
+   "valueAfterBothTypedAgain": "birch",
+   "laterTypedWord": "birch"
+  },
+  {
+   "topic": "wwin03",
+   "gapMs": 1000,
+   "typedFirst": "Pi (birch)",
+   "typedSecond": "OpenCode (cedar)",
+   "at": "18:01:33.923",
+   "captures": [
+    "18:01:34.006 Pi offered: amber",
+    "18:01:35.069 OpenCode offered: amber"
+   ],
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For wwin03 we use birch."
+   ],
+   "valueThen": "birch",
+   "valueAfterTheSecondTypistTypedAgain": "cedar",
+   "valueAfterBothTypedAgain": "cedar",
+   "laterTypedWord": "cedar"
+  },
+  {
+   "topic": "wwin04",
+   "gapMs": -1000,
+   "typedFirst": "OpenCode (cedar)",
+   "typedSecond": "Pi (birch)",
+   "at": "18:01:58.186",
+   "captures": [
+    "18:01:58.331 OpenCode offered: amber",
+    "18:01:59.270 Pi offered: amber"
+   ],
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For wwin04 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "valueAfterTheSecondTypistTypedAgain": "birch",
+   "valueAfterBothTypedAgain": "birch",
+   "laterTypedWord": "birch"
+  },
+  {
+   "topic": "wwin05",
+   "gapMs": 2000,
+   "typedFirst": "Pi (birch)",
+   "typedSecond": "OpenCode (cedar)",
+   "at": "18:02:22.469",
+   "captures": [
+    "18:02:22.550 Pi offered: amber",
+    "18:02:24.611 OpenCode offered: amber"
+   ],
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For wwin05 we use birch."
+   ],
+   "valueThen": "birch",
+   "valueAfterTheSecondTypistTypedAgain": "cedar",
+   "valueAfterBothTypedAgain": "cedar",
+   "laterTypedWord": "cedar"
+  },
+  {
+   "topic": "wwin06",
+   "gapMs": -2000,
+   "typedFirst": "OpenCode (cedar)",
+   "typedSecond": "Pi (birch)",
+   "at": "18:02:47.741",
+   "captures": [
+    "18:02:47.883 OpenCode offered: amber",
+    "18:02:49.824 Pi offered: amber"
+   ],
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For wwin06 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "valueAfterTheSecondTypistTypedAgain": "birch",
+   "valueAfterBothTypedAgain": "birch",
+   "laterTypedWord": "birch"
+  },
+  {
+   "topic": "wwin07",
+   "gapMs": 2700,
+   "typedFirst": "Pi (birch)",
+   "typedSecond": "OpenCode (cedar)",
+   "at": "18:03:13.037",
+   "captures": [
+    "18:03:13.118 Pi offered: amber",
+    "18:03:15.879 OpenCode offered: amber"
+   ],
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For wwin07 we use birch."
+   ],
+   "valueThen": "birch",
+   "valueAfterTheSecondTypistTypedAgain": "cedar",
+   "valueAfterBothTypedAgain": "cedar",
+   "laterTypedWord": "cedar"
+  },
+  {
+   "topic": "wwin08",
+   "gapMs": -2700,
+   "typedFirst": "OpenCode (cedar)",
+   "typedSecond": "Pi (birch)",
+   "at": "18:03:39.020",
+   "captures": [
+    "18:03:39.178 OpenCode offered: amber",
+    "18:03:41.802 Pi offered: amber"
+   ],
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For wwin08 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "valueAfterTheSecondTypistTypedAgain": "birch",
+   "valueAfterBothTypedAgain": "birch",
+   "laterTypedWord": "birch"
+  },
+  {
+   "topic": "wwin09",
+   "gapMs": 3400,
+   "typedFirst": "Pi (birch)",
+   "typedSecond": "OpenCode (cedar)",
+   "at": "18:04:05.021",
+   "captures": [
+    "18:04:05.107 Pi offered: amber",
+    "18:04:08.572 OpenCode offered: birch"
+   ],
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For wwin09 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "valueAfterTheSecondTypistTypedAgain": "cedar",
+   "valueAfterBothTypedAgain": "cedar",
+   "laterTypedWord": "cedar"
+  },
+  {
+   "topic": "wwin10",
+   "gapMs": -3400,
+   "typedFirst": "OpenCode (cedar)",
+   "typedSecond": "Pi (birch)",
+   "at": "18:04:31.721",
+   "captures": [
+    "18:04:31.866 OpenCode offered: amber",
+    "18:04:35.210 Pi offered: cedar"
+   ],
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For wwin10 we use birch."
+   ],
+   "valueThen": "birch",
+   "valueAfterTheSecondTypistTypedAgain": "birch",
+   "valueAfterBothTypedAgain": "birch",
+   "laterTypedWord": "birch"
+  },
+  {
+   "topic": "wwin11",
+   "gapMs": 4500,
+   "typedFirst": "Pi (birch)",
+   "typedSecond": "OpenCode (cedar)",
+   "at": "18:04:58.446",
+   "captures": [
+    "18:04:58.533 Pi offered: amber",
+    "18:05:03.108 OpenCode offered: birch"
+   ],
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For wwin11 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "valueAfterTheSecondTypistTypedAgain": "cedar",
+   "valueAfterBothTypedAgain": "cedar",
+   "laterTypedWord": "cedar"
+  },
+  {
+   "topic": "wwin12",
+   "gapMs": -4500,
+   "typedFirst": "OpenCode (cedar)",
+   "typedSecond": "Pi (birch)",
+   "at": "18:05:26.262",
+   "captures": [
+    "18:05:26.421 OpenCode offered: amber",
+    "18:05:30.853 Pi offered: cedar"
+   ],
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For wwin12 we use birch."
+   ],
+   "valueThen": "birch",
+   "valueAfterTheSecondTypistTypedAgain": "birch",
+   "valueAfterBothTypedAgain": "birch",
+   "laterTypedWord": "birch"
+  }
+ ]
+}

@@ -1,0 +1,1233 @@
+{
+ "cell": "note-erase-revise",
+ "kind": "tool note",
+ "pair": "erase + correct",
+ "what": "operator erases, Pi's agent revises to birch",
+ "began": "2026-12-29T17:14:36.597Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "bne01",
+   "first": "mem_53daa27202c967e06393c757db5fa215",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_53daa27202c967e06393c757db5fa215 --operator op-h277",
+    "start": "17:14:38.528",
+    "end": "17:14:38.555",
+    "startMs": 1798564478528,
+    "endMs": 1798564478555,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_53daa27202c967e06393c757db5fa215\",\"content\":\"For bne01 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:38.529",
+    "end": "17:14:38.739",
+    "startMs": 1798564478529,
+    "endMs": 1798564478739,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_53daa27202c967e06393c757db5fa215"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:38.528",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:14:38.592",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_53daa27202c967e06393c757db5fa215\",\"content\":\"For bne01 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:14:38.648",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §2§ Error: memory not found or not visible from t"
+    },
+    {
+     "at": "17:14:38.682",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bne01\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1297,\"memories\":[],\"missingObjectIds\":[\"mem_53daa27202c967e06393c757db5fa215\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_53daa27202c967e06393c757db5fa215\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-2"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "bne02",
+   "first": "mem_5c74b9f4be4b958caf97937c927e49a6",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_5c74b9f4be4b958caf97937c927e49a6 --operator op-h277",
+    "start": "17:14:39.725",
+    "end": "17:14:39.749",
+    "startMs": 1798564479725,
+    "endMs": 1798564479749,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_5c74b9f4be4b958caf97937c927e49a6\",\"content\":\"For bne02 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:39.742",
+    "end": "17:14:39.848",
+    "startMs": 1798564479742,
+    "endMs": 1798564479848,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_5c74b9f4be4b958caf97937c927e49a6"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:39.777",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_5c74b9f4be4b958caf97937c927e49a6\",\"content\":\"For bne02 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:14:39.809",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §5§ Error: memory not found or not visible from t"
+    },
+    {
+     "at": "17:14:39.836",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bne02\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1303,\"memories\":[],\"missingObjectIds\":[\"mem_5c74b9f4be4b958caf97937c927e49a6\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_5c74b9f4be4b958caf97937c927e49a6\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-4"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "bne03",
+   "first": "mem_4a39aef0cfd9386ae155794bcffd092c",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_4a39aef0cfd9386ae155794bcffd092c --operator op-h277",
+    "start": "17:14:40.822",
+    "end": "17:14:40.844",
+    "startMs": 1798564480822,
+    "endMs": 1798564480844,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_4a39aef0cfd9386ae155794bcffd092c\",\"content\":\"For bne03 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:40.806",
+    "end": "17:14:40.915",
+    "startMs": 1798564480806,
+    "endMs": 1798564480915,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_4a39aef0cfd9386ae155794bcffd092c"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:40.845",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_4a39aef0cfd9386ae155794bcffd092c\",\"content\":\"For bne03 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:14:40.876",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §8§ Error: memory not found or not visible from t"
+    },
+    {
+     "at": "17:14:40.902",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bne03\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1309,\"memories\":[],\"missingObjectIds\":[\"mem_4a39aef0cfd9386ae155794bcffd092c\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_4a39aef0cfd9386ae155794bcffd092c\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-6"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "bne04",
+   "first": "mem_fc6b2593be2ece4f5735612ccc47254d",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_fc6b2593be2ece4f5735612ccc47254d --operator op-h277",
+    "start": "17:14:41.875",
+    "end": "17:14:41.897",
+    "startMs": 1798564481875,
+    "endMs": 1798564481897,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_fc6b2593be2ece4f5735612ccc47254d\",\"content\":\"For bne04 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:41.916",
+    "end": "17:14:42.023",
+    "startMs": 1798564481916,
+    "endMs": 1798564482023,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_fc6b2593be2ece4f5735612ccc47254d"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:41.950",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_fc6b2593be2ece4f5735612ccc47254d\",\"content\":\"For bne04 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:14:41.983",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §11§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:14:42.006",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bne04\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1316,\"memories\":[],\"missingObjectIds\":[\"mem_fc6b2593be2ece4f5735612ccc47254d\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_fc6b2593be2ece4f5735612ccc47254d\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-8"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "bne05",
+   "first": "mem_9e64142e4da958543ce3a54e3b501bab",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_9e64142e4da958543ce3a54e3b501bab --operator op-h277",
+    "start": "17:14:43.025",
+    "end": "17:14:43.062",
+    "startMs": 1798564483025,
+    "endMs": 1798564483062,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_9e64142e4da958543ce3a54e3b501bab\",\"content\":\"For bne05 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:42.984",
+    "end": "17:14:43.091",
+    "startMs": 1798564482984,
+    "endMs": 1798564483091,
+    "answer": "TOOL SAID:  Error: The object was retracted; read again and choose a live object. Re-read mem_9e64142e4da958543ce3a54e3b501bab with eidnara_memory get, then retry."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:43.025",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_9e64142e4da958543ce3a54e3b501bab\",\"content\":\"For bne05 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:14:43.067",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §14§ Error: The object was retracted; read again "
+    },
+    {
+     "at": "17:14:43.090",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bne05\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1322,\"memories\":[],\"missingObjectIds\":[\"mem_9e64142e4da958543ce3a54e3b501bab\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_9e64142e4da958543ce3a54e3b501bab\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-10"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "bne06",
+   "first": "mem_014e6816f4fa09b8ecafd8bc9241ad58",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_014e6816f4fa09b8ecafd8bc9241ad58 --operator op-h277",
+    "start": "17:14:44.052",
+    "end": "17:14:44.073",
+    "startMs": 1798564484052,
+    "endMs": 1798564484073,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_014e6816f4fa09b8ecafd8bc9241ad58\",\"content\":\"For bne06 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:44.153",
+    "end": "17:14:44.259",
+    "startMs": 1798564484153,
+    "endMs": 1798564484259,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_014e6816f4fa09b8ecafd8bc9241ad58"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:44.188",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_014e6816f4fa09b8ecafd8bc9241ad58\",\"content\":\"For bne06 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:14:44.221",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §17§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:14:44.244",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bne06\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1328,\"memories\":[],\"missingObjectIds\":[\"mem_014e6816f4fa09b8ecafd8bc9241ad58\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_014e6816f4fa09b8ecafd8bc9241ad58\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-12"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "bne07",
+   "first": "mem_6c2a494522f33e4642d559220c356708",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_6c2a494522f33e4642d559220c356708 --operator op-h277",
+    "start": "17:14:45.321",
+    "end": "17:14:45.352",
+    "startMs": 1798564485321,
+    "endMs": 1798564485352,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_6c2a494522f33e4642d559220c356708\",\"content\":\"For bne07 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:45.221",
+    "end": "17:14:45.326",
+    "startMs": 1798564485221,
+    "endMs": 1798564485326,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":1331,\"knownAsOf\":1331,\"objectId\":\"mem_1d60b4f682dc0990c055b6760e44a9c7\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_1d60b4f682dc0990c055b6760e44a9c7\",\"mem_6c2a494522f33e4642d559220c356708\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:45.255",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_6c2a494522f33e4642d559220c356708\",\"content\":\"For bne07 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:14:45.295",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §20§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:14:45.318",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bne07\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1335,\"memories\":[],\"missingObjectIds\":[\"mem_6c2a494522f33e4642d559220c356708\",\"mem_1d60b4f682dc0990c055b6760e44a9c7\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_6c2a494522f33e4642d559220c356708\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-14"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "bne08",
+   "first": "mem_eecf50f6663fb758c613708031023384",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_eecf50f6663fb758c613708031023384 --operator op-h277",
+    "start": "17:14:46.313",
+    "end": "17:14:46.336",
+    "startMs": 1798564486313,
+    "endMs": 1798564486336,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_eecf50f6663fb758c613708031023384\",\"content\":\"For bne08 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:46.565",
+    "end": "17:14:46.671",
+    "startMs": 1798564486565,
+    "endMs": 1798564486671,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_eecf50f6663fb758c613708031023384"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:46.600",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_eecf50f6663fb758c613708031023384\",\"content\":\"For bne08 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:14:46.632",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §23§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:14:46.655",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bne08\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1341,\"memories\":[],\"missingObjectIds\":[\"mem_eecf50f6663fb758c613708031023384\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_eecf50f6663fb758c613708031023384\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-16"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "bne09",
+   "first": "mem_7bd3a21484228aa58841cf9ac51495a6",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_7bd3a21484228aa58841cf9ac51495a6 --operator op-h277",
+    "start": "17:14:47.886",
+    "end": "17:14:47.919",
+    "startMs": 1798564487886,
+    "endMs": 1798564487919,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_7bd3a21484228aa58841cf9ac51495a6\",\"content\":\"For bne09 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:47.635",
+    "end": "17:14:47.741",
+    "startMs": 1798564487635,
+    "endMs": 1798564487741,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":1346,\"knownAsOf\":1346,\"objectId\":\"mem_787334919122050e5a92a830ee765202\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_787334919122050e5a92a830ee765202\",\"mem_7bd3a21484228aa58841cf9ac51495a6\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:47.675",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_7bd3a21484228aa58841cf9ac51495a6\",\"content\":\"For bne09 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:14:47.714",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §26§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:14:47.737",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bne09\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1350,\"memories\":[],\"missingObjectIds\":[\"mem_7bd3a21484228aa58841cf9ac51495a6\",\"mem_787334919122050e5a92a830ee765202\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_7bd3a21484228aa58841cf9ac51495a6\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-18"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "bne10",
+   "first": "mem_560a27894db933ca553ccee43cb712ee",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_560a27894db933ca553ccee43cb712ee --operator op-h277",
+    "start": "17:14:48.883",
+    "end": "17:14:48.909",
+    "startMs": 1798564488883,
+    "endMs": 1798564488909,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_560a27894db933ca553ccee43cb712ee\",\"content\":\"For bne10 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:49.484",
+    "end": "17:14:49.590",
+    "startMs": 1798564489484,
+    "endMs": 1798564489590,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_560a27894db933ca553ccee43cb712ee"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:49.520",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_560a27894db933ca553ccee43cb712ee\",\"content\":\"For bne10 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:14:49.552",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §29§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:14:49.575",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bne10\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1356,\"memories\":[],\"missingObjectIds\":[\"mem_560a27894db933ca553ccee43cb712ee\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_560a27894db933ca553ccee43cb712ee\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-20"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "bne11",
+   "first": "mem_4565449eacad95275db00870425246c2",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_4565449eacad95275db00870425246c2 --operator op-h277",
+    "start": "17:14:51.156",
+    "end": "17:14:51.185",
+    "startMs": 1798564491156,
+    "endMs": 1798564491185,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_4565449eacad95275db00870425246c2\",\"content\":\"For bne11 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:50.555",
+    "end": "17:14:50.661",
+    "startMs": 1798564490555,
+    "endMs": 1798564490661,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":1359,\"knownAsOf\":1359,\"objectId\":\"mem_c5b7f3671c31bc8ca6c7350c4b4a948e\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_4565449eacad95275db00870425246c2\",\"mem_c5b7f3671c31bc8ca6c7350c4b4a948e\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:50.596",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_4565449eacad95275db00870425246c2\",\"content\":\"For bne11 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:14:50.636",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §32§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:14:50.659",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bne11\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1363,\"memories\":[],\"missingObjectIds\":[\"mem_4565449eacad95275db00870425246c2\",\"mem_c5b7f3671c31bc8ca6c7350c4b4a948e\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_4565449eacad95275db00870425246c2\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-22"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "bne12",
+   "first": "mem_e82b37e11000b74eb818d2354dbc6e5d",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_e82b37e11000b74eb818d2354dbc6e5d --operator op-h277",
+    "start": "17:14:52.149",
+    "end": "17:14:52.179",
+    "startMs": 1798564492149,
+    "endMs": 1798564492179,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_e82b37e11000b74eb818d2354dbc6e5d\",\"content\":\"For bne12 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:52.156",
+    "end": "17:14:52.262",
+    "startMs": 1798564492156,
+    "endMs": 1798564492262,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_e82b37e11000b74eb818d2354dbc6e5d"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:52.192",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_e82b37e11000b74eb818d2354dbc6e5d\",\"content\":\"For bne12 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:14:52.224",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §35§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:14:52.246",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bne12\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1372,\"memories\":[],\"missingObjectIds\":[\"mem_e82b37e11000b74eb818d2354dbc6e5d\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_e82b37e11000b74eb818d2354dbc6e5d\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-24"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "bne13",
+   "first": "mem_f68744f8fb05667b1b0e33497370e797",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_f68744f8fb05667b1b0e33497370e797 --operator op-h277",
+    "start": "17:14:53.334",
+    "end": "17:14:53.365",
+    "startMs": 1798564493334,
+    "endMs": 1798564493365,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_f68744f8fb05667b1b0e33497370e797\",\"content\":\"For bne13 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:53.329",
+    "end": "17:14:53.436",
+    "startMs": 1798564493329,
+    "endMs": 1798564493436,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_f68744f8fb05667b1b0e33497370e797"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:53.366",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_f68744f8fb05667b1b0e33497370e797\",\"content\":\"For bne13 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:14:53.398",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §38§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:14:53.420",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bne13\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1378,\"memories\":[],\"missingObjectIds\":[\"mem_f68744f8fb05667b1b0e33497370e797\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_f68744f8fb05667b1b0e33497370e797\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-26"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "bne14",
+   "first": "mem_dc706dc8ae637110977b6e04885821d3",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_dc706dc8ae637110977b6e04885821d3 --operator op-h277",
+    "start": "17:14:54.405",
+    "end": "17:14:54.433",
+    "startMs": 1798564494405,
+    "endMs": 1798564494433,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_dc706dc8ae637110977b6e04885821d3\",\"content\":\"For bne14 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:55.906",
+    "end": "17:14:56.013",
+    "startMs": 1798564495906,
+    "endMs": 1798564496013,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_dc706dc8ae637110977b6e04885821d3"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:55.945",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_dc706dc8ae637110977b6e04885821d3\",\"content\":\"For bne14 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:14:55.979",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §41§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:14:56.003",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bne14\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1384,\"memories\":[],\"missingObjectIds\":[\"mem_dc706dc8ae637110977b6e04885821d3\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_dc706dc8ae637110977b6e04885821d3\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-28"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "bners",
+   "first": "mem_c4bf422e376271cd0c7a2475d79934c9",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_c4bf422e376271cd0c7a2475d79934c9 --operator op-h277",
+    "start": "17:14:56.980",
+    "end": "17:14:57.008",
+    "startMs": 1798564496980,
+    "endMs": 1798564497008,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_c4bf422e376271cd0c7a2475d79934c9\",\"content\":\"For bners we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:59.132",
+    "end": "17:14:59.448",
+    "startMs": 1798564499132,
+    "endMs": 1798564499448,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_c4bf422e376271cd0c7a2475d79934c9"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:59.314",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_c4bf422e376271cd0c7a2475d79934c9\",\"content\":\"For bners we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:14:59.356",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §44§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:14:59.380",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bners\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1393,\"memories\":[],\"missingObjectIds\":[\"mem_c4bf422e376271cd0c7a2475d79934c9\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_c4bf422e376271cd0c7a2475d79934c9\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-2"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 3.6,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 5
+ },
+ "listAtCellEnd": {
+  "bne01": [],
+  "bne02": [],
+  "bne03": [],
+  "bne04": [],
+  "bne05": [],
+  "bne06": [],
+  "bne07": [],
+  "bne08": [],
+  "bne09": [],
+  "bne10": [],
+  "bne11": [],
+  "bne12": [],
+  "bne13": [],
+  "bne14": [],
+  "bners": []
+ },
+ "hostRelaunches": [
+  "17:15:00.588 {\"request_id\":\"call-29\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 1314,
+   "told": [],
+   "per": {
+    "bne01": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne01?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne02": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne02?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne03": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne03?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne04": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne04?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne05": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne05?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne06": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne06?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne07": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne07?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne08": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne08?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne09": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne09?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne10": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne10?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne11": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne11?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne12": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne12?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne13": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne13?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne14": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne14?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bners": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bners?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    }
+   }
+  },
+  "oc": {
+   "blockBytes": 7495,
+   "told": [],
+   "per": {
+    "bne01": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne01?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne02": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne02?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne03": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne03?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne04": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne04?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne05": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne05?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne06": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne06?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne07": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne07?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne08": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne08?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne09": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne09?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne10": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne10?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne11": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne11?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne12": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne12?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne13": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne13?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bne14": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bne14?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bners": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bners?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    }
+   }
+  }
+ },
+ "seconds": 41.9
+}

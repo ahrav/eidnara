@@ -1,0 +1,1662 @@
+{
+ "cell": "seed-mark-correct",
+ "kind": "host-seeded record",
+ "pair": "mark (stale) + correct",
+ "what": "Pi's person marks stale, the host corrects to birch",
+ "began": "2026-12-29T17:20:58.202Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "bse01",
+   "first": "mem_e0cfc44fe1a678d569e2bce35a2ca06d",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_e0cfc44fe1a678d569e2bce35a2ca06d --yes",
+    "start": "17:20:58.382",
+    "end": "17:20:58.663",
+    "startMs": 1798564858382,
+    "endMs": 1798564858663,
+    "answer": "[notify] ## Eidnara Memory: Not Applied\n\nmem_e0cfc44fe1a678d569e2bce35a2ca06d is an earlier version of mem_a633a8b873bda92024a335d17f2bdb28; this answer is for the newest.\n- mem_a633a8b873bda92024a335d17f2bdb28\n  not in block: For bse01 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_a633a8b873bda92024a335d17f2bdb28"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_e0cfc44fe1a678d569e2bce35a2ca06d@1 -> birch",
+    "start": "17:20:58.382",
+    "end": "17:20:58.395",
+    "startMs": 1798564858382,
+    "endMs": 1798564858395,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_a633a8b873bda92024a335d17f2bdb28\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [
+     "[notify] ## Eidnara Memory: Not Applied\n\nmem_e0cfc44fe1a678d569e2bce35a2ca06d is an earlier version of mem_a633a8b873bda92024a335d17f2bdb28; this answer is for the newest.\n- mem_a633a8b873bda92024a335d17f2bdb28\n  not in block: For bse01 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_a633a8b873bda92024a335d17f2bdb28"
+    ],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 198 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bse01\".\n- mem_a633a8b873bda92024a335d17f2bdb28\n  not in block: For bse01 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3005,\"memories\":[{\"objectId\":\"mem_a633a8b873bda92024a335d17f2bdb28\",\"category\":\"FACT\",\"content\":\"For bse01 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3005}],\"notes\":[\"mem_e0cfc44fe1a678d569e2bce35a2ca06d is an earlier version of mem_a633a8b873bda92024a335d17f2bdb28; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_e0cfc44fe1a678d569e2bce35a2ca06d is an earlier version of mem_a633a8b873bda92024a335d17f2bdb28; this answer is for the newest.\n- mem_a633a8b873bda92024a335d17f2bdb28\n  not in block: For bse01 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_e0cfc44fe1a678d569e2bce35a2ca06d",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_e0cfc44fe1a678d569e2bce35a2ca06d",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bse01 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bse01 we use birch.",
+     "steps": [
+      {
+       "key": "mem_e0cfc44fe1a678d569e2bce35a2ca06d",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bse01 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "bse02",
+   "first": "mem_11f77de6387a246959b44b3d48982cc2",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_11f77de6387a246959b44b3d48982cc2 --yes",
+    "start": "17:21:00.001",
+    "end": "17:21:00.266",
+    "startMs": 1798564860001,
+    "endMs": 1798564860266,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_11f77de6387a246959b44b3d48982cc2\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3008."
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_11f77de6387a246959b44b3d48982cc2@1 -> birch",
+    "start": "17:21:00.016",
+    "end": "17:21:00.028",
+    "startMs": 1798564860016,
+    "endMs": 1798564860028,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_3f38ff24f99b2b2d677ba4782fcf9f46\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_11f77de6387a246959b44b3d48982cc2\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3008."
+    ],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 198 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bse02\".\n- mem_3f38ff24f99b2b2d677ba4782fcf9f46\n  not in block: For bse02 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3009,\"memories\":[{\"objectId\":\"mem_3f38ff24f99b2b2d677ba4782fcf9f46\",\"category\":\"FACT\",\"content\":\"For bse02 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3009}],\"notes\":[\"mem_11f77de6387a246959b44b3d48982cc2 is an earlier version of mem_3f38ff24f99b2b2d677ba4782fcf9f46; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_11f77de6387a246959b44b3d48982cc2 is an earlier version of mem_3f38ff24f99b2b2d677ba4782fcf9f46; this answer is for the newest.\n- mem_3f38ff24f99b2b2d677ba4782fcf9f46\n  not in block: For bse02 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_11f77de6387a246959b44b3d48982cc2",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_11f77de6387a246959b44b3d48982cc2",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bse02 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bse02 we use birch.",
+     "steps": [
+      {
+       "key": "mem_11f77de6387a246959b44b3d48982cc2",
+       "outcome": "changed",
+       "request_id": "call-7",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bse02 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-8",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "bse03",
+   "first": "mem_12679a6f52b35f7e20ee10f689136a3f",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_12679a6f52b35f7e20ee10f689136a3f --yes",
+    "start": "17:21:01.398",
+    "end": "17:21:01.673",
+    "startMs": 1798564861398,
+    "endMs": 1798564861673,
+    "answer": "[notify] ## Eidnara Memory: Not Applied\n\nmem_12679a6f52b35f7e20ee10f689136a3f is an earlier version of mem_ef36e55492660857fa9072789cea2ed6; this answer is for the newest.\n- mem_ef36e55492660857fa9072789cea2ed6\n  not in block: For bse03 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_ef36e55492660857fa9072789cea2ed6"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_12679a6f52b35f7e20ee10f689136a3f@1 -> birch",
+    "start": "17:21:01.383",
+    "end": "17:21:01.396",
+    "startMs": 1798564861383,
+    "endMs": 1798564861396,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_ef36e55492660857fa9072789cea2ed6\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [
+     "[notify] ## Eidnara Memory: Not Applied\n\nmem_12679a6f52b35f7e20ee10f689136a3f is an earlier version of mem_ef36e55492660857fa9072789cea2ed6; this answer is for the newest.\n- mem_ef36e55492660857fa9072789cea2ed6\n  not in block: For bse03 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_ef36e55492660857fa9072789cea2ed6"
+    ],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 198 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bse03\".\n- mem_ef36e55492660857fa9072789cea2ed6\n  not in block: For bse03 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3012,\"memories\":[{\"objectId\":\"mem_ef36e55492660857fa9072789cea2ed6\",\"category\":\"FACT\",\"content\":\"For bse03 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3012}],\"notes\":[\"mem_12679a6f52b35f7e20ee10f689136a3f is an earlier version of mem_ef36e55492660857fa9072789cea2ed6; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_12679a6f52b35f7e20ee10f689136a3f is an earlier version of mem_ef36e55492660857fa9072789cea2ed6; this answer is for the newest.\n- mem_ef36e55492660857fa9072789cea2ed6\n  not in block: For bse03 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_12679a6f52b35f7e20ee10f689136a3f",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_12679a6f52b35f7e20ee10f689136a3f",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bse03 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bse03 we use birch.",
+     "steps": [
+      {
+       "key": "mem_12679a6f52b35f7e20ee10f689136a3f",
+       "outcome": "changed",
+       "request_id": "call-11",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bse03 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-12",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "bse04",
+   "first": "mem_77e831d62494e9ef4e84116d0128c5b4",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_77e831d62494e9ef4e84116d0128c5b4 --yes",
+    "start": "17:21:02.776",
+    "end": "17:21:03.040",
+    "startMs": 1798564862776,
+    "endMs": 1798564863040,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_77e831d62494e9ef4e84116d0128c5b4\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3015."
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_77e831d62494e9ef4e84116d0128c5b4@1 -> birch",
+    "start": "17:21:02.817",
+    "end": "17:21:02.830",
+    "startMs": 1798564862817,
+    "endMs": 1798564862830,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_e8161e9eb15a7a7229ffb299ea88a4cb\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_77e831d62494e9ef4e84116d0128c5b4\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3015."
+    ],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 198 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bse04\".\n- mem_e8161e9eb15a7a7229ffb299ea88a4cb\n  not in block: For bse04 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3018,\"memories\":[{\"objectId\":\"mem_e8161e9eb15a7a7229ffb299ea88a4cb\",\"category\":\"FACT\",\"content\":\"For bse04 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3018}],\"notes\":[\"mem_77e831d62494e9ef4e84116d0128c5b4 is an earlier version of mem_e8161e9eb15a7a7229ffb299ea88a4cb; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_77e831d62494e9ef4e84116d0128c5b4 is an earlier version of mem_e8161e9eb15a7a7229ffb299ea88a4cb; this answer is for the newest.\n- mem_e8161e9eb15a7a7229ffb299ea88a4cb\n  not in block: For bse04 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_77e831d62494e9ef4e84116d0128c5b4",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_77e831d62494e9ef4e84116d0128c5b4",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bse04 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bse04 we use birch.",
+     "steps": [
+      {
+       "key": "mem_77e831d62494e9ef4e84116d0128c5b4",
+       "outcome": "changed",
+       "request_id": "call-15",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bse04 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-16",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "bse05",
+   "first": "mem_94f9444dbc6758fc42948d2cbca2d17a",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_94f9444dbc6758fc42948d2cbca2d17a --yes",
+    "start": "17:21:04.179",
+    "end": "17:21:04.452",
+    "startMs": 1798564864179,
+    "endMs": 1798564864452,
+    "answer": "[notify] ## Eidnara Memory: Not Applied\n\nmem_94f9444dbc6758fc42948d2cbca2d17a is an earlier version of mem_696c840c6194eb86b6a51f52bf7c2aad; this answer is for the newest.\n- mem_696c840c6194eb86b6a51f52bf7c2aad\n  not in block: For bse05 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_696c840c6194eb86b6a51f52bf7c2aad"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_94f9444dbc6758fc42948d2cbca2d17a@1 -> birch",
+    "start": "17:21:04.138",
+    "end": "17:21:04.150",
+    "startMs": 1798564864138,
+    "endMs": 1798564864150,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_696c840c6194eb86b6a51f52bf7c2aad\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [
+     "[notify] ## Eidnara Memory: Not Applied\n\nmem_94f9444dbc6758fc42948d2cbca2d17a is an earlier version of mem_696c840c6194eb86b6a51f52bf7c2aad; this answer is for the newest.\n- mem_696c840c6194eb86b6a51f52bf7c2aad\n  not in block: For bse05 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_696c840c6194eb86b6a51f52bf7c2aad"
+    ],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 198 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bse05\".\n- mem_696c840c6194eb86b6a51f52bf7c2aad\n  not in block: For bse05 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3021,\"memories\":[{\"objectId\":\"mem_696c840c6194eb86b6a51f52bf7c2aad\",\"category\":\"FACT\",\"content\":\"For bse05 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3021}],\"notes\":[\"mem_94f9444dbc6758fc42948d2cbca2d17a is an earlier version of mem_696c840c6194eb86b6a51f52bf7c2aad; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_94f9444dbc6758fc42948d2cbca2d17a is an earlier version of mem_696c840c6194eb86b6a51f52bf7c2aad; this answer is for the newest.\n- mem_696c840c6194eb86b6a51f52bf7c2aad\n  not in block: For bse05 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_94f9444dbc6758fc42948d2cbca2d17a",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_94f9444dbc6758fc42948d2cbca2d17a",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bse05 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bse05 we use birch.",
+     "steps": [
+      {
+       "key": "mem_94f9444dbc6758fc42948d2cbca2d17a",
+       "outcome": "changed",
+       "request_id": "call-19",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bse05 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-20",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "bse06",
+   "first": "mem_ad451adfff5cd730a3aa7fe7d37f4694",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_ad451adfff5cd730a3aa7fe7d37f4694 --yes",
+    "start": "17:21:05.550",
+    "end": "17:21:05.819",
+    "startMs": 1798564865550,
+    "endMs": 1798564865819,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_ad451adfff5cd730a3aa7fe7d37f4694\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3024."
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_ad451adfff5cd730a3aa7fe7d37f4694@1 -> birch",
+    "start": "17:21:05.651",
+    "end": "17:21:05.664",
+    "startMs": 1798564865651,
+    "endMs": 1798564865664,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_f6765d79b512501a62540e468336c7a8\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_ad451adfff5cd730a3aa7fe7d37f4694\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3024."
+    ],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 198 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bse06\".\n- mem_f6765d79b512501a62540e468336c7a8\n  not in block: For bse06 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3025,\"memories\":[{\"objectId\":\"mem_f6765d79b512501a62540e468336c7a8\",\"category\":\"FACT\",\"content\":\"For bse06 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3025}],\"notes\":[\"mem_ad451adfff5cd730a3aa7fe7d37f4694 is an earlier version of mem_f6765d79b512501a62540e468336c7a8; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_ad451adfff5cd730a3aa7fe7d37f4694 is an earlier version of mem_f6765d79b512501a62540e468336c7a8; this answer is for the newest.\n- mem_f6765d79b512501a62540e468336c7a8\n  not in block: For bse06 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_ad451adfff5cd730a3aa7fe7d37f4694",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_ad451adfff5cd730a3aa7fe7d37f4694",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bse06 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bse06 we use birch.",
+     "steps": [
+      {
+       "key": "mem_ad451adfff5cd730a3aa7fe7d37f4694",
+       "outcome": "changed",
+       "request_id": "call-23",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bse06 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-24",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "bse07",
+   "first": "mem_f97d446ef75da5a57ced08fd50a6314a",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_f97d446ef75da5a57ced08fd50a6314a --yes",
+    "start": "17:21:07.020",
+    "end": "17:21:07.291",
+    "startMs": 1798564867020,
+    "endMs": 1798564867291,
+    "answer": "[notify] ## Eidnara Memory: Not Applied\n\nmem_f97d446ef75da5a57ced08fd50a6314a is an earlier version of mem_ff5593af3bd9e7663c5211edbdce5ac8; this answer is for the newest.\n- mem_ff5593af3bd9e7663c5211edbdce5ac8\n  not in block: For bse07 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_ff5593af3bd9e7663c5211edbdce5ac8"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_f97d446ef75da5a57ced08fd50a6314a@1 -> birch",
+    "start": "17:21:06.920",
+    "end": "17:21:06.932",
+    "startMs": 1798564866920,
+    "endMs": 1798564866932,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_ff5593af3bd9e7663c5211edbdce5ac8\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [
+     "[notify] ## Eidnara Memory: Not Applied\n\nmem_f97d446ef75da5a57ced08fd50a6314a is an earlier version of mem_ff5593af3bd9e7663c5211edbdce5ac8; this answer is for the newest.\n- mem_ff5593af3bd9e7663c5211edbdce5ac8\n  not in block: For bse07 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_ff5593af3bd9e7663c5211edbdce5ac8"
+    ],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 198 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bse07\".\n- mem_ff5593af3bd9e7663c5211edbdce5ac8\n  not in block: For bse07 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3028,\"memories\":[{\"objectId\":\"mem_ff5593af3bd9e7663c5211edbdce5ac8\",\"category\":\"FACT\",\"content\":\"For bse07 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3028}],\"notes\":[\"mem_f97d446ef75da5a57ced08fd50a6314a is an earlier version of mem_ff5593af3bd9e7663c5211edbdce5ac8; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_f97d446ef75da5a57ced08fd50a6314a is an earlier version of mem_ff5593af3bd9e7663c5211edbdce5ac8; this answer is for the newest.\n- mem_ff5593af3bd9e7663c5211edbdce5ac8\n  not in block: For bse07 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_f97d446ef75da5a57ced08fd50a6314a",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_f97d446ef75da5a57ced08fd50a6314a",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bse07 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bse07 we use birch.",
+     "steps": [
+      {
+       "key": "mem_f97d446ef75da5a57ced08fd50a6314a",
+       "outcome": "changed",
+       "request_id": "call-27",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bse07 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-28",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "bse08",
+   "first": "mem_2267b5b17d01ed0ee9724a2dbbaf2b53",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_2267b5b17d01ed0ee9724a2dbbaf2b53 --yes",
+    "start": "17:21:08.392",
+    "end": "17:21:08.656",
+    "startMs": 1798564868392,
+    "endMs": 1798564868656,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_2267b5b17d01ed0ee9724a2dbbaf2b53\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3032."
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_2267b5b17d01ed0ee9724a2dbbaf2b53@1 -> birch",
+    "start": "17:21:08.642",
+    "end": "17:21:08.656",
+    "startMs": 1798564868642,
+    "endMs": 1798564868656,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_d58ded80d3e6fe4b1efdbb6f48a6c142\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_2267b5b17d01ed0ee9724a2dbbaf2b53\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3032."
+    ],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 198 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bse08\".\n- mem_d58ded80d3e6fe4b1efdbb6f48a6c142\n  not in block: For bse08 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3033,\"memories\":[{\"objectId\":\"mem_d58ded80d3e6fe4b1efdbb6f48a6c142\",\"category\":\"FACT\",\"content\":\"For bse08 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3033}],\"notes\":[\"mem_2267b5b17d01ed0ee9724a2dbbaf2b53 is an earlier version of mem_d58ded80d3e6fe4b1efdbb6f48a6c142; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_2267b5b17d01ed0ee9724a2dbbaf2b53 is an earlier version of mem_d58ded80d3e6fe4b1efdbb6f48a6c142; this answer is for the newest.\n- mem_d58ded80d3e6fe4b1efdbb6f48a6c142\n  not in block: For bse08 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_2267b5b17d01ed0ee9724a2dbbaf2b53",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_2267b5b17d01ed0ee9724a2dbbaf2b53",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bse08 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bse08 we use birch.",
+     "steps": [
+      {
+       "key": "mem_2267b5b17d01ed0ee9724a2dbbaf2b53",
+       "outcome": "changed",
+       "request_id": "call-31",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bse08 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-32",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "bse09",
+   "first": "mem_4f975ad3ccf09fe459bcf7ade9e3c55b",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_4f975ad3ccf09fe459bcf7ade9e3c55b --yes",
+    "start": "17:21:10.008",
+    "end": "17:21:10.280",
+    "startMs": 1798564870008,
+    "endMs": 1798564870280,
+    "answer": "[notify] ## Eidnara Memory: Not Applied\n\nmem_4f975ad3ccf09fe459bcf7ade9e3c55b is an earlier version of mem_7dd62ae0ec82e61a84ff033b2b32f3a6; this answer is for the newest.\n- mem_7dd62ae0ec82e61a84ff033b2b32f3a6\n  not in block: For bse09 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_7dd62ae0ec82e61a84ff033b2b32f3a6"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_4f975ad3ccf09fe459bcf7ade9e3c55b@1 -> birch",
+    "start": "17:21:09.757",
+    "end": "17:21:09.771",
+    "startMs": 1798564869757,
+    "endMs": 1798564869771,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_7dd62ae0ec82e61a84ff033b2b32f3a6\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [
+     "[notify] ## Eidnara Memory: Not Applied\n\nmem_4f975ad3ccf09fe459bcf7ade9e3c55b is an earlier version of mem_7dd62ae0ec82e61a84ff033b2b32f3a6; this answer is for the newest.\n- mem_7dd62ae0ec82e61a84ff033b2b32f3a6\n  not in block: For bse09 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_7dd62ae0ec82e61a84ff033b2b32f3a6"
+    ],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 198 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bse09\".\n- mem_7dd62ae0ec82e61a84ff033b2b32f3a6\n  not in block: For bse09 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3036,\"memories\":[{\"objectId\":\"mem_7dd62ae0ec82e61a84ff033b2b32f3a6\",\"category\":\"FACT\",\"content\":\"For bse09 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3036}],\"notes\":[\"mem_4f975ad3ccf09fe459bcf7ade9e3c55b is an earlier version of mem_7dd62ae0ec82e61a84ff033b2b32f3a6; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_4f975ad3ccf09fe459bcf7ade9e3c55b is an earlier version of mem_7dd62ae0ec82e61a84ff033b2b32f3a6; this answer is for the newest.\n- mem_7dd62ae0ec82e61a84ff033b2b32f3a6\n  not in block: For bse09 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_4f975ad3ccf09fe459bcf7ade9e3c55b",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_4f975ad3ccf09fe459bcf7ade9e3c55b",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bse09 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bse09 we use birch.",
+     "steps": [
+      {
+       "key": "mem_4f975ad3ccf09fe459bcf7ade9e3c55b",
+       "outcome": "changed",
+       "request_id": "call-35",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bse09 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-36",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "bse10",
+   "first": "mem_38654576fa9b6123f5a56babe77c675b",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_38654576fa9b6123f5a56babe77c675b --yes",
+    "start": "17:21:11.379",
+    "end": "17:21:11.644",
+    "startMs": 1798564871379,
+    "endMs": 1798564871644,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_38654576fa9b6123f5a56babe77c675b\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3039."
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_38654576fa9b6123f5a56babe77c675b@1 -> birch",
+    "start": "17:21:11.979",
+    "end": "17:21:11.992",
+    "startMs": 1798564871979,
+    "endMs": 1798564871992,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_60b0b8edb29f32ec990d9c9bef303198\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_38654576fa9b6123f5a56babe77c675b\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3039."
+    ],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 198 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bse10\".\n- mem_60b0b8edb29f32ec990d9c9bef303198\n  not in block: For bse10 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3040,\"memories\":[{\"objectId\":\"mem_60b0b8edb29f32ec990d9c9bef303198\",\"category\":\"FACT\",\"content\":\"For bse10 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3040}],\"notes\":[\"mem_38654576fa9b6123f5a56babe77c675b is an earlier version of mem_60b0b8edb29f32ec990d9c9bef303198; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_38654576fa9b6123f5a56babe77c675b is an earlier version of mem_60b0b8edb29f32ec990d9c9bef303198; this answer is for the newest.\n- mem_60b0b8edb29f32ec990d9c9bef303198\n  not in block: For bse10 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_38654576fa9b6123f5a56babe77c675b",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_38654576fa9b6123f5a56babe77c675b",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bse10 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bse10 we use birch.",
+     "steps": [
+      {
+       "key": "mem_38654576fa9b6123f5a56babe77c675b",
+       "outcome": "changed",
+       "request_id": "call-39",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bse10 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-40",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "bse11",
+   "first": "mem_47baea60e5145927486e49a67d2afb70",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_47baea60e5145927486e49a67d2afb70 --yes",
+    "start": "17:21:13.694",
+    "end": "17:21:13.963",
+    "startMs": 1798564873694,
+    "endMs": 1798564873963,
+    "answer": "[notify] ## Eidnara Memory: Not Applied\n\nmem_47baea60e5145927486e49a67d2afb70 is an earlier version of mem_2fdab306049c5707f585ce9d9c72ba42; this answer is for the newest.\n- mem_2fdab306049c5707f585ce9d9c72ba42\n  not in block: For bse11 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_2fdab306049c5707f585ce9d9c72ba42"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_47baea60e5145927486e49a67d2afb70@1 -> birch",
+    "start": "17:21:13.093",
+    "end": "17:21:13.105",
+    "startMs": 1798564873093,
+    "endMs": 1798564873105,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_2fdab306049c5707f585ce9d9c72ba42\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [
+     "[notify] ## Eidnara Memory: Not Applied\n\nmem_47baea60e5145927486e49a67d2afb70 is an earlier version of mem_2fdab306049c5707f585ce9d9c72ba42; this answer is for the newest.\n- mem_2fdab306049c5707f585ce9d9c72ba42\n  not in block: For bse11 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_2fdab306049c5707f585ce9d9c72ba42"
+    ],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 198 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bse11\".\n- mem_2fdab306049c5707f585ce9d9c72ba42\n  not in block: For bse11 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3044,\"memories\":[{\"objectId\":\"mem_2fdab306049c5707f585ce9d9c72ba42\",\"category\":\"FACT\",\"content\":\"For bse11 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3044}],\"notes\":[\"mem_47baea60e5145927486e49a67d2afb70 is an earlier version of mem_2fdab306049c5707f585ce9d9c72ba42; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_47baea60e5145927486e49a67d2afb70 is an earlier version of mem_2fdab306049c5707f585ce9d9c72ba42; this answer is for the newest.\n- mem_2fdab306049c5707f585ce9d9c72ba42\n  not in block: For bse11 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_47baea60e5145927486e49a67d2afb70",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_47baea60e5145927486e49a67d2afb70",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bse11 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bse11 we use birch.",
+     "steps": [
+      {
+       "key": "mem_47baea60e5145927486e49a67d2afb70",
+       "outcome": "changed",
+       "request_id": "call-43",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bse11 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-44",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "bse12",
+   "first": "mem_4e66d68e7f1104c0a17a24222d07370d",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_4e66d68e7f1104c0a17a24222d07370d --yes",
+    "start": "17:21:15.063",
+    "end": "17:21:15.327",
+    "startMs": 1798564875063,
+    "endMs": 1798564875327,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_4e66d68e7f1104c0a17a24222d07370d\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3047."
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_4e66d68e7f1104c0a17a24222d07370d@1 -> birch",
+    "start": "17:21:15.068",
+    "end": "17:21:15.082",
+    "startMs": 1798564875068,
+    "endMs": 1798564875082,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_243fd8731c1aa13bb8657553852c2c39\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_4e66d68e7f1104c0a17a24222d07370d\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3047."
+    ],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 198 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bse12\".\n- mem_243fd8731c1aa13bb8657553852c2c39\n  not in block: For bse12 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3048,\"memories\":[{\"objectId\":\"mem_243fd8731c1aa13bb8657553852c2c39\",\"category\":\"FACT\",\"content\":\"For bse12 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3048}],\"notes\":[\"mem_4e66d68e7f1104c0a17a24222d07370d is an earlier version of mem_243fd8731c1aa13bb8657553852c2c39; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_4e66d68e7f1104c0a17a24222d07370d is an earlier version of mem_243fd8731c1aa13bb8657553852c2c39; this answer is for the newest.\n- mem_243fd8731c1aa13bb8657553852c2c39\n  not in block: For bse12 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_4e66d68e7f1104c0a17a24222d07370d",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_4e66d68e7f1104c0a17a24222d07370d",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bse12 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bse12 we use birch.",
+     "steps": [
+      {
+       "key": "mem_4e66d68e7f1104c0a17a24222d07370d",
+       "outcome": "changed",
+       "request_id": "call-47",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bse12 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-48",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "bse13",
+   "first": "mem_e86504a245ade45842d2a56a9627c7ae",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_e86504a245ade45842d2a56a9627c7ae --yes",
+    "start": "17:21:16.431",
+    "end": "17:21:16.691",
+    "startMs": 1798564876431,
+    "endMs": 1798564876691,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Commit Refused\n\nThe named object does not exist, is not live, or is not scoped to this project. (invalid:not_found)"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_e86504a245ade45842d2a56a9627c7ae@1 -> birch",
+    "start": "17:21:16.426",
+    "end": "17:21:16.440",
+    "startMs": 1798564876426,
+    "endMs": 1798564876440,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_35d09204f926bae7b017e2f7f1142a47\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Commit Refused\n\nThe named object does not exist, is not live, or is not scoped to this project. (invalid:not_found)"
+    ],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 198 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bse13\".\n- mem_35d09204f926bae7b017e2f7f1142a47\n  not in block: For bse13 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3051,\"memories\":[{\"objectId\":\"mem_35d09204f926bae7b017e2f7f1142a47\",\"category\":\"FACT\",\"content\":\"For bse13 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3051}],\"notes\":[\"mem_e86504a245ade45842d2a56a9627c7ae is an earlier version of mem_35d09204f926bae7b017e2f7f1142a47; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_e86504a245ade45842d2a56a9627c7ae is an earlier version of mem_35d09204f926bae7b017e2f7f1142a47; this answer is for the newest.\n- mem_35d09204f926bae7b017e2f7f1142a47\n  not in block: For bse13 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_e86504a245ade45842d2a56a9627c7ae",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_e86504a245ade45842d2a56a9627c7ae",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bse13 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bse13 we use birch.",
+     "steps": [
+      {
+       "key": "mem_e86504a245ade45842d2a56a9627c7ae",
+       "outcome": "changed",
+       "request_id": "call-51",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bse13 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-52",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "bse14",
+   "first": "mem_6147caf2c204ea05d095ac1c57ad6863",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_6147caf2c204ea05d095ac1c57ad6863 --yes",
+    "start": "17:21:17.794",
+    "end": "17:21:18.058",
+    "startMs": 1798564877794,
+    "endMs": 1798564878058,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_6147caf2c204ea05d095ac1c57ad6863\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3054."
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_6147caf2c204ea05d095ac1c57ad6863@1 -> birch",
+    "start": "17:21:19.296",
+    "end": "17:21:19.309",
+    "startMs": 1798564879296,
+    "endMs": 1798564879309,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_6e9f8566f8a411b48eb43f266e4a094e\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_6147caf2c204ea05d095ac1c57ad6863\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3054."
+    ],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 198 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bse14\".\n- mem_6e9f8566f8a411b48eb43f266e4a094e\n  not in block: For bse14 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3056,\"memories\":[{\"objectId\":\"mem_6e9f8566f8a411b48eb43f266e4a094e\",\"category\":\"FACT\",\"content\":\"For bse14 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3056}],\"notes\":[\"mem_6147caf2c204ea05d095ac1c57ad6863 is an earlier version of mem_6e9f8566f8a411b48eb43f266e4a094e; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_6147caf2c204ea05d095ac1c57ad6863 is an earlier version of mem_6e9f8566f8a411b48eb43f266e4a094e; this answer is for the newest.\n- mem_6e9f8566f8a411b48eb43f266e4a094e\n  not in block: For bse14 we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_6147caf2c204ea05d095ac1c57ad6863",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_6147caf2c204ea05d095ac1c57ad6863",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bse14 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bse14 we use birch.",
+     "steps": [
+      {
+       "key": "mem_6147caf2c204ea05d095ac1c57ad6863",
+       "outcome": "changed",
+       "request_id": "call-55",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bse14 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-56",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "bsers",
+   "first": "mem_de5a2c2df4bf342ca302149581557406",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "pi",
+    "act": "/eidnara-memory-mark mark_stale mem_de5a2c2df4bf342ca302149581557406 --yes",
+    "start": "17:21:20.413",
+    "end": "17:21:20.676",
+    "startMs": 1798564880413,
+    "endMs": 1798564880676,
+    "answer": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_de5a2c2df4bf342ca302149581557406\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3059."
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_de5a2c2df4bf342ca302149581557406@1 -> birch",
+    "start": "17:21:22.816",
+    "end": "17:21:22.830",
+    "startMs": 1798564882816,
+    "endMs": 1798564882830,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_55065396d8af40f7e16bbe31573ad1ac\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [
+     "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_de5a2c2df4bf342ca302149581557406\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #3059."
+    ],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "1 of 198 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bsers\".\n- mem_55065396d8af40f7e16bbe31573ad1ac\n  not in block: For bsers we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3063,\"memories\":[{\"objectId\":\"mem_55065396d8af40f7e16bbe31573ad1ac\",\"category\":\"FACT\",\"content\":\"For bsers we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":3063}],\"notes\":[\"mem_de5a2c2df4bf342ca302149581557406 is an earlier version of mem_55065396d8af40f7e16bbe31573ad1ac; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_de5a2c2df4bf342ca302149581557406 is an earlier version of mem_55065396d8af40f7e16bbe31573ad1ac; this answer is for the newest.\n- mem_55065396d8af40f7e16bbe31573ad1ac\n  not in block: For bsers we use birch.\n\n`show` reads the source of a captured memory alone; this one was written under the lineage host_h277.\n\nIt cannot enter the block: the block takes no memory of the kind FACT.",
+    "find": [
+     {
+      "key": "mem_de5a2c2df4bf342ca302149581557406",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_de5a2c2df4bf342ca302149581557406",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bsers we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bsers we use birch.",
+     "steps": [
+      {
+       "key": "mem_de5a2c2df4bf342ca302149581557406",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FACT",
+        "rationale": "",
+        "summary": "For bsers we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "host_h277",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 1.9,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 5
+ },
+ "listAtCellEnd": {
+  "bse01": [
+   "mem_a633a8b873bda92024a335d17f2bdb28 not in block: For bse01 we use birch."
+  ],
+  "bse02": [
+   "mem_3f38ff24f99b2b2d677ba4782fcf9f46 not in block: For bse02 we use birch."
+  ],
+  "bse03": [
+   "mem_ef36e55492660857fa9072789cea2ed6 not in block: For bse03 we use birch."
+  ],
+  "bse04": [
+   "mem_e8161e9eb15a7a7229ffb299ea88a4cb not in block: For bse04 we use birch."
+  ],
+  "bse05": [
+   "mem_696c840c6194eb86b6a51f52bf7c2aad not in block: For bse05 we use birch."
+  ],
+  "bse06": [
+   "mem_f6765d79b512501a62540e468336c7a8 not in block: For bse06 we use birch."
+  ],
+  "bse07": [
+   "mem_ff5593af3bd9e7663c5211edbdce5ac8 not in block: For bse07 we use birch."
+  ],
+  "bse08": [
+   "mem_d58ded80d3e6fe4b1efdbb6f48a6c142 not in block: For bse08 we use birch."
+  ],
+  "bse09": [
+   "mem_7dd62ae0ec82e61a84ff033b2b32f3a6 not in block: For bse09 we use birch."
+  ],
+  "bse10": [
+   "mem_60b0b8edb29f32ec990d9c9bef303198 not in block: For bse10 we use birch."
+  ],
+  "bse11": [
+   "mem_2fdab306049c5707f585ce9d9c72ba42 not in block: For bse11 we use birch."
+  ],
+  "bse12": [
+   "mem_243fd8731c1aa13bb8657553852c2c39 not in block: For bse12 we use birch."
+  ],
+  "bse13": [
+   "mem_35d09204f926bae7b017e2f7f1142a47 not in block: For bse13 we use birch."
+  ],
+  "bse14": [
+   "mem_6e9f8566f8a411b48eb43f266e4a094e not in block: For bse14 we use birch."
+  ],
+  "bsers": [
+   "mem_55065396d8af40f7e16bbe31573ad1ac not in block: For bsers we use birch."
+  ]
+ },
+ "hostRelaunches": [
+  "17:21:24.023 {\"request_id\":\"call-57\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 1314,
+   "told": [],
+   "per": {
+    "bse01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse01?\":\n\n[1] [memory] score=0.33 id=mem_a633a8b873bda92024a335d17f2bdb28 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse01 we use birch."
+    },
+    "bse02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse02?\":\n\n[1] [memory] score=0.33 id=mem_3f38ff24f99b2b2d677ba4782fcf9f46 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse02 we use birch."
+    },
+    "bse03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse03?\":\n\n[1] [memory] score=0.33 id=mem_ef36e55492660857fa9072789cea2ed6 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse03 we use birch."
+    },
+    "bse04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse04?\":\n\n[1] [memory] score=0.33 id=mem_e8161e9eb15a7a7229ffb299ea88a4cb category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse04 we use birch."
+    },
+    "bse05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse05?\":\n\n[1] [memory] score=0.33 id=mem_696c840c6194eb86b6a51f52bf7c2aad category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse05 we use birch."
+    },
+    "bse06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse06?\":\n\n[1] [memory] score=0.33 id=mem_f6765d79b512501a62540e468336c7a8 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse06 we use birch."
+    },
+    "bse07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse07?\":\n\n[1] [memory] score=0.33 id=mem_ff5593af3bd9e7663c5211edbdce5ac8 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse07 we use birch."
+    },
+    "bse08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse08?\":\n\n[1] [memory] score=0.33 id=mem_d58ded80d3e6fe4b1efdbb6f48a6c142 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse08 we use birch."
+    },
+    "bse09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse09?\":\n\n[1] [memory] score=0.33 id=mem_7dd62ae0ec82e61a84ff033b2b32f3a6 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse09 we use birch."
+    },
+    "bse10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse10?\":\n\n[1] [memory] score=0.33 id=mem_60b0b8edb29f32ec990d9c9bef303198 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse10 we use birch."
+    },
+    "bse11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse11?\":\n\n[1] [memory] score=0.33 id=mem_2fdab306049c5707f585ce9d9c72ba42 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse11 we use birch."
+    },
+    "bse12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse12?\":\n\n[1] [memory] score=0.33 id=mem_243fd8731c1aa13bb8657553852c2c39 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse12 we use birch."
+    },
+    "bse13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse13?\":\n\n[1] [memory] score=0.33 id=mem_35d09204f926bae7b017e2f7f1142a47 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse13 we use birch."
+    },
+    "bse14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse14?\":\n\n[1] [memory] score=0.33 id=mem_6e9f8566f8a411b48eb43f266e4a094e category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse14 we use birch."
+    },
+    "bsers": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsers?\":\n\n[1] [memory] score=0.33 id=mem_55065396d8af40f7e16bbe31573ad1ac category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsers we use birch."
+    }
+   }
+  },
+  "oc": {
+   "blockBytes": 7495,
+   "told": [],
+   "per": {
+    "bse01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse01?\":\n\n[1] [memory] score=0.33 id=mem_a633a8b873bda92024a335d17f2bdb28 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse01 we use birch."
+    },
+    "bse02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse02?\":\n\n[1] [memory] score=0.33 id=mem_3f38ff24f99b2b2d677ba4782fcf9f46 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse02 we use birch."
+    },
+    "bse03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse03?\":\n\n[1] [memory] score=0.33 id=mem_ef36e55492660857fa9072789cea2ed6 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse03 we use birch."
+    },
+    "bse04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse04?\":\n\n[1] [memory] score=0.33 id=mem_e8161e9eb15a7a7229ffb299ea88a4cb category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse04 we use birch."
+    },
+    "bse05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse05?\":\n\n[1] [memory] score=0.33 id=mem_696c840c6194eb86b6a51f52bf7c2aad category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse05 we use birch."
+    },
+    "bse06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse06?\":\n\n[1] [memory] score=0.33 id=mem_f6765d79b512501a62540e468336c7a8 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse06 we use birch."
+    },
+    "bse07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse07?\":\n\n[1] [memory] score=0.33 id=mem_ff5593af3bd9e7663c5211edbdce5ac8 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse07 we use birch."
+    },
+    "bse08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse08?\":\n\n[1] [memory] score=0.33 id=mem_d58ded80d3e6fe4b1efdbb6f48a6c142 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse08 we use birch."
+    },
+    "bse09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse09?\":\n\n[1] [memory] score=0.33 id=mem_7dd62ae0ec82e61a84ff033b2b32f3a6 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse09 we use birch."
+    },
+    "bse10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse10?\":\n\n[1] [memory] score=0.33 id=mem_60b0b8edb29f32ec990d9c9bef303198 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse10 we use birch."
+    },
+    "bse11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse11?\":\n\n[1] [memory] score=0.33 id=mem_2fdab306049c5707f585ce9d9c72ba42 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse11 we use birch."
+    },
+    "bse12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse12?\":\n\n[1] [memory] score=0.33 id=mem_243fd8731c1aa13bb8657553852c2c39 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse12 we use birch."
+    },
+    "bse13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse13?\":\n\n[1] [memory] score=0.33 id=mem_35d09204f926bae7b017e2f7f1142a47 category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse13 we use birch."
+    },
+    "bse14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bse14?\":\n\n[1] [memory] score=0.33 id=mem_6e9f8566f8a411b48eb43f266e4a094e category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bse14 we use birch."
+    },
+    "bsers": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bsers?\":\n\n[1] [memory] score=0.33 id=mem_55065396d8af40f7e16bbe31573ad1ac category=FACT match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bsers we use birch."
+    }
+   }
+  }
+ },
+ "seconds": 44.9
+}

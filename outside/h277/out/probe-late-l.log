@@ -1,0 +1,7 @@
+17:17:23.124 llate01 d=-15: ["cedar"] captures=2
+17:17:28.885 llate02 d=-20: ["birch"] captures=2
+17:20:04.235 nothing typed: ["birch"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.
+17:20:07.102 the Pi window typed an unrelated line: ["birch"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.
+17:20:11.892 a new OpenCode window typed an unrelated line: ["cedar"] mem_8a0fcaed216b71bbe55b8b58dfb18fe9 block: User stated: For llate02 we use cedar.
+17:20:15.313 the OpenCode window that typed the correction typed an unrelated line (answered: The weather is fine.): ["cedar"] mem_8a0fcaed216b71bbe55b8b58dfb18fe9 block: User stated: For llate02 we use cedar.
+17:20:16.414 done; found=llate02

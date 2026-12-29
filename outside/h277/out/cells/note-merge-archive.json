@@ -1,0 +1,2131 @@
+{
+ "cell": "note-merge-archive",
+ "kind": "two tool notes",
+ "pair": "merge + archive one of the two",
+ "what": "Pi's agent merges both into birch, OpenCode's archives the first",
+ "began": "2026-12-29T17:13:48.827Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "bnd01",
+   "first": "mem_1a1644491a3c233ba3fe746a9f9facab",
+   "others": [
+    "mem_2601e049e0612873cefc0d33f2fe5233"
+   ],
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"merge\",\"objectIds\":[\"mem_1a1644491a3c233ba3fe746a9f9facab\",\"mem_2601e049e0612873cefc0d33f2fe5233\"],\"content\":\"For bnd01 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:52.817",
+    "end": "17:13:53.027",
+    "startMs": 1798564432817,
+    "endMs": 1798564433027,
+    "answer": "TOOL SAID:  {\"action\":\"merge\",\"outcome\":\"applied\",\"commitSeq\":1005,\"knownAsOf\":1005,\"objectId\":\"mem_a7beecaf3e1efdbef9efba6a8bffb508\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_1a1644491a3c233ba3fe746a9f9facab\",\"mem_2601e049e0612873cefc0d33f2fe5233\",\"mem_a7beecaf3e1efdbef9efba6a8bffb508\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"archive\",\"objectId\":\"mem_1a1644491a3c233ba3fe746a9f9facab\"}",
+    "start": "17:13:52.818",
+    "end": "17:13:53.668",
+    "startMs": 1798564432818,
+    "endMs": 1798564433668,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_1a1644491a3c233ba3fe746a9f9facab"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:13:52.881",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"merge\",\"objectIds\":[\"mem_1a1644491a3c233ba3fe746a9f9facab\",\"mem_2601e049e0612873cefc0d33f2fe5233\"],\"content\":\"For bnd01 we use birch.\",\"category\":\"AR"
+    },
+    {
+     "at": "17:13:52.950",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §2§ {\"action\":\"merge\",\"outcome\":\"applied\",\"commit"
+    },
+    {
+     "at": "17:13:52.979",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:13:53.503",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"archive\",\"objectId\":\"mem_1a1644491a3c233ba3fe746a9f9facab\"}"
+    },
+    {
+     "at": "17:13:53.621",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §2§ Error: memory not found or not visible from t"
+    }
+   ],
+   "after": {
+    "list": "1 of 89 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnd01\".\n- mem_a7beecaf3e1efdbef9efba6a8bffb508\n  not in block (written with the memory tool; a search finds it): For bnd01 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1026,\"memories\":[{\"objectId\":\"mem_a7beecaf3e1efdbef9efba6a8bffb508\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnd01 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1026}],\"notes\":[\"mem_1a1644491a3c233ba3fe746a9f9facab is an earlier version of mem_a7beecaf3e1efdbef9efba6a8bffb508; this answer is for the newest.\",\"mem_2601e049e0612873cefc0d33f2fe5233 is an earlier version of mem_a7beecaf3e1efdbef9efba6a8bffb508; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_1a1644491a3c233ba3fe746a9f9facab is an earlier version of mem_a7beecaf3e1efdbef9efba6a8bffb508; this answer is for the newest.\n- mem_a7beecaf3e1efdbef9efba6a8bffb508\n  not in block (written with the memory tool; a search finds it): For bnd01 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_a7beecaf3e1efdbef9efba6a8bffb508",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_a7beecaf3e1efdbef9efba6a8bffb508",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnd01 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnd01 we use birch.",
+     "steps": [
+      {
+       "key": "mem_a7beecaf3e1efdbef9efba6a8bffb508",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnd01 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "bnd02",
+   "first": "mem_56580bd9a7e66f9bc8e37173d523629a",
+   "others": [
+    "mem_63aedf900cb1bdd21a2c0d880ce89033"
+   ],
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"merge\",\"objectIds\":[\"mem_56580bd9a7e66f9bc8e37173d523629a\",\"mem_63aedf900cb1bdd21a2c0d880ce89033\"],\"content\":\"For bnd02 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:54.896",
+    "end": "17:13:55.002",
+    "startMs": 1798564434896,
+    "endMs": 1798564435002,
+    "answer": "TOOL SAID:  {\"action\":\"merge\",\"outcome\":\"applied\",\"commitSeq\":1036,\"knownAsOf\":1036,\"objectId\":\"mem_9b3ed0f77171d73a4945bc10318069b7\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_56580bd9a7e66f9bc8e37173d523629a\",\"mem_63aedf900cb1bdd21a2c0d880ce89033\",\"mem_9b3ed0f77171d73a4945bc10318069b7\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"archive\",\"objectId\":\"mem_56580bd9a7e66f9bc8e37173d523629a\"}",
+    "start": "17:13:54.911",
+    "end": "17:13:55.079",
+    "startMs": 1798564434911,
+    "endMs": 1798564435079,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_56580bd9a7e66f9bc8e37173d523629a"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:13:54.937",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"merge\",\"objectIds\":[\"mem_56580bd9a7e66f9bc8e37173d523629a\",\"mem_63aedf900cb1bdd21a2c0d880ce89033\"],\"content\":\"For bnd02 we use birch.\",\"category\":\"AR"
+    },
+    {
+     "at": "17:13:54.963",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"archive\",\"objectId\":\"mem_56580bd9a7e66f9bc8e37173d523629a\"}"
+    },
+    {
+     "at": "17:13:54.977",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §5§ {\"action\":\"merge\",\"outcome\":\"applied\",\"commit"
+    },
+    {
+     "at": "17:13:55.006",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:13:55.042",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §5§ Error: memory not found or not visible from t"
+    },
+    {
+     "at": "17:13:55.122",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 88 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnd02\".\n- mem_9b3ed0f77171d73a4945bc10318069b7\n  not in block (written with the memory tool; a search finds it): For bnd02 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1040,\"memories\":[{\"objectId\":\"mem_9b3ed0f77171d73a4945bc10318069b7\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnd02 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1040}],\"notes\":[\"mem_56580bd9a7e66f9bc8e37173d523629a is an earlier version of mem_9b3ed0f77171d73a4945bc10318069b7; this answer is for the newest.\",\"mem_63aedf900cb1bdd21a2c0d880ce89033 is an earlier version of mem_9b3ed0f77171d73a4945bc10318069b7; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_56580bd9a7e66f9bc8e37173d523629a is an earlier version of mem_9b3ed0f77171d73a4945bc10318069b7; this answer is for the newest.\n- mem_9b3ed0f77171d73a4945bc10318069b7\n  not in block (written with the memory tool; a search finds it): For bnd02 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_9b3ed0f77171d73a4945bc10318069b7",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_9b3ed0f77171d73a4945bc10318069b7",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnd02 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnd02 we use birch.",
+     "steps": [
+      {
+       "key": "mem_9b3ed0f77171d73a4945bc10318069b7",
+       "outcome": "changed",
+       "request_id": "call-7",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnd02 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-8",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "bnd03",
+   "first": "mem_34a4636766e3e0e6cb097fdea8c05c8a",
+   "others": [
+    "mem_d901f054a63ce93da542d11a9220fde5"
+   ],
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"merge\",\"objectIds\":[\"mem_34a4636766e3e0e6cb097fdea8c05c8a\",\"mem_d901f054a63ce93da542d11a9220fde5\"],\"content\":\"For bnd03 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:56.196",
+    "end": "17:13:56.303",
+    "startMs": 1798564436196,
+    "endMs": 1798564436303,
+    "answer": "TOOL SAID:  Error: The object was retracted; read again and choose a live object. Re-read mem_34a4636766e3e0e6cb097fdea8c05c8a, mem_d901f054a63ce93da542d11a9220fde5 with eidnara_memory get, then retry."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"archive\",\"objectId\":\"mem_34a4636766e3e0e6cb097fdea8c05c8a\"}",
+    "start": "17:13:56.181",
+    "end": "17:13:56.349",
+    "startMs": 1798564436181,
+    "endMs": 1798564436349,
+    "answer": "TOOL SAID:  {\"action\":\"archive\",\"outcome\":\"applied\",\"commitSeq\":1043,\"knownAsOf\":1043,\"objects\":[\"mem_34a4636766e3e0e6cb097fdea8c05c8a\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:13:56.234",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"archive\",\"objectId\":\"mem_34a4636766e3e0e6cb097fdea8c05c8a\"}"
+    },
+    {
+     "at": "17:13:56.239",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"merge\",\"objectIds\":[\"mem_34a4636766e3e0e6cb097fdea8c05c8a\",\"mem_d901f054a63ce93da542d11a9220fde5\"],\"content\":\"For bnd03 we use birch.\",\"category\":\"AR"
+    },
+    {
+     "at": "17:13:56.274",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §8§ Error: The object was retracted; read again a"
+    },
+    {
+     "at": "17:13:56.297",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:13:56.322",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §8§ {\"action\":\"archive\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:13:56.393",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 87 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnd03\".\n- mem_d901f054a63ce93da542d11a9220fde5\n  not in block (written with the memory tool; a search finds it): For bnd03 we use umber.",
+    "listValues": [
+     "umber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1047,\"memories\":[{\"objectId\":\"mem_d901f054a63ce93da542d11a9220fde5\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnd03 we use umber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1047}],\"missingObjectIds\":[\"mem_34a4636766e3e0e6cb097fdea8c05c8a\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_34a4636766e3e0e6cb097fdea8c05c8a\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_d901f054a63ce93da542d11a9220fde5",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_d901f054a63ce93da542d11a9220fde5",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnd03 we use umber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-11"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "bnd04",
+   "first": "mem_8add1fa77906565499ce720c634d9794",
+   "others": [
+    "mem_76cc0f3aa948fb4e5fa5aa9d68e9fc56"
+   ],
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"merge\",\"objectIds\":[\"mem_8add1fa77906565499ce720c634d9794\",\"mem_76cc0f3aa948fb4e5fa5aa9d68e9fc56\"],\"content\":\"For bnd04 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:57.479",
+    "end": "17:13:57.584",
+    "startMs": 1798564437479,
+    "endMs": 1798564437584,
+    "answer": "TOOL SAID:  {\"action\":\"merge\",\"outcome\":\"applied\",\"commitSeq\":1050,\"knownAsOf\":1050,\"objectId\":\"mem_4434e95df098e7da9af4c0233d1d4157\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_4434e95df098e7da9af4c0233d1d4157\",\"mem_76cc0f3aa948fb4e5fa5aa9d68e9fc56\",\"mem_8add1fa77906565499ce720c634d9794\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"archive\",\"objectId\":\"mem_8add1fa77906565499ce720c634d9794\"}",
+    "start": "17:13:57.519",
+    "end": "17:13:57.679",
+    "startMs": 1798564437519,
+    "endMs": 1798564437679,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_8add1fa77906565499ce720c634d9794"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:13:57.513",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"merge\",\"objectIds\":[\"mem_8add1fa77906565499ce720c634d9794\",\"mem_76cc0f3aa948fb4e5fa5aa9d68e9fc56\"],\"content\":\"For bnd04 we use birch.\",\"category\":\"AR"
+    },
+    {
+     "at": "17:13:57.553",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §11§ {\"action\":\"merge\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:13:57.580",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"archive\",\"objectId\":\"mem_8add1fa77906565499ce720c634d9794\"}"
+    },
+    {
+     "at": "17:13:57.584",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:13:57.652",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §11§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:13:57.725",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 86 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnd04\".\n- mem_4434e95df098e7da9af4c0233d1d4157\n  not in block (written with the memory tool; a search finds it): For bnd04 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1054,\"memories\":[{\"objectId\":\"mem_4434e95df098e7da9af4c0233d1d4157\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnd04 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1054}],\"notes\":[\"mem_8add1fa77906565499ce720c634d9794 is an earlier version of mem_4434e95df098e7da9af4c0233d1d4157; this answer is for the newest.\",\"mem_76cc0f3aa948fb4e5fa5aa9d68e9fc56 is an earlier version of mem_4434e95df098e7da9af4c0233d1d4157; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_8add1fa77906565499ce720c634d9794 is an earlier version of mem_4434e95df098e7da9af4c0233d1d4157; this answer is for the newest.\n- mem_4434e95df098e7da9af4c0233d1d4157\n  not in block (written with the memory tool; a search finds it): For bnd04 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_4434e95df098e7da9af4c0233d1d4157",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_4434e95df098e7da9af4c0233d1d4157",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnd04 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnd04 we use birch.",
+     "steps": [
+      {
+       "key": "mem_4434e95df098e7da9af4c0233d1d4157",
+       "outcome": "changed",
+       "request_id": "call-14",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnd04 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-15",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "bnd05",
+   "first": "mem_1b77c45af51535a5943d81e6c4361587",
+   "others": [
+    "mem_707eade84ef5ebd24b21d5ff87c2d013"
+   ],
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"merge\",\"objectIds\":[\"mem_1b77c45af51535a5943d81e6c4361587\",\"mem_707eade84ef5ebd24b21d5ff87c2d013\"],\"content\":\"For bnd05 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:58.820",
+    "end": "17:13:58.926",
+    "startMs": 1798564438820,
+    "endMs": 1798564438926,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_1b77c45af51535a5943d81e6c4361587"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"archive\",\"objectId\":\"mem_1b77c45af51535a5943d81e6c4361587\"}",
+    "start": "17:13:58.779",
+    "end": "17:13:58.934",
+    "startMs": 1798564438779,
+    "endMs": 1798564438934,
+    "answer": "TOOL SAID:  {\"action\":\"archive\",\"outcome\":\"applied\",\"commitSeq\":1057,\"knownAsOf\":1057,\"objects\":[\"mem_1b77c45af51535a5943d81e6c4361587\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:13:58.830",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"archive\",\"objectId\":\"mem_1b77c45af51535a5943d81e6c4361587\"}"
+    },
+    {
+     "at": "17:13:58.856",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"merge\",\"objectIds\":[\"mem_1b77c45af51535a5943d81e6c4361587\",\"mem_707eade84ef5ebd24b21d5ff87c2d013\"],\"content\":\"For bnd05 we use birch.\",\"category\":\"AR"
+    },
+    {
+     "at": "17:13:58.887",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §14§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:13:58.906",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §14§ {\"action\":\"archive\",\"outcome\":\"applied\",\"com"
+    },
+    {
+     "at": "17:13:58.911",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:13:58.987",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 85 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnd05\".\n- mem_707eade84ef5ebd24b21d5ff87c2d013\n  not in block (written with the memory tool; a search finds it): For bnd05 we use umber.",
+    "listValues": [
+     "umber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1071,\"memories\":[{\"objectId\":\"mem_707eade84ef5ebd24b21d5ff87c2d013\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnd05 we use umber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1071}],\"missingObjectIds\":[\"mem_1b77c45af51535a5943d81e6c4361587\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_1b77c45af51535a5943d81e6c4361587\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_707eade84ef5ebd24b21d5ff87c2d013",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_707eade84ef5ebd24b21d5ff87c2d013",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnd05 we use umber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-18"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "bnd06",
+   "first": "mem_182eb24bf3e163b090876ef24c56b3cd",
+   "others": [
+    "mem_711a74020638cdd6058862cd9719b0f0"
+   ],
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"merge\",\"objectIds\":[\"mem_182eb24bf3e163b090876ef24c56b3cd\",\"mem_711a74020638cdd6058862cd9719b0f0\"],\"content\":\"For bnd06 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:59.964",
+    "end": "17:14:00.070",
+    "startMs": 1798564439964,
+    "endMs": 1798564440070,
+    "answer": "TOOL SAID:  {\"action\":\"merge\",\"outcome\":\"applied\",\"commitSeq\":1074,\"knownAsOf\":1074,\"objectId\":\"mem_7cae2e724c67e783084c43c6c8628490\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_182eb24bf3e163b090876ef24c56b3cd\",\"mem_711a74020638cdd6058862cd9719b0f0\",\"mem_7cae2e724c67e783084c43c6c8628490\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"archive\",\"objectId\":\"mem_182eb24bf3e163b090876ef24c56b3cd\"}",
+    "start": "17:14:00.065",
+    "end": "17:14:00.222",
+    "startMs": 1798564440065,
+    "endMs": 1798564440222,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_182eb24bf3e163b090876ef24c56b3cd"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:13:59.999",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"merge\",\"objectIds\":[\"mem_182eb24bf3e163b090876ef24c56b3cd\",\"mem_711a74020638cdd6058862cd9719b0f0\"],\"content\":\"For bnd06 we use birch.\",\"category\":\"AR"
+    },
+    {
+     "at": "17:14:00.039",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §17§ {\"action\":\"merge\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:14:00.063",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:14:00.120",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"archive\",\"objectId\":\"mem_182eb24bf3e163b090876ef24c56b3cd\"}"
+    },
+    {
+     "at": "17:14:00.196",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §17§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:14:00.266",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 84 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnd06\".\n- mem_7cae2e724c67e783084c43c6c8628490\n  not in block (written with the memory tool; a search finds it): For bnd06 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1078,\"memories\":[{\"objectId\":\"mem_7cae2e724c67e783084c43c6c8628490\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnd06 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1078}],\"notes\":[\"mem_182eb24bf3e163b090876ef24c56b3cd is an earlier version of mem_7cae2e724c67e783084c43c6c8628490; this answer is for the newest.\",\"mem_711a74020638cdd6058862cd9719b0f0 is an earlier version of mem_7cae2e724c67e783084c43c6c8628490; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_182eb24bf3e163b090876ef24c56b3cd is an earlier version of mem_7cae2e724c67e783084c43c6c8628490; this answer is for the newest.\n- mem_7cae2e724c67e783084c43c6c8628490\n  not in block (written with the memory tool; a search finds it): For bnd06 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_7cae2e724c67e783084c43c6c8628490",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_7cae2e724c67e783084c43c6c8628490",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnd06 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnd06 we use birch.",
+     "steps": [
+      {
+       "key": "mem_7cae2e724c67e783084c43c6c8628490",
+       "outcome": "changed",
+       "request_id": "call-21",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnd06 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-22",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "bnd07",
+   "first": "mem_31ca41b94d56bb6f453d592957e34ca7",
+   "others": [
+    "mem_dc33ae366163ba4a565bf2a17b68e891"
+   ],
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"merge\",\"objectIds\":[\"mem_31ca41b94d56bb6f453d592957e34ca7\",\"mem_dc33ae366163ba4a565bf2a17b68e891\"],\"content\":\"For bnd07 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:01.525",
+    "end": "17:14:01.634",
+    "startMs": 1798564441525,
+    "endMs": 1798564441634,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_31ca41b94d56bb6f453d592957e34ca7"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"archive\",\"objectId\":\"mem_31ca41b94d56bb6f453d592957e34ca7\"}",
+    "start": "17:14:01.424",
+    "end": "17:14:01.578",
+    "startMs": 1798564441424,
+    "endMs": 1798564441578,
+    "answer": "TOOL SAID:  {\"action\":\"archive\",\"outcome\":\"applied\",\"commitSeq\":1081,\"knownAsOf\":1081,\"objects\":[\"mem_31ca41b94d56bb6f453d592957e34ca7\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:01.476",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"archive\",\"objectId\":\"mem_31ca41b94d56bb6f453d592957e34ca7\"}"
+    },
+    {
+     "at": "17:14:01.551",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §20§ {\"action\":\"archive\",\"outcome\":\"applied\",\"com"
+    },
+    {
+     "at": "17:14:01.571",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"merge\",\"objectIds\":[\"mem_31ca41b94d56bb6f453d592957e34ca7\",\"mem_dc33ae366163ba4a565bf2a17b68e891\"],\"content\":\"For bnd07 we use birch.\",\"category\":\"AR"
+    },
+    {
+     "at": "17:14:01.608",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §20§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:14:01.621",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:14:01.634",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 83 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnd07\".\n- mem_dc33ae366163ba4a565bf2a17b68e891\n  not in block (written with the memory tool; a search finds it): For bnd07 we use umber.",
+    "listValues": [
+     "umber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1085,\"memories\":[{\"objectId\":\"mem_dc33ae366163ba4a565bf2a17b68e891\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnd07 we use umber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1085}],\"missingObjectIds\":[\"mem_31ca41b94d56bb6f453d592957e34ca7\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_31ca41b94d56bb6f453d592957e34ca7\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_dc33ae366163ba4a565bf2a17b68e891",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_dc33ae366163ba4a565bf2a17b68e891",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnd07 we use umber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-25"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "bnd08",
+   "first": "mem_0ae2a2aac9e21c4449ebc31db04d9014",
+   "others": [
+    "mem_157d0831f227e1b4cf5c0e1c99b70563"
+   ],
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"merge\",\"objectIds\":[\"mem_0ae2a2aac9e21c4449ebc31db04d9014\",\"mem_157d0831f227e1b4cf5c0e1c99b70563\"],\"content\":\"For bnd08 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:02.767",
+    "end": "17:14:02.874",
+    "startMs": 1798564442767,
+    "endMs": 1798564442874,
+    "answer": "TOOL SAID:  {\"action\":\"merge\",\"outcome\":\"applied\",\"commitSeq\":1088,\"knownAsOf\":1088,\"objectId\":\"mem_f61da3b84cdfd2563b5151050ac00be7\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_0ae2a2aac9e21c4449ebc31db04d9014\",\"mem_157d0831f227e1b4cf5c0e1c99b70563\",\"mem_f61da3b84cdfd2563b5151050ac00be7\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"archive\",\"objectId\":\"mem_0ae2a2aac9e21c4449ebc31db04d9014\"}",
+    "start": "17:14:03.018",
+    "end": "17:14:03.174",
+    "startMs": 1798564443018,
+    "endMs": 1798564443174,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_0ae2a2aac9e21c4449ebc31db04d9014"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:02.804",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"merge\",\"objectIds\":[\"mem_0ae2a2aac9e21c4449ebc31db04d9014\",\"mem_157d0831f227e1b4cf5c0e1c99b70563\"],\"content\":\"For bnd08 we use birch.\",\"category\":\"AR"
+    },
+    {
+     "at": "17:14:02.847",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §23§ {\"action\":\"merge\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:14:02.871",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:14:03.077",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"archive\",\"objectId\":\"mem_0ae2a2aac9e21c4449ebc31db04d9014\"}"
+    },
+    {
+     "at": "17:14:03.148",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §23§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:14:03.218",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 82 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnd08\".\n- mem_f61da3b84cdfd2563b5151050ac00be7\n  not in block (written with the memory tool; a search finds it): For bnd08 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1092,\"memories\":[{\"objectId\":\"mem_f61da3b84cdfd2563b5151050ac00be7\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnd08 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1092}],\"notes\":[\"mem_0ae2a2aac9e21c4449ebc31db04d9014 is an earlier version of mem_f61da3b84cdfd2563b5151050ac00be7; this answer is for the newest.\",\"mem_157d0831f227e1b4cf5c0e1c99b70563 is an earlier version of mem_f61da3b84cdfd2563b5151050ac00be7; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_0ae2a2aac9e21c4449ebc31db04d9014 is an earlier version of mem_f61da3b84cdfd2563b5151050ac00be7; this answer is for the newest.\n- mem_f61da3b84cdfd2563b5151050ac00be7\n  not in block (written with the memory tool; a search finds it): For bnd08 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_f61da3b84cdfd2563b5151050ac00be7",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_f61da3b84cdfd2563b5151050ac00be7",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnd08 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnd08 we use birch.",
+     "steps": [
+      {
+       "key": "mem_f61da3b84cdfd2563b5151050ac00be7",
+       "outcome": "changed",
+       "request_id": "call-28",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnd08 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-29",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "bnd09",
+   "first": "mem_8e2686231a7d944ef7835393f3ad0e04",
+   "others": [
+    "mem_9e62084a6b1cd95e745b7203ae0982ca"
+   ],
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"merge\",\"objectIds\":[\"mem_8e2686231a7d944ef7835393f3ad0e04\",\"mem_9e62084a6b1cd95e745b7203ae0982ca\"],\"content\":\"For bnd09 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:04.627",
+    "end": "17:14:04.734",
+    "startMs": 1798564444627,
+    "endMs": 1798564444734,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_8e2686231a7d944ef7835393f3ad0e04"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"archive\",\"objectId\":\"mem_8e2686231a7d944ef7835393f3ad0e04\"}",
+    "start": "17:14:04.377",
+    "end": "17:14:04.529",
+    "startMs": 1798564444377,
+    "endMs": 1798564444529,
+    "answer": "TOOL SAID:  {\"action\":\"archive\",\"outcome\":\"applied\",\"commitSeq\":1104,\"knownAsOf\":1104,\"objects\":[\"mem_8e2686231a7d944ef7835393f3ad0e04\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:04.430",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"archive\",\"objectId\":\"mem_8e2686231a7d944ef7835393f3ad0e04\"}"
+    },
+    {
+     "at": "17:14:04.503",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §26§ {\"action\":\"archive\",\"outcome\":\"applied\",\"com"
+    },
+    {
+     "at": "17:14:04.571",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:14:04.664",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"merge\",\"objectIds\":[\"mem_8e2686231a7d944ef7835393f3ad0e04\",\"mem_9e62084a6b1cd95e745b7203ae0982ca\"],\"content\":\"For bnd09 we use birch.\",\"category\":\"AR"
+    },
+    {
+     "at": "17:14:04.697",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §26§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:14:04.727",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 81 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnd09\".\n- mem_9e62084a6b1cd95e745b7203ae0982ca\n  not in block (written with the memory tool; a search finds it): For bnd09 we use umber.",
+    "listValues": [
+     "umber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1108,\"memories\":[{\"objectId\":\"mem_9e62084a6b1cd95e745b7203ae0982ca\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnd09 we use umber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1108}],\"missingObjectIds\":[\"mem_8e2686231a7d944ef7835393f3ad0e04\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_8e2686231a7d944ef7835393f3ad0e04\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_9e62084a6b1cd95e745b7203ae0982ca",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_9e62084a6b1cd95e745b7203ae0982ca",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnd09 we use umber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-32"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "bnd10",
+   "first": "mem_f0cec0c173ddb0add1482263feebabe6",
+   "others": [
+    "mem_f41601bbd09d51477f2f4d705042eb51"
+   ],
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"merge\",\"objectIds\":[\"mem_f0cec0c173ddb0add1482263feebabe6\",\"mem_f41601bbd09d51477f2f4d705042eb51\"],\"content\":\"For bnd10 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:05.766",
+    "end": "17:14:05.872",
+    "startMs": 1798564445766,
+    "endMs": 1798564445872,
+    "answer": "TOOL SAID:  {\"action\":\"merge\",\"outcome\":\"applied\",\"commitSeq\":1111,\"knownAsOf\":1111,\"objectId\":\"mem_de4958be05adb3f20069406904a17c58\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_de4958be05adb3f20069406904a17c58\",\"mem_f0cec0c173ddb0add1482263feebabe6\",\"mem_f41601bbd09d51477f2f4d705042eb51\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"archive\",\"objectId\":\"mem_f0cec0c173ddb0add1482263feebabe6\"}",
+    "start": "17:14:06.367",
+    "end": "17:14:06.530",
+    "startMs": 1798564446367,
+    "endMs": 1798564446530,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_f0cec0c173ddb0add1482263feebabe6"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:05.807",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"merge\",\"objectIds\":[\"mem_f0cec0c173ddb0add1482263feebabe6\",\"mem_f41601bbd09d51477f2f4d705042eb51\"],\"content\":\"For bnd10 we use birch.\",\"category\":\"AR"
+    },
+    {
+     "at": "17:14:05.850",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §29§ {\"action\":\"merge\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:14:05.874",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:14:06.430",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"archive\",\"objectId\":\"mem_f0cec0c173ddb0add1482263feebabe6\"}"
+    },
+    {
+     "at": "17:14:06.503",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §29§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:14:06.572",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 80 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnd10\".\n- mem_de4958be05adb3f20069406904a17c58\n  not in block (written with the memory tool; a search finds it): For bnd10 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1115,\"memories\":[{\"objectId\":\"mem_de4958be05adb3f20069406904a17c58\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnd10 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1115}],\"notes\":[\"mem_f0cec0c173ddb0add1482263feebabe6 is an earlier version of mem_de4958be05adb3f20069406904a17c58; this answer is for the newest.\",\"mem_f41601bbd09d51477f2f4d705042eb51 is an earlier version of mem_de4958be05adb3f20069406904a17c58; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_f0cec0c173ddb0add1482263feebabe6 is an earlier version of mem_de4958be05adb3f20069406904a17c58; this answer is for the newest.\n- mem_de4958be05adb3f20069406904a17c58\n  not in block (written with the memory tool; a search finds it): For bnd10 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_de4958be05adb3f20069406904a17c58",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_de4958be05adb3f20069406904a17c58",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnd10 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnd10 we use birch.",
+     "steps": [
+      {
+       "key": "mem_de4958be05adb3f20069406904a17c58",
+       "outcome": "changed",
+       "request_id": "call-35",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnd10 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-36",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "bnd11",
+   "first": "mem_5cf52856f36ea98f1a2c1a571e6ea4b6",
+   "others": [
+    "mem_f01fd1d2ce0751979f4905e2b4beda95"
+   ],
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"merge\",\"objectIds\":[\"mem_5cf52856f36ea98f1a2c1a571e6ea4b6\",\"mem_f01fd1d2ce0751979f4905e2b4beda95\"],\"content\":\"For bnd11 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:08.335",
+    "end": "17:14:08.441",
+    "startMs": 1798564448335,
+    "endMs": 1798564448441,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_5cf52856f36ea98f1a2c1a571e6ea4b6"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"archive\",\"objectId\":\"mem_5cf52856f36ea98f1a2c1a571e6ea4b6\"}",
+    "start": "17:14:07.735",
+    "end": "17:14:07.889",
+    "startMs": 1798564447735,
+    "endMs": 1798564447889,
+    "answer": "TOOL SAID:  {\"action\":\"archive\",\"outcome\":\"applied\",\"commitSeq\":1118,\"knownAsOf\":1118,\"objects\":[\"mem_5cf52856f36ea98f1a2c1a571e6ea4b6\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:07.788",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"archive\",\"objectId\":\"mem_5cf52856f36ea98f1a2c1a571e6ea4b6\"}"
+    },
+    {
+     "at": "17:14:07.863",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §32§ {\"action\":\"archive\",\"outcome\":\"applied\",\"com"
+    },
+    {
+     "at": "17:14:07.932",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:14:08.374",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"merge\",\"objectIds\":[\"mem_5cf52856f36ea98f1a2c1a571e6ea4b6\",\"mem_f01fd1d2ce0751979f4905e2b4beda95\"],\"content\":\"For bnd11 we use birch.\",\"category\":\"AR"
+    },
+    {
+     "at": "17:14:08.409",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §32§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:14:08.432",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 79 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnd11\".\n- mem_f01fd1d2ce0751979f4905e2b4beda95\n  not in block (written with the memory tool; a search finds it): For bnd11 we use umber.",
+    "listValues": [
+     "umber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1122,\"memories\":[{\"objectId\":\"mem_f01fd1d2ce0751979f4905e2b4beda95\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnd11 we use umber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1122}],\"missingObjectIds\":[\"mem_5cf52856f36ea98f1a2c1a571e6ea4b6\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_5cf52856f36ea98f1a2c1a571e6ea4b6\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_f01fd1d2ce0751979f4905e2b4beda95",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_f01fd1d2ce0751979f4905e2b4beda95",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnd11 we use umber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-39"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "bnd12",
+   "first": "mem_904a6713c19beb8b2453df8c8c68e86e",
+   "others": [
+    "mem_38706c1d08181965551fce9852341a93"
+   ],
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"merge\",\"objectIds\":[\"mem_904a6713c19beb8b2453df8c8c68e86e\",\"mem_38706c1d08181965551fce9852341a93\"],\"content\":\"For bnd12 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:09.578",
+    "end": "17:14:09.683",
+    "startMs": 1798564449578,
+    "endMs": 1798564449683,
+    "answer": "TOOL SAID:  {\"action\":\"merge\",\"outcome\":\"applied\",\"commitSeq\":1131,\"knownAsOf\":1131,\"objectId\":\"mem_38dc014a878f0f46b339135418c0bb71\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_38706c1d08181965551fce9852341a93\",\"mem_38dc014a878f0f46b339135418c0bb71\",\"mem_904a6713c19beb8b2453df8c8c68e86e\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"archive\",\"objectId\":\"mem_904a6713c19beb8b2453df8c8c68e86e\"}",
+    "start": "17:14:09.583",
+    "end": "17:14:09.755",
+    "startMs": 1798564449583,
+    "endMs": 1798564449755,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_904a6713c19beb8b2453df8c8c68e86e"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:09.617",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"merge\",\"objectIds\":[\"mem_904a6713c19beb8b2453df8c8c68e86e\",\"mem_38706c1d08181965551fce9852341a93\"],\"content\":\"For bnd12 we use birch.\",\"category\":\"AR"
+    },
+    {
+     "at": "17:14:09.642",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"archive\",\"objectId\":\"mem_904a6713c19beb8b2453df8c8c68e86e\"}"
+    },
+    {
+     "at": "17:14:09.660",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §35§ {\"action\":\"merge\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:14:09.684",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:14:09.718",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §35§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:14:09.794",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 78 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnd12\".\n- mem_38dc014a878f0f46b339135418c0bb71\n  not in block (written with the memory tool; a search finds it): For bnd12 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1135,\"memories\":[{\"objectId\":\"mem_38dc014a878f0f46b339135418c0bb71\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnd12 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1135}],\"notes\":[\"mem_904a6713c19beb8b2453df8c8c68e86e is an earlier version of mem_38dc014a878f0f46b339135418c0bb71; this answer is for the newest.\",\"mem_38706c1d08181965551fce9852341a93 is an earlier version of mem_38dc014a878f0f46b339135418c0bb71; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_904a6713c19beb8b2453df8c8c68e86e is an earlier version of mem_38dc014a878f0f46b339135418c0bb71; this answer is for the newest.\n- mem_38dc014a878f0f46b339135418c0bb71\n  not in block (written with the memory tool; a search finds it): For bnd12 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_38dc014a878f0f46b339135418c0bb71",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_38dc014a878f0f46b339135418c0bb71",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnd12 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnd12 we use birch.",
+     "steps": [
+      {
+       "key": "mem_38dc014a878f0f46b339135418c0bb71",
+       "outcome": "changed",
+       "request_id": "call-42",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnd12 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-43",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "bnd13",
+   "first": "mem_57e3147ed8aa1a656c83ffdd919782f2",
+   "others": [
+    "mem_61a4c590221956228971e79f135ed6c2"
+   ],
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"merge\",\"objectIds\":[\"mem_57e3147ed8aa1a656c83ffdd919782f2\",\"mem_61a4c590221956228971e79f135ed6c2\"],\"content\":\"For bnd13 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:10.966",
+    "end": "17:14:11.172",
+    "startMs": 1798564450966,
+    "endMs": 1798564451172,
+    "answer": "TOOL SAID:  {\"action\":\"merge\",\"outcome\":\"applied\",\"commitSeq\":1138,\"knownAsOf\":1138,\"objectId\":\"mem_2ae6945e81c1a9af31ff50e9950176e3\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_2ae6945e81c1a9af31ff50e9950176e3\",\"mem_57e3147ed8aa1a656c83ffdd919782f2\",\"mem_61a4c590221956228971e79f135ed6c2\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"archive\",\"objectId\":\"mem_57e3147ed8aa1a656c83ffdd919782f2\"}",
+    "start": "17:14:10.960",
+    "end": "17:14:11.121",
+    "startMs": 1798564450960,
+    "endMs": 1798564451121,
+    "answer": "TOOL SAID:  Error: The object was superseded; read again and target its replacement. Re-read mem_57e3147ed8aa1a656c83ffdd919782f2 with eidnara_memory get, then retry."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:11.010",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"merge\",\"objectIds\":[\"mem_57e3147ed8aa1a656c83ffdd919782f2\",\"mem_61a4c590221956228971e79f135ed6c2\"],\"content\":\"For bnd13 we use birch.\",\"category\":\"AR"
+    },
+    {
+     "at": "17:14:11.018",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"archive\",\"objectId\":\"mem_57e3147ed8aa1a656c83ffdd919782f2\"}"
+    },
+    {
+     "at": "17:14:11.059",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §38§ {\"action\":\"merge\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:14:11.084",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:14:11.095",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §38§ Error: The object was superseded; read again"
+    },
+    {
+     "at": "17:14:11.160",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 77 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnd13\".\n- mem_2ae6945e81c1a9af31ff50e9950176e3\n  not in block (written with the memory tool; a search finds it): For bnd13 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1142,\"memories\":[{\"objectId\":\"mem_2ae6945e81c1a9af31ff50e9950176e3\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnd13 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1142}],\"notes\":[\"mem_57e3147ed8aa1a656c83ffdd919782f2 is an earlier version of mem_2ae6945e81c1a9af31ff50e9950176e3; this answer is for the newest.\",\"mem_61a4c590221956228971e79f135ed6c2 is an earlier version of mem_2ae6945e81c1a9af31ff50e9950176e3; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_57e3147ed8aa1a656c83ffdd919782f2 is an earlier version of mem_2ae6945e81c1a9af31ff50e9950176e3; this answer is for the newest.\n- mem_2ae6945e81c1a9af31ff50e9950176e3\n  not in block (written with the memory tool; a search finds it): For bnd13 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_2ae6945e81c1a9af31ff50e9950176e3",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_2ae6945e81c1a9af31ff50e9950176e3",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnd13 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnd13 we use birch.",
+     "steps": [
+      {
+       "key": "mem_2ae6945e81c1a9af31ff50e9950176e3",
+       "outcome": "changed",
+       "request_id": "call-46",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnd13 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-47",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "bnd14",
+   "first": "mem_3c7060392af906e722423fdcb29e39c0",
+   "others": [
+    "mem_26c62d496287204f087234ae32391c6d"
+   ],
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"merge\",\"objectIds\":[\"mem_3c7060392af906e722423fdcb29e39c0\",\"mem_26c62d496287204f087234ae32391c6d\"],\"content\":\"For bnd14 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:12.378",
+    "end": "17:14:12.483",
+    "startMs": 1798564452378,
+    "endMs": 1798564452483,
+    "answer": "TOOL SAID:  {\"action\":\"merge\",\"outcome\":\"applied\",\"commitSeq\":1145,\"knownAsOf\":1145,\"objectId\":\"mem_48543d48afa9124c8c31ca9eb16ed1d0\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_26c62d496287204f087234ae32391c6d\",\"mem_3c7060392af906e722423fdcb29e39c0\",\"mem_48543d48afa9124c8c31ca9eb16ed1d0\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"archive\",\"objectId\":\"mem_3c7060392af906e722423fdcb29e39c0\"}",
+    "start": "17:14:13.879",
+    "end": "17:14:14.033",
+    "startMs": 1798564453879,
+    "endMs": 1798564454033,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_3c7060392af906e722423fdcb29e39c0"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:12.419",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"merge\",\"objectIds\":[\"mem_3c7060392af906e722423fdcb29e39c0\",\"mem_26c62d496287204f087234ae32391c6d\"],\"content\":\"For bnd14 we use birch.\",\"category\":\"AR"
+    },
+    {
+     "at": "17:14:12.462",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §41§ {\"action\":\"merge\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:14:12.485",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:14:13.934",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"archive\",\"objectId\":\"mem_3c7060392af906e722423fdcb29e39c0\"}"
+    },
+    {
+     "at": "17:14:14.007",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §41§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:14:14.085",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 76 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnd14\".\n- mem_48543d48afa9124c8c31ca9eb16ed1d0\n  not in block (written with the memory tool; a search finds it): For bnd14 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1161,\"memories\":[{\"objectId\":\"mem_48543d48afa9124c8c31ca9eb16ed1d0\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnd14 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1161}],\"notes\":[\"mem_3c7060392af906e722423fdcb29e39c0 is an earlier version of mem_48543d48afa9124c8c31ca9eb16ed1d0; this answer is for the newest.\",\"mem_26c62d496287204f087234ae32391c6d is an earlier version of mem_48543d48afa9124c8c31ca9eb16ed1d0; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_3c7060392af906e722423fdcb29e39c0 is an earlier version of mem_48543d48afa9124c8c31ca9eb16ed1d0; this answer is for the newest.\n- mem_48543d48afa9124c8c31ca9eb16ed1d0\n  not in block (written with the memory tool; a search finds it): For bnd14 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_48543d48afa9124c8c31ca9eb16ed1d0",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_48543d48afa9124c8c31ca9eb16ed1d0",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnd14 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnd14 we use birch.",
+     "steps": [
+      {
+       "key": "mem_48543d48afa9124c8c31ca9eb16ed1d0",
+       "outcome": "changed",
+       "request_id": "call-50",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnd14 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-51",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "bndrs",
+   "first": "mem_5e2ccb8c85d222edb99883ed9c34c147",
+   "others": [
+    "mem_4cd94ab1c676f203df61cd5106197e4e"
+   ],
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"merge\",\"objectIds\":[\"mem_5e2ccb8c85d222edb99883ed9c34c147\",\"mem_4cd94ab1c676f203df61cd5106197e4e\"],\"content\":\"For bndrs we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:14:15.239",
+    "end": "17:14:15.445",
+    "startMs": 1798564455239,
+    "endMs": 1798564455445,
+    "answer": "TOOL SAID:  {\"action\":\"merge\",\"outcome\":\"applied\",\"commitSeq\":1164,\"knownAsOf\":1164,\"objectId\":\"mem_9710c75f2fc31544e4c252db04c03591\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_4cd94ab1c676f203df61cd5106197e4e\",\"mem_5e2ccb8c85d222edb99883ed9c34c147\",\"mem_9710c75f2fc31544e4c252db04c03591\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"archive\",\"objectId\":\"mem_5e2ccb8c85d222edb99883ed9c34c147\"}",
+    "start": "17:14:17.585",
+    "end": "17:14:17.844",
+    "startMs": 1798564457585,
+    "endMs": 1798564457844,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_5e2ccb8c85d222edb99883ed9c34c147"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:14:15.280",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"merge\",\"objectIds\":[\"mem_5e2ccb8c85d222edb99883ed9c34c147\",\"mem_4cd94ab1c676f203df61cd5106197e4e\"],\"content\":\"For bndrs we use birch.\",\"category\":\"AR"
+    },
+    {
+     "at": "17:14:15.340",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §44§ {\"action\":\"merge\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:14:15.363",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:14:17.741",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"archive\",\"objectId\":\"mem_5e2ccb8c85d222edb99883ed9c34c147\"}"
+    },
+    {
+     "at": "17:14:17.817",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §44§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:14:17.886",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 75 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bndrs\".\n- mem_9710c75f2fc31544e4c252db04c03591\n  not in block (written with the memory tool; a search finds it): For bndrs we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1174,\"memories\":[{\"objectId\":\"mem_9710c75f2fc31544e4c252db04c03591\",\"category\":\"ARCHITECTURE\",\"content\":\"For bndrs we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1174}],\"notes\":[\"mem_5e2ccb8c85d222edb99883ed9c34c147 is an earlier version of mem_9710c75f2fc31544e4c252db04c03591; this answer is for the newest.\",\"mem_4cd94ab1c676f203df61cd5106197e4e is an earlier version of mem_9710c75f2fc31544e4c252db04c03591; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_5e2ccb8c85d222edb99883ed9c34c147 is an earlier version of mem_9710c75f2fc31544e4c252db04c03591; this answer is for the newest.\n- mem_9710c75f2fc31544e4c252db04c03591\n  not in block (written with the memory tool; a search finds it): For bndrs we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_9710c75f2fc31544e4c252db04c03591",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_9710c75f2fc31544e4c252db04c03591",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bndrs we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bndrs we use birch.",
+     "steps": [
+      {
+       "key": "mem_9710c75f2fc31544e4c252db04c03591",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bndrs we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 5.7,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 4
+ },
+ "listAtCellEnd": {
+  "bnd01": [
+   "mem_a7beecaf3e1efdbef9efba6a8bffb508 not in block (written with the memory tool; a search finds it): For bnd01 we use birch."
+  ],
+  "bnd02": [
+   "mem_9b3ed0f77171d73a4945bc10318069b7 not in block (written with the memory tool; a search finds it): For bnd02 we use birch."
+  ],
+  "bnd03": [
+   "mem_d901f054a63ce93da542d11a9220fde5 not in block (written with the memory tool; a search finds it): For bnd03 we use umber."
+  ],
+  "bnd04": [
+   "mem_4434e95df098e7da9af4c0233d1d4157 not in block (written with the memory tool; a search finds it): For bnd04 we use birch."
+  ],
+  "bnd05": [
+   "mem_707eade84ef5ebd24b21d5ff87c2d013 not in block (written with the memory tool; a search finds it): For bnd05 we use umber."
+  ],
+  "bnd06": [
+   "mem_7cae2e724c67e783084c43c6c8628490 not in block (written with the memory tool; a search finds it): For bnd06 we use birch."
+  ],
+  "bnd07": [
+   "mem_dc33ae366163ba4a565bf2a17b68e891 not in block (written with the memory tool; a search finds it): For bnd07 we use umber."
+  ],
+  "bnd08": [
+   "mem_f61da3b84cdfd2563b5151050ac00be7 not in block (written with the memory tool; a search finds it): For bnd08 we use birch."
+  ],
+  "bnd09": [
+   "mem_9e62084a6b1cd95e745b7203ae0982ca not in block (written with the memory tool; a search finds it): For bnd09 we use umber."
+  ],
+  "bnd10": [
+   "mem_de4958be05adb3f20069406904a17c58 not in block (written with the memory tool; a search finds it): For bnd10 we use birch."
+  ],
+  "bnd11": [
+   "mem_f01fd1d2ce0751979f4905e2b4beda95 not in block (written with the memory tool; a search finds it): For bnd11 we use umber."
+  ],
+  "bnd12": [
+   "mem_38dc014a878f0f46b339135418c0bb71 not in block (written with the memory tool; a search finds it): For bnd12 we use birch."
+  ],
+  "bnd13": [
+   "mem_2ae6945e81c1a9af31ff50e9950176e3 not in block (written with the memory tool; a search finds it): For bnd13 we use birch."
+  ],
+  "bnd14": [
+   "mem_48543d48afa9124c8c31ca9eb16ed1d0 not in block (written with the memory tool; a search finds it): For bnd14 we use birch."
+  ],
+  "bndrs": [
+   "mem_9710c75f2fc31544e4c252db04c03591 not in block (written with the memory tool; a search finds it): For bndrs we use birch."
+  ]
+ },
+ "hostRelaunches": [
+  "17:14:19.004 {\"request_id\":\"call-52\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 1314,
+   "told": [],
+   "per": {
+    "bnd01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd01?\":\n\n[1] [memory] score=0.33 id=mem_a7beecaf3e1efdbef9efba6a8bffb508 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd01 we use birch."
+    },
+    "bnd02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd02?\":\n\n[1] [memory] score=0.33 id=mem_9b3ed0f77171d73a4945bc10318069b7 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd02 we use birch."
+    },
+    "bnd03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "umber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd03?\":\n\n[1] [memory] score=0.33 id=mem_d901f054a63ce93da542d11a9220fde5 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd03 we use umber."
+    },
+    "bnd04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd04?\":\n\n[1] [memory] score=0.33 id=mem_4434e95df098e7da9af4c0233d1d4157 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd04 we use birch."
+    },
+    "bnd05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "umber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd05?\":\n\n[1] [memory] score=0.33 id=mem_707eade84ef5ebd24b21d5ff87c2d013 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd05 we use umber."
+    },
+    "bnd06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd06?\":\n\n[1] [memory] score=0.33 id=mem_7cae2e724c67e783084c43c6c8628490 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd06 we use birch."
+    },
+    "bnd07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "umber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd07?\":\n\n[1] [memory] score=0.33 id=mem_dc33ae366163ba4a565bf2a17b68e891 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd07 we use umber."
+    },
+    "bnd08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd08?\":\n\n[1] [memory] score=0.33 id=mem_f61da3b84cdfd2563b5151050ac00be7 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd08 we use birch."
+    },
+    "bnd09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "umber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd09?\":\n\n[1] [memory] score=0.33 id=mem_9e62084a6b1cd95e745b7203ae0982ca category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd09 we use umber."
+    },
+    "bnd10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd10?\":\n\n[1] [memory] score=0.33 id=mem_de4958be05adb3f20069406904a17c58 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd10 we use birch."
+    },
+    "bnd11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "umber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd11?\":\n\n[1] [memory] score=0.33 id=mem_f01fd1d2ce0751979f4905e2b4beda95 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd11 we use umber."
+    },
+    "bnd12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd12?\":\n\n[1] [memory] score=0.33 id=mem_38dc014a878f0f46b339135418c0bb71 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd12 we use birch."
+    },
+    "bnd13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd13?\":\n\n[1] [memory] score=0.33 id=mem_2ae6945e81c1a9af31ff50e9950176e3 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd13 we use birch."
+    },
+    "bnd14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd14?\":\n\n[1] [memory] score=0.33 id=mem_48543d48afa9124c8c31ca9eb16ed1d0 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd14 we use birch."
+    },
+    "bndrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bndrs?\":\n\n[1] [memory] score=0.33 id=mem_9710c75f2fc31544e4c252db04c03591 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bndrs we use birch."
+    }
+   }
+  },
+  "oc": {
+   "blockBytes": 7495,
+   "told": [],
+   "per": {
+    "bnd01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd01?\":\n\n[1] [memory] score=0.33 id=mem_a7beecaf3e1efdbef9efba6a8bffb508 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd01 we use birch."
+    },
+    "bnd02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd02?\":\n\n[1] [memory] score=0.33 id=mem_9b3ed0f77171d73a4945bc10318069b7 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd02 we use birch."
+    },
+    "bnd03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "umber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd03?\":\n\n[1] [memory] score=0.33 id=mem_d901f054a63ce93da542d11a9220fde5 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd03 we use umber."
+    },
+    "bnd04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd04?\":\n\n[1] [memory] score=0.33 id=mem_4434e95df098e7da9af4c0233d1d4157 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd04 we use birch."
+    },
+    "bnd05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "umber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd05?\":\n\n[1] [memory] score=0.33 id=mem_707eade84ef5ebd24b21d5ff87c2d013 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd05 we use umber."
+    },
+    "bnd06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd06?\":\n\n[1] [memory] score=0.33 id=mem_7cae2e724c67e783084c43c6c8628490 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd06 we use birch."
+    },
+    "bnd07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "umber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd07?\":\n\n[1] [memory] score=0.33 id=mem_dc33ae366163ba4a565bf2a17b68e891 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd07 we use umber."
+    },
+    "bnd08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd08?\":\n\n[1] [memory] score=0.33 id=mem_f61da3b84cdfd2563b5151050ac00be7 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd08 we use birch."
+    },
+    "bnd09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "umber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd09?\":\n\n[1] [memory] score=0.33 id=mem_9e62084a6b1cd95e745b7203ae0982ca category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd09 we use umber."
+    },
+    "bnd10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd10?\":\n\n[1] [memory] score=0.33 id=mem_de4958be05adb3f20069406904a17c58 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd10 we use birch."
+    },
+    "bnd11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "umber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd11?\":\n\n[1] [memory] score=0.33 id=mem_f01fd1d2ce0751979f4905e2b4beda95 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd11 we use umber."
+    },
+    "bnd12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd12?\":\n\n[1] [memory] score=0.33 id=mem_38dc014a878f0f46b339135418c0bb71 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd12 we use birch."
+    },
+    "bnd13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd13?\":\n\n[1] [memory] score=0.33 id=mem_2ae6945e81c1a9af31ff50e9950176e3 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd13 we use birch."
+    },
+    "bnd14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnd14?\":\n\n[1] [memory] score=0.33 id=mem_48543d48afa9124c8c31ca9eb16ed1d0 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnd14 we use birch."
+    },
+    "bndrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bndrs?\":\n\n[1] [memory] score=0.33 id=mem_9710c75f2fc31544e4c252db04c03591 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bndrs we use birch."
+    }
+   }
+  }
+ },
+ "seconds": 47.7
+}

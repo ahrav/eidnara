@@ -1,0 +1,13 @@
+18:01:04.734 gap 300 ms (Pi first): then birch; after the second typist's next line cedar; after both cedar; later-typed word cedar; captures 18:00:46.850 Pi offered: amber | 18:00:47.221 OpenCode offered: amber
+18:01:28.310 gap -300 ms (OpenCode first): then cedar; after the second typist's next line birch; after both birch; later-typed word birch; captures 18:01:10.492 OpenCode offered: amber | 18:01:10.730 Pi offered: amber
+18:01:52.571 gap 1000 ms (Pi first): then birch; after the second typist's next line cedar; after both cedar; later-typed word cedar; captures 18:01:34.006 Pi offered: amber | 18:01:35.069 OpenCode offered: amber
+18:02:16.853 gap -1000 ms (OpenCode first): then cedar; after the second typist's next line birch; after both birch; later-typed word birch; captures 18:01:58.331 OpenCode offered: amber | 18:01:59.270 Pi offered: amber
+18:02:42.125 gap 2000 ms (Pi first): then birch; after the second typist's next line cedar; after both cedar; later-typed word cedar; captures 18:02:22.550 Pi offered: amber | 18:02:24.611 OpenCode offered: amber
+18:03:07.419 gap -2000 ms (OpenCode first): then cedar; after the second typist's next line birch; after both birch; later-typed word birch; captures 18:02:47.883 OpenCode offered: amber | 18:02:49.824 Pi offered: amber
+18:03:33.400 gap 2700 ms (Pi first): then birch; after the second typist's next line cedar; after both cedar; later-typed word cedar; captures 18:03:13.118 Pi offered: amber | 18:03:15.879 OpenCode offered: amber
+18:03:59.400 gap -2700 ms (OpenCode first): then cedar; after the second typist's next line birch; after both birch; later-typed word birch; captures 18:03:39.178 OpenCode offered: amber | 18:03:41.802 Pi offered: amber
+18:04:26.099 gap 3400 ms (Pi first): then cedar; after the second typist's next line cedar; after both cedar; later-typed word cedar; captures 18:04:05.107 Pi offered: amber | 18:04:08.572 OpenCode offered: birch
+18:04:52.822 gap -3400 ms (OpenCode first): then birch; after the second typist's next line birch; after both birch; later-typed word birch; captures 18:04:31.866 OpenCode offered: amber | 18:04:35.210 Pi offered: cedar
+18:05:20.636 gap 4500 ms (Pi first): then cedar; after the second typist's next line cedar; after both cedar; later-typed word cedar; captures 18:04:58.533 Pi offered: amber | 18:05:03.108 OpenCode offered: birch
+18:05:48.467 gap -4500 ms (OpenCode first): then birch; after the second typist's next line birch; after both birch; later-typed word birch; captures 18:05:26.421 OpenCode offered: amber | 18:05:30.853 Pi offered: cedar
+18:05:49.057 done

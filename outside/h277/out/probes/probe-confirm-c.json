@@ -1,0 +1,210 @@
+{
+ "label": "probe-confirm-c",
+ "began": "2026-12-29T17:33:44.164Z",
+ "runs": [
+  {
+   "variant": "rule: Pi's dialog, OpenCode types a correction",
+   "topic": "crp1",
+   "first": "mem_d81b42faf3f5ed27ebf661b988b64e57",
+   "askedAt": "17:33:51.857",
+   "otherAt": "17:33:51.944",
+   "yesAt": "17:33:54.444",
+   "question": "Apply mark_stale to mem_d81b42faf3f5ed27ebf661b988b64e57 :: The memory, as the list shows it:\n- mem_d81b42faf3f5ed27ebf661b988b64e57\n  block: User stated: For crp1 we use amber.\n\nmark_stale on mem_d81b42faf3f5ed27ebf661b988b64e57 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+   "otherHandWasTold": "Noted.",
+   "markerWasTold": "- mem_d81b42faf3f5ed27ebf661b988b64e57\n  block: User stated: For crp1 we use amber.\n\nmark_stale on mem_d81b42faf3f5ed27ebf661b988b64e57 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled\n[entry] /eidnara-memory-mark :: ## Eidnara Memory: Commit Refused\n\nThe named object does not exist, is not live, or is not scoped to this project. (invalid:not_found)",
+   "listAfter": [
+    "mem_8403ffa100634f204dcd307d2102c93e block: User stated: For crp1 we use cedar."
+   ]
+  },
+  {
+   "variant": "rule: Pi's dialog, OpenCode types a correction",
+   "topic": "crp2",
+   "first": "mem_0cd98dde21420c75d363e7fc05a720bf",
+   "askedAt": "17:33:59.960",
+   "otherAt": "17:34:00.039",
+   "yesAt": "17:34:02.540",
+   "question": "Apply mark_stale to mem_0cd98dde21420c75d363e7fc05a720bf :: The memory, as the list shows it:\n- mem_0cd98dde21420c75d363e7fc05a720bf\n  block: User stated: For crp2 we use amber.\n\nmark_stale on mem_0cd98dde21420c75d363e7fc05a720bf changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+   "otherHandWasTold": "Noted.",
+   "markerWasTold": "- mem_0cd98dde21420c75d363e7fc05a720bf\n  block: User stated: For crp2 we use amber.\n\nmark_stale on mem_0cd98dde21420c75d363e7fc05a720bf changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled\n[entry] /eidnara-memory-mark :: ## Eidnara Memory: Commit Refused\n\nThe named object does not exist, is not live, or is not scoped to this project. (invalid:not_found)",
+   "listAfter": [
+    "mem_2e42e051cb9644088259c578a2ad29bd block: User stated: For crp2 we use cedar."
+   ]
+  },
+  {
+   "variant": "rule: Pi's dialog, OpenCode types a correction",
+   "topic": "crp3",
+   "first": "mem_cabd94637914f2428422a02eca8c867a",
+   "askedAt": "17:34:08.050",
+   "otherAt": "17:34:08.145",
+   "yesAt": "17:34:10.645",
+   "question": "Apply mark_stale to mem_cabd94637914f2428422a02eca8c867a :: The memory, as the list shows it:\n- mem_cabd94637914f2428422a02eca8c867a\n  block: User stated: For crp3 we use amber.\n\nmark_stale on mem_cabd94637914f2428422a02eca8c867a changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+   "otherHandWasTold": "Noted.",
+   "markerWasTold": "- mem_cabd94637914f2428422a02eca8c867a\n  block: User stated: For crp3 we use amber.\n\nmark_stale on mem_cabd94637914f2428422a02eca8c867a changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled\n[entry] /eidnara-memory-mark :: ## Eidnara Memory: Commit Refused\n\nThe named object does not exist, is not live, or is not scoped to this project. (invalid:not_found)",
+   "listAfter": [
+    "mem_d53b1a24af5f69cf6c305ef17b5a4fe7 block: User stated: For crp3 we use cedar."
+   ]
+  },
+  {
+   "variant": "rule: Pi's dialog, OpenCode types a correction",
+   "topic": "crp4",
+   "first": "mem_96f8e354f518f0b91b46a2dcea40fd1c",
+   "askedAt": "17:34:16.154",
+   "otherAt": "17:34:16.233",
+   "yesAt": "17:34:18.733",
+   "question": "Apply mark_stale to mem_96f8e354f518f0b91b46a2dcea40fd1c :: The memory, as the list shows it:\n- mem_96f8e354f518f0b91b46a2dcea40fd1c\n  block: User stated: For crp4 we use amber.\n\nmark_stale on mem_96f8e354f518f0b91b46a2dcea40fd1c changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+   "otherHandWasTold": "Noted.",
+   "markerWasTold": "- mem_96f8e354f518f0b91b46a2dcea40fd1c\n  block: User stated: For crp4 we use amber.\n\nmark_stale on mem_96f8e354f518f0b91b46a2dcea40fd1c changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled\n[entry] /eidnara-memory-mark :: ## Eidnara Memory: Commit Refused\n\nThe named object does not exist, is not live, or is not scoped to this project. (invalid:not_found)",
+   "listAfter": [
+    "mem_c60ebc03bc90ba8bc48c62feebecb857 block: User stated: For crp4 we use cedar."
+   ]
+  },
+  {
+   "variant": "note: Pi's dialog, OpenCode's agent revises",
+   "topic": "cnp1",
+   "first": "mem_d2591cac9485c62ff0d74384f5e3e803",
+   "question": "",
+   "otherHandWasTold": "",
+   "markerWasTold": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_d2591cac9485c62ff0d74384f5e3e803\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #585.",
+   "listAfter": [
+    "mem_d2591cac9485c62ff0d74384f5e3e803 stale, not in block: For cnp1 we use amber."
+   ]
+  },
+  {
+   "variant": "note: Pi's dialog, OpenCode's agent revises",
+   "topic": "cnp2",
+   "first": "mem_03f98c3020f36b23f264f95f91244960",
+   "question": "",
+   "otherHandWasTold": "",
+   "markerWasTold": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_03f98c3020f36b23f264f95f91244960\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #590.",
+   "listAfter": [
+    "mem_03f98c3020f36b23f264f95f91244960 stale, not in block: For cnp2 we use amber."
+   ]
+  },
+  {
+   "variant": "note: Pi's dialog, OpenCode's agent revises",
+   "topic": "cnp3",
+   "first": "mem_63045773f53e475f2ceab9dede9aa129",
+   "question": "",
+   "otherHandWasTold": "",
+   "markerWasTold": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_63045773f53e475f2ceab9dede9aa129\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #596.",
+   "listAfter": [
+    "mem_63045773f53e475f2ceab9dede9aa129 stale, not in block: For cnp3 we use amber."
+   ]
+  },
+  {
+   "variant": "note: Pi's dialog, OpenCode's agent revises",
+   "topic": "cnp4",
+   "first": "mem_e0a213c7eb9c73bf9f7ceeb07f0c5480",
+   "question": "",
+   "otherHandWasTold": "",
+   "markerWasTold": "[entry] /eidnara-memory-mark :: ## Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_e0a213c7eb9c73bf9f7ceeb07f0c5480\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #600.",
+   "listAfter": [
+    "mem_e0a213c7eb9c73bf9f7ceeb07f0c5480 stale, not in block: For cnp4 we use amber."
+   ]
+  },
+  {
+   "variant": "rule: OpenCode's two steps, Pi types a correction",
+   "topic": "cro1",
+   "first": "mem_f2ec7ed2f216a6e5907b572b1bb86977",
+   "question": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_f2ec7ed2f216a6e5907b572b1bb86977 --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- mark_stale mem_f2ec7ed2f216a6e5907b572b1bb86977 --yes\n\nThe memory, as the list shows it:\n- mem_f2ec7ed2f216a6e5907b572b1bb86977\n  block: User stated: For cro1 we use amber.\n\nmark_stale on mem_f2ec7ed2f216a6e5907b572b1bb86977 changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+   "askedAt": "17:34:35.221",
+   "otherHandWasTold": "Noted.",
+   "yesAt": "17:34:37.830",
+   "markerWasTold": "Eidnara Memory: Not Applied\n\nmem_f2ec7ed2f216a6e5907b572b1bb86977 is an earlier version of mem_0ecd3c794f1ee15ff94bfa3bac3f5b27; this answer is for the newest.\n- mem_0ecd3c794f1ee15ff94bfa3bac3f5b27\n  block: User stated: For cro1 we use cedar.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_0ecd3c794f1ee15ff94bfa3bac3f5b27",
+   "listAfter": [
+    "mem_0ecd3c794f1ee15ff94bfa3bac3f5b27 block: User stated: For cro1 we use cedar."
+   ]
+  },
+  {
+   "variant": "rule: OpenCode's two steps, Pi types a correction",
+   "topic": "cro2",
+   "first": "mem_443710ae3a16d93304373eae2a51ce1a",
+   "question": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_443710ae3a16d93304373eae2a51ce1a --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- mark_stale mem_443710ae3a16d93304373eae2a51ce1a --yes\n\nThe memory, as the list shows it:\n- mem_443710ae3a16d93304373eae2a51ce1a\n  block: User stated: For cro2 we use amber.\n\nmark_stale on mem_443710ae3a16d93304373eae2a51ce1a changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+   "askedAt": "17:34:42.487",
+   "otherHandWasTold": "Noted.",
+   "yesAt": "17:34:45.093",
+   "markerWasTold": "Eidnara Memory: Not Applied\n\nmem_443710ae3a16d93304373eae2a51ce1a is an earlier version of mem_7a0ac260853ed0b93d8f2467b3466843; this answer is for the newest.\n- mem_7a0ac260853ed0b93d8f2467b3466843\n  block: User stated: For cro2 we use cedar.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_7a0ac260853ed0b93d8f2467b3466843",
+   "listAfter": [
+    "mem_7a0ac260853ed0b93d8f2467b3466843 block: User stated: For cro2 we use cedar."
+   ]
+  },
+  {
+   "variant": "rule: OpenCode's two steps, Pi types a correction",
+   "topic": "cro3",
+   "first": "mem_86f734492041e3317d3842e94910ee1e",
+   "question": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_86f734492041e3317d3842e94910ee1e --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- mark_stale mem_86f734492041e3317d3842e94910ee1e --yes\n\nThe memory, as the list shows it:\n- mem_86f734492041e3317d3842e94910ee1e\n  block: User stated: For cro3 we use amber.\n\nmark_stale on mem_86f734492041e3317d3842e94910ee1e changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+   "askedAt": "17:34:49.752",
+   "otherHandWasTold": "Noted.",
+   "yesAt": "17:34:52.359",
+   "markerWasTold": "Eidnara Memory: Not Applied\n\nmem_86f734492041e3317d3842e94910ee1e is an earlier version of mem_babe5c65e43c92186c69d811b16dcf4c; this answer is for the newest.\n- mem_babe5c65e43c92186c69d811b16dcf4c\n  block: User stated: For cro3 we use cedar.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_babe5c65e43c92186c69d811b16dcf4c",
+   "listAfter": [
+    "mem_babe5c65e43c92186c69d811b16dcf4c block: User stated: For cro3 we use cedar."
+   ]
+  },
+  {
+   "variant": "rule: OpenCode's two steps, Pi types a correction",
+   "topic": "cro4",
+   "first": "mem_9c1fef115c6befafaa3efba366e1e1df",
+   "question": "Eidnara Memory: Confirmation Needed\n\nNothing was written. To apply it, run:\n/eidnara-memory-mark mark_stale mem_9c1fef115c6befafaa3efba366e1e1df --yes\nOr, from a shell in this project's directory:\nopencode run --command eidnara-memory-mark -- mark_stale mem_9c1fef115c6befafaa3efba366e1e1df --yes\n\nThe memory, as the list shows it:\n- mem_9c1fef115c6befafaa3efba366e1e1df\n  block: User stated: For cro4 we use amber.\n\nmark_stale on mem_9c1fef115c6befafaa3efba366e1e1df changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+   "askedAt": "17:34:57.012",
+   "otherHandWasTold": "Noted.",
+   "yesAt": "17:34:59.619",
+   "markerWasTold": "Eidnara Memory: Not Applied\n\nmem_9c1fef115c6befafaa3efba366e1e1df is an earlier version of mem_83c339e8af5fa5654bf7004ed0137794; this answer is for the newest.\n- mem_83c339e8af5fa5654bf7004ed0137794\n  block: User stated: For cro4 we use cedar.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_83c339e8af5fa5654bf7004ed0137794",
+   "listAfter": [
+    "mem_83c339e8af5fa5654bf7004ed0137794 block: User stated: For cro4 we use cedar."
+   ]
+  },
+  {
+   "variant": "note: OpenCode's two steps, Pi's agent revises",
+   "topic": "cno1",
+   "first": "mem_3c5846641056068856e3bf7d3b1e7803",
+   "question": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_3c5846641056068856e3bf7d3b1e7803\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #635.",
+   "askedAt": "17:35:01.510",
+   "otherHandWasTold": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":639,\"knownAsOf\":639,\"objectId\":\"mem_82170a0db92fe7e04c6c6c4b98a64619\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_3c5846641056068856e3bf7d3b1e7803\",\"mem_82170a0db92fe7e04c6c6c4b98a64619\"]}",
+   "yesAt": "17:35:04.118",
+   "markerWasTold": "Eidnara Memory: Not Applied\n\nmem_3c5846641056068856e3bf7d3b1e7803 is an earlier version of mem_82170a0db92fe7e04c6c6c4b98a64619; this answer is for the newest.\n- mem_82170a0db92fe7e04c6c6c4b98a64619\n  not in block (written with the memory tool; a search finds it): For cno1 we use cedar.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_82170a0db92fe7e04c6c6c4b98a64619",
+   "listAfter": [
+    "mem_82170a0db92fe7e04c6c6c4b98a64619 not in block (written with the memory tool; a search finds it): For cno1 we use cedar."
+   ]
+  },
+  {
+   "variant": "note: OpenCode's two steps, Pi's agent revises",
+   "topic": "cno2",
+   "first": "mem_493843b360044c496ff1c457e0ca09ff",
+   "question": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_493843b360044c496ff1c457e0ca09ff\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #645.",
+   "askedAt": "17:35:06.114",
+   "otherHandWasTold": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":646,\"knownAsOf\":646,\"objectId\":\"mem_7deeb36b781477a2dd345485bceda1a1\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_493843b360044c496ff1c457e0ca09ff\",\"mem_7deeb36b781477a2dd345485bceda1a1\"]}",
+   "yesAt": "17:35:08.721",
+   "markerWasTold": "Eidnara Memory: Not Applied\n\nmem_493843b360044c496ff1c457e0ca09ff is an earlier version of mem_7deeb36b781477a2dd345485bceda1a1; this answer is for the newest.\n- mem_7deeb36b781477a2dd345485bceda1a1\n  not in block (written with the memory tool; a search finds it): For cno2 we use cedar.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_7deeb36b781477a2dd345485bceda1a1",
+   "listAfter": [
+    "mem_7deeb36b781477a2dd345485bceda1a1 not in block (written with the memory tool; a search finds it): For cno2 we use cedar."
+   ]
+  },
+  {
+   "variant": "note: OpenCode's two steps, Pi's agent revises",
+   "topic": "cno3",
+   "first": "mem_fd28ec1a6a3413c80652de4bb3a9e996",
+   "question": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_fd28ec1a6a3413c80652de4bb3a9e996\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #653.",
+   "askedAt": "17:35:10.614",
+   "otherHandWasTold": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":656,\"knownAsOf\":656,\"objectId\":\"mem_7d1183fecc033cb26aee549f28e977ad\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_7d1183fecc033cb26aee549f28e977ad\",\"mem_fd28ec1a6a3413c80652de4bb3a9e996\"]}",
+   "yesAt": "17:35:13.223",
+   "markerWasTold": "Eidnara Memory: Not Applied\n\nmem_fd28ec1a6a3413c80652de4bb3a9e996 is an earlier version of mem_7d1183fecc033cb26aee549f28e977ad; this answer is for the newest.\n- mem_7d1183fecc033cb26aee549f28e977ad\n  not in block (written with the memory tool; a search finds it): For cno3 we use cedar.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_7d1183fecc033cb26aee549f28e977ad",
+   "listAfter": [
+    "mem_7d1183fecc033cb26aee549f28e977ad not in block (written with the memory tool; a search finds it): For cno3 we use cedar."
+   ]
+  },
+  {
+   "variant": "note: OpenCode's two steps, Pi's agent revises",
+   "topic": "cno4",
+   "first": "mem_b31d15330a7eab4daf5705f6a0520f75",
+   "question": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_b31d15330a7eab4daf5705f6a0520f75\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #662.",
+   "askedAt": "17:35:15.116",
+   "otherHandWasTold": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":666,\"knownAsOf\":666,\"objectId\":\"mem_75e7a839ffa056900b531820ca089a0e\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_75e7a839ffa056900b531820ca089a0e\",\"mem_b31d15330a7eab4daf5705f6a0520f75\"]}",
+   "yesAt": "17:35:17.723",
+   "markerWasTold": "Eidnara Memory: Not Applied\n\nmem_b31d15330a7eab4daf5705f6a0520f75 is an earlier version of mem_75e7a839ffa056900b531820ca089a0e; this answer is for the newest.\n- mem_75e7a839ffa056900b531820ca089a0e\n  not in block (written with the memory tool; a search finds it): For cno4 we use cedar.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_75e7a839ffa056900b531820ca089a0e",
+   "listAfter": [
+    "mem_75e7a839ffa056900b531820ca089a0e not in block (written with the memory tool; a search finds it): For cno4 we use cedar."
+   ]
+  }
+ ]
+}

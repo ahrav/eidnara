@@ -1,0 +1,879 @@
+{
+ "label": "probe-notes-n",
+ "began": "2026-12-29T17:31:37.830Z",
+ "steps": [
+  "17:31:38.243 the first window's session: 01a2c2db-8ca2-725a-ae8b-f579d404f8fb /data/tsw/tmp/h277.Cm7obu/h/.pi/agent/sessions/--data-tsw-tmp-h277.Cm7obu-w-repo2--/2026-12-29T17-31-38-019Z_01a2c2db-8ca2-725a-ae8b-f579d404f8fb.jsonl",
+  "17:31:38.735 window 1 writes a note: TOOL SAID:  Saved session note #1.",
+  "17:31:40.886 OpenCode window reads notes: TOOL SAID:  ## Notes\n\nNo session notes or conditional notes.",
+  "17:31:41.457 OpenCode window reads notes, filter all: TOOL SAID:  ## Notes\n\nNo session notes or conditional notes.",
+  "17:31:41.974 OpenCode window updates note 1: TOOL SAID:  Error: Note #1 not found in your session/project or has no compatible fields to update.",
+  "17:31:42.193 OpenCode window dismisses note 1: TOOL SAID:  Error: Note #1 not found in your session/project or already dismissed.",
+  "17:31:42.303 window 1 reads its notes: TOOL SAID:  ## Session Notes\n\n- **#1**: Revisit nnote00 after the release.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)",
+  "17:31:42.718 the second window's session: 01a2c2db-8ca2-725a-ae8b-f579d404f8fb /data/tsw/tmp/h277.Cm7obu/h/.pi/agent/sessions/--data-tsw-tmp-h277.Cm7obu-w-repo2--/2026-12-29T17-31-38-019Z_01a2c2db-8ca2-725a-ae8b-f579d404f8fb.jsonl",
+  "17:31:43.210 window 2 (same session) reads notes: TOOL SAID:  ## Session Notes\n\n- **#1**: Revisit nnote00 after the release.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)",
+  "17:32:10.298 window 1 reads all at the end: TOOL SAID:  ## Session Notes\n\n- **#34** (dismissed): Revisit ndid11 after amber.\n- **#33** (dismissed): Revisit ndid10 after amber.\n- **#32** (dismissed): Revisit ndid09 after amber.\n- **#31** (dismissed): Revisit ndid08 after amber.\n- **#30** (dismissed): Revisit ndid07 after amber.\n- **#29** (dismissed): Revisit ndid06 after amber.\n- **#28** (dismissed): Revisit ndid05 after amber.\n- **#27** (dismissed): Revisit ndid04 after amber.\n- **#26** (dismissed): Revisit ndid03 after amber.\n- **#25** (dismissed): Revisit ndid02 after amber.\n- **#24** (dismissed): Revisit ndid01 after amber.\n- **#23**: Revisit nupu11 after birch.\n- **#22**: Revisit nupu10 after cedar.\n- **#21**: Revisit nupu09 after birch.\n- **#20**: Revisit nupu08 after cedar.\n- **#19**: Revisit nupu07 after birch.\n- **#18**: Revisit nupu06 after cedar.\n- **#17**: Revisit nupu05 after birch.\n- **#16**: Revisit nupu04 after cedar.\n- **#15**: Revisit nupu03 after birch.\n- **#14**: Revisit nupu02 after cedar.\n- **#13**: Revisit nupu01 after birch.\n- **#12** (dismissed): Revisit nupd11 after amber.\n- **#11** (dismissed): Revisit nupd10 after birch.\n- **#10** (dismissed): Revisit nupd09 after amber.\n\nShowing 25 of 34 (newest first) — 9 older: eidnara_note(action=\"read\", offset=25)\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)",
+  "17:32:10.505 window 2 reads all at the end: TOOL SAID:  ## Session Notes\n\n- **#34** (dismissed): Revisit ndid11 after amber.\n- **#33** (dismissed): Revisit ndid10 after amber.\n- **#32** (dismissed): Revisit ndid09 after amber.\n- **#31** (dismissed): Revisit ndid08 after amber.\n- **#30** (dismissed): Revisit ndid07 after amber.\n- **#29** (dismissed): Revisit ndid06 after amber.\n- **#28** (dismissed): Revisit ndid05 after amber.\n- **#27** (dismissed): Revisit ndid04 after amber.\n- **#26** (dismissed): Revisit ndid03 after amber.\n- **#25** (dismissed): Revisit ndid02 after amber.\n- **#24** (dismissed): Revisit ndid01 after amber.\n- **#23**: Revisit nupu11 after birch.\n- **#22**: Revisit nupu10 after cedar.\n- **#21**: Revisit nupu09 after birch.\n- **#20**: Revisit nupu08 after cedar.\n- **#19**: Revisit nupu07 after birch.\n- **#18**: Revisit nupu06 after cedar.\n- **#17**: Revisit nupu05 after birch.\n- **#16**: Revisit nupu04 after cedar.\n- **#15**: Revisit nupu03 after birch.\n- **#14**: Revisit nupu02 after cedar.\n- **#13**: Revisit nupu01 after birch.\n- **#12** (dismissed): Revisit nupd11 after amber.\n- **#11** (dismissed): Revisit nupd10 after birch.\n- **#10** (dismissed): Revisit nupd09 after amber.\n\nShowing 25 of 34 (newest first) — 9 older: eidnara_note(action=\"read\", offset=25)\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)"
+ ],
+ "races": [
+  {
+   "pair": "update+dismiss",
+   "topic": "nupd01",
+   "id": 2,
+   "delta": 0,
+   "made": "TOOL SAID:  Saved session note #2.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 2 -> birch",
+    "start": "17:31:43.318",
+    "end": "17:31:43.420",
+    "startMs": 1798565503318,
+    "endMs": 1798565503420,
+    "answer": "TOOL SAID:  Updated note #2: Revisit nupd01 after birch."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 2",
+    "start": "17:31:43.318",
+    "end": "17:31:43.424",
+    "startMs": 1798565503318,
+    "endMs": 1798565503424,
+    "answer": "TOOL SAID:  Note #2 dismissed."
+   },
+   "afterLine": "- **#2** (dismissed): Revisit nupd01 after birch."
+  },
+  {
+   "pair": "update+dismiss",
+   "topic": "nupd02",
+   "id": 3,
+   "delta": 10,
+   "made": "TOOL SAID:  Saved session note #3.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 3 -> birch",
+    "start": "17:31:43.785",
+    "end": "17:31:43.887",
+    "startMs": 1798565503785,
+    "endMs": 1798565503887,
+    "answer": "TOOL SAID:  Updated note #3: Revisit nupd02 after birch."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 3",
+    "start": "17:31:43.795",
+    "end": "17:31:43.901",
+    "startMs": 1798565503795,
+    "endMs": 1798565503901,
+    "answer": "TOOL SAID:  Note #3 dismissed."
+   },
+   "afterLine": "- **#3** (dismissed): Revisit nupd02 after birch."
+  },
+  {
+   "pair": "update+dismiss",
+   "topic": "nupd03",
+   "id": 4,
+   "delta": -10,
+   "made": "TOOL SAID:  Saved session note #4.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 4 -> birch",
+    "start": "17:31:44.272",
+    "end": "17:31:44.378",
+    "startMs": 1798565504272,
+    "endMs": 1798565504378,
+    "answer": "TOOL SAID:  Error: Note #4 not found in your session/project or has no compatible fields to update."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 4",
+    "start": "17:31:44.262",
+    "end": "17:31:44.368",
+    "startMs": 1798565504262,
+    "endMs": 1798565504368,
+    "answer": "TOOL SAID:  Note #4 dismissed."
+   },
+   "afterLine": "- **#4** (dismissed): Revisit nupd03 after amber."
+  },
+  {
+   "pair": "update+dismiss",
+   "topic": "nupd04",
+   "id": 5,
+   "delta": 30,
+   "made": "TOOL SAID:  Saved session note #5.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 5 -> birch",
+    "start": "17:31:44.737",
+    "end": "17:31:44.839",
+    "startMs": 1798565504737,
+    "endMs": 1798565504839,
+    "answer": "TOOL SAID:  Updated note #5: Revisit nupd04 after birch."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 5",
+    "start": "17:31:44.768",
+    "end": "17:31:44.876",
+    "startMs": 1798565504768,
+    "endMs": 1798565504876,
+    "answer": "TOOL SAID:  Note #5 dismissed."
+   },
+   "afterLine": "- **#5** (dismissed): Revisit nupd04 after birch."
+  },
+  {
+   "pair": "update+dismiss",
+   "topic": "nupd05",
+   "id": 6,
+   "delta": -30,
+   "made": "TOOL SAID:  Saved session note #6.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 6 -> birch",
+    "start": "17:31:45.266",
+    "end": "17:31:45.371",
+    "startMs": 1798565505266,
+    "endMs": 1798565505371,
+    "answer": "TOOL SAID:  Error: Note #6 not found in your session/project or has no compatible fields to update."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 6",
+    "start": "17:31:45.235",
+    "end": "17:31:45.341",
+    "startMs": 1798565505235,
+    "endMs": 1798565505341,
+    "answer": "TOOL SAID:  Note #6 dismissed."
+   },
+   "afterLine": "- **#6** (dismissed): Revisit nupd05 after amber."
+  },
+  {
+   "pair": "update+dismiss",
+   "topic": "nupd06",
+   "id": 7,
+   "delta": 80,
+   "made": "TOOL SAID:  Saved session note #7.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 7 -> birch",
+    "start": "17:31:45.730",
+    "end": "17:31:45.834",
+    "startMs": 1798565505730,
+    "endMs": 1798565505834,
+    "answer": "TOOL SAID:  Updated note #7: Revisit nupd06 after birch."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 7",
+    "start": "17:31:45.810",
+    "end": "17:31:45.916",
+    "startMs": 1798565505810,
+    "endMs": 1798565505916,
+    "answer": "TOOL SAID:  Note #7 dismissed."
+   },
+   "afterLine": "- **#7** (dismissed): Revisit nupd06 after birch."
+  },
+  {
+   "pair": "update+dismiss",
+   "topic": "nupd07",
+   "id": 8,
+   "delta": -80,
+   "made": "TOOL SAID:  Saved session note #8.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 8 -> birch",
+    "start": "17:31:46.356",
+    "end": "17:31:46.462",
+    "startMs": 1798565506356,
+    "endMs": 1798565506462,
+    "answer": "TOOL SAID:  Error: Note #8 not found in your session/project or has no compatible fields to update."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 8",
+    "start": "17:31:46.276",
+    "end": "17:31:46.382",
+    "startMs": 1798565506276,
+    "endMs": 1798565506382,
+    "answer": "TOOL SAID:  Note #8 dismissed."
+   },
+   "afterLine": "- **#8** (dismissed): Revisit nupd07 after amber."
+  },
+  {
+   "pair": "update+dismiss",
+   "topic": "nupd08",
+   "id": 9,
+   "delta": 200,
+   "made": "TOOL SAID:  Saved session note #9.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 9 -> birch",
+    "start": "17:31:46.821",
+    "end": "17:31:46.923",
+    "startMs": 1798565506821,
+    "endMs": 1798565506923,
+    "answer": "TOOL SAID:  Updated note #9: Revisit nupd08 after birch."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 9",
+    "start": "17:31:47.022",
+    "end": "17:31:47.128",
+    "startMs": 1798565507022,
+    "endMs": 1798565507128,
+    "answer": "TOOL SAID:  Note #9 dismissed."
+   },
+   "afterLine": "- **#9** (dismissed): Revisit nupd08 after birch."
+  },
+  {
+   "pair": "update+dismiss",
+   "topic": "nupd09",
+   "id": 10,
+   "delta": -200,
+   "made": "TOOL SAID:  Saved session note #10.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 10 -> birch",
+    "start": "17:31:47.788",
+    "end": "17:31:47.996",
+    "startMs": 1798565507788,
+    "endMs": 1798565507996,
+    "answer": "TOOL SAID:  Error: Note #10 not found in your session/project or has no compatible fields to update."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 10",
+    "start": "17:31:47.587",
+    "end": "17:31:47.693",
+    "startMs": 1798565507587,
+    "endMs": 1798565507693,
+    "answer": "TOOL SAID:  Note #10 dismissed."
+   },
+   "afterLine": "- **#10** (dismissed): Revisit nupd09 after amber."
+  },
+  {
+   "pair": "update+dismiss",
+   "topic": "nupd10",
+   "id": 11,
+   "delta": 500,
+   "made": "TOOL SAID:  Saved session note #11.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 11 -> birch",
+    "start": "17:31:48.356",
+    "end": "17:31:48.559",
+    "startMs": 1798565508356,
+    "endMs": 1798565508559,
+    "answer": "TOOL SAID:  Updated note #11: Revisit nupd10 after birch."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 11",
+    "start": "17:31:48.857",
+    "end": "17:31:48.963",
+    "startMs": 1798565508857,
+    "endMs": 1798565508963,
+    "answer": "TOOL SAID:  Note #11 dismissed."
+   },
+   "afterLine": "- **#11** (dismissed): Revisit nupd10 after birch."
+  },
+  {
+   "pair": "update+dismiss",
+   "topic": "nupd11",
+   "id": 12,
+   "delta": -500,
+   "made": "TOOL SAID:  Saved session note #12.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 12 -> birch",
+    "start": "17:31:49.822",
+    "end": "17:31:50.028",
+    "startMs": 1798565509822,
+    "endMs": 1798565510028,
+    "answer": "TOOL SAID:  Error: Note #12 not found in your session/project or has no compatible fields to update."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 12",
+    "start": "17:31:49.321",
+    "end": "17:31:49.427",
+    "startMs": 1798565509321,
+    "endMs": 1798565509427,
+    "answer": "TOOL SAID:  Note #12 dismissed."
+   },
+   "afterLine": "- **#12** (dismissed): Revisit nupd11 after amber."
+  },
+  {
+   "pair": "update+update",
+   "topic": "nupu01",
+   "id": 13,
+   "delta": 0,
+   "made": "TOOL SAID:  Saved session note #13.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 13 -> birch",
+    "start": "17:31:50.489",
+    "end": "17:31:50.695",
+    "startMs": 1798565510489,
+    "endMs": 1798565510695,
+    "answer": "TOOL SAID:  Updated note #13: Revisit nupu01 after birch."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note update 13 -> cedar",
+    "start": "17:31:50.489",
+    "end": "17:31:50.595",
+    "startMs": 1798565510489,
+    "endMs": 1798565510595,
+    "answer": "TOOL SAID:  Updated note #13: Revisit nupu01 after cedar."
+   },
+   "afterLine": "- **#13**: Revisit nupu01 after birch."
+  },
+  {
+   "pair": "update+update",
+   "topic": "nupu02",
+   "id": 14,
+   "delta": 10,
+   "made": "TOOL SAID:  Saved session note #14.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 14 -> birch",
+    "start": "17:31:51.155",
+    "end": "17:31:51.360",
+    "startMs": 1798565511155,
+    "endMs": 1798565511360,
+    "answer": "TOOL SAID:  Updated note #14: Revisit nupu02 after birch."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note update 14 -> cedar",
+    "start": "17:31:51.165",
+    "end": "17:31:51.370",
+    "startMs": 1798565511165,
+    "endMs": 1798565511370,
+    "answer": "TOOL SAID:  Updated note #14: Revisit nupu02 after cedar."
+   },
+   "afterLine": "- **#14**: Revisit nupu02 after cedar."
+  },
+  {
+   "pair": "update+update",
+   "topic": "nupu03",
+   "id": 15,
+   "delta": -10,
+   "made": "TOOL SAID:  Saved session note #15.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 15 -> birch",
+    "start": "17:31:51.944",
+    "end": "17:31:52.150",
+    "startMs": 1798565511944,
+    "endMs": 1798565512150,
+    "answer": "TOOL SAID:  Updated note #15: Revisit nupu03 after birch."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note update 15 -> cedar",
+    "start": "17:31:51.934",
+    "end": "17:31:52.039",
+    "startMs": 1798565511934,
+    "endMs": 1798565512039,
+    "answer": "TOOL SAID:  Updated note #15: Revisit nupu03 after cedar."
+   },
+   "afterLine": "- **#15**: Revisit nupu03 after birch."
+  },
+  {
+   "pair": "update+update",
+   "topic": "nupu04",
+   "id": 16,
+   "delta": 30,
+   "made": "TOOL SAID:  Saved session note #16.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 16 -> birch",
+    "start": "17:31:52.609",
+    "end": "17:31:52.815",
+    "startMs": 1798565512609,
+    "endMs": 1798565512815,
+    "answer": "TOOL SAID:  Updated note #16: Revisit nupu04 after birch."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note update 16 -> cedar",
+    "start": "17:31:52.639",
+    "end": "17:31:52.846",
+    "startMs": 1798565512639,
+    "endMs": 1798565512846,
+    "answer": "TOOL SAID:  Updated note #16: Revisit nupu04 after cedar."
+   },
+   "afterLine": "- **#16**: Revisit nupu04 after cedar."
+  },
+  {
+   "pair": "update+update",
+   "topic": "nupu05",
+   "id": 17,
+   "delta": -30,
+   "made": "TOOL SAID:  Saved session note #17.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 17 -> birch",
+    "start": "17:31:53.440",
+    "end": "17:31:53.645",
+    "startMs": 1798565513440,
+    "endMs": 1798565513645,
+    "answer": "TOOL SAID:  Updated note #17: Revisit nupu05 after birch."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note update 17 -> cedar",
+    "start": "17:31:53.410",
+    "end": "17:31:53.615",
+    "startMs": 1798565513410,
+    "endMs": 1798565513615,
+    "answer": "TOOL SAID:  Updated note #17: Revisit nupu05 after cedar."
+   },
+   "afterLine": "- **#17**: Revisit nupu05 after birch."
+  },
+  {
+   "pair": "update+update",
+   "topic": "nupu06",
+   "id": 18,
+   "delta": 80,
+   "made": "TOOL SAID:  Saved session note #18.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 18 -> birch",
+    "start": "17:31:54.210",
+    "end": "17:31:54.416",
+    "startMs": 1798565514210,
+    "endMs": 1798565514416,
+    "answer": "TOOL SAID:  Updated note #18: Revisit nupu06 after birch."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note update 18 -> cedar",
+    "start": "17:31:54.290",
+    "end": "17:31:54.496",
+    "startMs": 1798565514290,
+    "endMs": 1798565514496,
+    "answer": "TOOL SAID:  Updated note #18: Revisit nupu06 after cedar."
+   },
+   "afterLine": "- **#18**: Revisit nupu06 after cedar."
+  },
+  {
+   "pair": "update+update",
+   "topic": "nupu07",
+   "id": 19,
+   "delta": -80,
+   "made": "TOOL SAID:  Saved session note #19.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 19 -> birch",
+    "start": "17:31:55.140",
+    "end": "17:31:55.346",
+    "startMs": 1798565515140,
+    "endMs": 1798565515346,
+    "answer": "TOOL SAID:  Updated note #19: Revisit nupu07 after birch."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note update 19 -> cedar",
+    "start": "17:31:55.060",
+    "end": "17:31:55.166",
+    "startMs": 1798565515060,
+    "endMs": 1798565515166,
+    "answer": "TOOL SAID:  Updated note #19: Revisit nupu07 after cedar."
+   },
+   "afterLine": "- **#19**: Revisit nupu07 after birch."
+  },
+  {
+   "pair": "update+update",
+   "topic": "nupu08",
+   "id": 20,
+   "delta": 200,
+   "made": "TOOL SAID:  Saved session note #20.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 20 -> birch",
+    "start": "17:31:55.909",
+    "end": "17:31:56.115",
+    "startMs": 1798565515909,
+    "endMs": 1798565516115,
+    "answer": "TOOL SAID:  Updated note #20: Revisit nupu08 after birch."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note update 20 -> cedar",
+    "start": "17:31:56.109",
+    "end": "17:31:56.215",
+    "startMs": 1798565516109,
+    "endMs": 1798565516215,
+    "answer": "TOOL SAID:  Updated note #20: Revisit nupu08 after cedar."
+   },
+   "afterLine": "- **#20**: Revisit nupu08 after cedar."
+  },
+  {
+   "pair": "update+update",
+   "topic": "nupu09",
+   "id": 21,
+   "delta": -200,
+   "made": "TOOL SAID:  Saved session note #21.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 21 -> birch",
+    "start": "17:31:56.979",
+    "end": "17:31:57.186",
+    "startMs": 1798565516979,
+    "endMs": 1798565517186,
+    "answer": "TOOL SAID:  Updated note #21: Revisit nupu09 after birch."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note update 21 -> cedar",
+    "start": "17:31:56.779",
+    "end": "17:31:56.884",
+    "startMs": 1798565516779,
+    "endMs": 1798565516884,
+    "answer": "TOOL SAID:  Updated note #21: Revisit nupu09 after cedar."
+   },
+   "afterLine": "- **#21**: Revisit nupu09 after birch."
+  },
+  {
+   "pair": "update+update",
+   "topic": "nupu10",
+   "id": 22,
+   "delta": 500,
+   "made": "TOOL SAID:  Saved session note #22.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 22 -> birch",
+    "start": "17:31:57.750",
+    "end": "17:31:57.955",
+    "startMs": 1798565517750,
+    "endMs": 1798565517955,
+    "answer": "TOOL SAID:  Updated note #22: Revisit nupu10 after birch."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note update 22 -> cedar",
+    "start": "17:31:58.250",
+    "end": "17:31:58.356",
+    "startMs": 1798565518250,
+    "endMs": 1798565518356,
+    "answer": "TOOL SAID:  Updated note #22: Revisit nupu10 after cedar."
+   },
+   "afterLine": "- **#22**: Revisit nupu10 after cedar."
+  },
+  {
+   "pair": "update+update",
+   "topic": "nupu11",
+   "id": 23,
+   "delta": -500,
+   "made": "TOOL SAID:  Saved session note #23.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note update 23 -> birch",
+    "start": "17:31:59.420",
+    "end": "17:31:59.626",
+    "startMs": 1798565519420,
+    "endMs": 1798565519626,
+    "answer": "TOOL SAID:  Updated note #23: Revisit nupu11 after birch."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note update 23 -> cedar",
+    "start": "17:31:58.920",
+    "end": "17:31:59.025",
+    "startMs": 1798565518920,
+    "endMs": 1798565519025,
+    "answer": "TOOL SAID:  Updated note #23: Revisit nupu11 after cedar."
+   },
+   "afterLine": "- **#23**: Revisit nupu11 after birch."
+  },
+  {
+   "pair": "dismiss+dismiss",
+   "topic": "ndid01",
+   "id": 24,
+   "delta": 0,
+   "made": "TOOL SAID:  Saved session note #24.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note dismiss 24",
+    "start": "17:32:00.189",
+    "end": "17:32:00.395",
+    "startMs": 1798565520189,
+    "endMs": 1798565520395,
+    "answer": "TOOL SAID:  Error: Note #24 not found in your session/project or already dismissed."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 24",
+    "start": "17:32:00.189",
+    "end": "17:32:00.395",
+    "startMs": 1798565520189,
+    "endMs": 1798565520395,
+    "answer": "TOOL SAID:  Note #24 dismissed."
+   },
+   "afterLine": "- **#24** (dismissed): Revisit ndid01 after amber."
+  },
+  {
+   "pair": "dismiss+dismiss",
+   "topic": "ndid02",
+   "id": 25,
+   "delta": 10,
+   "made": "TOOL SAID:  Saved session note #25.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note dismiss 25",
+    "start": "17:32:00.959",
+    "end": "17:32:01.164",
+    "startMs": 1798565520959,
+    "endMs": 1798565521164,
+    "answer": "TOOL SAID:  Note #25 dismissed."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 25",
+    "start": "17:32:00.969",
+    "end": "17:32:01.175",
+    "startMs": 1798565520969,
+    "endMs": 1798565521175,
+    "answer": "TOOL SAID:  Error: Note #25 not found in your session/project or already dismissed."
+   },
+   "afterLine": "- **#25** (dismissed): Revisit ndid02 after amber."
+  },
+  {
+   "pair": "dismiss+dismiss",
+   "topic": "ndid03",
+   "id": 26,
+   "delta": -10,
+   "made": "TOOL SAID:  Saved session note #26.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note dismiss 26",
+    "start": "17:32:01.748",
+    "end": "17:32:01.954",
+    "startMs": 1798565521748,
+    "endMs": 1798565521954,
+    "answer": "TOOL SAID:  Error: Note #26 not found in your session/project or already dismissed."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 26",
+    "start": "17:32:01.738",
+    "end": "17:32:01.944",
+    "startMs": 1798565521738,
+    "endMs": 1798565521944,
+    "answer": "TOOL SAID:  Note #26 dismissed."
+   },
+   "afterLine": "- **#26** (dismissed): Revisit ndid03 after amber."
+  },
+  {
+   "pair": "dismiss+dismiss",
+   "topic": "ndid04",
+   "id": 27,
+   "delta": 30,
+   "made": "TOOL SAID:  Saved session note #27.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note dismiss 27",
+    "start": "17:32:02.518",
+    "end": "17:32:02.724",
+    "startMs": 1798565522518,
+    "endMs": 1798565522724,
+    "answer": "TOOL SAID:  Note #27 dismissed."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 27",
+    "start": "17:32:02.548",
+    "end": "17:32:02.756",
+    "startMs": 1798565522548,
+    "endMs": 1798565522756,
+    "answer": "TOOL SAID:  Error: Note #27 not found in your session/project or already dismissed."
+   },
+   "afterLine": "- **#27** (dismissed): Revisit ndid04 after amber."
+  },
+  {
+   "pair": "dismiss+dismiss",
+   "topic": "ndid05",
+   "id": 28,
+   "delta": -30,
+   "made": "TOOL SAID:  Saved session note #28.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note dismiss 28",
+    "start": "17:32:03.350",
+    "end": "17:32:03.555",
+    "startMs": 1798565523350,
+    "endMs": 1798565523555,
+    "answer": "TOOL SAID:  Error: Note #28 not found in your session/project or already dismissed."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 28",
+    "start": "17:32:03.320",
+    "end": "17:32:03.528",
+    "startMs": 1798565523320,
+    "endMs": 1798565523528,
+    "answer": "TOOL SAID:  Note #28 dismissed."
+   },
+   "afterLine": "- **#28** (dismissed): Revisit ndid05 after amber."
+  },
+  {
+   "pair": "dismiss+dismiss",
+   "topic": "ndid06",
+   "id": 29,
+   "delta": 80,
+   "made": "TOOL SAID:  Saved session note #29.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note dismiss 29",
+    "start": "17:32:04.119",
+    "end": "17:32:04.325",
+    "startMs": 1798565524119,
+    "endMs": 1798565524325,
+    "answer": "TOOL SAID:  Note #29 dismissed."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 29",
+    "start": "17:32:04.199",
+    "end": "17:32:04.405",
+    "startMs": 1798565524199,
+    "endMs": 1798565524405,
+    "answer": "TOOL SAID:  Error: Note #29 not found in your session/project or already dismissed."
+   },
+   "afterLine": "- **#29** (dismissed): Revisit ndid06 after amber."
+  },
+  {
+   "pair": "dismiss+dismiss",
+   "topic": "ndid07",
+   "id": 30,
+   "delta": -80,
+   "made": "TOOL SAID:  Saved session note #30.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note dismiss 30",
+    "start": "17:32:05.050",
+    "end": "17:32:05.255",
+    "startMs": 1798565525050,
+    "endMs": 1798565525255,
+    "answer": "TOOL SAID:  Error: Note #30 not found in your session/project or already dismissed."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 30",
+    "start": "17:32:04.969",
+    "end": "17:32:05.175",
+    "startMs": 1798565524969,
+    "endMs": 1798565525175,
+    "answer": "TOOL SAID:  Note #30 dismissed."
+   },
+   "afterLine": "- **#30** (dismissed): Revisit ndid07 after amber."
+  },
+  {
+   "pair": "dismiss+dismiss",
+   "topic": "ndid08",
+   "id": 31,
+   "delta": 200,
+   "made": "TOOL SAID:  Saved session note #31.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note dismiss 31",
+    "start": "17:32:05.819",
+    "end": "17:32:06.024",
+    "startMs": 1798565525819,
+    "endMs": 1798565526024,
+    "answer": "TOOL SAID:  Note #31 dismissed."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 31",
+    "start": "17:32:06.019",
+    "end": "17:32:06.225",
+    "startMs": 1798565526019,
+    "endMs": 1798565526225,
+    "answer": "TOOL SAID:  Error: Note #31 not found in your session/project or already dismissed."
+   },
+   "afterLine": "- **#31** (dismissed): Revisit ndid08 after amber."
+  },
+  {
+   "pair": "dismiss+dismiss",
+   "topic": "ndid09",
+   "id": 32,
+   "delta": -200,
+   "made": "TOOL SAID:  Saved session note #32.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note dismiss 32",
+    "start": "17:32:06.990",
+    "end": "17:32:07.195",
+    "startMs": 1798565526990,
+    "endMs": 1798565527195,
+    "answer": "TOOL SAID:  Error: Note #32 not found in your session/project or already dismissed."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 32",
+    "start": "17:32:06.789",
+    "end": "17:32:06.894",
+    "startMs": 1798565526789,
+    "endMs": 1798565526894,
+    "answer": "TOOL SAID:  Note #32 dismissed."
+   },
+   "afterLine": "- **#32** (dismissed): Revisit ndid09 after amber."
+  },
+  {
+   "pair": "dismiss+dismiss",
+   "topic": "ndid10",
+   "id": 33,
+   "delta": 500,
+   "made": "TOOL SAID:  Saved session note #33.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note dismiss 33",
+    "start": "17:32:07.758",
+    "end": "17:32:07.963",
+    "startMs": 1798565527758,
+    "endMs": 1798565527963,
+    "answer": "TOOL SAID:  Note #33 dismissed."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 33",
+    "start": "17:32:08.258",
+    "end": "17:32:08.464",
+    "startMs": 1798565528258,
+    "endMs": 1798565528464,
+    "answer": "TOOL SAID:  Error: Note #33 not found in your session/project or already dismissed."
+   },
+   "afterLine": "- **#33** (dismissed): Revisit ndid10 after amber."
+  },
+  {
+   "pair": "dismiss+dismiss",
+   "topic": "ndid11",
+   "id": 34,
+   "delta": -500,
+   "made": "TOOL SAID:  Saved session note #34.",
+   "a": {
+    "hand": "pi window 1",
+    "act": "eidnara_note dismiss 34",
+    "start": "17:32:09.528",
+    "end": "17:32:09.734",
+    "startMs": 1798565529528,
+    "endMs": 1798565529734,
+    "answer": "TOOL SAID:  Error: Note #34 not found in your session/project or already dismissed."
+   },
+   "b": {
+    "hand": "pi window 2",
+    "act": "eidnara_note dismiss 34",
+    "start": "17:32:09.028",
+    "end": "17:32:09.234",
+    "startMs": 1798565529028,
+    "endMs": 1798565529234,
+    "answer": "TOOL SAID:  Note #34 dismissed."
+   },
+   "afterLine": "- **#34** (dismissed): Revisit ndid11 after amber."
+  }
+ ],
+ "toldA": [],
+ "toldB": []
+}

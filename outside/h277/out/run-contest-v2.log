@@ -1,0 +1,17 @@
+17:48:48.339 contest-settle-settle: setup of 15 memories
+17:49:09.837 contest-settle-settle run 1 d=0: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="missing"
+17:49:12.473 contest-settle-settle run 2 d=15: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="missing"
+17:49:15.110 contest-settle-settle run 3 d=-15: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="missing"
+17:49:17.764 contest-settle-settle run 4 d=40: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="missing"
+17:49:20.323 contest-settle-settle run 5 d=-40: A[pi] Noted. || B[oc] Noted. || list=["amber","zinc"] read="missing"
+17:49:23.040 contest-settle-settle run 6 d=100: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="missing"
+17:49:25.668 contest-settle-settle run 7 d=-100: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="missing"
+17:49:28.537 contest-settle-settle run 8 d=250: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="missing"
+17:49:31.314 contest-settle-settle run 9 d=-250: A[pi] Noted. || B[oc] Noted. || list=["amber"] read="missing"
+17:49:34.546 contest-settle-settle run 10 d=600: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="missing"
+17:49:37.682 contest-settle-settle run 11 d=-600: A[pi] Noted. || B[oc] Noted. || list=["amber"] read="missing"
+17:49:40.318 contest-settle-settle run 12 d=5: A[pi] Noted. || B[oc] Noted. || list=["amber","zinc"] read="missing"
+17:49:42.966 contest-settle-settle run 13 d=-5: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="missing"
+17:49:45.466 contest-settle-settle run 14 d=1500: A[pi] Noted. || B[oc] Noted. || list=["amber","zinc"] read="missing"
+17:49:50.832 contest-settle-settle run 15 (restart) d=0: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="missing"
+17:50:07.947 contest-settle-settle: done in 81.3 s

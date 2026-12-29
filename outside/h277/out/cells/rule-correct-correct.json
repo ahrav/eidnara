@@ -1,0 +1,2084 @@
+{
+ "cell": "rule-correct-correct",
+ "kind": "typed rule",
+ "pair": "correct + correct (other words)",
+ "what": "Pi types birch, OpenCode types cedar",
+ "began": "2026-12-29T17:23:14.115Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "bra01",
+   "first": "mem_14e75e4588892997bc063f0e95383eb5",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bra01 we use birch.",
+    "start": "17:23:25.200",
+    "end": "17:23:25.513",
+    "startMs": 1798565005200,
+    "endMs": 1798565005513,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bra01 we use cedar.",
+    "start": "17:23:25.200",
+    "end": "17:23:25.897",
+    "startMs": 1798565005200,
+    "endMs": 1798565005897,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:23:25.397",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:25.439",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra01 we use birch.\",\"quote\":\"For bra01 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:23:25.842",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:26.693",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra01 we use cedar.\",\"quote\":\"For bra01 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 228 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bra01\".\n- mem_053b19321b03225defb4949afa267538\n  block: User stated: For bra01 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3301,\"memories\":[{\"objectId\":\"mem_053b19321b03225defb4949afa267538\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bra01 we use cedar.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2d4079b001BupIm6ypkwK7Gy\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bra01 we use cedar.\\\",\\\"session\\\":\\\"ses_d3d2c2560ffevDu6tZOFaCD6KN\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3301}],\"notes\":[\"mem_14e75e4588892997bc063f0e95383eb5 is an earlier version of mem_053b19321b03225defb4949afa267538; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_14e75e4588892997bc063f0e95383eb5 is an earlier version of mem_053b19321b03225defb4949afa267538; this answer is for the newest.\n- mem_053b19321b03225defb4949afa267538\n  block: User stated: For bra01 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d2c2560ffevDu6tZOFaCD6KN\n  message: msg_2c2d4079b001BupIm6ypkwK7Gy\n  quoted sentence: \"For bra01 we use cedar.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_14e75e4588892997bc063f0e95383eb5",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 3,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_14e75e4588892997bc063f0e95383eb5",
+      "revision": 3,
+      "outcome": "content",
+      "summary": "User stated: For bra01 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bra01 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_14e75e4588892997bc063f0e95383eb5",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 3
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bra01 we use cedar.",
+        "summary": "User stated: For bra01 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 3
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "bra02",
+   "first": "mem_a8b692e1600f7610f01799f83cb5c65a",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bra02 we use birch.",
+    "start": "17:23:29.266",
+    "end": "17:23:29.373",
+    "startMs": 1798565009266,
+    "endMs": 1798565009373,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bra02 we use cedar.",
+    "start": "17:23:29.281",
+    "end": "17:23:29.391",
+    "startMs": 1798565009281,
+    "endMs": 1798565009391,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:23:29.316",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:29.348",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra02 we use birch.\",\"quote\":\"For bra02 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:23:29.362",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:29.443",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra02 we use cedar.\",\"quote\":\"For bra02 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 228 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bra02\".\n- mem_76f85af3002dc7d932282b306ae65192\n  block: User stated: For bra02 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3310,\"memories\":[{\"objectId\":\"mem_76f85af3002dc7d932282b306ae65192\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bra02 we use cedar.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2d41784001iR6RUuPVxS4R1d\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bra02 we use cedar.\\\",\\\"session\\\":\\\"ses_d3d2c2560ffevDu6tZOFaCD6KN\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3310}],\"notes\":[\"mem_a8b692e1600f7610f01799f83cb5c65a is an earlier version of mem_76f85af3002dc7d932282b306ae65192; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_a8b692e1600f7610f01799f83cb5c65a is an earlier version of mem_76f85af3002dc7d932282b306ae65192; this answer is for the newest.\n- mem_76f85af3002dc7d932282b306ae65192\n  block: User stated: For bra02 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d2c2560ffevDu6tZOFaCD6KN\n  message: msg_2c2d41784001iR6RUuPVxS4R1d\n  quoted sentence: \"For bra02 we use cedar.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_a8b692e1600f7610f01799f83cb5c65a",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 3,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_a8b692e1600f7610f01799f83cb5c65a",
+      "revision": 3,
+      "outcome": "content",
+      "summary": "User stated: For bra02 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bra02 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_a8b692e1600f7610f01799f83cb5c65a",
+       "outcome": "changed",
+       "request_id": "call-7",
+       "revision": 3
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bra02 we use cedar.",
+        "summary": "User stated: For bra02 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-8",
+       "revision": 3
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "bra03",
+   "first": "mem_8f71b3dd030f7144b0c9113afcb19761",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bra03 we use birch.",
+    "start": "17:23:32.038",
+    "end": "17:23:32.145",
+    "startMs": 1798565012038,
+    "endMs": 1798565012145,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bra03 we use cedar.",
+    "start": "17:23:32.023",
+    "end": "17:23:32.130",
+    "startMs": 1798565012023,
+    "endMs": 1798565012130,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:23:32.100",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:32.101",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:32.133",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra03 we use birch.\",\"quote\":\"For bra03 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:23:32.179",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra03 we use cedar.\",\"quote\":\"For bra03 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 228 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bra03\".\n- mem_4c07c659b1e3d9d9bc3d4920b37e07ca\n  block: User stated: For bra03 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3320,\"memories\":[{\"objectId\":\"mem_4c07c659b1e3d9d9bc3d4920b37e07ca\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bra03 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"9d30e814\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bra03 we use birch.\\\",\\\"session\\\":\\\"01a2c2d3-d651-72e8-bc57-38a13b8edde1\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3320}],\"notes\":[\"mem_8f71b3dd030f7144b0c9113afcb19761 is an earlier version of mem_4c07c659b1e3d9d9bc3d4920b37e07ca; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_8f71b3dd030f7144b0c9113afcb19761 is an earlier version of mem_4c07c659b1e3d9d9bc3d4920b37e07ca; this answer is for the newest.\n- mem_4c07c659b1e3d9d9bc3d4920b37e07ca\n  block: User stated: For bra03 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d3-d651-72e8-bc57-38a13b8edde1\n  message: 9d30e814\n  quoted sentence: \"For bra03 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_8f71b3dd030f7144b0c9113afcb19761",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_8f71b3dd030f7144b0c9113afcb19761",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bra03 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bra03 we use birch.",
+     "steps": [
+      {
+       "key": "mem_8f71b3dd030f7144b0c9113afcb19761",
+       "outcome": "changed",
+       "request_id": "call-11",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bra03 we use birch.",
+        "summary": "User stated: For bra03 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-12",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "bra04",
+   "first": "mem_2e2c5e14e6455d5f1425f3fdb10b885d",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bra04 we use birch.",
+    "start": "17:23:34.779",
+    "end": "17:23:34.885",
+    "startMs": 1798565014779,
+    "endMs": 1798565014885,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bra04 we use cedar.",
+    "start": "17:23:34.819",
+    "end": "17:23:34.908",
+    "startMs": 1798565014819,
+    "endMs": 1798565014908,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:23:34.824",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:34.858",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra04 we use birch.\",\"quote\":\"For bra04 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:23:34.881",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:34.960",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra03 we use cedar.\",\"quote\":\"For bra03 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m2\"}]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra04 we use cedar.\",\"quote\":\"For bra04 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_3\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 228 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bra04\".\n- mem_54d083f7dc56081df17ab5614ffecf63\n  block: User stated: For bra04 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3330,\"memories\":[{\"objectId\":\"mem_54d083f7dc56081df17ab5614ffecf63\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bra04 we use cedar.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2d42d26001l5B6naPdZZKU6G\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bra04 we use cedar.\\\",\\\"session\\\":\\\"ses_d3d2c2560ffevDu6tZOFaCD6KN\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3330}],\"notes\":[\"mem_2e2c5e14e6455d5f1425f3fdb10b885d is an earlier version of mem_54d083f7dc56081df17ab5614ffecf63; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_2e2c5e14e6455d5f1425f3fdb10b885d is an earlier version of mem_54d083f7dc56081df17ab5614ffecf63; this answer is for the newest.\n- mem_54d083f7dc56081df17ab5614ffecf63\n  block: User stated: For bra04 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d2c2560ffevDu6tZOFaCD6KN\n  message: msg_2c2d42d26001l5B6naPdZZKU6G\n  quoted sentence: \"For bra04 we use cedar.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_2e2c5e14e6455d5f1425f3fdb10b885d",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 3,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_2e2c5e14e6455d5f1425f3fdb10b885d",
+      "revision": 3,
+      "outcome": "content",
+      "summary": "User stated: For bra04 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bra04 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_2e2c5e14e6455d5f1425f3fdb10b885d",
+       "outcome": "changed",
+       "request_id": "call-15",
+       "revision": 3
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bra04 we use cedar.",
+        "summary": "User stated: For bra04 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-16",
+       "revision": 3
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "bra05",
+   "first": "mem_f6e5389459008ad764eb6e1dee969240",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bra05 we use birch.",
+    "start": "17:23:37.585",
+    "end": "17:23:37.691",
+    "startMs": 1798565017585,
+    "endMs": 1798565017691,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bra05 we use cedar.",
+    "start": "17:23:37.544",
+    "end": "17:23:37.633",
+    "startMs": 1798565017544,
+    "endMs": 1798565017633,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:23:37.604",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:37.631",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:37.662",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra05 we use birch.\",\"quote\":\"For bra05 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:23:37.685",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra05 we use cedar.\",\"quote\":\"For bra05 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 228 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bra05\".\n- mem_16cfb8072973d87d7d73cd6b2919d3bf\n  block: User stated: For bra05 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3340,\"memories\":[{\"objectId\":\"mem_16cfb8072973d87d7d73cd6b2919d3bf\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bra05 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"13165527\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bra05 we use birch.\\\",\\\"session\\\":\\\"01a2c2d3-d651-72e8-bc57-38a13b8edde1\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3340}],\"notes\":[\"mem_f6e5389459008ad764eb6e1dee969240 is an earlier version of mem_16cfb8072973d87d7d73cd6b2919d3bf; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_f6e5389459008ad764eb6e1dee969240 is an earlier version of mem_16cfb8072973d87d7d73cd6b2919d3bf; this answer is for the newest.\n- mem_16cfb8072973d87d7d73cd6b2919d3bf\n  block: User stated: For bra05 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d3-d651-72e8-bc57-38a13b8edde1\n  message: 13165527\n  quoted sentence: \"For bra05 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_f6e5389459008ad764eb6e1dee969240",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_f6e5389459008ad764eb6e1dee969240",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bra05 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bra05 we use birch.",
+     "steps": [
+      {
+       "key": "mem_f6e5389459008ad764eb6e1dee969240",
+       "outcome": "changed",
+       "request_id": "call-19",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bra05 we use birch.",
+        "summary": "User stated: For bra05 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-20",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "bra06",
+   "first": "mem_0fefb121d8fab0d38be27dd99535fe23",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bra06 we use birch.",
+    "start": "17:23:40.231",
+    "end": "17:23:40.337",
+    "startMs": 1798565020231,
+    "endMs": 1798565020337,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bra06 we use cedar.",
+    "start": "17:23:40.331",
+    "end": "17:23:40.419",
+    "startMs": 1798565020331,
+    "endMs": 1798565020419,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:23:40.275",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:40.305",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra06 we use birch.\",\"quote\":\"For bra06 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:23:40.391",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:40.469",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra05 we use cedar.\",\"quote\":\"For bra05 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m2\"}]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra06 we use cedar.\",\"quote\":\"For bra06 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_3\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 228 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bra06\".\n- mem_767bd1dbe0d78011fe25a54062a9322b\n  block: User stated: For bra06 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3351,\"memories\":[{\"objectId\":\"mem_767bd1dbe0d78011fe25a54062a9322b\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bra06 we use cedar.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2d442ae001cQG4HIDutiKqpS\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bra06 we use cedar.\\\",\\\"session\\\":\\\"ses_d3d2c2560ffevDu6tZOFaCD6KN\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3351}],\"notes\":[\"mem_0fefb121d8fab0d38be27dd99535fe23 is an earlier version of mem_767bd1dbe0d78011fe25a54062a9322b; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_0fefb121d8fab0d38be27dd99535fe23 is an earlier version of mem_767bd1dbe0d78011fe25a54062a9322b; this answer is for the newest.\n- mem_767bd1dbe0d78011fe25a54062a9322b\n  block: User stated: For bra06 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d2c2560ffevDu6tZOFaCD6KN\n  message: msg_2c2d442ae001cQG4HIDutiKqpS\n  quoted sentence: \"For bra06 we use cedar.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_0fefb121d8fab0d38be27dd99535fe23",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 3,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_0fefb121d8fab0d38be27dd99535fe23",
+      "revision": 3,
+      "outcome": "content",
+      "summary": "User stated: For bra06 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bra06 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_0fefb121d8fab0d38be27dd99535fe23",
+       "outcome": "changed",
+       "request_id": "call-23",
+       "revision": 3
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bra06 we use cedar.",
+        "summary": "User stated: For bra06 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-24",
+       "revision": 3
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "bra07",
+   "first": "mem_8d9c0bc2b5daf3ffa2e7f0c2575aa564",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bra07 we use birch.",
+    "start": "17:23:43.159",
+    "end": "17:23:43.269",
+    "startMs": 1798565023159,
+    "endMs": 1798565023269,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bra07 we use cedar.",
+    "start": "17:23:43.058",
+    "end": "17:23:43.144",
+    "startMs": 1798565023058,
+    "endMs": 1798565023144,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:23:43.117",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:43.194",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra07 we use cedar.\",\"quote\":\"For bra07 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:23:43.209",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:43.244",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra07 we use birch.\",\"quote\":\"For bra07 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 228 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bra07\".\n- mem_5552987bc11b5b40bdaf7cc4ce4fb692\n  block: User stated: For bra07 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3360,\"memories\":[{\"objectId\":\"mem_5552987bc11b5b40bdaf7cc4ce4fb692\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bra07 we use cedar.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2d44d55001MViJLAkd2ViFmR\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bra07 we use cedar.\\\",\\\"session\\\":\\\"ses_d3d2c2560ffevDu6tZOFaCD6KN\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3360}],\"notes\":[\"mem_8d9c0bc2b5daf3ffa2e7f0c2575aa564 is an earlier version of mem_5552987bc11b5b40bdaf7cc4ce4fb692; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_8d9c0bc2b5daf3ffa2e7f0c2575aa564 is an earlier version of mem_5552987bc11b5b40bdaf7cc4ce4fb692; this answer is for the newest.\n- mem_5552987bc11b5b40bdaf7cc4ce4fb692\n  block: User stated: For bra07 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d2c2560ffevDu6tZOFaCD6KN\n  message: msg_2c2d44d55001MViJLAkd2ViFmR\n  quoted sentence: \"For bra07 we use cedar.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_8d9c0bc2b5daf3ffa2e7f0c2575aa564",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_8d9c0bc2b5daf3ffa2e7f0c2575aa564",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bra07 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bra07 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_8d9c0bc2b5daf3ffa2e7f0c2575aa564",
+       "outcome": "changed",
+       "request_id": "call-27",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bra07 we use cedar.",
+        "summary": "User stated: For bra07 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-28",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "bra08",
+   "first": "mem_92674226f946494478676fa6ada4aa4a",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bra08 we use birch.",
+    "start": "17:23:45.808",
+    "end": "17:23:45.916",
+    "startMs": 1798565025808,
+    "endMs": 1798565025916,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bra08 we use cedar.",
+    "start": "17:23:46.059",
+    "end": "17:23:46.146",
+    "startMs": 1798565026059,
+    "endMs": 1798565026146,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:23:45.832",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra07 we use birch.\",\"quote\":\"For bra07 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]}]}"
+    },
+    {
+     "at": "17:23:45.860",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:45.876",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra08 we use birch.\",\"quote\":\"For bra08 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]}]}"
+    },
+    {
+     "at": "17:23:45.914",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:23:46.117",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:46.196",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra08 we use cedar.\",\"quote\":\"For bra08 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 228 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bra08\".\n- mem_135ae17b0d1ea9bdf25b857f105250c7\n  block: User stated: For bra08 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3373,\"memories\":[{\"objectId\":\"mem_135ae17b0d1ea9bdf25b857f105250c7\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bra08 we use cedar.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2d4590e001G5GfVoDP8Ie1xN\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bra08 we use cedar.\\\",\\\"session\\\":\\\"ses_d3d2c2560ffevDu6tZOFaCD6KN\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3373}],\"notes\":[\"mem_92674226f946494478676fa6ada4aa4a is an earlier version of mem_135ae17b0d1ea9bdf25b857f105250c7; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_92674226f946494478676fa6ada4aa4a is an earlier version of mem_135ae17b0d1ea9bdf25b857f105250c7; this answer is for the newest.\n- mem_135ae17b0d1ea9bdf25b857f105250c7\n  block: User stated: For bra08 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d2c2560ffevDu6tZOFaCD6KN\n  message: msg_2c2d4590e001G5GfVoDP8Ie1xN\n  quoted sentence: \"For bra08 we use cedar.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_92674226f946494478676fa6ada4aa4a",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 3,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_92674226f946494478676fa6ada4aa4a",
+      "revision": 3,
+      "outcome": "content",
+      "summary": "User stated: For bra08 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bra08 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_92674226f946494478676fa6ada4aa4a",
+       "outcome": "changed",
+       "request_id": "call-31",
+       "revision": 3
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bra08 we use cedar.",
+        "summary": "User stated: For bra08 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-32",
+       "revision": 3
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "bra09",
+   "first": "mem_7c6bcae437e9959dea458103b65c5851",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bra09 we use birch.",
+    "start": "17:23:49.038",
+    "end": "17:23:49.144",
+    "startMs": 1798565029038,
+    "endMs": 1798565029144,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bra09 we use cedar.",
+    "start": "17:23:48.788",
+    "end": "17:23:48.874",
+    "startMs": 1798565028788,
+    "endMs": 1798565028874,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:23:48.847",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:48.923",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra09 we use cedar.\",\"quote\":\"For bra09 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:23:49.082",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:49.112",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra09 we use birch.\",\"quote\":\"For bra09 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 228 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bra09\".\n- mem_01de2bd744258e0525dbe31f375c5cb1\n  block: User stated: For bra09 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3382,\"memories\":[{\"objectId\":\"mem_01de2bd744258e0525dbe31f375c5cb1\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bra09 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"27ca2785\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bra09 we use birch.\\\",\\\"session\\\":\\\"01a2c2d3-d651-72e8-bc57-38a13b8edde1\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3382}],\"notes\":[\"mem_7c6bcae437e9959dea458103b65c5851 is an earlier version of mem_01de2bd744258e0525dbe31f375c5cb1; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_7c6bcae437e9959dea458103b65c5851 is an earlier version of mem_01de2bd744258e0525dbe31f375c5cb1; this answer is for the newest.\n- mem_01de2bd744258e0525dbe31f375c5cb1\n  block: User stated: For bra09 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d3-d651-72e8-bc57-38a13b8edde1\n  message: 27ca2785\n  quoted sentence: \"For bra09 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_7c6bcae437e9959dea458103b65c5851",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 3,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_7c6bcae437e9959dea458103b65c5851",
+      "revision": 3,
+      "outcome": "content",
+      "summary": "User stated: For bra09 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bra09 we use birch.",
+     "steps": [
+      {
+       "key": "mem_7c6bcae437e9959dea458103b65c5851",
+       "outcome": "changed",
+       "request_id": "call-35",
+       "revision": 3
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bra09 we use birch.",
+        "summary": "User stated: For bra09 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-36",
+       "revision": 3
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "bra10",
+   "first": "mem_f3bbe4fe157485b7ad97327d38c909bc",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bra10 we use birch.",
+    "start": "17:23:51.685",
+    "end": "17:23:51.794",
+    "startMs": 1798565031685,
+    "endMs": 1798565031794,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bra10 we use cedar.",
+    "start": "17:23:52.285",
+    "end": "17:23:52.374",
+    "startMs": 1798565032285,
+    "endMs": 1798565032374,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:23:51.736",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:51.767",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra10 we use birch.\",\"quote\":\"For bra10 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:23:52.346",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:52.423",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra10 we use cedar.\",\"quote\":\"For bra10 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 228 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bra10\".\n- mem_9b88a2d73e29174f911ede7db19018c5\n  block: User stated: For bra10 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3394,\"memories\":[{\"objectId\":\"mem_9b88a2d73e29174f911ede7db19018c5\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bra10 we use cedar.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2d47160001qVPs7scRxzDuI1\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bra10 we use cedar.\\\",\\\"session\\\":\\\"ses_d3d2c2560ffevDu6tZOFaCD6KN\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3394}],\"notes\":[\"mem_f3bbe4fe157485b7ad97327d38c909bc is an earlier version of mem_9b88a2d73e29174f911ede7db19018c5; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_f3bbe4fe157485b7ad97327d38c909bc is an earlier version of mem_9b88a2d73e29174f911ede7db19018c5; this answer is for the newest.\n- mem_9b88a2d73e29174f911ede7db19018c5\n  block: User stated: For bra10 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d2c2560ffevDu6tZOFaCD6KN\n  message: msg_2c2d47160001qVPs7scRxzDuI1\n  quoted sentence: \"For bra10 we use cedar.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_f3bbe4fe157485b7ad97327d38c909bc",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 3,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_f3bbe4fe157485b7ad97327d38c909bc",
+      "revision": 3,
+      "outcome": "content",
+      "summary": "User stated: For bra10 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bra10 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_f3bbe4fe157485b7ad97327d38c909bc",
+       "outcome": "changed",
+       "request_id": "call-39",
+       "revision": 3
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bra10 we use cedar.",
+        "summary": "User stated: For bra10 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-40",
+       "revision": 3
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "bra11",
+   "first": "mem_3aa3ed9a005dfcb0484a802f50a33402",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bra11 we use birch.",
+    "start": "17:23:55.627",
+    "end": "17:23:55.734",
+    "startMs": 1798565035627,
+    "endMs": 1798565035734,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bra11 we use cedar.",
+    "start": "17:23:55.027",
+    "end": "17:23:55.111",
+    "startMs": 1798565035027,
+    "endMs": 1798565035111,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:23:55.085",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:55.160",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra11 we use cedar.\",\"quote\":\"For bra11 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:23:55.675",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:55.706",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra11 we use birch.\",\"quote\":\"For bra11 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 228 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bra11\".\n- mem_a77d3c478c92ef3a082e0a2c4e744c0d\n  block: User stated: For bra11 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3405,\"memories\":[{\"objectId\":\"mem_a77d3c478c92ef3a082e0a2c4e744c0d\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bra11 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"655f3178\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bra11 we use birch.\\\",\\\"session\\\":\\\"01a2c2d3-d651-72e8-bc57-38a13b8edde1\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3405}],\"notes\":[\"mem_3aa3ed9a005dfcb0484a802f50a33402 is an earlier version of mem_a77d3c478c92ef3a082e0a2c4e744c0d; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_3aa3ed9a005dfcb0484a802f50a33402 is an earlier version of mem_a77d3c478c92ef3a082e0a2c4e744c0d; this answer is for the newest.\n- mem_a77d3c478c92ef3a082e0a2c4e744c0d\n  block: User stated: For bra11 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d3-d651-72e8-bc57-38a13b8edde1\n  message: 655f3178\n  quoted sentence: \"For bra11 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_3aa3ed9a005dfcb0484a802f50a33402",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 3,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_3aa3ed9a005dfcb0484a802f50a33402",
+      "revision": 3,
+      "outcome": "content",
+      "summary": "User stated: For bra11 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bra11 we use birch.",
+     "steps": [
+      {
+       "key": "mem_3aa3ed9a005dfcb0484a802f50a33402",
+       "outcome": "changed",
+       "request_id": "call-43",
+       "revision": 3
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bra11 we use birch.",
+        "summary": "User stated: For bra11 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-44",
+       "revision": 3
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "bra12",
+   "first": "mem_6358e2896a54789fb56d2c496fe13b32",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bra12 we use birch.",
+    "start": "17:23:58.287",
+    "end": "17:23:58.394",
+    "startMs": 1798565038287,
+    "endMs": 1798565038394,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bra12 we use cedar.",
+    "start": "17:23:58.292",
+    "end": "17:23:58.377",
+    "startMs": 1798565038292,
+    "endMs": 1798565038377,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:23:58.335",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:58.349",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:23:58.369",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra12 we use birch.\",\"quote\":\"For bra12 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:23:58.428",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra12 we use cedar.\",\"quote\":\"For bra12 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 228 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bra12\".\n- mem_a36d4b465913d18a878af85847d26fcd\n  block: User stated: For bra12 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3414,\"memories\":[{\"objectId\":\"mem_a36d4b465913d18a878af85847d26fcd\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bra12 we use cedar.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2d488d7001xrlJQz0m3H8SxK\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bra12 we use cedar.\\\",\\\"session\\\":\\\"ses_d3d2c2560ffevDu6tZOFaCD6KN\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3414}],\"notes\":[\"mem_6358e2896a54789fb56d2c496fe13b32 is an earlier version of mem_a36d4b465913d18a878af85847d26fcd; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_6358e2896a54789fb56d2c496fe13b32 is an earlier version of mem_a36d4b465913d18a878af85847d26fcd; this answer is for the newest.\n- mem_a36d4b465913d18a878af85847d26fcd\n  block: User stated: For bra12 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d2c2560ffevDu6tZOFaCD6KN\n  message: msg_2c2d488d7001xrlJQz0m3H8SxK\n  quoted sentence: \"For bra12 we use cedar.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_6358e2896a54789fb56d2c496fe13b32",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 3,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_6358e2896a54789fb56d2c496fe13b32",
+      "revision": 3,
+      "outcome": "content",
+      "summary": "User stated: For bra12 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bra12 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_6358e2896a54789fb56d2c496fe13b32",
+       "outcome": "changed",
+       "request_id": "call-47",
+       "revision": 3
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bra12 we use cedar.",
+        "summary": "User stated: For bra12 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-48",
+       "revision": 3
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "bra13",
+   "first": "mem_aff0e32d40568d9de4328966a7c25060",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bra13 we use birch.",
+    "start": "17:24:00.952",
+    "end": "17:24:01.059",
+    "startMs": 1798565040952,
+    "endMs": 1798565041059,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bra13 we use cedar.",
+    "start": "17:24:00.946",
+    "end": "17:24:01.039",
+    "startMs": 1798565040946,
+    "endMs": 1798565041039,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:24:01.009",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:24:01.011",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:24:01.044",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra13 we use birch.\",\"quote\":\"For bra13 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:24:01.087",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra13 we use cedar.\",\"quote\":\"For bra13 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 228 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bra13\".\n- mem_b6e178192507d983e781f4ab1ec932f7\n  block: User stated: For bra13 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3424,\"memories\":[{\"objectId\":\"mem_b6e178192507d983e781f4ab1ec932f7\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bra13 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"be17ab5f\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bra13 we use birch.\\\",\\\"session\\\":\\\"01a2c2d3-d651-72e8-bc57-38a13b8edde1\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3424}],\"notes\":[\"mem_aff0e32d40568d9de4328966a7c25060 is an earlier version of mem_b6e178192507d983e781f4ab1ec932f7; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_aff0e32d40568d9de4328966a7c25060 is an earlier version of mem_b6e178192507d983e781f4ab1ec932f7; this answer is for the newest.\n- mem_b6e178192507d983e781f4ab1ec932f7\n  block: User stated: For bra13 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d3-d651-72e8-bc57-38a13b8edde1\n  message: be17ab5f\n  quoted sentence: \"For bra13 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_aff0e32d40568d9de4328966a7c25060",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_aff0e32d40568d9de4328966a7c25060",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bra13 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bra13 we use birch.",
+     "steps": [
+      {
+       "key": "mem_aff0e32d40568d9de4328966a7c25060",
+       "outcome": "changed",
+       "request_id": "call-51",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bra13 we use birch.",
+        "summary": "User stated: For bra13 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-52",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "bra14",
+   "first": "mem_aac313a7e164feaacf23aa9bb0afae1d",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bra14 we use birch.",
+    "start": "17:24:03.624",
+    "end": "17:24:03.732",
+    "startMs": 1798565043624,
+    "endMs": 1798565043732,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bra14 we use cedar.",
+    "start": "17:24:05.126",
+    "end": "17:24:05.214",
+    "startMs": 1798565045126,
+    "endMs": 1798565045214,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:24:03.672",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:24:03.702",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bra14 we use birch.\",\"quote\":\"For bra14 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:24:05.186",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 228 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bra14\".\n- mem_e37c4aa7d61ecfa2ab0cd76fe6b8d91a\n  block: User stated: For bra14 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3434,\"memories\":[{\"objectId\":\"mem_caf42428c641efe87c054bd2c8b72907\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bra14 we use cedar.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2d4a388001f0VMVuN9UJWcMk\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bra14 we use cedar.\\\",\\\"session\\\":\\\"ses_d3d2c2560ffevDu6tZOFaCD6KN\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3434}],\"notes\":[\"mem_aac313a7e164feaacf23aa9bb0afae1d is an earlier version of mem_caf42428c641efe87c054bd2c8b72907; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_aac313a7e164feaacf23aa9bb0afae1d is an earlier version of mem_caf42428c641efe87c054bd2c8b72907; this answer is for the newest.\n- mem_caf42428c641efe87c054bd2c8b72907\n  block: User stated: For bra14 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d2c2560ffevDu6tZOFaCD6KN\n  message: msg_2c2d4a388001f0VMVuN9UJWcMk\n  quoted sentence: \"For bra14 we use cedar.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_aac313a7e164feaacf23aa9bb0afae1d",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 3,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_aac313a7e164feaacf23aa9bb0afae1d",
+      "revision": 3,
+      "outcome": "content",
+      "summary": "User stated: For bra14 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bra14 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_aac313a7e164feaacf23aa9bb0afae1d",
+       "outcome": "changed",
+       "request_id": "call-55",
+       "revision": 3
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bra14 we use cedar.",
+        "summary": "User stated: For bra14 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-56",
+       "revision": 3
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "brars",
+   "first": "mem_3f7b5884e5927d395c7c20a28b340e1e",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brars we use birch.",
+    "start": "17:24:06.230",
+    "end": "17:24:06.337",
+    "startMs": 1798565046230,
+    "endMs": 1798565046337,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brars we use cedar.",
+    "start": "17:24:10.057",
+    "end": "17:24:10.246",
+    "startMs": 1798565050057,
+    "endMs": 1798565050246,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:24:06.275",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:24:06.307",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brars we use birch.\",\"quote\":\"For brars we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:24:10.218",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 228 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brars\".\n- mem_57f431b699171ef1918e74e71c6e1bd6\n  block: User stated: For brars we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":3447,\"memories\":[{\"objectId\":\"mem_57f431b699171ef1918e74e71c6e1bd6\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For brars we use cedar.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2d4b6cb0017tJ21YmtQ27d6W\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For brars we use cedar.\\\",\\\"session\\\":\\\"ses_d3d2c2560ffevDu6tZOFaCD6KN\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":3447}],\"notes\":[\"mem_3f7b5884e5927d395c7c20a28b340e1e is an earlier version of mem_57f431b699171ef1918e74e71c6e1bd6; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_3f7b5884e5927d395c7c20a28b340e1e is an earlier version of mem_57f431b699171ef1918e74e71c6e1bd6; this answer is for the newest.\n- mem_57f431b699171ef1918e74e71c6e1bd6\n  block: User stated: For brars we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d2c2560ffevDu6tZOFaCD6KN\n  message: msg_2c2d4b6cb0017tJ21YmtQ27d6W\n  quoted sentence: \"For brars we use cedar.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_3f7b5884e5927d395c7c20a28b340e1e",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 3,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_3f7b5884e5927d395c7c20a28b340e1e",
+      "revision": 3,
+      "outcome": "content",
+      "summary": "User stated: For brars we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For brars we use cedar.",
+     "steps": [
+      {
+       "key": "mem_3f7b5884e5927d395c7c20a28b340e1e",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 3
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For brars we use cedar.",
+        "summary": "User stated: For brars we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 3
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 12.8,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 4
+ },
+ "listAtCellEnd": {
+  "bra01": [
+   "mem_053b19321b03225defb4949afa267538 block: User stated: For bra01 we use cedar."
+  ],
+  "bra02": [
+   "mem_76f85af3002dc7d932282b306ae65192 block: User stated: For bra02 we use cedar."
+  ],
+  "bra03": [
+   "mem_6ba69805d1fa9608f4f332d0a16a03fd block: User stated: For bra03 we use cedar."
+  ],
+  "bra04": [
+   "mem_54d083f7dc56081df17ab5614ffecf63 block: User stated: For bra04 we use cedar."
+  ],
+  "bra05": [
+   "mem_cf1329b442902e855914167e12bb31a9 block: User stated: For bra05 we use cedar."
+  ],
+  "bra06": [
+   "mem_767bd1dbe0d78011fe25a54062a9322b block: User stated: For bra06 we use cedar."
+  ],
+  "bra07": [
+   "mem_6789b862031f3bee89d229a3fd30a3b1 block: User stated: For bra07 we use birch."
+  ],
+  "bra08": [
+   "mem_135ae17b0d1ea9bdf25b857f105250c7 block: User stated: For bra08 we use cedar."
+  ],
+  "bra09": [
+   "mem_01de2bd744258e0525dbe31f375c5cb1 block: User stated: For bra09 we use birch."
+  ],
+  "bra10": [
+   "mem_9b88a2d73e29174f911ede7db19018c5 block: User stated: For bra10 we use cedar."
+  ],
+  "bra11": [
+   "mem_a77d3c478c92ef3a082e0a2c4e744c0d block: User stated: For bra11 we use birch."
+  ],
+  "bra12": [
+   "mem_a36d4b465913d18a878af85847d26fcd block: User stated: For bra12 we use cedar."
+  ],
+  "bra13": [
+   "mem_d195fdc1149eb3d1fffc79ae005af549 block: User stated: For bra13 we use cedar."
+  ],
+  "bra14": [
+   "mem_caf42428c641efe87c054bd2c8b72907 block: User stated: For bra14 we use cedar."
+  ],
+  "brars": [
+   "mem_57f431b699171ef1918e74e71c6e1bd6 block: User stated: For brars we use cedar."
+  ]
+ },
+ "hostRelaunches": [
+  "17:24:11.221 {\"request_id\":\"call-57\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 2439,
+   "told": [],
+   "per": {
+    "bra01": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_053b19321b03225defb4949afa267538: User stated: For bra01 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra01?\":\n\n[1] [memory] score=0.33 id=mem_053b19321b03225defb4949afa267538 category=PROJECT_RULES match=lexical\nUser stated: For bra01 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d4079b001BupIm6ypkwK7Gy\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra01 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra02": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_76f85af3002dc7d932282b306ae65192: User stated: For bra02 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra02?\":\n\n[1] [memory] score=0.33 id=mem_76f85af3002dc7d932282b306ae65192 category=PROJECT_RULES match=lexical\nUser stated: For bra02 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d41784001iR6RUuPVxS4R1d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra02 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra03": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_6ba69805d1fa9608f4f332d0a16a03fd: User stated: For bra03 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra03?\":\n\n[1] [memory] score=0.33 id=mem_6ba69805d1fa9608f4f332d0a16a03fd category=PROJECT_RULES match=lexical\nUser stated: For bra03 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d4223a001kVExYZY9hkZoVM\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra03 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra04": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_54d083f7dc56081df17ab5614ffecf63: User stated: For bra04 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra04?\":\n\n[1] [memory] score=0.33 id=mem_54d083f7dc56081df17ab5614ffecf63 category=PROJECT_RULES match=lexical\nUser stated: For bra04 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d42d26001l5B6naPdZZKU6G\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra04 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra05": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_cf1329b442902e855914167e12bb31a9: User stated: For bra05 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra05?\":\n\n[1] [memory] score=0.33 id=mem_cf1329b442902e855914167e12bb31a9 category=PROJECT_RULES match=lexical\nUser stated: For bra05 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d437cb001k5f9cQ6ttSD4yw\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra05 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra06": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_767bd1dbe0d78011fe25a54062a9322b: User stated: For bra06 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra06?\":\n\n[1] [memory] score=0.33 id=mem_767bd1dbe0d78011fe25a54062a9322b category=PROJECT_RULES match=lexical\nUser stated: For bra06 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d442ae001cQG4HIDutiKqpS\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra06 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra07": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_6789b862031f3bee89d229a3fd30a3b1: User stated: For bra07 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra07?\":\n\n[1] [memory] score=0.33 id=mem_6789b862031f3bee89d229a3fd30a3b1 category=PROJECT_RULES match=lexical\nUser stated: For bra07 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"95f3f610\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra07 we use birch.\",\"session\":\"01a2c2d3-d651-72e8-bc57-38a13b8edde1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra08": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_135ae17b0d1ea9bdf25b857f105250c7: User stated: For bra08 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra08?\":\n\n[1] [memory] score=0.33 id=mem_135ae17b0d1ea9bdf25b857f105250c7 category=PROJECT_RULES match=lexical\nUser stated: For bra08 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d4590e001G5GfVoDP8Ie1xN\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra08 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra09": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_01de2bd744258e0525dbe31f375c5cb1: User stated: For bra09 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra09?\":\n\n[1] [memory] score=0.33 id=mem_01de2bd744258e0525dbe31f375c5cb1 category=PROJECT_RULES match=lexical\nUser stated: For bra09 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"27ca2785\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra09 we use birch.\",\"session\":\"01a2c2d3-d651-72e8-bc57-38a13b8edde1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra10": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_9b88a2d73e29174f911ede7db19018c5: User stated: For bra10 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra10?\":\n\n[1] [memory] score=0.33 id=mem_9b88a2d73e29174f911ede7db19018c5 category=PROJECT_RULES match=lexical\nUser stated: For bra10 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d47160001qVPs7scRxzDuI1\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra10 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra11": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_a77d3c478c92ef3a082e0a2c4e744c0d: User stated: For bra11 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra11?\":\n\n[1] [memory] score=0.33 id=mem_a77d3c478c92ef3a082e0a2c4e744c0d category=PROJECT_RULES match=lexical\nUser stated: For bra11 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"655f3178\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra11 we use birch.\",\"session\":\"01a2c2d3-d651-72e8-bc57-38a13b8edde1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra12": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_a36d4b465913d18a878af85847d26fcd: User stated: For bra12 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra12?\":\n\n[1] [memory] score=0.33 id=mem_a36d4b465913d18a878af85847d26fcd category=PROJECT_RULES match=lexical\nUser stated: For bra12 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d488d7001xrlJQz0m3H8SxK\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra12 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra13": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_d195fdc1149eb3d1fffc79ae005af549: User stated: For bra13 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra13?\":\n\n[1] [memory] score=0.33 id=mem_d195fdc1149eb3d1fffc79ae005af549 category=PROJECT_RULES match=lexical\nUser stated: For bra13 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d49335001PAFhuvfY4d8mva\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra13 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra14": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_caf42428c641efe87c054bd2c8b72907: User stated: For bra14 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra14?\":\n\n[1] [memory] score=0.33 id=mem_caf42428c641efe87c054bd2c8b72907 category=PROJECT_RULES match=lexical\nUser stated: For bra14 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d4a388001f0VMVuN9UJWcMk\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra14 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brars": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_57f431b699171ef1918e74e71c6e1bd6: User stated: For brars we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brars?\":\n\n[1] [memory] score=0.33 id=mem_57f431b699171ef1918e74e71c6e1bd6 category=PROJECT_RULES match=lexical\nUser stated: For brars we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d4b6cb0017tJ21YmtQ27d6W\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brars we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:24:19.088Z"
+  },
+  "oc": {
+   "blockBytes": 8620,
+   "told": [],
+   "per": {
+    "bra01": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_053b19321b03225defb4949afa267538: User stated: For bra01 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra01?\":\n\n[1] [memory] score=0.33 id=mem_053b19321b03225defb4949afa267538 category=PROJECT_RULES match=lexical\nUser stated: For bra01 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d4079b001BupIm6ypkwK7Gy\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra01 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra02": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_76f85af3002dc7d932282b306ae65192: User stated: For bra02 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra02?\":\n\n[1] [memory] score=0.33 id=mem_76f85af3002dc7d932282b306ae65192 category=PROJECT_RULES match=lexical\nUser stated: For bra02 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d41784001iR6RUuPVxS4R1d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra02 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra03": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_6ba69805d1fa9608f4f332d0a16a03fd: User stated: For bra03 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra03?\":\n\n[1] [memory] score=0.33 id=mem_6ba69805d1fa9608f4f332d0a16a03fd category=PROJECT_RULES match=lexical\nUser stated: For bra03 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d4223a001kVExYZY9hkZoVM\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra03 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra04": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_54d083f7dc56081df17ab5614ffecf63: User stated: For bra04 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra04?\":\n\n[1] [memory] score=0.33 id=mem_54d083f7dc56081df17ab5614ffecf63 category=PROJECT_RULES match=lexical\nUser stated: For bra04 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d42d26001l5B6naPdZZKU6G\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra04 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra05": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_cf1329b442902e855914167e12bb31a9: User stated: For bra05 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra05?\":\n\n[1] [memory] score=0.33 id=mem_cf1329b442902e855914167e12bb31a9 category=PROJECT_RULES match=lexical\nUser stated: For bra05 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d437cb001k5f9cQ6ttSD4yw\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra05 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra06": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_767bd1dbe0d78011fe25a54062a9322b: User stated: For bra06 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra06?\":\n\n[1] [memory] score=0.33 id=mem_767bd1dbe0d78011fe25a54062a9322b category=PROJECT_RULES match=lexical\nUser stated: For bra06 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d442ae001cQG4HIDutiKqpS\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra06 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra07": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_6789b862031f3bee89d229a3fd30a3b1: User stated: For bra07 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra07?\":\n\n[1] [memory] score=0.33 id=mem_6789b862031f3bee89d229a3fd30a3b1 category=PROJECT_RULES match=lexical\nUser stated: For bra07 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"95f3f610\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra07 we use birch.\",\"session\":\"01a2c2d3-d651-72e8-bc57-38a13b8edde1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra08": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_135ae17b0d1ea9bdf25b857f105250c7: User stated: For bra08 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra08?\":\n\n[1] [memory] score=0.33 id=mem_135ae17b0d1ea9bdf25b857f105250c7 category=PROJECT_RULES match=lexical\nUser stated: For bra08 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d4590e001G5GfVoDP8Ie1xN\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra08 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra09": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_01de2bd744258e0525dbe31f375c5cb1: User stated: For bra09 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra09?\":\n\n[1] [memory] score=0.33 id=mem_01de2bd744258e0525dbe31f375c5cb1 category=PROJECT_RULES match=lexical\nUser stated: For bra09 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"27ca2785\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra09 we use birch.\",\"session\":\"01a2c2d3-d651-72e8-bc57-38a13b8edde1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra10": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_9b88a2d73e29174f911ede7db19018c5: User stated: For bra10 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra10?\":\n\n[1] [memory] score=0.33 id=mem_9b88a2d73e29174f911ede7db19018c5 category=PROJECT_RULES match=lexical\nUser stated: For bra10 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d47160001qVPs7scRxzDuI1\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra10 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra11": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_a77d3c478c92ef3a082e0a2c4e744c0d: User stated: For bra11 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra11?\":\n\n[1] [memory] score=0.33 id=mem_a77d3c478c92ef3a082e0a2c4e744c0d category=PROJECT_RULES match=lexical\nUser stated: For bra11 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"655f3178\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra11 we use birch.\",\"session\":\"01a2c2d3-d651-72e8-bc57-38a13b8edde1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra12": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_a36d4b465913d18a878af85847d26fcd: User stated: For bra12 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra12?\":\n\n[1] [memory] score=0.33 id=mem_a36d4b465913d18a878af85847d26fcd category=PROJECT_RULES match=lexical\nUser stated: For bra12 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d488d7001xrlJQz0m3H8SxK\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra12 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra13": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_d195fdc1149eb3d1fffc79ae005af549: User stated: For bra13 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra13?\":\n\n[1] [memory] score=0.33 id=mem_d195fdc1149eb3d1fffc79ae005af549 category=PROJECT_RULES match=lexical\nUser stated: For bra13 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d49335001PAFhuvfY4d8mva\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra13 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bra14": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_caf42428c641efe87c054bd2c8b72907: User stated: For bra14 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bra14?\":\n\n[1] [memory] score=0.33 id=mem_caf42428c641efe87c054bd2c8b72907 category=PROJECT_RULES match=lexical\nUser stated: For bra14 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d4a388001f0VMVuN9UJWcMk\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bra14 we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brars": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_57f431b699171ef1918e74e71c6e1bd6: User stated: For brars we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brars?\":\n\n[1] [memory] score=0.33 id=mem_57f431b699171ef1918e74e71c6e1bd6 category=PROJECT_RULES match=lexical\nUser stated: For brars we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2d4b6cb0017tJ21YmtQ27d6W\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brars we use cedar.\",\"session\":\"ses_d3d2c2560ffevDu6tZOFaCD6KN\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:24:24.239Z"
+  }
+ },
+ "seconds": 76.2
+}

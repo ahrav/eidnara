@@ -1,0 +1,103 @@
+{
+ "label": "probe-late-j",
+ "began": "2026-12-29T17:24:09.918Z",
+ "tries": [
+  {
+   "topic": "jlate01",
+   "delta": -15,
+   "at": "17:24:16.376",
+   "before": [
+    "mem_39c16995dad0d2b11f8ad6432f4168c3 block: User stated: For jlate01 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_5b7beb7da664292b4ee7fa34a3e41b1c block: User stated: For jlate01 we use cedar."
+   ],
+   "captures": [
+    "17:24:16.463 pi {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For jlate01 we use birch.\",\"quote\":\"For jlate01 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:24:16.521 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For jlate01 we use cedar.\",\"quote\":\"For jlate01 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "jlate02",
+   "delta": -20,
+   "at": "17:24:22.134",
+   "before": [
+    "mem_731d96fdf9533294d114003c99916bb9 block: User stated: For jlate02 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_92351cb2db2515541f186bbe03d6c4ba block: User stated: For jlate02 we use cedar."
+   ],
+   "captures": [
+    "17:24:22.217 pi {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For jlate02 we use birch.\",\"quote\":\"For jlate02 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:24:22.271 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For jlate02 we use cedar.\",\"quote\":\"For jlate02 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "jlate03",
+   "delta": -10,
+   "at": "17:24:27.900",
+   "before": [
+    "mem_662c89fcbbf25084413f1cd6506b45eb block: User stated: For jlate03 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_f753698f8f86ce02d19e17d176b47205 block: User stated: For jlate03 we use cedar."
+   ],
+   "captures": [
+    "17:24:27.988 pi {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For jlate03 we use birch.\",\"quote\":\"For jlate03 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:24:28.043 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For jlate03 we use cedar.\",\"quote\":\"For jlate03 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "jlate04",
+   "delta": -25,
+   "at": "17:24:33.659",
+   "before": [
+    "mem_393d34b71b3ab213e71f64eaa952c29f block: User stated: For jlate04 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_7a8821e27985d727135a0d6bbbe5fc6b block: User stated: For jlate04 we use birch."
+   ],
+   "captures": [
+    "17:24:33.746 pi {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For jlate04 we use birch.\",\"quote\":\"For jlate04 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:24:33.784 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For jlate04 we use cedar.\",\"quote\":\"For jlate04 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  }
+ ],
+ "found": "jlate04",
+ "idleWatch": [
+  "5 s idle: [\"birch\"] mem_7a8821e27985d727135a0d6bbbe5fc6b block: User stated: For jlate04 we use birch.",
+  "11 s idle: [\"birch\"] mem_7a8821e27985d727135a0d6bbbe5fc6b block: User stated: For jlate04 we use birch.",
+  "16 s idle: [\"birch\"] mem_7a8821e27985d727135a0d6bbbe5fc6b block: User stated: For jlate04 we use birch."
+ ],
+ "afterIdle": [
+  "17:24:55.119 nothing typed: [\"birch\"] mem_7a8821e27985d727135a0d6bbbe5fc6b block: User stated: For jlate04 we use birch.",
+  "17:24:59.951 after the looks at status, list, doctor (the OpenCode window ran three commands, typed nothing): [\"birch\"] mem_7a8821e27985d727135a0d6bbbe5fc6b block: User stated: For jlate04 we use birch.",
+  "17:25:02.821 the Pi window typed an unrelated line: [\"birch\"] mem_7a8821e27985d727135a0d6bbbe5fc6b block: User stated: For jlate04 we use birch.",
+  "17:25:07.617 a new OpenCode window typed an unrelated line: [\"cedar\"] mem_338f6d783230baf271cc2a550fcae5c7 block: User stated: For jlate04 we use cedar.",
+  "17:25:11.009 the OpenCode window that typed the correction typed an unrelated line (answered: The weather is fine.): [\"cedar\"] mem_338f6d783230baf271cc2a550fcae5c7 block: User stated: For jlate04 we use cedar."
+ ],
+ "whileHeldBack": {
+  "Pi window /eidnara-status": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,812 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.8k / 150k usable (3.2%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 49 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h277.Cm7obu/w/repo2\n- Memories: 14, 5+ by search alone (1 marked stale)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "Pi window /eidnara-memory-mark list <topic>": "[notify] ## Eidnara Memory\n\n1 of 14 memories of /data/tsw/tmp/h277.Cm7obu/w/repo2 with \"jlate04\".\n\n- mem_7a8821e27985d727135a0d6bbbe5fc6b\n  block: User stated: For jlate04 we use birch.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+  "OpenCode window /eidnara-status": "Eidnara Status\n\n### Module Cache\n- Usage: 13,091 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- Pending: 0 drops, 9 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 5 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h277.Cm7obu/h/.config/eidnara/eidnara.jsonc; session ses_d3d2b4b6 (last active 21s ago): 0 history_segments, coverage ordinal none, boundary absent, 0 pending drops, 9 tags, pending m1 delta false, last history_summarizer: no fire: trigger_false{eligible~0k,bar~15k,protected_n~27k,ctx_limit=150000}, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h277.Cm7obu/h/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h277.Cm7obu/h/.config/eidnara/eidnara.jsonc\n- Context: 13.1k / 150k usable (8.7%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Firings 0, published 0, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD epoch_change ×1, HARD first_render ×1, HARD project_memory_epoch ×3\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 49 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h277.Cm7obu/w/repo2\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 1 message waits to be read for memory, the oldest since Dec 29, 2026, 5:24 PM. It can be a part of a longer one. One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
+  "OpenCode window /eidnara-memory-mark list <topic>": "Eidnara Memory\n\n1 of 14 memories of /data/tsw/tmp/h277.Cm7obu/w/repo2 with \"jlate04\".\n\n- mem_7a8821e27985d727135a0d6bbbe5fc6b\n  block: User stated: For jlate04 we use birch.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+  "OpenCode window /eidnara-memory-mark show <newest id>": "Eidnara Memory\n\n- mem_7a8821e27985d727135a0d6bbbe5fc6b\n  block: User stated: For jlate04 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2d4-b052-75de-aea6-d86128ce146b\n  message: 91b7df10\n  quoted sentence: \"For jlate04 we use birch.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+  "eidnara doctor --harness opencode": "exit 0 | │ ◇ Running doctor for OpenCode… ┌ Eidnara Doctor │ ◆ PASS OpenCode 1.19.6 installed │ ◆ PASS OpenCode version meets minimum 1.15.0 requirement │ ◆ PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins │ ● Eidnara CLI v0.1.0 (eidnara-host SHA-256 62cc8ca5c2d4e5861453b4a5f84ad8e8cbf1e8aabbb59456683c532d91552a72) │ ◆ PASS OpenCode config: /data/tsw/tmp/h277.Cm7obu/h/.config/opencode/opencode.jsonc │ ◆ PASS Eidnara user config: /data/tsw/tmp/h277.Cm7obu/h/.config/eidnara/eidnara.jsonc │ ◆ PASS Eidnara user eidnara.jsonc parses as valid JSONC │ ◆ PASS Eidnara config loads successfully │ ◆ PASS Plugin registered in opencode.jsonc (file:///data/tsw/tmp/h277.Cm7obu/i/node_modules/@eidnara/opencode) │ ● Project: /data/tsw/tmp/h277.Cm7obu/w/repo2. Memory is kept under this path; another worktree or clone has its own. │ ● Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) │ ● A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`. │ ● Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative │ ◆ PASS No conflicts detected (compaction, DCP, OMO hooks) │ ● Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays. │ ◆ PASS TUI sidebar plugin registered in tui.jsonc (file:///data/tsw/tmp/h277.Cm7obu/i/node_modules/@eidnara/opencode) │ ● Log file: /data/tsw/tmp/h277.Cm7obu/t/b/eidnara-1001/opencode/eidnara.log (63 KB) │ ◆ PASS Daemon check readiness.storage: pass (healthy) │ │ Summary: PASS 11 / WARN 0 / FAIL 0 │ └ Everything looks good! ✨",
+  "eidnara daemon status": "exit 0 | Daemon status: running (healthy) Readiness transport: ready (healthy) Readiness storage: ready (healthy) Readiness local_embeddings: idle (healthy) AWS credentials: environment ready Capture queue: waiting 0, leased 0, retrying 1, paused 0, prepared 0; oldest 16 s; sampled 6 s ago Capture outcomes: given up 0 that the store still holds; since the daemon started, stored 102, ended with their session 0, offers refused by a full queue 0 Readiness kernel: ready (healthy) Check compatibility.daemon: pass (healthy) Check compatibility.epochs: pass (healthy) Check compatibility.modules: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Check readiness.kernel: pass (healthy) Check readiness.local_embeddings: pass (healthy) Check readiness.storage: pass (healthy) Check readiness.transport: pass (healthy) Versions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+  "OpenCode toasts so far": "[\"[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\\neidnara doctor\",\"[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\\neidnara doctor\",\"[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\\neidnara doctor\"]"
+ },
+ "toldPi": [
+  "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 4,812 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 4.8k / 150k usable (3.2%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 49 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h277.Cm7obu/w/repo2\n- Memories: 14, 5+ by search alone (1 marked stale)\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.",
+  "[notify] ## Eidnara Memory\n\n1 of 14 memories of /data/tsw/tmp/h277.Cm7obu/w/repo2 with \"jlate04\".\n\n- mem_7a8821e27985d727135a0d6bbbe5fc6b\n  block: User stated: For jlate04 we use birch.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+ ],
+ "toldOc": [
+  "[toast info] Eidnara Status: /eidnara-status was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+  "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+  "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+ ],
+ "show": "[notify] ## Eidnara Memory\n\n- mem_338f6d783230baf271cc2a550fcae5c7\n  block: User stated: For jlate04 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d2b4b63ffe4ajhSV98uGtAur\n  message: msg_2c2d512ff0011TnCaPFVtEzONJ\n  quoted sentence: \"For jlate04 we use cedar.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+}

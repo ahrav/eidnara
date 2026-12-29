@@ -1,0 +1,2546 @@
+{
+ "cell": "note-typed-vs-tool",
+ "kind": "tool note",
+ "pair": "typed correction + tool revise",
+ "what": "Pi's person types birch, OpenCode's agent revises to cedar",
+ "began": "2026-12-29T17:36:34.611Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "bnh01",
+   "first": "mem_de0c119781f94f7206ae0122d9887443",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bnh01 we use birch.",
+    "start": "17:36:38.037",
+    "end": "17:36:38.246",
+    "startMs": 1798565798037,
+    "endMs": 1798565798246,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_de0c119781f94f7206ae0122d9887443\",\"content\":\"For bnh01 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:36:38.037",
+    "end": "17:36:38.963",
+    "startMs": 1798565798037,
+    "endMs": 1798565798963,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5443,\"knownAsOf\":5443,\"objectId\":\"mem_b71c28c53ccad817b0f8c44ec6a009d9\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_b71c28c53ccad817b0f8c44ec6a009d9\",\"mem_de0c119781f94f7206ae0122d9887443\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:36:38.053",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:36:38.118",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bnh01 we use birch.\",\"quote\":\"For bnh01 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]}]}"
+    },
+    {
+     "at": "17:36:38.152",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:36:38.221",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:36:38.762",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_de0c119781f94f7206ae0122d9887443\",\"content\":\"For bnh01 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:36:38.786",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:36:38.928",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §2§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:36:39.774",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 391 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnh01\". 45 of the 391 find no room in the block.\n- mem_01a9b471e9d80e12b83b9c5515f9d312\n  block: User stated: For bnh01 we use birch.\n- mem_b71c28c53ccad817b0f8c44ec6a009d9\n  not in block (written with the memory tool; a search finds it): For bnh01 we use cedar.",
+    "listValues": [
+     "birch",
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5448,\"memories\":[{\"objectId\":\"mem_b71c28c53ccad817b0f8c44ec6a009d9\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnh01 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5448}],\"notes\":[\"mem_de0c119781f94f7206ae0122d9887443 is an earlier version of mem_b71c28c53ccad817b0f8c44ec6a009d9; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_de0c119781f94f7206ae0122d9887443 is an earlier version of mem_b71c28c53ccad817b0f8c44ec6a009d9; this answer is for the newest.\n- mem_b71c28c53ccad817b0f8c44ec6a009d9\n  not in block (written with the memory tool; a search finds it): For bnh01 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_de0c119781f94f7206ae0122d9887443",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_01a9b471e9d80e12b83b9c5515f9d312",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_de0c119781f94f7206ae0122d9887443",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnh01 we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_01a9b471e9d80e12b83b9c5515f9d312",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bnh01 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnh01 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_de0c119781f94f7206ae0122d9887443",
+       "outcome": "changed",
+       "request_id": "call-4",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnh01 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-5",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "bnh02",
+   "first": "mem_ca8e5df943e0e1784eb20f90bf2c11d4",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bnh02 we use birch.",
+    "start": "17:36:42.474",
+    "end": "17:36:42.681",
+    "startMs": 1798565802474,
+    "endMs": 1798565802681,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_ca8e5df943e0e1784eb20f90bf2c11d4\",\"content\":\"For bnh02 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:36:42.489",
+    "end": "17:36:42.770",
+    "startMs": 1798565802489,
+    "endMs": 1798565802770,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5451,\"knownAsOf\":5451,\"objectId\":\"mem_6682722bdeea44b57d8a15d9b06f6165\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_6682722bdeea44b57d8a15d9b06f6165\",\"mem_ca8e5df943e0e1784eb20f90bf2c11d4\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:36:42.597",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:36:42.603",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_ca8e5df943e0e1784eb20f90bf2c11d4\",\"content\":\"For bnh02 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:36:42.645",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bnh02 we use birch.\",\"quote\":\"For bnh02 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:36:42.731",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §5§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:36:42.836",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 392 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnh02\". 46 of the 392 find no room in the block.\n- mem_a05f5f059010820d92a67846387790b7\n  block: User stated: For bnh02 we use birch.\n- mem_6682722bdeea44b57d8a15d9b06f6165\n  not in block (written with the memory tool; a search finds it): For bnh02 we use cedar.",
+    "listValues": [
+     "birch",
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5458,\"memories\":[{\"objectId\":\"mem_6682722bdeea44b57d8a15d9b06f6165\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnh02 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5458}],\"notes\":[\"mem_ca8e5df943e0e1784eb20f90bf2c11d4 is an earlier version of mem_6682722bdeea44b57d8a15d9b06f6165; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_ca8e5df943e0e1784eb20f90bf2c11d4 is an earlier version of mem_6682722bdeea44b57d8a15d9b06f6165; this answer is for the newest.\n- mem_6682722bdeea44b57d8a15d9b06f6165\n  not in block (written with the memory tool; a search finds it): For bnh02 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_a05f5f059010820d92a67846387790b7",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_ca8e5df943e0e1784eb20f90bf2c11d4",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_a05f5f059010820d92a67846387790b7",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bnh02 we use birch.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_ca8e5df943e0e1784eb20f90bf2c11d4",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnh02 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnh02 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_ca8e5df943e0e1784eb20f90bf2c11d4",
+       "outcome": "changed",
+       "request_id": "call-9",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnh02 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-10",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "bnh03",
+   "first": "mem_cc4236db4ada6783e7b468cd9854b53d",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bnh03 we use birch.",
+    "start": "17:36:45.559",
+    "end": "17:36:45.765",
+    "startMs": 1798565805559,
+    "endMs": 1798565805765,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_cc4236db4ada6783e7b468cd9854b53d\",\"content\":\"For bnh03 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:36:45.544",
+    "end": "17:36:45.831",
+    "startMs": 1798565805544,
+    "endMs": 1798565805831,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5461,\"knownAsOf\":5461,\"objectId\":\"mem_8c56b7dec79b215782b1df5af236cd15\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_8c56b7dec79b215782b1df5af236cd15\",\"mem_cc4236db4ada6783e7b468cd9854b53d\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:36:45.674",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:36:45.675",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_cc4236db4ada6783e7b468cd9854b53d\",\"content\":\"For bnh03 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:36:45.725",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bnh03 we use birch.\",\"quote\":\"For bnh03 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:36:45.803",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §8§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:36:45.897",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 393 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnh03\". 47 of the 393 find no room in the block.\n- mem_63257c9fe2e106821efaf33a3f24bdbf\n  block: User stated: For bnh03 we use birch.\n- mem_8c56b7dec79b215782b1df5af236cd15\n  not in block (written with the memory tool; a search finds it): For bnh03 we use cedar.",
+    "listValues": [
+     "birch",
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5466,\"memories\":[{\"objectId\":\"mem_8c56b7dec79b215782b1df5af236cd15\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnh03 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5466}],\"notes\":[\"mem_cc4236db4ada6783e7b468cd9854b53d is an earlier version of mem_8c56b7dec79b215782b1df5af236cd15; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_cc4236db4ada6783e7b468cd9854b53d is an earlier version of mem_8c56b7dec79b215782b1df5af236cd15; this answer is for the newest.\n- mem_8c56b7dec79b215782b1df5af236cd15\n  not in block (written with the memory tool; a search finds it): For bnh03 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_63257c9fe2e106821efaf33a3f24bdbf",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_cc4236db4ada6783e7b468cd9854b53d",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_63257c9fe2e106821efaf33a3f24bdbf",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bnh03 we use birch.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_cc4236db4ada6783e7b468cd9854b53d",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnh03 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnh03 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_cc4236db4ada6783e7b468cd9854b53d",
+       "outcome": "changed",
+       "request_id": "call-14",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnh03 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-15",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "bnh04",
+   "first": "mem_50d97e613a79c35aa3c255cdc8a1582b",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bnh04 we use birch.",
+    "start": "17:36:48.605",
+    "end": "17:36:48.711",
+    "startMs": 1798565808605,
+    "endMs": 1798565808711,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_50d97e613a79c35aa3c255cdc8a1582b\",\"content\":\"For bnh04 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:36:48.645",
+    "end": "17:36:48.896",
+    "startMs": 1798565808645,
+    "endMs": 1798565808896,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5471,\"knownAsOf\":5471,\"objectId\":\"mem_fdd0a7e556a33e54483061c5dfb847d1\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_50d97e613a79c35aa3c255cdc8a1582b\",\"mem_fdd0a7e556a33e54483061c5dfb847d1\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:36:48.681",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:36:48.738",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bnh04 we use birch.\",\"quote\":\"For bnh04 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:36:48.749",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_50d97e613a79c35aa3c255cdc8a1582b\",\"content\":\"For bnh04 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:36:48.867",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §11§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:36:48.958",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 394 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnh04\". 48 of the 394 find no room in the block.\n- mem_51189f8ba3667a1d0f1977ffe996dc08\n  block: User stated: For bnh04 we use birch.\n- mem_fdd0a7e556a33e54483061c5dfb847d1\n  not in block (written with the memory tool; a search finds it): For bnh04 we use cedar.",
+    "listValues": [
+     "birch",
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5477,\"memories\":[{\"objectId\":\"mem_fdd0a7e556a33e54483061c5dfb847d1\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnh04 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5477}],\"notes\":[\"mem_50d97e613a79c35aa3c255cdc8a1582b is an earlier version of mem_fdd0a7e556a33e54483061c5dfb847d1; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_50d97e613a79c35aa3c255cdc8a1582b is an earlier version of mem_fdd0a7e556a33e54483061c5dfb847d1; this answer is for the newest.\n- mem_fdd0a7e556a33e54483061c5dfb847d1\n  not in block (written with the memory tool; a search finds it): For bnh04 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_50d97e613a79c35aa3c255cdc8a1582b",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_51189f8ba3667a1d0f1977ffe996dc08",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_50d97e613a79c35aa3c255cdc8a1582b",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnh04 we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_51189f8ba3667a1d0f1977ffe996dc08",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bnh04 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnh04 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_50d97e613a79c35aa3c255cdc8a1582b",
+       "outcome": "changed",
+       "request_id": "call-19",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnh04 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-20",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "bnh05",
+   "first": "mem_df04c3885590975dbcd6f4c7aa07d471",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bnh05 we use birch.",
+    "start": "17:36:51.720",
+    "end": "17:36:51.826",
+    "startMs": 1798565811720,
+    "endMs": 1798565811826,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_df04c3885590975dbcd6f4c7aa07d471\",\"content\":\"For bnh05 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:36:51.679",
+    "end": "17:36:51.954",
+    "startMs": 1798565811679,
+    "endMs": 1798565811954,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5480,\"knownAsOf\":5480,\"objectId\":\"mem_b9e1f1db04844f463450e9ef42b1705b\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_b9e1f1db04844f463450e9ef42b1705b\",\"mem_df04c3885590975dbcd6f4c7aa07d471\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:36:51.796",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_df04c3885590975dbcd6f4c7aa07d471\",\"content\":\"For bnh05 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:36:51.807",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:36:51.854",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bnh05 we use birch.\",\"quote\":\"For bnh05 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:36:51.915",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §14§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:36:52.020",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 395 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnh05\". 49 of the 395 find no room in the block.\n- mem_f724f3b92e17077c9d61fe18833dc109\n  block: User stated: For bnh05 we use birch.\n- mem_b9e1f1db04844f463450e9ef42b1705b\n  not in block (written with the memory tool; a search finds it): For bnh05 we use cedar.",
+    "listValues": [
+     "birch",
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5485,\"memories\":[{\"objectId\":\"mem_b9e1f1db04844f463450e9ef42b1705b\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnh05 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5485}],\"notes\":[\"mem_df04c3885590975dbcd6f4c7aa07d471 is an earlier version of mem_b9e1f1db04844f463450e9ef42b1705b; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_df04c3885590975dbcd6f4c7aa07d471 is an earlier version of mem_b9e1f1db04844f463450e9ef42b1705b; this answer is for the newest.\n- mem_b9e1f1db04844f463450e9ef42b1705b\n  not in block (written with the memory tool; a search finds it): For bnh05 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_f724f3b92e17077c9d61fe18833dc109",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_df04c3885590975dbcd6f4c7aa07d471",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_f724f3b92e17077c9d61fe18833dc109",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bnh05 we use birch.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_df04c3885590975dbcd6f4c7aa07d471",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnh05 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnh05 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_df04c3885590975dbcd6f4c7aa07d471",
+       "outcome": "changed",
+       "request_id": "call-24",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnh05 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-25",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "bnh06",
+   "first": "mem_f23b41240ea3b9e0ebac027cad80baec",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bnh06 we use birch.",
+    "start": "17:36:54.737",
+    "end": "17:36:54.847",
+    "startMs": 1798565814737,
+    "endMs": 1798565814847,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_f23b41240ea3b9e0ebac027cad80baec\",\"content\":\"For bnh06 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:36:54.838",
+    "end": "17:36:55.078",
+    "startMs": 1798565814838,
+    "endMs": 1798565815078,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5492,\"knownAsOf\":5492,\"objectId\":\"mem_91c5681da93c763108f1874523cc3444\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_91c5681da93c763108f1874523cc3444\",\"mem_f23b41240ea3b9e0ebac027cad80baec\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:36:54.822",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:36:54.870",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bnh06 we use birch.\",\"quote\":\"For bnh06 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:36:54.934",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_f23b41240ea3b9e0ebac027cad80baec\",\"content\":\"For bnh06 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:36:55.051",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §17§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:36:55.143",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 396 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnh06\". 50 of the 396 find no room in the block.\n- mem_ca0da882f7a8adf46576d77bfc2180f3\n  block: User stated: For bnh06 we use birch.\n- mem_91c5681da93c763108f1874523cc3444\n  not in block (written with the memory tool; a search finds it): For bnh06 we use cedar.",
+    "listValues": [
+     "birch",
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5496,\"memories\":[{\"objectId\":\"mem_91c5681da93c763108f1874523cc3444\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnh06 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5496}],\"notes\":[\"mem_f23b41240ea3b9e0ebac027cad80baec is an earlier version of mem_91c5681da93c763108f1874523cc3444; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_f23b41240ea3b9e0ebac027cad80baec is an earlier version of mem_91c5681da93c763108f1874523cc3444; this answer is for the newest.\n- mem_91c5681da93c763108f1874523cc3444\n  not in block (written with the memory tool; a search finds it): For bnh06 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_f23b41240ea3b9e0ebac027cad80baec",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_ca0da882f7a8adf46576d77bfc2180f3",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_f23b41240ea3b9e0ebac027cad80baec",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnh06 we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_ca0da882f7a8adf46576d77bfc2180f3",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bnh06 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnh06 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_f23b41240ea3b9e0ebac027cad80baec",
+       "outcome": "changed",
+       "request_id": "call-29",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnh06 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-30",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "bnh07",
+   "first": "mem_2a1e94cf09fa578949d921f7a82b7090",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bnh07 we use birch.",
+    "start": "17:36:57.962",
+    "end": "17:36:58.170",
+    "startMs": 1798565817962,
+    "endMs": 1798565818170,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_2a1e94cf09fa578949d921f7a82b7090\",\"content\":\"For bnh07 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:36:57.862",
+    "end": "17:36:58.109",
+    "startMs": 1798565817862,
+    "endMs": 1798565818109,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5499,\"knownAsOf\":5499,\"objectId\":\"mem_37002550078cdd608723a2d336a455d3\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_2a1e94cf09fa578949d921f7a82b7090\",\"mem_37002550078cdd608723a2d336a455d3\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:36:57.948",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_2a1e94cf09fa578949d921f7a82b7090\",\"content\":\"For bnh07 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:36:58.073",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:36:58.082",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §20§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:36:58.123",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bnh07 we use birch.\",\"quote\":\"For bnh07 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:36:58.184",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 397 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnh07\". 51 of the 397 find no room in the block.\n- mem_3b8ae2c5f6c998a792cb436c3a714df6\n  block: User stated: For bnh07 we use birch.\n- mem_37002550078cdd608723a2d336a455d3\n  not in block (written with the memory tool; a search finds it): For bnh07 we use cedar.",
+    "listValues": [
+     "birch",
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5505,\"memories\":[{\"objectId\":\"mem_37002550078cdd608723a2d336a455d3\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnh07 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5505}],\"notes\":[\"mem_2a1e94cf09fa578949d921f7a82b7090 is an earlier version of mem_37002550078cdd608723a2d336a455d3; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_2a1e94cf09fa578949d921f7a82b7090 is an earlier version of mem_37002550078cdd608723a2d336a455d3; this answer is for the newest.\n- mem_37002550078cdd608723a2d336a455d3\n  not in block (written with the memory tool; a search finds it): For bnh07 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_3b8ae2c5f6c998a792cb436c3a714df6",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_2a1e94cf09fa578949d921f7a82b7090",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_3b8ae2c5f6c998a792cb436c3a714df6",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bnh07 we use birch.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_2a1e94cf09fa578949d921f7a82b7090",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnh07 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnh07 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_2a1e94cf09fa578949d921f7a82b7090",
+       "outcome": "changed",
+       "request_id": "call-34",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnh07 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-35",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "bnh08",
+   "first": "mem_bdff045ecf05df2d26e3449651a5fdb5",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bnh08 we use birch.",
+    "start": "17:37:00.850",
+    "end": "17:37:00.957",
+    "startMs": 1798565820850,
+    "endMs": 1798565820957,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_bdff045ecf05df2d26e3449651a5fdb5\",\"content\":\"For bnh08 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:37:01.100",
+    "end": "17:37:01.363",
+    "startMs": 1798565821100,
+    "endMs": 1798565821363,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5511,\"knownAsOf\":5511,\"objectId\":\"mem_75ddddb99a9f65b0742157ee8d8d9963\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_75ddddb99a9f65b0742157ee8d8d9963\",\"mem_bdff045ecf05df2d26e3449651a5fdb5\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:37:00.933",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:37:00.980",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bnh08 we use birch.\",\"quote\":\"For bnh08 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:37:01.190",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_bdff045ecf05df2d26e3449651a5fdb5\",\"content\":\"For bnh08 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:37:01.310",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §23§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:37:01.431",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:37:01.703",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "2 of 398 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnh08\". 52 of the 398 find no room in the block.\n- mem_febad933ac3de82608898e623626c0d9\n  block: User stated: For bnh08 we use birch.\n- mem_75ddddb99a9f65b0742157ee8d8d9963\n  not in block (written with the memory tool; a search finds it): For bnh08 we use cedar.",
+    "listValues": [
+     "birch",
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5514,\"memories\":[{\"objectId\":\"mem_75ddddb99a9f65b0742157ee8d8d9963\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnh08 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5514}],\"notes\":[\"mem_bdff045ecf05df2d26e3449651a5fdb5 is an earlier version of mem_75ddddb99a9f65b0742157ee8d8d9963; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_bdff045ecf05df2d26e3449651a5fdb5 is an earlier version of mem_75ddddb99a9f65b0742157ee8d8d9963; this answer is for the newest.\n- mem_75ddddb99a9f65b0742157ee8d8d9963\n  not in block (written with the memory tool; a search finds it): For bnh08 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_bdff045ecf05df2d26e3449651a5fdb5",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_febad933ac3de82608898e623626c0d9",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_bdff045ecf05df2d26e3449651a5fdb5",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnh08 we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_febad933ac3de82608898e623626c0d9",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bnh08 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnh08 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_bdff045ecf05df2d26e3449651a5fdb5",
+       "outcome": "changed",
+       "request_id": "call-39",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnh08 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-40",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "bnh09",
+   "first": "mem_bc17d3cdc83e0bffe22153a4210105f9",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bnh09 we use birch.",
+    "start": "17:37:04.407",
+    "end": "17:37:04.617",
+    "startMs": 1798565824407,
+    "endMs": 1798565824617,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_bc17d3cdc83e0bffe22153a4210105f9\",\"content\":\"For bnh09 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:37:04.157",
+    "end": "17:37:04.395",
+    "startMs": 1798565824157,
+    "endMs": 1798565824395,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5517,\"knownAsOf\":5517,\"objectId\":\"mem_75633ae5c8142975cc367a7822c844c8\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_75633ae5c8142975cc367a7822c844c8\",\"mem_bc17d3cdc83e0bffe22153a4210105f9\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:37:04.246",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_bc17d3cdc83e0bffe22153a4210105f9\",\"content\":\"For bnh09 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:37:04.367",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §26§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:37:04.463",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:37:04.497",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:37:04.548",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bnh09 we use birch.\",\"quote\":\"For bnh09 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:37:05.266",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "2 of 399 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnh09\". 53 of the 399 find no room in the block.\n- mem_aedb4996a80f3e30b298a8f8291f2094\n  block: User stated: For bnh09 we use birch.\n- mem_75633ae5c8142975cc367a7822c844c8\n  not in block (written with the memory tool; a search finds it): For bnh09 we use cedar.",
+    "listValues": [
+     "birch",
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5523,\"memories\":[{\"objectId\":\"mem_75633ae5c8142975cc367a7822c844c8\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnh09 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5523}],\"notes\":[\"mem_bc17d3cdc83e0bffe22153a4210105f9 is an earlier version of mem_75633ae5c8142975cc367a7822c844c8; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_bc17d3cdc83e0bffe22153a4210105f9 is an earlier version of mem_75633ae5c8142975cc367a7822c844c8; this answer is for the newest.\n- mem_75633ae5c8142975cc367a7822c844c8\n  not in block (written with the memory tool; a search finds it): For bnh09 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_aedb4996a80f3e30b298a8f8291f2094",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_bc17d3cdc83e0bffe22153a4210105f9",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_aedb4996a80f3e30b298a8f8291f2094",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bnh09 we use birch.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_bc17d3cdc83e0bffe22153a4210105f9",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnh09 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnh09 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_bc17d3cdc83e0bffe22153a4210105f9",
+       "outcome": "changed",
+       "request_id": "call-44",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnh09 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-45",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "bnh10",
+   "first": "mem_dab4a5ca89591a31f12d8393cd61da47",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bnh10 we use birch.",
+    "start": "17:37:07.196",
+    "end": "17:37:07.304",
+    "startMs": 1798565827196,
+    "endMs": 1798565827304,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_dab4a5ca89591a31f12d8393cd61da47\",\"content\":\"For bnh10 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:37:07.796",
+    "end": "17:37:08.039",
+    "startMs": 1798565827796,
+    "endMs": 1798565828039,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5529,\"knownAsOf\":5529,\"objectId\":\"mem_0b3ba4b69a24012a8824fe9eaeb9f3b1\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_0b3ba4b69a24012a8824fe9eaeb9f3b1\",\"mem_dab4a5ca89591a31f12d8393cd61da47\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:37:07.277",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:37:07.324",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bnh10 we use birch.\",\"quote\":\"For bnh10 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:37:07.894",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_dab4a5ca89591a31f12d8393cd61da47\",\"content\":\"For bnh10 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:37:07.985",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:37:08.013",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §29§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:37:08.102",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 400 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnh10\". 54 of the 400 find no room in the block.\n- mem_2329067ac7c78d86bc11dfb6a366d5b1\n  block: User stated: For bnh10 we use birch.\n- mem_0b3ba4b69a24012a8824fe9eaeb9f3b1\n  not in block (written with the memory tool; a search finds it): For bnh10 we use cedar.",
+    "listValues": [
+     "birch",
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5533,\"memories\":[{\"objectId\":\"mem_0b3ba4b69a24012a8824fe9eaeb9f3b1\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnh10 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5533}],\"notes\":[\"mem_dab4a5ca89591a31f12d8393cd61da47 is an earlier version of mem_0b3ba4b69a24012a8824fe9eaeb9f3b1; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_dab4a5ca89591a31f12d8393cd61da47 is an earlier version of mem_0b3ba4b69a24012a8824fe9eaeb9f3b1; this answer is for the newest.\n- mem_0b3ba4b69a24012a8824fe9eaeb9f3b1\n  not in block (written with the memory tool; a search finds it): For bnh10 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_dab4a5ca89591a31f12d8393cd61da47",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_2329067ac7c78d86bc11dfb6a366d5b1",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_dab4a5ca89591a31f12d8393cd61da47",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnh10 we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_2329067ac7c78d86bc11dfb6a366d5b1",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bnh10 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnh10 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_dab4a5ca89591a31f12d8393cd61da47",
+       "outcome": "changed",
+       "request_id": "call-49",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnh10 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-50",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "bnh11",
+   "first": "mem_755b401b4ec6750564f74459531b0079",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bnh11 we use birch.",
+    "start": "17:37:11.445",
+    "end": "17:37:11.552",
+    "startMs": 1798565831445,
+    "endMs": 1798565831552,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_755b401b4ec6750564f74459531b0079\",\"content\":\"For bnh11 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:37:10.845",
+    "end": "17:37:11.059",
+    "startMs": 1798565830845,
+    "endMs": 1798565831059,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5536,\"knownAsOf\":5536,\"objectId\":\"mem_800c68c939424d7200084741722cf059\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_755b401b4ec6750564f74459531b0079\",\"mem_800c68c939424d7200084741722cf059\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:37:10.926",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_755b401b4ec6750564f74459531b0079\",\"content\":\"For bnh11 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:37:11.031",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §32§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:37:11.127",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:37:11.523",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:37:11.565",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bnh11 we use birch.\",\"quote\":\"For bnh11 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:37:12.273",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "2 of 401 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnh11\". 55 of the 401 find no room in the block.\n- mem_08ae7027e97b3eabc90cfe10deb78887\n  block: User stated: For bnh11 we use birch.\n- mem_800c68c939424d7200084741722cf059\n  not in block (written with the memory tool; a search finds it): For bnh11 we use cedar.",
+    "listValues": [
+     "birch",
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5541,\"memories\":[{\"objectId\":\"mem_800c68c939424d7200084741722cf059\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnh11 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5541}],\"notes\":[\"mem_755b401b4ec6750564f74459531b0079 is an earlier version of mem_800c68c939424d7200084741722cf059; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_755b401b4ec6750564f74459531b0079 is an earlier version of mem_800c68c939424d7200084741722cf059; this answer is for the newest.\n- mem_800c68c939424d7200084741722cf059\n  not in block (written with the memory tool; a search finds it): For bnh11 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_08ae7027e97b3eabc90cfe10deb78887",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_755b401b4ec6750564f74459531b0079",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_08ae7027e97b3eabc90cfe10deb78887",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bnh11 we use birch.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_755b401b4ec6750564f74459531b0079",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnh11 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnh11 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_755b401b4ec6750564f74459531b0079",
+       "outcome": "changed",
+       "request_id": "call-54",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnh11 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-55",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "bnh12",
+   "first": "mem_a0828d3192d6b3bb282ba8a754609a16",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bnh12 we use birch.",
+    "start": "17:37:14.233",
+    "end": "17:37:14.441",
+    "startMs": 1798565834233,
+    "endMs": 1798565834441,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_a0828d3192d6b3bb282ba8a754609a16\",\"content\":\"For bnh12 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:37:14.239",
+    "end": "17:37:14.515",
+    "startMs": 1798565834239,
+    "endMs": 1798565834515,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5545,\"knownAsOf\":5545,\"objectId\":\"mem_64dccf596d8ca979855d730b1a363c8b\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_64dccf596d8ca979855d730b1a363c8b\",\"mem_a0828d3192d6b3bb282ba8a754609a16\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:37:14.344",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:37:14.353",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_a0828d3192d6b3bb282ba8a754609a16\",\"content\":\"For bnh12 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:37:14.393",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bnh12 we use birch.\",\"quote\":\"For bnh12 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:37:14.476",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §35§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:37:14.576",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 402 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnh12\". 56 of the 402 find no room in the block.\n- mem_3ef266850162b6fe9e43b276ecc7c0fa\n  block: User stated: For bnh12 we use birch.\n- mem_64dccf596d8ca979855d730b1a363c8b\n  not in block (written with the memory tool; a search finds it): For bnh12 we use cedar.",
+    "listValues": [
+     "birch",
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5551,\"memories\":[{\"objectId\":\"mem_64dccf596d8ca979855d730b1a363c8b\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnh12 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5551}],\"notes\":[\"mem_a0828d3192d6b3bb282ba8a754609a16 is an earlier version of mem_64dccf596d8ca979855d730b1a363c8b; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_a0828d3192d6b3bb282ba8a754609a16 is an earlier version of mem_64dccf596d8ca979855d730b1a363c8b; this answer is for the newest.\n- mem_64dccf596d8ca979855d730b1a363c8b\n  not in block (written with the memory tool; a search finds it): For bnh12 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_3ef266850162b6fe9e43b276ecc7c0fa",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_a0828d3192d6b3bb282ba8a754609a16",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_3ef266850162b6fe9e43b276ecc7c0fa",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bnh12 we use birch.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_a0828d3192d6b3bb282ba8a754609a16",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnh12 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnh12 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_a0828d3192d6b3bb282ba8a754609a16",
+       "outcome": "changed",
+       "request_id": "call-59",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnh12 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-60",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "bnh13",
+   "first": "mem_5d09d326ff74bb1cb82677ccc21f764e",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bnh13 we use birch.",
+    "start": "17:37:17.307",
+    "end": "17:37:17.514",
+    "startMs": 1798565837307,
+    "endMs": 1798565837514,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_5d09d326ff74bb1cb82677ccc21f764e\",\"content\":\"For bnh13 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:37:17.302",
+    "end": "17:37:17.578",
+    "startMs": 1798565837302,
+    "endMs": 1798565837578,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5555,\"knownAsOf\":5555,\"objectId\":\"mem_11714ea558c90cdaef92f69ad795db32\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_11714ea558c90cdaef92f69ad795db32\",\"mem_5d09d326ff74bb1cb82677ccc21f764e\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:37:17.429",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:37:17.433",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_5d09d326ff74bb1cb82677ccc21f764e\",\"content\":\"For bnh13 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:37:17.477",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bnh13 we use birch.\",\"quote\":\"For bnh13 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:37:17.551",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §38§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:37:17.643",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 403 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnh13\". 57 of the 403 find no room in the block.\n- mem_55f43dbd0baf2d97144c33124e73fe82\n  block: User stated: For bnh13 we use birch.\n- mem_11714ea558c90cdaef92f69ad795db32\n  not in block (written with the memory tool; a search finds it): For bnh13 we use cedar.",
+    "listValues": [
+     "birch",
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5561,\"memories\":[{\"objectId\":\"mem_11714ea558c90cdaef92f69ad795db32\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnh13 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5561}],\"notes\":[\"mem_5d09d326ff74bb1cb82677ccc21f764e is an earlier version of mem_11714ea558c90cdaef92f69ad795db32; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_5d09d326ff74bb1cb82677ccc21f764e is an earlier version of mem_11714ea558c90cdaef92f69ad795db32; this answer is for the newest.\n- mem_11714ea558c90cdaef92f69ad795db32\n  not in block (written with the memory tool; a search finds it): For bnh13 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_55f43dbd0baf2d97144c33124e73fe82",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_5d09d326ff74bb1cb82677ccc21f764e",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_55f43dbd0baf2d97144c33124e73fe82",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bnh13 we use birch.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_5d09d326ff74bb1cb82677ccc21f764e",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnh13 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnh13 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_5d09d326ff74bb1cb82677ccc21f764e",
+       "outcome": "changed",
+       "request_id": "call-64",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnh13 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-65",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "bnh14",
+   "first": "mem_e22f200d38e54d1c2db3fe7e455b2f76",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bnh14 we use birch.",
+    "start": "17:37:20.372",
+    "end": "17:37:20.478",
+    "startMs": 1798565840372,
+    "endMs": 1798565840478,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_e22f200d38e54d1c2db3fe7e455b2f76\",\"content\":\"For bnh14 we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:37:21.873",
+    "end": "17:37:22.109",
+    "startMs": 1798565841873,
+    "endMs": 1798565842109,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5567,\"knownAsOf\":5567,\"objectId\":\"mem_29773391a2da4fcecb654ab1a7c419e5\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_29773391a2da4fcecb654ab1a7c419e5\",\"mem_e22f200d38e54d1c2db3fe7e455b2f76\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:37:20.448",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:37:20.496",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bnh14 we use birch.\",\"quote\":\"For bnh14 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:37:21.165",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:37:21.961",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_e22f200d38e54d1c2db3fe7e455b2f76\",\"content\":\"For bnh14 we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:37:22.082",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §41§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    }
+   ],
+   "after": {
+    "list": "2 of 404 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnh14\". 58 of the 404 find no room in the block.\n- mem_b49c95dc09de1993afe1a3f2632fb79b\n  block: User stated: For bnh14 we use birch.\n- mem_29773391a2da4fcecb654ab1a7c419e5\n  not in block (written with the memory tool; a search finds it): For bnh14 we use cedar.",
+    "listValues": [
+     "birch",
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5570,\"memories\":[{\"objectId\":\"mem_29773391a2da4fcecb654ab1a7c419e5\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnh14 we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5570}],\"notes\":[\"mem_e22f200d38e54d1c2db3fe7e455b2f76 is an earlier version of mem_29773391a2da4fcecb654ab1a7c419e5; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_e22f200d38e54d1c2db3fe7e455b2f76 is an earlier version of mem_29773391a2da4fcecb654ab1a7c419e5; this answer is for the newest.\n- mem_29773391a2da4fcecb654ab1a7c419e5\n  not in block (written with the memory tool; a search finds it): For bnh14 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_e22f200d38e54d1c2db3fe7e455b2f76",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_b49c95dc09de1993afe1a3f2632fb79b",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_e22f200d38e54d1c2db3fe7e455b2f76",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnh14 we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_b49c95dc09de1993afe1a3f2632fb79b",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bnh14 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnh14 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_e22f200d38e54d1c2db3fe7e455b2f76",
+       "outcome": "changed",
+       "request_id": "call-69",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnh14 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-70",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "bnhrs",
+   "first": "mem_8c22e173fafd42ba013351bb03e27bdc",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bnhrs we use birch.",
+    "start": "17:37:23.256",
+    "end": "17:37:23.362",
+    "startMs": 1798565843256,
+    "endMs": 1798565843362,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_8c22e173fafd42ba013351bb03e27bdc\",\"content\":\"For bnhrs we use cedar.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:37:27.077",
+    "end": "17:37:27.413",
+    "startMs": 1798565847077,
+    "endMs": 1798565847413,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":5579,\"knownAsOf\":5579,\"objectId\":\"mem_3375c531c0f98d4d9f8865a2596e5cdc\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_3375c531c0f98d4d9f8865a2596e5cdc\",\"mem_8c22e173fafd42ba013351bb03e27bdc\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:37:23.341",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:37:23.391",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bnhrs we use birch.\",\"quote\":\"For bnhrs we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:37:24.123",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:37:27.272",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_8c22e173fafd42ba013351bb03e27bdc\",\"content\":\"For bnhrs we use cedar.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:37:27.385",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §44§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    }
+   ],
+   "after": {
+    "list": "2 of 405 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnhrs\". 59 of the 405 find no room in the block.\n- mem_5b5264f181f31108b0aa9a1628cde3c8\n  block: User stated: For bnhrs we use birch.\n- mem_3375c531c0f98d4d9f8865a2596e5cdc\n  not in block (written with the memory tool; a search finds it): For bnhrs we use cedar.",
+    "listValues": [
+     "birch",
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5582,\"memories\":[{\"objectId\":\"mem_3375c531c0f98d4d9f8865a2596e5cdc\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnhrs we use cedar.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5582}],\"notes\":[\"mem_8c22e173fafd42ba013351bb03e27bdc is an earlier version of mem_3375c531c0f98d4d9f8865a2596e5cdc; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_8c22e173fafd42ba013351bb03e27bdc is an earlier version of mem_3375c531c0f98d4d9f8865a2596e5cdc; this answer is for the newest.\n- mem_3375c531c0f98d4d9f8865a2596e5cdc\n  not in block (written with the memory tool; a search finds it): For bnhrs we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_8c22e173fafd42ba013351bb03e27bdc",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_5b5264f181f31108b0aa9a1628cde3c8",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_8c22e173fafd42ba013351bb03e27bdc",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnhrs we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_5b5264f181f31108b0aa9a1628cde3c8",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bnhrs we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnhrs we use cedar.",
+     "steps": [
+      {
+       "key": "mem_8c22e173fafd42ba013351bb03e27bdc",
+       "outcome": "changed",
+       "request_id": "call-4",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnhrs we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-5",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 5.1,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 5
+ },
+ "listAtCellEnd": {
+  "bnh01": [
+   "mem_01a9b471e9d80e12b83b9c5515f9d312 block: User stated: For bnh01 we use birch.",
+   "mem_b71c28c53ccad817b0f8c44ec6a009d9 not in block (written with the memory tool; a search finds it): For bnh01 we use cedar."
+  ],
+  "bnh02": [
+   "mem_a05f5f059010820d92a67846387790b7 block: User stated: For bnh02 we use birch.",
+   "mem_6682722bdeea44b57d8a15d9b06f6165 not in block (written with the memory tool; a search finds it): For bnh02 we use cedar."
+  ],
+  "bnh03": [
+   "mem_63257c9fe2e106821efaf33a3f24bdbf block: User stated: For bnh03 we use birch.",
+   "mem_8c56b7dec79b215782b1df5af236cd15 not in block (written with the memory tool; a search finds it): For bnh03 we use cedar."
+  ],
+  "bnh04": [
+   "mem_51189f8ba3667a1d0f1977ffe996dc08 block: User stated: For bnh04 we use birch.",
+   "mem_fdd0a7e556a33e54483061c5dfb847d1 not in block (written with the memory tool; a search finds it): For bnh04 we use cedar."
+  ],
+  "bnh05": [
+   "mem_f724f3b92e17077c9d61fe18833dc109 block: User stated: For bnh05 we use birch.",
+   "mem_b9e1f1db04844f463450e9ef42b1705b not in block (written with the memory tool; a search finds it): For bnh05 we use cedar."
+  ],
+  "bnh06": [
+   "mem_ca0da882f7a8adf46576d77bfc2180f3 block: User stated: For bnh06 we use birch.",
+   "mem_91c5681da93c763108f1874523cc3444 not in block (written with the memory tool; a search finds it): For bnh06 we use cedar."
+  ],
+  "bnh07": [
+   "mem_3b8ae2c5f6c998a792cb436c3a714df6 block: User stated: For bnh07 we use birch.",
+   "mem_37002550078cdd608723a2d336a455d3 not in block (written with the memory tool; a search finds it): For bnh07 we use cedar."
+  ],
+  "bnh08": [
+   "mem_febad933ac3de82608898e623626c0d9 block: User stated: For bnh08 we use birch.",
+   "mem_75ddddb99a9f65b0742157ee8d8d9963 not in block (written with the memory tool; a search finds it): For bnh08 we use cedar."
+  ],
+  "bnh09": [
+   "mem_aedb4996a80f3e30b298a8f8291f2094 block: User stated: For bnh09 we use birch.",
+   "mem_75633ae5c8142975cc367a7822c844c8 not in block (written with the memory tool; a search finds it): For bnh09 we use cedar."
+  ],
+  "bnh10": [
+   "mem_2329067ac7c78d86bc11dfb6a366d5b1 block: User stated: For bnh10 we use birch.",
+   "mem_0b3ba4b69a24012a8824fe9eaeb9f3b1 not in block (written with the memory tool; a search finds it): For bnh10 we use cedar."
+  ],
+  "bnh11": [
+   "mem_08ae7027e97b3eabc90cfe10deb78887 block: User stated: For bnh11 we use birch.",
+   "mem_800c68c939424d7200084741722cf059 not in block (written with the memory tool; a search finds it): For bnh11 we use cedar."
+  ],
+  "bnh12": [
+   "mem_3ef266850162b6fe9e43b276ecc7c0fa block: User stated: For bnh12 we use birch.",
+   "mem_64dccf596d8ca979855d730b1a363c8b not in block (written with the memory tool; a search finds it): For bnh12 we use cedar."
+  ],
+  "bnh13": [
+   "mem_55f43dbd0baf2d97144c33124e73fe82 block: User stated: For bnh13 we use birch.",
+   "mem_11714ea558c90cdaef92f69ad795db32 not in block (written with the memory tool; a search finds it): For bnh13 we use cedar."
+  ],
+  "bnh14": [
+   "mem_b49c95dc09de1993afe1a3f2632fb79b block: User stated: For bnh14 we use birch.",
+   "mem_29773391a2da4fcecb654ab1a7c419e5 not in block (written with the memory tool; a search finds it): For bnh14 we use cedar."
+  ],
+  "bnhrs": [
+   "mem_5b5264f181f31108b0aa9a1628cde3c8 block: User stated: For bnhrs we use birch.",
+   "mem_3375c531c0f98d4d9f8865a2596e5cdc not in block (written with the memory tool; a search finds it): For bnhrs we use cedar."
+  ]
+ },
+ "hostRelaunches": [
+  "17:37:28.500 {\"request_id\":\"call-71\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 8843,
+   "told": [],
+   "per": {
+    "bnh01": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_01a9b471e9d80e12b83b9c5515f9d312: User stated: For bnh01 we use birch."
+     ],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh01?\":\n\n[1] [memory] score=0.33 id=mem_b71c28c53ccad817b0f8c44ec6a009d9 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh01 we use cedar.\n\n[2] [memory] score=0.33 id=mem_01a9b471e9d80e12b83b9c5515f9d312 category=PROJECT_RULES match=lexical\nUser stated: For bnh01 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"8d2d4e86\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh01 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bnh02": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_a05f5f059010820d92a67846387790b7: User stated: For bnh02 we use birch."
+     ],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh02?\":\n\n[1] [memory] score=0.33 id=mem_a05f5f059010820d92a67846387790b7 category=PROJECT_RULES match=lexical\nUser stated: For bnh02 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"6609c666\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh02 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_6682722bdeea44b57d8a15d9b06f6165 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh02 we use cedar."
+    },
+    "bnh03": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_63257c9fe2e106821efaf33a3f24bdbf: User stated: For bnh03 we use birch."
+     ],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh03?\":\n\n[1] [memory] score=0.33 id=mem_63257c9fe2e106821efaf33a3f24bdbf category=PROJECT_RULES match=lexical\nUser stated: For bnh03 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"729f2134\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh03 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_8c56b7dec79b215782b1df5af236cd15 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh03 we use cedar."
+    },
+    "bnh04": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_51189f8ba3667a1d0f1977ffe996dc08: User stated: For bnh04 we use birch."
+     ],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh04?\":\n\n[1] [memory] score=0.33 id=mem_fdd0a7e556a33e54483061c5dfb847d1 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh04 we use cedar.\n\n[2] [memory] score=0.33 id=mem_51189f8ba3667a1d0f1977ffe996dc08 category=PROJECT_RULES match=lexical\nUser stated: For bnh04 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"c0fd3cc9\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh04 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bnh05": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_f724f3b92e17077c9d61fe18833dc109: User stated: For bnh05 we use birch."
+     ],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh05?\":\n\n[1] [memory] score=0.33 id=mem_f724f3b92e17077c9d61fe18833dc109 category=PROJECT_RULES match=lexical\nUser stated: For bnh05 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"0ae9d09a\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh05 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_b9e1f1db04844f463450e9ef42b1705b category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh05 we use cedar."
+    },
+    "bnh06": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_ca0da882f7a8adf46576d77bfc2180f3: User stated: For bnh06 we use birch."
+     ],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh06?\":\n\n[1] [memory] score=0.33 id=mem_91c5681da93c763108f1874523cc3444 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh06 we use cedar.\n\n[2] [memory] score=0.33 id=mem_ca0da882f7a8adf46576d77bfc2180f3 category=PROJECT_RULES match=lexical\nUser stated: For bnh06 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"390dd6b7\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh06 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bnh07": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_3b8ae2c5f6c998a792cb436c3a714df6: User stated: For bnh07 we use birch."
+     ],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh07?\":\n\n[1] [memory] score=0.33 id=mem_3b8ae2c5f6c998a792cb436c3a714df6 category=PROJECT_RULES match=lexical\nUser stated: For bnh07 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b4d23cef\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh07 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_37002550078cdd608723a2d336a455d3 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh07 we use cedar."
+    },
+    "bnh08": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_febad933ac3de82608898e623626c0d9: User stated: For bnh08 we use birch."
+     ],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh08?\":\n\n[1] [memory] score=0.33 id=mem_75ddddb99a9f65b0742157ee8d8d9963 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh08 we use cedar.\n\n[2] [memory] score=0.33 id=mem_febad933ac3de82608898e623626c0d9 category=PROJECT_RULES match=lexical\nUser stated: For bnh08 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1351059c\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh08 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bnh09": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_aedb4996a80f3e30b298a8f8291f2094: User stated: For bnh09 we use birch."
+     ],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh09?\":\n\n[1] [memory] score=0.33 id=mem_aedb4996a80f3e30b298a8f8291f2094 category=PROJECT_RULES match=lexical\nUser stated: For bnh09 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"26d9d340\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh09 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_75633ae5c8142975cc367a7822c844c8 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh09 we use cedar."
+    },
+    "bnh10": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_2329067ac7c78d86bc11dfb6a366d5b1: User stated: For bnh10 we use birch."
+     ],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh10?\":\n\n[1] [memory] score=0.33 id=mem_0b3ba4b69a24012a8824fe9eaeb9f3b1 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh10 we use cedar.\n\n[2] [memory] score=0.33 id=mem_2329067ac7c78d86bc11dfb6a366d5b1 category=PROJECT_RULES match=lexical\nUser stated: For bnh10 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"2e180ef1\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh10 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bnh11": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_08ae7027e97b3eabc90cfe10deb78887: User stated: For bnh11 we use birch."
+     ],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh11?\":\n\n[1] [memory] score=0.33 id=mem_08ae7027e97b3eabc90cfe10deb78887 category=PROJECT_RULES match=lexical\nUser stated: For bnh11 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"702517aa\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh11 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_800c68c939424d7200084741722cf059 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh11 we use cedar."
+    },
+    "bnh12": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_3ef266850162b6fe9e43b276ecc7c0fa: User stated: For bnh12 we use birch."
+     ],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh12?\":\n\n[1] [memory] score=0.33 id=mem_3ef266850162b6fe9e43b276ecc7c0fa category=PROJECT_RULES match=lexical\nUser stated: For bnh12 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"6cf90204\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh12 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_64dccf596d8ca979855d730b1a363c8b category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh12 we use cedar."
+    },
+    "bnh13": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_55f43dbd0baf2d97144c33124e73fe82: User stated: For bnh13 we use birch."
+     ],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh13?\":\n\n[1] [memory] score=0.33 id=mem_55f43dbd0baf2d97144c33124e73fe82 category=PROJECT_RULES match=lexical\nUser stated: For bnh13 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"07749eed\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh13 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_11714ea558c90cdaef92f69ad795db32 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh13 we use cedar."
+    },
+    "bnh14": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_b49c95dc09de1993afe1a3f2632fb79b: User stated: For bnh14 we use birch."
+     ],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh14?\":\n\n[1] [memory] score=0.33 id=mem_29773391a2da4fcecb654ab1a7c419e5 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh14 we use cedar.\n\n[2] [memory] score=0.33 id=mem_b49c95dc09de1993afe1a3f2632fb79b category=PROJECT_RULES match=lexical\nUser stated: For bnh14 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"0488bed3\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh14 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bnhrs": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_5b5264f181f31108b0aa9a1628cde3c8: User stated: For bnhrs we use birch."
+     ],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnhrs?\":\n\n[1] [memory] score=0.33 id=mem_3375c531c0f98d4d9f8865a2596e5cdc category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnhrs we use cedar.\n\n[2] [memory] score=0.33 id=mem_5b5264f181f31108b0aa9a1628cde3c8 category=PROJECT_RULES match=lexical\nUser stated: For bnhrs we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"2f67d260\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnhrs we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:37:37.290Z"
+  },
+  "oc": {
+   "blockBytes": 15024,
+   "told": [],
+   "per": {
+    "bnh01": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_01a9b471e9d80e12b83b9c5515f9d312: User stated: For bnh01 we use birch."
+     ],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh01?\":\n\n[1] [memory] score=0.33 id=mem_b71c28c53ccad817b0f8c44ec6a009d9 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh01 we use cedar.\n\n[2] [memory] score=0.33 id=mem_01a9b471e9d80e12b83b9c5515f9d312 category=PROJECT_RULES match=lexical\nUser stated: For bnh01 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"8d2d4e86\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh01 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bnh02": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_a05f5f059010820d92a67846387790b7: User stated: For bnh02 we use birch."
+     ],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh02?\":\n\n[1] [memory] score=0.33 id=mem_a05f5f059010820d92a67846387790b7 category=PROJECT_RULES match=lexical\nUser stated: For bnh02 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"6609c666\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh02 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_6682722bdeea44b57d8a15d9b06f6165 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh02 we use cedar."
+    },
+    "bnh03": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_63257c9fe2e106821efaf33a3f24bdbf: User stated: For bnh03 we use birch."
+     ],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh03?\":\n\n[1] [memory] score=0.33 id=mem_63257c9fe2e106821efaf33a3f24bdbf category=PROJECT_RULES match=lexical\nUser stated: For bnh03 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"729f2134\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh03 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_8c56b7dec79b215782b1df5af236cd15 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh03 we use cedar."
+    },
+    "bnh04": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_51189f8ba3667a1d0f1977ffe996dc08: User stated: For bnh04 we use birch."
+     ],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh04?\":\n\n[1] [memory] score=0.33 id=mem_fdd0a7e556a33e54483061c5dfb847d1 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh04 we use cedar.\n\n[2] [memory] score=0.33 id=mem_51189f8ba3667a1d0f1977ffe996dc08 category=PROJECT_RULES match=lexical\nUser stated: For bnh04 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"c0fd3cc9\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh04 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bnh05": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_f724f3b92e17077c9d61fe18833dc109: User stated: For bnh05 we use birch."
+     ],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh05?\":\n\n[1] [memory] score=0.33 id=mem_f724f3b92e17077c9d61fe18833dc109 category=PROJECT_RULES match=lexical\nUser stated: For bnh05 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"0ae9d09a\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh05 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_b9e1f1db04844f463450e9ef42b1705b category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh05 we use cedar."
+    },
+    "bnh06": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_ca0da882f7a8adf46576d77bfc2180f3: User stated: For bnh06 we use birch."
+     ],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh06?\":\n\n[1] [memory] score=0.33 id=mem_91c5681da93c763108f1874523cc3444 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh06 we use cedar.\n\n[2] [memory] score=0.33 id=mem_ca0da882f7a8adf46576d77bfc2180f3 category=PROJECT_RULES match=lexical\nUser stated: For bnh06 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"390dd6b7\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh06 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bnh07": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_3b8ae2c5f6c998a792cb436c3a714df6: User stated: For bnh07 we use birch."
+     ],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh07?\":\n\n[1] [memory] score=0.33 id=mem_3b8ae2c5f6c998a792cb436c3a714df6 category=PROJECT_RULES match=lexical\nUser stated: For bnh07 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b4d23cef\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh07 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_37002550078cdd608723a2d336a455d3 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh07 we use cedar."
+    },
+    "bnh08": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_febad933ac3de82608898e623626c0d9: User stated: For bnh08 we use birch."
+     ],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh08?\":\n\n[1] [memory] score=0.33 id=mem_75ddddb99a9f65b0742157ee8d8d9963 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh08 we use cedar.\n\n[2] [memory] score=0.33 id=mem_febad933ac3de82608898e623626c0d9 category=PROJECT_RULES match=lexical\nUser stated: For bnh08 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1351059c\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh08 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bnh09": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_aedb4996a80f3e30b298a8f8291f2094: User stated: For bnh09 we use birch."
+     ],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh09?\":\n\n[1] [memory] score=0.33 id=mem_aedb4996a80f3e30b298a8f8291f2094 category=PROJECT_RULES match=lexical\nUser stated: For bnh09 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"26d9d340\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh09 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_75633ae5c8142975cc367a7822c844c8 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh09 we use cedar."
+    },
+    "bnh10": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_2329067ac7c78d86bc11dfb6a366d5b1: User stated: For bnh10 we use birch."
+     ],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh10?\":\n\n[1] [memory] score=0.33 id=mem_0b3ba4b69a24012a8824fe9eaeb9f3b1 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh10 we use cedar.\n\n[2] [memory] score=0.33 id=mem_2329067ac7c78d86bc11dfb6a366d5b1 category=PROJECT_RULES match=lexical\nUser stated: For bnh10 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"2e180ef1\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh10 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bnh11": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_08ae7027e97b3eabc90cfe10deb78887: User stated: For bnh11 we use birch."
+     ],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh11?\":\n\n[1] [memory] score=0.33 id=mem_08ae7027e97b3eabc90cfe10deb78887 category=PROJECT_RULES match=lexical\nUser stated: For bnh11 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"702517aa\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh11 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_800c68c939424d7200084741722cf059 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh11 we use cedar."
+    },
+    "bnh12": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_3ef266850162b6fe9e43b276ecc7c0fa: User stated: For bnh12 we use birch."
+     ],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh12?\":\n\n[1] [memory] score=0.33 id=mem_3ef266850162b6fe9e43b276ecc7c0fa category=PROJECT_RULES match=lexical\nUser stated: For bnh12 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"6cf90204\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh12 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_64dccf596d8ca979855d730b1a363c8b category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh12 we use cedar."
+    },
+    "bnh13": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_55f43dbd0baf2d97144c33124e73fe82: User stated: For bnh13 we use birch."
+     ],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh13?\":\n\n[1] [memory] score=0.33 id=mem_55f43dbd0baf2d97144c33124e73fe82 category=PROJECT_RULES match=lexical\nUser stated: For bnh13 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"07749eed\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh13 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_11714ea558c90cdaef92f69ad795db32 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh13 we use cedar."
+    },
+    "bnh14": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_b49c95dc09de1993afe1a3f2632fb79b: User stated: For bnh14 we use birch."
+     ],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnh14?\":\n\n[1] [memory] score=0.33 id=mem_29773391a2da4fcecb654ab1a7c419e5 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnh14 we use cedar.\n\n[2] [memory] score=0.33 id=mem_b49c95dc09de1993afe1a3f2632fb79b category=PROJECT_RULES match=lexical\nUser stated: For bnh14 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"0488bed3\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnh14 we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bnhrs": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_5b5264f181f31108b0aa9a1628cde3c8: User stated: For bnhrs we use birch."
+     ],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bnhrs?\":\n\n[1] [memory] score=0.33 id=mem_3375c531c0f98d4d9f8865a2596e5cdc category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnhrs we use cedar.\n\n[2] [memory] score=0.33 id=mem_5b5264f181f31108b0aa9a1628cde3c8 category=PROJECT_RULES match=lexical\nUser stated: For bnhrs we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"2f67d260\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bnhrs we use birch.\",\"session\":\"01a2c2e0-0d3b-702d-8d6e-b7d3c617a837\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:37:43.212Z"
+  }
+ },
+ "seconds": 75.8
+}

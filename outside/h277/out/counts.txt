@@ -1,0 +1,56 @@
+  10  /eidnara-memory-mark explicit_reject => Eidnara Memory: Applied / Disposition active -> rejected
+        cells: rule-correct-reject 10
+  15  /eidnara-memory-mark explicit_reject => Eidnara Memory: Applied / Disposition stale -> rejected
+        cells: stale-reject-restate 15
+   5  /eidnara-memory-mark explicit_reject => Eidnara Memory: Not Applied / <id> is an earlier version of <id> [...] To mark the newest version, run: [...]
+        cells: rule-correct-reject 5
+  12  /eidnara-memory-mark mark_disputed => Eidnara Memory: Applied / Disposition active -> disputed
+        cells: finding-dispute-revise 12
+   3  /eidnara-memory-mark mark_disputed => Eidnara Memory: Not Applied / <id> is an earlier version of <id> [...] To mark the newest version, run: [...]
+        cells: finding-dispute-revise 3
+  83  /eidnara-memory-mark mark_stale => Eidnara Memory: Applied / Disposition active -> stale
+        cells: note-mark-revise 11, seed-mark-correct 8, rule-mark-mark 15, rule-mark-correct 11, corr-mark-correct 12, plan-mark-change 13, own-mark-correct 13
+  15  /eidnara-memory-mark mark_stale => Eidnara Memory: Applied / Disposition stale -> stale
+        cells: rule-mark-mark 15
+   3  /eidnara-memory-mark mark_stale => Eidnara Memory: Commit Refused / The named object does not exist, is not live, or is not scoped to this project. (invalid:not_found)
+        cells: seed-mark-correct 1, rule-mark-correct 2
+  34  /eidnara-memory-mark mark_stale => Eidnara Memory: Not Applied / <id> is an earlier version of <id> [...] To mark the newest version, run: [...]
+        cells: note-mark-revise 4, seed-mark-correct 6, rule-mark-correct 2, corr-mark-correct 3, plan-mark-change 2, contest-mark-settle 15, own-mark-correct 2
+   1  eidnara_memory archive => Error: The object was superseded; read again and target its replacement. Re-read <id> with eidnara_memory get, then retry.
+        cells: note-merge-archive 1
+  19  eidnara_memory archive => Error: memory not found or not visible from this project: <id>
+        cells: note-revise-archive 10, note-merge-archive 9
+  10  eidnara_memory archive => applied
+        cells: note-revise-archive 5, note-merge-archive 5
+  45  eidnara_memory create => applied
+        cells: note-new-same-words 30, rule-typed-vs-create 15
+   1  eidnara_memory merge => Error: The object was retracted; read again and choose a live object. Re-read <id> with eidnara_memory get, then retry.
+        cells: note-merge-archive 1
+   4  eidnara_memory merge => Error: memory not found or not visible from this project: <id>
+        cells: note-merge-archive 4
+  10  eidnara_memory merge => applied
+        cells: note-merge-archive 10
+   2  eidnara_memory revise => Error: The object was retracted; read again and choose a live object. Re-read <id> with eidnara_memory get, then retry.
+        cells: note-revise-archive 1, note-erase-revise 1
+   5  eidnara_memory revise => Error: The object was superseded; read again and target its replacement. Re-read <id> with eidnara_memory get, then retry.
+        cells: note-revise-revise 1, note-same-words 1, finding-revise-revise 1, seed-correct-revise 1, rule-typed-vs-tool 1
+   8  eidnara_memory revise => Error: This memory rests on the user's own statement or on an approval [...]
+        cells: rule-typed-vs-tool 8
+  86  eidnara_memory revise => Error: memory not found or not visible from this project: <id>
+        cells: note-revise-revise 14, note-revise-archive 4, note-erase-revise 11, note-same-words 14, finding-revise-revise 14, seed-correct-revise 11, seed-retire-revise 12, rule-typed-vs-tool 6
+ 109  eidnara_memory revise => applied
+        cells: note-revise-revise 15, note-revise-archive 10, note-mark-revise 15, note-erase-revise 3, note-same-words 15, finding-revise-revise 15, finding-dispute-revise 15, seed-correct-revise 3, seed-retire-revise 3, note-typed-vs-tool 15
+  60  erase-record => exit 1, {"cause":"claim_artifacts","state":"pending"}
+        cells: note-erase-revise 15, seed-erase-correct 15, rule-erase-correct 15, own-erase-correct 15
+  49  seed correct => exit 0, object_id and revision
+        cells: seed-correct-revise 12, seed-erase-correct 7, seed-correct-correct 15, seed-mark-correct 15
+  11  seed correct => seeding rejected (invalid: not_found); nothing was written
+        cells: seed-correct-revise 3, seed-erase-correct 8
+  15  seed correct => seeding rejected (invalid: operation_key_reused); nothing was written
+        cells: seed-correct-correct 15
+  12  seed retire => exit 0, object_id and revision
+        cells: seed-retire-revise 12
+   3  seed retire => seeding rejected (invalid: not_found); nothing was written
+        cells: seed-retire-revise 3
+ 480  typed sentence => Noted.
+        cells: rule-correct-correct 30, rule-correct-reject 15, rule-mark-correct 15, rule-erase-correct 15, rule-same-words 30, rule-new-same-words 30, rule-typed-vs-tool 15, rule-typed-vs-create 15, corr-correct-correct 30, corr-mark-correct 15, note-typed-vs-tool 15, plan-change-change 30, plan-mark-change 15, stale-restate-correct 30, stale-reject-restate 15, contest-settle-settle 30, contest-mark-settle 15, rule-new-other-words 30, own-correct-correct 30, own-erase-correct 15, own-mark-correct 15, contest-settle-settle-v2 30

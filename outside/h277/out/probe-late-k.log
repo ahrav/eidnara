@@ -1,0 +1,9 @@
+17:21:15.929 klate01 d=-15: ["cedar"] captures=2
+17:21:21.697 klate02 d=-20: ["birch"] captures=2
+17:21:45.510 nothing typed: ["birch"] mem_2ae5bbf12d50d09f7e416b0e73759dfd block: User stated: For klate02 we use birch.
+17:21:48.381 the Pi window typed a newer correction, dusk: ["dusk"] mem_5930cd6e5667ff94aee20a406de6477e block: User stated: For klate02 we use dusk.
+17:21:53.452 the daemon was restarted (eidnara daemon restart): ["dusk"] mem_5930cd6e5667ff94aee20a406de6477e block: User stated: For klate02 we use dusk.
+17:21:56.430 the Pi window typed an unrelated line: ["dusk"] mem_5930cd6e5667ff94aee20a406de6477e block: User stated: For klate02 we use dusk.
+17:22:01.230 a new OpenCode window typed an unrelated line: ["cedar"] mem_458ad9166369a9beb2a941ac307d176b block: User stated: For klate02 we use cedar.
+17:22:04.707 the OpenCode window that typed the correction typed an unrelated line (answered: The weather is fine.): ["cedar"] mem_458ad9166369a9beb2a941ac307d176b block: User stated: For klate02 we use cedar.
+17:22:05.804 done; found=klate02

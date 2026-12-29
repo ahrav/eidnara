@@ -1,0 +1,94 @@
+17:47:00 START rule-new-other-words
+17:47:01.821 rule-new-other-words: setup of 15 memories
+17:47:04.019 rule-new-other-words run 1 d=0: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:47:06.399 rule-new-other-words run 2 d=15: A[pi] Noted. || B[oc] Noted. || list=["cedar","amber"] read=undefined
+17:47:08.781 rule-new-other-words run 3 d=-15: A[pi] Noted. || B[oc] Noted. || list=["cedar","amber"] read=undefined
+17:47:11.116 rule-new-other-words run 4 d=40: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read=undefined
+17:47:13.435 rule-new-other-words run 5 d=-40: A[pi] Noted. || B[oc] Noted. || list=["cedar","amber"] read=undefined
+17:47:15.797 rule-new-other-words run 6 d=100: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read=undefined
+17:47:18.195 rule-new-other-words run 7 d=-100: A[pi] Noted. || B[oc] Noted. || list=["amber","cedar"] read=undefined
+17:47:20.716 rule-new-other-words run 8 d=250: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read=undefined
+17:47:23.199 rule-new-other-words run 9 d=-250: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:47:26.077 rule-new-other-words run 10 d=600: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read=undefined
+17:47:28.912 rule-new-other-words run 11 d=-600: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:47:31.312 rule-new-other-words run 12 d=5: A[pi] Noted. || B[oc] Noted. || list=["cedar","amber"] read=undefined
+17:47:33.728 rule-new-other-words run 13 d=-5: A[pi] Noted. || B[oc] Noted. || list=["cedar","amber"] read=undefined
+17:47:37.515 rule-new-other-words run 14 d=1500: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read=undefined
+17:47:42.719 rule-new-other-words run 15 (restart) d=0: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read=undefined
+17:48:05.167 rule-new-other-words: done in 65.1 s
+17:48:05 END rule-new-other-words (exit 0)
+ALL-DONE 17:48:05
+{
+  "principal": "alice",
+  "$schema": "https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json",
+  "history_summarizer": {
+    "model": "amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0"
+  },
+  "memory": {
+    "pasted_text": {
+      "enabled": false
+    }
+  },
+  "context_researcher": {
+    "disable": true
+  }
+}
+17:48:05 START own-correct-correct
+17:48:06.948 own-correct-correct: setup of 15 memories
+17:48:24.248 own-correct-correct run 1 d=0: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For boa01 we use cedar."
+17:48:27.277 own-correct-correct run 2 d=15: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For boa02 we use birch."
+17:48:30.309 own-correct-correct run 3 d=-15: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For boa03 we use birch."
+17:48:33.370 own-correct-correct run 4 d=40: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For boa04 we use cedar."
+17:48:36.349 own-correct-correct run 5 d=-40: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For boa05 we use birch."
+17:48:39.323 own-correct-correct run 6 d=100: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For boa06 we use cedar."
+17:48:42.265 own-correct-correct run 7 d=-100: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For boa07 we use birch."
+17:48:45.485 own-correct-correct run 8 d=250: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For boa08 we use cedar."
+17:48:48.682 own-correct-correct run 9 d=-250: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For boa09 we use birch."
+17:48:52.284 own-correct-correct run 10 d=600: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For boa10 we use cedar."
+17:48:55.838 own-correct-correct run 11 d=-600: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For boa11 we use birch."
+17:48:58.892 own-correct-correct run 12 d=5: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For boa12 we use birch."
+17:49:01.956 own-correct-correct run 13 d=-5: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For boa13 we use birch."
+17:49:06.465 own-correct-correct run 14 d=1500: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For boa14 we use cedar."
+17:49:12.394 own-correct-correct run 15 (restart) d=0: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For boars we use cedar."
+17:49:35.376 own-correct-correct: done in 90.2 s
+17:49:35 END own-correct-correct (exit 0)
+17:49:35 START own-erase-correct
+17:49:37.143 own-erase-correct: setup of 15 memories
+17:49:52.748 own-erase-correct run 1 d=0: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:49:55.603 own-erase-correct run 2 d=15: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:49:58.460 own-erase-correct run 3 d=-15: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:50:01.356 own-erase-correct run 4 d=40: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:50:04.214 own-erase-correct run 5 d=-40: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:50:07.158 own-erase-correct run 6 d=100: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:50:10.025 own-erase-correct run 7 d=-100: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:50:13.158 own-erase-correct run 8 d=250: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:50:16.000 own-erase-correct run 9 d=-250: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=[] read="missing"
+17:50:19.480 own-erase-correct run 10 d=600: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:50:22.328 own-erase-correct run 11 d=-600: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=[] read="missing"
+17:50:25.212 own-erase-correct run 12 d=5: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:50:28.084 own-erase-correct run 13 d=-5: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:50:32.474 own-erase-correct run 14 d=1500: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:50:44.319 own-erase-correct run 15 (restart) d=0: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:51:07.975 own-erase-correct: done in 92.6 s
+17:51:07 END own-erase-correct (exit 0)
+17:51:07 START own-mark-correct
+17:51:09.746 own-mark-correct: setup of 15 memories
+17:51:25.702 own-mark-correct run 1 d=0: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For boc01 we use birch."
+17:51:28.646 own-mark-correct run 2 d=15: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For boc02 we use birch."
+17:51:31.574 own-mark-correct run 3 d=-15: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For boc03 we use birch."
+17:51:34.545 own-mark-correct run 4 d=40: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For boc04 we use birch."
+17:51:37.497 own-mark-correct run 5 d=-40: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For boc05 we use birch."
+17:51:40.538 own-mark-correct run 6 d=100: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For boc06 we use birch."
+17:51:43.487 own-mark-correct run 7 d=-100: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For boc07 we use birch."
+17:51:46.685 own-mark-correct run 8 d=250: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For boc08 we use birch."
+17:51:49.573 own-mark-correct run 9 d=-250: A[oc] Eidnara Memory: Not Applied mem_9ea55cfdc7116d49e790c526fc5ecfe4 is an earlier version of mem_8e1e6cf495d12e5a || B[pi] Noted. || list=["birch"] read="User stated: For boc09 we use birch."
+17:51:53.127 own-mark-correct run 10 d=600: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For boc10 we use birch."
+17:51:56.076 own-mark-correct run 11 d=-600: A[oc] Eidnara Memory: Not Applied mem_bbc43d083236aff9a21ef5d60a03898f is an earlier version of mem_e9b0672cb0f60f53 || B[pi] Noted. || list=["birch"] read="User stated: For boc11 we use birch."
+17:51:59.032 own-mark-correct run 12 d=5: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For boc12 we use birch."
+17:52:01.989 own-mark-correct run 13 d=-5: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For boc13 we use birch."
+17:52:06.440 own-mark-correct run 14 d=1500: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For boc14 we use birch."
+17:52:18.273 own-mark-correct run 15 (restart) d=0: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For bocrs we use birch."
+17:52:42.333 own-mark-correct: done in 94.3 s
+17:52:42 END own-mark-correct (exit 0)
+OWN-DONE 17:52:42
+REST-DONE 17:52:42

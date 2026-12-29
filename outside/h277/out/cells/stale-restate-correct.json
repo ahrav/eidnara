@@ -1,0 +1,2150 @@
+{
+ "cell": "stale-restate-correct",
+ "kind": "rule marked stale",
+ "pair": "restate + correct",
+ "what": "Pi types the stale words again, OpenCode types cedar",
+ "began": "2026-12-29T17:40:42.403Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "bta01",
+   "first": "mem_33b1f238b9dcab92b3a0838da2e5e299",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bta01 we use amber.",
+    "start": "17:40:58.787",
+    "end": "17:40:59.000",
+    "startMs": 1798566058787,
+    "endMs": 1798566059000,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bta01 we use cedar.",
+    "start": "17:40:58.787",
+    "end": "17:40:59.605",
+    "startMs": 1798566058787,
+    "endMs": 1798566059605,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:40:58.896",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:40:58.956",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta01 we use amber.\",\"quote\":\"For bta01 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"duplicate_of\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:40:59.550",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:40:59.740",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:00.412",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta01 we use cedar.\",\"quote\":\"For bta01 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\",\"also_replaces\":[\"m17\"]}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 467 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bta01\". 90 of the 467 find no room in the block.\n- mem_85973e0a4620fcb99ba8b7642be31954\n  block: User stated: For bta01 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6049,\"memories\":[],\"missingObjectIds\":[\"mem_33b1f238b9dcab92b3a0838da2e5e299\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_33b1f238b9dcab92b3a0838da2e5e299\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_c90f57674eeb189d27eff4d9b0750b6c",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_c90f57674eeb189d27eff4d9b0750b6c",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bta01 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-3"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "bta02",
+   "first": "mem_c5d62e521901ab8cb464ddd3b72041fd",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bta02 we use amber.",
+    "start": "17:41:02.965",
+    "end": "17:41:03.174",
+    "startMs": 1798566062965,
+    "endMs": 1798566063174,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bta02 we use cedar.",
+    "start": "17:41:02.980",
+    "end": "17:41:03.145",
+    "startMs": 1798566062980,
+    "endMs": 1798566063145,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:41:03.115",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:03.118",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:03.170",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta02 we use amber.\",\"quote\":\"For bta02 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"duplicate_of\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:41:03.221",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta02 we use cedar.\",\"quote\":\"For bta02 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 468 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bta02\". 92 of the 468 find no room in the block.\n- mem_36ac2850098bbe9833a01e9bfeff6268\n  block: User stated: For bta02 we use cedar.\n- mem_c6973688e858994eda5f37f3db239bb4\n  block: User stated: For bta02 we use amber.",
+    "listValues": [
+     "cedar",
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6058,\"memories\":[{\"objectId\":\"mem_36ac2850098bbe9833a01e9bfeff6268\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bta02 we use cedar.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2e42b87001kNhFw74Ethz0F4\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bta02 we use cedar.\\\",\\\"session\\\":\\\"ses_d3d1c2683ffer0IarvBMAHxD7M\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":6058}],\"notes\":[\"mem_c5d62e521901ab8cb464ddd3b72041fd is an earlier version of mem_36ac2850098bbe9833a01e9bfeff6268; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_c5d62e521901ab8cb464ddd3b72041fd is an earlier version of mem_36ac2850098bbe9833a01e9bfeff6268; this answer is for the newest.\n- mem_36ac2850098bbe9833a01e9bfeff6268\n  block: User stated: For bta02 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d1c2683ffer0IarvBMAHxD7M\n  message: msg_2c2e42b87001kNhFw74Ethz0F4\n  quoted sentence: \"For bta02 we use cedar.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_c5d62e521901ab8cb464ddd3b72041fd",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_c6973688e858994eda5f37f3db239bb4",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_c5d62e521901ab8cb464ddd3b72041fd",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bta02 we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_c6973688e858994eda5f37f3db239bb4",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bta02 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bta02 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_c5d62e521901ab8cb464ddd3b72041fd",
+       "outcome": "changed",
+       "request_id": "call-7",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bta02 we use cedar.",
+        "summary": "User stated: For bta02 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-8",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "bta03",
+   "first": "mem_d6f57a3b19c5195a19ce91bd49bffe7d",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bta03 we use amber.",
+    "start": "17:41:05.946",
+    "end": "17:41:06.154",
+    "startMs": 1798566065946,
+    "endMs": 1798566066154,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bta03 we use cedar.",
+    "start": "17:41:05.931",
+    "end": "17:41:06.109",
+    "startMs": 1798566065931,
+    "endMs": 1798566066109,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:41:06.079",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:06.080",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:06.158",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta03 we use amber.\",\"quote\":\"For bta03 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"duplicate_of\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:41:06.181",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta03 we use cedar.\",\"quote\":\"For bta03 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 469 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bta03\". 94 of the 469 find no room in the block.\n- mem_02cd628b52b268607b3bedeb661051a9\n  block: User stated: For bta03 we use cedar.\n- mem_777a7e0a2cfe9f964e10bd349d061ebd\n  block: User stated: For bta03 we use amber.",
+    "listValues": [
+     "cedar",
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6068,\"memories\":[{\"objectId\":\"mem_02cd628b52b268607b3bedeb661051a9\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bta03 we use cedar.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2e4370e001LiWIQbIRUO0wJP\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bta03 we use cedar.\\\",\\\"session\\\":\\\"ses_d3d1c2683ffer0IarvBMAHxD7M\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":6068}],\"notes\":[\"mem_d6f57a3b19c5195a19ce91bd49bffe7d is an earlier version of mem_02cd628b52b268607b3bedeb661051a9; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_d6f57a3b19c5195a19ce91bd49bffe7d is an earlier version of mem_02cd628b52b268607b3bedeb661051a9; this answer is for the newest.\n- mem_02cd628b52b268607b3bedeb661051a9\n  block: User stated: For bta03 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d1c2683ffer0IarvBMAHxD7M\n  message: msg_2c2e4370e001LiWIQbIRUO0wJP\n  quoted sentence: \"For bta03 we use cedar.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_d6f57a3b19c5195a19ce91bd49bffe7d",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_777a7e0a2cfe9f964e10bd349d061ebd",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_d6f57a3b19c5195a19ce91bd49bffe7d",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bta03 we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_777a7e0a2cfe9f964e10bd349d061ebd",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bta03 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bta03 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_d6f57a3b19c5195a19ce91bd49bffe7d",
+       "outcome": "changed",
+       "request_id": "call-12",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bta03 we use cedar.",
+        "summary": "User stated: For bta03 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-13",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "bta04",
+   "first": "mem_251850769b9eaf3122d876c043c13f23",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bta04 we use amber.",
+    "start": "17:41:08.909",
+    "end": "17:41:09.117",
+    "startMs": 1798566068909,
+    "endMs": 1798566069117,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bta04 we use cedar.",
+    "start": "17:41:08.950",
+    "end": "17:41:09.091",
+    "startMs": 1798566068950,
+    "endMs": 1798566069091,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:41:09.036",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:09.063",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:09.095",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta04 we use amber.\",\"quote\":\"For bta04 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"duplicate_of\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:41:09.159",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta04 we use cedar.\",\"quote\":\"For bta04 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 470 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bta04\". 96 of the 470 find no room in the block.\n- mem_76f3ddd364f21c4651e69a3b48865dd4\n  block: User stated: For bta04 we use cedar.\n- mem_39e4720d5ca432d351ef22cc9da2e651\n  block: User stated: For bta04 we use amber.",
+    "listValues": [
+     "cedar",
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6077,\"memories\":[{\"objectId\":\"mem_76f3ddd364f21c4651e69a3b48865dd4\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bta04 we use cedar.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2e442d90016b6XaloAo7zJrv\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bta04 we use cedar.\\\",\\\"session\\\":\\\"ses_d3d1c2683ffer0IarvBMAHxD7M\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":6077}],\"notes\":[\"mem_251850769b9eaf3122d876c043c13f23 is an earlier version of mem_76f3ddd364f21c4651e69a3b48865dd4; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_251850769b9eaf3122d876c043c13f23 is an earlier version of mem_76f3ddd364f21c4651e69a3b48865dd4; this answer is for the newest.\n- mem_76f3ddd364f21c4651e69a3b48865dd4\n  block: User stated: For bta04 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d1c2683ffer0IarvBMAHxD7M\n  message: msg_2c2e442d90016b6XaloAo7zJrv\n  quoted sentence: \"For bta04 we use cedar.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_251850769b9eaf3122d876c043c13f23",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_39e4720d5ca432d351ef22cc9da2e651",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_251850769b9eaf3122d876c043c13f23",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bta04 we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_39e4720d5ca432d351ef22cc9da2e651",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bta04 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bta04 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_251850769b9eaf3122d876c043c13f23",
+       "outcome": "changed",
+       "request_id": "call-17",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bta04 we use cedar.",
+        "summary": "User stated: For bta04 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-18",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "bta05",
+   "first": "mem_319415b300eefb750e9479a3f4b488df",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bta05 we use amber.",
+    "start": "17:41:11.923",
+    "end": "17:41:12.131",
+    "startMs": 1798566071923,
+    "endMs": 1798566072131,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bta05 we use cedar.",
+    "start": "17:41:11.883",
+    "end": "17:41:12.041",
+    "startMs": 1798566071883,
+    "endMs": 1798566072041,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:41:12.012",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:12.038",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:12.123",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta05 we use amber.\",\"quote\":\"For bta05 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"duplicate_of\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:41:12.146",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta05 we use cedar.\",\"quote\":\"For bta05 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 471 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bta05\". 98 of the 471 find no room in the block.\n- mem_ec975a45260fdbf9b66c27bee1cb8d91\n  block: User stated: For bta05 we use cedar.\n- mem_12bd875c3c7dbd50e00841b65e0d5d51\n  block: User stated: For bta05 we use amber.",
+    "listValues": [
+     "cedar",
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6087,\"memories\":[{\"objectId\":\"mem_ec975a45260fdbf9b66c27bee1cb8d91\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bta05 we use cedar.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2e44e4d001XopgWvbakLyvOx\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bta05 we use cedar.\\\",\\\"session\\\":\\\"ses_d3d1c2683ffer0IarvBMAHxD7M\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":6087}],\"notes\":[\"mem_319415b300eefb750e9479a3f4b488df is an earlier version of mem_ec975a45260fdbf9b66c27bee1cb8d91; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_319415b300eefb750e9479a3f4b488df is an earlier version of mem_ec975a45260fdbf9b66c27bee1cb8d91; this answer is for the newest.\n- mem_ec975a45260fdbf9b66c27bee1cb8d91\n  block: User stated: For bta05 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d1c2683ffer0IarvBMAHxD7M\n  message: msg_2c2e44e4d001XopgWvbakLyvOx\n  quoted sentence: \"For bta05 we use cedar.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_319415b300eefb750e9479a3f4b488df",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_12bd875c3c7dbd50e00841b65e0d5d51",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_319415b300eefb750e9479a3f4b488df",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bta05 we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_12bd875c3c7dbd50e00841b65e0d5d51",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bta05 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bta05 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_319415b300eefb750e9479a3f4b488df",
+       "outcome": "changed",
+       "request_id": "call-22",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bta05 we use cedar.",
+        "summary": "User stated: For bta05 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-23",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "bta06",
+   "first": "mem_2510b7c0b657bf750713dc7864def37c",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bta06 we use amber.",
+    "start": "17:41:14.792",
+    "end": "17:41:15.000",
+    "startMs": 1798566074792,
+    "endMs": 1798566075000,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bta06 we use cedar.",
+    "start": "17:41:14.892",
+    "end": "17:41:15.038",
+    "startMs": 1798566074892,
+    "endMs": 1798566075038,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:41:14.892",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:14.972",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta06 we use amber.\",\"quote\":\"For bta06 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"duplicate_of\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:41:15.009",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:15.112",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta06 we use cedar.\",\"quote\":\"For bta06 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\",\"also_replaces\":[\"m17\"]}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 471 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bta06\". 99 of the 471 find no room in the block.\n- mem_9e127d431c6ca914deeebc58686bbd55\n  block: User stated: For bta06 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6098,\"memories\":[],\"missingObjectIds\":[\"mem_2510b7c0b657bf750713dc7864def37c\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_2510b7c0b657bf750713dc7864def37c\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_7b6eab8c10fccec5c1945bb2cea4e8c6",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_7b6eab8c10fccec5c1945bb2cea4e8c6",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bta06 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-26"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "bta07",
+   "first": "mem_097ca938aaafe7372c975dbfdf1a2fb3",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bta07 we use amber.",
+    "start": "17:41:17.783",
+    "end": "17:41:17.990",
+    "startMs": 1798566077783,
+    "endMs": 1798566077990,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bta07 we use cedar.",
+    "start": "17:41:17.682",
+    "end": "17:41:17.817",
+    "startMs": 1798566077682,
+    "endMs": 1798566077817,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:41:17.788",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:17.884",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta07 we use cedar.\",\"quote\":\"For bta07 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:41:17.893",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:17.948",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta07 we use amber.\",\"quote\":\"For bta07 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"duplicate_of\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 471 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bta07\". 100 of the 471 find no room in the block.\n- mem_916507bf4bf8753b0e368037cdd55e7f\n  block: User stated: For bta07 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6105,\"memories\":[{\"objectId\":\"mem_916507bf4bf8753b0e368037cdd55e7f\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bta07 we use cedar.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2e464f5001lJunaXo7pRJEPl\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bta07 we use cedar.\\\",\\\"session\\\":\\\"ses_d3d1c2683ffer0IarvBMAHxD7M\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":6105}],\"notes\":[\"mem_097ca938aaafe7372c975dbfdf1a2fb3 is an earlier version of mem_916507bf4bf8753b0e368037cdd55e7f; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_097ca938aaafe7372c975dbfdf1a2fb3 is an earlier version of mem_916507bf4bf8753b0e368037cdd55e7f; this answer is for the newest.\n- mem_916507bf4bf8753b0e368037cdd55e7f\n  block: User stated: For bta07 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d1c2683ffer0IarvBMAHxD7M\n  message: msg_2c2e464f5001lJunaXo7pRJEPl\n  quoted sentence: \"For bta07 we use cedar.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_097ca938aaafe7372c975dbfdf1a2fb3",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 3,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_097ca938aaafe7372c975dbfdf1a2fb3",
+      "revision": 3,
+      "outcome": "content",
+      "summary": "User stated: For bta07 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bta07 we use amber.",
+     "steps": [
+      {
+       "key": "mem_097ca938aaafe7372c975dbfdf1a2fb3",
+       "outcome": "changed",
+       "request_id": "call-29",
+       "revision": 3
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bta07 we use amber.",
+        "summary": "User stated: For bta07 we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-30",
+       "revision": 3
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "bta08",
+   "first": "mem_4377dc5ad5b47e9e192998f84f77f995",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bta08 we use amber.",
+    "start": "17:41:20.591",
+    "end": "17:41:20.698",
+    "startMs": 1798566080591,
+    "endMs": 1798566080698,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bta08 we use cedar.",
+    "start": "17:41:20.842",
+    "end": "17:41:20.974",
+    "startMs": 1798566080842,
+    "endMs": 1798566080974,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:41:20.676",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:20.729",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta08 we use amber.\",\"quote\":\"For bta08 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"duplicate_of\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:41:20.791",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:20.945",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:21.048",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta08 we use cedar.\",\"quote\":\"For bta08 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\",\"also_replaces\":[\"m17\"]}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 471 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bta08\". 101 of the 471 find no room in the block.\n- mem_289d366cf85e85260bb4f95f5737e6b4\n  block: User stated: For bta08 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6117,\"memories\":[],\"missingObjectIds\":[\"mem_4377dc5ad5b47e9e192998f84f77f995\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_4377dc5ad5b47e9e192998f84f77f995\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_5b0b158d6fd6b49257d745573cd5bf05",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_5b0b158d6fd6b49257d745573cd5bf05",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bta08 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-33"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "bta09",
+   "first": "mem_2920d6700af4bbca66ecbf02014b5103",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bta09 we use amber.",
+    "start": "17:41:23.871",
+    "end": "17:41:24.078",
+    "startMs": 1798566083871,
+    "endMs": 1798566084078,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bta09 we use cedar.",
+    "start": "17:41:23.621",
+    "end": "17:41:23.742",
+    "startMs": 1798566083621,
+    "endMs": 1798566083742,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:41:23.713",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:23.817",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta09 we use cedar.\",\"quote\":\"For bta09 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:41:23.989",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:24.037",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta09 we use amber.\",\"quote\":\"For bta09 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:41:24.570",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 471 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bta09\". 102 of the 471 find no room in the block.\n- mem_b651d715f5a6f46c09b17554cbd1ca93\n  block: User stated: For bta09 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6126,\"memories\":[{\"objectId\":\"mem_b651d715f5a6f46c09b17554cbd1ca93\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bta09 we use amber.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"164ba93b\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bta09 we use amber.\\\",\\\"session\\\":\\\"01a2c2e3-d52e-745b-8810-3780be70802e\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":6126}],\"notes\":[\"mem_2920d6700af4bbca66ecbf02014b5103 is an earlier version of mem_b651d715f5a6f46c09b17554cbd1ca93; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_2920d6700af4bbca66ecbf02014b5103 is an earlier version of mem_b651d715f5a6f46c09b17554cbd1ca93; this answer is for the newest.\n- mem_b651d715f5a6f46c09b17554cbd1ca93\n  block: User stated: For bta09 we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e3-d52e-745b-8810-3780be70802e\n  message: 164ba93b\n  quoted sentence: \"For bta09 we use amber.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_2920d6700af4bbca66ecbf02014b5103",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 3,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_2920d6700af4bbca66ecbf02014b5103",
+      "revision": 3,
+      "outcome": "content",
+      "summary": "User stated: For bta09 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bta09 we use amber.",
+     "steps": [
+      {
+       "key": "mem_2920d6700af4bbca66ecbf02014b5103",
+       "outcome": "changed",
+       "request_id": "call-36",
+       "revision": 3
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bta09 we use amber.",
+        "summary": "User stated: For bta09 we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-37",
+       "revision": 3
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "bta10",
+   "first": "mem_2626187467620c1c4cf2bcf880d2ab10",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bta10 we use amber.",
+    "start": "17:41:26.798",
+    "end": "17:41:27.004",
+    "startMs": 1798566086798,
+    "endMs": 1798566087004,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bta10 we use cedar.",
+    "start": "17:41:27.398",
+    "end": "17:41:27.518",
+    "startMs": 1798566087398,
+    "endMs": 1798566087518,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:41:26.889",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:26.946",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta10 we use amber.\",\"quote\":\"For bta10 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"duplicate_of\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:41:27.490",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:27.603",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta10 we use cedar.\",\"quote\":\"For bta10 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\",\"also_replaces\":[\"m17\"]}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:41:27.688",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 471 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bta10\". 103 of the 471 find no room in the block.\n- mem_39d7515e85807f75fef509ec1e0c087a\n  block: User stated: For bta10 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6137,\"memories\":[],\"missingObjectIds\":[\"mem_2626187467620c1c4cf2bcf880d2ab10\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_2626187467620c1c4cf2bcf880d2ab10\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_ac0d6031d160c1304c29671e76b25d52",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_ac0d6031d160c1304c29671e76b25d52",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bta10 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-40"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "bta11",
+   "first": "mem_290ebc556d13cc2179437f65f4bfa6ee",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bta11 we use amber.",
+    "start": "17:41:30.873",
+    "end": "17:41:31.080",
+    "startMs": 1798566090873,
+    "endMs": 1798566091080,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bta11 we use cedar.",
+    "start": "17:41:30.273",
+    "end": "17:41:30.397",
+    "startMs": 1798566090273,
+    "endMs": 1798566090397,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:41:30.297",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:30.368",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:30.471",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta11 we use cedar.\",\"quote\":\"For bta11 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:41:30.964",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:31.018",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta11 we use amber.\",\"quote\":\"For bta11 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 471 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bta11\". 104 of the 471 find no room in the block.\n- mem_2df0ab5dc37cfc2894552fcd5957c65c\n  block: User stated: For bta11 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6149,\"memories\":[{\"objectId\":\"mem_2df0ab5dc37cfc2894552fcd5957c65c\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bta11 we use amber.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"2e470b22\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bta11 we use amber.\\\",\\\"session\\\":\\\"01a2c2e3-d52e-745b-8810-3780be70802e\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":6149}],\"notes\":[\"mem_290ebc556d13cc2179437f65f4bfa6ee is an earlier version of mem_2df0ab5dc37cfc2894552fcd5957c65c; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_290ebc556d13cc2179437f65f4bfa6ee is an earlier version of mem_2df0ab5dc37cfc2894552fcd5957c65c; this answer is for the newest.\n- mem_2df0ab5dc37cfc2894552fcd5957c65c\n  block: User stated: For bta11 we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e3-d52e-745b-8810-3780be70802e\n  message: 2e470b22\n  quoted sentence: \"For bta11 we use amber.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_290ebc556d13cc2179437f65f4bfa6ee",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 3,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_290ebc556d13cc2179437f65f4bfa6ee",
+      "revision": 3,
+      "outcome": "content",
+      "summary": "User stated: For bta11 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bta11 we use amber.",
+     "steps": [
+      {
+       "key": "mem_290ebc556d13cc2179437f65f4bfa6ee",
+       "outcome": "changed",
+       "request_id": "call-43",
+       "revision": 3
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bta11 we use amber.",
+        "summary": "User stated: For bta11 we use amber."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-44",
+       "revision": 3
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "bta12",
+   "first": "mem_99707ec1cfb72f6fe0cfeed35c4b5544",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bta12 we use amber.",
+    "start": "17:41:33.686",
+    "end": "17:41:33.892",
+    "startMs": 1798566093686,
+    "endMs": 1798566093892,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bta12 we use cedar.",
+    "start": "17:41:33.691",
+    "end": "17:41:33.863",
+    "startMs": 1798566093691,
+    "endMs": 1798566093863,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:41:33.833",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:33.835",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:33.885",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta12 we use amber.\",\"quote\":\"For bta12 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"duplicate_of\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:41:33.932",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta12 we use cedar.\",\"quote\":\"For bta12 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 472 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bta12\". 106 of the 472 find no room in the block.\n- mem_5483ade1c5470452e501fb299f7d8085\n  block: User stated: For bta12 we use cedar.\n- mem_811f0b49a02a8a466fc0b002926f9f49\n  block: User stated: For bta12 we use amber.",
+    "listValues": [
+     "cedar",
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6158,\"memories\":[{\"objectId\":\"mem_5483ade1c5470452e501fb299f7d8085\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bta12 we use cedar.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2e4a37d001U9kX6ADVr6rEfJ\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bta12 we use cedar.\\\",\\\"session\\\":\\\"ses_d3d1c2683ffer0IarvBMAHxD7M\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":6158}],\"notes\":[\"mem_99707ec1cfb72f6fe0cfeed35c4b5544 is an earlier version of mem_5483ade1c5470452e501fb299f7d8085; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_99707ec1cfb72f6fe0cfeed35c4b5544 is an earlier version of mem_5483ade1c5470452e501fb299f7d8085; this answer is for the newest.\n- mem_5483ade1c5470452e501fb299f7d8085\n  block: User stated: For bta12 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d1c2683ffer0IarvBMAHxD7M\n  message: msg_2c2e4a37d001U9kX6ADVr6rEfJ\n  quoted sentence: \"For bta12 we use cedar.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_99707ec1cfb72f6fe0cfeed35c4b5544",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_811f0b49a02a8a466fc0b002926f9f49",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_99707ec1cfb72f6fe0cfeed35c4b5544",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bta12 we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_811f0b49a02a8a466fc0b002926f9f49",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bta12 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bta12 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_99707ec1cfb72f6fe0cfeed35c4b5544",
+       "outcome": "changed",
+       "request_id": "call-48",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bta12 we use cedar.",
+        "summary": "User stated: For bta12 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-49",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "bta13",
+   "first": "mem_7b941a0b7eabdd37ae7db0e8ed1f7ff5",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bta13 we use amber.",
+    "start": "17:41:36.679",
+    "end": "17:41:36.885",
+    "startMs": 1798566096679,
+    "endMs": 1798566096885,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bta13 we use cedar.",
+    "start": "17:41:36.674",
+    "end": "17:41:36.857",
+    "startMs": 1798566096674,
+    "endMs": 1798566096857,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:41:36.827",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:36.829",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:36.907",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta13 we use amber.\",\"quote\":\"For bta13 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"duplicate_of\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:41:36.928",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta13 we use cedar.\",\"quote\":\"For bta13 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 473 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bta13\". 108 of the 473 find no room in the block.\n- mem_4bf28e74b08ec36641ddc03a0d786fc1\n  block: User stated: For bta13 we use cedar.\n- mem_eb369f71ef769b0d36ce6ef1b45ab724\n  block: User stated: For bta13 we use amber.",
+    "listValues": [
+     "cedar",
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6168,\"memories\":[{\"objectId\":\"mem_4bf28e74b08ec36641ddc03a0d786fc1\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bta13 we use cedar.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"msg_2c2e4af24001CKQTecsodhyuOV\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bta13 we use cedar.\\\",\\\"session\\\":\\\"ses_d3d1c2683ffer0IarvBMAHxD7M\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":6168}],\"notes\":[\"mem_7b941a0b7eabdd37ae7db0e8ed1f7ff5 is an earlier version of mem_4bf28e74b08ec36641ddc03a0d786fc1; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_7b941a0b7eabdd37ae7db0e8ed1f7ff5 is an earlier version of mem_4bf28e74b08ec36641ddc03a0d786fc1; this answer is for the newest.\n- mem_4bf28e74b08ec36641ddc03a0d786fc1\n  block: User stated: For bta13 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d1c2683ffer0IarvBMAHxD7M\n  message: msg_2c2e4af24001CKQTecsodhyuOV\n  quoted sentence: \"For bta13 we use cedar.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_7b941a0b7eabdd37ae7db0e8ed1f7ff5",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_eb369f71ef769b0d36ce6ef1b45ab724",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_7b941a0b7eabdd37ae7db0e8ed1f7ff5",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bta13 we use cedar.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_eb369f71ef769b0d36ce6ef1b45ab724",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For bta13 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bta13 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_7b941a0b7eabdd37ae7db0e8ed1f7ff5",
+       "outcome": "changed",
+       "request_id": "call-53",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bta13 we use cedar.",
+        "summary": "User stated: For bta13 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-54",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "bta14",
+   "first": "mem_9eed597f20ad5ff007b2fe9265eab7c5",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For bta14 we use amber.",
+    "start": "17:41:39.669",
+    "end": "17:41:39.774",
+    "startMs": 1798566099669,
+    "endMs": 1798566099774,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For bta14 we use cedar.",
+    "start": "17:41:41.170",
+    "end": "17:41:41.295",
+    "startMs": 1798566101170,
+    "endMs": 1798566101295,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:41:39.759",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:39.813",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta14 we use amber.\",\"quote\":\"For bta14 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"duplicate_of\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:41:40.501",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:41.267",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:41.370",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bta14 we use cedar.\",\"quote\":\"For bta14 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\",\"also_replaces\":[\"m17\"]}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 473 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bta14\". 109 of the 473 find no room in the block.\n- mem_d2a6c42cfe1b00daf5ccce5f7265793e\n  block: User stated: For bta14 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6179,\"memories\":[],\"missingObjectIds\":[\"mem_9eed597f20ad5ff007b2fe9265eab7c5\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_9eed597f20ad5ff007b2fe9265eab7c5\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_0f427481f12a72293a5d172b070859f1",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_0f427481f12a72293a5d172b070859f1",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bta14 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-57"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "btars",
+   "first": "mem_9a664f3adbada49269731152f5b8745b",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "pi",
+    "act": "typed: For btars we use amber.",
+    "start": "17:41:43.961",
+    "end": "17:41:44.167",
+    "startMs": 1798566103961,
+    "endMs": 1798566104167,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For btars we use cedar.",
+    "start": "17:41:47.847",
+    "end": "17:41:48.072",
+    "startMs": 1798566107847,
+    "endMs": 1798566108072,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:41:44.059",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:44.108",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For btars we use amber.\",\"quote\":\"For btars we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"duplicate_of\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:41:44.819",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:41:48.044",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 473 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"btars\". 110 of the 473 find no room in the block.\n- mem_583dc99085ace470fe547a9f26b7f40f\n  block: User stated: For btars we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6191,\"memories\":[],\"missingObjectIds\":[\"mem_9a664f3adbada49269731152f5b8745b\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_9a664f3adbada49269731152f5b8745b\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_39d71d6e049f61a958a933d9e5c99bcc",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_39d71d6e049f61a958a933d9e5c99bcc",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For btars we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-3"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 18.1,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 5
+ },
+ "listAtCellEnd": {
+  "bta01": [
+   "mem_85973e0a4620fcb99ba8b7642be31954 block: User stated: For bta01 we use cedar."
+  ],
+  "bta02": [
+   "mem_36ac2850098bbe9833a01e9bfeff6268 block: User stated: For bta02 we use cedar.",
+   "mem_c6973688e858994eda5f37f3db239bb4 block: User stated: For bta02 we use amber."
+  ],
+  "bta03": [
+   "mem_02cd628b52b268607b3bedeb661051a9 block: User stated: For bta03 we use cedar.",
+   "mem_777a7e0a2cfe9f964e10bd349d061ebd block: User stated: For bta03 we use amber."
+  ],
+  "bta04": [
+   "mem_76f3ddd364f21c4651e69a3b48865dd4 block: User stated: For bta04 we use cedar.",
+   "mem_39e4720d5ca432d351ef22cc9da2e651 block: User stated: For bta04 we use amber."
+  ],
+  "bta05": [
+   "mem_ec975a45260fdbf9b66c27bee1cb8d91 block: User stated: For bta05 we use cedar.",
+   "mem_12bd875c3c7dbd50e00841b65e0d5d51 block: User stated: For bta05 we use amber."
+  ],
+  "bta06": [
+   "mem_9e127d431c6ca914deeebc58686bbd55 block: User stated: For bta06 we use cedar."
+  ],
+  "bta07": [
+   "mem_4944d07cd44b2d9437504ee8c6820aa1 block: User stated: For bta07 we use amber."
+  ],
+  "bta08": [
+   "mem_289d366cf85e85260bb4f95f5737e6b4 block: User stated: For bta08 we use cedar."
+  ],
+  "bta09": [
+   "mem_b651d715f5a6f46c09b17554cbd1ca93 block: User stated: For bta09 we use amber."
+  ],
+  "bta10": [
+   "mem_39d7515e85807f75fef509ec1e0c087a block: User stated: For bta10 we use cedar."
+  ],
+  "bta11": [
+   "mem_2df0ab5dc37cfc2894552fcd5957c65c block: User stated: For bta11 we use amber."
+  ],
+  "bta12": [
+   "mem_5483ade1c5470452e501fb299f7d8085 block: User stated: For bta12 we use cedar.",
+   "mem_811f0b49a02a8a466fc0b002926f9f49 block: User stated: For bta12 we use amber."
+  ],
+  "bta13": [
+   "mem_4bf28e74b08ec36641ddc03a0d786fc1 block: User stated: For bta13 we use cedar.",
+   "mem_eb369f71ef769b0d36ce6ef1b45ab724 block: User stated: For bta13 we use amber."
+  ],
+  "bta14": [
+   "mem_d2a6c42cfe1b00daf5ccce5f7265793e block: User stated: For bta14 we use cedar."
+  ],
+  "btars": [
+   "mem_583dc99085ace470fe547a9f26b7f40f block: User stated: For btars we use cedar."
+  ]
+ },
+ "hostRelaunches": [
+  "17:41:49.173 {\"request_id\":\"call-58\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 8843,
+   "told": [],
+   "per": {
+    "bta01": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_85973e0a4620fcb99ba8b7642be31954: User stated: For bta01 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bta01?\":\n\n[1] [memory] score=0.33 id=mem_85973e0a4620fcb99ba8b7642be31954 category=PROJECT_RULES match=lexical\nUser stated: For bta01 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e41b2d001x7qVC5JaTfp8N0\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta01 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta02": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_36ac2850098bbe9833a01e9bfeff6268: User stated: For bta02 we use cedar.",
+      "mem_c6973688e858994eda5f37f3db239bb4: User stated: For bta02 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bta02?\":\n\n[1] [memory] score=0.33 id=mem_36ac2850098bbe9833a01e9bfeff6268 category=PROJECT_RULES match=lexical\nUser stated: For bta02 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e42b87001kNhFw74Ethz0F4\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta02 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_c6973688e858994eda5f37f3db239bb4 category=PROJECT_RULES match=lexical\nUser stated: For bta02 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"4b74d8f3\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta02 we use amber.\",\"restates\":\"mem_c5d62e521901ab8cb464ddd3b72041fd\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta03": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_02cd628b52b268607b3bedeb661051a9: User stated: For bta03 we use cedar.",
+      "mem_777a7e0a2cfe9f964e10bd349d061ebd: User stated: For bta03 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bta03?\":\n\n[1] [memory] score=0.33 id=mem_02cd628b52b268607b3bedeb661051a9 category=PROJECT_RULES match=lexical\nUser stated: For bta03 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e4370e001LiWIQbIRUO0wJP\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta03 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_777a7e0a2cfe9f964e10bd349d061ebd category=PROJECT_RULES match=lexical\nUser stated: For bta03 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"067916ae\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta03 we use amber.\",\"restates\":\"mem_d6f57a3b19c5195a19ce91bd49bffe7d\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta04": {
+     "block": [
+      "amber",
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_39e4720d5ca432d351ef22cc9da2e651: User stated: For bta04 we use amber.",
+      "mem_76f3ddd364f21c4651e69a3b48865dd4: User stated: For bta04 we use cedar."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bta04?\":\n\n[1] [memory] score=0.33 id=mem_76f3ddd364f21c4651e69a3b48865dd4 category=PROJECT_RULES match=lexical\nUser stated: For bta04 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e442d90016b6XaloAo7zJrv\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta04 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_39e4720d5ca432d351ef22cc9da2e651 category=PROJECT_RULES match=lexical\nUser stated: For bta04 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"9b5081c6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta04 we use amber.\",\"restates\":\"mem_251850769b9eaf3122d876c043c13f23\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta05": {
+     "block": [
+      "amber",
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_12bd875c3c7dbd50e00841b65e0d5d51: User stated: For bta05 we use amber.",
+      "mem_ec975a45260fdbf9b66c27bee1cb8d91: User stated: For bta05 we use cedar."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bta05?\":\n\n[1] [memory] score=0.33 id=mem_ec975a45260fdbf9b66c27bee1cb8d91 category=PROJECT_RULES match=lexical\nUser stated: For bta05 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e44e4d001XopgWvbakLyvOx\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta05 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_12bd875c3c7dbd50e00841b65e0d5d51 category=PROJECT_RULES match=lexical\nUser stated: For bta05 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"604725c9\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta05 we use amber.\",\"restates\":\"mem_319415b300eefb750e9479a3f4b488df\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta06": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_9e127d431c6ca914deeebc58686bbd55: User stated: For bta06 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bta06?\":\n\n[1] [memory] score=0.33 id=mem_9e127d431c6ca914deeebc58686bbd55 category=PROJECT_RULES match=lexical\nUser stated: For bta06 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e45a0f0019xvbV8gqcY8Ed8\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta06 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta07": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_4944d07cd44b2d9437504ee8c6820aa1: User stated: For bta07 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bta07?\":\n\n[1] [memory] score=0.33 id=mem_4944d07cd44b2d9437504ee8c6820aa1 category=PROJECT_RULES match=lexical\nUser stated: For bta07 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3b15f704\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta07 we use amber.\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta08": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_289d366cf85e85260bb4f95f5737e6b4: User stated: For bta08 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bta08?\":\n\n[1] [memory] score=0.33 id=mem_289d366cf85e85260bb4f95f5737e6b4 category=PROJECT_RULES match=lexical\nUser stated: For bta08 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e4714d001wlc6kYEca7ozdx\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta08 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta09": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_b651d715f5a6f46c09b17554cbd1ca93: User stated: For bta09 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bta09?\":\n\n[1] [memory] score=0.33 id=mem_b651d715f5a6f46c09b17554cbd1ca93 category=PROJECT_RULES match=lexical\nUser stated: For bta09 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"164ba93b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta09 we use amber.\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta10": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_39d7515e85807f75fef509ec1e0c087a: User stated: For bta10 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bta10?\":\n\n[1] [memory] score=0.33 id=mem_39d7515e85807f75fef509ec1e0c087a category=PROJECT_RULES match=lexical\nUser stated: For bta10 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e48ae90011kcJ8pdqrgA8Af\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta10 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta11": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_2df0ab5dc37cfc2894552fcd5957c65c: User stated: For bta11 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bta11?\":\n\n[1] [memory] score=0.33 id=mem_2df0ab5dc37cfc2894552fcd5957c65c category=PROJECT_RULES match=lexical\nUser stated: For bta11 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"2e470b22\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta11 we use amber.\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta12": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_5483ade1c5470452e501fb299f7d8085: User stated: For bta12 we use cedar.",
+      "mem_811f0b49a02a8a466fc0b002926f9f49: User stated: For bta12 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bta12?\":\n\n[1] [memory] score=0.33 id=mem_5483ade1c5470452e501fb299f7d8085 category=PROJECT_RULES match=lexical\nUser stated: For bta12 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e4a37d001U9kX6ADVr6rEfJ\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta12 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_811f0b49a02a8a466fc0b002926f9f49 category=PROJECT_RULES match=lexical\nUser stated: For bta12 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"6422ad79\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta12 we use amber.\",\"restates\":\"mem_99707ec1cfb72f6fe0cfeed35c4b5544\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta13": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_4bf28e74b08ec36641ddc03a0d786fc1: User stated: For bta13 we use cedar.",
+      "mem_eb369f71ef769b0d36ce6ef1b45ab724: User stated: For bta13 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bta13?\":\n\n[1] [memory] score=0.33 id=mem_4bf28e74b08ec36641ddc03a0d786fc1 category=PROJECT_RULES match=lexical\nUser stated: For bta13 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e4af24001CKQTecsodhyuOV\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta13 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_eb369f71ef769b0d36ce6ef1b45ab724 category=PROJECT_RULES match=lexical\nUser stated: For bta13 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"66d0fe6d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta13 we use amber.\",\"restates\":\"mem_7b941a0b7eabdd37ae7db0e8ed1f7ff5\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta14": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_d2a6c42cfe1b00daf5ccce5f7265793e: User stated: For bta14 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bta14?\":\n\n[1] [memory] score=0.33 id=mem_d2a6c42cfe1b00daf5ccce5f7265793e category=PROJECT_RULES match=lexical\nUser stated: For bta14 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e4c0b50018zxej4VjKSZwk7\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta14 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "btars": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_583dc99085ace470fe547a9f26b7f40f: User stated: For btars we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about btars?\":\n\n[1] [memory] score=0.33 id=mem_583dc99085ace470fe547a9f26b7f40f category=PROJECT_RULES match=lexical\nUser stated: For btars we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e4daca001SVHk4vM5gUVsG3\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For btars we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:41:58.160Z"
+  },
+  "oc": {
+   "blockBytes": 15024,
+   "told": [],
+   "per": {
+    "bta01": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_85973e0a4620fcb99ba8b7642be31954: User stated: For bta01 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bta01?\":\n\n[1] [memory] score=0.33 id=mem_85973e0a4620fcb99ba8b7642be31954 category=PROJECT_RULES match=lexical\nUser stated: For bta01 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e41b2d001x7qVC5JaTfp8N0\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta01 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta02": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_36ac2850098bbe9833a01e9bfeff6268: User stated: For bta02 we use cedar.",
+      "mem_c6973688e858994eda5f37f3db239bb4: User stated: For bta02 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bta02?\":\n\n[1] [memory] score=0.33 id=mem_36ac2850098bbe9833a01e9bfeff6268 category=PROJECT_RULES match=lexical\nUser stated: For bta02 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e42b87001kNhFw74Ethz0F4\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta02 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_c6973688e858994eda5f37f3db239bb4 category=PROJECT_RULES match=lexical\nUser stated: For bta02 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"4b74d8f3\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta02 we use amber.\",\"restates\":\"mem_c5d62e521901ab8cb464ddd3b72041fd\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta03": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_02cd628b52b268607b3bedeb661051a9: User stated: For bta03 we use cedar.",
+      "mem_777a7e0a2cfe9f964e10bd349d061ebd: User stated: For bta03 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bta03?\":\n\n[1] [memory] score=0.33 id=mem_02cd628b52b268607b3bedeb661051a9 category=PROJECT_RULES match=lexical\nUser stated: For bta03 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e4370e001LiWIQbIRUO0wJP\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta03 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_777a7e0a2cfe9f964e10bd349d061ebd category=PROJECT_RULES match=lexical\nUser stated: For bta03 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"067916ae\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta03 we use amber.\",\"restates\":\"mem_d6f57a3b19c5195a19ce91bd49bffe7d\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta04": {
+     "block": [
+      "amber",
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_39e4720d5ca432d351ef22cc9da2e651: User stated: For bta04 we use amber.",
+      "mem_76f3ddd364f21c4651e69a3b48865dd4: User stated: For bta04 we use cedar."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bta04?\":\n\n[1] [memory] score=0.33 id=mem_76f3ddd364f21c4651e69a3b48865dd4 category=PROJECT_RULES match=lexical\nUser stated: For bta04 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e442d90016b6XaloAo7zJrv\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta04 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_39e4720d5ca432d351ef22cc9da2e651 category=PROJECT_RULES match=lexical\nUser stated: For bta04 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"9b5081c6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta04 we use amber.\",\"restates\":\"mem_251850769b9eaf3122d876c043c13f23\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta05": {
+     "block": [
+      "amber",
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_12bd875c3c7dbd50e00841b65e0d5d51: User stated: For bta05 we use amber.",
+      "mem_ec975a45260fdbf9b66c27bee1cb8d91: User stated: For bta05 we use cedar."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bta05?\":\n\n[1] [memory] score=0.33 id=mem_ec975a45260fdbf9b66c27bee1cb8d91 category=PROJECT_RULES match=lexical\nUser stated: For bta05 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e44e4d001XopgWvbakLyvOx\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta05 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_12bd875c3c7dbd50e00841b65e0d5d51 category=PROJECT_RULES match=lexical\nUser stated: For bta05 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"604725c9\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta05 we use amber.\",\"restates\":\"mem_319415b300eefb750e9479a3f4b488df\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta06": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_9e127d431c6ca914deeebc58686bbd55: User stated: For bta06 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bta06?\":\n\n[1] [memory] score=0.33 id=mem_9e127d431c6ca914deeebc58686bbd55 category=PROJECT_RULES match=lexical\nUser stated: For bta06 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e45a0f0019xvbV8gqcY8Ed8\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta06 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta07": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_4944d07cd44b2d9437504ee8c6820aa1: User stated: For bta07 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bta07?\":\n\n[1] [memory] score=0.33 id=mem_4944d07cd44b2d9437504ee8c6820aa1 category=PROJECT_RULES match=lexical\nUser stated: For bta07 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3b15f704\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta07 we use amber.\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta08": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_289d366cf85e85260bb4f95f5737e6b4: User stated: For bta08 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bta08?\":\n\n[1] [memory] score=0.33 id=mem_289d366cf85e85260bb4f95f5737e6b4 category=PROJECT_RULES match=lexical\nUser stated: For bta08 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e4714d001wlc6kYEca7ozdx\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta08 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta09": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_b651d715f5a6f46c09b17554cbd1ca93: User stated: For bta09 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bta09?\":\n\n[1] [memory] score=0.33 id=mem_b651d715f5a6f46c09b17554cbd1ca93 category=PROJECT_RULES match=lexical\nUser stated: For bta09 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"164ba93b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta09 we use amber.\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta10": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_39d7515e85807f75fef509ec1e0c087a: User stated: For bta10 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bta10?\":\n\n[1] [memory] score=0.33 id=mem_39d7515e85807f75fef509ec1e0c087a category=PROJECT_RULES match=lexical\nUser stated: For bta10 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e48ae90011kcJ8pdqrgA8Af\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta10 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta11": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_2df0ab5dc37cfc2894552fcd5957c65c: User stated: For bta11 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bta11?\":\n\n[1] [memory] score=0.33 id=mem_2df0ab5dc37cfc2894552fcd5957c65c category=PROJECT_RULES match=lexical\nUser stated: For bta11 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"2e470b22\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta11 we use amber.\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta12": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_5483ade1c5470452e501fb299f7d8085: User stated: For bta12 we use cedar.",
+      "mem_811f0b49a02a8a466fc0b002926f9f49: User stated: For bta12 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bta12?\":\n\n[1] [memory] score=0.33 id=mem_5483ade1c5470452e501fb299f7d8085 category=PROJECT_RULES match=lexical\nUser stated: For bta12 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e4a37d001U9kX6ADVr6rEfJ\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta12 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_811f0b49a02a8a466fc0b002926f9f49 category=PROJECT_RULES match=lexical\nUser stated: For bta12 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"6422ad79\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta12 we use amber.\",\"restates\":\"mem_99707ec1cfb72f6fe0cfeed35c4b5544\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta13": {
+     "block": [
+      "cedar",
+      "amber"
+     ],
+     "blockLines": [
+      "mem_4bf28e74b08ec36641ddc03a0d786fc1: User stated: For bta13 we use cedar.",
+      "mem_eb369f71ef769b0d36ce6ef1b45ab724: User stated: For bta13 we use amber."
+     ],
+     "search": [
+      "cedar",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bta13?\":\n\n[1] [memory] score=0.33 id=mem_4bf28e74b08ec36641ddc03a0d786fc1 category=PROJECT_RULES match=lexical\nUser stated: For bta13 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e4af24001CKQTecsodhyuOV\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta13 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_eb369f71ef769b0d36ce6ef1b45ab724 category=PROJECT_RULES match=lexical\nUser stated: For bta13 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"66d0fe6d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta13 we use amber.\",\"restates\":\"mem_7b941a0b7eabdd37ae7db0e8ed1f7ff5\",\"session\":\"01a2c2e3-d52e-745b-8810-3780be70802e\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bta14": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_d2a6c42cfe1b00daf5ccce5f7265793e: User stated: For bta14 we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bta14?\":\n\n[1] [memory] score=0.33 id=mem_d2a6c42cfe1b00daf5ccce5f7265793e category=PROJECT_RULES match=lexical\nUser stated: For bta14 we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e4c0b50018zxej4VjKSZwk7\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bta14 we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "btars": {
+     "block": [
+      "cedar"
+     ],
+     "blockLines": [
+      "mem_583dc99085ace470fe547a9f26b7f40f: User stated: For btars we use cedar."
+     ],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about btars?\":\n\n[1] [memory] score=0.33 id=mem_583dc99085ace470fe547a9f26b7f40f category=PROJECT_RULES match=lexical\nUser stated: For btars we use cedar.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2e4daca001SVHk4vM5gUVsG3\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For btars we use cedar.\",\"session\":\"ses_d3d1c2683ffer0IarvBMAHxD7M\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:42:04.872Z"
+  }
+ },
+ "seconds": 90.2
+}

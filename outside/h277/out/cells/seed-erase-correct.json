@@ -1,0 +1,942 @@
+{
+ "cell": "seed-erase-correct",
+ "kind": "host-seeded record",
+ "pair": "erase + correct",
+ "what": "operator erases, the host corrects to birch",
+ "began": "2026-12-29T17:19:36.983Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "bsc01",
+   "first": "mem_aa2d9eeb4df7c35106102a53b443aac1",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_aa2d9eeb4df7c35106102a53b443aac1 --operator op-h277",
+    "start": "17:19:37.168",
+    "end": "17:19:37.195",
+    "startMs": 1798564777168,
+    "endMs": 1798564777195,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_aa2d9eeb4df7c35106102a53b443aac1@1 -> birch",
+    "start": "17:19:37.169",
+    "end": "17:19:37.180",
+    "startMs": 1798564777169,
+    "endMs": 1798564777180,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_bbf997773a781d30629beccd8d631ad6\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsc01\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2701,\"memories\":[],\"missingObjectIds\":[\"mem_aa2d9eeb4df7c35106102a53b443aac1\",\"mem_bbf997773a781d30629beccd8d631ad6\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_aa2d9eeb4df7c35106102a53b443aac1\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-2"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "bsc02",
+   "first": "mem_511d031fac47e63e0ce77b8bdfa699c6",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_511d031fac47e63e0ce77b8bdfa699c6 --operator op-h277",
+    "start": "17:19:38.430",
+    "end": "17:19:38.465",
+    "startMs": 1798564778430,
+    "endMs": 1798564778465,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_511d031fac47e63e0ce77b8bdfa699c6@1 -> birch",
+    "start": "17:19:38.446",
+    "end": "17:19:38.465",
+    "startMs": 1798564778446,
+    "endMs": 1798564778465,
+    "answer": "exit 1 | stdout:  | stderr: eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsc02\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2705,\"memories\":[],\"missingObjectIds\":[\"mem_511d031fac47e63e0ce77b8bdfa699c6\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_511d031fac47e63e0ce77b8bdfa699c6\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-4"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "bsc03",
+   "first": "mem_445c5495967718b011304d012afa26b4",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_445c5495967718b011304d012afa26b4 --operator op-h277",
+    "start": "17:19:39.445",
+    "end": "17:19:39.467",
+    "startMs": 1798564779445,
+    "endMs": 1798564779467,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_445c5495967718b011304d012afa26b4@1 -> birch",
+    "start": "17:19:39.429",
+    "end": "17:19:39.442",
+    "startMs": 1798564779429,
+    "endMs": 1798564779442,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_36d7d63e39ae2405cfb3d29f5d1c7654\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsc03\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2710,\"memories\":[],\"missingObjectIds\":[\"mem_445c5495967718b011304d012afa26b4\",\"mem_36d7d63e39ae2405cfb3d29f5d1c7654\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_445c5495967718b011304d012afa26b4\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-6"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "bsc04",
+   "first": "mem_d84a3afe61b697a1b1881b1ddac6bd8a",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_d84a3afe61b697a1b1881b1ddac6bd8a --operator op-h277",
+    "start": "17:19:40.434",
+    "end": "17:19:40.454",
+    "startMs": 1798564780434,
+    "endMs": 1798564780454,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_d84a3afe61b697a1b1881b1ddac6bd8a@1 -> birch",
+    "start": "17:19:40.475",
+    "end": "17:19:40.483",
+    "startMs": 1798564780475,
+    "endMs": 1798564780483,
+    "answer": "exit 1 | stdout:  | stderr: eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsc04\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2714,\"memories\":[],\"missingObjectIds\":[\"mem_d84a3afe61b697a1b1881b1ddac6bd8a\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_d84a3afe61b697a1b1881b1ddac6bd8a\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-8"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "bsc05",
+   "first": "mem_e6deee7e0efb72d955c89669236370a9",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_e6deee7e0efb72d955c89669236370a9 --operator op-h277",
+    "start": "17:19:41.484",
+    "end": "17:19:41.507",
+    "startMs": 1798564781484,
+    "endMs": 1798564781507,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_e6deee7e0efb72d955c89669236370a9@1 -> birch",
+    "start": "17:19:41.444",
+    "end": "17:19:41.457",
+    "startMs": 1798564781444,
+    "endMs": 1798564781457,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_194691e1e51716ec1656f3fc98016555\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsc05\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2719,\"memories\":[],\"missingObjectIds\":[\"mem_e6deee7e0efb72d955c89669236370a9\",\"mem_194691e1e51716ec1656f3fc98016555\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_e6deee7e0efb72d955c89669236370a9\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-10"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "bsc06",
+   "first": "mem_38b23b16ac39ce8d862d96a3bf0da0c2",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_38b23b16ac39ce8d862d96a3bf0da0c2 --operator op-h277",
+    "start": "17:19:42.467",
+    "end": "17:19:42.489",
+    "startMs": 1798564782467,
+    "endMs": 1798564782489,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_38b23b16ac39ce8d862d96a3bf0da0c2@1 -> birch",
+    "start": "17:19:42.569",
+    "end": "17:19:42.577",
+    "startMs": 1798564782569,
+    "endMs": 1798564782577,
+    "answer": "exit 1 | stdout:  | stderr: eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsc06\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2726,\"memories\":[],\"missingObjectIds\":[\"mem_38b23b16ac39ce8d862d96a3bf0da0c2\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_38b23b16ac39ce8d862d96a3bf0da0c2\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-12"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "bsc07",
+   "first": "mem_9347cb7af55b53186e0a5d35ba2842f8",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_9347cb7af55b53186e0a5d35ba2842f8 --operator op-h277",
+    "start": "17:19:43.638",
+    "end": "17:19:43.671",
+    "startMs": 1798564783638,
+    "endMs": 1798564783671,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_9347cb7af55b53186e0a5d35ba2842f8@1 -> birch",
+    "start": "17:19:43.538",
+    "end": "17:19:43.551",
+    "startMs": 1798564783538,
+    "endMs": 1798564783551,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_6cbba7e701c1742bfc031f08d8ceb5e1\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsc07\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2731,\"memories\":[],\"missingObjectIds\":[\"mem_9347cb7af55b53186e0a5d35ba2842f8\",\"mem_6cbba7e701c1742bfc031f08d8ceb5e1\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_9347cb7af55b53186e0a5d35ba2842f8\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-14"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "bsc08",
+   "first": "mem_91c5d3e3f329fd9311f30f389d232cb9",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_91c5d3e3f329fd9311f30f389d232cb9 --operator op-h277",
+    "start": "17:19:44.631",
+    "end": "17:19:44.659",
+    "startMs": 1798564784631,
+    "endMs": 1798564784659,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_91c5d3e3f329fd9311f30f389d232cb9@1 -> birch",
+    "start": "17:19:44.883",
+    "end": "17:19:44.891",
+    "startMs": 1798564784883,
+    "endMs": 1798564784891,
+    "answer": "exit 1 | stdout:  | stderr: eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsc08\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2735,\"memories\":[],\"missingObjectIds\":[\"mem_91c5d3e3f329fd9311f30f389d232cb9\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_91c5d3e3f329fd9311f30f389d232cb9\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-16"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "bsc09",
+   "first": "mem_355e13901d7e015e89a7cc2450201b59",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_355e13901d7e015e89a7cc2450201b59 --operator op-h277",
+    "start": "17:19:46.102",
+    "end": "17:19:46.132",
+    "startMs": 1798564786102,
+    "endMs": 1798564786132,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_355e13901d7e015e89a7cc2450201b59@1 -> birch",
+    "start": "17:19:45.852",
+    "end": "17:19:45.865",
+    "startMs": 1798564785852,
+    "endMs": 1798564785865,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_e16ec58481ba6db529ec1f29797b57a3\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsc09\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2740,\"memories\":[],\"missingObjectIds\":[\"mem_355e13901d7e015e89a7cc2450201b59\",\"mem_e16ec58481ba6db529ec1f29797b57a3\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_355e13901d7e015e89a7cc2450201b59\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-18"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "bsc10",
+   "first": "mem_48479baaa7b2ac1320e4502b10b3da29",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_48479baaa7b2ac1320e4502b10b3da29 --operator op-h277",
+    "start": "17:19:47.093",
+    "end": "17:19:47.121",
+    "startMs": 1798564787093,
+    "endMs": 1798564787121,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_48479baaa7b2ac1320e4502b10b3da29@1 -> birch",
+    "start": "17:19:47.694",
+    "end": "17:19:47.703",
+    "startMs": 1798564787694,
+    "endMs": 1798564787703,
+    "answer": "exit 1 | stdout:  | stderr: eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsc10\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2747,\"memories\":[],\"missingObjectIds\":[\"mem_48479baaa7b2ac1320e4502b10b3da29\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_48479baaa7b2ac1320e4502b10b3da29\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-20"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "bsc11",
+   "first": "mem_ca4f7765cd56917ed5f09f5c5ec87792",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_ca4f7765cd56917ed5f09f5c5ec87792 --operator op-h277",
+    "start": "17:19:49.265",
+    "end": "17:19:49.300",
+    "startMs": 1798564789265,
+    "endMs": 1798564789300,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_ca4f7765cd56917ed5f09f5c5ec87792@1 -> birch",
+    "start": "17:19:48.665",
+    "end": "17:19:48.678",
+    "startMs": 1798564788665,
+    "endMs": 1798564788678,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_17512e4d1dd800d53df82404e59c107d\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsc11\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2752,\"memories\":[],\"missingObjectIds\":[\"mem_ca4f7765cd56917ed5f09f5c5ec87792\",\"mem_17512e4d1dd800d53df82404e59c107d\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_ca4f7765cd56917ed5f09f5c5ec87792\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-22"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "bsc12",
+   "first": "mem_4effeadbf622940367281be56e72a23e",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_4effeadbf622940367281be56e72a23e --operator op-h277",
+    "start": "17:19:50.261",
+    "end": "17:19:50.289",
+    "startMs": 1798564790261,
+    "endMs": 1798564790289,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_4effeadbf622940367281be56e72a23e@1 -> birch",
+    "start": "17:19:50.266",
+    "end": "17:19:50.282",
+    "startMs": 1798564790266,
+    "endMs": 1798564790282,
+    "answer": "exit 1 | stdout:  | stderr: eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsc12\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2756,\"memories\":[],\"missingObjectIds\":[\"mem_4effeadbf622940367281be56e72a23e\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_4effeadbf622940367281be56e72a23e\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-24"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "bsc13",
+   "first": "mem_865064eca67df054be2bdb136961ea5c",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_865064eca67df054be2bdb136961ea5c --operator op-h277",
+    "start": "17:19:51.254",
+    "end": "17:19:51.284",
+    "startMs": 1798564791254,
+    "endMs": 1798564791284,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_865064eca67df054be2bdb136961ea5c@1 -> birch",
+    "start": "17:19:51.249",
+    "end": "17:19:51.262",
+    "startMs": 1798564791249,
+    "endMs": 1798564791262,
+    "answer": "exit 0 | stdout: {\"object_id\":\"mem_48f446fd938f8e5bcae004665b1ed46e\",\"revision\":2} | stderr: "
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsc13\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2761,\"memories\":[],\"missingObjectIds\":[\"mem_865064eca67df054be2bdb136961ea5c\",\"mem_48f446fd938f8e5bcae004665b1ed46e\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_865064eca67df054be2bdb136961ea5c\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-26"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "bsc14",
+   "first": "mem_b9ebd5aeaa9ae4166f6350cb7aeafbe6",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_b9ebd5aeaa9ae4166f6350cb7aeafbe6 --operator op-h277",
+    "start": "17:19:52.246",
+    "end": "17:19:52.273",
+    "startMs": 1798564792246,
+    "endMs": 1798564792273,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_b9ebd5aeaa9ae4166f6350cb7aeafbe6@1 -> birch",
+    "start": "17:19:53.748",
+    "end": "17:19:53.757",
+    "startMs": 1798564793748,
+    "endMs": 1798564793757,
+    "answer": "exit 1 | stdout:  | stderr: eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bsc14\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2768,\"memories\":[],\"missingObjectIds\":[\"mem_b9ebd5aeaa9ae4166f6350cb7aeafbe6\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_b9ebd5aeaa9ae4166f6350cb7aeafbe6\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-28"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "bscrs",
+   "first": "mem_12b678f1036789139a8cc726cd673e49",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "operator",
+    "act": "eidnara-host workspace erase-record --workspace any --directory <repo> --key mem_12b678f1036789139a8cc726cd673e49 --operator op-h277",
+    "start": "17:19:54.721",
+    "end": "17:19:54.751",
+    "startMs": 1798564794721,
+    "endMs": 1798564794751,
+    "answer": "exit 1 | stdout: {\"cause\":\"claim_artifacts\",\"joined\":[],\"state\":\"pending\"} | stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed"
+   },
+   "b": {
+    "hand": "host",
+    "act": "eidnara-host gateway --seed correct mem_12b678f1036789139a8cc726cd673e49@1 -> birch",
+    "start": "17:19:56.886",
+    "end": "17:19:56.896",
+    "startMs": 1798564796886,
+    "endMs": 1798564796896,
+    "answer": "exit 1 | stdout:  | stderr: eidnara-host gateway: seeding rejected (invalid: not_found); nothing was written"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"bscrs\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2775,\"memories\":[],\"missingObjectIds\":[\"mem_12b678f1036789139a8cc726cd673e49\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_12b678f1036789139a8cc726cd673e49\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-2"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 1.9,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 5
+ },
+ "listAtCellEnd": {
+  "bsc01": [],
+  "bsc02": [],
+  "bsc03": [],
+  "bsc04": [],
+  "bsc05": [],
+  "bsc06": [],
+  "bsc07": [],
+  "bsc08": [],
+  "bsc09": [],
+  "bsc10": [],
+  "bsc11": [],
+  "bsc12": [],
+  "bsc13": [],
+  "bsc14": [],
+  "bscrs": []
+ },
+ "hostRelaunches": [
+  "17:19:57.945 {\"request_id\":\"call-29\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 1314,
+   "told": [],
+   "per": {
+    "bsc01": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc01?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc02": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc02?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc03": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc03?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc04": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc04?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc05": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc05?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc06": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc06?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc07": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc07?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc08": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc08?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc09": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc09?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc10": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc10?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc11": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc11?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc12": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc12?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc13": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc13?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc14": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc14?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bscrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bscrs?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    }
+   }
+  },
+  "oc": {
+   "blockBytes": 7495,
+   "told": [],
+   "per": {
+    "bsc01": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc01?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc02": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc02?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc03": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc03?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc04": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc04?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc05": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc05?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc06": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc06?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc07": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc07?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc08": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc08?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc09": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc09?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc10": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc10?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc11": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc11?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc12": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc12?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc13": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc13?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bsc14": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bsc14?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "bscrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about bscrs?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    }
+   }
+  }
+ },
+ "seconds": 39.3
+}

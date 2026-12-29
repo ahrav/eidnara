@@ -1,0 +1,324 @@
+17:23:12 START rule-correct-correct
+17:23:14.115 rule-correct-correct: setup of 15 memories
+17:23:29.264 rule-correct-correct run 1 d=0: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bra01 we use cedar."
+17:23:32.021 rule-correct-correct run 2 d=15: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bra02 we use cedar."
+17:23:34.776 rule-correct-correct run 3 d=-15: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bra03 we use birch."
+17:23:37.541 rule-correct-correct run 4 d=40: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bra04 we use cedar."
+17:23:40.227 rule-correct-correct run 5 d=-40: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bra05 we use birch."
+17:23:43.054 rule-correct-correct run 6 d=100: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bra06 we use cedar."
+17:23:45.805 rule-correct-correct run 7 d=-100: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bra07 we use cedar."
+17:23:48.784 rule-correct-correct run 8 d=250: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bra08 we use cedar."
+17:23:51.680 rule-correct-correct run 9 d=-250: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bra09 we use birch."
+17:23:55.022 rule-correct-correct run 10 d=600: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bra10 we use cedar."
+17:23:58.282 rule-correct-correct run 11 d=-600: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bra11 we use birch."
+17:24:00.941 rule-correct-correct run 12 d=5: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bra12 we use cedar."
+17:24:03.618 rule-correct-correct run 13 d=-5: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bra13 we use birch."
+17:24:06.224 rule-correct-correct run 14 d=1500: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bra14 we use cedar."
+17:24:11.750 rule-correct-correct run 15 (restart) d=0: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For brars we use cedar."
+17:24:28.623 rule-correct-correct: done in 76.2 s
+17:24:28 END rule-correct-correct (exit 0)
+17:24:28 START rule-correct-reject
+17:24:30.380 rule-correct-reject: setup of 15 memories
+17:24:44.110 rule-correct-reject run 1 d=0: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=[] read="missing"
+17:24:46.774 rule-correct-reject run 2 d=15: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+17:24:49.356 rule-correct-reject run 3 d=-15: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+17:24:51.924 rule-correct-reject run 4 d=40: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+17:24:54.531 rule-correct-reject run 5 d=-40: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+17:24:57.170 rule-correct-reject run 6 d=100: A[pi] Noted. || B[oc] Eidnara Memory: Not Applied mem_661c7acca35e7ce5fb8212e949c85499 is an earlier version of mem_068fdade692a58db || list=["birch"] read="User stated: For brb06 we use birch."
+17:24:59.837 rule-correct-reject run 7 d=-100: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+17:25:02.524 rule-correct-reject run 8 d=250: A[pi] Noted. || B[oc] Eidnara Memory: Not Applied mem_e122da08a44baf8586fa072245184adb is an earlier version of mem_69a5a93a80397c10 || list=["birch"] read="User stated: For brb08 we use birch."
+17:25:05.343 rule-correct-reject run 9 d=-250: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+17:25:07.975 rule-correct-reject run 10 d=600: A[pi] Noted. || B[oc] Eidnara Memory: Not Applied mem_17eb96081608115df5b3ec98fec88173 is an earlier version of mem_abe61089c2272278 || list=["birch"] read="User stated: For brb10 we use birch."
+17:25:11.156 rule-correct-reject run 11 d=-600: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+17:25:13.729 rule-correct-reject run 12 d=5: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+17:25:16.312 rule-correct-reject run 13 d=-5: A[pi] Noted. || B[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || list=["birch"] read="missing"
+17:25:18.936 rule-correct-reject run 14 d=1500: A[pi] Noted. || B[oc] Eidnara Memory: Not Applied mem_f7e13f4425abc63eafff708b2e936788 is an earlier version of mem_27ca9ba371417842 || list=["birch"] read="User stated: For brb14 we use birch."
+17:25:24.382 rule-correct-reject run 15 (restart) d=0: A[pi] Noted. || B[oc] Eidnara Memory: Not Applied mem_131600ef13c3e026548497bb721dcc3d is an earlier version of mem_c9f3fc06f78ed91c || list=["birch"] read="User stated: For brbrs we use birch."
+17:25:42.108 rule-correct-reject: done in 73.4 s
+17:25:42 END rule-correct-reject (exit 0)
+17:25:42 START rule-mark-correct
+17:25:43.870 rule-mark-correct: setup of 15 memories
+17:25:57.849 rule-mark-correct run 1 d=0: A[oc] Eidnara Memory: Commit Refused The named object does not exist, is not live, or is not scoped to this project. || B[pi] Noted. || list=["birch"] read="User stated: For brc01 we use birch."
+17:26:00.499 rule-mark-correct run 2 d=15: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For brc02 we use birch."
+17:26:03.134 rule-mark-correct run 3 d=-15: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For brc03 we use birch."
+17:26:05.810 rule-mark-correct run 4 d=40: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For brc04 we use birch."
+17:26:08.449 rule-mark-correct run 5 d=-40: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For brc05 we use birch."
+17:26:11.192 rule-mark-correct run 6 d=100: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For brc06 we use birch."
+17:26:13.856 rule-mark-correct run 7 d=-100: A[oc] Eidnara Memory: Commit Refused The named object does not exist, is not live, or is not scoped to this project. || B[pi] Noted. || list=["birch"] read="User stated: For brc07 we use birch."
+17:26:16.748 rule-mark-correct run 8 d=250: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For brc08 we use birch."
+17:26:19.450 rule-mark-correct run 9 d=-250: A[oc] Eidnara Memory: Not Applied mem_c4bf0aabf99f78ad244c994dc8f837bd is an earlier version of mem_f9f5a09fc35be7c4 || B[pi] Noted. || list=["birch"] read="User stated: For brc09 we use birch."
+17:26:22.700 rule-mark-correct run 10 d=600: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For brc10 we use birch."
+17:26:25.343 rule-mark-correct run 11 d=-600: A[oc] Eidnara Memory: Not Applied mem_41b3c504db1efe2bd75d3096f73f1135 is an earlier version of mem_e046c90fee644d59 || B[pi] Noted. || list=["birch"] read="User stated: For brc11 we use birch."
+17:26:27.998 rule-mark-correct run 12 d=5: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For brc12 we use birch."
+17:26:30.652 rule-mark-correct run 13 d=-5: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For brc13 we use birch."
+17:26:34.811 rule-mark-correct run 14 d=1500: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For brc14 we use birch."
+17:26:46.308 rule-mark-correct run 15 (restart) d=0: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For brcrs we use birch."
+17:27:04.173 rule-mark-correct: done in 82 s
+17:27:04 END rule-mark-correct (exit 0)
+17:27:04 START rule-erase-correct
+17:27:05.927 rule-erase-correct: setup of 15 memories
+17:27:19.862 rule-erase-correct run 1 d=0: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:27:22.451 rule-erase-correct run 2 d=15: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:27:25.023 rule-erase-correct run 3 d=-15: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:27:27.637 rule-erase-correct run 4 d=40: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:27:30.208 rule-erase-correct run 5 d=-40: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:27:32.886 rule-erase-correct run 6 d=100: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:27:35.447 rule-erase-correct run 7 d=-100: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=[] read="missing"
+17:27:38.279 rule-erase-correct run 8 d=250: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:27:40.789 rule-erase-correct run 9 d=-250: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=[] read="missing"
+17:27:43.977 rule-erase-correct run 10 d=600: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:27:46.537 rule-erase-correct run 11 d=-600: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=[] read="missing"
+17:27:49.133 rule-erase-correct run 12 d=5: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:27:51.721 rule-erase-correct run 13 d=-5: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:27:55.809 rule-erase-correct run 14 d=1500: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:28:07.323 rule-erase-correct run 15 (restart) d=0: A[operator] exit 1 | stdout: {"cause":"claim_artifacts","joined":[],"state":"pending"} | stderr: eidnara-host workspace: t || B[pi] Noted. || list=["birch"] read="missing"
+17:28:25.288 rule-erase-correct: done in 81.1 s
+17:28:25 END rule-erase-correct (exit 0)
+17:28:25 START rule-same-words
+17:28:27.051 rule-same-words: setup of 15 memories
+17:28:42.495 rule-same-words run 1 d=0: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bre01 we use birch."
+17:28:45.270 rule-same-words run 2 d=15: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bre02 we use birch."
+17:28:48.034 rule-same-words run 3 d=-15: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bre03 we use birch."
+17:28:50.840 rule-same-words run 4 d=40: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bre04 we use birch."
+17:28:53.637 rule-same-words run 5 d=-40: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bre05 we use birch."
+17:28:56.494 rule-same-words run 6 d=100: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bre06 we use birch."
+17:28:59.256 rule-same-words run 7 d=-100: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bre07 we use birch."
+17:29:02.267 rule-same-words run 8 d=250: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bre08 we use birch."
+17:29:05.188 rule-same-words run 9 d=-250: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bre09 we use birch."
+17:29:08.572 rule-same-words run 10 d=600: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bre10 we use birch."
+17:29:11.852 rule-same-words run 11 d=-600: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bre11 we use birch."
+17:29:14.640 rule-same-words run 12 d=5: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bre12 we use birch."
+17:29:17.422 rule-same-words run 13 d=-5: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bre13 we use birch."
+17:29:20.060 rule-same-words run 14 d=1500: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bre14 we use birch."
+17:29:25.625 rule-same-words run 15 (restart) d=0: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For brers we use birch."
+17:29:43.342 rule-same-words: done in 78 s
+17:29:43 END rule-same-words (exit 0)
+17:29:43 START rule-new-same-words
+17:29:45.106 rule-new-same-words: setup of 15 memories
+17:29:48.804 rule-new-same-words run 1 d=0: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:29:50.983 rule-new-same-words run 2 d=15: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:29:53.162 rule-new-same-words run 3 d=-15: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:29:55.366 rule-new-same-words run 4 d=40: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:29:57.560 rule-new-same-words run 5 d=-40: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:29:59.820 rule-new-same-words run 6 d=100: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:30:01.983 rule-new-same-words run 7 d=-100: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:30:04.402 rule-new-same-words run 8 d=250: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:30:06.723 rule-new-same-words run 9 d=-250: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:30:09.508 rule-new-same-words run 10 d=600: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:30:12.180 rule-new-same-words run 11 d=-600: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:30:14.364 rule-new-same-words run 12 d=5: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:30:16.559 rule-new-same-words run 13 d=-5: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:30:18.605 rule-new-same-words run 14 d=1500: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:30:23.560 rule-new-same-words run 15 (restart) d=0: A[pi] Noted. || B[oc] Noted. || list=["amber"] read=undefined
+17:30:41.371 rule-new-same-words: done in 58 s
+17:30:41 END rule-new-same-words (exit 0)
+17:30:41 START rule-typed-vs-tool
+17:30:43.125 rule-typed-vs-tool: setup of 15 memories
+17:30:58.961 rule-typed-vs-tool run 1 d=0: A[pi] Noted. || B[oc] TOOL SAID: Error: memory not found or not visible from this project: mem_d0baea7dd54fdc9ce4651e5f0acdbc79 || list=["birch"] read="User stated: For brg01 we use birch."
+17:31:01.830 rule-typed-vs-tool run 2 d=15: A[pi] Noted. || B[oc] TOOL SAID: Error: This memory rests on the user's own statement or on an approval, and this tool does not chan || list=["birch"] read="User stated: For brg02 we use birch."
+17:31:04.726 rule-typed-vs-tool run 3 d=-15: A[pi] Noted. || B[oc] TOOL SAID: Error: This memory rests on the user's own statement or on an approval, and this tool does not chan || list=["birch"] read="User stated: For brg03 we use birch."
+17:31:07.641 rule-typed-vs-tool run 4 d=40: A[pi] Noted. || B[oc] TOOL SAID: Error: The object was superseded; read again and target its replacement. Re-read mem_ad57e8dbc7f132 || list=["birch"] read="User stated: For brg04 we use birch."
+17:31:10.498 rule-typed-vs-tool run 5 d=-40: A[pi] Noted. || B[oc] TOOL SAID: Error: This memory rests on the user's own statement or on an approval, and this tool does not chan || list=["birch"] read="User stated: For brg05 we use birch."
+17:31:13.459 rule-typed-vs-tool run 6 d=100: A[pi] Noted. || B[oc] TOOL SAID: Error: memory not found or not visible from this project: mem_0851bd6403e1edb334a641e8a1f233f3 || list=["birch"] read="User stated: For brg06 we use birch."
+17:31:16.338 rule-typed-vs-tool run 7 d=-100: A[pi] Noted. || B[oc] TOOL SAID: Error: This memory rests on the user's own statement or on an approval, and this tool does not chan || list=["birch"] read="User stated: For brg07 we use birch."
+17:31:19.471 rule-typed-vs-tool run 8 d=250: A[pi] Noted. || B[oc] TOOL SAID: Error: memory not found or not visible from this project: mem_49acc0996f21d7d9bbbeb00ab69753bc || list=["birch"] read="User stated: For brg08 we use birch."
+17:31:22.399 rule-typed-vs-tool run 9 d=-250: A[pi] Noted. || B[oc] TOOL SAID: Error: This memory rests on the user's own statement or on an approval, and this tool does not chan || list=["birch"] read="User stated: For brg09 we use birch."
+17:31:25.882 rule-typed-vs-tool run 10 d=600: A[pi] Noted. || B[oc] TOOL SAID: Error: memory not found or not visible from this project: mem_f7ada514072122bd491cd3081b4e9868 || list=["birch"] read="User stated: For brg10 we use birch."
+17:31:29.158 rule-typed-vs-tool run 11 d=-600: A[pi] Noted. || B[oc] TOOL SAID: Error: This memory rests on the user's own statement or on an approval, and this tool does not chan || list=["birch"] read="User stated: For brg11 we use birch."
+17:31:32.094 rule-typed-vs-tool run 12 d=5: A[pi] Noted. || B[oc] TOOL SAID: Error: This memory rests on the user's own statement or on an approval, and this tool does not chan || list=["birch"] read="User stated: For brg12 we use birch."
+17:31:34.988 rule-typed-vs-tool run 13 d=-5: A[pi] Noted. || B[oc] TOOL SAID: Error: This memory rests on the user's own statement or on an approval, and this tool does not chan || list=["birch"] read="User stated: For brg13 we use birch."
+17:31:37.746 rule-typed-vs-tool run 14 d=1500: A[pi] Noted. || B[oc] TOOL SAID: Error: memory not found or not visible from this project: mem_52f5dae7f50228fe8dd8c3fe6bf6219b || list=["birch"] read="User stated: For brg14 we use birch."
+17:31:43.437 rule-typed-vs-tool run 15 (restart) d=0: A[pi] Noted. || B[oc] TOOL SAID: Error: memory not found or not visible from this project: mem_169bef09a50f7ed322d0325bd0c4b74d || list=["birch"] read="User stated: For brgrs we use birch."
+17:32:01.373 rule-typed-vs-tool: done in 80 s
+17:32:01 END rule-typed-vs-tool (exit 0)
+17:32:01 START rule-typed-vs-create
+17:32:03.139 rule-typed-vs-create: setup of 15 memories
+17:32:19.039 rule-typed-vs-create run 1 d=0: A[pi] Noted. || B[oc] TOOL SAID: {"action":"create","outcome":"applied","commitSeq":4719,"knownAsOf":4719,"objectId":"mem_5a4e32a72b || list=["birch","cedar"] read="User stated: For bri01 we use birch."
+17:32:22.019 rule-typed-vs-create run 2 d=15: A[pi] Noted. || B[oc] TOOL SAID: {"action":"create","outcome":"applied","commitSeq":4728,"knownAsOf":4728,"objectId":"mem_76acf567a5 || list=["birch","cedar"] read="User stated: For bri02 we use birch."
+17:32:25.005 rule-typed-vs-create run 3 d=-15: A[pi] Noted. || B[oc] TOOL SAID: {"action":"create","outcome":"applied","commitSeq":4739,"knownAsOf":4739,"objectId":"mem_25a2574a26 || list=["birch","cedar"] read="User stated: For bri03 we use birch."
+17:32:28.037 rule-typed-vs-create run 4 d=40: A[pi] Noted. || B[oc] TOOL SAID: {"action":"create","outcome":"applied","commitSeq":4750,"knownAsOf":4750,"objectId":"mem_3c4e6b4729 || list=["birch","cedar"] read="User stated: For bri04 we use birch."
+17:32:31.025 rule-typed-vs-create run 5 d=-40: A[pi] Noted. || B[oc] TOOL SAID: {"action":"create","outcome":"applied","commitSeq":4760,"knownAsOf":4760,"objectId":"mem_2dd20e31ad || list=["birch","cedar"] read="User stated: For bri05 we use birch."
+17:32:34.101 rule-typed-vs-create run 6 d=100: A[pi] Noted. || B[oc] TOOL SAID: {"action":"create","outcome":"applied","commitSeq":4772,"knownAsOf":4772,"objectId":"mem_4f47a9304d || list=["birch","cedar"] read="User stated: For bri06 we use birch."
+17:32:37.070 rule-typed-vs-create run 7 d=-100: A[pi] Noted. || B[oc] TOOL SAID: {"action":"create","outcome":"applied","commitSeq":4779,"knownAsOf":4779,"objectId":"mem_f8e10effab || list=["birch","cedar"] read="User stated: For bri07 we use birch."
+17:32:40.301 rule-typed-vs-create run 8 d=250: A[pi] Noted. || B[oc] TOOL SAID: {"action":"create","outcome":"applied","commitSeq":4793,"knownAsOf":4793,"objectId":"mem_e5bb569fb0 || list=["birch","cedar"] read="User stated: For bri08 we use birch."
+17:32:43.312 rule-typed-vs-create run 9 d=-250: A[pi] Noted. || B[oc] TOOL SAID: {"action":"create","outcome":"applied","commitSeq":4799,"knownAsOf":4799,"objectId":"mem_8a96c6e3b5 || list=["birch","cedar"] read="User stated: For bri09 we use birch."
+17:32:46.893 rule-typed-vs-create run 10 d=600: A[pi] Noted. || B[oc] TOOL SAID: {"action":"create","outcome":"applied","commitSeq":4813,"knownAsOf":4813,"objectId":"mem_459673f061 || list=["birch","cedar"] read="User stated: For bri10 we use birch."
+17:32:50.260 rule-typed-vs-create run 11 d=-600: A[pi] Noted. || B[oc] TOOL SAID: {"action":"create","outcome":"applied","commitSeq":4820,"knownAsOf":4820,"objectId":"mem_f18a6028f0 || list=["birch","cedar"] read="User stated: For bri11 we use birch."
+17:32:53.288 rule-typed-vs-create run 12 d=5: A[pi] Noted. || B[oc] TOOL SAID: {"action":"create","outcome":"applied","commitSeq":4830,"knownAsOf":4830,"objectId":"mem_78e6cad830 || list=["birch","cedar"] read="User stated: For bri12 we use birch."
+17:32:56.295 rule-typed-vs-create run 13 d=-5: A[pi] Noted. || B[oc] TOOL SAID: {"action":"create","outcome":"applied","commitSeq":4842,"knownAsOf":4842,"objectId":"mem_090fdb1a08 || list=["birch","cedar"] read="User stated: For bri13 we use birch."
+17:32:59.150 rule-typed-vs-create run 14 d=1500: A[pi] Noted. || B[oc] TOOL SAID: {"action":"create","outcome":"applied","commitSeq":4856,"knownAsOf":4856,"objectId":"mem_3d3a2ba4b2 || list=["birch","cedar"] read="User stated: For bri14 we use birch."
+17:33:04.902 rule-typed-vs-create run 15 (restart) d=0: A[pi] Noted. || B[oc] TOOL SAID: {"action":"create","outcome":"applied","commitSeq":4869,"knownAsOf":4869,"objectId":"mem_f26628ca61 || list=["birch","cedar"] read="User stated: For brirs we use birch."
+17:33:23.145 rule-typed-vs-create: done in 81.7 s
+17:33:23 END rule-typed-vs-create (exit 0)
+17:33:23 START corr-correct-correct
+17:33:24.914 corr-correct-correct: setup of 15 memories
+17:33:51.975 corr-correct-correct run 1 d=0: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bca01 we use cedar."
+17:33:54.750 corr-correct-correct run 2 d=15: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bca02 we use cedar."
+17:33:57.528 corr-correct-correct run 3 d=-15: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bca03 we use birch."
+17:34:00.374 corr-correct-correct run 4 d=40: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bca04 we use cedar."
+17:34:03.196 corr-correct-correct run 5 d=-40: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bca05 we use birch."
+17:34:06.089 corr-correct-correct run 6 d=100: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bca06 we use cedar."
+17:34:08.868 corr-correct-correct run 7 d=-100: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bca07 we use birch."
+17:34:11.917 corr-correct-correct run 8 d=250: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bca08 we use cedar."
+17:34:14.961 corr-correct-correct run 9 d=-250: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bca09 we use birch."
+17:34:18.377 corr-correct-correct run 10 d=600: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bca10 we use cedar."
+17:34:21.682 corr-correct-correct run 11 d=-600: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bca11 we use birch."
+17:34:24.480 corr-correct-correct run 12 d=5: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bca12 we use birch."
+17:34:27.342 corr-correct-correct run 13 d=-5: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bca13 we use cedar."
+17:34:30.016 corr-correct-correct run 14 d=1500: A[pi] Noted. || B[oc] Noted. || list=["birch"] read="User stated: For bca14 we use cedar."
+17:34:35.687 corr-correct-correct run 15 (restart) d=0: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bcars we use cedar."
+17:34:54.950 corr-correct-correct: done in 91.8 s
+17:34:54 END corr-correct-correct (exit 0)
+17:34:54 START corr-mark-correct
+17:34:56.715 corr-mark-correct: setup of 15 memories
+17:35:22.980 corr-mark-correct run 1 d=0: A[oc] Eidnara Memory: Not Applied mem_cbb64eb0b29afc2d00b69c174121f6d1 is an earlier version of mem_e1d3d68356060b7b || B[pi] Noted. || list=["birch"] read="User stated: For bcb01 we use birch."
+17:35:25.770 corr-mark-correct run 2 d=15: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For bcb02 we use birch."
+17:35:28.554 corr-mark-correct run 3 d=-15: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For bcb03 we use birch."
+17:35:31.373 corr-mark-correct run 4 d=40: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For bcb04 we use birch."
+17:35:34.153 corr-mark-correct run 5 d=-40: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For bcb05 we use birch."
+17:35:37.038 corr-mark-correct run 6 d=100: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For bcb06 we use birch."
+17:35:39.731 corr-mark-correct run 7 d=-100: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For bcb07 we use birch."
+17:35:42.662 corr-mark-correct run 8 d=250: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For bcb08 we use birch."
+17:35:45.400 corr-mark-correct run 9 d=-250: A[oc] Eidnara Memory: Not Applied mem_1052505f6511cdd3829ecbcd5a75f38e is an earlier version of mem_c2f28f484dd525b0 || B[pi] Noted. || list=["birch"] read="User stated: For bcb09 we use birch."
+17:35:48.693 corr-mark-correct run 10 d=600: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For bcb10 we use birch."
+17:35:51.380 corr-mark-correct run 11 d=-600: A[oc] Eidnara Memory: Not Applied mem_65488fc6db9acc489a1b86b56056fd6c is an earlier version of mem_f38f091f5042e9f7 || B[pi] Noted. || list=["birch"] read="User stated: For bcb11 we use birch."
+17:35:54.078 corr-mark-correct run 12 d=5: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For bcb12 we use birch."
+17:35:56.769 corr-mark-correct run 13 d=-5: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For bcb13 we use birch."
+17:36:00.967 corr-mark-correct run 14 d=1500: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For bcb14 we use birch."
+17:36:12.737 corr-mark-correct run 15 (restart) d=0: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: For bcbrs we use birch."
+17:36:32.845 corr-mark-correct: done in 97.9 s
+17:36:32 END corr-mark-correct (exit 0)
+17:36:32 START note-typed-vs-tool
+17:36:34.611 note-typed-vs-tool: setup of 15 memories
+17:36:42.470 note-typed-vs-tool run 1 d=0: A[pi] Noted. || B[oc] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":5443,"knownAsOf":5443,"objectId":"mem_b71c28c53c || list=["birch","cedar"] read="For bnh01 we use cedar."
+17:36:45.540 note-typed-vs-tool run 2 d=15: A[pi] Noted. || B[oc] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":5451,"knownAsOf":5451,"objectId":"mem_6682722bde || list=["birch","cedar"] read="For bnh02 we use cedar."
+17:36:48.600 note-typed-vs-tool run 3 d=-15: A[pi] Noted. || B[oc] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":5461,"knownAsOf":5461,"objectId":"mem_8c56b7dec7 || list=["birch","cedar"] read="For bnh03 we use cedar."
+17:36:51.675 note-typed-vs-tool run 4 d=40: A[pi] Noted. || B[oc] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":5471,"knownAsOf":5471,"objectId":"mem_fdd0a7e556 || list=["birch","cedar"] read="For bnh04 we use cedar."
+17:36:54.732 note-typed-vs-tool run 5 d=-40: A[pi] Noted. || B[oc] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":5480,"knownAsOf":5480,"objectId":"mem_b9e1f1db04 || list=["birch","cedar"] read="For bnh05 we use cedar."
+17:36:57.856 note-typed-vs-tool run 6 d=100: A[pi] Noted. || B[oc] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":5492,"knownAsOf":5492,"objectId":"mem_91c5681da9 || list=["birch","cedar"] read="For bnh06 we use cedar."
+17:37:00.844 note-typed-vs-tool run 7 d=-100: A[pi] Noted. || B[oc] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":5499,"knownAsOf":5499,"objectId":"mem_3700255007 || list=["birch","cedar"] read="For bnh07 we use cedar."
+17:37:04.150 note-typed-vs-tool run 8 d=250: A[pi] Noted. || B[oc] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":5511,"knownAsOf":5511,"objectId":"mem_75ddddb99a || list=["birch","cedar"] read="For bnh08 we use cedar."
+17:37:07.189 note-typed-vs-tool run 9 d=-250: A[pi] Noted. || B[oc] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":5517,"knownAsOf":5517,"objectId":"mem_75633ae5c8 || list=["birch","cedar"] read="For bnh09 we use cedar."
+17:37:10.838 note-typed-vs-tool run 10 d=600: A[pi] Noted. || B[oc] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":5529,"knownAsOf":5529,"objectId":"mem_0b3ba4b69a || list=["birch","cedar"] read="For bnh10 we use cedar."
+17:37:14.226 note-typed-vs-tool run 11 d=-600: A[pi] Noted. || B[oc] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":5536,"knownAsOf":5536,"objectId":"mem_800c68c939 || list=["birch","cedar"] read="For bnh11 we use cedar."
+17:37:17.294 note-typed-vs-tool run 12 d=5: A[pi] Noted. || B[oc] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":5545,"knownAsOf":5545,"objectId":"mem_64dccf596d || list=["birch","cedar"] read="For bnh12 we use cedar."
+17:37:20.363 note-typed-vs-tool run 13 d=-5: A[pi] Noted. || B[oc] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":5555,"knownAsOf":5555,"objectId":"mem_11714ea558 || list=["birch","cedar"] read="For bnh13 we use cedar."
+17:37:23.248 note-typed-vs-tool run 14 d=1500: A[pi] Noted. || B[oc] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":5567,"knownAsOf":5567,"objectId":"mem_29773391a2 || list=["birch","cedar"] read="For bnh14 we use cedar."
+17:37:29.089 note-typed-vs-tool run 15 (restart) d=0: A[pi] Noted. || B[oc] TOOL SAID: {"action":"revise","outcome":"applied","commitSeq":5579,"knownAsOf":5579,"objectId":"mem_3375c531c0 || list=["birch","cedar"] read="For bnhrs we use cedar."
+17:37:48.659 note-typed-vs-tool: done in 75.8 s
+17:37:48 END note-typed-vs-tool (exit 0)
+17:37:48 START plan-change-change
+17:37:50.418 plan-change-change: setup of 15 memories
+17:38:06.708 plan-change-change run 1 d=0: A[pi] Noted. || B[oc] Noted. || list=["cedar","birch"] read="missing"
+17:38:09.601 plan-change-change run 2 d=15: A[pi] Noted. || B[oc] Noted. || list=["cedar","birch"] read="missing"
+17:38:12.479 plan-change-change run 3 d=-15: A[pi] Noted. || B[oc] Noted. || list=["birch","amber"] read="User stated: We plan to move bpa03 to amber next week."
+17:38:15.347 plan-change-change run 4 d=40: A[pi] Noted. || B[oc] Noted. || list=["cedar","birch"] read="missing"
+17:38:18.256 plan-change-change run 5 d=-40: A[pi] Noted. || B[oc] Noted. || list=["birch","amber"] read="User stated: We plan to move bpa05 to amber next week."
+17:38:21.167 plan-change-change run 6 d=100: A[pi] Noted. || B[oc] Noted. || list=["cedar","birch"] read="missing"
+17:38:24.084 plan-change-change run 7 d=-100: A[pi] Noted. || B[oc] Noted. || list=["cedar","amber"] read="missing"
+17:38:27.151 plan-change-change run 8 d=250: A[pi] Noted. || B[oc] Noted. || list=["cedar","birch"] read="missing"
+17:38:30.106 plan-change-change run 9 d=-250: A[pi] Noted. || B[oc] Noted. || list=["birch","cedar"] read="missing"
+17:38:33.538 plan-change-change run 10 d=600: A[pi] Noted. || B[oc] Noted. || list=["cedar","birch"] read="missing"
+17:38:36.849 plan-change-change run 11 d=-600: A[pi] Noted. || B[oc] Noted. || list=["birch","cedar"] read="missing"
+17:38:39.737 plan-change-change run 12 d=5: A[pi] Noted. || B[oc] Noted. || list=["birch","amber"] read="User stated: We plan to move bpa12 to amber next week."
+17:38:42.643 plan-change-change run 13 d=-5: A[pi] Noted. || B[oc] Noted. || list=["birch","amber"] read="User stated: We plan to move bpa13 to amber next week."
+17:38:45.348 plan-change-change run 14 d=1500: A[pi] Noted. || B[oc] Noted. || list=["birch","amber"] read="missing"
+17:38:51.080 plan-change-change run 15 (restart) d=0: A[pi] Noted. || B[oc] Noted. || list=["cedar","birch"] read="missing"
+17:39:11.724 plan-change-change: done in 83 s
+17:39:11 END plan-change-change (exit 0)
+17:39:11 START plan-mark-change
+17:39:13.493 plan-mark-change: setup of 15 memories
+17:39:28.663 plan-mark-change run 1 d=0: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: We plan to move bpb01 to birch next week."
+17:39:31.465 plan-mark-change run 2 d=15: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: We plan to move bpb02 to birch next week."
+17:39:34.249 plan-mark-change run 3 d=-15: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: We plan to move bpb03 to birch next week."
+17:39:37.079 plan-mark-change run 4 d=40: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: We plan to move bpb04 to birch next week."
+17:39:39.855 plan-mark-change run 5 d=-40: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: We plan to move bpb05 to birch next week."
+17:39:42.734 plan-mark-change run 6 d=100: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: We plan to move bpb06 to birch next week."
+17:39:45.532 plan-mark-change run 7 d=-100: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: We plan to move bpb07 to birch next week."
+17:39:48.576 plan-mark-change run 8 d=250: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: We plan to move bpb08 to birch next week."
+17:39:51.408 plan-mark-change run 9 d=-250: A[oc] Eidnara Memory: Not Applied mem_9b4204db238fb33563b1fab7bb5c1357 is an earlier version of mem_ba510b6a5f6034ff || B[pi] Noted. || list=["birch","amber"] read="User stated: We plan to move bpb09 to amber next week."
+17:39:54.814 plan-mark-change run 10 d=600: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: We plan to move bpb10 to birch next week."
+17:39:57.688 plan-mark-change run 11 d=-600: A[oc] Eidnara Memory: Not Applied mem_0503409939f1c53bdf2e0f6cbc4293a2 is an earlier version of mem_714e4f5170f89549 || B[pi] Noted. || list=["birch","amber"] read="User stated: We plan to move bpb11 to amber next week."
+17:40:00.602 plan-mark-change run 12 d=5: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: We plan to move bpb12 to birch next week."
+17:40:03.511 plan-mark-change run 13 d=-5: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: We plan to move bpb13 to birch next week."
+17:40:07.815 plan-mark-change run 14 d=1500: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: We plan to move bpb14 to birch next week."
+17:40:19.616 plan-mark-change run 15 (restart) d=0: A[oc] Eidnara Memory: Applied mark_stale: it no longer holds. It leaves the block and the ranked search, and stays l || B[pi] Noted. || list=["birch"] read="User stated: We plan to move bpbrs to birch next week."
+17:40:40.641 plan-mark-change: done in 88.9 s
+17:40:40 END plan-mark-change (exit 0)
+17:40:40 START stale-restate-correct
+17:40:42.404 stale-restate-correct: setup of 15 memories
+17:41:02.964 stale-restate-correct run 1 d=0: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="missing"
+17:41:05.931 stale-restate-correct run 2 d=15: A[pi] Noted. || B[oc] Noted. || list=["cedar","amber"] read="User stated: For bta02 we use cedar."
+17:41:08.908 stale-restate-correct run 3 d=-15: A[pi] Noted. || B[oc] Noted. || list=["cedar","amber"] read="User stated: For bta03 we use cedar."
+17:41:11.881 stale-restate-correct run 4 d=40: A[pi] Noted. || B[oc] Noted. || list=["cedar","amber"] read="User stated: For bta04 we use cedar."
+17:41:14.790 stale-restate-correct run 5 d=-40: A[pi] Noted. || B[oc] Noted. || list=["cedar","amber"] read="User stated: For bta05 we use cedar."
+17:41:17.679 stale-restate-correct run 6 d=100: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="missing"
+17:41:20.589 stale-restate-correct run 7 d=-100: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="User stated: For bta07 we use amber."
+17:41:23.618 stale-restate-correct run 8 d=250: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="missing"
+17:41:26.794 stale-restate-correct run 9 d=-250: A[pi] Noted. || B[oc] Noted. || list=["amber"] read="User stated: For bta09 we use amber."
+17:41:30.269 stale-restate-correct run 10 d=600: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="missing"
+17:41:33.681 stale-restate-correct run 11 d=-600: A[pi] Noted. || B[oc] Noted. || list=["amber"] read="User stated: For bta11 we use amber."
+17:41:36.669 stale-restate-correct run 12 d=5: A[pi] Noted. || B[oc] Noted. || list=["cedar","amber"] read="User stated: For bta12 we use cedar."
+17:41:39.664 stale-restate-correct run 13 d=-5: A[pi] Noted. || B[oc] Noted. || list=["cedar","amber"] read="User stated: For bta13 we use cedar."
+17:41:43.955 stale-restate-correct run 14 d=1500: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="missing"
+17:41:49.640 stale-restate-correct run 15 (restart) d=0: A[pi] Noted. || B[oc] Noted. || list=["cedar"] read="missing"
+17:42:10.857 stale-restate-correct: done in 90.2 s
+17:42:10 END stale-restate-correct (exit 0)
+17:42:10 START stale-reject-restate
+17:42:12.620 stale-reject-restate: setup of 15 memories
+17:42:32.049 stale-reject-restate run 1 d=0: A[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || B[pi] Noted. || list=[] read="missing"
+17:42:34.834 stale-reject-restate run 2 d=15: A[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || B[pi] Noted. || list=[] read="missing"
+17:42:37.609 stale-reject-restate run 3 d=-15: A[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || B[pi] Noted. || list=[] read="missing"
+17:42:40.425 stale-reject-restate run 4 d=40: A[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || B[pi] Noted. || list=[] read="missing"
+17:42:43.200 stale-reject-restate run 5 d=-40: A[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || B[pi] Noted. || list=[] read="missing"
+17:42:45.965 stale-reject-restate run 6 d=100: A[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || B[pi] Noted. || list=[] read="missing"
+17:42:48.651 stale-reject-restate run 7 d=-100: A[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || B[pi] Noted. || list=[] read="missing"
+17:42:51.675 stale-reject-restate run 8 d=250: A[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || B[pi] Noted. || list=[] read="missing"
+17:42:54.475 stale-reject-restate run 9 d=-250: A[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || B[pi] Noted. || list=["amber"] read="missing"
+17:42:57.763 stale-reject-restate run 10 d=600: A[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || B[pi] Noted. || list=[] read="missing"
+17:43:00.626 stale-reject-restate run 11 d=-600: A[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || B[pi] Noted. || list=["amber"] read="missing"
+17:43:03.422 stale-reject-restate run 12 d=5: A[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || B[pi] Noted. || list=[] read="missing"
+17:43:06.210 stale-reject-restate run 13 d=-5: A[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || B[pi] Noted. || list=[] read="missing"
+17:43:10.505 stale-reject-restate run 14 d=1500: A[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || B[pi] Noted. || list=[] read="missing"
+17:43:22.157 stale-reject-restate run 15 (restart) d=0: A[oc] Eidnara Memory: Applied explicit_reject: you do not want it. No list and no search shows it, and the same word || B[pi] Noted. || list=[] read="missing"
+17:43:43.824 stale-reject-restate: done in 92.9 s
+17:43:43 END stale-reject-restate (exit 0)
+17:43:43 START contest-settle-settle
+17:43:45.590 contest-settle-settle: setup of 15 memories
+17:44:09.445 contest-settle-settle run 1 d=0: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="User stated: For bxa01 we use zinc."
+17:44:12.527 contest-settle-settle run 2 d=15: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="User stated: For bxa02 we use zinc."
+17:44:15.629 contest-settle-settle run 3 d=-15: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="User stated: For bxa03 we use zinc."
+17:44:18.634 contest-settle-settle run 4 d=40: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="User stated: For bxa04 we use zinc."
+17:44:21.561 contest-settle-settle run 5 d=-40: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="User stated: For bxa05 we use zinc."
+17:44:24.607 contest-settle-settle run 6 d=100: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="User stated: For bxa06 we use zinc."
+17:44:27.703 contest-settle-settle run 7 d=-100: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="User stated: For bxa07 we use zinc."
+17:44:30.983 contest-settle-settle run 8 d=250: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="User stated: For bxa08 we use zinc."
+17:44:34.163 contest-settle-settle run 9 d=-250: A[pi] Noted. || B[oc] Noted. || list=["amber"] read="User stated: For bxa09 we use amber."
+17:44:37.789 contest-settle-settle run 10 d=600: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="User stated: For bxa10 we use zinc."
+17:44:41.329 contest-settle-settle run 11 d=-600: A[pi] Noted. || B[oc] Noted. || list=["amber"] read="User stated: For bxa11 we use amber."
+17:44:44.434 contest-settle-settle run 12 d=5: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="User stated: For bxa12 we use zinc."
+17:44:47.550 contest-settle-settle run 13 d=-5: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="User stated: For bxa13 we use zinc."
+17:44:52.098 contest-settle-settle run 14 d=1500: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="User stated: For bxa14 we use zinc."
+17:44:58.057 contest-settle-settle run 15 (restart) d=0: A[pi] Noted. || B[oc] Noted. || list=["zinc"] read="User stated: For bxars we use zinc."
+17:45:19.868 contest-settle-settle: done in 96 s
+17:45:19 END contest-settle-settle (exit 0)
+17:45:19 START contest-mark-settle
+17:45:21.636 contest-mark-settle: setup of 15 memories
+17:45:44.291 contest-mark-settle run 1 d=0: A[oc] Eidnara Memory: Not Applied mem_26dae4f0263db2f72a0bb8e7fcf103eb is an earlier version of mem_6aaea20ff2bb2099 || B[pi] Noted. || list=["zinc"] read="User stated: For bxb01 we use zinc."
+17:45:47.286 contest-mark-settle run 2 d=15: A[oc] Eidnara Memory: Not Applied mem_30de1a4447c6b75dd559a7466ef8ac33 is an earlier version of mem_f328100bae94c926 || B[pi] Noted. || list=["zinc"] read="User stated: For bxb02 we use zinc."
+17:45:50.271 contest-mark-settle run 3 d=-15: A[oc] Eidnara Memory: Not Applied mem_f19e3e2363462dd04b1648c53172d8f4 is an earlier version of mem_fbe60363dce7cd57 || B[pi] Noted. || list=["zinc"] read="User stated: For bxb03 we use zinc."
+17:45:53.298 contest-mark-settle run 4 d=40: A[oc] Eidnara Memory: Not Applied mem_e15d973b4470cbd2631f194cbfc6bf16 is an earlier version of mem_4c308046cb472395 || B[pi] Noted. || list=["zinc"] read="User stated: For bxb04 we use zinc."
+17:45:56.281 contest-mark-settle run 5 d=-40: A[oc] Eidnara Memory: Not Applied mem_74af6542d0779dcea5927c6e1fe0ae7d is an earlier version of mem_28b5f33eb0d65974 || B[pi] Noted. || list=["zinc"] read="User stated: For bxb05 we use zinc."
+17:45:59.364 contest-mark-settle run 6 d=100: A[oc] Eidnara Memory: Not Applied mem_7cbd39ce4ac894419e02c36b312e917d is an earlier version of mem_45522885bb2b9971 || B[pi] Noted. || list=["zinc"] read="User stated: For bxb06 we use zinc."
+17:46:02.349 contest-mark-settle run 7 d=-100: A[oc] Eidnara Memory: Not Applied mem_423baeff80f3a1daf6dbd5e2244ff2e9 is an earlier version of mem_4fdb0b96c1f30ada || B[pi] Noted. || list=["zinc"] read="User stated: For bxb07 we use zinc."
+17:46:05.589 contest-mark-settle run 8 d=250: A[oc] Eidnara Memory: Not Applied mem_6fa1308e69a5c7fa104609c02a7f9f8d is an earlier version of mem_013729222773bd2a || B[pi] Noted. || list=["zinc"] read="User stated: For bxb08 we use zinc."
+17:46:08.533 contest-mark-settle run 9 d=-250: A[oc] Eidnara Memory: Not Applied mem_2733088e1b61ad950a0792cf0beb2254 is an earlier version of mem_abd64bd859082007 || B[pi] Noted. || list=["zinc"] read="User stated: For bxb09 we use zinc."
+17:46:12.131 contest-mark-settle run 10 d=600: A[oc] Eidnara Memory: Not Applied mem_e111cb37f6f83152b463007a40e54a54 is an earlier version of mem_0f4a1d7a301742d5 || B[pi] Noted. || list=["zinc"] read="User stated: For bxb10 we use zinc."
+17:46:15.120 contest-mark-settle run 11 d=-600: A[oc] Eidnara Memory: Not Applied mem_78509c551b8c95c68f3f64e86e2a07d8 is an earlier version of mem_44f3eb8c6364f733 || B[pi] Noted. || list=["zinc"] read="User stated: For bxb11 we use zinc."
+17:46:18.125 contest-mark-settle run 12 d=5: A[oc] Eidnara Memory: Not Applied mem_452cb1da7099a76f975bfeea4b58ef7d is an earlier version of mem_f20669850fb5647b || B[pi] Noted. || list=["zinc"] read="User stated: For bxb12 we use zinc."
+17:46:21.116 contest-mark-settle run 13 d=-5: A[oc] Eidnara Memory: Not Applied mem_135d1b3fe7f7dcc582c40d8e1ae8beb2 is an earlier version of mem_03922993755032df || B[pi] Noted. || list=["zinc"] read="User stated: For bxb13 we use zinc."
+17:46:25.626 contest-mark-settle run 14 d=1500: A[oc] Eidnara Memory: Not Applied mem_21b6041f00d2b3db1feb99de371fdbeb is an earlier version of mem_f5fe559cd8133cab || B[pi] Noted. || list=["zinc"] read="User stated: For bxb14 we use zinc."
+17:46:37.556 contest-mark-settle run 15 (restart) d=0: A[oc] Eidnara Memory: Not Applied mem_e618fb8b44bc333d4d7c378aeb950e6d is an earlier version of mem_04ea3376170d29fe || B[pi] Noted. || list=["zinc"] read="User stated: For bxbrs we use zinc."
+17:46:59.794 contest-mark-settle: done in 99.9 s
+17:46:59 END contest-mark-settle (exit 0)
+ALL-DONE 17:46:59

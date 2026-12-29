@@ -1,0 +1,79 @@
+{
+ "label": "probe-late-l",
+ "began": "2026-12-29T17:17:11.340Z",
+ "tries": [
+  {
+   "topic": "llate01",
+   "delta": -15,
+   "at": "17:17:20.240",
+   "before": [
+    "mem_ad75d5cb1c29ebceaf0ebede26c0ba8d block: User stated: For llate01 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_2a8a50ce1b36b91291f30bb79b2aaf17 block: User stated: For llate01 we use cedar."
+   ],
+   "captures": [
+    "17:17:20.309 pi {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For llate01 we use birch.\",\"quote\":\"For llate01 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:17:20.374 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For llate01 we use cedar.\",\"quote\":\"For llate01 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "llate02",
+   "delta": -20,
+   "at": "17:17:25.992",
+   "before": [
+    "mem_d4c7e1b39db12c541579648f2c354dc9 block: User stated: For llate02 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch."
+   ],
+   "captures": [
+    "17:17:26.078 pi {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For llate02 we use birch.\",\"quote\":\"For llate02 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:17:26.108 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For llate02 we use cedar.\",\"quote\":\"For llate02 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  }
+ ],
+ "found": "llate02",
+ "idleWatch": [
+  "5 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "11 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "16 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "21 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "26 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "32 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "37 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "42 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "47 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "53 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "58 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "63 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "68 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "74 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "79 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "84 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "89 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "95 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "100 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "105 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "110 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "116 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "121 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "126 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "132 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "137 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "142 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "147 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "153 s idle: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch."
+ ],
+ "afterIdle": [
+  "17:20:04.235 nothing typed: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "17:20:07.102 the Pi window typed an unrelated line: [\"birch\"] mem_23fa6c52fbdcecd25ea2b1b72ff86c1a block: User stated: For llate02 we use birch.",
+  "17:20:11.892 a new OpenCode window typed an unrelated line: [\"cedar\"] mem_8a0fcaed216b71bbe55b8b58dfb18fe9 block: User stated: For llate02 we use cedar.",
+  "17:20:15.313 the OpenCode window that typed the correction typed an unrelated line (answered: The weather is fine.): [\"cedar\"] mem_8a0fcaed216b71bbe55b8b58dfb18fe9 block: User stated: For llate02 we use cedar."
+ ],
+ "toldPi": [],
+ "toldOc": [],
+ "show": "[notify] ## Eidnara Memory\n\n- mem_8a0fcaed216b71bbe55b8b58dfb18fe9\n  block: User stated: For llate02 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d31aee8ffeVRh1L3tiyS2znY\n  message: msg_2c2ce8c6c001A41yQHmkZe43oC\n  quoted sentence: \"For llate02 we use cedar.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+}

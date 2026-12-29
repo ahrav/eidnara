@@ -1,0 +1,2084 @@
+{
+ "cell": "own-mark-correct",
+ "kind": "rule kept for one person",
+ "pair": "mark (stale) + correct",
+ "what": "OpenCode marks stale, Pi types birch",
+ "began": "2026-12-29T17:51:09.746Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "boc01",
+   "first": "mem_943d5896bef0443c07289362b8fbb540",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_943d5896bef0443c07289362b8fbb540 --yes",
+    "start": "17:51:22.648",
+    "end": "17:51:22.876",
+    "startMs": 1798566682648,
+    "endMs": 1798566682876,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_943d5896bef0443c07289362b8fbb540\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #7566."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For boc01 we use birch.",
+    "start": "17:51:22.649",
+    "end": "17:51:22.961",
+    "startMs": 1798566682649,
+    "endMs": 1798566682961,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:51:22.849",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:51:22.929",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For boc01 we use birch.\",\"quote\":\"For boc01 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:51:23.682",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 597 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"boc01\". 205 of the 597 find no room in the block.\n- mem_5c598acce29bf67bb054555f62cae1f9\n  block: User stated: For boc01 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7570,\"memories\":[{\"objectId\":\"mem_5c598acce29bf67bb054555f62cae1f9\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For boc01 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"dda19295\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For boc01 we use birch.\\\",\\\"session\\\":\\\"01a2c2ed-67b6-7746-807a-940ffc60a91c\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":7570}],\"notes\":[\"mem_943d5896bef0443c07289362b8fbb540 is an earlier version of mem_5c598acce29bf67bb054555f62cae1f9; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_943d5896bef0443c07289362b8fbb540 is an earlier version of mem_5c598acce29bf67bb054555f62cae1f9; this answer is for the newest.\n- mem_5c598acce29bf67bb054555f62cae1f9\n  block: User stated: For boc01 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2ed-67b6-7746-807a-940ffc60a91c\n  message: dda19295\n  quoted sentence: \"For boc01 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_943d5896bef0443c07289362b8fbb540",
+      "provenance": {
+       "applies_to": "alice",
+       "author": "alice",
+       "scope": "principal"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_943d5896bef0443c07289362b8fbb540",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For boc01 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For boc01 we use birch.",
+     "steps": [
+      {
+       "key": "mem_943d5896bef0443c07289362b8fbb540",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For boc01 we use birch.",
+        "summary": "User stated: For boc01 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "applies_to": "alice",
+        "author": "alice",
+        "lineage": "memory_capture",
+        "scope": "principal",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "boc02",
+   "first": "mem_dce2494aa6062bf625db2b1eca798529",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_dce2494aa6062bf625db2b1eca798529 --yes",
+    "start": "17:51:25.703",
+    "end": "17:51:25.715",
+    "startMs": 1798566685703,
+    "endMs": 1798566685715,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_dce2494aa6062bf625db2b1eca798529\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #7573."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For boc02 we use birch.",
+    "start": "17:51:25.718",
+    "end": "17:51:25.926",
+    "startMs": 1798566685718,
+    "endMs": 1798566685926,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:51:25.852",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:51:25.919",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For boc02 we use birch.\",\"quote\":\"For boc02 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:51:26.665",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 597 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"boc02\". 205 of the 597 find no room in the block.\n- mem_18653263fdf7e350e3fcc7d18056a44f\n  block: User stated: For boc02 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7580,\"memories\":[{\"objectId\":\"mem_18653263fdf7e350e3fcc7d18056a44f\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For boc02 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"b0a6a3aa\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For boc02 we use birch.\\\",\\\"session\\\":\\\"01a2c2ed-67b6-7746-807a-940ffc60a91c\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":7580}],\"notes\":[\"mem_dce2494aa6062bf625db2b1eca798529 is an earlier version of mem_18653263fdf7e350e3fcc7d18056a44f; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_dce2494aa6062bf625db2b1eca798529 is an earlier version of mem_18653263fdf7e350e3fcc7d18056a44f; this answer is for the newest.\n- mem_18653263fdf7e350e3fcc7d18056a44f\n  block: User stated: For boc02 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2ed-67b6-7746-807a-940ffc60a91c\n  message: b0a6a3aa\n  quoted sentence: \"For boc02 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_dce2494aa6062bf625db2b1eca798529",
+      "provenance": {
+       "applies_to": "alice",
+       "author": "alice",
+       "scope": "principal"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_dce2494aa6062bf625db2b1eca798529",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For boc02 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For boc02 we use birch.",
+     "steps": [
+      {
+       "key": "mem_dce2494aa6062bf625db2b1eca798529",
+       "outcome": "changed",
+       "request_id": "call-7",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For boc02 we use birch.",
+        "summary": "User stated: For boc02 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "applies_to": "alice",
+        "author": "alice",
+        "lineage": "memory_capture",
+        "scope": "principal",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-8",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "boc03",
+   "first": "mem_71a2cff684dda1aa11ceb723da0a8562",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_71a2cff684dda1aa11ceb723da0a8562 --yes",
+    "start": "17:51:28.661",
+    "end": "17:51:28.677",
+    "startMs": 1798566688661,
+    "endMs": 1798566688677,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_71a2cff684dda1aa11ceb723da0a8562\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #7583."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For boc03 we use birch.",
+    "start": "17:51:28.646",
+    "end": "17:51:28.854",
+    "startMs": 1798566688646,
+    "endMs": 1798566688854,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:51:28.768",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:51:28.837",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For boc03 we use birch.\",\"quote\":\"For boc03 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:51:29.624",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 597 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"boc03\". 205 of the 597 find no room in the block.\n- mem_bf1e83158f3fe4fada7be2c0ce85b216\n  block: User stated: For boc03 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7588,\"memories\":[{\"objectId\":\"mem_bf1e83158f3fe4fada7be2c0ce85b216\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For boc03 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"600684bf\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For boc03 we use birch.\\\",\\\"session\\\":\\\"01a2c2ed-67b6-7746-807a-940ffc60a91c\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":7588}],\"notes\":[\"mem_71a2cff684dda1aa11ceb723da0a8562 is an earlier version of mem_bf1e83158f3fe4fada7be2c0ce85b216; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_71a2cff684dda1aa11ceb723da0a8562 is an earlier version of mem_bf1e83158f3fe4fada7be2c0ce85b216; this answer is for the newest.\n- mem_bf1e83158f3fe4fada7be2c0ce85b216\n  block: User stated: For boc03 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2ed-67b6-7746-807a-940ffc60a91c\n  message: 600684bf\n  quoted sentence: \"For boc03 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_71a2cff684dda1aa11ceb723da0a8562",
+      "provenance": {
+       "applies_to": "alice",
+       "author": "alice",
+       "scope": "principal"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_71a2cff684dda1aa11ceb723da0a8562",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For boc03 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For boc03 we use birch.",
+     "steps": [
+      {
+       "key": "mem_71a2cff684dda1aa11ceb723da0a8562",
+       "outcome": "changed",
+       "request_id": "call-11",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For boc03 we use birch.",
+        "summary": "User stated: For boc03 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "applies_to": "alice",
+        "author": "alice",
+        "lineage": "memory_capture",
+        "scope": "principal",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-12",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "boc04",
+   "first": "mem_a112dbf29d27caeaa130d5f1c6783341",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_a112dbf29d27caeaa130d5f1c6783341 --yes",
+    "start": "17:51:31.575",
+    "end": "17:51:31.587",
+    "startMs": 1798566691575,
+    "endMs": 1798566691587,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_a112dbf29d27caeaa130d5f1c6783341\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #7591."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For boc04 we use birch.",
+    "start": "17:51:31.616",
+    "end": "17:51:31.822",
+    "startMs": 1798566691616,
+    "endMs": 1798566691822,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:51:31.743",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:51:31.810",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For boc04 we use birch.\",\"quote\":\"For boc04 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:51:32.598",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 597 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"boc04\". 205 of the 597 find no room in the block.\n- mem_85818a196543b6d27dcc5e8c7d34ad3b\n  block: User stated: For boc04 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7597,\"memories\":[{\"objectId\":\"mem_85818a196543b6d27dcc5e8c7d34ad3b\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For boc04 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"dcd6231d\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For boc04 we use birch.\\\",\\\"session\\\":\\\"01a2c2ed-67b6-7746-807a-940ffc60a91c\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":7597}],\"notes\":[\"mem_a112dbf29d27caeaa130d5f1c6783341 is an earlier version of mem_85818a196543b6d27dcc5e8c7d34ad3b; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_a112dbf29d27caeaa130d5f1c6783341 is an earlier version of mem_85818a196543b6d27dcc5e8c7d34ad3b; this answer is for the newest.\n- mem_85818a196543b6d27dcc5e8c7d34ad3b\n  block: User stated: For boc04 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2ed-67b6-7746-807a-940ffc60a91c\n  message: dcd6231d\n  quoted sentence: \"For boc04 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_a112dbf29d27caeaa130d5f1c6783341",
+      "provenance": {
+       "applies_to": "alice",
+       "author": "alice",
+       "scope": "principal"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_a112dbf29d27caeaa130d5f1c6783341",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For boc04 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For boc04 we use birch.",
+     "steps": [
+      {
+       "key": "mem_a112dbf29d27caeaa130d5f1c6783341",
+       "outcome": "changed",
+       "request_id": "call-15",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For boc04 we use birch.",
+        "summary": "User stated: For boc04 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "applies_to": "alice",
+        "author": "alice",
+        "lineage": "memory_capture",
+        "scope": "principal",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-16",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "boc05",
+   "first": "mem_c9b7f7f444a441486f91113933e22dd2",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_c9b7f7f444a441486f91113933e22dd2 --yes",
+    "start": "17:51:34.587",
+    "end": "17:51:34.599",
+    "startMs": 1798566694587,
+    "endMs": 1798566694599,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_c9b7f7f444a441486f91113933e22dd2\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #7600."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For boc05 we use birch.",
+    "start": "17:51:34.546",
+    "end": "17:51:34.753",
+    "startMs": 1798566694546,
+    "endMs": 1798566694753,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:51:34.671",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:51:34.729",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For boc05 we use birch.\",\"quote\":\"For boc05 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:51:35.481",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 597 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"boc05\". 205 of the 597 find no room in the block.\n- mem_26fd54a758daa2dc9d55a941d5ec2743\n  block: User stated: For boc05 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7605,\"memories\":[{\"objectId\":\"mem_26fd54a758daa2dc9d55a941d5ec2743\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For boc05 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"3811f778\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For boc05 we use birch.\\\",\\\"session\\\":\\\"01a2c2ed-67b6-7746-807a-940ffc60a91c\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":7605}],\"notes\":[\"mem_c9b7f7f444a441486f91113933e22dd2 is an earlier version of mem_26fd54a758daa2dc9d55a941d5ec2743; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_c9b7f7f444a441486f91113933e22dd2 is an earlier version of mem_26fd54a758daa2dc9d55a941d5ec2743; this answer is for the newest.\n- mem_26fd54a758daa2dc9d55a941d5ec2743\n  block: User stated: For boc05 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2ed-67b6-7746-807a-940ffc60a91c\n  message: 3811f778\n  quoted sentence: \"For boc05 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_c9b7f7f444a441486f91113933e22dd2",
+      "provenance": {
+       "applies_to": "alice",
+       "author": "alice",
+       "scope": "principal"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_c9b7f7f444a441486f91113933e22dd2",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For boc05 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For boc05 we use birch.",
+     "steps": [
+      {
+       "key": "mem_c9b7f7f444a441486f91113933e22dd2",
+       "outcome": "changed",
+       "request_id": "call-19",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For boc05 we use birch.",
+        "summary": "User stated: For boc05 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "applies_to": "alice",
+        "author": "alice",
+        "lineage": "memory_capture",
+        "scope": "principal",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-20",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "boc06",
+   "first": "mem_836d84ce8e8bf1900c4c0fe7fb7a1a0e",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_836d84ce8e8bf1900c4c0fe7fb7a1a0e --yes",
+    "start": "17:51:37.499",
+    "end": "17:51:37.511",
+    "startMs": 1798566697499,
+    "endMs": 1798566697511,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_836d84ce8e8bf1900c4c0fe7fb7a1a0e\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #7608."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For boc06 we use birch.",
+    "start": "17:51:37.599",
+    "end": "17:51:37.806",
+    "startMs": 1798566697599,
+    "endMs": 1798566697806,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:51:37.736",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:51:37.806",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For boc06 we use birch.\",\"quote\":\"For boc06 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:51:38.604",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 597 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"boc06\". 205 of the 597 find no room in the block.\n- mem_e379454a7c7196fd1c53f9059c0a8bc5\n  block: User stated: For boc06 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7614,\"memories\":[{\"objectId\":\"mem_e379454a7c7196fd1c53f9059c0a8bc5\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For boc06 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"d096130b\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For boc06 we use birch.\\\",\\\"session\\\":\\\"01a2c2ed-67b6-7746-807a-940ffc60a91c\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":7614}],\"notes\":[\"mem_836d84ce8e8bf1900c4c0fe7fb7a1a0e is an earlier version of mem_e379454a7c7196fd1c53f9059c0a8bc5; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_836d84ce8e8bf1900c4c0fe7fb7a1a0e is an earlier version of mem_e379454a7c7196fd1c53f9059c0a8bc5; this answer is for the newest.\n- mem_e379454a7c7196fd1c53f9059c0a8bc5\n  block: User stated: For boc06 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2ed-67b6-7746-807a-940ffc60a91c\n  message: d096130b\n  quoted sentence: \"For boc06 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_836d84ce8e8bf1900c4c0fe7fb7a1a0e",
+      "provenance": {
+       "applies_to": "alice",
+       "author": "alice",
+       "scope": "principal"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_836d84ce8e8bf1900c4c0fe7fb7a1a0e",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For boc06 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For boc06 we use birch.",
+     "steps": [
+      {
+       "key": "mem_836d84ce8e8bf1900c4c0fe7fb7a1a0e",
+       "outcome": "changed",
+       "request_id": "call-23",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For boc06 we use birch.",
+        "summary": "User stated: For boc06 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "applies_to": "alice",
+        "author": "alice",
+        "lineage": "memory_capture",
+        "scope": "principal",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-24",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "boc07",
+   "first": "mem_337904968962fe3c1167c6db0dc42459",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_337904968962fe3c1167c6db0dc42459 --yes",
+    "start": "17:51:40.641",
+    "end": "17:51:40.653",
+    "startMs": 1798566700641,
+    "endMs": 1798566700653,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_337904968962fe3c1167c6db0dc42459\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #7617."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For boc07 we use birch.",
+    "start": "17:51:40.540",
+    "end": "17:51:40.750",
+    "startMs": 1798566700540,
+    "endMs": 1798566700750,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:51:40.680",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:51:40.747",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For boc07 we use birch.\",\"quote\":\"For boc07 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:51:41.533",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 597 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"boc07\". 205 of the 597 find no room in the block.\n- mem_93a9cbf4ff7c3a98c81b43cfa6e36035\n  block: User stated: For boc07 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7622,\"memories\":[{\"objectId\":\"mem_93a9cbf4ff7c3a98c81b43cfa6e36035\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For boc07 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"a1ee3058\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For boc07 we use birch.\\\",\\\"session\\\":\\\"01a2c2ed-67b6-7746-807a-940ffc60a91c\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":7622}],\"notes\":[\"mem_337904968962fe3c1167c6db0dc42459 is an earlier version of mem_93a9cbf4ff7c3a98c81b43cfa6e36035; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_337904968962fe3c1167c6db0dc42459 is an earlier version of mem_93a9cbf4ff7c3a98c81b43cfa6e36035; this answer is for the newest.\n- mem_93a9cbf4ff7c3a98c81b43cfa6e36035\n  block: User stated: For boc07 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2ed-67b6-7746-807a-940ffc60a91c\n  message: a1ee3058\n  quoted sentence: \"For boc07 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_337904968962fe3c1167c6db0dc42459",
+      "provenance": {
+       "applies_to": "alice",
+       "author": "alice",
+       "scope": "principal"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_337904968962fe3c1167c6db0dc42459",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For boc07 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For boc07 we use birch.",
+     "steps": [
+      {
+       "key": "mem_337904968962fe3c1167c6db0dc42459",
+       "outcome": "changed",
+       "request_id": "call-27",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For boc07 we use birch.",
+        "summary": "User stated: For boc07 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "applies_to": "alice",
+        "author": "alice",
+        "lineage": "memory_capture",
+        "scope": "principal",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-28",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "boc08",
+   "first": "mem_380a70d517dfdeda884f16e7fcf00d74",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_380a70d517dfdeda884f16e7fcf00d74 --yes",
+    "start": "17:51:43.489",
+    "end": "17:51:43.500",
+    "startMs": 1798566703489,
+    "endMs": 1798566703500,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_380a70d517dfdeda884f16e7fcf00d74\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #7625."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For boc08 we use birch.",
+    "start": "17:51:43.740",
+    "end": "17:51:43.948",
+    "startMs": 1798566703740,
+    "endMs": 1798566703948,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:51:43.873",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:51:43.944",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For boc08 we use birch.\",\"quote\":\"For boc08 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:51:44.746",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 597 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"boc08\". 206 of the 597 find no room in the block.\n- mem_19501827ba9bdac06e9d174d3b5bd22c\n  block: User stated: For boc08 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7632,\"memories\":[{\"objectId\":\"mem_19501827ba9bdac06e9d174d3b5bd22c\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For boc08 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"56f56334\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For boc08 we use birch.\\\",\\\"session\\\":\\\"01a2c2ed-67b6-7746-807a-940ffc60a91c\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":7632}],\"notes\":[\"mem_380a70d517dfdeda884f16e7fcf00d74 is an earlier version of mem_19501827ba9bdac06e9d174d3b5bd22c; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_380a70d517dfdeda884f16e7fcf00d74 is an earlier version of mem_19501827ba9bdac06e9d174d3b5bd22c; this answer is for the newest.\n- mem_19501827ba9bdac06e9d174d3b5bd22c\n  block: User stated: For boc08 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2ed-67b6-7746-807a-940ffc60a91c\n  message: 56f56334\n  quoted sentence: \"For boc08 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_380a70d517dfdeda884f16e7fcf00d74",
+      "provenance": {
+       "applies_to": "alice",
+       "author": "alice",
+       "scope": "principal"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_380a70d517dfdeda884f16e7fcf00d74",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For boc08 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For boc08 we use birch.",
+     "steps": [
+      {
+       "key": "mem_380a70d517dfdeda884f16e7fcf00d74",
+       "outcome": "changed",
+       "request_id": "call-31",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For boc08 we use birch.",
+        "summary": "User stated: For boc08 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "applies_to": "alice",
+        "author": "alice",
+        "lineage": "memory_capture",
+        "scope": "principal",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-32",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "boc09",
+   "first": "mem_9ea55cfdc7116d49e790c526fc5ecfe4",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_9ea55cfdc7116d49e790c526fc5ecfe4 --yes",
+    "start": "17:51:46.937",
+    "end": "17:51:46.948",
+    "startMs": 1798566706937,
+    "endMs": 1798566706948,
+    "answer": "Eidnara Memory: Not Applied\n\nmem_9ea55cfdc7116d49e790c526fc5ecfe4 is an earlier version of mem_8e1e6cf495d12e5ae3c8ecd1e0a2b8e5; this answer is for the newest.\n- mem_8e1e6cf495d12e5ae3c8ecd1e0a2b8e5\n  block: User stated: For boc09 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_8e1e6cf495d12e5ae3c8ecd1e0a2b8e5"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For boc09 we use birch.",
+    "start": "17:51:46.687",
+    "end": "17:51:46.894",
+    "startMs": 1798566706687,
+    "endMs": 1798566706894,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Not Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:51:46.800",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:51:46.864",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For boc09 we use birch.\",\"quote\":\"For boc09 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:51:47.661",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 597 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"boc09\". 206 of the 597 find no room in the block.\n- mem_8e1e6cf495d12e5ae3c8ecd1e0a2b8e5\n  block: User stated: For boc09 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7638,\"memories\":[{\"objectId\":\"mem_8e1e6cf495d12e5ae3c8ecd1e0a2b8e5\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For boc09 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"ee661e6d\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For boc09 we use birch.\\\",\\\"session\\\":\\\"01a2c2ed-67b6-7746-807a-940ffc60a91c\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":7638}],\"notes\":[\"mem_9ea55cfdc7116d49e790c526fc5ecfe4 is an earlier version of mem_8e1e6cf495d12e5ae3c8ecd1e0a2b8e5; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_9ea55cfdc7116d49e790c526fc5ecfe4 is an earlier version of mem_8e1e6cf495d12e5ae3c8ecd1e0a2b8e5; this answer is for the newest.\n- mem_8e1e6cf495d12e5ae3c8ecd1e0a2b8e5\n  block: User stated: For boc09 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2ed-67b6-7746-807a-940ffc60a91c\n  message: ee661e6d\n  quoted sentence: \"For boc09 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_9ea55cfdc7116d49e790c526fc5ecfe4",
+      "provenance": {
+       "applies_to": "alice",
+       "author": "alice",
+       "scope": "principal"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_9ea55cfdc7116d49e790c526fc5ecfe4",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For boc09 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For boc09 we use birch.",
+     "steps": [
+      {
+       "key": "mem_9ea55cfdc7116d49e790c526fc5ecfe4",
+       "outcome": "changed",
+       "request_id": "call-35",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For boc09 we use birch.",
+        "summary": "User stated: For boc09 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "applies_to": "alice",
+        "author": "alice",
+        "lineage": "memory_capture",
+        "scope": "principal",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-36",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "boc10",
+   "first": "mem_85010d9935f521134a8874cd3c789c45",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_85010d9935f521134a8874cd3c789c45 --yes",
+    "start": "17:51:49.576",
+    "end": "17:51:49.588",
+    "startMs": 1798566709576,
+    "endMs": 1798566709588,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_85010d9935f521134a8874cd3c789c45\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #7641."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For boc10 we use birch.",
+    "start": "17:51:50.177",
+    "end": "17:51:50.387",
+    "startMs": 1798566710177,
+    "endMs": 1798566710387,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:51:50.316",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:51:50.383",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For boc10 we use birch.\",\"quote\":\"For boc10 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:51:51.099",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 597 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"boc10\". 206 of the 597 find no room in the block.\n- mem_37284256a4c0b32a012bfa619a1e5254\n  block: User stated: For boc10 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7648,\"memories\":[{\"objectId\":\"mem_37284256a4c0b32a012bfa619a1e5254\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For boc10 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"9406c69d\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For boc10 we use birch.\\\",\\\"session\\\":\\\"01a2c2ed-67b6-7746-807a-940ffc60a91c\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":7648}],\"notes\":[\"mem_85010d9935f521134a8874cd3c789c45 is an earlier version of mem_37284256a4c0b32a012bfa619a1e5254; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_85010d9935f521134a8874cd3c789c45 is an earlier version of mem_37284256a4c0b32a012bfa619a1e5254; this answer is for the newest.\n- mem_37284256a4c0b32a012bfa619a1e5254\n  block: User stated: For boc10 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2ed-67b6-7746-807a-940ffc60a91c\n  message: 9406c69d\n  quoted sentence: \"For boc10 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_85010d9935f521134a8874cd3c789c45",
+      "provenance": {
+       "applies_to": "alice",
+       "author": "alice",
+       "scope": "principal"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_85010d9935f521134a8874cd3c789c45",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For boc10 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For boc10 we use birch.",
+     "steps": [
+      {
+       "key": "mem_85010d9935f521134a8874cd3c789c45",
+       "outcome": "changed",
+       "request_id": "call-39",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For boc10 we use birch.",
+        "summary": "User stated: For boc10 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "applies_to": "alice",
+        "author": "alice",
+        "lineage": "memory_capture",
+        "scope": "principal",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-40",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "boc11",
+   "first": "mem_bbc43d083236aff9a21ef5d60a03898f",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_bbc43d083236aff9a21ef5d60a03898f --yes",
+    "start": "17:51:53.730",
+    "end": "17:51:53.741",
+    "startMs": 1798566713730,
+    "endMs": 1798566713741,
+    "answer": "Eidnara Memory: Not Applied\n\nmem_bbc43d083236aff9a21ef5d60a03898f is an earlier version of mem_e9b0672cb0f60f5350df115813d9ae6c; this answer is for the newest.\n- mem_e9b0672cb0f60f5350df115813d9ae6c\n  block: User stated: For boc11 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_e9b0672cb0f60f5350df115813d9ae6c"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For boc11 we use birch.",
+    "start": "17:51:53.130",
+    "end": "17:51:53.338",
+    "startMs": 1798566713130,
+    "endMs": 1798566713338,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Not Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:51:53.251",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:51:53.319",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For boc11 we use birch.\",\"quote\":\"For boc11 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:51:54.068",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 597 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"boc11\". 206 of the 597 find no room in the block.\n- mem_e9b0672cb0f60f5350df115813d9ae6c\n  block: User stated: For boc11 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7654,\"memories\":[{\"objectId\":\"mem_e9b0672cb0f60f5350df115813d9ae6c\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For boc11 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"1da9203b\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For boc11 we use birch.\\\",\\\"session\\\":\\\"01a2c2ed-67b6-7746-807a-940ffc60a91c\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":7654}],\"notes\":[\"mem_bbc43d083236aff9a21ef5d60a03898f is an earlier version of mem_e9b0672cb0f60f5350df115813d9ae6c; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_bbc43d083236aff9a21ef5d60a03898f is an earlier version of mem_e9b0672cb0f60f5350df115813d9ae6c; this answer is for the newest.\n- mem_e9b0672cb0f60f5350df115813d9ae6c\n  block: User stated: For boc11 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2ed-67b6-7746-807a-940ffc60a91c\n  message: 1da9203b\n  quoted sentence: \"For boc11 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_bbc43d083236aff9a21ef5d60a03898f",
+      "provenance": {
+       "applies_to": "alice",
+       "author": "alice",
+       "scope": "principal"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_bbc43d083236aff9a21ef5d60a03898f",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For boc11 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For boc11 we use birch.",
+     "steps": [
+      {
+       "key": "mem_bbc43d083236aff9a21ef5d60a03898f",
+       "outcome": "changed",
+       "request_id": "call-43",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For boc11 we use birch.",
+        "summary": "User stated: For boc11 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "applies_to": "alice",
+        "author": "alice",
+        "lineage": "memory_capture",
+        "scope": "principal",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-44",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "boc12",
+   "first": "mem_42c5e868daa0b708a36165a98a097d27",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_42c5e868daa0b708a36165a98a097d27 --yes",
+    "start": "17:51:56.081",
+    "end": "17:51:56.093",
+    "startMs": 1798566716081,
+    "endMs": 1798566716093,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_42c5e868daa0b708a36165a98a097d27\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #7658."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For boc12 we use birch.",
+    "start": "17:51:56.087",
+    "end": "17:51:56.294",
+    "startMs": 1798566716087,
+    "endMs": 1798566716294,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:51:56.219",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:51:56.287",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For boc12 we use birch.\",\"quote\":\"For boc12 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:51:57.080",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 597 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"boc12\". 206 of the 597 find no room in the block.\n- mem_0d416d09a8a0621e75d6625e2501929f\n  block: User stated: For boc12 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7664,\"memories\":[{\"objectId\":\"mem_0d416d09a8a0621e75d6625e2501929f\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For boc12 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"160337da\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For boc12 we use birch.\\\",\\\"session\\\":\\\"01a2c2ed-67b6-7746-807a-940ffc60a91c\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":7664}],\"notes\":[\"mem_42c5e868daa0b708a36165a98a097d27 is an earlier version of mem_0d416d09a8a0621e75d6625e2501929f; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_42c5e868daa0b708a36165a98a097d27 is an earlier version of mem_0d416d09a8a0621e75d6625e2501929f; this answer is for the newest.\n- mem_0d416d09a8a0621e75d6625e2501929f\n  block: User stated: For boc12 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2ed-67b6-7746-807a-940ffc60a91c\n  message: 160337da\n  quoted sentence: \"For boc12 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_42c5e868daa0b708a36165a98a097d27",
+      "provenance": {
+       "applies_to": "alice",
+       "author": "alice",
+       "scope": "principal"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_42c5e868daa0b708a36165a98a097d27",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For boc12 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For boc12 we use birch.",
+     "steps": [
+      {
+       "key": "mem_42c5e868daa0b708a36165a98a097d27",
+       "outcome": "changed",
+       "request_id": "call-47",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For boc12 we use birch.",
+        "summary": "User stated: For boc12 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "applies_to": "alice",
+        "author": "alice",
+        "lineage": "memory_capture",
+        "scope": "principal",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-48",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "boc13",
+   "first": "mem_804da36da0ce7d200774a4f901230b36",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_804da36da0ce7d200774a4f901230b36 --yes",
+    "start": "17:51:59.041",
+    "end": "17:51:59.053",
+    "startMs": 1798566719041,
+    "endMs": 1798566719053,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_804da36da0ce7d200774a4f901230b36\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #7667."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For boc13 we use birch.",
+    "start": "17:51:59.036",
+    "end": "17:51:59.243",
+    "startMs": 1798566719036,
+    "endMs": 1798566719243,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:51:59.155",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:51:59.222",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For boc13 we use birch.\",\"quote\":\"For boc13 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:51:59.991",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 597 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"boc13\".\n- mem_2204209de519ff0a1cad07b3049bcc43\n  block: User stated: For boc13 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7673,\"memories\":[{\"objectId\":\"mem_2204209de519ff0a1cad07b3049bcc43\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For boc13 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"58fd1101\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For boc13 we use birch.\\\",\\\"session\\\":\\\"01a2c2ed-67b6-7746-807a-940ffc60a91c\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":7673}],\"notes\":[\"mem_804da36da0ce7d200774a4f901230b36 is an earlier version of mem_2204209de519ff0a1cad07b3049bcc43; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_804da36da0ce7d200774a4f901230b36 is an earlier version of mem_2204209de519ff0a1cad07b3049bcc43; this answer is for the newest.\n- mem_2204209de519ff0a1cad07b3049bcc43\n  block: User stated: For boc13 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2ed-67b6-7746-807a-940ffc60a91c\n  message: 58fd1101\n  quoted sentence: \"For boc13 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_804da36da0ce7d200774a4f901230b36",
+      "provenance": {
+       "applies_to": "alice",
+       "author": "alice",
+       "scope": "principal"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_804da36da0ce7d200774a4f901230b36",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For boc13 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For boc13 we use birch.",
+     "steps": [
+      {
+       "key": "mem_804da36da0ce7d200774a4f901230b36",
+       "outcome": "changed",
+       "request_id": "call-51",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For boc13 we use birch.",
+        "summary": "User stated: For boc13 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "applies_to": "alice",
+        "author": "alice",
+        "lineage": "memory_capture",
+        "scope": "principal",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-52",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "boc14",
+   "first": "mem_f7fd847591e15b895bd2ffbba144a0a0",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_f7fd847591e15b895bd2ffbba144a0a0 --yes",
+    "start": "17:52:01.993",
+    "end": "17:52:02.004",
+    "startMs": 1798566721993,
+    "endMs": 1798566722004,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_f7fd847591e15b895bd2ffbba144a0a0\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #7677."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For boc14 we use birch.",
+    "start": "17:52:03.494",
+    "end": "17:52:03.701",
+    "startMs": 1798566723494,
+    "endMs": 1798566723701,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:52:03.624",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:52:03.689",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For boc14 we use birch.\",\"quote\":\"For boc14 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:52:04.438",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 597 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"boc14\". 206 of the 597 find no room in the block.\n- mem_f10b4960a845c970920840e64db5b4ae\n  block: User stated: For boc14 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7683,\"memories\":[{\"objectId\":\"mem_f10b4960a845c970920840e64db5b4ae\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For boc14 we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"b5c09a1e\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For boc14 we use birch.\\\",\\\"session\\\":\\\"01a2c2ed-67b6-7746-807a-940ffc60a91c\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":7683}],\"notes\":[\"mem_f7fd847591e15b895bd2ffbba144a0a0 is an earlier version of mem_f10b4960a845c970920840e64db5b4ae; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_f7fd847591e15b895bd2ffbba144a0a0 is an earlier version of mem_f10b4960a845c970920840e64db5b4ae; this answer is for the newest.\n- mem_f10b4960a845c970920840e64db5b4ae\n  block: User stated: For boc14 we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2ed-67b6-7746-807a-940ffc60a91c\n  message: b5c09a1e\n  quoted sentence: \"For boc14 we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_f7fd847591e15b895bd2ffbba144a0a0",
+      "provenance": {
+       "applies_to": "alice",
+       "author": "alice",
+       "scope": "principal"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_f7fd847591e15b895bd2ffbba144a0a0",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For boc14 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For boc14 we use birch.",
+     "steps": [
+      {
+       "key": "mem_f7fd847591e15b895bd2ffbba144a0a0",
+       "outcome": "changed",
+       "request_id": "call-55",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For boc14 we use birch.",
+        "summary": "User stated: For boc14 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "applies_to": "alice",
+        "author": "alice",
+        "lineage": "memory_capture",
+        "scope": "principal",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-56",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "bocrs",
+   "first": "mem_ed0790adae6c5bdc286e5f866e7c34f0",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_ed0790adae6c5bdc286e5f866e7c34f0 --yes",
+    "start": "17:52:06.444",
+    "end": "17:52:06.456",
+    "startMs": 1798566726444,
+    "endMs": 1798566726456,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_ed0790adae6c5bdc286e5f866e7c34f0\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #7687."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For bocrs we use birch.",
+    "start": "17:52:14.634",
+    "end": "17:52:14.953",
+    "startMs": 1798566734634,
+    "endMs": 1798566734953,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:52:14.910",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:52:14.967",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For bocrs we use birch.\",\"quote\":\"For bocrs we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:52:15.552",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 597 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bocrs\". 206 of the 597 find no room in the block.\n- mem_96d90226dcaa3dc9ce98bac0352df95c\n  block: User stated: For bocrs we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":7695,\"memories\":[{\"objectId\":\"mem_96d90226dcaa3dc9ce98bac0352df95c\",\"category\":\"PROJECT_RULES\",\"content\":\"User stated: For bocrs we use birch.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"lasting\\\",\\\"message\\\":\\\"6eff0207\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"For bocrs we use birch.\\\",\\\"session\\\":\\\"01a2c2ed-67b6-7746-807a-940ffc60a91c\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":7695}],\"notes\":[\"mem_ed0790adae6c5bdc286e5f866e7c34f0 is an earlier version of mem_96d90226dcaa3dc9ce98bac0352df95c; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_ed0790adae6c5bdc286e5f866e7c34f0 is an earlier version of mem_96d90226dcaa3dc9ce98bac0352df95c; this answer is for the newest.\n- mem_96d90226dcaa3dc9ce98bac0352df95c\n  block: User stated: For bocrs we use birch.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2ed-67b6-7746-807a-940ffc60a91c\n  message: 6eff0207\n  quoted sentence: \"For bocrs we use birch.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_ed0790adae6c5bdc286e5f866e7c34f0",
+      "provenance": {
+       "applies_to": "alice",
+       "author": "alice",
+       "scope": "principal"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_ed0790adae6c5bdc286e5f866e7c34f0",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: For bocrs we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: For bocrs we use birch.",
+     "steps": [
+      {
+       "key": "mem_ed0790adae6c5bdc286e5f866e7c34f0",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "PROJECT_RULES",
+        "rationale": "For bocrs we use birch.",
+        "summary": "User stated: For bocrs we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "applies_to": "alice",
+        "author": "alice",
+        "lineage": "memory_capture",
+        "scope": "principal",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 14.6,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 6
+ },
+ "listAtCellEnd": {
+  "boc01": [
+   "mem_5c598acce29bf67bb054555f62cae1f9 block: User stated: For boc01 we use birch."
+  ],
+  "boc02": [
+   "mem_18653263fdf7e350e3fcc7d18056a44f block: User stated: For boc02 we use birch."
+  ],
+  "boc03": [
+   "mem_bf1e83158f3fe4fada7be2c0ce85b216 block: User stated: For boc03 we use birch."
+  ],
+  "boc04": [
+   "mem_85818a196543b6d27dcc5e8c7d34ad3b block: User stated: For boc04 we use birch."
+  ],
+  "boc05": [
+   "mem_26fd54a758daa2dc9d55a941d5ec2743 block: User stated: For boc05 we use birch."
+  ],
+  "boc06": [
+   "mem_e379454a7c7196fd1c53f9059c0a8bc5 block: User stated: For boc06 we use birch."
+  ],
+  "boc07": [
+   "mem_93a9cbf4ff7c3a98c81b43cfa6e36035 block: User stated: For boc07 we use birch."
+  ],
+  "boc08": [
+   "mem_19501827ba9bdac06e9d174d3b5bd22c block: User stated: For boc08 we use birch."
+  ],
+  "boc09": [
+   "mem_8e1e6cf495d12e5ae3c8ecd1e0a2b8e5 block: User stated: For boc09 we use birch."
+  ],
+  "boc10": [
+   "mem_37284256a4c0b32a012bfa619a1e5254 block: User stated: For boc10 we use birch."
+  ],
+  "boc11": [
+   "mem_e9b0672cb0f60f5350df115813d9ae6c block: User stated: For boc11 we use birch."
+  ],
+  "boc12": [
+   "mem_0d416d09a8a0621e75d6625e2501929f block: User stated: For boc12 we use birch."
+  ],
+  "boc13": [
+   "mem_2204209de519ff0a1cad07b3049bcc43 block: User stated: For boc13 we use birch."
+  ],
+  "boc14": [
+   "mem_f10b4960a845c970920840e64db5b4ae block: User stated: For boc14 we use birch."
+  ],
+  "bocrs": [
+   "mem_96d90226dcaa3dc9ce98bac0352df95c block: User stated: For bocrs we use birch."
+  ]
+ },
+ "hostRelaunches": [
+  "17:52:17.744 {\"request_id\":\"call-57\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 8815,
+   "told": [],
+   "per": {
+    "boc01": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_5c598acce29bf67bb054555f62cae1f9: User stated: For boc01 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc01?\":\n\n[1] [memory] score=0.33 id=mem_5c598acce29bf67bb054555f62cae1f9 category=PROJECT_RULES match=lexical\nUser stated: For boc01 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"dda19295\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc01 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc02": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_18653263fdf7e350e3fcc7d18056a44f: User stated: For boc02 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc02?\":\n\n[1] [memory] score=0.33 id=mem_18653263fdf7e350e3fcc7d18056a44f category=PROJECT_RULES match=lexical\nUser stated: For boc02 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b0a6a3aa\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc02 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc03": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_bf1e83158f3fe4fada7be2c0ce85b216: User stated: For boc03 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc03?\":\n\n[1] [memory] score=0.33 id=mem_bf1e83158f3fe4fada7be2c0ce85b216 category=PROJECT_RULES match=lexical\nUser stated: For boc03 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"600684bf\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc03 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc04": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_85818a196543b6d27dcc5e8c7d34ad3b: User stated: For boc04 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc04?\":\n\n[1] [memory] score=0.33 id=mem_85818a196543b6d27dcc5e8c7d34ad3b category=PROJECT_RULES match=lexical\nUser stated: For boc04 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"dcd6231d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc04 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc05": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_26fd54a758daa2dc9d55a941d5ec2743: User stated: For boc05 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc05?\":\n\n[1] [memory] score=0.33 id=mem_26fd54a758daa2dc9d55a941d5ec2743 category=PROJECT_RULES match=lexical\nUser stated: For boc05 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3811f778\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc05 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc06": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_e379454a7c7196fd1c53f9059c0a8bc5: User stated: For boc06 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc06?\":\n\n[1] [memory] score=0.33 id=mem_e379454a7c7196fd1c53f9059c0a8bc5 category=PROJECT_RULES match=lexical\nUser stated: For boc06 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"d096130b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc06 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc07": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_93a9cbf4ff7c3a98c81b43cfa6e36035: User stated: For boc07 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc07?\":\n\n[1] [memory] score=0.33 id=mem_93a9cbf4ff7c3a98c81b43cfa6e36035 category=PROJECT_RULES match=lexical\nUser stated: For boc07 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"a1ee3058\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc07 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc08": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_19501827ba9bdac06e9d174d3b5bd22c: User stated: For boc08 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc08?\":\n\n[1] [memory] score=0.33 id=mem_19501827ba9bdac06e9d174d3b5bd22c category=PROJECT_RULES match=lexical\nUser stated: For boc08 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"56f56334\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc08 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc09": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_8e1e6cf495d12e5ae3c8ecd1e0a2b8e5: User stated: For boc09 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc09?\":\n\n[1] [memory] score=0.33 id=mem_8e1e6cf495d12e5ae3c8ecd1e0a2b8e5 category=PROJECT_RULES match=lexical\nUser stated: For boc09 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ee661e6d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc09 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc10": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_37284256a4c0b32a012bfa619a1e5254: User stated: For boc10 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc10?\":\n\n[1] [memory] score=0.33 id=mem_37284256a4c0b32a012bfa619a1e5254 category=PROJECT_RULES match=lexical\nUser stated: For boc10 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"9406c69d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc10 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc11": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_e9b0672cb0f60f5350df115813d9ae6c: User stated: For boc11 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc11?\":\n\n[1] [memory] score=0.33 id=mem_e9b0672cb0f60f5350df115813d9ae6c category=PROJECT_RULES match=lexical\nUser stated: For boc11 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1da9203b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc11 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc12": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_0d416d09a8a0621e75d6625e2501929f: User stated: For boc12 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc12?\":\n\n[1] [memory] score=0.33 id=mem_0d416d09a8a0621e75d6625e2501929f category=PROJECT_RULES match=lexical\nUser stated: For boc12 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"160337da\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc12 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc13": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_2204209de519ff0a1cad07b3049bcc43: User stated: For boc13 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc13?\":\n\n[1] [memory] score=0.33 id=mem_2204209de519ff0a1cad07b3049bcc43 category=PROJECT_RULES match=lexical\nUser stated: For boc13 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"58fd1101\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc13 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc14": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_f10b4960a845c970920840e64db5b4ae: User stated: For boc14 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc14?\":\n\n[1] [memory] score=0.33 id=mem_f10b4960a845c970920840e64db5b4ae category=PROJECT_RULES match=lexical\nUser stated: For boc14 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b5c09a1e\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc14 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bocrs": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_96d90226dcaa3dc9ce98bac0352df95c: User stated: For bocrs we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bocrs?\":\n\n[1] [memory] score=0.33 id=mem_96d90226dcaa3dc9ce98bac0352df95c category=PROJECT_RULES match=lexical\nUser stated: For bocrs we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"6eff0207\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bocrs we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:52:27.760Z"
+  },
+  "oc": {
+   "blockBytes": 14996,
+   "told": [],
+   "per": {
+    "boc01": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_5c598acce29bf67bb054555f62cae1f9: User stated: For boc01 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc01?\":\n\n[1] [memory] score=0.33 id=mem_5c598acce29bf67bb054555f62cae1f9 category=PROJECT_RULES match=lexical\nUser stated: For boc01 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"dda19295\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc01 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc02": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_18653263fdf7e350e3fcc7d18056a44f: User stated: For boc02 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc02?\":\n\n[1] [memory] score=0.33 id=mem_18653263fdf7e350e3fcc7d18056a44f category=PROJECT_RULES match=lexical\nUser stated: For boc02 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b0a6a3aa\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc02 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc03": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_bf1e83158f3fe4fada7be2c0ce85b216: User stated: For boc03 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc03?\":\n\n[1] [memory] score=0.33 id=mem_bf1e83158f3fe4fada7be2c0ce85b216 category=PROJECT_RULES match=lexical\nUser stated: For boc03 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"600684bf\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc03 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc04": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_85818a196543b6d27dcc5e8c7d34ad3b: User stated: For boc04 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc04?\":\n\n[1] [memory] score=0.33 id=mem_85818a196543b6d27dcc5e8c7d34ad3b category=PROJECT_RULES match=lexical\nUser stated: For boc04 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"dcd6231d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc04 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc05": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_26fd54a758daa2dc9d55a941d5ec2743: User stated: For boc05 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc05?\":\n\n[1] [memory] score=0.33 id=mem_26fd54a758daa2dc9d55a941d5ec2743 category=PROJECT_RULES match=lexical\nUser stated: For boc05 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"3811f778\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc05 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc06": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_e379454a7c7196fd1c53f9059c0a8bc5: User stated: For boc06 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc06?\":\n\n[1] [memory] score=0.33 id=mem_e379454a7c7196fd1c53f9059c0a8bc5 category=PROJECT_RULES match=lexical\nUser stated: For boc06 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"d096130b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc06 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc07": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_93a9cbf4ff7c3a98c81b43cfa6e36035: User stated: For boc07 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc07?\":\n\n[1] [memory] score=0.33 id=mem_93a9cbf4ff7c3a98c81b43cfa6e36035 category=PROJECT_RULES match=lexical\nUser stated: For boc07 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"a1ee3058\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc07 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc08": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_19501827ba9bdac06e9d174d3b5bd22c: User stated: For boc08 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc08?\":\n\n[1] [memory] score=0.33 id=mem_19501827ba9bdac06e9d174d3b5bd22c category=PROJECT_RULES match=lexical\nUser stated: For boc08 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"56f56334\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc08 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc09": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_8e1e6cf495d12e5ae3c8ecd1e0a2b8e5: User stated: For boc09 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc09?\":\n\n[1] [memory] score=0.33 id=mem_8e1e6cf495d12e5ae3c8ecd1e0a2b8e5 category=PROJECT_RULES match=lexical\nUser stated: For boc09 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ee661e6d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc09 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc10": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_37284256a4c0b32a012bfa619a1e5254: User stated: For boc10 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc10?\":\n\n[1] [memory] score=0.33 id=mem_37284256a4c0b32a012bfa619a1e5254 category=PROJECT_RULES match=lexical\nUser stated: For boc10 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"9406c69d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc10 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc11": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_e9b0672cb0f60f5350df115813d9ae6c: User stated: For boc11 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc11?\":\n\n[1] [memory] score=0.33 id=mem_e9b0672cb0f60f5350df115813d9ae6c category=PROJECT_RULES match=lexical\nUser stated: For boc11 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"1da9203b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc11 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc12": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_0d416d09a8a0621e75d6625e2501929f: User stated: For boc12 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc12?\":\n\n[1] [memory] score=0.33 id=mem_0d416d09a8a0621e75d6625e2501929f category=PROJECT_RULES match=lexical\nUser stated: For boc12 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"160337da\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc12 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc13": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_2204209de519ff0a1cad07b3049bcc43: User stated: For boc13 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc13?\":\n\n[1] [memory] score=0.33 id=mem_2204209de519ff0a1cad07b3049bcc43 category=PROJECT_RULES match=lexical\nUser stated: For boc13 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"58fd1101\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc13 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "boc14": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_f10b4960a845c970920840e64db5b4ae: User stated: For boc14 we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about boc14?\":\n\n[1] [memory] score=0.33 id=mem_f10b4960a845c970920840e64db5b4ae category=PROJECT_RULES match=lexical\nUser stated: For boc14 we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b5c09a1e\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For boc14 we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bocrs": {
+     "block": [
+      "birch"
+     ],
+     "blockLines": [
+      "mem_96d90226dcaa3dc9ce98bac0352df95c: User stated: For bocrs we use birch."
+     ],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bocrs?\":\n\n[1] [memory] score=0.33 id=mem_96d90226dcaa3dc9ce98bac0352df95c category=PROJECT_RULES match=lexical\nUser stated: For bocrs we use birch.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"6eff0207\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For bocrs we use birch.\",\"session\":\"01a2c2ed-67b6-7746-807a-940ffc60a91c\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:52:35.434Z"
+  }
+ },
+ "seconds": 94.3
+}

@@ -1,0 +1,57 @@
+{
+ "label": "probe-late-k",
+ "began": "2026-12-29T17:21:06.490Z",
+ "tries": [
+  {
+   "topic": "klate01",
+   "delta": -15,
+   "at": "17:21:13.040",
+   "before": [
+    "mem_ddbbf3e70be69e51cf2bbb8d87866238 block: User stated: For klate01 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_d07f059b5e74d1ffd069c5cb114eac64 block: User stated: For klate01 we use cedar."
+   ],
+   "captures": [
+    "17:21:13.131 pi {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For klate01 we use birch.\",\"quote\":\"For klate01 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:21:13.187 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For klate01 we use cedar.\",\"quote\":\"For klate01 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "klate02",
+   "delta": -20,
+   "at": "17:21:18.802",
+   "before": [
+    "mem_a6411348c4ba19088473259d869d592b block: User stated: For klate02 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_2ae5bbf12d50d09f7e416b0e73759dfd block: User stated: For klate02 we use birch."
+   ],
+   "captures": [
+    "17:21:18.890 pi {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For klate02 we use birch.\",\"quote\":\"For klate02 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:21:18.923 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For klate02 we use cedar.\",\"quote\":\"For klate02 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  }
+ ],
+ "found": "klate02",
+ "idleWatch": [
+  "5 s idle: [\"birch\"] mem_2ae5bbf12d50d09f7e416b0e73759dfd block: User stated: For klate02 we use birch.",
+  "11 s idle: [\"birch\"] mem_2ae5bbf12d50d09f7e416b0e73759dfd block: User stated: For klate02 we use birch.",
+  "16 s idle: [\"birch\"] mem_2ae5bbf12d50d09f7e416b0e73759dfd block: User stated: For klate02 we use birch.",
+  "21 s idle: [\"birch\"] mem_2ae5bbf12d50d09f7e416b0e73759dfd block: User stated: For klate02 we use birch."
+ ],
+ "afterIdle": [
+  "17:21:45.510 nothing typed: [\"birch\"] mem_2ae5bbf12d50d09f7e416b0e73759dfd block: User stated: For klate02 we use birch.",
+  "17:21:48.381 the Pi window typed a newer correction, dusk: [\"dusk\"] mem_5930cd6e5667ff94aee20a406de6477e block: User stated: For klate02 we use dusk.",
+  "17:21:48.382 restart: exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_gene",
+  "17:21:53.452 the daemon was restarted (eidnara daemon restart): [\"dusk\"] mem_5930cd6e5667ff94aee20a406de6477e block: User stated: For klate02 we use dusk.",
+  "17:21:56.430 the Pi window typed an unrelated line: [\"dusk\"] mem_5930cd6e5667ff94aee20a406de6477e block: User stated: For klate02 we use dusk.",
+  "17:22:01.230 a new OpenCode window typed an unrelated line: [\"cedar\"] mem_458ad9166369a9beb2a941ac307d176b block: User stated: For klate02 we use cedar.",
+  "17:22:04.707 the OpenCode window that typed the correction typed an unrelated line (answered: The weather is fine.): [\"cedar\"] mem_458ad9166369a9beb2a941ac307d176b block: User stated: For klate02 we use cedar."
+ ],
+ "toldPi": [],
+ "toldOc": [],
+ "show": "[notify] ## Eidnara Memory\n\n- mem_458ad9166369a9beb2a941ac307d176b\n  block: User stated: For klate02 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d2e17e8ffelRtm3IGb7S2A14\n  message: msg_2c2d219d60014NUyAOTmqKzkL7\n  quoted sentence: \"For klate02 we use cedar.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+}

@@ -1,0 +1,263 @@
+{
+ "label": "probe-late-p",
+ "began": "2026-12-29T17:37:34.046Z",
+ "tries": [
+  {
+   "topic": "plate01",
+   "delta": -15,
+   "at": "17:37:39.951",
+   "before": [
+    "mem_2cbf16714c83806e407110af646fef6d block: User stated: For plate01 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_7a45c6d6a3c913f71dc33bea7db5e871 block: User stated: For plate01 we use birch.",
+    "mem_d2fe167f1a1685f2736dfc78aa2d5d94 block: User stated: For plate01 we use cedar."
+   ],
+   "captures": [
+    "17:37:40.034 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate01 we use cedar.\",\"quote\":\"For plate01 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": false
+  },
+  {
+   "topic": "plate02",
+   "delta": -20,
+   "at": "17:37:45.732",
+   "before": [
+    "mem_e5ba915aeae225b16b7cdcc984943251 block: User stated: For plate02 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_1b9f96a5604f071a11cc677bfec93d42 block: User stated: For plate02 we use birch."
+   ],
+   "captures": [
+    "17:37:45.776 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate02 we use cedar.\",\"quote\":\"For plate02 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:37:45.812 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate02 we use birch.\",\"quote\":\"For plate02 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "plate03",
+   "delta": -10,
+   "at": "17:37:51.526",
+   "before": [
+    "mem_eaa40a662eabb4e0d140b687e62101ec block: User stated: For plate03 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_faec6596840356f021e8ca0baf0675ec block: User stated: For plate03 we use birch.",
+    "mem_687efcf01fa8bc61226803c55b4bb717 block: User stated: For plate03 we use cedar."
+   ],
+   "captures": [
+    "17:37:51.605 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate03 we use cedar.\",\"quote\":\"For plate03 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": false
+  },
+  {
+   "topic": "plate04",
+   "delta": -25,
+   "at": "17:37:57.307",
+   "before": [
+    "mem_092ce0a8b1539cdf38de50922e5c9d7b block: User stated: For plate04 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_7feec4c1e81ffb7e20230f276d722783 block: User stated: For plate04 we use birch."
+   ],
+   "captures": [
+    "17:37:57.354 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate04 we use cedar.\",\"quote\":\"For plate04 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:37:57.394 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate04 we use birch.\",\"quote\":\"For plate04 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "plate05",
+   "delta": -5,
+   "at": "17:38:03.113",
+   "before": [
+    "mem_b6ffd2a1c704bd665f2085bf1b7c57eb block: User stated: For plate05 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_4ad2a8adfe1fb86a9cd2040bc712c2ac block: User stated: For plate05 we use birch.",
+    "mem_ba154bbd31db4fe1e1e4fce310091501 block: User stated: For plate05 we use cedar."
+   ],
+   "captures": [
+    "17:38:03.188 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate05 we use cedar.\",\"quote\":\"For plate05 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": false
+  },
+  {
+   "topic": "plate06",
+   "delta": -30,
+   "at": "17:38:08.882",
+   "before": [
+    "mem_cd673b291ffb71342f32debce33b7873 block: User stated: For plate06 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_65ddb56a6ab7e978db86163fe64ebd40 block: User stated: For plate06 we use birch."
+   ],
+   "captures": [
+    "17:38:08.934 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate06 we use cedar.\",\"quote\":\"For plate06 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:38:08.972 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate06 we use birch.\",\"quote\":\"For plate06 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "plate07",
+   "delta": -12,
+   "at": "17:38:14.702",
+   "before": [
+    "mem_4019bef7cd2c605e883df7ef005b525a block: User stated: For plate07 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_a3d37de114268845128808604b6294f9 block: User stated: For plate07 we use birch."
+   ],
+   "captures": [
+    "17:38:14.739 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate07 we use cedar.\",\"quote\":\"For plate07 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:38:14.780 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate07 we use birch.\",\"quote\":\"For plate07 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "plate08",
+   "delta": -18,
+   "at": "17:38:20.485",
+   "before": [
+    "mem_e26eb2ff91b7975799152381020d29f0 block: User stated: For plate08 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_39370666be502bd7adaadc57c2787388 block: User stated: For plate08 we use birch."
+   ],
+   "captures": [
+    "17:38:20.525 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate08 we use cedar.\",\"quote\":\"For plate08 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:38:20.574 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate08 we use birch.\",\"quote\":\"For plate08 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "plate09",
+   "delta": -8,
+   "at": "17:38:26.283",
+   "before": [
+    "mem_126c04bdee24b2593ffdd59394186fae block: User stated: For plate09 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_adec7d0b2149055ef7678d79edae07ab block: User stated: For plate09 we use birch.",
+    "mem_d034828731e52d5dc6c8a4bcc0bbd94d block: User stated: For plate09 we use cedar."
+   ],
+   "captures": [
+    "17:38:26.348 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate09 we use cedar.\",\"quote\":\"For plate09 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": false
+  },
+  {
+   "topic": "plate10",
+   "delta": -22,
+   "at": "17:38:32.063",
+   "before": [
+    "mem_93bff229b4c8f83682e2dbee6a279ebd block: User stated: For plate10 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_838811541306f7548d2d8469f7f63a9a block: User stated: For plate10 we use birch."
+   ],
+   "captures": [
+    "17:38:32.106 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate10 we use cedar.\",\"quote\":\"For plate10 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:38:32.153 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate10 we use birch.\",\"quote\":\"For plate10 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "plate11",
+   "delta": -35,
+   "at": "17:38:37.875",
+   "before": [
+    "mem_c7605827caaecab00cb98102dff68ff7 block: User stated: For plate11 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_c9a12a4c2f7484e7fdf8c49094b0de94 block: User stated: For plate11 we use birch."
+   ],
+   "captures": [
+    "17:38:37.932 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate11 we use cedar.\",\"quote\":\"For plate11 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:38:37.972 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate11 we use birch.\",\"quote\":\"For plate11 we use birch.\",\"lifetime\":\"las"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "plate12",
+   "delta": -40,
+   "at": "17:38:43.713",
+   "before": [
+    "mem_555e2cc78923c54f18322a96258c0421 block: User stated: For plate12 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_6de9ca64b7576c27fa932a0a82ae26f3 block: User stated: For plate12 we use birch."
+   ],
+   "captures": [
+    "17:38:43.775 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate12 we use cedar.\",\"quote\":\"For plate12 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:38:43.815 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate12 we use birch.\",\"quote\":\"For plate12 we use birch.\",\"lifetime\":\"las"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "plate13",
+   "delta": 0,
+   "at": "17:38:49.561",
+   "before": [
+    "mem_f0a683212aaa3eeb6011af4c6b8e77d4 block: User stated: For plate13 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_56fa550fcf84d946b440dbf8a0bc5be7 block: User stated: For plate13 we use birch.",
+    "mem_e6365f45ce60e31798694a7466850c86 block: User stated: For plate13 we use cedar."
+   ],
+   "captures": [
+    "17:38:49.647 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate13 we use cedar.\",\"quote\":\"For plate13 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": false
+  },
+  {
+   "topic": "plate14",
+   "delta": -45,
+   "at": "17:38:55.332",
+   "before": [
+    "mem_3d9f1786457471ae23fce873e8b6a655 block: User stated: For plate14 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_42e7384e99ce773b8780528bfe6df846 block: User stated: For plate14 we use birch."
+   ],
+   "captures": [
+    "17:38:55.398 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate14 we use cedar.\",\"quote\":\"For plate14 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:38:55.442 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate14 we use birch.\",\"quote\":\"For plate14 we use birch.\",\"lifetime\":\"las"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "plate15",
+   "delta": -50,
+   "at": "17:39:01.194",
+   "before": [
+    "mem_394a7a5475e88704c00bc74160e8d4db block: User stated: For plate15 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_e04784790148ec789e1a18c70b997bc2 block: User stated: For plate15 we use birch."
+   ],
+   "captures": [
+    "17:39:01.269 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate15 we use cedar.\",\"quote\":\"For plate15 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:39:01.327 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate15 we use birch.\",\"quote\":\"For plate15 we use birch.\",\"lifetime\":\"las"
+   ],
+   "conflict": true
+  },
+  {
+   "topic": "plate16",
+   "delta": -3,
+   "at": "17:39:07.073",
+   "before": [
+    "mem_4981c0a2709e51f7a2acf86cc7c30d48 block: User stated: For plate16 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_6b9702e3129e15cf0509d7cf5776514e block: User stated: For plate16 we use birch.",
+    "mem_571ead82536640240ce4460fa89f37c4 block: User stated: For plate16 we use cedar."
+   ],
+   "captures": [
+    "17:39:07.155 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For plate16 we use cedar.\",\"quote\":\"For plate16 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": false
+  }
+ ],
+ "found": null
+}

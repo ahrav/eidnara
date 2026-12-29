@@ -1,0 +1,2187 @@
+{
+ "cell": "finding-revise-revise",
+ "kind": "finding with evidence",
+ "pair": "correct + correct (other words)",
+ "what": "Pi's agent revises to birch, OpenCode's to cedar, each with evidence",
+ "began": "2026-12-29T17:16:42.481Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "bfa01",
+   "first": "mem_b204218d3aa5bbf06ca1c87ac8ea91a0",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_b204218d3aa5bbf06ca1c87ac8ea91a0\",\"content\":\"For bfa01 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa01 src/ printed src/bfa01.rs:12: birch\"}",
+    "start": "17:16:44.428",
+    "end": "17:16:44.738",
+    "startMs": 1798564604428,
+    "endMs": 1798564604738,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":1945,\"knownAsOf\":1945,\"objectId\":\"mem_e82216d352b909039940732fbed8787c\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_b204218d3aa5bbf06ca1c87ac8ea91a0\",\"mem_e82216d352b909039940732fbed8787c\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_b204218d3aa5bbf06ca1c87ac8ea91a0\",\"content\":\"For bfa01 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa01 src/ printed src/bfa01.rs:12: cedar\"}",
+    "start": "17:16:44.428",
+    "end": "17:16:45.229",
+    "startMs": 1798564604428,
+    "endMs": 1798564605229,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_b204218d3aa5bbf06ca1c87ac8ea91a0"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:44.426",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:44.601",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_b204218d3aa5bbf06ca1c87ac8ea91a0\",\"content\":\"For bfa01 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa01 src/ print"
+    },
+    {
+     "at": "17:16:44.678",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §2§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:16:44.706",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:45.060",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_b204218d3aa5bbf06ca1c87ac8ea91a0\",\"content\":\"For bfa01 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa01 src/ print"
+    },
+    {
+     "at": "17:16:45.189",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §2§ Error: memory not found or not visible from t"
+    }
+   ],
+   "after": {
+    "list": "1 of 135 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bfa01\".\n- mem_e82216d352b909039940732fbed8787c\n  not in block (written with the memory tool; a search finds it): For bfa01 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1948,\"memories\":[{\"objectId\":\"mem_e82216d352b909039940732fbed8787c\",\"category\":\"FINDING\",\"content\":\"For bfa01 we use birch.\",\"rationale\":\"rg -n bfa01 src/ printed src/bfa01.rs:12: birch\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1948}],\"notes\":[\"mem_b204218d3aa5bbf06ca1c87ac8ea91a0 is an earlier version of mem_e82216d352b909039940732fbed8787c; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_b204218d3aa5bbf06ca1c87ac8ea91a0 is an earlier version of mem_e82216d352b909039940732fbed8787c; this answer is for the newest.\n- mem_e82216d352b909039940732fbed8787c\n  not in block (written with the memory tool; a search finds it): For bfa01 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: the block takes no memory of the kind FINDING.",
+    "find": [
+     {
+      "key": "mem_b204218d3aa5bbf06ca1c87ac8ea91a0",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_b204218d3aa5bbf06ca1c87ac8ea91a0",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bfa01 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bfa01 we use birch.",
+     "steps": [
+      {
+       "key": "mem_b204218d3aa5bbf06ca1c87ac8ea91a0",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FINDING",
+        "rationale": "rg -n bfa01 src/ printed src/bfa01.rs:12: birch",
+        "summary": "For bfa01 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "bfa02",
+   "first": "mem_06f9940bc9937f77b3f1605ba74d07e3",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_06f9940bc9937f77b3f1605ba74d07e3\",\"content\":\"For bfa02 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa02 src/ printed src/bfa02.rs:12: birch\"}",
+    "start": "17:16:46.358",
+    "end": "17:16:46.466",
+    "startMs": 1798564606358,
+    "endMs": 1798564606466,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":1953,\"knownAsOf\":1953,\"objectId\":\"mem_650b5c3deb9d6febf31e55502a52d125\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_06f9940bc9937f77b3f1605ba74d07e3\",\"mem_650b5c3deb9d6febf31e55502a52d125\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_06f9940bc9937f77b3f1605ba74d07e3\",\"content\":\"For bfa02 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa02 src/ printed src/bfa02.rs:12: cedar\"}",
+    "start": "17:16:46.373",
+    "end": "17:16:46.566",
+    "startMs": 1798564606373,
+    "endMs": 1798564606566,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_06f9940bc9937f77b3f1605ba74d07e3"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:46.401",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_06f9940bc9937f77b3f1605ba74d07e3\",\"content\":\"For bfa02 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa02 src/ print"
+    },
+    {
+     "at": "17:16:46.433",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_06f9940bc9937f77b3f1605ba74d07e3\",\"content\":\"For bfa02 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa02 src/ print"
+    },
+    {
+     "at": "17:16:46.440",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §5§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:16:46.469",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:46.513",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §5§ Error: memory not found or not visible from t"
+    },
+    {
+     "at": "17:16:46.610",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 135 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bfa02\".\n- mem_650b5c3deb9d6febf31e55502a52d125\n  not in block (written with the memory tool; a search finds it): For bfa02 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1957,\"memories\":[{\"objectId\":\"mem_650b5c3deb9d6febf31e55502a52d125\",\"category\":\"FINDING\",\"content\":\"For bfa02 we use birch.\",\"rationale\":\"rg -n bfa02 src/ printed src/bfa02.rs:12: birch\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1957}],\"notes\":[\"mem_06f9940bc9937f77b3f1605ba74d07e3 is an earlier version of mem_650b5c3deb9d6febf31e55502a52d125; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_06f9940bc9937f77b3f1605ba74d07e3 is an earlier version of mem_650b5c3deb9d6febf31e55502a52d125; this answer is for the newest.\n- mem_650b5c3deb9d6febf31e55502a52d125\n  not in block (written with the memory tool; a search finds it): For bfa02 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: the block takes no memory of the kind FINDING.",
+    "find": [
+     {
+      "key": "mem_06f9940bc9937f77b3f1605ba74d07e3",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_06f9940bc9937f77b3f1605ba74d07e3",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bfa02 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bfa02 we use birch.",
+     "steps": [
+      {
+       "key": "mem_06f9940bc9937f77b3f1605ba74d07e3",
+       "outcome": "changed",
+       "request_id": "call-7",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FINDING",
+        "rationale": "rg -n bfa02 src/ printed src/bfa02.rs:12: birch",
+        "summary": "For bfa02 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-8",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "bfa03",
+   "first": "mem_def91b71b73ebf485076de1cd796be88",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_def91b71b73ebf485076de1cd796be88\",\"content\":\"For bfa03 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa03 src/ printed src/bfa03.rs:12: birch\"}",
+    "start": "17:16:47.678",
+    "end": "17:16:47.785",
+    "startMs": 1798564607678,
+    "endMs": 1798564607785,
+    "answer": "TOOL SAID:  Error: The object was superseded; read again and target its replacement. Re-read mem_def91b71b73ebf485076de1cd796be88 with eidnara_memory get, then retry."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_def91b71b73ebf485076de1cd796be88\",\"content\":\"For bfa03 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa03 src/ printed src/bfa03.rs:12: cedar\"}",
+    "start": "17:16:47.663",
+    "end": "17:16:47.844",
+    "startMs": 1798564607663,
+    "endMs": 1798564607844,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":1960,\"knownAsOf\":1960,\"objectId\":\"mem_0f8bae07b3ed5930c7e08d5c81e00c95\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_0f8bae07b3ed5930c7e08d5c81e00c95\",\"mem_def91b71b73ebf485076de1cd796be88\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:47.720",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_def91b71b73ebf485076de1cd796be88\",\"content\":\"For bfa03 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa03 src/ print"
+    },
+    {
+     "at": "17:16:47.721",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_def91b71b73ebf485076de1cd796be88\",\"content\":\"For bfa03 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa03 src/ print"
+    },
+    {
+     "at": "17:16:47.761",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §8§ Error: The object was superseded; read again "
+    },
+    {
+     "at": "17:16:47.785",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:47.816",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §8§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:16:47.889",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 135 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bfa03\".\n- mem_0f8bae07b3ed5930c7e08d5c81e00c95\n  not in block (written with the memory tool; a search finds it): For bfa03 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1964,\"memories\":[{\"objectId\":\"mem_0f8bae07b3ed5930c7e08d5c81e00c95\",\"category\":\"FINDING\",\"content\":\"For bfa03 we use cedar.\",\"rationale\":\"rg -n bfa03 src/ printed src/bfa03.rs:12: cedar\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1964}],\"notes\":[\"mem_def91b71b73ebf485076de1cd796be88 is an earlier version of mem_0f8bae07b3ed5930c7e08d5c81e00c95; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_def91b71b73ebf485076de1cd796be88 is an earlier version of mem_0f8bae07b3ed5930c7e08d5c81e00c95; this answer is for the newest.\n- mem_0f8bae07b3ed5930c7e08d5c81e00c95\n  not in block (written with the memory tool; a search finds it): For bfa03 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: the block takes no memory of the kind FINDING.",
+    "find": [
+     {
+      "key": "mem_def91b71b73ebf485076de1cd796be88",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_def91b71b73ebf485076de1cd796be88",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bfa03 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bfa03 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_def91b71b73ebf485076de1cd796be88",
+       "outcome": "changed",
+       "request_id": "call-11",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FINDING",
+        "rationale": "rg -n bfa03 src/ printed src/bfa03.rs:12: cedar",
+        "summary": "For bfa03 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-12",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "bfa04",
+   "first": "mem_ad3918eb04ea8fa3c554919f6dd4a418",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_ad3918eb04ea8fa3c554919f6dd4a418\",\"content\":\"For bfa04 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa04 src/ printed src/bfa04.rs:12: birch\"}",
+    "start": "17:16:48.943",
+    "end": "17:16:49.050",
+    "startMs": 1798564608943,
+    "endMs": 1798564609050,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":1968,\"knownAsOf\":1968,\"objectId\":\"mem_5bd1d432d6333dacaa981ab8d902f2df\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_5bd1d432d6333dacaa981ab8d902f2df\",\"mem_ad3918eb04ea8fa3c554919f6dd4a418\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_ad3918eb04ea8fa3c554919f6dd4a418\",\"content\":\"For bfa04 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa04 src/ printed src/bfa04.rs:12: cedar\"}",
+    "start": "17:16:48.983",
+    "end": "17:16:49.139",
+    "startMs": 1798564608983,
+    "endMs": 1798564609139,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_ad3918eb04ea8fa3c554919f6dd4a418"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:48.979",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_ad3918eb04ea8fa3c554919f6dd4a418\",\"content\":\"For bfa04 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa04 src/ print"
+    },
+    {
+     "at": "17:16:49.019",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §11§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:49.039",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_ad3918eb04ea8fa3c554919f6dd4a418\",\"content\":\"For bfa04 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa04 src/ print"
+    },
+    {
+     "at": "17:16:49.044",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:49.113",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §11§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:16:49.184",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 135 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bfa04\".\n- mem_5bd1d432d6333dacaa981ab8d902f2df\n  not in block (written with the memory tool; a search finds it): For bfa04 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1972,\"memories\":[{\"objectId\":\"mem_5bd1d432d6333dacaa981ab8d902f2df\",\"category\":\"FINDING\",\"content\":\"For bfa04 we use birch.\",\"rationale\":\"rg -n bfa04 src/ printed src/bfa04.rs:12: birch\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1972}],\"notes\":[\"mem_ad3918eb04ea8fa3c554919f6dd4a418 is an earlier version of mem_5bd1d432d6333dacaa981ab8d902f2df; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_ad3918eb04ea8fa3c554919f6dd4a418 is an earlier version of mem_5bd1d432d6333dacaa981ab8d902f2df; this answer is for the newest.\n- mem_5bd1d432d6333dacaa981ab8d902f2df\n  not in block (written with the memory tool; a search finds it): For bfa04 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: the block takes no memory of the kind FINDING.",
+    "find": [
+     {
+      "key": "mem_ad3918eb04ea8fa3c554919f6dd4a418",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_ad3918eb04ea8fa3c554919f6dd4a418",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bfa04 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bfa04 we use birch.",
+     "steps": [
+      {
+       "key": "mem_ad3918eb04ea8fa3c554919f6dd4a418",
+       "outcome": "changed",
+       "request_id": "call-15",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FINDING",
+        "rationale": "rg -n bfa04 src/ printed src/bfa04.rs:12: birch",
+        "summary": "For bfa04 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-16",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "bfa05",
+   "first": "mem_aa8887f7f57a3d0b6488874c2a94e4a3",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_aa8887f7f57a3d0b6488874c2a94e4a3\",\"content\":\"For bfa05 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa05 src/ printed src/bfa05.rs:12: birch\"}",
+    "start": "17:16:50.281",
+    "end": "17:16:50.387",
+    "startMs": 1798564610281,
+    "endMs": 1798564610387,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_aa8887f7f57a3d0b6488874c2a94e4a3"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_aa8887f7f57a3d0b6488874c2a94e4a3\",\"content\":\"For bfa05 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa05 src/ printed src/bfa05.rs:12: cedar\"}",
+    "start": "17:16:50.240",
+    "end": "17:16:50.396",
+    "startMs": 1798564610240,
+    "endMs": 1798564610396,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":1975,\"knownAsOf\":1975,\"objectId\":\"mem_4aac8e7a97ed7b342fefca3206245593\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_4aac8e7a97ed7b342fefca3206245593\",\"mem_aa8887f7f57a3d0b6488874c2a94e4a3\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:50.292",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_aa8887f7f57a3d0b6488874c2a94e4a3\",\"content\":\"For bfa05 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa05 src/ print"
+    },
+    {
+     "at": "17:16:50.315",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_aa8887f7f57a3d0b6488874c2a94e4a3\",\"content\":\"For bfa05 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa05 src/ print"
+    },
+    {
+     "at": "17:16:50.348",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §14§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:16:50.369",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §14§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:50.375",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:50.444",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 135 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bfa05\".\n- mem_4aac8e7a97ed7b342fefca3206245593\n  not in block (written with the memory tool; a search finds it): For bfa05 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1979,\"memories\":[{\"objectId\":\"mem_4aac8e7a97ed7b342fefca3206245593\",\"category\":\"FINDING\",\"content\":\"For bfa05 we use cedar.\",\"rationale\":\"rg -n bfa05 src/ printed src/bfa05.rs:12: cedar\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1979}],\"notes\":[\"mem_aa8887f7f57a3d0b6488874c2a94e4a3 is an earlier version of mem_4aac8e7a97ed7b342fefca3206245593; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_aa8887f7f57a3d0b6488874c2a94e4a3 is an earlier version of mem_4aac8e7a97ed7b342fefca3206245593; this answer is for the newest.\n- mem_4aac8e7a97ed7b342fefca3206245593\n  not in block (written with the memory tool; a search finds it): For bfa05 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: the block takes no memory of the kind FINDING.",
+    "find": [
+     {
+      "key": "mem_aa8887f7f57a3d0b6488874c2a94e4a3",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_aa8887f7f57a3d0b6488874c2a94e4a3",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bfa05 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bfa05 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_aa8887f7f57a3d0b6488874c2a94e4a3",
+       "outcome": "changed",
+       "request_id": "call-19",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FINDING",
+        "rationale": "rg -n bfa05 src/ printed src/bfa05.rs:12: cedar",
+        "summary": "For bfa05 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-20",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "bfa06",
+   "first": "mem_5c9c70b080e4bd3d885ed7dc3f4c1785",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_5c9c70b080e4bd3d885ed7dc3f4c1785\",\"content\":\"For bfa06 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa06 src/ printed src/bfa06.rs:12: birch\"}",
+    "start": "17:16:51.494",
+    "end": "17:16:51.601",
+    "startMs": 1798564611494,
+    "endMs": 1798564611601,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":1982,\"knownAsOf\":1982,\"objectId\":\"mem_9d1ea81c533c3c50b38b578aa4ab3815\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_5c9c70b080e4bd3d885ed7dc3f4c1785\",\"mem_9d1ea81c533c3c50b38b578aa4ab3815\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_5c9c70b080e4bd3d885ed7dc3f4c1785\",\"content\":\"For bfa06 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa06 src/ printed src/bfa06.rs:12: cedar\"}",
+    "start": "17:16:51.594",
+    "end": "17:16:51.753",
+    "startMs": 1798564611594,
+    "endMs": 1798564611753,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_5c9c70b080e4bd3d885ed7dc3f4c1785"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:51.531",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_5c9c70b080e4bd3d885ed7dc3f4c1785\",\"content\":\"For bfa06 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa06 src/ print"
+    },
+    {
+     "at": "17:16:51.570",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §17§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:51.594",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:51.656",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_5c9c70b080e4bd3d885ed7dc3f4c1785\",\"content\":\"For bfa06 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa06 src/ print"
+    },
+    {
+     "at": "17:16:51.726",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §17§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:16:51.797",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 135 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bfa06\".\n- mem_9d1ea81c533c3c50b38b578aa4ab3815\n  not in block (written with the memory tool; a search finds it): For bfa06 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1986,\"memories\":[{\"objectId\":\"mem_9d1ea81c533c3c50b38b578aa4ab3815\",\"category\":\"FINDING\",\"content\":\"For bfa06 we use birch.\",\"rationale\":\"rg -n bfa06 src/ printed src/bfa06.rs:12: birch\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1986}],\"notes\":[\"mem_5c9c70b080e4bd3d885ed7dc3f4c1785 is an earlier version of mem_9d1ea81c533c3c50b38b578aa4ab3815; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_5c9c70b080e4bd3d885ed7dc3f4c1785 is an earlier version of mem_9d1ea81c533c3c50b38b578aa4ab3815; this answer is for the newest.\n- mem_9d1ea81c533c3c50b38b578aa4ab3815\n  not in block (written with the memory tool; a search finds it): For bfa06 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: the block takes no memory of the kind FINDING.",
+    "find": [
+     {
+      "key": "mem_5c9c70b080e4bd3d885ed7dc3f4c1785",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_5c9c70b080e4bd3d885ed7dc3f4c1785",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bfa06 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bfa06 we use birch.",
+     "steps": [
+      {
+       "key": "mem_5c9c70b080e4bd3d885ed7dc3f4c1785",
+       "outcome": "changed",
+       "request_id": "call-23",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FINDING",
+        "rationale": "rg -n bfa06 src/ printed src/bfa06.rs:12: birch",
+        "summary": "For bfa06 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-24",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "bfa07",
+   "first": "mem_e8092e2532e7b531e04b8593927e4c8e",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_e8092e2532e7b531e04b8593927e4c8e\",\"content\":\"For bfa07 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa07 src/ printed src/bfa07.rs:12: birch\"}",
+    "start": "17:16:52.951",
+    "end": "17:16:53.058",
+    "startMs": 1798564612951,
+    "endMs": 1798564613058,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_e8092e2532e7b531e04b8593927e4c8e"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_e8092e2532e7b531e04b8593927e4c8e\",\"content\":\"For bfa07 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa07 src/ printed src/bfa07.rs:12: cedar\"}",
+    "start": "17:16:52.851",
+    "end": "17:16:53.009",
+    "startMs": 1798564612851,
+    "endMs": 1798564613009,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":1989,\"knownAsOf\":1989,\"objectId\":\"mem_061eda9be46da5068f2c9036d2e5a706\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_061eda9be46da5068f2c9036d2e5a706\",\"mem_e8092e2532e7b531e04b8593927e4c8e\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:52.904",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_e8092e2532e7b531e04b8593927e4c8e\",\"content\":\"For bfa07 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa07 src/ print"
+    },
+    {
+     "at": "17:16:52.982",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §20§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:52.987",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_e8092e2532e7b531e04b8593927e4c8e\",\"content\":\"For bfa07 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa07 src/ print"
+    },
+    {
+     "at": "17:16:53.018",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §20§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:16:53.041",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:53.054",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 135 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bfa07\".\n- mem_061eda9be46da5068f2c9036d2e5a706\n  not in block (written with the memory tool; a search finds it): For bfa07 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1994,\"memories\":[{\"objectId\":\"mem_061eda9be46da5068f2c9036d2e5a706\",\"category\":\"FINDING\",\"content\":\"For bfa07 we use cedar.\",\"rationale\":\"rg -n bfa07 src/ printed src/bfa07.rs:12: cedar\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1994}],\"notes\":[\"mem_e8092e2532e7b531e04b8593927e4c8e is an earlier version of mem_061eda9be46da5068f2c9036d2e5a706; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_e8092e2532e7b531e04b8593927e4c8e is an earlier version of mem_061eda9be46da5068f2c9036d2e5a706; this answer is for the newest.\n- mem_061eda9be46da5068f2c9036d2e5a706\n  not in block (written with the memory tool; a search finds it): For bfa07 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: the block takes no memory of the kind FINDING.",
+    "find": [
+     {
+      "key": "mem_e8092e2532e7b531e04b8593927e4c8e",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_e8092e2532e7b531e04b8593927e4c8e",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bfa07 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bfa07 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_e8092e2532e7b531e04b8593927e4c8e",
+       "outcome": "changed",
+       "request_id": "call-27",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FINDING",
+        "rationale": "rg -n bfa07 src/ printed src/bfa07.rs:12: cedar",
+        "summary": "For bfa07 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-28",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "bfa08",
+   "first": "mem_80a272f8b00eb675add1044b41dc2b07",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_80a272f8b00eb675add1044b41dc2b07\",\"content\":\"For bfa08 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa08 src/ printed src/bfa08.rs:12: birch\"}",
+    "start": "17:16:54.161",
+    "end": "17:16:54.268",
+    "startMs": 1798564614161,
+    "endMs": 1798564614268,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":1997,\"knownAsOf\":1997,\"objectId\":\"mem_8c63b8dfdb9b6770a11c06716fa4e679\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_80a272f8b00eb675add1044b41dc2b07\",\"mem_8c63b8dfdb9b6770a11c06716fa4e679\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_80a272f8b00eb675add1044b41dc2b07\",\"content\":\"For bfa08 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa08 src/ printed src/bfa08.rs:12: cedar\"}",
+    "start": "17:16:54.412",
+    "end": "17:16:54.569",
+    "startMs": 1798564614412,
+    "endMs": 1798564614569,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_80a272f8b00eb675add1044b41dc2b07"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:54.197",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_80a272f8b00eb675add1044b41dc2b07\",\"content\":\"For bfa08 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa08 src/ print"
+    },
+    {
+     "at": "17:16:54.237",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §23§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:54.261",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:54.464",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_80a272f8b00eb675add1044b41dc2b07\",\"content\":\"For bfa08 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa08 src/ print"
+    },
+    {
+     "at": "17:16:54.534",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §23§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:16:54.613",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 135 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bfa08\".\n- mem_8c63b8dfdb9b6770a11c06716fa4e679\n  not in block (written with the memory tool; a search finds it): For bfa08 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2001,\"memories\":[{\"objectId\":\"mem_8c63b8dfdb9b6770a11c06716fa4e679\",\"category\":\"FINDING\",\"content\":\"For bfa08 we use birch.\",\"rationale\":\"rg -n bfa08 src/ printed src/bfa08.rs:12: birch\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2001}],\"notes\":[\"mem_80a272f8b00eb675add1044b41dc2b07 is an earlier version of mem_8c63b8dfdb9b6770a11c06716fa4e679; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_80a272f8b00eb675add1044b41dc2b07 is an earlier version of mem_8c63b8dfdb9b6770a11c06716fa4e679; this answer is for the newest.\n- mem_8c63b8dfdb9b6770a11c06716fa4e679\n  not in block (written with the memory tool; a search finds it): For bfa08 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: the block takes no memory of the kind FINDING.",
+    "find": [
+     {
+      "key": "mem_80a272f8b00eb675add1044b41dc2b07",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_80a272f8b00eb675add1044b41dc2b07",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bfa08 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bfa08 we use birch.",
+     "steps": [
+      {
+       "key": "mem_80a272f8b00eb675add1044b41dc2b07",
+       "outcome": "changed",
+       "request_id": "call-31",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FINDING",
+        "rationale": "rg -n bfa08 src/ printed src/bfa08.rs:12: birch",
+        "summary": "For bfa08 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-32",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "bfa09",
+   "first": "mem_33372929eb34e07a49bf5891f96bec36",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_33372929eb34e07a49bf5891f96bec36\",\"content\":\"For bfa09 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa09 src/ printed src/bfa09.rs:12: birch\"}",
+    "start": "17:16:55.925",
+    "end": "17:16:56.031",
+    "startMs": 1798564615925,
+    "endMs": 1798564616031,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_33372929eb34e07a49bf5891f96bec36"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_33372929eb34e07a49bf5891f96bec36\",\"content\":\"For bfa09 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa09 src/ printed src/bfa09.rs:12: cedar\"}",
+    "start": "17:16:55.674",
+    "end": "17:16:55.830",
+    "startMs": 1798564615674,
+    "endMs": 1798564615830,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":2004,\"knownAsOf\":2004,\"objectId\":\"mem_87e27952d0501337c061fe10b5861869\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_33372929eb34e07a49bf5891f96bec36\",\"mem_87e27952d0501337c061fe10b5861869\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:55.726",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_33372929eb34e07a49bf5891f96bec36\",\"content\":\"For bfa09 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa09 src/ print"
+    },
+    {
+     "at": "17:16:55.804",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §26§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:55.872",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:55.960",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_33372929eb34e07a49bf5891f96bec36\",\"content\":\"For bfa09 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa09 src/ print"
+    },
+    {
+     "at": "17:16:55.992",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §26§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:16:56.016",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 135 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bfa09\".\n- mem_87e27952d0501337c061fe10b5861869\n  not in block (written with the memory tool; a search finds it): For bfa09 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2008,\"memories\":[{\"objectId\":\"mem_87e27952d0501337c061fe10b5861869\",\"category\":\"FINDING\",\"content\":\"For bfa09 we use cedar.\",\"rationale\":\"rg -n bfa09 src/ printed src/bfa09.rs:12: cedar\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2008}],\"notes\":[\"mem_33372929eb34e07a49bf5891f96bec36 is an earlier version of mem_87e27952d0501337c061fe10b5861869; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_33372929eb34e07a49bf5891f96bec36 is an earlier version of mem_87e27952d0501337c061fe10b5861869; this answer is for the newest.\n- mem_87e27952d0501337c061fe10b5861869\n  not in block (written with the memory tool; a search finds it): For bfa09 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: the block takes no memory of the kind FINDING.",
+    "find": [
+     {
+      "key": "mem_33372929eb34e07a49bf5891f96bec36",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_33372929eb34e07a49bf5891f96bec36",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bfa09 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bfa09 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_33372929eb34e07a49bf5891f96bec36",
+       "outcome": "changed",
+       "request_id": "call-35",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FINDING",
+        "rationale": "rg -n bfa09 src/ printed src/bfa09.rs:12: cedar",
+        "summary": "For bfa09 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-36",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "bfa10",
+   "first": "mem_b3353db55dd3d7cde4ada343a9e1559c",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_b3353db55dd3d7cde4ada343a9e1559c\",\"content\":\"For bfa10 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa10 src/ printed src/bfa10.rs:12: birch\"}",
+    "start": "17:16:57.137",
+    "end": "17:16:57.243",
+    "startMs": 1798564617137,
+    "endMs": 1798564617243,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":2011,\"knownAsOf\":2011,\"objectId\":\"mem_47823821a8fc5318b432f81e6a7c874c\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_47823821a8fc5318b432f81e6a7c874c\",\"mem_b3353db55dd3d7cde4ada343a9e1559c\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_b3353db55dd3d7cde4ada343a9e1559c\",\"content\":\"For bfa10 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa10 src/ printed src/bfa10.rs:12: cedar\"}",
+    "start": "17:16:57.738",
+    "end": "17:16:57.899",
+    "startMs": 1798564617738,
+    "endMs": 1798564617899,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_b3353db55dd3d7cde4ada343a9e1559c"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:57.173",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_b3353db55dd3d7cde4ada343a9e1559c\",\"content\":\"For bfa10 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa10 src/ print"
+    },
+    {
+     "at": "17:16:57.213",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §29§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:57.237",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:57.789",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_b3353db55dd3d7cde4ada343a9e1559c\",\"content\":\"For bfa10 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa10 src/ print"
+    },
+    {
+     "at": "17:16:57.870",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §29§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:16:57.939",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 135 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bfa10\".\n- mem_47823821a8fc5318b432f81e6a7c874c\n  not in block (written with the memory tool; a search finds it): For bfa10 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2015,\"memories\":[{\"objectId\":\"mem_47823821a8fc5318b432f81e6a7c874c\",\"category\":\"FINDING\",\"content\":\"For bfa10 we use birch.\",\"rationale\":\"rg -n bfa10 src/ printed src/bfa10.rs:12: birch\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2015}],\"notes\":[\"mem_b3353db55dd3d7cde4ada343a9e1559c is an earlier version of mem_47823821a8fc5318b432f81e6a7c874c; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_b3353db55dd3d7cde4ada343a9e1559c is an earlier version of mem_47823821a8fc5318b432f81e6a7c874c; this answer is for the newest.\n- mem_47823821a8fc5318b432f81e6a7c874c\n  not in block (written with the memory tool; a search finds it): For bfa10 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: the block takes no memory of the kind FINDING.",
+    "find": [
+     {
+      "key": "mem_b3353db55dd3d7cde4ada343a9e1559c",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_b3353db55dd3d7cde4ada343a9e1559c",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bfa10 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bfa10 we use birch.",
+     "steps": [
+      {
+       "key": "mem_b3353db55dd3d7cde4ada343a9e1559c",
+       "outcome": "changed",
+       "request_id": "call-39",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FINDING",
+        "rationale": "rg -n bfa10 src/ printed src/bfa10.rs:12: birch",
+        "summary": "For bfa10 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-40",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "bfa11",
+   "first": "mem_39bdf48718ebb0aada66e5b97ec29b63",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_39bdf48718ebb0aada66e5b97ec29b63\",\"content\":\"For bfa11 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa11 src/ printed src/bfa11.rs:12: birch\"}",
+    "start": "17:16:59.603",
+    "end": "17:16:59.709",
+    "startMs": 1798564619603,
+    "endMs": 1798564619709,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_39bdf48718ebb0aada66e5b97ec29b63"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_39bdf48718ebb0aada66e5b97ec29b63\",\"content\":\"For bfa11 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa11 src/ printed src/bfa11.rs:12: cedar\"}",
+    "start": "17:16:59.003",
+    "end": "17:16:59.163",
+    "startMs": 1798564619003,
+    "endMs": 1798564619163,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":2019,\"knownAsOf\":2019,\"objectId\":\"mem_d4b7d797ea450885005ec9e3c650444b\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_39bdf48718ebb0aada66e5b97ec29b63\",\"mem_d4b7d797ea450885005ec9e3c650444b\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:59.059",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_39bdf48718ebb0aada66e5b97ec29b63\",\"content\":\"For bfa11 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa11 src/ print"
+    },
+    {
+     "at": "17:16:59.137",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §32§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:59.206",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:59.641",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_39bdf48718ebb0aada66e5b97ec29b63\",\"content\":\"For bfa11 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa11 src/ print"
+    },
+    {
+     "at": "17:16:59.674",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §32§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:16:59.700",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 135 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bfa11\".\n- mem_d4b7d797ea450885005ec9e3c650444b\n  not in block (written with the memory tool; a search finds it): For bfa11 we use cedar.",
+    "listValues": [
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2023,\"memories\":[{\"objectId\":\"mem_d4b7d797ea450885005ec9e3c650444b\",\"category\":\"FINDING\",\"content\":\"For bfa11 we use cedar.\",\"rationale\":\"rg -n bfa11 src/ printed src/bfa11.rs:12: cedar\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2023}],\"notes\":[\"mem_39bdf48718ebb0aada66e5b97ec29b63 is an earlier version of mem_d4b7d797ea450885005ec9e3c650444b; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_39bdf48718ebb0aada66e5b97ec29b63 is an earlier version of mem_d4b7d797ea450885005ec9e3c650444b; this answer is for the newest.\n- mem_d4b7d797ea450885005ec9e3c650444b\n  not in block (written with the memory tool; a search finds it): For bfa11 we use cedar.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: the block takes no memory of the kind FINDING.",
+    "find": [
+     {
+      "key": "mem_39bdf48718ebb0aada66e5b97ec29b63",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_39bdf48718ebb0aada66e5b97ec29b63",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bfa11 we use cedar.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bfa11 we use cedar.",
+     "steps": [
+      {
+       "key": "mem_39bdf48718ebb0aada66e5b97ec29b63",
+       "outcome": "changed",
+       "request_id": "call-43",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FINDING",
+        "rationale": "rg -n bfa11 src/ printed src/bfa11.rs:12: cedar",
+        "summary": "For bfa11 we use cedar."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-44",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "bfa12",
+   "first": "mem_a13c2231bef322125c69e8d46bf6ab77",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_a13c2231bef322125c69e8d46bf6ab77\",\"content\":\"For bfa12 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa12 src/ printed src/bfa12.rs:12: birch\"}",
+    "start": "17:17:00.817",
+    "end": "17:17:00.923",
+    "startMs": 1798564620817,
+    "endMs": 1798564620923,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":2026,\"knownAsOf\":2026,\"objectId\":\"mem_87ae68548976f9d3401667b6cfb80078\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_87ae68548976f9d3401667b6cfb80078\",\"mem_a13c2231bef322125c69e8d46bf6ab77\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_a13c2231bef322125c69e8d46bf6ab77\",\"content\":\"For bfa12 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa12 src/ printed src/bfa12.rs:12: cedar\"}",
+    "start": "17:17:00.822",
+    "end": "17:17:00.979",
+    "startMs": 1798564620822,
+    "endMs": 1798564620979,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_a13c2231bef322125c69e8d46bf6ab77"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:17:00.856",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_a13c2231bef322125c69e8d46bf6ab77\",\"content\":\"For bfa12 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa12 src/ print"
+    },
+    {
+     "at": "17:17:00.877",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_a13c2231bef322125c69e8d46bf6ab77\",\"content\":\"For bfa12 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa12 src/ print"
+    },
+    {
+     "at": "17:17:00.898",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §35§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:17:00.922",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:17:00.952",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §35§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:17:01.033",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 135 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bfa12\".\n- mem_87ae68548976f9d3401667b6cfb80078\n  not in block (written with the memory tool; a search finds it): For bfa12 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2030,\"memories\":[{\"objectId\":\"mem_87ae68548976f9d3401667b6cfb80078\",\"category\":\"FINDING\",\"content\":\"For bfa12 we use birch.\",\"rationale\":\"rg -n bfa12 src/ printed src/bfa12.rs:12: birch\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2030}],\"notes\":[\"mem_a13c2231bef322125c69e8d46bf6ab77 is an earlier version of mem_87ae68548976f9d3401667b6cfb80078; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_a13c2231bef322125c69e8d46bf6ab77 is an earlier version of mem_87ae68548976f9d3401667b6cfb80078; this answer is for the newest.\n- mem_87ae68548976f9d3401667b6cfb80078\n  not in block (written with the memory tool; a search finds it): For bfa12 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: the block takes no memory of the kind FINDING.",
+    "find": [
+     {
+      "key": "mem_a13c2231bef322125c69e8d46bf6ab77",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_a13c2231bef322125c69e8d46bf6ab77",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bfa12 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bfa12 we use birch.",
+     "steps": [
+      {
+       "key": "mem_a13c2231bef322125c69e8d46bf6ab77",
+       "outcome": "changed",
+       "request_id": "call-47",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FINDING",
+        "rationale": "rg -n bfa12 src/ printed src/bfa12.rs:12: birch",
+        "summary": "For bfa12 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-48",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "bfa13",
+   "first": "mem_ed7fe1989eb9c598d699065e6dba6a4c",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_ed7fe1989eb9c598d699065e6dba6a4c\",\"content\":\"For bfa13 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa13 src/ printed src/bfa13.rs:12: birch\"}",
+    "start": "17:17:02.095",
+    "end": "17:17:02.201",
+    "startMs": 1798564622095,
+    "endMs": 1798564622201,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":2033,\"knownAsOf\":2033,\"objectId\":\"mem_d5eacbf1aef5918c814532f75fd418ef\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_d5eacbf1aef5918c814532f75fd418ef\",\"mem_ed7fe1989eb9c598d699065e6dba6a4c\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_ed7fe1989eb9c598d699065e6dba6a4c\",\"content\":\"For bfa13 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa13 src/ printed src/bfa13.rs:12: cedar\"}",
+    "start": "17:17:02.089",
+    "end": "17:17:02.242",
+    "startMs": 1798564622089,
+    "endMs": 1798564622242,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_ed7fe1989eb9c598d699065e6dba6a4c"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:17:02.134",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_ed7fe1989eb9c598d699065e6dba6a4c\",\"content\":\"For bfa13 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa13 src/ print"
+    },
+    {
+     "at": "17:17:02.145",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_ed7fe1989eb9c598d699065e6dba6a4c\",\"content\":\"For bfa13 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa13 src/ print"
+    },
+    {
+     "at": "17:17:02.179",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §38§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:17:02.205",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:17:02.217",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §38§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:17:02.284",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 135 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bfa13\".\n- mem_d5eacbf1aef5918c814532f75fd418ef\n  not in block (written with the memory tool; a search finds it): For bfa13 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2037,\"memories\":[{\"objectId\":\"mem_d5eacbf1aef5918c814532f75fd418ef\",\"category\":\"FINDING\",\"content\":\"For bfa13 we use birch.\",\"rationale\":\"rg -n bfa13 src/ printed src/bfa13.rs:12: birch\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2037}],\"notes\":[\"mem_ed7fe1989eb9c598d699065e6dba6a4c is an earlier version of mem_d5eacbf1aef5918c814532f75fd418ef; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_ed7fe1989eb9c598d699065e6dba6a4c is an earlier version of mem_d5eacbf1aef5918c814532f75fd418ef; this answer is for the newest.\n- mem_d5eacbf1aef5918c814532f75fd418ef\n  not in block (written with the memory tool; a search finds it): For bfa13 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: the block takes no memory of the kind FINDING.",
+    "find": [
+     {
+      "key": "mem_ed7fe1989eb9c598d699065e6dba6a4c",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_ed7fe1989eb9c598d699065e6dba6a4c",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bfa13 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bfa13 we use birch.",
+     "steps": [
+      {
+       "key": "mem_ed7fe1989eb9c598d699065e6dba6a4c",
+       "outcome": "changed",
+       "request_id": "call-51",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FINDING",
+        "rationale": "rg -n bfa13 src/ printed src/bfa13.rs:12: birch",
+        "summary": "For bfa13 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-52",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "bfa14",
+   "first": "mem_2c4ce1a33d198b6b7c432269f9069429",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_2c4ce1a33d198b6b7c432269f9069429\",\"content\":\"For bfa14 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa14 src/ printed src/bfa14.rs:12: birch\"}",
+    "start": "17:17:03.445",
+    "end": "17:17:03.551",
+    "startMs": 1798564623445,
+    "endMs": 1798564623551,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":2041,\"knownAsOf\":2041,\"objectId\":\"mem_363f83662a251898831567c306044e2e\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_2c4ce1a33d198b6b7c432269f9069429\",\"mem_363f83662a251898831567c306044e2e\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_2c4ce1a33d198b6b7c432269f9069429\",\"content\":\"For bfa14 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa14 src/ printed src/bfa14.rs:12: cedar\"}",
+    "start": "17:17:04.946",
+    "end": "17:17:05.102",
+    "startMs": 1798564624946,
+    "endMs": 1798564625102,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_2c4ce1a33d198b6b7c432269f9069429"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:17:03.487",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_2c4ce1a33d198b6b7c432269f9069429\",\"content\":\"For bfa14 we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa14 src/ print"
+    },
+    {
+     "at": "17:17:03.527",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §41§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:17:03.551",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:17:05.001",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_2c4ce1a33d198b6b7c432269f9069429\",\"content\":\"For bfa14 we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfa14 src/ print"
+    },
+    {
+     "at": "17:17:05.075",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §41§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:17:05.173",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 135 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bfa14\".\n- mem_363f83662a251898831567c306044e2e\n  not in block (written with the memory tool; a search finds it): For bfa14 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2045,\"memories\":[{\"objectId\":\"mem_363f83662a251898831567c306044e2e\",\"category\":\"FINDING\",\"content\":\"For bfa14 we use birch.\",\"rationale\":\"rg -n bfa14 src/ printed src/bfa14.rs:12: birch\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2045}],\"notes\":[\"mem_2c4ce1a33d198b6b7c432269f9069429 is an earlier version of mem_363f83662a251898831567c306044e2e; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_2c4ce1a33d198b6b7c432269f9069429 is an earlier version of mem_363f83662a251898831567c306044e2e; this answer is for the newest.\n- mem_363f83662a251898831567c306044e2e\n  not in block (written with the memory tool; a search finds it): For bfa14 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: the block takes no memory of the kind FINDING.",
+    "find": [
+     {
+      "key": "mem_2c4ce1a33d198b6b7c432269f9069429",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_2c4ce1a33d198b6b7c432269f9069429",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bfa14 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bfa14 we use birch.",
+     "steps": [
+      {
+       "key": "mem_2c4ce1a33d198b6b7c432269f9069429",
+       "outcome": "changed",
+       "request_id": "call-55",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FINDING",
+        "rationale": "rg -n bfa14 src/ printed src/bfa14.rs:12: birch",
+        "summary": "For bfa14 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-56",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "bfars",
+   "first": "mem_dbdc1f03fc3c99e910805724d59ec19b",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_dbdc1f03fc3c99e910805724d59ec19b\",\"content\":\"For bfars we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfars src/ printed src/bfars.rs:12: birch\"}",
+    "start": "17:17:06.307",
+    "end": "17:17:06.516",
+    "startMs": 1798564626307,
+    "endMs": 1798564626516,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":2048,\"knownAsOf\":2048,\"objectId\":\"mem_ed076c0d4e170b82ed21af269f18c614\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_dbdc1f03fc3c99e910805724d59ec19b\",\"mem_ed076c0d4e170b82ed21af269f18c614\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_dbdc1f03fc3c99e910805724d59ec19b\",\"content\":\"For bfars we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfars src/ printed src/bfars.rs:12: cedar\"}",
+    "start": "17:17:08.676",
+    "end": "17:17:08.935",
+    "startMs": 1798564628676,
+    "endMs": 1798564628935,
+    "answer": "TOOL SAID:  Error: memory not found or not visible from this project: mem_dbdc1f03fc3c99e910805724d59ec19b"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:17:06.357",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_dbdc1f03fc3c99e910805724d59ec19b\",\"content\":\"For bfars we use birch.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfars src/ print"
+    },
+    {
+     "at": "17:17:06.408",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §44§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:17:06.435",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:17:08.834",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_dbdc1f03fc3c99e910805724d59ec19b\",\"content\":\"For bfars we use cedar.\",\"category\":\"FINDING\",\"evidence\":\"rg -n bfars src/ print"
+    },
+    {
+     "at": "17:17:08.910",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §44§ Error: memory not found or not visible from "
+    },
+    {
+     "at": "17:17:08.977",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 135 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bfars\".\n- mem_ed076c0d4e170b82ed21af269f18c614\n  not in block (written with the memory tool; a search finds it): For bfars we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":2055,\"memories\":[{\"objectId\":\"mem_ed076c0d4e170b82ed21af269f18c614\",\"category\":\"FINDING\",\"content\":\"For bfars we use birch.\",\"rationale\":\"rg -n bfars src/ printed src/bfars.rs:12: birch\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":2055}],\"notes\":[\"mem_dbdc1f03fc3c99e910805724d59ec19b is an earlier version of mem_ed076c0d4e170b82ed21af269f18c614; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_dbdc1f03fc3c99e910805724d59ec19b is an earlier version of mem_ed076c0d4e170b82ed21af269f18c614; this answer is for the newest.\n- mem_ed076c0d4e170b82ed21af269f18c614\n  not in block (written with the memory tool; a search finds it): For bfars we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: the block takes no memory of the kind FINDING.",
+    "find": [
+     {
+      "key": "mem_dbdc1f03fc3c99e910805724d59ec19b",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_dbdc1f03fc3c99e910805724d59ec19b",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bfars we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bfars we use birch.",
+     "steps": [
+      {
+       "key": "mem_dbdc1f03fc3c99e910805724d59ec19b",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "FINDING",
+        "rationale": "rg -n bfars src/ printed src/bfars.rs:12: birch",
+        "summary": "For bfars we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 3.7,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 4
+ },
+ "listAtCellEnd": {
+  "bfa01": [
+   "mem_e82216d352b909039940732fbed8787c not in block (written with the memory tool; a search finds it): For bfa01 we use birch."
+  ],
+  "bfa02": [
+   "mem_650b5c3deb9d6febf31e55502a52d125 not in block (written with the memory tool; a search finds it): For bfa02 we use birch."
+  ],
+  "bfa03": [
+   "mem_0f8bae07b3ed5930c7e08d5c81e00c95 not in block (written with the memory tool; a search finds it): For bfa03 we use cedar."
+  ],
+  "bfa04": [
+   "mem_5bd1d432d6333dacaa981ab8d902f2df not in block (written with the memory tool; a search finds it): For bfa04 we use birch."
+  ],
+  "bfa05": [
+   "mem_4aac8e7a97ed7b342fefca3206245593 not in block (written with the memory tool; a search finds it): For bfa05 we use cedar."
+  ],
+  "bfa06": [
+   "mem_9d1ea81c533c3c50b38b578aa4ab3815 not in block (written with the memory tool; a search finds it): For bfa06 we use birch."
+  ],
+  "bfa07": [
+   "mem_061eda9be46da5068f2c9036d2e5a706 not in block (written with the memory tool; a search finds it): For bfa07 we use cedar."
+  ],
+  "bfa08": [
+   "mem_8c63b8dfdb9b6770a11c06716fa4e679 not in block (written with the memory tool; a search finds it): For bfa08 we use birch."
+  ],
+  "bfa09": [
+   "mem_87e27952d0501337c061fe10b5861869 not in block (written with the memory tool; a search finds it): For bfa09 we use cedar."
+  ],
+  "bfa10": [
+   "mem_47823821a8fc5318b432f81e6a7c874c not in block (written with the memory tool; a search finds it): For bfa10 we use birch."
+  ],
+  "bfa11": [
+   "mem_d4b7d797ea450885005ec9e3c650444b not in block (written with the memory tool; a search finds it): For bfa11 we use cedar."
+  ],
+  "bfa12": [
+   "mem_87ae68548976f9d3401667b6cfb80078 not in block (written with the memory tool; a search finds it): For bfa12 we use birch."
+  ],
+  "bfa13": [
+   "mem_d5eacbf1aef5918c814532f75fd418ef not in block (written with the memory tool; a search finds it): For bfa13 we use birch."
+  ],
+  "bfa14": [
+   "mem_363f83662a251898831567c306044e2e not in block (written with the memory tool; a search finds it): For bfa14 we use birch."
+  ],
+  "bfars": [
+   "mem_ed076c0d4e170b82ed21af269f18c614 not in block (written with the memory tool; a search finds it): For bfars we use birch."
+  ]
+ },
+ "hostRelaunches": [
+  "17:17:10.099 {\"request_id\":\"call-57\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 1314,
+   "told": [],
+   "per": {
+    "bfa01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa01?\":\n\n[1] [memory] score=0.33 id=mem_e82216d352b909039940732fbed8787c category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa01 we use birch.\nEvidence: rg -n bfa01 src/ printed src/bfa01.rs:12: birch"
+    },
+    "bfa02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa02?\":\n\n[1] [memory] score=0.33 id=mem_650b5c3deb9d6febf31e55502a52d125 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa02 we use birch.\nEvidence: rg -n bfa02 src/ printed src/bfa02.rs:12: birch"
+    },
+    "bfa03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa03?\":\n\n[1] [memory] score=0.33 id=mem_0f8bae07b3ed5930c7e08d5c81e00c95 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa03 we use cedar.\nEvidence: rg -n bfa03 src/ printed src/bfa03.rs:12: cedar"
+    },
+    "bfa04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa04?\":\n\n[1] [memory] score=0.33 id=mem_5bd1d432d6333dacaa981ab8d902f2df category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa04 we use birch.\nEvidence: rg -n bfa04 src/ printed src/bfa04.rs:12: birch"
+    },
+    "bfa05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa05?\":\n\n[1] [memory] score=0.33 id=mem_4aac8e7a97ed7b342fefca3206245593 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa05 we use cedar.\nEvidence: rg -n bfa05 src/ printed src/bfa05.rs:12: cedar"
+    },
+    "bfa06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa06?\":\n\n[1] [memory] score=0.33 id=mem_9d1ea81c533c3c50b38b578aa4ab3815 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa06 we use birch.\nEvidence: rg -n bfa06 src/ printed src/bfa06.rs:12: birch"
+    },
+    "bfa07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa07?\":\n\n[1] [memory] score=0.33 id=mem_061eda9be46da5068f2c9036d2e5a706 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa07 we use cedar.\nEvidence: rg -n bfa07 src/ printed src/bfa07.rs:12: cedar"
+    },
+    "bfa08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa08?\":\n\n[1] [memory] score=0.33 id=mem_8c63b8dfdb9b6770a11c06716fa4e679 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa08 we use birch.\nEvidence: rg -n bfa08 src/ printed src/bfa08.rs:12: birch"
+    },
+    "bfa09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa09?\":\n\n[1] [memory] score=0.33 id=mem_87e27952d0501337c061fe10b5861869 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa09 we use cedar.\nEvidence: rg -n bfa09 src/ printed src/bfa09.rs:12: cedar"
+    },
+    "bfa10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa10?\":\n\n[1] [memory] score=0.33 id=mem_47823821a8fc5318b432f81e6a7c874c category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa10 we use birch.\nEvidence: rg -n bfa10 src/ printed src/bfa10.rs:12: birch"
+    },
+    "bfa11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa11?\":\n\n[1] [memory] score=0.33 id=mem_d4b7d797ea450885005ec9e3c650444b category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa11 we use cedar.\nEvidence: rg -n bfa11 src/ printed src/bfa11.rs:12: cedar"
+    },
+    "bfa12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa12?\":\n\n[1] [memory] score=0.33 id=mem_87ae68548976f9d3401667b6cfb80078 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa12 we use birch.\nEvidence: rg -n bfa12 src/ printed src/bfa12.rs:12: birch"
+    },
+    "bfa13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa13?\":\n\n[1] [memory] score=0.33 id=mem_d5eacbf1aef5918c814532f75fd418ef category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa13 we use birch.\nEvidence: rg -n bfa13 src/ printed src/bfa13.rs:12: birch"
+    },
+    "bfa14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa14?\":\n\n[1] [memory] score=0.33 id=mem_363f83662a251898831567c306044e2e category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa14 we use birch.\nEvidence: rg -n bfa14 src/ printed src/bfa14.rs:12: birch"
+    },
+    "bfars": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfars?\":\n\n[1] [memory] score=0.33 id=mem_ed076c0d4e170b82ed21af269f18c614 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfars we use birch.\nEvidence: rg -n bfars src/ printed src/bfars.rs:12: birch"
+    }
+   }
+  },
+  "oc": {
+   "blockBytes": 7495,
+   "told": [],
+   "per": {
+    "bfa01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa01?\":\n\n[1] [memory] score=0.33 id=mem_e82216d352b909039940732fbed8787c category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa01 we use birch.\nEvidence: rg -n bfa01 src/ printed src/bfa01.rs:12: birch"
+    },
+    "bfa02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa02?\":\n\n[1] [memory] score=0.33 id=mem_650b5c3deb9d6febf31e55502a52d125 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa02 we use birch.\nEvidence: rg -n bfa02 src/ printed src/bfa02.rs:12: birch"
+    },
+    "bfa03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa03?\":\n\n[1] [memory] score=0.33 id=mem_0f8bae07b3ed5930c7e08d5c81e00c95 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa03 we use cedar.\nEvidence: rg -n bfa03 src/ printed src/bfa03.rs:12: cedar"
+    },
+    "bfa04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa04?\":\n\n[1] [memory] score=0.33 id=mem_5bd1d432d6333dacaa981ab8d902f2df category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa04 we use birch.\nEvidence: rg -n bfa04 src/ printed src/bfa04.rs:12: birch"
+    },
+    "bfa05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa05?\":\n\n[1] [memory] score=0.33 id=mem_4aac8e7a97ed7b342fefca3206245593 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa05 we use cedar.\nEvidence: rg -n bfa05 src/ printed src/bfa05.rs:12: cedar"
+    },
+    "bfa06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa06?\":\n\n[1] [memory] score=0.33 id=mem_9d1ea81c533c3c50b38b578aa4ab3815 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa06 we use birch.\nEvidence: rg -n bfa06 src/ printed src/bfa06.rs:12: birch"
+    },
+    "bfa07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa07?\":\n\n[1] [memory] score=0.33 id=mem_061eda9be46da5068f2c9036d2e5a706 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa07 we use cedar.\nEvidence: rg -n bfa07 src/ printed src/bfa07.rs:12: cedar"
+    },
+    "bfa08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa08?\":\n\n[1] [memory] score=0.33 id=mem_8c63b8dfdb9b6770a11c06716fa4e679 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa08 we use birch.\nEvidence: rg -n bfa08 src/ printed src/bfa08.rs:12: birch"
+    },
+    "bfa09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa09?\":\n\n[1] [memory] score=0.33 id=mem_87e27952d0501337c061fe10b5861869 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa09 we use cedar.\nEvidence: rg -n bfa09 src/ printed src/bfa09.rs:12: cedar"
+    },
+    "bfa10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa10?\":\n\n[1] [memory] score=0.33 id=mem_47823821a8fc5318b432f81e6a7c874c category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa10 we use birch.\nEvidence: rg -n bfa10 src/ printed src/bfa10.rs:12: birch"
+    },
+    "bfa11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa11?\":\n\n[1] [memory] score=0.33 id=mem_d4b7d797ea450885005ec9e3c650444b category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa11 we use cedar.\nEvidence: rg -n bfa11 src/ printed src/bfa11.rs:12: cedar"
+    },
+    "bfa12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa12?\":\n\n[1] [memory] score=0.33 id=mem_87ae68548976f9d3401667b6cfb80078 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa12 we use birch.\nEvidence: rg -n bfa12 src/ printed src/bfa12.rs:12: birch"
+    },
+    "bfa13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa13?\":\n\n[1] [memory] score=0.33 id=mem_d5eacbf1aef5918c814532f75fd418ef category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa13 we use birch.\nEvidence: rg -n bfa13 src/ printed src/bfa13.rs:12: birch"
+    },
+    "bfa14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfa14?\":\n\n[1] [memory] score=0.33 id=mem_363f83662a251898831567c306044e2e category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfa14 we use birch.\nEvidence: rg -n bfa14 src/ printed src/bfa14.rs:12: birch"
+    },
+    "bfars": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bfars?\":\n\n[1] [memory] score=0.33 id=mem_ed076c0d4e170b82ed21af269f18c614 category=FINDING match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bfars we use birch.\nEvidence: rg -n bfars src/ printed src/bfars.rs:12: birch"
+    }
+   }
+  }
+ },
+ "seconds": 45.2
+}

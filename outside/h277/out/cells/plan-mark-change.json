@@ -1,0 +1,1864 @@
+{
+ "cell": "plan-mark-change",
+ "kind": "plan (open work)",
+ "pair": "mark (stale) + correct",
+ "what": "OpenCode marks the plan stale, Pi changes it to birch",
+ "began": "2026-12-29T17:39:13.492Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "bpb01",
+   "first": "mem_db98e32e096e6b446ac856bc8f3aa217",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_db98e32e096e6b446ac856bc8f3aa217 --yes",
+    "start": "17:39:25.749",
+    "end": "17:39:25.963",
+    "startMs": 1798565965749,
+    "endMs": 1798565965963,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_db98e32e096e6b446ac856bc8f3aa217\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #5860."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpb01 to birch next week.",
+    "start": "17:39:25.749",
+    "end": "17:39:25.961",
+    "startMs": 1798565965749,
+    "endMs": 1798565965961,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:39:25.915",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:39:25.983",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpb01 to birch next week.\",\"quote\":\"We plan to move bpb01 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 450 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpb01\". 89 of the 450 find no room in the block.\n- mem_750f1763969bce853c6723162799e48a\n  no room in block, open work: User stated: We plan to move bpb01 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5862,\"memories\":[{\"objectId\":\"mem_750f1763969bce853c6723162799e48a\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpb01 to birch next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"fc85f5a4\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpb01 to birch next week.\\\",\\\"session\\\":\\\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":5862}],\"notes\":[\"mem_db98e32e096e6b446ac856bc8f3aa217 is an earlier version of mem_750f1763969bce853c6723162799e48a; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_db98e32e096e6b446ac856bc8f3aa217 is an earlier version of mem_750f1763969bce853c6723162799e48a; this answer is for the newest.\n- mem_750f1763969bce853c6723162799e48a\n  block, open work: User stated: We plan to move bpb01 to birch next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\n  message: fc85f5a4\n  quoted sentence: \"We plan to move bpb01 to birch next week.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_db98e32e096e6b446ac856bc8f3aa217",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_db98e32e096e6b446ac856bc8f3aa217",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpb01 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpb01 to birch next week.",
+     "steps": [
+      {
+       "key": "mem_db98e32e096e6b446ac856bc8f3aa217",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpb01 to birch next week.",
+        "summary": "User stated: We plan to move bpb01 to birch next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "bpb02",
+   "first": "mem_657493ac284f91c61fef24607ade2180",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_657493ac284f91c61fef24607ade2180 --yes",
+    "start": "17:39:28.664",
+    "end": "17:39:28.676",
+    "startMs": 1798565968664,
+    "endMs": 1798565968676,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_657493ac284f91c61fef24607ade2180\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #5865."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpb02 to birch next week.",
+    "start": "17:39:28.679",
+    "end": "17:39:28.886",
+    "startMs": 1798565968679,
+    "endMs": 1798565968886,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:39:28.777",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:39:28.827",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpb02 to birch next week.\",\"quote\":\"We plan to move bpb02 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 450 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpb02\". 89 of the 450 find no room in the block.\n- mem_e2363eb83b65a236553a7eb08e1d6b62\n  no room in block, open work: User stated: We plan to move bpb02 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5868,\"memories\":[{\"objectId\":\"mem_e2363eb83b65a236553a7eb08e1d6b62\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpb02 to birch next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"ef6354fe\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpb02 to birch next week.\\\",\\\"session\\\":\\\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":5868}],\"notes\":[\"mem_657493ac284f91c61fef24607ade2180 is an earlier version of mem_e2363eb83b65a236553a7eb08e1d6b62; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_657493ac284f91c61fef24607ade2180 is an earlier version of mem_e2363eb83b65a236553a7eb08e1d6b62; this answer is for the newest.\n- mem_e2363eb83b65a236553a7eb08e1d6b62\n  block, open work: User stated: We plan to move bpb02 to birch next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\n  message: ef6354fe\n  quoted sentence: \"We plan to move bpb02 to birch next week.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_657493ac284f91c61fef24607ade2180",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_657493ac284f91c61fef24607ade2180",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpb02 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpb02 to birch next week.",
+     "steps": [
+      {
+       "key": "mem_657493ac284f91c61fef24607ade2180",
+       "outcome": "changed",
+       "request_id": "call-7",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpb02 to birch next week.",
+        "summary": "User stated: We plan to move bpb02 to birch next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-8",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "bpb03",
+   "first": "mem_0b8dddc5ea74fdad70f2d6fb5438210a",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_0b8dddc5ea74fdad70f2d6fb5438210a --yes",
+    "start": "17:39:31.481",
+    "end": "17:39:31.492",
+    "startMs": 1798565971481,
+    "endMs": 1798565971492,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_0b8dddc5ea74fdad70f2d6fb5438210a\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #5871."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpb03 to birch next week.",
+    "start": "17:39:31.466",
+    "end": "17:39:31.672",
+    "startMs": 1798565971466,
+    "endMs": 1798565971672,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:39:31.563",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:39:31.619",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpb03 to birch next week.\",\"quote\":\"We plan to move bpb03 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 450 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpb03\". 89 of the 450 find no room in the block.\n- mem_b0df33e129f7a3d91a21202e62bca1ec\n  no room in block, open work: User stated: We plan to move bpb03 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5873,\"memories\":[{\"objectId\":\"mem_b0df33e129f7a3d91a21202e62bca1ec\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpb03 to birch next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"29ee1351\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpb03 to birch next week.\\\",\\\"session\\\":\\\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":5873}],\"notes\":[\"mem_0b8dddc5ea74fdad70f2d6fb5438210a is an earlier version of mem_b0df33e129f7a3d91a21202e62bca1ec; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_0b8dddc5ea74fdad70f2d6fb5438210a is an earlier version of mem_b0df33e129f7a3d91a21202e62bca1ec; this answer is for the newest.\n- mem_b0df33e129f7a3d91a21202e62bca1ec\n  block, open work: User stated: We plan to move bpb03 to birch next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\n  message: 29ee1351\n  quoted sentence: \"We plan to move bpb03 to birch next week.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_0b8dddc5ea74fdad70f2d6fb5438210a",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_0b8dddc5ea74fdad70f2d6fb5438210a",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpb03 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpb03 to birch next week.",
+     "steps": [
+      {
+       "key": "mem_0b8dddc5ea74fdad70f2d6fb5438210a",
+       "outcome": "changed",
+       "request_id": "call-11",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpb03 to birch next week.",
+        "summary": "User stated: We plan to move bpb03 to birch next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-12",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "bpb04",
+   "first": "mem_12cca1eb046c79a9517e688abf102b1d",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_12cca1eb046c79a9517e688abf102b1d --yes",
+    "start": "17:39:34.250",
+    "end": "17:39:34.265",
+    "startMs": 1798565974250,
+    "endMs": 1798565974265,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_12cca1eb046c79a9517e688abf102b1d\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #5876."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpb04 to birch next week.",
+    "start": "17:39:34.290",
+    "end": "17:39:34.497",
+    "startMs": 1798565974290,
+    "endMs": 1798565974497,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:39:34.386",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:39:34.439",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpb04 to birch next week.\",\"quote\":\"We plan to move bpb04 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 450 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpb04\". 89 of the 450 find no room in the block.\n- mem_29b15fd7930e08c9857df78b6167a4cd\n  no room in block, open work: User stated: We plan to move bpb04 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5879,\"memories\":[{\"objectId\":\"mem_29b15fd7930e08c9857df78b6167a4cd\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpb04 to birch next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"755a2a8c\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpb04 to birch next week.\\\",\\\"session\\\":\\\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":5879}],\"notes\":[\"mem_12cca1eb046c79a9517e688abf102b1d is an earlier version of mem_29b15fd7930e08c9857df78b6167a4cd; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_12cca1eb046c79a9517e688abf102b1d is an earlier version of mem_29b15fd7930e08c9857df78b6167a4cd; this answer is for the newest.\n- mem_29b15fd7930e08c9857df78b6167a4cd\n  block, open work: User stated: We plan to move bpb04 to birch next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\n  message: 755a2a8c\n  quoted sentence: \"We plan to move bpb04 to birch next week.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_12cca1eb046c79a9517e688abf102b1d",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_12cca1eb046c79a9517e688abf102b1d",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpb04 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpb04 to birch next week.",
+     "steps": [
+      {
+       "key": "mem_12cca1eb046c79a9517e688abf102b1d",
+       "outcome": "changed",
+       "request_id": "call-15",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpb04 to birch next week.",
+        "summary": "User stated: We plan to move bpb04 to birch next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-16",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "bpb05",
+   "first": "mem_06f49ecc902b9804820eeee30ef8fc66",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_06f49ecc902b9804820eeee30ef8fc66 --yes",
+    "start": "17:39:37.121",
+    "end": "17:39:37.133",
+    "startMs": 1798565977121,
+    "endMs": 1798565977133,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_06f49ecc902b9804820eeee30ef8fc66\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #5882."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpb05 to birch next week.",
+    "start": "17:39:37.081",
+    "end": "17:39:37.287",
+    "startMs": 1798565977081,
+    "endMs": 1798565977287,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:39:37.177",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:39:37.226",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpb05 to birch next week.\",\"quote\":\"We plan to move bpb05 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 450 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpb05\". 89 of the 450 find no room in the block.\n- mem_aeba3d8a123db2501d8628a4e35c1033\n  no room in block, open work: User stated: We plan to move bpb05 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5884,\"memories\":[{\"objectId\":\"mem_aeba3d8a123db2501d8628a4e35c1033\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpb05 to birch next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"3af5c0f1\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpb05 to birch next week.\\\",\\\"session\\\":\\\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":5884}],\"notes\":[\"mem_06f49ecc902b9804820eeee30ef8fc66 is an earlier version of mem_aeba3d8a123db2501d8628a4e35c1033; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_06f49ecc902b9804820eeee30ef8fc66 is an earlier version of mem_aeba3d8a123db2501d8628a4e35c1033; this answer is for the newest.\n- mem_aeba3d8a123db2501d8628a4e35c1033\n  block, open work: User stated: We plan to move bpb05 to birch next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\n  message: 3af5c0f1\n  quoted sentence: \"We plan to move bpb05 to birch next week.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_06f49ecc902b9804820eeee30ef8fc66",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_06f49ecc902b9804820eeee30ef8fc66",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpb05 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpb05 to birch next week.",
+     "steps": [
+      {
+       "key": "mem_06f49ecc902b9804820eeee30ef8fc66",
+       "outcome": "changed",
+       "request_id": "call-19",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpb05 to birch next week.",
+        "summary": "User stated: We plan to move bpb05 to birch next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-20",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "bpb06",
+   "first": "mem_4060375f5c0a53f2d14b10588b6f39b4",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_4060375f5c0a53f2d14b10588b6f39b4 --yes",
+    "start": "17:39:39.857",
+    "end": "17:39:39.867",
+    "startMs": 1798565979857,
+    "endMs": 1798565979867,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_4060375f5c0a53f2d14b10588b6f39b4\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #5888."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpb06 to birch next week.",
+    "start": "17:39:39.957",
+    "end": "17:39:40.164",
+    "startMs": 1798565979957,
+    "endMs": 1798565980164,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:39:40.051",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:39:40.096",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpb06 to birch next week.\",\"quote\":\"We plan to move bpb06 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 450 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpb06\". 89 of the 450 find no room in the block.\n- mem_4485cda2524ce7eac0a06cb974d3882a\n  no room in block, open work: User stated: We plan to move bpb06 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5890,\"memories\":[{\"objectId\":\"mem_4485cda2524ce7eac0a06cb974d3882a\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpb06 to birch next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"fbcf202c\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpb06 to birch next week.\\\",\\\"session\\\":\\\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":5890}],\"notes\":[\"mem_4060375f5c0a53f2d14b10588b6f39b4 is an earlier version of mem_4485cda2524ce7eac0a06cb974d3882a; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_4060375f5c0a53f2d14b10588b6f39b4 is an earlier version of mem_4485cda2524ce7eac0a06cb974d3882a; this answer is for the newest.\n- mem_4485cda2524ce7eac0a06cb974d3882a\n  block, open work: User stated: We plan to move bpb06 to birch next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\n  message: fbcf202c\n  quoted sentence: \"We plan to move bpb06 to birch next week.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_4060375f5c0a53f2d14b10588b6f39b4",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_4060375f5c0a53f2d14b10588b6f39b4",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpb06 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpb06 to birch next week.",
+     "steps": [
+      {
+       "key": "mem_4060375f5c0a53f2d14b10588b6f39b4",
+       "outcome": "changed",
+       "request_id": "call-23",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpb06 to birch next week.",
+        "summary": "User stated: We plan to move bpb06 to birch next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-24",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "bpb07",
+   "first": "mem_2495c33bdb94ecfd9d7c689e0e587e82",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_2495c33bdb94ecfd9d7c689e0e587e82 --yes",
+    "start": "17:39:42.836",
+    "end": "17:39:42.847",
+    "startMs": 1798565982836,
+    "endMs": 1798565982847,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_2495c33bdb94ecfd9d7c689e0e587e82\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #5893."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpb07 to birch next week.",
+    "start": "17:39:42.736",
+    "end": "17:39:42.842",
+    "startMs": 1798565982736,
+    "endMs": 1798565982842,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:39:42.823",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:39:42.872",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpb07 to birch next week.\",\"quote\":\"We plan to move bpb07 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 450 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpb07\". 89 of the 450 find no room in the block.\n- mem_9bde7b1577f9f6822329845fb29027cf\n  no room in block, open work: User stated: We plan to move bpb07 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5896,\"memories\":[{\"objectId\":\"mem_9bde7b1577f9f6822329845fb29027cf\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpb07 to birch next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"6e06a7ee\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpb07 to birch next week.\\\",\\\"session\\\":\\\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":5896}],\"notes\":[\"mem_2495c33bdb94ecfd9d7c689e0e587e82 is an earlier version of mem_9bde7b1577f9f6822329845fb29027cf; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_2495c33bdb94ecfd9d7c689e0e587e82 is an earlier version of mem_9bde7b1577f9f6822329845fb29027cf; this answer is for the newest.\n- mem_9bde7b1577f9f6822329845fb29027cf\n  block, open work: User stated: We plan to move bpb07 to birch next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\n  message: 6e06a7ee\n  quoted sentence: \"We plan to move bpb07 to birch next week.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_2495c33bdb94ecfd9d7c689e0e587e82",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_2495c33bdb94ecfd9d7c689e0e587e82",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpb07 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpb07 to birch next week.",
+     "steps": [
+      {
+       "key": "mem_2495c33bdb94ecfd9d7c689e0e587e82",
+       "outcome": "changed",
+       "request_id": "call-27",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpb07 to birch next week.",
+        "summary": "User stated: We plan to move bpb07 to birch next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-28",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "bpb08",
+   "first": "mem_07484bb4e870021c27715a66ed1005b2",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_07484bb4e870021c27715a66ed1005b2 --yes",
+    "start": "17:39:45.534",
+    "end": "17:39:45.546",
+    "startMs": 1798565985534,
+    "endMs": 1798565985546,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_07484bb4e870021c27715a66ed1005b2\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #5899."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpb08 to birch next week.",
+    "start": "17:39:45.785",
+    "end": "17:39:45.891",
+    "startMs": 1798565985785,
+    "endMs": 1798565985891,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:39:45.869",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:39:45.920",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpb08 to birch next week.\",\"quote\":\"We plan to move bpb08 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 450 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpb08\". 89 of the 450 find no room in the block.\n- mem_468e6e3717e5e8789e4a5db11468846e\n  no room in block, open work: User stated: We plan to move bpb08 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5901,\"memories\":[{\"objectId\":\"mem_468e6e3717e5e8789e4a5db11468846e\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpb08 to birch next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"63555607\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpb08 to birch next week.\\\",\\\"session\\\":\\\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":5901}],\"notes\":[\"mem_07484bb4e870021c27715a66ed1005b2 is an earlier version of mem_468e6e3717e5e8789e4a5db11468846e; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_07484bb4e870021c27715a66ed1005b2 is an earlier version of mem_468e6e3717e5e8789e4a5db11468846e; this answer is for the newest.\n- mem_468e6e3717e5e8789e4a5db11468846e\n  block, open work: User stated: We plan to move bpb08 to birch next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\n  message: 63555607\n  quoted sentence: \"We plan to move bpb08 to birch next week.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_07484bb4e870021c27715a66ed1005b2",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_07484bb4e870021c27715a66ed1005b2",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpb08 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpb08 to birch next week.",
+     "steps": [
+      {
+       "key": "mem_07484bb4e870021c27715a66ed1005b2",
+       "outcome": "changed",
+       "request_id": "call-31",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpb08 to birch next week.",
+        "summary": "User stated: We plan to move bpb08 to birch next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-32",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "bpb09",
+   "first": "mem_9b4204db238fb33563b1fab7bb5c1357",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_9b4204db238fb33563b1fab7bb5c1357 --yes",
+    "start": "17:39:48.829",
+    "end": "17:39:48.840",
+    "startMs": 1798565988829,
+    "endMs": 1798565988840,
+    "answer": "Eidnara Memory: Not Applied\n\nmem_9b4204db238fb33563b1fab7bb5c1357 is an earlier version of mem_ba510b6a5f6034ffc81858661def256d; this answer is for the newest.\n- mem_ba510b6a5f6034ffc81858661def256d\n  not in block, ended: User stated: We plan to move bpb09 to amber next week.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_ba510b6a5f6034ffc81858661def256d"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpb09 to birch next week.",
+    "start": "17:39:48.579",
+    "end": "17:39:48.786",
+    "startMs": 1798565988579,
+    "endMs": 1798565988786,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Not Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:39:48.670",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:39:48.718",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpb09 to birch next week.\",\"quote\":\"We plan to move bpb09 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 451 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpb09\". 89 of the 451 find no room in the block.\n- mem_6ba702a7ac238b088d78136a0515821c\n  no room in block, open work: User stated: We plan to move bpb09 to birch next week.\n- mem_ba510b6a5f6034ffc81858661def256d\n  not in block, ended: User stated: We plan to move bpb09 to amber next week.",
+    "listValues": [
+     "birch",
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5906,\"memories\":[{\"objectId\":\"mem_ba510b6a5f6034ffc81858661def256d\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpb09 to amber next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"ended_by\\\":{\\\"memory\\\":\\\"mem_6ba702a7ac238b088d78136a0515821c\\\",\\\"session\\\":\\\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\\\"},\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"a402fd80\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpb09 to amber next week.\\\",\\\"session\\\":\\\"01a2c2e2-7ef1-72f9-bf49-fefc404eba20\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5906}],\"notes\":[\"mem_9b4204db238fb33563b1fab7bb5c1357 is an earlier version of mem_ba510b6a5f6034ffc81858661def256d; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_9b4204db238fb33563b1fab7bb5c1357 is an earlier version of mem_ba510b6a5f6034ffc81858661def256d; this answer is for the newest.\n- mem_ba510b6a5f6034ffc81858661def256d\n  not in block, ended: User stated: We plan to move bpb09 to amber next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e2-7ef1-72f9-bf49-fefc404eba20\n  message: a402fd80\n  quoted sentence: \"We plan to move bpb09 to amber next week.\"\n\nIt cannot enter the block: ended. The later memory is mem_6ba702a7ac238b088d78136a0515821c: \"We plan to move bpb09 to birch next week.\"",
+    "find": [
+     {
+      "key": "mem_6ba702a7ac238b088d78136a0515821c",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_9b4204db238fb33563b1fab7bb5c1357",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_6ba702a7ac238b088d78136a0515821c",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpb09 to birch next week.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_9b4204db238fb33563b1fab7bb5c1357",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpb09 to amber next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpb09 to amber next week.",
+     "steps": [
+      {
+       "key": "mem_9b4204db238fb33563b1fab7bb5c1357",
+       "outcome": "changed",
+       "request_id": "call-36",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpb09 to amber next week.",
+        "summary": "User stated: We plan to move bpb09 to amber next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-37",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "bpb10",
+   "first": "mem_abc866d4ba23e63031e925cb7295a64a",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_abc866d4ba23e63031e925cb7295a64a --yes",
+    "start": "17:39:51.411",
+    "end": "17:39:51.422",
+    "startMs": 1798565991411,
+    "endMs": 1798565991422,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_abc866d4ba23e63031e925cb7295a64a\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #5909."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpb10 to birch next week.",
+    "start": "17:39:52.012",
+    "end": "17:39:52.218",
+    "startMs": 1798565992012,
+    "endMs": 1798565992218,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:39:52.109",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:39:52.160",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpb10 to birch next week.\",\"quote\":\"We plan to move bpb10 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 451 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpb10\". 89 of the 451 find no room in the block.\n- mem_f4a44eea7afc8308df4fe6d4f77cdb6c\n  no room in block, open work: User stated: We plan to move bpb10 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5911,\"memories\":[{\"objectId\":\"mem_f4a44eea7afc8308df4fe6d4f77cdb6c\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpb10 to birch next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"e61eac97\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpb10 to birch next week.\\\",\\\"session\\\":\\\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":5911}],\"notes\":[\"mem_abc866d4ba23e63031e925cb7295a64a is an earlier version of mem_f4a44eea7afc8308df4fe6d4f77cdb6c; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_abc866d4ba23e63031e925cb7295a64a is an earlier version of mem_f4a44eea7afc8308df4fe6d4f77cdb6c; this answer is for the newest.\n- mem_f4a44eea7afc8308df4fe6d4f77cdb6c\n  block, open work: User stated: We plan to move bpb10 to birch next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\n  message: e61eac97\n  quoted sentence: \"We plan to move bpb10 to birch next week.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_abc866d4ba23e63031e925cb7295a64a",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_abc866d4ba23e63031e925cb7295a64a",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpb10 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpb10 to birch next week.",
+     "steps": [
+      {
+       "key": "mem_abc866d4ba23e63031e925cb7295a64a",
+       "outcome": "changed",
+       "request_id": "call-40",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpb10 to birch next week.",
+        "summary": "User stated: We plan to move bpb10 to birch next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-41",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "bpb11",
+   "first": "mem_0503409939f1c53bdf2e0f6cbc4293a2",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_0503409939f1c53bdf2e0f6cbc4293a2 --yes",
+    "start": "17:39:55.418",
+    "end": "17:39:55.427",
+    "startMs": 1798565995418,
+    "endMs": 1798565995427,
+    "answer": "Eidnara Memory: Not Applied\n\nmem_0503409939f1c53bdf2e0f6cbc4293a2 is an earlier version of mem_714e4f5170f895491cc66ada2d731388; this answer is for the newest.\n- mem_714e4f5170f895491cc66ada2d731388\n  not in block, ended: User stated: We plan to move bpb11 to amber next week.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_714e4f5170f895491cc66ada2d731388"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpb11 to birch next week.",
+    "start": "17:39:54.817",
+    "end": "17:39:54.923",
+    "startMs": 1798565994817,
+    "endMs": 1798565994923,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Not Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:39:54.902",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:39:54.954",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpb11 to birch next week.\",\"quote\":\"We plan to move bpb11 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 452 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpb11\". 89 of the 452 find no room in the block.\n- mem_c8a9c9f13bd6484facf2ba9760f04e7c\n  no room in block, open work: User stated: We plan to move bpb11 to birch next week.\n- mem_714e4f5170f895491cc66ada2d731388\n  not in block, ended: User stated: We plan to move bpb11 to amber next week.",
+    "listValues": [
+     "birch",
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5916,\"memories\":[{\"objectId\":\"mem_714e4f5170f895491cc66ada2d731388\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpb11 to amber next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"ended_by\\\":{\\\"memory\\\":\\\"mem_c8a9c9f13bd6484facf2ba9760f04e7c\\\",\\\"session\\\":\\\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\\\"},\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"a402fd80\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpb11 to amber next week.\\\",\\\"session\\\":\\\"01a2c2e2-7ef1-72f9-bf49-fefc404eba20\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5916}],\"notes\":[\"mem_0503409939f1c53bdf2e0f6cbc4293a2 is an earlier version of mem_714e4f5170f895491cc66ada2d731388; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_0503409939f1c53bdf2e0f6cbc4293a2 is an earlier version of mem_714e4f5170f895491cc66ada2d731388; this answer is for the newest.\n- mem_714e4f5170f895491cc66ada2d731388\n  not in block, ended: User stated: We plan to move bpb11 to amber next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e2-7ef1-72f9-bf49-fefc404eba20\n  message: a402fd80\n  quoted sentence: \"We plan to move bpb11 to amber next week.\"\n\nIt cannot enter the block: ended. The later memory is mem_c8a9c9f13bd6484facf2ba9760f04e7c: \"We plan to move bpb11 to birch next week.\"",
+    "find": [
+     {
+      "key": "mem_0503409939f1c53bdf2e0f6cbc4293a2",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_c8a9c9f13bd6484facf2ba9760f04e7c",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_0503409939f1c53bdf2e0f6cbc4293a2",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpb11 to amber next week.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_c8a9c9f13bd6484facf2ba9760f04e7c",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpb11 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpb11 to amber next week.",
+     "steps": [
+      {
+       "key": "mem_0503409939f1c53bdf2e0f6cbc4293a2",
+       "outcome": "changed",
+       "request_id": "call-45",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpb11 to amber next week.",
+        "summary": "User stated: We plan to move bpb11 to amber next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-46",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "bpb12",
+   "first": "mem_d968da7b4966f3aed1bff4928f6ec2cc",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_d968da7b4966f3aed1bff4928f6ec2cc --yes",
+    "start": "17:39:57.691",
+    "end": "17:39:57.721",
+    "startMs": 1798565997691,
+    "endMs": 1798565997721,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_d968da7b4966f3aed1bff4928f6ec2cc\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #5919."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpb12 to birch next week.",
+    "start": "17:39:57.697",
+    "end": "17:39:57.904",
+    "startMs": 1798565997697,
+    "endMs": 1798565997904,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:39:57.798",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:39:57.851",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpb12 to birch next week.\",\"quote\":\"We plan to move bpb12 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 452 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpb12\". 89 of the 452 find no room in the block.\n- mem_aaac1de42c44524ae115b5ee17816029\n  no room in block, open work: User stated: We plan to move bpb12 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5922,\"memories\":[{\"objectId\":\"mem_aaac1de42c44524ae115b5ee17816029\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpb12 to birch next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"f7423297\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpb12 to birch next week.\\\",\\\"session\\\":\\\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":5922}],\"notes\":[\"mem_d968da7b4966f3aed1bff4928f6ec2cc is an earlier version of mem_aaac1de42c44524ae115b5ee17816029; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_d968da7b4966f3aed1bff4928f6ec2cc is an earlier version of mem_aaac1de42c44524ae115b5ee17816029; this answer is for the newest.\n- mem_aaac1de42c44524ae115b5ee17816029\n  block, open work: User stated: We plan to move bpb12 to birch next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\n  message: f7423297\n  quoted sentence: \"We plan to move bpb12 to birch next week.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_d968da7b4966f3aed1bff4928f6ec2cc",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_d968da7b4966f3aed1bff4928f6ec2cc",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpb12 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpb12 to birch next week.",
+     "steps": [
+      {
+       "key": "mem_d968da7b4966f3aed1bff4928f6ec2cc",
+       "outcome": "changed",
+       "request_id": "call-49",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpb12 to birch next week.",
+        "summary": "User stated: We plan to move bpb12 to birch next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-50",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "bpb13",
+   "first": "mem_11260aa2fcff71709d7bb0a663b30970",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_11260aa2fcff71709d7bb0a663b30970 --yes",
+    "start": "17:40:00.610",
+    "end": "17:40:00.621",
+    "startMs": 1798566000610,
+    "endMs": 1798566000621,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_11260aa2fcff71709d7bb0a663b30970\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #5925."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpb13 to birch next week.",
+    "start": "17:40:00.605",
+    "end": "17:40:00.812",
+    "startMs": 1798566000605,
+    "endMs": 1798566000812,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:40:00.705",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:40:00.758",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpb13 to birch next week.\",\"quote\":\"We plan to move bpb13 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 452 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpb13\". 89 of the 452 find no room in the block.\n- mem_a60c923ec5168bd16160a821834a81c6\n  no room in block, open work: User stated: We plan to move bpb13 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5927,\"memories\":[{\"objectId\":\"mem_a60c923ec5168bd16160a821834a81c6\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpb13 to birch next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"f3444e10\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpb13 to birch next week.\\\",\\\"session\\\":\\\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":5927}],\"notes\":[\"mem_11260aa2fcff71709d7bb0a663b30970 is an earlier version of mem_a60c923ec5168bd16160a821834a81c6; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_11260aa2fcff71709d7bb0a663b30970 is an earlier version of mem_a60c923ec5168bd16160a821834a81c6; this answer is for the newest.\n- mem_a60c923ec5168bd16160a821834a81c6\n  block, open work: User stated: We plan to move bpb13 to birch next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\n  message: f3444e10\n  quoted sentence: \"We plan to move bpb13 to birch next week.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_11260aa2fcff71709d7bb0a663b30970",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_11260aa2fcff71709d7bb0a663b30970",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpb13 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpb13 to birch next week.",
+     "steps": [
+      {
+       "key": "mem_11260aa2fcff71709d7bb0a663b30970",
+       "outcome": "changed",
+       "request_id": "call-53",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpb13 to birch next week.",
+        "summary": "User stated: We plan to move bpb13 to birch next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-54",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "bpb14",
+   "first": "mem_e37473d4d6f6c73d28ed46db1c0d2528",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_e37473d4d6f6c73d28ed46db1c0d2528 --yes",
+    "start": "17:40:03.515",
+    "end": "17:40:03.526",
+    "startMs": 1798566003515,
+    "endMs": 1798566003526,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_e37473d4d6f6c73d28ed46db1c0d2528\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #5930."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpb14 to birch next week.",
+    "start": "17:40:05.016",
+    "end": "17:40:05.222",
+    "startMs": 1798566005016,
+    "endMs": 1798566005222,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:40:05.110",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:40:05.161",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpb14 to birch next week.\",\"quote\":\"We plan to move bpb14 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 452 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpb14\". 89 of the 452 find no room in the block.\n- mem_48aa458b2f6f988b619986e25183d859\n  no room in block, open work: User stated: We plan to move bpb14 to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5933,\"memories\":[{\"objectId\":\"mem_48aa458b2f6f988b619986e25183d859\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpb14 to birch next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"8b37eeb8\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpb14 to birch next week.\\\",\\\"session\\\":\\\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":5933}],\"notes\":[\"mem_e37473d4d6f6c73d28ed46db1c0d2528 is an earlier version of mem_48aa458b2f6f988b619986e25183d859; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_e37473d4d6f6c73d28ed46db1c0d2528 is an earlier version of mem_48aa458b2f6f988b619986e25183d859; this answer is for the newest.\n- mem_48aa458b2f6f988b619986e25183d859\n  block, open work: User stated: We plan to move bpb14 to birch next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\n  message: 8b37eeb8\n  quoted sentence: \"We plan to move bpb14 to birch next week.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_e37473d4d6f6c73d28ed46db1c0d2528",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_e37473d4d6f6c73d28ed46db1c0d2528",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpb14 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpb14 to birch next week.",
+     "steps": [
+      {
+       "key": "mem_e37473d4d6f6c73d28ed46db1c0d2528",
+       "outcome": "changed",
+       "request_id": "call-57",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpb14 to birch next week.",
+        "summary": "User stated: We plan to move bpb14 to birch next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-58",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "bpbrs",
+   "first": "mem_260e26fc3787aa37610452333ebd5faa",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_260e26fc3787aa37610452333ebd5faa --yes",
+    "start": "17:40:07.819",
+    "end": "17:40:07.830",
+    "startMs": 1798566007819,
+    "endMs": 1798566007830,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_260e26fc3787aa37610452333ebd5faa\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #5936."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpbrs to birch next week.",
+    "start": "17:40:16.007",
+    "end": "17:40:16.327",
+    "startMs": 1798566016007,
+    "endMs": 1798566016327,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:40:16.259",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:40:16.303",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpbrs to birch next week.\",\"quote\":\"We plan to move bpbrs to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:40:16.908",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 452 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpbrs\". 89 of the 452 find no room in the block.\n- mem_35b6b9e9658c667044fc7ea5b0d487dd\n  no room in block, open work: User stated: We plan to move bpbrs to birch next week.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5941,\"memories\":[{\"objectId\":\"mem_35b6b9e9658c667044fc7ea5b0d487dd\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpbrs to birch next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"db5fff1d\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpbrs to birch next week.\\\",\\\"session\\\":\\\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":false,\"sensitivity\":\"normal\",\"knownAsOf\":5941}],\"notes\":[\"mem_260e26fc3787aa37610452333ebd5faa is an earlier version of mem_35b6b9e9658c667044fc7ea5b0d487dd; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_260e26fc3787aa37610452333ebd5faa is an earlier version of mem_35b6b9e9658c667044fc7ea5b0d487dd; this answer is for the newest.\n- mem_35b6b9e9658c667044fc7ea5b0d487dd\n  block, open work: User stated: We plan to move bpbrs to birch next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\n  message: db5fff1d\n  quoted sentence: \"We plan to move bpbrs to birch next week.\"\n\nIt can enter the block.",
+    "find": [
+     {
+      "key": "mem_260e26fc3787aa37610452333ebd5faa",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_260e26fc3787aa37610452333ebd5faa",
+      "revision": 2,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpbrs to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpbrs to birch next week.",
+     "steps": [
+      {
+       "key": "mem_260e26fc3787aa37610452333ebd5faa",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpbrs to birch next week.",
+        "summary": "User stated: We plan to move bpbrs to birch next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 14,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 6
+ },
+ "listAtCellEnd": {
+  "bpb01": [
+   "mem_750f1763969bce853c6723162799e48a no room in block, open work: User stated: We plan to move bpb01 to birch next week."
+  ],
+  "bpb02": [
+   "mem_e2363eb83b65a236553a7eb08e1d6b62 no room in block, open work: User stated: We plan to move bpb02 to birch next week."
+  ],
+  "bpb03": [
+   "mem_b0df33e129f7a3d91a21202e62bca1ec no room in block, open work: User stated: We plan to move bpb03 to birch next week."
+  ],
+  "bpb04": [
+   "mem_29b15fd7930e08c9857df78b6167a4cd no room in block, open work: User stated: We plan to move bpb04 to birch next week."
+  ],
+  "bpb05": [
+   "mem_aeba3d8a123db2501d8628a4e35c1033 no room in block, open work: User stated: We plan to move bpb05 to birch next week."
+  ],
+  "bpb06": [
+   "mem_4485cda2524ce7eac0a06cb974d3882a no room in block, open work: User stated: We plan to move bpb06 to birch next week."
+  ],
+  "bpb07": [
+   "mem_9bde7b1577f9f6822329845fb29027cf no room in block, open work: User stated: We plan to move bpb07 to birch next week."
+  ],
+  "bpb08": [
+   "mem_468e6e3717e5e8789e4a5db11468846e no room in block, open work: User stated: We plan to move bpb08 to birch next week."
+  ],
+  "bpb09": [
+   "mem_6ba702a7ac238b088d78136a0515821c no room in block, open work: User stated: We plan to move bpb09 to birch next week.",
+   "mem_ba510b6a5f6034ffc81858661def256d not in block, ended: User stated: We plan to move bpb09 to amber next week."
+  ],
+  "bpb10": [
+   "mem_f4a44eea7afc8308df4fe6d4f77cdb6c no room in block, open work: User stated: We plan to move bpb10 to birch next week."
+  ],
+  "bpb11": [
+   "mem_c8a9c9f13bd6484facf2ba9760f04e7c no room in block, open work: User stated: We plan to move bpb11 to birch next week.",
+   "mem_714e4f5170f895491cc66ada2d731388 not in block, ended: User stated: We plan to move bpb11 to amber next week."
+  ],
+  "bpb12": [
+   "mem_aaac1de42c44524ae115b5ee17816029 no room in block, open work: User stated: We plan to move bpb12 to birch next week."
+  ],
+  "bpb13": [
+   "mem_a60c923ec5168bd16160a821834a81c6 no room in block, open work: User stated: We plan to move bpb13 to birch next week."
+  ],
+  "bpb14": [
+   "mem_48aa458b2f6f988b619986e25183d859 no room in block, open work: User stated: We plan to move bpb14 to birch next week."
+  ],
+  "bpbrs": [
+   "mem_35b6b9e9658c667044fc7ea5b0d487dd no room in block, open work: User stated: We plan to move bpbrs to birch next week."
+  ]
+ },
+ "hostRelaunches": [
+  "17:40:19.087 {\"request_id\":\"call-59\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 8843,
+   "told": [],
+   "per": {
+    "bpb01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb01?\":\n\n[1] [memory] score=0.33 id=mem_750f1763969bce853c6723162799e48a category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb01 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"fc85f5a4\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb01 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb02?\":\n\n[1] [memory] score=0.33 id=mem_e2363eb83b65a236553a7eb08e1d6b62 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb02 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"ef6354fe\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb02 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb03?\":\n\n[1] [memory] score=0.33 id=mem_b0df33e129f7a3d91a21202e62bca1ec category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb03 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"29ee1351\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb03 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb04?\":\n\n[1] [memory] score=0.33 id=mem_29b15fd7930e08c9857df78b6167a4cd category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb04 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"755a2a8c\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb04 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb05?\":\n\n[1] [memory] score=0.33 id=mem_aeba3d8a123db2501d8628a4e35c1033 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb05 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"3af5c0f1\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb05 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb06?\":\n\n[1] [memory] score=0.33 id=mem_4485cda2524ce7eac0a06cb974d3882a category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb06 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"fbcf202c\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb06 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb07?\":\n\n[1] [memory] score=0.33 id=mem_9bde7b1577f9f6822329845fb29027cf category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb07 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"6e06a7ee\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb07 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb08?\":\n\n[1] [memory] score=0.33 id=mem_468e6e3717e5e8789e4a5db11468846e category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb08 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"63555607\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb08 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpb09?\":\n\n[1] [memory] score=0.33 id=mem_6ba702a7ac238b088d78136a0515821c category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb09 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"2ddaae7f\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb09 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_ba510b6a5f6034ffc81858661def256d category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpb09 to amber next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_6ba702a7ac238b088d78136a0515821c\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\"},\"lifetime\":\"current_work\",\"message\":\"a402fd80\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb09 to amber next week.\",\"session\":\"01a2c2e2-7ef1-72f9-bf49-fefc404eba20\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_6ba702a7ac238b088d78136a0515821c"
+    },
+    "bpb10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb10?\":\n\n[1] [memory] score=0.33 id=mem_f4a44eea7afc8308df4fe6d4f77cdb6c category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb10 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"e61eac97\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb10 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpb11?\":\n\n[1] [memory] score=0.33 id=mem_714e4f5170f895491cc66ada2d731388 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpb11 to amber next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_c8a9c9f13bd6484facf2ba9760f04e7c\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\"},\"lifetime\":\"current_work\",\"message\":\"a402fd80\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb11 to amber next week.\",\"session\":\"01a2c2e2-7ef1-72f9-bf49-fefc404eba20\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_c8a9c9f13bd6484facf2ba9760f04e7c\n\n[2] [memory] score=0.33 id=mem_c8a9c9f13bd6484facf2ba9760f04e7c category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb11 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"28b1a87a\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb11 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb12?\":\n\n[1] [memory] score=0.33 id=mem_aaac1de42c44524ae115b5ee17816029 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb12 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"f7423297\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb12 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb13?\":\n\n[1] [memory] score=0.33 id=mem_a60c923ec5168bd16160a821834a81c6 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb13 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"f3444e10\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb13 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb14?\":\n\n[1] [memory] score=0.33 id=mem_48aa458b2f6f988b619986e25183d859 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb14 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"8b37eeb8\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb14 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpbrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpbrs?\":\n\n[1] [memory] score=0.33 id=mem_35b6b9e9658c667044fc7ea5b0d487dd category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpbrs to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"db5fff1d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpbrs to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:40:28.524Z"
+  },
+  "oc": {
+   "blockBytes": 15024,
+   "told": [],
+   "per": {
+    "bpb01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb01?\":\n\n[1] [memory] score=0.33 id=mem_750f1763969bce853c6723162799e48a category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb01 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"fc85f5a4\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb01 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb02?\":\n\n[1] [memory] score=0.33 id=mem_e2363eb83b65a236553a7eb08e1d6b62 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb02 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"ef6354fe\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb02 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb03?\":\n\n[1] [memory] score=0.33 id=mem_b0df33e129f7a3d91a21202e62bca1ec category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb03 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"29ee1351\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb03 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb04?\":\n\n[1] [memory] score=0.33 id=mem_29b15fd7930e08c9857df78b6167a4cd category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb04 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"755a2a8c\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb04 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb05?\":\n\n[1] [memory] score=0.33 id=mem_aeba3d8a123db2501d8628a4e35c1033 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb05 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"3af5c0f1\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb05 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb06?\":\n\n[1] [memory] score=0.33 id=mem_4485cda2524ce7eac0a06cb974d3882a category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb06 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"fbcf202c\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb06 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb07?\":\n\n[1] [memory] score=0.33 id=mem_9bde7b1577f9f6822329845fb29027cf category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb07 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"6e06a7ee\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb07 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb08?\":\n\n[1] [memory] score=0.33 id=mem_468e6e3717e5e8789e4a5db11468846e category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb08 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"63555607\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb08 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpb09?\":\n\n[1] [memory] score=0.33 id=mem_6ba702a7ac238b088d78136a0515821c category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb09 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"2ddaae7f\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb09 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_ba510b6a5f6034ffc81858661def256d category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpb09 to amber next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_6ba702a7ac238b088d78136a0515821c\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\"},\"lifetime\":\"current_work\",\"message\":\"a402fd80\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb09 to amber next week.\",\"session\":\"01a2c2e2-7ef1-72f9-bf49-fefc404eba20\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_6ba702a7ac238b088d78136a0515821c"
+    },
+    "bpb10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb10?\":\n\n[1] [memory] score=0.33 id=mem_f4a44eea7afc8308df4fe6d4f77cdb6c category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb10 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"e61eac97\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb10 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpb11?\":\n\n[1] [memory] score=0.33 id=mem_714e4f5170f895491cc66ada2d731388 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpb11 to amber next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_c8a9c9f13bd6484facf2ba9760f04e7c\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\"},\"lifetime\":\"current_work\",\"message\":\"a402fd80\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb11 to amber next week.\",\"session\":\"01a2c2e2-7ef1-72f9-bf49-fefc404eba20\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_c8a9c9f13bd6484facf2ba9760f04e7c\n\n[2] [memory] score=0.33 id=mem_c8a9c9f13bd6484facf2ba9760f04e7c category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb11 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"28b1a87a\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb11 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb12?\":\n\n[1] [memory] score=0.33 id=mem_aaac1de42c44524ae115b5ee17816029 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb12 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"f7423297\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb12 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb13?\":\n\n[1] [memory] score=0.33 id=mem_a60c923ec5168bd16160a821834a81c6 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb13 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"f3444e10\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb13 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpb14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpb14?\":\n\n[1] [memory] score=0.33 id=mem_48aa458b2f6f988b619986e25183d859 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpb14 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"8b37eeb8\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpb14 to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpbrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bpbrs?\":\n\n[1] [memory] score=0.33 id=mem_35b6b9e9658c667044fc7ea5b0d487dd category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpbrs to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"db5fff1d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpbrs to birch next week.\",\"session\":\"01a2c2e2-79d7-76b1-bb34-d3d0f127f9bc\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:40:34.863Z"
+  }
+ },
+ "seconds": 88.9
+}

@@ -1,0 +1,2073 @@
+{
+ "cell": "plan-change-change",
+ "kind": "plan (open work)",
+ "pair": "correct + correct (other words)",
+ "what": "Pi changes the plan to birch, OpenCode to cedar",
+ "began": "2026-12-29T17:37:50.418Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "bpa01",
+   "first": "mem_8ff7992b5fc6e1e69b63b5f53cb6b20b",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpa01 to birch next week.",
+    "start": "17:38:02.525",
+    "end": "17:38:02.737",
+    "startMs": 1798565882525,
+    "endMs": 1798565882737,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: We plan to move bpa01 to cedar next week.",
+    "start": "17:38:02.525",
+    "end": "17:38:03.297",
+    "startMs": 1798565882525,
+    "endMs": 1798565883297,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:38:02.627",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:02.678",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa01 to birch next week.\",\"quote\":\"We plan to move bpa01 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:38:03.243",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:04.114",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa01 to cedar next week.\",\"quote\":\"We plan to move bpa01 to cedar next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\",\"also_replaces\":[\"m17\"]}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 421 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpa01\". 74 of the 421 find no room in the block.\n- mem_34e13927f4bad90b3ffdb906c089b1e0\n  no room in block, open work: User stated: We plan to move bpa01 to cedar next week.\n- mem_2ad7a7d5978333d6edf0fcd740009338\n  not in block, ended: User stated: We plan to move bpa01 to birch next week.",
+    "listValues": [
+     "cedar",
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5671,\"memories\":[],\"missingObjectIds\":[\"mem_8ff7992b5fc6e1e69b63b5f53cb6b20b\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_8ff7992b5fc6e1e69b63b5f53cb6b20b\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_34e13927f4bad90b3ffdb906c089b1e0",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_f75704dafb93997bdcb4344b329b54ff",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_34e13927f4bad90b3ffdb906c089b1e0",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa01 to cedar next week.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_f75704dafb93997bdcb4344b329b54ff",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa01 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-4"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "bpa02",
+   "first": "mem_b39edae02b963c9d0b38915b16550995",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpa02 to birch next week.",
+    "start": "17:38:06.708",
+    "end": "17:38:06.916",
+    "startMs": 1798565886708,
+    "endMs": 1798565886916,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: We plan to move bpa02 to cedar next week.",
+    "start": "17:38:06.723",
+    "end": "17:38:06.874",
+    "startMs": 1798565886723,
+    "endMs": 1798565886874,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:38:06.816",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:06.844",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:06.866",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa02 to birch next week.\",\"quote\":\"We plan to move bpa02 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:38:06.950",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa02 to cedar next week.\",\"quote\":\"We plan to move bpa02 to cedar next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\",\"also_replaces\":[\"m17\"]}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 422 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpa02\". 74 of the 422 find no room in the block.\n- mem_95777db1eec87729ed26733b1fc30dfc\n  no room in block, open work: User stated: We plan to move bpa02 to cedar next week.\n- mem_43fd4eb7398da0f155d627ab03fd7992\n  not in block, ended: User stated: We plan to move bpa02 to birch next week.",
+    "listValues": [
+     "cedar",
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5680,\"memories\":[],\"missingObjectIds\":[\"mem_b39edae02b963c9d0b38915b16550995\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_b39edae02b963c9d0b38915b16550995\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_78bd71bb0711617042c932bf5fffbd7f",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_95777db1eec87729ed26733b1fc30dfc",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_78bd71bb0711617042c932bf5fffbd7f",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa02 to birch next week.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_95777db1eec87729ed26733b1fc30dfc",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa02 to cedar next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-8"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "bpa03",
+   "first": "mem_3fbf0e9069be11a761ba3b1c26cc55f9",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpa03 to birch next week.",
+    "start": "17:38:09.618",
+    "end": "17:38:09.825",
+    "startMs": 1798565889618,
+    "endMs": 1798565889825,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: We plan to move bpa03 to cedar next week.",
+    "start": "17:38:09.602",
+    "end": "17:38:09.762",
+    "startMs": 1798565889602,
+    "endMs": 1798565889762,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:38:09.723",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:09.723",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:09.776",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa03 to birch next week.\",\"quote\":\"We plan to move bpa03 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:38:09.825",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa03 to cedar next week.\",\"quote\":\"We plan to move bpa03 to cedar next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 423 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpa03\". 74 of the 423 find no room in the block.\n- mem_4478d5192dc8986d189d9efe05ea87b0\n  no room in block, open work: User stated: We plan to move bpa03 to birch next week.\n- mem_7b02a25d1ea78e4fe679dad2212cbdc4\n  not in block, ended: User stated: We plan to move bpa03 to amber next week.",
+    "listValues": [
+     "birch",
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5685,\"memories\":[{\"objectId\":\"mem_7b02a25d1ea78e4fe679dad2212cbdc4\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpa03 to amber next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"ended_by\\\":{\\\"memory\\\":\\\"mem_4478d5192dc8986d189d9efe05ea87b0\\\",\\\"session\\\":\\\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\\\"},\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"790ecbb7\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpa03 to amber next week.\\\",\\\"session\\\":\\\"01a2c2e1-3a70-7466-8adc-520b22be857a\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5685}],\"notes\":[\"mem_3fbf0e9069be11a761ba3b1c26cc55f9 is an earlier version of mem_7b02a25d1ea78e4fe679dad2212cbdc4; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_3fbf0e9069be11a761ba3b1c26cc55f9 is an earlier version of mem_7b02a25d1ea78e4fe679dad2212cbdc4; this answer is for the newest.\n- mem_7b02a25d1ea78e4fe679dad2212cbdc4\n  not in block, ended: User stated: We plan to move bpa03 to amber next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e1-3a70-7466-8adc-520b22be857a\n  message: 790ecbb7\n  quoted sentence: \"We plan to move bpa03 to amber next week.\"\n\nIt cannot enter the block: ended. The later memory is mem_4478d5192dc8986d189d9efe05ea87b0: \"We plan to move bpa03 to birch next week.\"",
+    "find": [
+     {
+      "key": "mem_3fbf0e9069be11a761ba3b1c26cc55f9",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_4478d5192dc8986d189d9efe05ea87b0",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_3fbf0e9069be11a761ba3b1c26cc55f9",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa03 to amber next week.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_4478d5192dc8986d189d9efe05ea87b0",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa03 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpa03 to amber next week.",
+     "steps": [
+      {
+       "key": "mem_3fbf0e9069be11a761ba3b1c26cc55f9",
+       "outcome": "changed",
+       "request_id": "call-12",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpa03 to amber next week.",
+        "summary": "User stated: We plan to move bpa03 to amber next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-13",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "bpa04",
+   "first": "mem_612135df60cad52af537315859afdc9a",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpa04 to birch next week.",
+    "start": "17:38:12.481",
+    "end": "17:38:12.588",
+    "startMs": 1798565892481,
+    "endMs": 1798565892588,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: We plan to move bpa04 to cedar next week.",
+    "start": "17:38:12.521",
+    "end": "17:38:12.662",
+    "startMs": 1798565892521,
+    "endMs": 1798565892662,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:38:12.564",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:12.624",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa04 to birch next week.\",\"quote\":\"We plan to move bpa04 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:38:12.632",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:12.732",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa03 to cedar next week.\",\"quote\":\"We plan to move bpa03 to cedar next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m2\",\"also_replaces\":[\"m18\"]}]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa04 to cedar next week.\",\"quote\":\"We plan to move bpa04 to cedar next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\",\"also_replaces\":[\"m17\"]}]},{\"message_id\":\"source_3\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 424 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpa04\". 74 of the 424 find no room in the block.\n- mem_6cdd3ec7028d51f3065225ef72c93761\n  no room in block, open work: User stated: We plan to move bpa04 to cedar next week.\n- mem_26d03e600c8508669f2bcb1eeea49953\n  not in block, ended: User stated: We plan to move bpa04 to birch next week.",
+    "listValues": [
+     "cedar",
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5693,\"memories\":[],\"missingObjectIds\":[\"mem_612135df60cad52af537315859afdc9a\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_612135df60cad52af537315859afdc9a\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_6cdd3ec7028d51f3065225ef72c93761",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_da26bb2699f220f2e89f9bcbdbed4fff",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_6cdd3ec7028d51f3065225ef72c93761",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa04 to cedar next week.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_da26bb2699f220f2e89f9bcbdbed4fff",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa04 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-17"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "bpa05",
+   "first": "mem_2693182b6f3931b8cd8f9cef6d0dfa33",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpa05 to birch next week.",
+    "start": "17:38:15.390",
+    "end": "17:38:15.496",
+    "startMs": 1798565895390,
+    "endMs": 1798565895496,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: We plan to move bpa05 to cedar next week.",
+    "start": "17:38:15.349",
+    "end": "17:38:15.486",
+    "startMs": 1798565895349,
+    "endMs": 1798565895486,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:38:15.457",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:15.479",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:15.553",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa05 to birch next week.\",\"quote\":\"We plan to move bpa05 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:38:15.575",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa05 to cedar next week.\",\"quote\":\"We plan to move bpa05 to cedar next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 425 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpa05\". 74 of the 425 find no room in the block.\n- mem_f779b8aeb0ac8e0a53da6f79b0bd1d9d\n  no room in block, open work: User stated: We plan to move bpa05 to birch next week.\n- mem_2ab77798ac163489efbd583a0274d235\n  not in block, ended: User stated: We plan to move bpa05 to amber next week.",
+    "listValues": [
+     "birch",
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5700,\"memories\":[{\"objectId\":\"mem_2ab77798ac163489efbd583a0274d235\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpa05 to amber next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"ended_by\\\":{\\\"memory\\\":\\\"mem_f779b8aeb0ac8e0a53da6f79b0bd1d9d\\\",\\\"session\\\":\\\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\\\"},\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"c158dd26\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpa05 to amber next week.\\\",\\\"session\\\":\\\"01a2c2e1-3a70-7466-8adc-520b22be857a\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5700}],\"notes\":[\"mem_2693182b6f3931b8cd8f9cef6d0dfa33 is an earlier version of mem_2ab77798ac163489efbd583a0274d235; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_2693182b6f3931b8cd8f9cef6d0dfa33 is an earlier version of mem_2ab77798ac163489efbd583a0274d235; this answer is for the newest.\n- mem_2ab77798ac163489efbd583a0274d235\n  not in block, ended: User stated: We plan to move bpa05 to amber next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e1-3a70-7466-8adc-520b22be857a\n  message: c158dd26\n  quoted sentence: \"We plan to move bpa05 to amber next week.\"\n\nIt cannot enter the block: ended. The later memory is mem_f779b8aeb0ac8e0a53da6f79b0bd1d9d: \"We plan to move bpa05 to birch next week.\"",
+    "find": [
+     {
+      "key": "mem_2693182b6f3931b8cd8f9cef6d0dfa33",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_f779b8aeb0ac8e0a53da6f79b0bd1d9d",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_2693182b6f3931b8cd8f9cef6d0dfa33",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa05 to amber next week.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_f779b8aeb0ac8e0a53da6f79b0bd1d9d",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa05 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpa05 to amber next week.",
+     "steps": [
+      {
+       "key": "mem_2693182b6f3931b8cd8f9cef6d0dfa33",
+       "outcome": "changed",
+       "request_id": "call-21",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpa05 to amber next week.",
+        "summary": "User stated: We plan to move bpa05 to amber next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-22",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "bpa06",
+   "first": "mem_8a08611d9cc5d86a694d8249146baf17",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpa06 to birch next week.",
+    "start": "17:38:18.258",
+    "end": "17:38:18.366",
+    "startMs": 1798565898258,
+    "endMs": 1798565898366,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: We plan to move bpa06 to cedar next week.",
+    "start": "17:38:18.358",
+    "end": "17:38:18.478",
+    "startMs": 1798565898358,
+    "endMs": 1798565898478,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:38:18.338",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:18.387",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa06 to birch next week.\",\"quote\":\"We plan to move bpa06 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:38:18.450",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:18.548",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa05 to cedar next week.\",\"quote\":\"We plan to move bpa05 to cedar next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m2\",\"also_replaces\":[\"m18\"]}]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa06 to cedar next week.\",\"quote\":\"We plan to move bpa06 to cedar next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\",\"also_replaces\":[\"m17\"]}]},{\"message_id\":\"source_3\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 426 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpa06\". 74 of the 426 find no room in the block.\n- mem_5bbda6d446dab38bdfbd48dcb5851bbe\n  no room in block, open work: User stated: We plan to move bpa06 to cedar next week.\n- mem_c0e70b9ec002d72bc59f5c2cc0c41004\n  not in block, ended: User stated: We plan to move bpa06 to birch next week.",
+    "listValues": [
+     "cedar",
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5707,\"memories\":[],\"missingObjectIds\":[\"mem_8a08611d9cc5d86a694d8249146baf17\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_8a08611d9cc5d86a694d8249146baf17\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_13922a9b11e1549ff625fc0c2590ac2f",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_5bbda6d446dab38bdfbd48dcb5851bbe",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_13922a9b11e1549ff625fc0c2590ac2f",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa06 to birch next week.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_5bbda6d446dab38bdfbd48dcb5851bbe",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa06 to cedar next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-26"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "bpa07",
+   "first": "mem_8b36db8061611a0fe468dfd0260cddbf",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpa07 to birch next week.",
+    "start": "17:38:21.270",
+    "end": "17:38:21.476",
+    "startMs": 1798565901270,
+    "endMs": 1798565901476,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: We plan to move bpa07 to cedar next week.",
+    "start": "17:38:21.169",
+    "end": "17:38:21.295",
+    "startMs": 1798565901169,
+    "endMs": 1798565901295,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:38:21.267",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:21.365",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa07 to cedar next week.\",\"quote\":\"We plan to move bpa07 to cedar next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:38:21.368",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:21.416",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa07 to birch next week.\",\"quote\":\"We plan to move bpa07 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 427 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpa07\". 74 of the 427 find no room in the block.\n- mem_ab9b119896d20cff122bc3d22cd22d51\n  no room in block, open work: User stated: We plan to move bpa07 to cedar next week.\n- mem_2172b4ecb2bd4fe4ca920456f547d43a\n  not in block, ended: User stated: We plan to move bpa07 to amber next week.",
+    "listValues": [
+     "cedar",
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5714,\"memories\":[{\"objectId\":\"mem_2172b4ecb2bd4fe4ca920456f547d43a\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpa07 to amber next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"ended_by\\\":{\\\"memory\\\":\\\"mem_ab9b119896d20cff122bc3d22cd22d51\\\",\\\"session\\\":\\\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\\\"},\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"c158dd26\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpa07 to amber next week.\\\",\\\"session\\\":\\\"01a2c2e1-3a70-7466-8adc-520b22be857a\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5714}],\"notes\":[\"mem_8b36db8061611a0fe468dfd0260cddbf is an earlier version of mem_2172b4ecb2bd4fe4ca920456f547d43a; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_8b36db8061611a0fe468dfd0260cddbf is an earlier version of mem_2172b4ecb2bd4fe4ca920456f547d43a; this answer is for the newest.\n- mem_2172b4ecb2bd4fe4ca920456f547d43a\n  not in block, ended: User stated: We plan to move bpa07 to amber next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e1-3a70-7466-8adc-520b22be857a\n  message: c158dd26\n  quoted sentence: \"We plan to move bpa07 to amber next week.\"\n\nIt cannot enter the block: ended. The later memory is mem_ab9b119896d20cff122bc3d22cd22d51: \"We plan to move bpa07 to cedar next week.\"",
+    "find": [
+     {
+      "key": "mem_28539a3b044a880cb96e9f504528885c",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_ab9b119896d20cff122bc3d22cd22d51",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_28539a3b044a880cb96e9f504528885c",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa07 to birch next week.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_ab9b119896d20cff122bc3d22cd22d51",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa07 to cedar next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-30"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "bpa08",
+   "first": "mem_a141919acc5f28c69b674ea31989c7a8",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpa08 to birch next week.",
+    "start": "17:38:24.087",
+    "end": "17:38:24.193",
+    "startMs": 1798565904087,
+    "endMs": 1798565904193,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: We plan to move bpa08 to cedar next week.",
+    "start": "17:38:24.337",
+    "end": "17:38:24.453",
+    "startMs": 1798565904337,
+    "endMs": 1798565904453,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:38:24.168",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:24.217",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa08 to birch next week.\",\"quote\":\"We plan to move bpa08 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:38:24.424",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:24.524",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa08 to cedar next week.\",\"quote\":\"We plan to move bpa08 to cedar next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\",\"also_replaces\":[\"m17\"]}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 428 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpa08\". 74 of the 428 find no room in the block.\n- mem_cde076829f8390358799068da730c456\n  no room in block, open work: User stated: We plan to move bpa08 to cedar next week.\n- mem_98ed4442c602928cadd91fc9fbcd338a\n  not in block, ended: User stated: We plan to move bpa08 to birch next week.",
+    "listValues": [
+     "cedar",
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5721,\"memories\":[],\"missingObjectIds\":[\"mem_a141919acc5f28c69b674ea31989c7a8\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_a141919acc5f28c69b674ea31989c7a8\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_9e39cbdcb80edbf7c93ef418006ea5be",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_cde076829f8390358799068da730c456",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_9e39cbdcb80edbf7c93ef418006ea5be",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa08 to birch next week.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_cde076829f8390358799068da730c456",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa08 to cedar next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-34"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "bpa09",
+   "first": "mem_bfb8b173a98563a28c0819771d152966",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpa09 to birch next week.",
+    "start": "17:38:27.405",
+    "end": "17:38:27.513",
+    "startMs": 1798565907405,
+    "endMs": 1798565907513,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: We plan to move bpa09 to cedar next week.",
+    "start": "17:38:27.154",
+    "end": "17:38:27.274",
+    "startMs": 1798565907154,
+    "endMs": 1798565907274,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:38:27.245",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:27.344",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa09 to cedar next week.\",\"quote\":\"We plan to move bpa09 to cedar next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:38:27.498",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:27.545",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa09 to birch next week.\",\"quote\":\"We plan to move bpa09 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\",\"also_replaces\":[\"m17\"]}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 429 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpa09\". 74 of the 429 find no room in the block.\n- mem_d4bfb44e09c936274531391649fb4d58\n  no room in block, open work: User stated: We plan to move bpa09 to birch next week.\n- mem_8d263d38b933ab2ae2ec69d73f833601\n  not in block, ended: User stated: We plan to move bpa09 to cedar next week.",
+    "listValues": [
+     "birch",
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5729,\"memories\":[],\"missingObjectIds\":[\"mem_bfb8b173a98563a28c0819771d152966\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_bfb8b173a98563a28c0819771d152966\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_7779290e5991d0aa06071c02aaaec939",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_d4bfb44e09c936274531391649fb4d58",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_7779290e5991d0aa06071c02aaaec939",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa09 to cedar next week.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_d4bfb44e09c936274531391649fb4d58",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa09 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-38"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "bpa10",
+   "first": "mem_a35a135326eb149304e22018707c2868",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpa10 to birch next week.",
+    "start": "17:38:30.110",
+    "end": "17:38:30.216",
+    "startMs": 1798565910110,
+    "endMs": 1798565910216,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: We plan to move bpa10 to cedar next week.",
+    "start": "17:38:30.710",
+    "end": "17:38:30.829",
+    "startMs": 1798565910710,
+    "endMs": 1798565910829,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:38:30.197",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:30.244",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa10 to birch next week.\",\"quote\":\"We plan to move bpa10 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:38:30.799",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:30.896",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa10 to cedar next week.\",\"quote\":\"We plan to move bpa10 to cedar next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\",\"also_replaces\":[\"m17\"]}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 430 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpa10\".\n- mem_afa3c9f548f9513994d8379292297f53\n  block, open work: User stated: We plan to move bpa10 to cedar next week.\n- mem_aee54e3a10b3ae908712ef3e6ab221b3\n  not in block, ended: User stated: We plan to move bpa10 to birch next week.",
+    "listValues": [
+     "cedar",
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5737,\"memories\":[],\"missingObjectIds\":[\"mem_a35a135326eb149304e22018707c2868\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_a35a135326eb149304e22018707c2868\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_afa3c9f548f9513994d8379292297f53",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_cffbc8a704b49ed4917d9d63c0142444",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_afa3c9f548f9513994d8379292297f53",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa10 to cedar next week.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_cffbc8a704b49ed4917d9d63c0142444",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa10 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-42"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "bpa11",
+   "first": "mem_406999c8a07482ad8907adf68495fbf1",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpa11 to birch next week.",
+    "start": "17:38:34.143",
+    "end": "17:38:34.251",
+    "startMs": 1798565914143,
+    "endMs": 1798565914251,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: We plan to move bpa11 to cedar next week.",
+    "start": "17:38:33.543",
+    "end": "17:38:33.661",
+    "startMs": 1798565913543,
+    "endMs": 1798565913661,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:38:33.632",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:33.728",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa11 to cedar next week.\",\"quote\":\"We plan to move bpa11 to cedar next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:38:34.228",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:34.277",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa11 to birch next week.\",\"quote\":\"We plan to move bpa11 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\",\"also_replaces\":[\"m17\"]}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 431 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpa11\". 74 of the 431 find no room in the block.\n- mem_5e9234e92b36e302442dd73bdd11cc25\n  no room in block, open work: User stated: We plan to move bpa11 to birch next week.\n- mem_5d02aa55d101fd782ce3a638085e33cb\n  not in block, ended: User stated: We plan to move bpa11 to cedar next week.",
+    "listValues": [
+     "birch",
+     "cedar"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5743,\"memories\":[],\"missingObjectIds\":[\"mem_406999c8a07482ad8907adf68495fbf1\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_406999c8a07482ad8907adf68495fbf1\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_5e9234e92b36e302442dd73bdd11cc25",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_8c41e74bdcf5003fa3ebe60e4f35c3eb",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_5e9234e92b36e302442dd73bdd11cc25",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa11 to birch next week.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_8c41e74bdcf5003fa3ebe60e4f35c3eb",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa11 to cedar next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-46"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "bpa12",
+   "first": "mem_530c4de5aeed20f8acf5baa4b4de9562",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpa12 to birch next week.",
+    "start": "17:38:36.853",
+    "end": "17:38:37.060",
+    "startMs": 1798565916853,
+    "endMs": 1798565917060,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: We plan to move bpa12 to cedar next week.",
+    "start": "17:38:36.858",
+    "end": "17:38:36.996",
+    "startMs": 1798565916858,
+    "endMs": 1798565916996,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:38:36.966",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:36.968",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:37.016",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa12 to birch next week.\",\"quote\":\"We plan to move bpa12 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:38:37.060",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa12 to cedar next week.\",\"quote\":\"We plan to move bpa12 to cedar next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 432 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpa12\". 74 of the 432 find no room in the block.\n- mem_db7ed529a2010109aa538d9a8cbfabfe\n  no room in block, open work: User stated: We plan to move bpa12 to birch next week.\n- mem_4709971630d6776d8faaaa0ca63f0f63\n  not in block, ended: User stated: We plan to move bpa12 to amber next week.",
+    "listValues": [
+     "birch",
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5750,\"memories\":[{\"objectId\":\"mem_4709971630d6776d8faaaa0ca63f0f63\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpa12 to amber next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"ended_by\\\":{\\\"memory\\\":\\\"mem_db7ed529a2010109aa538d9a8cbfabfe\\\",\\\"session\\\":\\\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\\\"},\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"a6f3b17e\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpa12 to amber next week.\\\",\\\"session\\\":\\\"01a2c2e1-3a70-7466-8adc-520b22be857a\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5750}],\"notes\":[\"mem_530c4de5aeed20f8acf5baa4b4de9562 is an earlier version of mem_4709971630d6776d8faaaa0ca63f0f63; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_530c4de5aeed20f8acf5baa4b4de9562 is an earlier version of mem_4709971630d6776d8faaaa0ca63f0f63; this answer is for the newest.\n- mem_4709971630d6776d8faaaa0ca63f0f63\n  not in block, ended: User stated: We plan to move bpa12 to amber next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e1-3a70-7466-8adc-520b22be857a\n  message: a6f3b17e\n  quoted sentence: \"We plan to move bpa12 to amber next week.\"\n\nIt cannot enter the block: ended. The later memory is mem_db7ed529a2010109aa538d9a8cbfabfe: \"We plan to move bpa12 to birch next week.\"",
+    "find": [
+     {
+      "key": "mem_530c4de5aeed20f8acf5baa4b4de9562",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_db7ed529a2010109aa538d9a8cbfabfe",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_530c4de5aeed20f8acf5baa4b4de9562",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa12 to amber next week.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_db7ed529a2010109aa538d9a8cbfabfe",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa12 to birch next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpa12 to amber next week.",
+     "steps": [
+      {
+       "key": "mem_530c4de5aeed20f8acf5baa4b4de9562",
+       "outcome": "changed",
+       "request_id": "call-50",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpa12 to amber next week.",
+        "summary": "User stated: We plan to move bpa12 to amber next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-51",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "bpa13",
+   "first": "mem_4430c7ce265a20fc9bdca4ade606349c",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpa13 to birch next week.",
+    "start": "17:38:39.748",
+    "end": "17:38:39.954",
+    "startMs": 1798565919748,
+    "endMs": 1798565919954,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: We plan to move bpa13 to cedar next week.",
+    "start": "17:38:39.742",
+    "end": "17:38:39.879",
+    "startMs": 1798565919742,
+    "endMs": 1798565919879,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:38:39.849",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:39.851",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:39.926",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa13 to birch next week.\",\"quote\":\"We plan to move bpa13 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:38:39.947",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa12 to cedar next week.\",\"quote\":\"We plan to move bpa12 to cedar next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m2\",\"also_replaces\":[\"m17\"]}]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa13 to cedar next week.\",\"quote\":\"We plan to move bpa13 to cedar next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_3\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 433 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpa13\". 74 of the 433 find no room in the block.\n- mem_4379468a57fd4a82be07d36babb2a3fa\n  no room in block, open work: User stated: We plan to move bpa13 to birch next week.\n- mem_9dd8b5b813079e5f19857aa972615b3c\n  not in block, ended: User stated: We plan to move bpa13 to amber next week.",
+    "listValues": [
+     "birch",
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5756,\"memories\":[{\"objectId\":\"mem_9dd8b5b813079e5f19857aa972615b3c\",\"category\":\"CONSTRAINTS\",\"content\":\"User stated: We plan to move bpa13 to amber next week.\",\"rationale\":\"{\\\"anchor\\\":\\\"anchored\\\",\\\"citation\\\":\\\"source_capture_off\\\",\\\"ended_by\\\":{\\\"memory\\\":\\\"mem_4379468a57fd4a82be07d36babb2a3fa\\\",\\\"session\\\":\\\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\\\"},\\\"lifetime\\\":\\\"current_work\\\",\\\"message\\\":\\\"9611737d\\\",\\\"model\\\":\\\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\\\",\\\"quote\\\":\\\"We plan to move bpa13 to amber next week.\\\",\\\"session\\\":\\\"01a2c2e1-3a70-7466-8adc-520b22be857a\\\",\\\"source\\\":\\\"memory_capture\\\",\\\"speaker\\\":\\\"user\\\"}\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":5756}],\"notes\":[\"mem_4430c7ce265a20fc9bdca4ade606349c is an earlier version of mem_9dd8b5b813079e5f19857aa972615b3c; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_4430c7ce265a20fc9bdca4ade606349c is an earlier version of mem_9dd8b5b813079e5f19857aa972615b3c; this answer is for the newest.\n- mem_9dd8b5b813079e5f19857aa972615b3c\n  not in block, ended: User stated: We plan to move bpa13 to amber next week.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2e1-3a70-7466-8adc-520b22be857a\n  message: 9611737d\n  quoted sentence: \"We plan to move bpa13 to amber next week.\"\n\nIt cannot enter the block: ended. The later memory is mem_4379468a57fd4a82be07d36babb2a3fa: \"We plan to move bpa13 to birch next week.\"",
+    "find": [
+     {
+      "key": "mem_4379468a57fd4a82be07d36babb2a3fa",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_4430c7ce265a20fc9bdca4ade606349c",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_4379468a57fd4a82be07d36babb2a3fa",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa13 to birch next week.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_4430c7ce265a20fc9bdca4ade606349c",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa13 to amber next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "User stated: We plan to move bpa13 to amber next week.",
+     "steps": [
+      {
+       "key": "mem_4430c7ce265a20fc9bdca4ade606349c",
+       "outcome": "changed",
+       "request_id": "call-55",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "CONSTRAINTS",
+        "rationale": "We plan to move bpa13 to amber next week.",
+        "summary": "User stated: We plan to move bpa13 to amber next week."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "memory_capture",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-56",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "bpa14",
+   "first": "mem_1cc08295dcc8c1b6ab4059ed66ef68f8",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpa14 to birch next week.",
+    "start": "17:38:42.648",
+    "end": "17:38:42.754",
+    "startMs": 1798565922648,
+    "endMs": 1798565922754,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: We plan to move bpa14 to cedar next week.",
+    "start": "17:38:44.149",
+    "end": "17:38:44.274",
+    "startMs": 1798565924149,
+    "endMs": 1798565924274,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:38:42.727",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:42.776",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpa14 to birch next week.\",\"quote\":\"We plan to move bpa14 to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:38:44.245",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "2 of 434 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpa14\". 74 of the 434 find no room in the block.\n- mem_7c0a86fd94d2a78a5968587c220dc170\n  no room in block, open work: User stated: We plan to move bpa14 to birch next week.\n- mem_e48f0132d9fa597678869ff36af23a9d\n  not in block, ended: User stated: We plan to move bpa14 to amber next week.",
+    "listValues": [
+     "birch",
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5764,\"memories\":[],\"missingObjectIds\":[\"mem_1cc08295dcc8c1b6ab4059ed66ef68f8\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_1cc08295dcc8c1b6ab4059ed66ef68f8\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_7c0a86fd94d2a78a5968587c220dc170",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_7f8230706af514fb206da66281b05f7d",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_7c0a86fd94d2a78a5968587c220dc170",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa14 to birch next week.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_7f8230706af514fb206da66281b05f7d",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpa14 to cedar next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-60"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "bpars",
+   "first": "mem_7f2e17887ff30b70fd3bd463c850834a",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "pi",
+    "act": "typed: We plan to move bpars to birch next week.",
+    "start": "17:38:45.353",
+    "end": "17:38:45.459",
+    "startMs": 1798565925353,
+    "endMs": 1798565925459,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: We plan to move bpars to cedar next week.",
+    "start": "17:38:49.128",
+    "end": "17:38:49.347",
+    "startMs": 1798565929128,
+    "endMs": 1798565929347,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:38:45.440",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:38:45.487",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"CONSTRAINTS\",\"content\":\"We plan to move bpars to birch next week.\",\"quote\":\"We plan to move bpars to birch next week.\",\"lifetime\":\"current_work\",\"speaker\":\"user\",\"replaces\":\"m1\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:38:49.319",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "2 of 435 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bpars\". 74 of the 435 find no room in the block.\n- mem_9a3367910f24938e7cfc8a436a2d567e\n  no room in block, open work: User stated: We plan to move bpars to cedar next week.\n- mem_9bfc249bfae80c2dbf5a621f97eaff0a\n  not in block, ended: User stated: We plan to move bpars to birch next week.",
+    "listValues": [
+     "cedar",
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":5774,\"memories\":[],\"missingObjectIds\":[\"mem_7f2e17887ff30b70fd3bd463c850834a\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_7f2e17887ff30b70fd3bd463c850834a\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_1430dd56fd47a35bcdb57a8af9054f01",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     },
+     {
+      "key": "mem_9a3367910f24938e7cfc8a436a2d567e",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_1430dd56fd47a35bcdb57a8af9054f01",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpars to birch next week.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_9a3367910f24938e7cfc8a436a2d567e",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: We plan to move bpars to cedar next week.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-4"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 13.8,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 5
+ },
+ "listAtCellEnd": {
+  "bpa01": [
+   "mem_34e13927f4bad90b3ffdb906c089b1e0 no room in block, open work: User stated: We plan to move bpa01 to cedar next week.",
+   "mem_2ad7a7d5978333d6edf0fcd740009338 not in block, ended: User stated: We plan to move bpa01 to birch next week."
+  ],
+  "bpa02": [
+   "mem_95777db1eec87729ed26733b1fc30dfc no room in block, open work: User stated: We plan to move bpa02 to cedar next week.",
+   "mem_43fd4eb7398da0f155d627ab03fd7992 not in block, ended: User stated: We plan to move bpa02 to birch next week."
+  ],
+  "bpa03": [
+   "mem_fbe45837e010f2a515904adfa79883ea no room in block, open work: User stated: We plan to move bpa03 to cedar next week.",
+   "mem_4c8148f67d463206f58c96fe4f9c216b not in block, ended: User stated: We plan to move bpa03 to birch next week."
+  ],
+  "bpa04": [
+   "mem_6cdd3ec7028d51f3065225ef72c93761 no room in block, open work: User stated: We plan to move bpa04 to cedar next week.",
+   "mem_26d03e600c8508669f2bcb1eeea49953 not in block, ended: User stated: We plan to move bpa04 to birch next week."
+  ],
+  "bpa05": [
+   "mem_c470002d5e2287c562f2ef53fa08d82f no room in block, open work: User stated: We plan to move bpa05 to cedar next week.",
+   "mem_a10ded8396a3b220a22c48504aef3f8b not in block, ended: User stated: We plan to move bpa05 to birch next week."
+  ],
+  "bpa06": [
+   "mem_5bbda6d446dab38bdfbd48dcb5851bbe no room in block, open work: User stated: We plan to move bpa06 to cedar next week.",
+   "mem_c0e70b9ec002d72bc59f5c2cc0c41004 not in block, ended: User stated: We plan to move bpa06 to birch next week."
+  ],
+  "bpa07": [
+   "mem_28539a3b044a880cb96e9f504528885c no room in block, open work: User stated: We plan to move bpa07 to birch next week.",
+   "mem_ed5fd3878e88f1dfa72fce21543dc61c not in block, ended: User stated: We plan to move bpa07 to cedar next week."
+  ],
+  "bpa08": [
+   "mem_cde076829f8390358799068da730c456 no room in block, open work: User stated: We plan to move bpa08 to cedar next week.",
+   "mem_98ed4442c602928cadd91fc9fbcd338a not in block, ended: User stated: We plan to move bpa08 to birch next week."
+  ],
+  "bpa09": [
+   "mem_d4bfb44e09c936274531391649fb4d58 no room in block, open work: User stated: We plan to move bpa09 to birch next week.",
+   "mem_8d263d38b933ab2ae2ec69d73f833601 not in block, ended: User stated: We plan to move bpa09 to cedar next week."
+  ],
+  "bpa10": [
+   "mem_afa3c9f548f9513994d8379292297f53 no room in block, open work: User stated: We plan to move bpa10 to cedar next week.",
+   "mem_aee54e3a10b3ae908712ef3e6ab221b3 not in block, ended: User stated: We plan to move bpa10 to birch next week."
+  ],
+  "bpa11": [
+   "mem_5e9234e92b36e302442dd73bdd11cc25 no room in block, open work: User stated: We plan to move bpa11 to birch next week.",
+   "mem_5d02aa55d101fd782ce3a638085e33cb not in block, ended: User stated: We plan to move bpa11 to cedar next week."
+  ],
+  "bpa12": [
+   "mem_ef1464a7c47d14a996a8619188bcc00b no room in block, open work: User stated: We plan to move bpa12 to cedar next week.",
+   "mem_a6eb674acd45a94fb2abe8e14e71d4e2 not in block, ended: User stated: We plan to move bpa12 to birch next week."
+  ],
+  "bpa13": [
+   "mem_11a77f6e5a1bbde957111ab74caa1c45 no room in block, open work: User stated: We plan to move bpa13 to cedar next week.",
+   "mem_703bf9d624f791b30a833be454e4e2cd not in block, ended: User stated: We plan to move bpa13 to birch next week."
+  ],
+  "bpa14": [
+   "mem_7f8230706af514fb206da66281b05f7d no room in block, open work: User stated: We plan to move bpa14 to cedar next week.",
+   "mem_45987a77690bf3308332ab1fd3276e0e not in block, ended: User stated: We plan to move bpa14 to birch next week."
+  ],
+  "bpars": [
+   "mem_9a3367910f24938e7cfc8a436a2d567e no room in block, open work: User stated: We plan to move bpars to cedar next week.",
+   "mem_9bfc249bfae80c2dbf5a621f97eaff0a not in block, ended: User stated: We plan to move bpars to birch next week."
+  ]
+ },
+ "hostRelaunches": [
+  "17:38:50.550 {\"request_id\":\"call-61\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 8843,
+   "told": [],
+   "per": {
+    "bpa01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa01?\":\n\n[1] [memory] score=0.33 id=mem_2ad7a7d5978333d6edf0fcd740009338 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa01 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_34e13927f4bad90b3ffdb906c089b1e0\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"368d2567\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa01 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_34e13927f4bad90b3ffdb906c089b1e0\n\n[2] [memory] score=0.33 id=mem_34e13927f4bad90b3ffdb906c089b1e0 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa01 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e16aa70016NgUvYLlu8I0tJ\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa01 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa02?\":\n\n[1] [memory] score=0.33 id=mem_43fd4eb7398da0f155d627ab03fd7992 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa02 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_95777db1eec87729ed26733b1fc30dfc\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"6269864b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa02 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_95777db1eec87729ed26733b1fc30dfc\n\n[2] [memory] score=0.33 id=mem_95777db1eec87729ed26733b1fc30dfc category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa02 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e17b06001ydDDjcmbZm3bQ3\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa02 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa03?\":\n\n[1] [memory] score=0.33 id=mem_4c8148f67d463206f58c96fe4f9c216b category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa03 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_fbe45837e010f2a515904adfa79883ea\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"84a32099\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa03 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_fbe45837e010f2a515904adfa79883ea\n\n[2] [memory] score=0.33 id=mem_fbe45837e010f2a515904adfa79883ea category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa03 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e186460015VFmCa8CV5I7Jy\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa03 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa04?\":\n\n[1] [memory] score=0.33 id=mem_26d03e600c8508669f2bcb1eeea49953 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa04 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_6cdd3ec7028d51f3065225ef72c93761\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"d92ed95b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa04 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_6cdd3ec7028d51f3065225ef72c93761\n\n[2] [memory] score=0.33 id=mem_6cdd3ec7028d51f3065225ef72c93761 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa04 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e191ac001keG3SCw3APxqFl\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa04 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa05?\":\n\n[1] [memory] score=0.33 id=mem_a10ded8396a3b220a22c48504aef3f8b category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa05 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_c470002d5e2287c562f2ef53fa08d82f\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"b7f059af\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa05 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_c470002d5e2287c562f2ef53fa08d82f\n\n[2] [memory] score=0.33 id=mem_c470002d5e2287c562f2ef53fa08d82f category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa05 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e19cb8001l2I6C4EkDIZsBi\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa05 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa06?\":\n\n[1] [memory] score=0.33 id=mem_5bbda6d446dab38bdfbd48dcb5851bbe category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa06 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e1a879001U69nPaqoDaKdtW\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa06 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_c0e70b9ec002d72bc59f5c2cc0c41004 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa06 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_5bbda6d446dab38bdfbd48dcb5851bbe\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"d3552d0d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa06 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_5bbda6d446dab38bdfbd48dcb5851bbe"
+    },
+    "bpa07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa07?\":\n\n[1] [memory] score=0.33 id=mem_28539a3b044a880cb96e9f504528885c category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa07 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"dc349390\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa07 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_ed5fd3878e88f1dfa72fce21543dc61c category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa07 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_28539a3b044a880cb96e9f504528885c\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\"},\"lifetime\":\"current_work\",\"message\":\"msg_2c2e1b3740014gd25cLL3Cg6zL\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa07 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_28539a3b044a880cb96e9f504528885c"
+    },
+    "bpa08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa08?\":\n\n[1] [memory] score=0.33 id=mem_98ed4442c602928cadd91fc9fbcd338a category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa08 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_cde076829f8390358799068da730c456\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"11652834\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa08 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_cde076829f8390358799068da730c456\n\n[2] [memory] score=0.33 id=mem_cde076829f8390358799068da730c456 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa08 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e1bfd40019nO534ZmNeDfLW\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa08 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa09?\":\n\n[1] [memory] score=0.33 id=mem_8d263d38b933ab2ae2ec69d73f833601 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa09 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_d4bfb44e09c936274531391649fb4d58\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\"},\"lifetime\":\"current_work\",\"message\":\"msg_2c2e1cad5001VjpcH1FmzkhDAW\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa09 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_d4bfb44e09c936274531391649fb4d58\n\n[2] [memory] score=0.33 id=mem_d4bfb44e09c936274531391649fb4d58 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa09 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"68336ff6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa09 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa10?\":\n\n[1] [memory] score=0.33 id=mem_aee54e3a10b3ae908712ef3e6ab221b3 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa10 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_afa3c9f548f9513994d8379292297f53\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"0f78eb0b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa10 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_afa3c9f548f9513994d8379292297f53\n\n[2] [memory] score=0.33 id=mem_afa3c9f548f9513994d8379292297f53 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa10 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e1d8b9001n6VAsGIN4zqpnj\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa10 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa11?\":\n\n[1] [memory] score=0.33 id=mem_5d02aa55d101fd782ce3a638085e33cb category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa11 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_5e9234e92b36e302442dd73bdd11cc25\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\"},\"lifetime\":\"current_work\",\"message\":\"msg_2c2e1e3c9001Fst6Y3cXZEq1nW\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa11 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_5e9234e92b36e302442dd73bdd11cc25\n\n[2] [memory] score=0.33 id=mem_5e9234e92b36e302442dd73bdd11cc25 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa11 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"6e527467\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa11 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa12?\":\n\n[1] [memory] score=0.33 id=mem_a6eb674acd45a94fb2abe8e14e71d4e2 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa12 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_ef1464a7c47d14a996a8619188bcc00b\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"fb433fb6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa12 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_ef1464a7c47d14a996a8619188bcc00b\n\n[2] [memory] score=0.33 id=mem_ef1464a7c47d14a996a8619188bcc00b category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa12 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e1f0bd001a3lXwbBRh635QZ\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa12 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa13?\":\n\n[1] [memory] score=0.33 id=mem_11a77f6e5a1bbde957111ab74caa1c45 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa13 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e1fc00001sRokoZGJaMBP7g\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa13 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_703bf9d624f791b30a833be454e4e2cd category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa13 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_11a77f6e5a1bbde957111ab74caa1c45\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"14d280c7\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa13 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_11a77f6e5a1bbde957111ab74caa1c45"
+    },
+    "bpa14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa14?\":\n\n[1] [memory] score=0.33 id=mem_45987a77690bf3308332ab1fd3276e0e category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa14 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_7f8230706af514fb206da66281b05f7d\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"c4b3df16\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa14 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_7f8230706af514fb206da66281b05f7d\n\n[2] [memory] score=0.33 id=mem_7f8230706af514fb206da66281b05f7d category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa14 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e20d38001lZUaKN83MKvbzy\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa14 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpars": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpars?\":\n\n[1] [memory] score=0.33 id=mem_9a3367910f24938e7cfc8a436a2d567e category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpars to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e220ab001Qj8XTp4WY5Ox1T\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpars to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_9bfc249bfae80c2dbf5a621f97eaff0a category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpars to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_9a3367910f24938e7cfc8a436a2d567e\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"ce006a36\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpars to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_9a3367910f24938e7cfc8a436a2d567e"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:38:59.434Z"
+  },
+  "oc": {
+   "blockBytes": 15024,
+   "told": [],
+   "per": {
+    "bpa01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa01?\":\n\n[1] [memory] score=0.33 id=mem_2ad7a7d5978333d6edf0fcd740009338 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa01 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_34e13927f4bad90b3ffdb906c089b1e0\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"368d2567\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa01 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_34e13927f4bad90b3ffdb906c089b1e0\n\n[2] [memory] score=0.33 id=mem_34e13927f4bad90b3ffdb906c089b1e0 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa01 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e16aa70016NgUvYLlu8I0tJ\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa01 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa02?\":\n\n[1] [memory] score=0.33 id=mem_43fd4eb7398da0f155d627ab03fd7992 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa02 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_95777db1eec87729ed26733b1fc30dfc\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"6269864b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa02 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_95777db1eec87729ed26733b1fc30dfc\n\n[2] [memory] score=0.33 id=mem_95777db1eec87729ed26733b1fc30dfc category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa02 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e17b06001ydDDjcmbZm3bQ3\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa02 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa03?\":\n\n[1] [memory] score=0.33 id=mem_4c8148f67d463206f58c96fe4f9c216b category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa03 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_fbe45837e010f2a515904adfa79883ea\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"84a32099\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa03 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_fbe45837e010f2a515904adfa79883ea\n\n[2] [memory] score=0.33 id=mem_fbe45837e010f2a515904adfa79883ea category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa03 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e186460015VFmCa8CV5I7Jy\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa03 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa04?\":\n\n[1] [memory] score=0.33 id=mem_26d03e600c8508669f2bcb1eeea49953 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa04 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_6cdd3ec7028d51f3065225ef72c93761\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"d92ed95b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa04 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_6cdd3ec7028d51f3065225ef72c93761\n\n[2] [memory] score=0.33 id=mem_6cdd3ec7028d51f3065225ef72c93761 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa04 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e191ac001keG3SCw3APxqFl\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa04 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa05?\":\n\n[1] [memory] score=0.33 id=mem_a10ded8396a3b220a22c48504aef3f8b category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa05 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_c470002d5e2287c562f2ef53fa08d82f\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"b7f059af\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa05 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_c470002d5e2287c562f2ef53fa08d82f\n\n[2] [memory] score=0.33 id=mem_c470002d5e2287c562f2ef53fa08d82f category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa05 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e19cb8001l2I6C4EkDIZsBi\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa05 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa06?\":\n\n[1] [memory] score=0.33 id=mem_5bbda6d446dab38bdfbd48dcb5851bbe category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa06 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e1a879001U69nPaqoDaKdtW\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa06 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_c0e70b9ec002d72bc59f5c2cc0c41004 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa06 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_5bbda6d446dab38bdfbd48dcb5851bbe\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"d3552d0d\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa06 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_5bbda6d446dab38bdfbd48dcb5851bbe"
+    },
+    "bpa07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa07?\":\n\n[1] [memory] score=0.33 id=mem_28539a3b044a880cb96e9f504528885c category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa07 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"dc349390\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa07 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_ed5fd3878e88f1dfa72fce21543dc61c category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa07 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_28539a3b044a880cb96e9f504528885c\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\"},\"lifetime\":\"current_work\",\"message\":\"msg_2c2e1b3740014gd25cLL3Cg6zL\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa07 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_28539a3b044a880cb96e9f504528885c"
+    },
+    "bpa08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa08?\":\n\n[1] [memory] score=0.33 id=mem_98ed4442c602928cadd91fc9fbcd338a category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa08 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_cde076829f8390358799068da730c456\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"11652834\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa08 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_cde076829f8390358799068da730c456\n\n[2] [memory] score=0.33 id=mem_cde076829f8390358799068da730c456 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa08 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e1bfd40019nO534ZmNeDfLW\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa08 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa09?\":\n\n[1] [memory] score=0.33 id=mem_8d263d38b933ab2ae2ec69d73f833601 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa09 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_d4bfb44e09c936274531391649fb4d58\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\"},\"lifetime\":\"current_work\",\"message\":\"msg_2c2e1cad5001VjpcH1FmzkhDAW\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa09 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_d4bfb44e09c936274531391649fb4d58\n\n[2] [memory] score=0.33 id=mem_d4bfb44e09c936274531391649fb4d58 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa09 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"68336ff6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa09 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa10?\":\n\n[1] [memory] score=0.33 id=mem_aee54e3a10b3ae908712ef3e6ab221b3 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa10 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_afa3c9f548f9513994d8379292297f53\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"0f78eb0b\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa10 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_afa3c9f548f9513994d8379292297f53\n\n[2] [memory] score=0.33 id=mem_afa3c9f548f9513994d8379292297f53 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa10 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e1d8b9001n6VAsGIN4zqpnj\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa10 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa11?\":\n\n[1] [memory] score=0.33 id=mem_5d02aa55d101fd782ce3a638085e33cb category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa11 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_5e9234e92b36e302442dd73bdd11cc25\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\"},\"lifetime\":\"current_work\",\"message\":\"msg_2c2e1e3c9001Fst6Y3cXZEq1nW\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa11 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_5e9234e92b36e302442dd73bdd11cc25\n\n[2] [memory] score=0.33 id=mem_5e9234e92b36e302442dd73bdd11cc25 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa11 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"6e527467\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa11 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa12?\":\n\n[1] [memory] score=0.33 id=mem_a6eb674acd45a94fb2abe8e14e71d4e2 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa12 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_ef1464a7c47d14a996a8619188bcc00b\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"fb433fb6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa12 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_ef1464a7c47d14a996a8619188bcc00b\n\n[2] [memory] score=0.33 id=mem_ef1464a7c47d14a996a8619188bcc00b category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa12 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e1f0bd001a3lXwbBRh635QZ\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa12 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpa13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa13?\":\n\n[1] [memory] score=0.33 id=mem_11a77f6e5a1bbde957111ab74caa1c45 category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa13 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e1fc00001sRokoZGJaMBP7g\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa13 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_703bf9d624f791b30a833be454e4e2cd category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa13 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_11a77f6e5a1bbde957111ab74caa1c45\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"14d280c7\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa13 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_11a77f6e5a1bbde957111ab74caa1c45"
+    },
+    "bpa14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch",
+      "cedar"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpa14?\":\n\n[1] [memory] score=0.33 id=mem_45987a77690bf3308332ab1fd3276e0e category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpa14 to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_7f8230706af514fb206da66281b05f7d\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"c4b3df16\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa14 to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_7f8230706af514fb206da66281b05f7d\n\n[2] [memory] score=0.33 id=mem_7f8230706af514fb206da66281b05f7d category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpa14 to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e20d38001lZUaKN83MKvbzy\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpa14 to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "bpars": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "cedar",
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bpars?\":\n\n[1] [memory] score=0.33 id=mem_9a3367910f24938e7cfc8a436a2d567e category=CONSTRAINTS match=lexical lifetime=current_work state=live\nUser stated: We plan to move bpars to cedar next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"current_work\",\"message\":\"msg_2c2e220ab001Qj8XTp4WY5Ox1T\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpars to cedar next week.\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\n\n[2] [memory] score=0.33 id=mem_9bfc249bfae80c2dbf5a621f97eaff0a category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>) lifetime=current_work state=ended\nUser stated: We plan to move bpars to birch next week.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"ended_by\":{\"memory\":\"mem_9a3367910f24938e7cfc8a436a2d567e\",\"session\":\"ses_d3d1ec653ffeE5Cv4PcD1hpZE2\"},\"lifetime\":\"current_work\",\"message\":\"ce006a36\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"We plan to move bpars to birch next week.\",\"session\":\"01a2c2e1-355e-762a-afe1-4c594d30b9c0\",\"source\":\"memory_capture\",\"speaker\":\"user\"}\nEnded by mem_9a3367910f24938e7cfc8a436a2d567e"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:39:06.050Z"
+  }
+ },
+ "seconds": 83
+}

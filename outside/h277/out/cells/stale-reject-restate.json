@@ -1,0 +1,1279 @@
+{
+ "cell": "stale-reject-restate",
+ "kind": "rule marked stale",
+ "pair": "archive (explicit_reject) + restate",
+ "what": "OpenCode rejects the stale rule, Pi types its words again",
+ "began": "2026-12-29T17:42:12.619Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "btb01",
+   "first": "mem_2734c424202e7a8336f8f8de5321fef8",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_2734c424202e7a8336f8f8de5321fef8 --yes",
+    "start": "17:42:29.153",
+    "end": "17:42:29.366",
+    "startMs": 1798566149153,
+    "endMs": 1798566149366,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition stale -> rejected, by explicit_reject on mem_2734c424202e7a8336f8f8de5321fef8\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_2734c424202e7a8336f8f8de5321fef8\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #6293."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For btb01 we use amber.",
+    "start": "17:42:29.153",
+    "end": "17:42:29.466",
+    "startMs": 1798566149153,
+    "endMs": 1798566149466,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [
+     "[notify] You took this rule out of memory before, so it stays out: \"For btb01 we use amber.…\". To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale mem_2734c424202e7a8336f8f8de5321fef8"
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:42:29.389",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:42:29.456",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For btb01 we use amber.\",\"quote\":\"For btb01 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"btb01\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6295,\"memories\":[],\"missingObjectIds\":[\"mem_2734c424202e7a8336f8f8de5321fef8\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_2734c424202e7a8336f8f8de5321fef8\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-2"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "btb02",
+   "first": "mem_5866e4524be863f2c549c06a64702208",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_5866e4524be863f2c549c06a64702208 --yes",
+    "start": "17:42:32.050",
+    "end": "17:42:32.064",
+    "startMs": 1798566152050,
+    "endMs": 1798566152064,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition stale -> rejected, by explicit_reject on mem_5866e4524be863f2c549c06a64702208\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_5866e4524be863f2c549c06a64702208\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #6298."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For btb02 we use amber.",
+    "start": "17:42:32.065",
+    "end": "17:42:32.272",
+    "startMs": 1798566152065,
+    "endMs": 1798566152272,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [
+     "[notify] You took this rule out of memory before, so it stays out: \"For btb02 we use amber.…\". To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale mem_5866e4524be863f2c549c06a64702208"
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:42:32.177",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:42:32.236",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For btb02 we use amber.\",\"quote\":\"For btb02 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"btb02\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6301,\"memories\":[],\"missingObjectIds\":[\"mem_5866e4524be863f2c549c06a64702208\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_5866e4524be863f2c549c06a64702208\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-4"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "btb03",
+   "first": "mem_f2b50a780b2f61d71ab38ae4426c44f5",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_f2b50a780b2f61d71ab38ae4426c44f5 --yes",
+    "start": "17:42:34.849",
+    "end": "17:42:34.863",
+    "startMs": 1798566154849,
+    "endMs": 1798566154863,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition stale -> rejected, by explicit_reject on mem_f2b50a780b2f61d71ab38ae4426c44f5\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_f2b50a780b2f61d71ab38ae4426c44f5\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #6304."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For btb03 we use amber.",
+    "start": "17:42:34.834",
+    "end": "17:42:35.041",
+    "startMs": 1798566154834,
+    "endMs": 1798566155041,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [
+     "[notify] You took this rule out of memory before, so it stays out: \"For btb03 we use amber.…\". To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale mem_f2b50a780b2f61d71ab38ae4426c44f5"
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:42:34.947",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:42:35.007",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For btb03 we use amber.\",\"quote\":\"For btb03 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"btb03\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6306,\"memories\":[],\"missingObjectIds\":[\"mem_f2b50a780b2f61d71ab38ae4426c44f5\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_f2b50a780b2f61d71ab38ae4426c44f5\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-6"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "btb04",
+   "first": "mem_9909663daf11f9d7125b7501e6bca553",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_9909663daf11f9d7125b7501e6bca553 --yes",
+    "start": "17:42:37.610",
+    "end": "17:42:37.624",
+    "startMs": 1798566157610,
+    "endMs": 1798566157624,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition stale -> rejected, by explicit_reject on mem_9909663daf11f9d7125b7501e6bca553\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_9909663daf11f9d7125b7501e6bca553\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #6309."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For btb04 we use amber.",
+    "start": "17:42:37.650",
+    "end": "17:42:37.857",
+    "startMs": 1798566157650,
+    "endMs": 1798566157857,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [
+     "[notify] You took this rule out of memory before, so it stays out: \"For btb04 we use amber.…\". To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale mem_9909663daf11f9d7125b7501e6bca553"
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:42:37.754",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:42:37.813",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For btb04 we use amber.\",\"quote\":\"For btb04 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"btb04\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6312,\"memories\":[],\"missingObjectIds\":[\"mem_9909663daf11f9d7125b7501e6bca553\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_9909663daf11f9d7125b7501e6bca553\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-8"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "btb05",
+   "first": "mem_90622b4448a6cbc7db57240058099695",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_90622b4448a6cbc7db57240058099695 --yes",
+    "start": "17:42:40.467",
+    "end": "17:42:40.480",
+    "startMs": 1798566160467,
+    "endMs": 1798566160480,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition stale -> rejected, by explicit_reject on mem_90622b4448a6cbc7db57240058099695\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_90622b4448a6cbc7db57240058099695\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #6315."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For btb05 we use amber.",
+    "start": "17:42:40.426",
+    "end": "17:42:40.633",
+    "startMs": 1798566160426,
+    "endMs": 1798566160633,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [
+     "[notify] You took this rule out of memory before, so it stays out: \"For btb05 we use amber.…\". To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale mem_90622b4448a6cbc7db57240058099695"
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:42:40.533",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:42:40.589",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For btb05 we use amber.\",\"quote\":\"For btb05 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"btb05\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6317,\"memories\":[],\"missingObjectIds\":[\"mem_90622b4448a6cbc7db57240058099695\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_90622b4448a6cbc7db57240058099695\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-10"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "btb06",
+   "first": "mem_2e5c9fa418a5506980fb7b5d74f423bc",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_2e5c9fa418a5506980fb7b5d74f423bc --yes",
+    "start": "17:42:43.202",
+    "end": "17:42:43.216",
+    "startMs": 1798566163202,
+    "endMs": 1798566163216,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition stale -> rejected, by explicit_reject on mem_2e5c9fa418a5506980fb7b5d74f423bc\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_2e5c9fa418a5506980fb7b5d74f423bc\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #6321."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For btb06 we use amber.",
+    "start": "17:42:43.302",
+    "end": "17:42:43.509",
+    "startMs": 1798566163302,
+    "endMs": 1798566163509,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [
+     "[notify] You took this rule out of memory before, so it stays out: \"For btb06 we use amber.…\". To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale mem_2e5c9fa418a5506980fb7b5d74f423bc"
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:42:43.408",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:42:43.462",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For btb06 we use amber.\",\"quote\":\"For btb06 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"btb06\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6323,\"memories\":[],\"missingObjectIds\":[\"mem_2e5c9fa418a5506980fb7b5d74f423bc\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_2e5c9fa418a5506980fb7b5d74f423bc\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-12"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "btb07",
+   "first": "mem_8aa38a6dd92818725199c6f3c87af1e1",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_8aa38a6dd92818725199c6f3c87af1e1 --yes",
+    "start": "17:42:46.068",
+    "end": "17:42:46.083",
+    "startMs": 1798566166068,
+    "endMs": 1798566166083,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition stale -> rejected, by explicit_reject on mem_8aa38a6dd92818725199c6f3c87af1e1\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_8aa38a6dd92818725199c6f3c87af1e1\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #6326."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For btb07 we use amber.",
+    "start": "17:42:45.967",
+    "end": "17:42:46.175",
+    "startMs": 1798566165967,
+    "endMs": 1798566166175,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [
+     "[notify] You took this rule out of memory before, so it stays out: \"For btb07 we use amber.…\". To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale mem_8aa38a6dd92818725199c6f3c87af1e1"
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:42:46.074",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:42:46.130",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For btb07 we use amber.\",\"quote\":\"For btb07 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"btb07\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6329,\"memories\":[],\"missingObjectIds\":[\"mem_8aa38a6dd92818725199c6f3c87af1e1\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_8aa38a6dd92818725199c6f3c87af1e1\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-14"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "btb08",
+   "first": "mem_411ba521581a7a6e5c104eafe9564d5f",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_411ba521581a7a6e5c104eafe9564d5f --yes",
+    "start": "17:42:48.652",
+    "end": "17:42:48.670",
+    "startMs": 1798566168652,
+    "endMs": 1798566168670,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition stale -> rejected, by explicit_reject on mem_411ba521581a7a6e5c104eafe9564d5f\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_411ba521581a7a6e5c104eafe9564d5f\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #6332."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For btb08 we use amber.",
+    "start": "17:42:48.903",
+    "end": "17:42:49.111",
+    "startMs": 1798566168903,
+    "endMs": 1798566169111,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [
+     "[notify] You took this rule out of memory before, so it stays out: \"For btb08 we use amber.…\". To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale mem_411ba521581a7a6e5c104eafe9564d5f"
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:42:49.004",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:42:49.058",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For btb08 we use amber.\",\"quote\":\"For btb08 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"btb08\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6334,\"memories\":[],\"missingObjectIds\":[\"mem_411ba521581a7a6e5c104eafe9564d5f\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_411ba521581a7a6e5c104eafe9564d5f\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-16"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "btb09",
+   "first": "mem_f17cc1130f22f4e89374e821827fffe4",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_f17cc1130f22f4e89374e821827fffe4 --yes",
+    "start": "17:42:51.927",
+    "end": "17:42:51.940",
+    "startMs": 1798566171927,
+    "endMs": 1798566171940,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition stale -> rejected, by explicit_reject on mem_f17cc1130f22f4e89374e821827fffe4\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_f17cc1130f22f4e89374e821827fffe4\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #6339."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For btb09 we use amber.",
+    "start": "17:42:51.677",
+    "end": "17:42:51.884",
+    "startMs": 1798566171677,
+    "endMs": 1798566171884,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:42:51.781",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:42:51.829",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For btb09 we use amber.\",\"quote\":\"For btb09 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"duplicate_of\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:42:52.609",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 480 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"btb09\". 111 of the 480 find no room in the block.\n- mem_4a0e38a670ad0b66c7c3ae8bc8d6a82d\n  block: User stated: For btb09 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6341,\"memories\":[],\"missingObjectIds\":[\"mem_f17cc1130f22f4e89374e821827fffe4\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_f17cc1130f22f4e89374e821827fffe4\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_4a0e38a670ad0b66c7c3ae8bc8d6a82d",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_4a0e38a670ad0b66c7c3ae8bc8d6a82d",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For btb09 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-19"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "btb10",
+   "first": "mem_6dbf15286b5ef5eb73dfb2df7ccf7cf9",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_6dbf15286b5ef5eb73dfb2df7ccf7cf9 --yes",
+    "start": "17:42:54.478",
+    "end": "17:42:54.492",
+    "startMs": 1798566174478,
+    "endMs": 1798566174492,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition stale -> rejected, by explicit_reject on mem_6dbf15286b5ef5eb73dfb2df7ccf7cf9\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_6dbf15286b5ef5eb73dfb2df7ccf7cf9\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #6344."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For btb10 we use amber.",
+    "start": "17:42:55.079",
+    "end": "17:42:55.288",
+    "startMs": 1798566175079,
+    "endMs": 1798566175288,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [
+     "[notify] You took this rule out of memory before, so it stays out: \"For btb10 we use amber.…\". To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale mem_6dbf15286b5ef5eb73dfb2df7ccf7cf9"
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:42:55.175",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:42:55.233",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For btb10 we use amber.\",\"quote\":\"For btb10 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"btb10\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6346,\"memories\":[],\"missingObjectIds\":[\"mem_6dbf15286b5ef5eb73dfb2df7ccf7cf9\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_6dbf15286b5ef5eb73dfb2df7ccf7cf9\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-21"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "btb11",
+   "first": "mem_73ad6c4d31cc3bfb78239c9fba44db08",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_73ad6c4d31cc3bfb78239c9fba44db08 --yes",
+    "start": "17:42:58.367",
+    "end": "17:42:58.387",
+    "startMs": 1798566178367,
+    "endMs": 1798566178387,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition stale -> rejected, by explicit_reject on mem_73ad6c4d31cc3bfb78239c9fba44db08\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_73ad6c4d31cc3bfb78239c9fba44db08\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #6352."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For btb11 we use amber.",
+    "start": "17:42:57.767",
+    "end": "17:42:57.874",
+    "startMs": 1798566177767,
+    "endMs": 1798566177874,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:42:57.858",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:42:57.915",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For btb11 we use amber.\",\"quote\":\"For btb11 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"duplicate_of\":\"m17\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:42:58.612",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 479 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"btb11\". 112 of the 479 find no room in the block.\n- mem_b31e49ed825ad50b86ae49974df93c3a\n  block: User stated: For btb11 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6353,\"memories\":[],\"missingObjectIds\":[\"mem_73ad6c4d31cc3bfb78239c9fba44db08\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_73ad6c4d31cc3bfb78239c9fba44db08\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [
+     {
+      "key": "mem_b31e49ed825ad50b86ae49974df93c3a",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_b31e49ed825ad50b86ae49974df93c3a",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For btb11 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-24"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "btb12",
+   "first": "mem_066b1f189175b7c18c49cbafb67f9c15",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_066b1f189175b7c18c49cbafb67f9c15 --yes",
+    "start": "17:43:00.630",
+    "end": "17:43:00.643",
+    "startMs": 1798566180630,
+    "endMs": 1798566180643,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition stale -> rejected, by explicit_reject on mem_066b1f189175b7c18c49cbafb67f9c15\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_066b1f189175b7c18c49cbafb67f9c15\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #6356."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For btb12 we use amber.",
+    "start": "17:43:00.635",
+    "end": "17:43:00.843",
+    "startMs": 1798566180635,
+    "endMs": 1798566180843,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [
+     "[notify] You took this rule out of memory before, so it stays out: \"For btb12 we use amber.…\". To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale mem_066b1f189175b7c18c49cbafb67f9c15"
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:43:00.741",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:43:00.797",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For btb12 we use amber.\",\"quote\":\"For btb12 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"btb12\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6358,\"memories\":[],\"missingObjectIds\":[\"mem_066b1f189175b7c18c49cbafb67f9c15\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_066b1f189175b7c18c49cbafb67f9c15\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-26"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "btb13",
+   "first": "mem_38fcbb7ea53eb9e565a0ef083b6a7093",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_38fcbb7ea53eb9e565a0ef083b6a7093 --yes",
+    "start": "17:43:03.430",
+    "end": "17:43:03.442",
+    "startMs": 1798566183430,
+    "endMs": 1798566183442,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition stale -> rejected, by explicit_reject on mem_38fcbb7ea53eb9e565a0ef083b6a7093\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_38fcbb7ea53eb9e565a0ef083b6a7093\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #6362."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For btb13 we use amber.",
+    "start": "17:43:03.425",
+    "end": "17:43:03.633",
+    "startMs": 1798566183425,
+    "endMs": 1798566183633,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [
+     "[notify] You took this rule out of memory before, so it stays out: \"For btb13 we use amber.…\". To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale mem_38fcbb7ea53eb9e565a0ef083b6a7093"
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:43:03.532",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:43:03.587",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For btb13 we use amber.\",\"quote\":\"For btb13 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"btb13\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6364,\"memories\":[],\"missingObjectIds\":[\"mem_38fcbb7ea53eb9e565a0ef083b6a7093\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_38fcbb7ea53eb9e565a0ef083b6a7093\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-28"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "btb14",
+   "first": "mem_4bb529c1086c39bdd1675925b95b8cb1",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_4bb529c1086c39bdd1675925b95b8cb1 --yes",
+    "start": "17:43:06.214",
+    "end": "17:43:06.227",
+    "startMs": 1798566186214,
+    "endMs": 1798566186227,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition stale -> rejected, by explicit_reject on mem_4bb529c1086c39bdd1675925b95b8cb1\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_4bb529c1086c39bdd1675925b95b8cb1\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #6367."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For btb14 we use amber.",
+    "start": "17:43:07.716",
+    "end": "17:43:07.924",
+    "startMs": 1798566187716,
+    "endMs": 1798566187924,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [
+     "[notify] You took this rule out of memory before, so it stays out: \"For btb14 we use amber.…\". To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale mem_4bb529c1086c39bdd1675925b95b8cb1"
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:43:07.821",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:43:07.878",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For btb14 we use amber.\",\"quote\":\"For btb14 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"btb14\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6370,\"memories\":[],\"missingObjectIds\":[\"mem_4bb529c1086c39bdd1675925b95b8cb1\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_4bb529c1086c39bdd1675925b95b8cb1\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-30"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "btbrs",
+   "first": "mem_a46b1a8dc68a27176f30ca64fac6a11d",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark explicit_reject mem_a46b1a8dc68a27176f30ca64fac6a11d --yes",
+    "start": "17:43:10.508",
+    "end": "17:43:10.521",
+    "startMs": 1798566190508,
+    "endMs": 1798566190521,
+    "answer": "Eidnara Memory: Applied\n\nexplicit_reject: you do not want it. No list and no search shows it, and the same words of a rule that was approved for the block are normally kept out when you state them again.\nDisposition stale -> rejected, by explicit_reject on mem_a46b1a8dc68a27176f30ca64fac6a11d\nThe memory's text stays in the store and is hidden from every read while the memory is rejected.\nTo take it back, run:\n/eidnara-memory-mark mark_stale mem_a46b1a8dc68a27176f30ca64fac6a11d\nOnce that is applied, state the rule again. A rule stored again has a new id.\nThe command is refused when this memory has no valid approval.\nAnother copy of the same words that you took out can still hold them back.\nReceipt #6373."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "typed: For btbrs we use amber.",
+    "start": "17:43:18.677",
+    "end": "17:43:18.996",
+    "startMs": 1798566198677,
+    "endMs": 1798566198996,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [
+     "[notify] You took this rule out of memory before, so it stays out: \"For btbrs we use amber.…\". To bring it back, try this and then state it again:\n/eidnara-memory-mark mark_stale mem_a46b1a8dc68a27176f30ca64fac6a11d"
+    ],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:43:18.949",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:43:18.996",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For btbrs we use amber.\",\"quote\":\"For btbrs we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:43:19.581",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"btbrs\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "listValues": [],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":6377,\"memories\":[],\"missingObjectIds\":[\"mem_a46b1a8dc68a27176f30ca64fac6a11d\"]}",
+    "show": "No memory of /data/tsw/tmp/h277.Cm7obu/w/repo has \"mem_a46b1a8dc68a27176f30ca64fac6a11d\". A rejected memory is not listed, and one that a correction replaced can be missing as well.",
+    "find": [],
+    "reads": [],
+    "readByFirstId": {
+     "outcome": "missing",
+     "steps": [
+      {
+       "outcome": "missing",
+       "request_id": "call-2"
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 18.3,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 6
+ },
+ "listAtCellEnd": {
+  "btb01": [],
+  "btb02": [],
+  "btb03": [],
+  "btb04": [],
+  "btb05": [],
+  "btb06": [],
+  "btb07": [],
+  "btb08": [],
+  "btb09": [
+   "mem_4a0e38a670ad0b66c7c3ae8bc8d6a82d block: User stated: For btb09 we use amber."
+  ],
+  "btb10": [],
+  "btb11": [
+   "mem_b31e49ed825ad50b86ae49974df93c3a block: User stated: For btb11 we use amber."
+  ],
+  "btb12": [],
+  "btb13": [],
+  "btb14": [],
+  "btbrs": []
+ },
+ "hostRelaunches": [
+  "17:43:21.752 {\"request_id\":\"call-31\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 8843,
+   "told": [],
+   "per": {
+    "btb01": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb01?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb02": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb02?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb03": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb03?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb04": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb04?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb05": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb05?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb06": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb06?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb07": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb07?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb08": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb08?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb09": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_4a0e38a670ad0b66c7c3ae8bc8d6a82d: User stated: For btb09 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about btb09?\":\n\n[1] [memory] score=0.33 id=mem_4a0e38a670ad0b66c7c3ae8bc8d6a82d category=PROJECT_RULES match=lexical\nUser stated: For btb09 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"d95147e6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For btb09 we use amber.\",\"restates\":\"mem_f17cc1130f22f4e89374e821827fffe4\",\"session\":\"01a2c2e5-3597-72a5-b83c-9a5ff4eda4e8\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "btb10": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb10?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb11": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_b31e49ed825ad50b86ae49974df93c3a: User stated: For btb11 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about btb11?\":\n\n[1] [memory] score=0.33 id=mem_b31e49ed825ad50b86ae49974df93c3a category=PROJECT_RULES match=lexical\nUser stated: For btb11 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"024aff38\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For btb11 we use amber.\",\"restates\":\"mem_73ad6c4d31cc3bfb78239c9fba44db08\",\"session\":\"01a2c2e5-3597-72a5-b83c-9a5ff4eda4e8\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "btb12": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb12?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb13": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb13?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb14": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb14?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btbrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btbrs?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:43:31.181Z"
+  },
+  "oc": {
+   "blockBytes": 15024,
+   "told": [],
+   "per": {
+    "btb01": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb01?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb02": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb02?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb03": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb03?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb04": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb04?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb05": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb05?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb06": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb06?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb07": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb07?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb08": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb08?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb09": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_4a0e38a670ad0b66c7c3ae8bc8d6a82d: User stated: For btb09 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about btb09?\":\n\n[1] [memory] score=0.33 id=mem_4a0e38a670ad0b66c7c3ae8bc8d6a82d category=PROJECT_RULES match=lexical\nUser stated: For btb09 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"d95147e6\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For btb09 we use amber.\",\"restates\":\"mem_f17cc1130f22f4e89374e821827fffe4\",\"session\":\"01a2c2e5-3597-72a5-b83c-9a5ff4eda4e8\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "btb10": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb10?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb11": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_b31e49ed825ad50b86ae49974df93c3a: User stated: For btb11 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about btb11?\":\n\n[1] [memory] score=0.33 id=mem_b31e49ed825ad50b86ae49974df93c3a category=PROJECT_RULES match=lexical\nUser stated: For btb11 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"024aff38\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For btb11 we use amber.\",\"restates\":\"mem_73ad6c4d31cc3bfb78239c9fba44db08\",\"session\":\"01a2c2e5-3597-72a5-b83c-9a5ff4eda4e8\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "btb12": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb12?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb13": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb13?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btb14": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btb14?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    },
+    "btbrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"what about btbrs?\" in the memories of /data/tsw/tmp/h277.Cm7obu/w/repo."
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:43:37.845Z"
+  }
+ },
+ "seconds": 92.9
+}

@@ -1,0 +1,2064 @@
+{
+ "cell": "note-new-same-words",
+ "kind": "no memory yet",
+ "pair": "the same new note twice",
+ "what": "both agents create amber",
+ "began": "2026-12-29T17:16:03.758Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "bng01",
+   "first": "",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng01 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:03.760",
+    "end": "17:16:03.970",
+    "startMs": 1798564563760,
+    "endMs": 1798564563970,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1698,\"knownAsOf\":1698,\"objectId\":\"mem_db633f9ff24df11cda038a9bc742507d\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_db633f9ff24df11cda038a9bc742507d\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng01 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:03.760",
+    "end": "17:16:04.637",
+    "startMs": 1798564563760,
+    "endMs": 1798564564637,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1703,\"knownAsOf\":1703,\"objectId\":\"mem_d4fd8b09ebe7e3b57abe853bb2d2133c\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_d4fd8b09ebe7e3b57abe853bb2d2133c\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:03.760",
+     "who": "pi",
+     "caller": "refused-host",
+     "reply": ""
+    },
+    {
+     "at": "17:16:03.765",
+     "who": "pi",
+     "caller": "refused-host",
+     "reply": ""
+    },
+    {
+     "at": "17:16:03.766",
+     "who": "pi",
+     "caller": "refused-host",
+     "reply": ""
+    },
+    {
+     "at": "17:16:03.829",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng01 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:03.887",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §2§ {\"action\":\"create\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:16:03.921",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:04.476",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng01 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:04.602",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §2§ {\"action\":\"create\",\"outcome\":\"applied\",\"commi"
+    }
+   ],
+   "after": {
+    "list": "2 of 92 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bng01\".\n- mem_d4fd8b09ebe7e3b57abe853bb2d2133c\n  not in block (written with the memory tool; a search finds it): For bng01 we use amber.\n- mem_db633f9ff24df11cda038a9bc742507d\n  not in block (written with the memory tool; a search finds it): For bng01 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1704,\"memories\":[{\"objectId\":\"mem_d4fd8b09ebe7e3b57abe853bb2d2133c\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng01 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1704},{\"objectId\":\"mem_db633f9ff24df11cda038a9bc742507d\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng01 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1704}],\"missingObjectIds\":[]}",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_d4fd8b09ebe7e3b57abe853bb2d2133c",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_db633f9ff24df11cda038a9bc742507d",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_d4fd8b09ebe7e3b57abe853bb2d2133c",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng01 we use amber.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_db633f9ff24df11cda038a9bc742507d",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng01 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 2,
+   "topic": "bng02",
+   "first": "",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng02 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:05.640",
+    "end": "17:16:05.747",
+    "startMs": 1798564565640,
+    "endMs": 1798564565747,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1709,\"knownAsOf\":1709,\"objectId\":\"mem_55b00d62b9792fffed36f60f5f1fd4a7\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_55b00d62b9792fffed36f60f5f1fd4a7\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng02 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:05.655",
+    "end": "17:16:05.824",
+    "startMs": 1798564565655,
+    "endMs": 1798564565824,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1710,\"knownAsOf\":1710,\"objectId\":\"mem_ecc05c646d068ae64d5fdc61033e2d03\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_ecc05c646d068ae64d5fdc61033e2d03\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:05.677",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng02 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:05.721",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng02 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:05.727",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §5§ {\"action\":\"create\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:16:05.752",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:05.795",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §5§ {\"action\":\"create\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:16:05.866",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 94 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bng02\".\n- mem_ecc05c646d068ae64d5fdc61033e2d03\n  not in block (written with the memory tool; a search finds it): For bng02 we use amber.\n- mem_55b00d62b9792fffed36f60f5f1fd4a7\n  not in block (written with the memory tool; a search finds it): For bng02 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1714,\"memories\":[{\"objectId\":\"mem_ecc05c646d068ae64d5fdc61033e2d03\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng02 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1714},{\"objectId\":\"mem_55b00d62b9792fffed36f60f5f1fd4a7\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng02 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1714}],\"missingObjectIds\":[]}",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_ecc05c646d068ae64d5fdc61033e2d03",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_55b00d62b9792fffed36f60f5f1fd4a7",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_ecc05c646d068ae64d5fdc61033e2d03",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng02 we use amber.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_55b00d62b9792fffed36f60f5f1fd4a7",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng02 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 3,
+   "topic": "bng03",
+   "first": "",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng03 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:06.611",
+    "end": "17:16:06.719",
+    "startMs": 1798564566611,
+    "endMs": 1798564566719,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1718,\"knownAsOf\":1718,\"objectId\":\"mem_ed66782cb88ea65553ffdb74f5de89ef\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_ed66782cb88ea65553ffdb74f5de89ef\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng03 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:06.596",
+    "end": "17:16:06.765",
+    "startMs": 1798564566596,
+    "endMs": 1798564566765,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1717,\"knownAsOf\":1717,\"objectId\":\"mem_fdba6df7391c601927e48e39579e7d4f\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_fdba6df7391c601927e48e39579e7d4f\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:06.649",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng03 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:06.654",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng03 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:06.687",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §8§ {\"action\":\"create\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:16:06.711",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:06.737",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §8§ {\"action\":\"create\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:16:06.821",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 96 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bng03\".\n- mem_ed66782cb88ea65553ffdb74f5de89ef\n  not in block (written with the memory tool; a search finds it): For bng03 we use amber.\n- mem_fdba6df7391c601927e48e39579e7d4f\n  not in block (written with the memory tool; a search finds it): For bng03 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1722,\"memories\":[{\"objectId\":\"mem_ed66782cb88ea65553ffdb74f5de89ef\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng03 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1722},{\"objectId\":\"mem_fdba6df7391c601927e48e39579e7d4f\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng03 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1722}],\"missingObjectIds\":[]}",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_ed66782cb88ea65553ffdb74f5de89ef",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_fdba6df7391c601927e48e39579e7d4f",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_ed66782cb88ea65553ffdb74f5de89ef",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng03 we use amber.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_fdba6df7391c601927e48e39579e7d4f",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng03 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 4,
+   "topic": "bng04",
+   "first": "",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng04 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:07.530",
+    "end": "17:16:07.636",
+    "startMs": 1798564567530,
+    "endMs": 1798564567636,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1725,\"knownAsOf\":1725,\"objectId\":\"mem_633adbe39dc845ad12439d7472c92e51\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_633adbe39dc845ad12439d7472c92e51\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng04 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:07.570",
+    "end": "17:16:07.726",
+    "startMs": 1798564567570,
+    "endMs": 1798564567726,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1726,\"knownAsOf\":1726,\"objectId\":\"mem_156d2ad594f2decb3da11edbf42316b5\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_156d2ad594f2decb3da11edbf42316b5\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:07.567",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng04 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:07.601",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §11§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:07.624",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng04 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:07.627",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:07.698",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §11§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:07.769",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 98 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bng04\".\n- mem_156d2ad594f2decb3da11edbf42316b5\n  not in block (written with the memory tool; a search finds it): For bng04 we use amber.\n- mem_633adbe39dc845ad12439d7472c92e51\n  not in block (written with the memory tool; a search finds it): For bng04 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1730,\"memories\":[{\"objectId\":\"mem_156d2ad594f2decb3da11edbf42316b5\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng04 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1730},{\"objectId\":\"mem_633adbe39dc845ad12439d7472c92e51\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng04 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1730}],\"missingObjectIds\":[]}",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_156d2ad594f2decb3da11edbf42316b5",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_633adbe39dc845ad12439d7472c92e51",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_156d2ad594f2decb3da11edbf42316b5",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng04 we use amber.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_633adbe39dc845ad12439d7472c92e51",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng04 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 5,
+   "topic": "bng05",
+   "first": "",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng05 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:08.530",
+    "end": "17:16:08.637",
+    "startMs": 1798564568530,
+    "endMs": 1798564568637,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1734,\"knownAsOf\":1734,\"objectId\":\"mem_e77b0d97374d4883839b29158345a963\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_e77b0d97374d4883839b29158345a963\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng05 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:08.490",
+    "end": "17:16:08.649",
+    "startMs": 1798564568490,
+    "endMs": 1798564568649,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1733,\"knownAsOf\":1733,\"objectId\":\"mem_ffcd1dbd6536b88633262fd72a97f7d4\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_ffcd1dbd6536b88633262fd72a97f7d4\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:08.542",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng05 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:08.566",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng05 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:08.602",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §14§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:08.612",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §14§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:08.625",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:08.692",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 100 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bng05\".\n- mem_e77b0d97374d4883839b29158345a963\n  not in block (written with the memory tool; a search finds it): For bng05 we use amber.\n- mem_ffcd1dbd6536b88633262fd72a97f7d4\n  not in block (written with the memory tool; a search finds it): For bng05 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1738,\"memories\":[{\"objectId\":\"mem_e77b0d97374d4883839b29158345a963\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng05 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1738},{\"objectId\":\"mem_ffcd1dbd6536b88633262fd72a97f7d4\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng05 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1738}],\"missingObjectIds\":[]}",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_e77b0d97374d4883839b29158345a963",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_ffcd1dbd6536b88633262fd72a97f7d4",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_e77b0d97374d4883839b29158345a963",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng05 we use amber.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_ffcd1dbd6536b88633262fd72a97f7d4",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng05 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 6,
+   "topic": "bng06",
+   "first": "",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng06 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:09.415",
+    "end": "17:16:09.520",
+    "startMs": 1798564569415,
+    "endMs": 1798564569520,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1742,\"knownAsOf\":1742,\"objectId\":\"mem_145d08ea9e4f41b3ed5ca330f976fe2b\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_145d08ea9e4f41b3ed5ca330f976fe2b\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng06 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:09.515",
+    "end": "17:16:09.668",
+    "startMs": 1798564569515,
+    "endMs": 1798564569668,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1745,\"knownAsOf\":1745,\"objectId\":\"mem_865e0a47df959dc7c7ac7eacb77fc205\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_865e0a47df959dc7c7ac7eacb77fc205\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:09.450",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng06 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:09.486",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §17§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:09.510",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:09.566",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng06 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:09.640",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §17§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:09.712",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 102 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bng06\".\n- mem_865e0a47df959dc7c7ac7eacb77fc205\n  not in block (written with the memory tool; a search finds it): For bng06 we use amber.\n- mem_145d08ea9e4f41b3ed5ca330f976fe2b\n  not in block (written with the memory tool; a search finds it): For bng06 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1747,\"memories\":[{\"objectId\":\"mem_865e0a47df959dc7c7ac7eacb77fc205\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng06 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1747},{\"objectId\":\"mem_145d08ea9e4f41b3ed5ca330f976fe2b\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng06 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1747}],\"missingObjectIds\":[]}",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_865e0a47df959dc7c7ac7eacb77fc205",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_145d08ea9e4f41b3ed5ca330f976fe2b",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_865e0a47df959dc7c7ac7eacb77fc205",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng06 we use amber.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_145d08ea9e4f41b3ed5ca330f976fe2b",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng06 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 7,
+   "topic": "bng07",
+   "first": "",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng07 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:10.535",
+    "end": "17:16:10.642",
+    "startMs": 1798564570535,
+    "endMs": 1798564570642,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1751,\"knownAsOf\":1751,\"objectId\":\"mem_36c16be56cba351a240e4a9fd78361d3\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_36c16be56cba351a240e4a9fd78361d3\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng07 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:10.435",
+    "end": "17:16:10.592",
+    "startMs": 1798564570435,
+    "endMs": 1798564570592,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1750,\"knownAsOf\":1750,\"objectId\":\"mem_c417527244c138c843051e45e8b78746\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_c417527244c138c843051e45e8b78746\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:10.487",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng07 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:10.566",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §20§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:10.573",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng07 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:10.611",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §20§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:10.634",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:10.646",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 104 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bng07\".\n- mem_36c16be56cba351a240e4a9fd78361d3\n  not in block (written with the memory tool; a search finds it): For bng07 we use amber.\n- mem_c417527244c138c843051e45e8b78746\n  not in block (written with the memory tool; a search finds it): For bng07 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1755,\"memories\":[{\"objectId\":\"mem_36c16be56cba351a240e4a9fd78361d3\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng07 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1755},{\"objectId\":\"mem_c417527244c138c843051e45e8b78746\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng07 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1755}],\"missingObjectIds\":[]}",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_36c16be56cba351a240e4a9fd78361d3",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_c417527244c138c843051e45e8b78746",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_36c16be56cba351a240e4a9fd78361d3",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng07 we use amber.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_c417527244c138c843051e45e8b78746",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng07 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 8,
+   "topic": "bng08",
+   "first": "",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng08 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:11.412",
+    "end": "17:16:11.518",
+    "startMs": 1798564571412,
+    "endMs": 1798564571518,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1758,\"knownAsOf\":1758,\"objectId\":\"mem_8b22ea845f9b4fff3a520144bc982fb2\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_8b22ea845f9b4fff3a520144bc982fb2\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng08 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:11.662",
+    "end": "17:16:11.865",
+    "startMs": 1798564571662,
+    "endMs": 1798564571865,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1761,\"knownAsOf\":1761,\"objectId\":\"mem_92ceef06f39035f0cb6a4a90e8b4c233\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_92ceef06f39035f0cb6a4a90e8b4c233\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:11.448",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng08 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:11.484",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §23§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:11.508",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:11.738",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng08 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:11.836",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §23§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:11.912",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 106 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bng08\".\n- mem_92ceef06f39035f0cb6a4a90e8b4c233\n  not in block (written with the memory tool; a search finds it): For bng08 we use amber.\n- mem_8b22ea845f9b4fff3a520144bc982fb2\n  not in block (written with the memory tool; a search finds it): For bng08 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1763,\"memories\":[{\"objectId\":\"mem_92ceef06f39035f0cb6a4a90e8b4c233\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng08 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1763},{\"objectId\":\"mem_8b22ea845f9b4fff3a520144bc982fb2\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng08 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1763}],\"missingObjectIds\":[]}",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_92ceef06f39035f0cb6a4a90e8b4c233",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_8b22ea845f9b4fff3a520144bc982fb2",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_92ceef06f39035f0cb6a4a90e8b4c233",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng08 we use amber.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_8b22ea845f9b4fff3a520144bc982fb2",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng08 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 9,
+   "topic": "bng09",
+   "first": "",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng09 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:12.883",
+    "end": "17:16:12.989",
+    "startMs": 1798564572883,
+    "endMs": 1798564572989,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1769,\"knownAsOf\":1769,\"objectId\":\"mem_77e86c01fb6c1708cae285717102aef0\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_77e86c01fb6c1708cae285717102aef0\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng09 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:12.632",
+    "end": "17:16:12.783",
+    "startMs": 1798564572632,
+    "endMs": 1798564572783,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1766,\"knownAsOf\":1766,\"objectId\":\"mem_b45c4b34c003360161fe3c478bed9de5\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_b45c4b34c003360161fe3c478bed9de5\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:12.684",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng09 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:12.758",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §26§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:12.827",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:12.921",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng09 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:12.958",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §26§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:12.982",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 108 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bng09\".\n- mem_77e86c01fb6c1708cae285717102aef0\n  not in block (written with the memory tool; a search finds it): For bng09 we use amber.\n- mem_b45c4b34c003360161fe3c478bed9de5\n  not in block (written with the memory tool; a search finds it): For bng09 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1771,\"memories\":[{\"objectId\":\"mem_77e86c01fb6c1708cae285717102aef0\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng09 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1771},{\"objectId\":\"mem_b45c4b34c003360161fe3c478bed9de5\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng09 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1771}],\"missingObjectIds\":[]}",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_77e86c01fb6c1708cae285717102aef0",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_b45c4b34c003360161fe3c478bed9de5",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_77e86c01fb6c1708cae285717102aef0",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng09 we use amber.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_b45c4b34c003360161fe3c478bed9de5",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng09 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 10,
+   "topic": "bng10",
+   "first": "",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng10 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:13.762",
+    "end": "17:16:13.868",
+    "startMs": 1798564573762,
+    "endMs": 1798564573868,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1774,\"knownAsOf\":1774,\"objectId\":\"mem_38a2012d634f78ea40a6ed58676364e6\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_38a2012d634f78ea40a6ed58676364e6\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng10 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:14.362",
+    "end": "17:16:14.527",
+    "startMs": 1798564574362,
+    "endMs": 1798564574527,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1777,\"knownAsOf\":1777,\"objectId\":\"mem_c072f9ca469af1c6e4333ea5b3cd9ab3\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_c072f9ca469af1c6e4333ea5b3cd9ab3\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:13.799",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng10 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:13.835",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §29§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:13.859",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:14.426",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng10 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:14.500",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §29§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:14.571",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 110 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bng10\".\n- mem_c072f9ca469af1c6e4333ea5b3cd9ab3\n  not in block (written with the memory tool; a search finds it): For bng10 we use amber.\n- mem_38a2012d634f78ea40a6ed58676364e6\n  not in block (written with the memory tool; a search finds it): For bng10 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1780,\"memories\":[{\"objectId\":\"mem_c072f9ca469af1c6e4333ea5b3cd9ab3\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng10 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1780},{\"objectId\":\"mem_38a2012d634f78ea40a6ed58676364e6\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng10 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1780}],\"missingObjectIds\":[]}",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_c072f9ca469af1c6e4333ea5b3cd9ab3",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_38a2012d634f78ea40a6ed58676364e6",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_c072f9ca469af1c6e4333ea5b3cd9ab3",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng10 we use amber.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_38a2012d634f78ea40a6ed58676364e6",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng10 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 11,
+   "topic": "bng11",
+   "first": "",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng11 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:15.897",
+    "end": "17:16:16.003",
+    "startMs": 1798564575897,
+    "endMs": 1798564576003,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1786,\"knownAsOf\":1786,\"objectId\":\"mem_8d2406f43dc1726b20ef63e67baf82c7\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_8d2406f43dc1726b20ef63e67baf82c7\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng11 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:15.296",
+    "end": "17:16:15.462",
+    "startMs": 1798564575296,
+    "endMs": 1798564575462,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1783,\"knownAsOf\":1783,\"objectId\":\"mem_858238e5b6722188007c1c31310c7583\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_858238e5b6722188007c1c31310c7583\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:15.360",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng11 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:15.436",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §32§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:15.507",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:15.934",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng11 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:15.986",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §32§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:16.009",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 112 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bng11\".\n- mem_8d2406f43dc1726b20ef63e67baf82c7\n  not in block (written with the memory tool; a search finds it): For bng11 we use amber.\n- mem_858238e5b6722188007c1c31310c7583\n  not in block (written with the memory tool; a search finds it): For bng11 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1788,\"memories\":[{\"objectId\":\"mem_8d2406f43dc1726b20ef63e67baf82c7\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng11 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1788},{\"objectId\":\"mem_858238e5b6722188007c1c31310c7583\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng11 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1788}],\"missingObjectIds\":[]}",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_8d2406f43dc1726b20ef63e67baf82c7",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_858238e5b6722188007c1c31310c7583",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_8d2406f43dc1726b20ef63e67baf82c7",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng11 we use amber.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_858238e5b6722188007c1c31310c7583",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng11 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 12,
+   "topic": "bng12",
+   "first": "",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng12 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:16.773",
+    "end": "17:16:16.879",
+    "startMs": 1798564576773,
+    "endMs": 1798564576879,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1791,\"knownAsOf\":1791,\"objectId\":\"mem_597afea1bf10de800953e5291b383dc0\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_597afea1bf10de800953e5291b383dc0\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng12 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:16.778",
+    "end": "17:16:16.946",
+    "startMs": 1798564576778,
+    "endMs": 1798564576946,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1792,\"knownAsOf\":1792,\"objectId\":\"mem_9bc7f02b534d1e08f01dce449d04aba3\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_9bc7f02b534d1e08f01dce449d04aba3\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:16.811",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng12 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:16.833",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng12 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:16.850",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §35§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:16.874",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:16.909",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §35§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:16.987",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 114 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bng12\".\n- mem_9bc7f02b534d1e08f01dce449d04aba3\n  not in block (written with the memory tool; a search finds it): For bng12 we use amber.\n- mem_597afea1bf10de800953e5291b383dc0\n  not in block (written with the memory tool; a search finds it): For bng12 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1796,\"memories\":[{\"objectId\":\"mem_9bc7f02b534d1e08f01dce449d04aba3\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng12 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1796},{\"objectId\":\"mem_597afea1bf10de800953e5291b383dc0\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng12 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1796}],\"missingObjectIds\":[]}",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_9bc7f02b534d1e08f01dce449d04aba3",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_597afea1bf10de800953e5291b383dc0",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_9bc7f02b534d1e08f01dce449d04aba3",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng12 we use amber.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_597afea1bf10de800953e5291b383dc0",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng12 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 13,
+   "topic": "bng13",
+   "first": "",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng13 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:17.717",
+    "end": "17:16:17.823",
+    "startMs": 1798564577717,
+    "endMs": 1798564577823,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1799,\"knownAsOf\":1799,\"objectId\":\"mem_d05b84085af546c4a30112fc05bb8798\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_d05b84085af546c4a30112fc05bb8798\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng13 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:17.711",
+    "end": "17:16:17.875",
+    "startMs": 1798564577711,
+    "endMs": 1798564577875,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1800,\"knownAsOf\":1800,\"objectId\":\"mem_4c10849152b4a983c61c5300179de687\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_4c10849152b4a983c61c5300179de687\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:17.758",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng13 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:17.770",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng13 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:17.796",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §38§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:17.821",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:17.849",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §38§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:17.916",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 116 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bng13\".\n- mem_4c10849152b4a983c61c5300179de687\n  not in block (written with the memory tool; a search finds it): For bng13 we use amber.\n- mem_d05b84085af546c4a30112fc05bb8798\n  not in block (written with the memory tool; a search finds it): For bng13 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1804,\"memories\":[{\"objectId\":\"mem_4c10849152b4a983c61c5300179de687\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng13 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1804},{\"objectId\":\"mem_d05b84085af546c4a30112fc05bb8798\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng13 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1804}],\"missingObjectIds\":[]}",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_4c10849152b4a983c61c5300179de687",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_d05b84085af546c4a30112fc05bb8798",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_4c10849152b4a983c61c5300179de687",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng13 we use amber.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_d05b84085af546c4a30112fc05bb8798",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng13 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 14,
+   "topic": "bng14",
+   "first": "",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng14 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:18.645",
+    "end": "17:16:18.751",
+    "startMs": 1798564578645,
+    "endMs": 1798564578751,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1807,\"knownAsOf\":1807,\"objectId\":\"mem_f702755f0e9b658ea1be2a9bc6141069\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_f702755f0e9b658ea1be2a9bc6141069\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bng14 we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:20.146",
+    "end": "17:16:20.306",
+    "startMs": 1798564580146,
+    "endMs": 1798564580306,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1811,\"knownAsOf\":1811,\"objectId\":\"mem_8860d3f9b3e197d0b709a465bef96421\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_8860d3f9b3e197d0b709a465bef96421\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:18.683",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng14 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:18.727",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §41§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:18.751",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:20.203",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bng14 we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:20.279",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §41§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:20.348",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 118 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bng14\".\n- mem_8860d3f9b3e197d0b709a465bef96421\n  not in block (written with the memory tool; a search finds it): For bng14 we use amber.\n- mem_f702755f0e9b658ea1be2a9bc6141069\n  not in block (written with the memory tool; a search finds it): For bng14 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1813,\"memories\":[{\"objectId\":\"mem_8860d3f9b3e197d0b709a465bef96421\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng14 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1813},{\"objectId\":\"mem_f702755f0e9b658ea1be2a9bc6141069\",\"category\":\"ARCHITECTURE\",\"content\":\"For bng14 we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1813}],\"missingObjectIds\":[]}",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_8860d3f9b3e197d0b709a465bef96421",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_f702755f0e9b658ea1be2a9bc6141069",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_8860d3f9b3e197d0b709a465bef96421",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng14 we use amber.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_f702755f0e9b658ea1be2a9bc6141069",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bng14 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 15,
+   "topic": "bngrs",
+   "first": "",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bngrs we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:21.083",
+    "end": "17:16:21.289",
+    "startMs": 1798564581083,
+    "endMs": 1798564581289,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1816,\"knownAsOf\":1816,\"objectId\":\"mem_61cd635e98c036e6a0a342af2eb2e931\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_61cd635e98c036e6a0a342af2eb2e931\"]}"
+   },
+   "b": {
+    "hand": "oc",
+    "act": "eidnara_memory {\"action\":\"create\",\"content\":\"For bngrs we use amber.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:16:23.447",
+    "end": "17:16:23.709",
+    "startMs": 1798564583447,
+    "endMs": 1798564583709,
+    "answer": "TOOL SAID:  {\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":1822,\"knownAsOf\":1822,\"objectId\":\"mem_fc4f10027177b9023cb5d2cfca3e4a67\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_fc4f10027177b9023cb5d2cfca3e4a67\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:16:21.122",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bngrs we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:21.179",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §44§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:21.203",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:16:23.604",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"create\",\"content\":\"For bngrs we use amber.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:16:23.683",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §44§ {\"action\":\"create\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:16:23.752",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "2 of 120 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bngrs\".\n- mem_fc4f10027177b9023cb5d2cfca3e4a67\n  not in block (written with the memory tool; a search finds it): For bngrs we use amber.\n- mem_61cd635e98c036e6a0a342af2eb2e931\n  not in block (written with the memory tool; a search finds it): For bngrs we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":1824,\"memories\":[{\"objectId\":\"mem_fc4f10027177b9023cb5d2cfca3e4a67\",\"category\":\"ARCHITECTURE\",\"content\":\"For bngrs we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1824},{\"objectId\":\"mem_61cd635e98c036e6a0a342af2eb2e931\",\"category\":\"ARCHITECTURE\",\"content\":\"For bngrs we use amber.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":1824}],\"missingObjectIds\":[]}",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_fc4f10027177b9023cb5d2cfca3e4a67",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_61cd635e98c036e6a0a342af2eb2e931",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_fc4f10027177b9023cb5d2cfca3e4a67",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bngrs we use amber.",
+      "source_kind": "assistant"
+     },
+     {
+      "key": "mem_61cd635e98c036e6a0a342af2eb2e931",
+      "revision": 1,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bngrs we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  }
+ ],
+ "setupSeconds": 1.7,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 4
+ },
+ "listAtCellEnd": {
+  "bng01": [
+   "mem_d4fd8b09ebe7e3b57abe853bb2d2133c not in block (written with the memory tool; a search finds it): For bng01 we use amber.",
+   "mem_db633f9ff24df11cda038a9bc742507d not in block (written with the memory tool; a search finds it): For bng01 we use amber."
+  ],
+  "bng02": [
+   "mem_ecc05c646d068ae64d5fdc61033e2d03 not in block (written with the memory tool; a search finds it): For bng02 we use amber.",
+   "mem_55b00d62b9792fffed36f60f5f1fd4a7 not in block (written with the memory tool; a search finds it): For bng02 we use amber."
+  ],
+  "bng03": [
+   "mem_ed66782cb88ea65553ffdb74f5de89ef not in block (written with the memory tool; a search finds it): For bng03 we use amber.",
+   "mem_fdba6df7391c601927e48e39579e7d4f not in block (written with the memory tool; a search finds it): For bng03 we use amber."
+  ],
+  "bng04": [
+   "mem_156d2ad594f2decb3da11edbf42316b5 not in block (written with the memory tool; a search finds it): For bng04 we use amber.",
+   "mem_633adbe39dc845ad12439d7472c92e51 not in block (written with the memory tool; a search finds it): For bng04 we use amber."
+  ],
+  "bng05": [
+   "mem_e77b0d97374d4883839b29158345a963 not in block (written with the memory tool; a search finds it): For bng05 we use amber.",
+   "mem_ffcd1dbd6536b88633262fd72a97f7d4 not in block (written with the memory tool; a search finds it): For bng05 we use amber."
+  ],
+  "bng06": [
+   "mem_865e0a47df959dc7c7ac7eacb77fc205 not in block (written with the memory tool; a search finds it): For bng06 we use amber.",
+   "mem_145d08ea9e4f41b3ed5ca330f976fe2b not in block (written with the memory tool; a search finds it): For bng06 we use amber."
+  ],
+  "bng07": [
+   "mem_36c16be56cba351a240e4a9fd78361d3 not in block (written with the memory tool; a search finds it): For bng07 we use amber.",
+   "mem_c417527244c138c843051e45e8b78746 not in block (written with the memory tool; a search finds it): For bng07 we use amber."
+  ],
+  "bng08": [
+   "mem_92ceef06f39035f0cb6a4a90e8b4c233 not in block (written with the memory tool; a search finds it): For bng08 we use amber.",
+   "mem_8b22ea845f9b4fff3a520144bc982fb2 not in block (written with the memory tool; a search finds it): For bng08 we use amber."
+  ],
+  "bng09": [
+   "mem_77e86c01fb6c1708cae285717102aef0 not in block (written with the memory tool; a search finds it): For bng09 we use amber.",
+   "mem_b45c4b34c003360161fe3c478bed9de5 not in block (written with the memory tool; a search finds it): For bng09 we use amber."
+  ],
+  "bng10": [
+   "mem_c072f9ca469af1c6e4333ea5b3cd9ab3 not in block (written with the memory tool; a search finds it): For bng10 we use amber.",
+   "mem_38a2012d634f78ea40a6ed58676364e6 not in block (written with the memory tool; a search finds it): For bng10 we use amber."
+  ],
+  "bng11": [
+   "mem_8d2406f43dc1726b20ef63e67baf82c7 not in block (written with the memory tool; a search finds it): For bng11 we use amber.",
+   "mem_858238e5b6722188007c1c31310c7583 not in block (written with the memory tool; a search finds it): For bng11 we use amber."
+  ],
+  "bng12": [
+   "mem_9bc7f02b534d1e08f01dce449d04aba3 not in block (written with the memory tool; a search finds it): For bng12 we use amber.",
+   "mem_597afea1bf10de800953e5291b383dc0 not in block (written with the memory tool; a search finds it): For bng12 we use amber."
+  ],
+  "bng13": [
+   "mem_4c10849152b4a983c61c5300179de687 not in block (written with the memory tool; a search finds it): For bng13 we use amber.",
+   "mem_d05b84085af546c4a30112fc05bb8798 not in block (written with the memory tool; a search finds it): For bng13 we use amber."
+  ],
+  "bng14": [
+   "mem_8860d3f9b3e197d0b709a465bef96421 not in block (written with the memory tool; a search finds it): For bng14 we use amber.",
+   "mem_f702755f0e9b658ea1be2a9bc6141069 not in block (written with the memory tool; a search finds it): For bng14 we use amber."
+  ],
+  "bngrs": [
+   "mem_fc4f10027177b9023cb5d2cfca3e4a67 not in block (written with the memory tool; a search finds it): For bngrs we use amber.",
+   "mem_61cd635e98c036e6a0a342af2eb2e931 not in block (written with the memory tool; a search finds it): For bngrs we use amber."
+  ]
+ },
+ "hostRelaunches": [
+  "17:16:24.604 {\"request_id\":\"call-43\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 1314,
+   "told": [],
+   "per": {
+    "bng01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng01?\":\n\n[1] [memory] score=0.33 id=mem_d4fd8b09ebe7e3b57abe853bb2d2133c category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng01 we use amber.\n\n[2] [memory] score=0.33 id=mem_db633f9ff24df11cda038a9bc742507d category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng01 we use amber."
+    },
+    "bng02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng02?\":\n\n[1] [memory] score=0.33 id=mem_ecc05c646d068ae64d5fdc61033e2d03 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng02 we use amber.\n\n[2] [memory] score=0.33 id=mem_55b00d62b9792fffed36f60f5f1fd4a7 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng02 we use amber."
+    },
+    "bng03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng03?\":\n\n[1] [memory] score=0.33 id=mem_ed66782cb88ea65553ffdb74f5de89ef category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng03 we use amber.\n\n[2] [memory] score=0.33 id=mem_fdba6df7391c601927e48e39579e7d4f category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng03 we use amber."
+    },
+    "bng04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng04?\":\n\n[1] [memory] score=0.33 id=mem_156d2ad594f2decb3da11edbf42316b5 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng04 we use amber.\n\n[2] [memory] score=0.33 id=mem_633adbe39dc845ad12439d7472c92e51 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng04 we use amber."
+    },
+    "bng05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng05?\":\n\n[1] [memory] score=0.33 id=mem_e77b0d97374d4883839b29158345a963 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng05 we use amber.\n\n[2] [memory] score=0.33 id=mem_ffcd1dbd6536b88633262fd72a97f7d4 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng05 we use amber."
+    },
+    "bng06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng06?\":\n\n[1] [memory] score=0.33 id=mem_865e0a47df959dc7c7ac7eacb77fc205 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng06 we use amber.\n\n[2] [memory] score=0.33 id=mem_145d08ea9e4f41b3ed5ca330f976fe2b category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng06 we use amber."
+    },
+    "bng07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng07?\":\n\n[1] [memory] score=0.33 id=mem_36c16be56cba351a240e4a9fd78361d3 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng07 we use amber.\n\n[2] [memory] score=0.33 id=mem_c417527244c138c843051e45e8b78746 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng07 we use amber."
+    },
+    "bng08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng08?\":\n\n[1] [memory] score=0.33 id=mem_92ceef06f39035f0cb6a4a90e8b4c233 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng08 we use amber.\n\n[2] [memory] score=0.33 id=mem_8b22ea845f9b4fff3a520144bc982fb2 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng08 we use amber."
+    },
+    "bng09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng09?\":\n\n[1] [memory] score=0.33 id=mem_77e86c01fb6c1708cae285717102aef0 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng09 we use amber.\n\n[2] [memory] score=0.33 id=mem_b45c4b34c003360161fe3c478bed9de5 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng09 we use amber."
+    },
+    "bng10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng10?\":\n\n[1] [memory] score=0.33 id=mem_c072f9ca469af1c6e4333ea5b3cd9ab3 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng10 we use amber.\n\n[2] [memory] score=0.33 id=mem_38a2012d634f78ea40a6ed58676364e6 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng10 we use amber."
+    },
+    "bng11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng11?\":\n\n[1] [memory] score=0.33 id=mem_8d2406f43dc1726b20ef63e67baf82c7 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng11 we use amber.\n\n[2] [memory] score=0.33 id=mem_858238e5b6722188007c1c31310c7583 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng11 we use amber."
+    },
+    "bng12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng12?\":\n\n[1] [memory] score=0.33 id=mem_9bc7f02b534d1e08f01dce449d04aba3 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng12 we use amber.\n\n[2] [memory] score=0.33 id=mem_597afea1bf10de800953e5291b383dc0 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng12 we use amber."
+    },
+    "bng13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng13?\":\n\n[1] [memory] score=0.33 id=mem_4c10849152b4a983c61c5300179de687 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng13 we use amber.\n\n[2] [memory] score=0.33 id=mem_d05b84085af546c4a30112fc05bb8798 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng13 we use amber."
+    },
+    "bng14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng14?\":\n\n[1] [memory] score=0.33 id=mem_8860d3f9b3e197d0b709a465bef96421 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng14 we use amber.\n\n[2] [memory] score=0.33 id=mem_f702755f0e9b658ea1be2a9bc6141069 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng14 we use amber."
+    },
+    "bngrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bngrs?\":\n\n[1] [memory] score=0.33 id=mem_fc4f10027177b9023cb5d2cfca3e4a67 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bngrs we use amber.\n\n[2] [memory] score=0.33 id=mem_61cd635e98c036e6a0a342af2eb2e931 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bngrs we use amber."
+    }
+   }
+  },
+  "oc": {
+   "blockBytes": 7495,
+   "told": [],
+   "per": {
+    "bng01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng01?\":\n\n[1] [memory] score=0.33 id=mem_d4fd8b09ebe7e3b57abe853bb2d2133c category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng01 we use amber.\n\n[2] [memory] score=0.33 id=mem_db633f9ff24df11cda038a9bc742507d category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng01 we use amber."
+    },
+    "bng02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng02?\":\n\n[1] [memory] score=0.33 id=mem_ecc05c646d068ae64d5fdc61033e2d03 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng02 we use amber.\n\n[2] [memory] score=0.33 id=mem_55b00d62b9792fffed36f60f5f1fd4a7 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng02 we use amber."
+    },
+    "bng03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng03?\":\n\n[1] [memory] score=0.33 id=mem_ed66782cb88ea65553ffdb74f5de89ef category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng03 we use amber.\n\n[2] [memory] score=0.33 id=mem_fdba6df7391c601927e48e39579e7d4f category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng03 we use amber."
+    },
+    "bng04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng04?\":\n\n[1] [memory] score=0.33 id=mem_156d2ad594f2decb3da11edbf42316b5 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng04 we use amber.\n\n[2] [memory] score=0.33 id=mem_633adbe39dc845ad12439d7472c92e51 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng04 we use amber."
+    },
+    "bng05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng05?\":\n\n[1] [memory] score=0.33 id=mem_e77b0d97374d4883839b29158345a963 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng05 we use amber.\n\n[2] [memory] score=0.33 id=mem_ffcd1dbd6536b88633262fd72a97f7d4 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng05 we use amber."
+    },
+    "bng06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng06?\":\n\n[1] [memory] score=0.33 id=mem_865e0a47df959dc7c7ac7eacb77fc205 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng06 we use amber.\n\n[2] [memory] score=0.33 id=mem_145d08ea9e4f41b3ed5ca330f976fe2b category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng06 we use amber."
+    },
+    "bng07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng07?\":\n\n[1] [memory] score=0.33 id=mem_36c16be56cba351a240e4a9fd78361d3 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng07 we use amber.\n\n[2] [memory] score=0.33 id=mem_c417527244c138c843051e45e8b78746 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng07 we use amber."
+    },
+    "bng08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng08?\":\n\n[1] [memory] score=0.33 id=mem_92ceef06f39035f0cb6a4a90e8b4c233 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng08 we use amber.\n\n[2] [memory] score=0.33 id=mem_8b22ea845f9b4fff3a520144bc982fb2 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng08 we use amber."
+    },
+    "bng09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng09?\":\n\n[1] [memory] score=0.33 id=mem_77e86c01fb6c1708cae285717102aef0 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng09 we use amber.\n\n[2] [memory] score=0.33 id=mem_b45c4b34c003360161fe3c478bed9de5 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng09 we use amber."
+    },
+    "bng10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng10?\":\n\n[1] [memory] score=0.33 id=mem_c072f9ca469af1c6e4333ea5b3cd9ab3 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng10 we use amber.\n\n[2] [memory] score=0.33 id=mem_38a2012d634f78ea40a6ed58676364e6 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng10 we use amber."
+    },
+    "bng11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng11?\":\n\n[1] [memory] score=0.33 id=mem_8d2406f43dc1726b20ef63e67baf82c7 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng11 we use amber.\n\n[2] [memory] score=0.33 id=mem_858238e5b6722188007c1c31310c7583 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng11 we use amber."
+    },
+    "bng12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng12?\":\n\n[1] [memory] score=0.33 id=mem_9bc7f02b534d1e08f01dce449d04aba3 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng12 we use amber.\n\n[2] [memory] score=0.33 id=mem_597afea1bf10de800953e5291b383dc0 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng12 we use amber."
+    },
+    "bng13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng13?\":\n\n[1] [memory] score=0.33 id=mem_4c10849152b4a983c61c5300179de687 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng13 we use amber.\n\n[2] [memory] score=0.33 id=mem_d05b84085af546c4a30112fc05bb8798 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng13 we use amber."
+    },
+    "bng14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bng14?\":\n\n[1] [memory] score=0.33 id=mem_8860d3f9b3e197d0b709a465bef96421 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng14 we use amber.\n\n[2] [memory] score=0.33 id=mem_f702755f0e9b658ea1be2a9bc6141069 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bng14 we use amber."
+    },
+    "bngrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 2 results for \"what about bngrs?\":\n\n[1] [memory] score=0.33 id=mem_fc4f10027177b9023cb5d2cfca3e4a67 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bngrs we use amber.\n\n[2] [memory] score=0.33 id=mem_61cd635e98c036e6a0a342af2eb2e931 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bngrs we use amber."
+    }
+   }
+  }
+ },
+ "seconds": 38.7
+}

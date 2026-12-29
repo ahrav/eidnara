@@ -1,0 +1,38 @@
+{
+ "label": "probe-late-h",
+ "began": "2026-12-29T17:26:56.081Z",
+ "tries": [
+  {
+   "topic": "hlate01",
+   "delta": 700,
+   "at": "17:27:05.553",
+   "before": [
+    "mem_d24ec35b8dc522b9425e81046a9495f0 block: User stated: For hlate01 we use amber."
+   ],
+   "afterTwoAndAHalfSeconds": [
+    "mem_6320d1398cd01c54906784da173692bd block: User stated: For hlate01 we use birch."
+   ],
+   "captures": [
+    "17:27:05.626 pi {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For hlate01 we use birch.\",\"quote\":\"For hlate01 we use birch.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]",
+    "17:27:06.393 oc {\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For hlate01 we use cedar.\",\"quote\":\"For hlate01 we use cedar.\",\"lifetime\":\"lasting\",\"speaker\":\"user\",\"replaces\":\"m1\"}]"
+   ],
+   "conflict": true
+  }
+ ],
+ "found": "hlate01",
+ "idleWatch": [
+  "5 s idle: [\"birch\"] mem_6320d1398cd01c54906784da173692bd block: User stated: For hlate01 we use birch.",
+  "11 s idle: [\"birch\"] mem_6320d1398cd01c54906784da173692bd block: User stated: For hlate01 we use birch.",
+  "16 s idle: [\"birch\"] mem_6320d1398cd01c54906784da173692bd block: User stated: For hlate01 we use birch.",
+  "21 s idle: [\"birch\"] mem_6320d1398cd01c54906784da173692bd block: User stated: For hlate01 we use birch."
+ ],
+ "afterIdle": [
+  "17:27:39.642 nothing typed: [\"birch\"] mem_6320d1398cd01c54906784da173692bd block: User stated: For hlate01 we use birch.",
+  "17:27:45.517 the Pi window typed an unrelated line: [\"birch\"] mem_6320d1398cd01c54906784da173692bd block: User stated: For hlate01 we use birch.",
+  "17:27:53.312 a new OpenCode window typed an unrelated line: [\"cedar\"] mem_2cd36fd6467183e054896839cef927ea block: User stated: For hlate01 we use cedar.",
+  "17:27:59.705 the OpenCode window that typed the correction typed an unrelated line (answered: The weather is fine.): [\"cedar\"] mem_2cd36fd6467183e054896839cef927ea block: User stated: For hlate01 we use cedar."
+ ],
+ "toldPi": [],
+ "toldOc": [],
+ "show": "[notify] ## Eidnara Memory\n\n- mem_2cd36fd6467183e054896839cef927ea\n  block: User stated: For hlate01 we use cedar.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d28c255ffeKsWVjpJLt7c9GK\n  message: msg_2c2d76711001xfrjsufMdMw8MA\n  quoted sentence: \"For hlate01 we use cedar.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+}

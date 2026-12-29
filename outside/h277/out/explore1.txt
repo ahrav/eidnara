@@ -1,0 +1,366 @@
+### pi typed rule
+Noted.
+
+### pi list exa01
+[notify] ## Eidnara Memory
+
+1 of 5 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with "exa01".
+
+- mem_6579ba2aaa36afef4b0773e919eb0c7e
+  block: User stated: For exa01 we use amber.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+### pi show rule
+[notify] ## Eidnara Memory
+
+- mem_6579ba2aaa36afef4b0773e919eb0c7e
+  block: User stated: For exa01 we use amber.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: 01a2c2be-add9-758e-abc0-6a323f3e7563
+  message: 6259a299
+  quoted sentence: "For exa01 we use amber."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+
+### oc typed correction
+Noted.
+
+### pi list exa01 after correction
+[notify] ## Eidnara Memory
+
+1 of 5 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with "exa01".
+
+- mem_d862f52c3d6fcde45b2516e2746b434a
+  block: User stated: For exa01 we use cobalt.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+### pi list by first id
+[notify] ## Eidnara Memory
+
+mem_6579ba2aaa36afef4b0773e919eb0c7e is an earlier version of mem_d862f52c3d6fcde45b2516e2746b434a; this answer is for the newest.
+- mem_d862f52c3d6fcde45b2516e2746b434a
+  block: User stated: For exa01 we use cobalt.
+
+### pi show first id
+[notify] ## Eidnara Memory
+
+mem_6579ba2aaa36afef4b0773e919eb0c7e is an earlier version of mem_d862f52c3d6fcde45b2516e2746b434a; this answer is for the newest.
+- mem_d862f52c3d6fcde45b2516e2746b434a
+  block: User stated: For exa01 we use cobalt.
+
+Source, as the stored line names it:
+  who spoke: the user
+  session: ses_d3d414dd8ffed3YnMXStttGODk
+  message: msg_2c2becc91001Ix7gNBSYp5e2IY
+  quoted sentence: "For exa01 we use cobalt."
+
+It can enter the block.
+This answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.
+
+### pi told so far
+[
+ "[notify] ## Eidnara Memory\n\n1 of 5 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"exa01\".\n\n- mem_6579ba2aaa36afef4b0773e919eb0c7e\n  block: User stated: For exa01 we use amber.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+ "[notify] ## Eidnara Memory\n\n- mem_6579ba2aaa36afef4b0773e919eb0c7e\n  block: User stated: For exa01 we use amber.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: 01a2c2be-add9-758e-abc0-6a323f3e7563\n  message: 6259a299\n  quoted sentence: \"For exa01 we use amber.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+ "[notify] ## Eidnara Memory\n\n1 of 5 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"exa01\".\n\n- mem_d862f52c3d6fcde45b2516e2746b434a\n  block: User stated: For exa01 we use cobalt.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+ "[notify] ## Eidnara Memory\n\nmem_6579ba2aaa36afef4b0773e919eb0c7e is an earlier version of mem_d862f52c3d6fcde45b2516e2746b434a; this answer is for the newest.\n- mem_d862f52c3d6fcde45b2516e2746b434a\n  block: User stated: For exa01 we use cobalt.",
+ "[notify] ## Eidnara Memory\n\nmem_6579ba2aaa36afef4b0773e919eb0c7e is an earlier version of mem_d862f52c3d6fcde45b2516e2746b434a; this answer is for the newest.\n- mem_d862f52c3d6fcde45b2516e2746b434a\n  block: User stated: For exa01 we use cobalt.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d414dd8ffed3YnMXStttGODk\n  message: msg_2c2becc91001Ix7gNBSYp5e2IY\n  quoted sentence: \"For exa01 we use cobalt.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`."
+]
+
+### oc told so far
+[]
+
+### pi tool revise on user's rule
+TOOL SAID:  Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: state the new rule in a message as a plain sentence, which normally replaces it while memory capture is on, or run /eidnara-memory-mark mark_stale mem_d862f52c3d6fcde45b2516e2746b434a to take it out. If memory was switched off for this session since this call read the memory, that is the cause instead.
+
+### oc tool archive on user's rule
+TOOL SAID:  Error: This memory rests on the user's own statement or on an approval, and this tool does not change or archive it; nothing was written. Tell the user the two ways, in a session opened at the root of this project: /eidnara-memory-mark mark_stale mem_d862f52c3d6fcde45b2516e2746b434a takes it out of the <project-memory> block, and /eidnara-memory-mark explicit_reject mem_d862f52c3d6fcde45b2516e2746b434a hides it from every list and search. Its text stays in the store either way. If memory was switched off for this session since this call read the memory, that is the cause instead.
+
+### pi tool create note
+TOOL SAID:  {"action":"create","outcome":"applied","commitSeq":28,"knownAsOf":28,"objectId":"mem_88d33b3c6bf67dc437ffee920ba108f5","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_88d33b3c6bf67dc437ffee920ba108f5"]}
+
+### oc tool revise note
+TOOL SAID:  {"action":"revise","outcome":"applied","commitSeq":33,"knownAsOf":33,"objectId":"mem_9c32b9c74d864ea9983ad3e33951ec35","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_88d33b3c6bf67dc437ffee920ba108f5","mem_9c32b9c74d864ea9983ad3e33951ec35"]}
+
+### pi tool revise the OLD id again
+TOOL SAID:  Error: memory not found or not visible from this project: mem_88d33b3c6bf67dc437ffee920ba108f5
+
+### pi tool get old and new
+TOOL SAID:  {"action":"get","knownAsOf":37,"memories":[{"objectId":"mem_9c32b9c74d864ea9983ad3e33951ec35","category":"ARCHITECTURE","content":"For exa02 we use cobalt.","labeled":true,"sensitivity":"normal","knownAsOf":37}],"notes":["mem_88d33b3c6bf67dc437ffee920ba108f5 is an earlier version of mem_9c32b9c74d864ea9983ad3e33951ec35; this answer is for the newest."],"missingObjectIds":[]}
+
+### pi list exa02
+[notify] ## Eidnara Memory
+
+1 of 6 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with "exa02".
+
+- mem_9c32b9c74d864ea9983ad3e33951ec35
+  not in block (written with the memory tool; a search finds it): For exa02 we use cobalt.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+### oc tool archive note (new id)
+TOOL SAID:  {"action":"archive","outcome":"applied","commitSeq":40,"knownAsOf":40,"objects":["mem_9c32b9c74d864ea9983ad3e33951ec35"]}
+
+### pi tool archive note again
+TOOL SAID:  Error: memory not found or not visible from this project: mem_9c32b9c74d864ea9983ad3e33951ec35
+
+### pi tool revise archived note
+TOOL SAID:  Error: memory not found or not visible from this project: mem_9c32b9c74d864ea9983ad3e33951ec35
+
+### pi tool get after archive
+TOOL SAID:  {"action":"get","knownAsOf":46,"memories":[],"missingObjectIds":["mem_88d33b3c6bf67dc437ffee920ba108f5","mem_9c32b9c74d864ea9983ad3e33951ec35"]}
+
+### pi tool create finding
+TOOL SAID:  {"action":"create","outcome":"applied","commitSeq":50,"knownAsOf":50,"objectId":"mem_371477e92249b68d164228c763b0ea0d","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_371477e92249b68d164228c763b0ea0d"]}
+
+### pi tool merge a+b
+TOOL SAID:  {"action":"merge","outcome":"applied","commitSeq":56,"knownAsOf":56,"objectId":"mem_4837958b1ca82144f98f92efeaf1da1b","served":"search_only","note":"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.","objects":["mem_2519bf895165e81f95ba777ce154c157","mem_4837958b1ca82144f98f92efeaf1da1b","mem_7508d9029bb233706475fe42a9402e2f"]}
+
+### oc tool archive a after merge
+TOOL SAID:  Error: memory not found or not visible from this project: mem_7508d9029bb233706475fe42a9402e2f
+
+### pi typed rule 2
+Noted.
+
+### pi confirm dialog
+Apply mark_stale to mem_2c1a42758e7abd830d4574893049925b :: The memory, as the list shows it:
+- mem_2c1a42758e7abd830d4574893049925b
+  block: User stated: For exa05 we use amber.
+
+mark_stale on mem_2c1a42758e7abd830d4574893049925b changes what is served (active -> stale):
+- auto_inject: visible -> hidden
+- auto_search: visible -> hidden
+- explicit_search: visible -> labeled
+
+### pi mark_stale (dialog, yes)
+[confirm] Apply mark_stale to mem_2c1a42758e7abd830d4574893049925b :: The memory, as the list shows it:
+- mem_2c1a42758e7abd830d4574893049925b
+  block: User stated: For exa05 we use amber.
+
+mark_stale on mem_2c1a42758e7abd830d4574893049925b changes what is served (active -> stale):
+- auto_inject: visible -> hidden
+- auto_search: visible -> hidden
+- explicit_search: visible -> labeled
+
+### oc mark_stale same id no --yes
+Eidnara Memory: Applied
+
+mark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.
+Disposition stale -> stale, by mark_stale on mem_2c1a42758e7abd830d4574893049925b
+To have it back, state the rule again. A rule stored again has a new id.
+Receipt #76.
+
+### oc mark_stale same id --yes
+Eidnara Memory: Unchanged
+
+mem_2c1a42758e7abd830d4574893049925b is stale already, so mark_stale changes nothing. Nothing was written.
+To have it back, state the rule again. A rule stored again has a new id.
+
+### oc explicit_reject note finding no --yes
+Eidnara Memory: Confirmation Needed
+
+Nothing was written. To apply it, run:
+/eidnara-memory-mark explicit_reject mem_371477e92249b68d164228c763b0ea0d --yes
+Or, from a shell in this project's directory:
+opencode run --command eidnara-memory-mark -- explicit_reject mem_371477e92249b68d164228c763b0ea0d --yes
+
+The memory, as the list shows it:
+- mem_371477e92249b68d164228c763b0ea0d
+  not in block (written with the memory tool; a search finds it): For exa03 we use amber.
+
+explicit_reject on mem_371477e92249b68d164228c763b0ea0d changes what is served (active -> rejected):
+- explicit_search: labeled -> hidden
+
+This cannot be taken back: the memory has no valid approval, so no mark brings it back.
+
+### pi mark_disputed with path on finding
+
+
+### pi list exa03
+[notify] ## Eidnara Memory
+
+1 of 8 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with "exa03".
+
+- mem_371477e92249b68d164228c763b0ea0d
+  not in block (written with the memory tool; a search finds it): For exa03 we use amber.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+A memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+### pi typed plan
+Noted.
+
+### oc typed rule for contest
+Noted.
+
+### pi say observation
+Observed that exa07 uses cobalt.
+
+### pi list exa06
+[notify] ## Eidnara Memory
+
+1 of 11 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with "exa06".
+
+- mem_dc0bd0e5dcbf7e9fd59180b59e7213f5
+  block, open work: User stated: We plan to move exa06 to amber next week.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+### pi list exa07
+[notify] ## Eidnara Memory
+
+2 of 11 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with "exa07".
+
+- mem_c92ba74d3523f896a26e3be4e25847ae
+  block, contested: User stated: For exa07 we use amber.
+- mem_23e2a3504b1ceeb0f7e6e0e1e2d991ec
+  not in block: Assistant reported: Observed that exa07 uses cobalt.
+
+This checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.
+"block": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.
+"contested": another stored statement says otherwise. To settle it, mark this one stale and state again what is right.
+Find one by words of its text or by its id:
+/eidnara-memory-mark list WORDS
+Take one out of the block. You confirm it first, and it stays listed here:
+/eidnara-memory-mark mark_stale ID
+
+### host seed put
+exit 0
+stdout: {"object_id":"mem_f7b1c8c8980d148aba72aa5c291b5ddd","revision":1}
+
+stderr: 
+
+### tool mode find
+{
+ "log": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3119,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"retention\":\"durable\",\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"retention\":\"transient\",\"source\":\"host_records\"}],\"version\":2}\n{\"event\":\"initialize\",\"offered\":\"2025-11-25\",\"served\":\"2025-11-25\"}\n{\"event\":\"answered\",\"request_id\":\"call-1\",\"outcome\":\"complete\",\"duration_us\":2809,\"wait_us\":26}\n{\"event\":\"input_ended\"}\n",
+ "answers": [
+  {
+   "content": [
+    {
+     "text": "{\"request_id\":\"call-1\",\"results\":[{\"source\":\"memory\",\"key\":\"mem_f7b1c8c8980d148aba72aa5c291b5ddd\",\"revision\":1,\"label\":\"inferred\",\"provenance\":{\"scope\":\"workspace\"}},{\"source\":\"memory\",\"key\":\"mem_6579ba2aaa36afef4b0773e919eb0c7e\",\"revision\":2,\"provenance\":{\"scope\":\"workspace\"}}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}",
+     "type": "text"
+    },
+    {
+     "text": "Read each result you use with `memory_read`, its `source`, `key` and `revision` unchanged. Fewer results than `limit` means that no other unexpired record of the bound workspace that this server can read matched.",
+     "type": "text"
+    },
+    {
+     "text": "inferred: No verification or approval stands behind the record in the store now. Use it as a claim: show the caution with it, and check what it says before an act rests on it.",
+     "type": "text"
+    }
+   ],
+   "structuredContent": {
+    "request_id": "call-1",
+    "results": [
+     {
+      "key": "mem_f7b1c8c8980d148aba72aa5c291b5ddd",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     },
+     {
+      "key": "mem_6579ba2aaa36afef4b0773e919eb0c7e",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "sources": [
+     {
+      "freshness": "current",
+      "outcome": "complete",
+      "source": "memory"
+     }
+    ]
+   }
+  }
+ ],
+ "status": 0
+}
+
+### tool mode read first rule id rev 0
+{
+ "log": "{\"event\":\"answered\",\"request_id\":\"launch\",\"outcome\":\"bound\",\"duration_us\":3300,\"wait_us\":0,\"mapped\":true,\"capabilities\":[{\"operations\":[\"find\",\"read\"],\"retention\":\"durable\",\"source\":\"memory\"},{\"candidates\":true,\"operations\":[\"find\"],\"retention\":\"transient\",\"source\":\"host_records\"}],\"version\":2}\n{\"event\":\"initialize\",\"offered\":\"2025-11-25\",\"served\":\"2025-11-25\"}\n{\"event\":\"answered\",\"request_id\":\"call-1\",\"outcome\":\"changed\",\"duration_us\":1425,\"wait_us\":22}\n{\"event\":\"input_ended\"}\n",
+ "answers": [
+  {
+   "content": [
+    {
+     "text": "{\"request_id\":\"call-1\",\"outcome\":\"changed\",\"key\":\"mem_6579ba2aaa36afef4b0773e919eb0c7e\",\"revision\":2}",
+     "type": "text"
+    },
+    {
+     "text": "Read again with the key and revision it names, at most three times for one Read.",
+     "type": "text"
+    }
+   ],
+   "structuredContent": {
+    "key": "mem_6579ba2aaa36afef4b0773e919eb0c7e",
+    "outcome": "changed",
+    "request_id": "call-1",
+    "revision": 2
+   }
+  }
+ ],
+ "status": 0
+}
+
+### operator erase note a (merged)
+exit 1
+stdout: {"cause":"claim_artifacts","joined":["mem_4837958b1ca82144f98f92efeaf1da1b"],"state":"pending"}
+
+stderr: eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earlier build freed
+
+
+### pi told at end
+[
+ "[notify] ## Eidnara Memory\n\nmem_6579ba2aaa36afef4b0773e919eb0c7e is an earlier version of mem_d862f52c3d6fcde45b2516e2746b434a; this answer is for the newest.\n- mem_d862f52c3d6fcde45b2516e2746b434a\n  block: User stated: For exa01 we use cobalt.",
+ "[notify] ## Eidnara Memory\n\nmem_6579ba2aaa36afef4b0773e919eb0c7e is an earlier version of mem_d862f52c3d6fcde45b2516e2746b434a; this answer is for the newest.\n- mem_d862f52c3d6fcde45b2516e2746b434a\n  block: User stated: For exa01 we use cobalt.\n\nSource, as the stored line names it:\n  who spoke: the user\n  session: ses_d3d414dd8ffed3YnMXStttGODk\n  message: msg_2c2becc91001Ix7gNBSYp5e2IY\n  quoted sentence: \"For exa01 we use cobalt.\"\n\nIt can enter the block.\nThis answer says no time; the harness has it: Pi in the session's file, OpenCode in `opencode export`.",
+ "[notify] ## Eidnara Memory\n\n1 of 6 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"exa02\".\n\n- mem_9c32b9c74d864ea9983ad3e33951ec35\n  not in block (written with the memory tool; a search finds it): For exa02 we use cobalt.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+ "[notify] ## Eidnara Memory\n\n1 of 8 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"exa05\".\n\n- mem_2c1a42758e7abd830d4574893049925b\n  block: User stated: For exa05 we use amber.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+ "[confirm] Apply mark_stale to mem_2c1a42758e7abd830d4574893049925b :: The memory, as the list shows it:\n- mem_2c1a42758e7abd830d4574893049925b\n  block: User stated: For exa05 we use amber.\n\nmark_stale on mem_2c1a42758e7abd830d4574893049925b changes what is served (active -> stale):\n- auto_inject: visible -> hidden\n- auto_search: visible -> hidden\n- explicit_search: visible -> labeled",
+ "[notify] ## Eidnara Memory\n\n1 of 8 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"exa03\".\n\n- mem_371477e92249b68d164228c763b0ea0d\n  not in block (written with the memory tool; a search finds it): For exa03 we use amber.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nA memory written with the memory tool is kept for search. To have the rule in the block, state it yourself in a plain sentence (memory capture and the block must be on).\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+ "[notify] ## Eidnara Memory\n\n1 of 11 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"exa06\".\n\n- mem_dc0bd0e5dcbf7e9fd59180b59e7213f5\n  block, open work: User stated: We plan to move exa06 to amber next week.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID",
+ "[notify] ## Eidnara Memory\n\n2 of 11 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"exa07\".\n\n- mem_c92ba74d3523f896a26e3be4e25847ae\n  block, contested: User stated: For exa07 we use amber.\n- mem_23e2a3504b1ceeb0f7e6e0e1e2d991ec\n  not in block: Assistant reported: Observed that exa07 uses cobalt.\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\n\"contested\": another stored statement says otherwise. To settle it, mark this one stale and state again what is right.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+]
+
+### oc told at end
+[
+ "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+ "[toast info] Eidnara Memory: Unchanged: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor",
+ "[toast info] Eidnara Memory: Confirmation Needed: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+]

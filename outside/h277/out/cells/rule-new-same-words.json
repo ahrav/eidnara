@@ -1,0 +1,1766 @@
+{
+ "cell": "rule-new-same-words",
+ "kind": "no memory yet",
+ "pair": "the same new rule twice",
+ "what": "Pi and OpenCode both type amber",
+ "began": "2026-12-29T17:29:45.106Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "brf01",
+   "first": "",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brf01 we use amber.",
+    "start": "17:29:45.107",
+    "end": "17:29:45.318",
+    "startMs": 1798565385107,
+    "endMs": 1798565385318,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brf01 we use amber.",
+    "start": "17:29:45.108",
+    "end": "17:29:45.912",
+    "startMs": 1798565385108,
+    "endMs": 1798565385912,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:29:45.108",
+     "who": "pi",
+     "caller": "refused-host",
+     "reply": ""
+    },
+    {
+     "at": "17:29:45.113",
+     "who": "pi",
+     "caller": "refused-host",
+     "reply": ""
+    },
+    {
+     "at": "17:29:45.114",
+     "who": "pi",
+     "caller": "refused-host",
+     "reply": ""
+    },
+    {
+     "at": "17:29:45.283",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:45.329",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf01 we use amber.\",\"quote\":\"For brf01 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:29:45.847",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:46.758",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 286 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brf01\".\n- mem_c0c6708146fc12b70404fb252751d70b\n  block: User stated: For brf01 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_c0c6708146fc12b70404fb252751d70b",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_c0c6708146fc12b70404fb252751d70b",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brf01 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 2,
+   "topic": "brf02",
+   "first": "",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brf02 we use amber.",
+    "start": "17:29:48.804",
+    "end": "17:29:48.910",
+    "startMs": 1798565388804,
+    "endMs": 1798565388910,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brf02 we use amber.",
+    "start": "17:29:48.819",
+    "end": "17:29:48.934",
+    "startMs": 1798565388819,
+    "endMs": 1798565388934,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:29:48.871",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:48.904",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:48.913",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf02 we use amber.\",\"quote\":\"For brf02 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:29:48.919",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:49.000",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 287 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brf02\".\n- mem_3a9aa473a4a6ca4ca5020149db6f8c18\n  block: User stated: For brf02 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_3a9aa473a4a6ca4ca5020149db6f8c18",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_3a9aa473a4a6ca4ca5020149db6f8c18",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brf02 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 3,
+   "topic": "brf03",
+   "first": "",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brf03 we use amber.",
+    "start": "17:29:50.998",
+    "end": "17:29:51.105",
+    "startMs": 1798565390998,
+    "endMs": 1798565391105,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brf03 we use amber.",
+    "start": "17:29:50.983",
+    "end": "17:29:51.114",
+    "startMs": 1798565390983,
+    "endMs": 1798565391114,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:29:51.068",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:51.085",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:51.107",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf03 we use amber.\",\"quote\":\"For brf03 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:29:51.170",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:51.177",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 288 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brf03\".\n- mem_d10ab930f9b7110bae0c9d4a14c4f223\n  block: User stated: For brf03 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_d10ab930f9b7110bae0c9d4a14c4f223",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_d10ab930f9b7110bae0c9d4a14c4f223",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brf03 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 4,
+   "topic": "brf04",
+   "first": "",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brf04 we use amber.",
+    "start": "17:29:53.162",
+    "end": "17:29:53.269",
+    "startMs": 1798565393162,
+    "endMs": 1798565393269,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brf04 we use amber.",
+    "start": "17:29:53.203",
+    "end": "17:29:53.311",
+    "startMs": 1798565393203,
+    "endMs": 1798565393311,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:29:53.219",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:53.264",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf04 we use amber.\",\"quote\":\"For brf04 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:29:53.282",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:53.378",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:29:53.823",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 289 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brf04\".\n- mem_87bdf604b1bee78816180450094c88d6\n  block: User stated: For brf04 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_87bdf604b1bee78816180450094c88d6",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_87bdf604b1bee78816180450094c88d6",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brf04 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 5,
+   "topic": "brf05",
+   "first": "",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brf05 we use amber.",
+    "start": "17:29:55.408",
+    "end": "17:29:55.514",
+    "startMs": 1798565395408,
+    "endMs": 1798565395514,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brf05 we use amber.",
+    "start": "17:29:55.367",
+    "end": "17:29:55.469",
+    "startMs": 1798565395367,
+    "endMs": 1798565395469,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:29:55.439",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:55.469",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:55.517",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf05 we use amber.\",\"quote\":\"For brf05 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:29:55.540",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf05 we use amber.\",\"quote\":\"For brf05 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 290 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brf05\".\n- mem_23da655c507e52c84d59d0a1aadc409e\n  block: User stated: For brf05 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_23da655c507e52c84d59d0a1aadc409e",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_23da655c507e52c84d59d0a1aadc409e",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brf05 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 6,
+   "topic": "brf06",
+   "first": "",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brf06 we use amber.",
+    "start": "17:29:57.561",
+    "end": "17:29:57.667",
+    "startMs": 1798565397561,
+    "endMs": 1798565397667,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brf06 we use amber.",
+    "start": "17:29:57.662",
+    "end": "17:29:57.763",
+    "startMs": 1798565397662,
+    "endMs": 1798565397763,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:29:57.617",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:57.653",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf06 we use amber.\",\"quote\":\"For brf06 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:29:57.699",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:57.735",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:57.820",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 291 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brf06\".\n- mem_707b25f3a0633a44fbf6912a3cbcf133\n  block: User stated: For brf06 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_707b25f3a0633a44fbf6912a3cbcf133",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_707b25f3a0633a44fbf6912a3cbcf133",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brf06 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 7,
+   "topic": "brf07",
+   "first": "",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brf07 we use amber.",
+    "start": "17:29:59.921",
+    "end": "17:30:00.030",
+    "startMs": 1798565399921,
+    "endMs": 1798565400030,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brf07 we use amber.",
+    "start": "17:29:59.821",
+    "end": "17:29:59.918",
+    "startMs": 1798565399821,
+    "endMs": 1798565399918,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:29:59.890",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:29:59.974",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf07 we use amber.\",\"quote\":\"For brf07 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:29:59.986",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:00.009",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:00.025",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf07 we use amber.\",\"quote\":\"For brf07 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 292 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brf07\".\n- mem_f115dca9d6e2daa7ed1a2ec611918abd\n  block: User stated: For brf07 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_f115dca9d6e2daa7ed1a2ec611918abd",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_f115dca9d6e2daa7ed1a2ec611918abd",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brf07 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 8,
+   "topic": "brf08",
+   "first": "",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brf08 we use amber.",
+    "start": "17:30:01.985",
+    "end": "17:30:02.092",
+    "startMs": 1798565401985,
+    "endMs": 1798565402092,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brf08 we use amber.",
+    "start": "17:30:02.235",
+    "end": "17:30:02.339",
+    "startMs": 1798565402235,
+    "endMs": 1798565402339,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:30:02.064",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:02.102",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf08 we use amber.\",\"quote\":\"For brf08 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:30:02.311",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:02.411",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:30:02.669",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 293 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brf08\".\n- mem_5cd4021c94f72c49e59ec58bb9175490\n  block: User stated: For brf08 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_5cd4021c94f72c49e59ec58bb9175490",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_5cd4021c94f72c49e59ec58bb9175490",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brf08 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 9,
+   "topic": "brf09",
+   "first": "",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brf09 we use amber.",
+    "start": "17:30:04.654",
+    "end": "17:30:04.761",
+    "startMs": 1798565404654,
+    "endMs": 1798565404761,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brf09 we use amber.",
+    "start": "17:30:04.404",
+    "end": "17:30:04.502",
+    "startMs": 1798565404404,
+    "endMs": 1798565404502,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:30:04.474",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:04.560",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf09 we use amber.\",\"quote\":\"For brf09 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:30:04.713",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:04.750",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 294 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brf09\".\n- mem_94b05780bba5268bd95fa8bb52096ffd\n  block: User stated: For brf09 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_94b05780bba5268bd95fa8bb52096ffd",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_94b05780bba5268bd95fa8bb52096ffd",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brf09 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 10,
+   "topic": "brf10",
+   "first": "",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brf10 we use amber.",
+    "start": "17:30:06.725",
+    "end": "17:30:06.831",
+    "startMs": 1798565406725,
+    "endMs": 1798565406831,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brf10 we use amber.",
+    "start": "17:30:07.325",
+    "end": "17:30:07.445",
+    "startMs": 1798565407325,
+    "endMs": 1798565407445,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:30:06.732",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:06.786",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:06.826",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf10 we use amber.\",\"quote\":\"For brf10 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:30:07.416",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:07.503",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:30:07.542",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 295 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brf10\".\n- mem_be3d2fd00bd6b1553195ce3856f44171\n  block: User stated: For brf10 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_be3d2fd00bd6b1553195ce3856f44171",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_be3d2fd00bd6b1553195ce3856f44171",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brf10 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 11,
+   "topic": "brf11",
+   "first": "",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brf11 we use amber.",
+    "start": "17:30:10.109",
+    "end": "17:30:10.218",
+    "startMs": 1798565410109,
+    "endMs": 1798565410218,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brf11 we use amber.",
+    "start": "17:30:09.509",
+    "end": "17:30:09.606",
+    "startMs": 1798565409509,
+    "endMs": 1798565409606,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:30:09.578",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:09.664",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf11 we use amber.\",\"quote\":\"For brf11 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:30:10.178",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:10.219",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 296 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brf11\".\n- mem_e397c83024789291b8bdb306841dc6ec\n  block: User stated: For brf11 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_e397c83024789291b8bdb306841dc6ec",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_e397c83024789291b8bdb306841dc6ec",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brf11 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 12,
+   "topic": "brf12",
+   "first": "",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brf12 we use amber.",
+    "start": "17:30:12.181",
+    "end": "17:30:12.288",
+    "startMs": 1798565412181,
+    "endMs": 1798565412288,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brf12 we use amber.",
+    "start": "17:30:12.187",
+    "end": "17:30:12.299",
+    "startMs": 1798565412187,
+    "endMs": 1798565412299,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:30:12.270",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:12.271",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:12.310",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf12 we use amber.\",\"quote\":\"For brf12 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:30:12.358",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf12 we use amber.\",\"quote\":\"For brf12 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 297 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brf12\".\n- mem_4668e5e0edda7f6637d006758048feb9\n  block: User stated: For brf12 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_4668e5e0edda7f6637d006758048feb9",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_4668e5e0edda7f6637d006758048feb9",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brf12 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 13,
+   "topic": "brf13",
+   "first": "",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brf13 we use amber.",
+    "start": "17:30:14.372",
+    "end": "17:30:14.479",
+    "startMs": 1798565414372,
+    "endMs": 1798565414479,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brf13 we use amber.",
+    "start": "17:30:14.367",
+    "end": "17:30:14.496",
+    "startMs": 1798565414367,
+    "endMs": 1798565414496,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:30:14.459",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:14.468",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:14.497",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf13 we use amber.\",\"quote\":\"For brf13 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:30:14.554",
+     "who": "oc",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf13 we use amber.\",\"quote\":\"For brf13 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:30:14.556",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 298 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brf13\".\n- mem_0e9a53232c3a2c4ad9a1d10cd9c70509\n  block: User stated: For brf13 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_0e9a53232c3a2c4ad9a1d10cd9c70509",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_0e9a53232c3a2c4ad9a1d10cd9c70509",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brf13 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 14,
+   "topic": "brf14",
+   "first": "",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brf14 we use amber.",
+    "start": "17:30:16.561",
+    "end": "17:30:16.667",
+    "startMs": 1798565416561,
+    "endMs": 1798565416667,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brf14 we use amber.",
+    "start": "17:30:18.063",
+    "end": "17:30:18.169",
+    "startMs": 1798565418063,
+    "endMs": 1798565418169,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:30:16.621",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:16.657",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brf14 we use amber.\",\"quote\":\"For brf14 we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:30:17.254",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:18.141",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 299 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brf14\".\n- mem_fb176ef449bdaa42abfc49cf413ab2a5\n  block: User stated: For brf14 we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_fb176ef449bdaa42abfc49cf413ab2a5",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_fb176ef449bdaa42abfc49cf413ab2a5",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brf14 we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  },
+  {
+   "i": 15,
+   "topic": "brfrs",
+   "first": "",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "pi",
+    "act": "typed: For brfrs we use amber.",
+    "start": "17:30:18.605",
+    "end": "17:30:18.711",
+    "startMs": 1798565418605,
+    "endMs": 1798565418711,
+    "answer": "Noted."
+   },
+   "b": {
+    "hand": "oc",
+    "act": "typed: For brfrs we use amber.",
+    "start": "17:30:22.396",
+    "end": "17:30:22.600",
+    "startMs": 1798565422396,
+    "endMs": 1798565422600,
+    "answer": "Noted."
+   },
+   "told": {
+    "pi": [],
+    "oc": []
+   },
+   "peer": [
+    {
+     "at": "17:30:18.668",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:18.706",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"For brfrs we use amber.\",\"quote\":\"For brfrs we use amber.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    },
+    {
+     "at": "17:30:20.428",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    },
+    {
+     "at": "17:30:22.572",
+     "who": "oc",
+     "caller": "conversation",
+     "reply": "Noted."
+    }
+   ],
+   "after": {
+    "list": "1 of 300 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"brfrs\".\n- mem_701885b9031e234709970de249a4c1a4\n  block: User stated: For brfrs we use amber.",
+    "listValues": [
+     "amber"
+    ],
+    "get": "",
+    "show": "",
+    "find": [
+     {
+      "key": "mem_701885b9031e234709970de249a4c1a4",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 1,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_701885b9031e234709970de249a4c1a4",
+      "revision": 1,
+      "outcome": "content",
+      "summary": "User stated: For brfrs we use amber.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": null
+   }
+  }
+ ],
+ "setupSeconds": 1.7,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 5
+ },
+ "listAtCellEnd": {
+  "brf01": [
+   "mem_c0c6708146fc12b70404fb252751d70b block: User stated: For brf01 we use amber."
+  ],
+  "brf02": [
+   "mem_3a9aa473a4a6ca4ca5020149db6f8c18 block: User stated: For brf02 we use amber."
+  ],
+  "brf03": [
+   "mem_d10ab930f9b7110bae0c9d4a14c4f223 block: User stated: For brf03 we use amber."
+  ],
+  "brf04": [
+   "mem_87bdf604b1bee78816180450094c88d6 block: User stated: For brf04 we use amber."
+  ],
+  "brf05": [
+   "mem_23da655c507e52c84d59d0a1aadc409e block: User stated: For brf05 we use amber."
+  ],
+  "brf06": [
+   "mem_707b25f3a0633a44fbf6912a3cbcf133 block: User stated: For brf06 we use amber."
+  ],
+  "brf07": [
+   "mem_f115dca9d6e2daa7ed1a2ec611918abd block: User stated: For brf07 we use amber."
+  ],
+  "brf08": [
+   "mem_5cd4021c94f72c49e59ec58bb9175490 block: User stated: For brf08 we use amber."
+  ],
+  "brf09": [
+   "mem_94b05780bba5268bd95fa8bb52096ffd block: User stated: For brf09 we use amber."
+  ],
+  "brf10": [
+   "mem_be3d2fd00bd6b1553195ce3856f44171 block: User stated: For brf10 we use amber."
+  ],
+  "brf11": [
+   "mem_e397c83024789291b8bdb306841dc6ec block: User stated: For brf11 we use amber."
+  ],
+  "brf12": [
+   "mem_4668e5e0edda7f6637d006758048feb9 block: User stated: For brf12 we use amber."
+  ],
+  "brf13": [
+   "mem_0e9a53232c3a2c4ad9a1d10cd9c70509 block: User stated: For brf13 we use amber."
+  ],
+  "brf14": [
+   "mem_fb176ef449bdaa42abfc49cf413ab2a5 block: User stated: For brf14 we use amber."
+  ],
+  "brfrs": [
+   "mem_701885b9031e234709970de249a4c1a4 block: User stated: For brfrs we use amber."
+  ]
+ },
+ "hostRelaunches": [
+  "17:30:23.153 {\"request_id\":\"call-29\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 7839,
+   "told": [],
+   "per": {
+    "brf01": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_c0c6708146fc12b70404fb252751d70b: User stated: For brf01 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf01?\":\n\n[1] [memory] score=0.33 id=mem_c0c6708146fc12b70404fb252751d70b category=PROJECT_RULES match=lexical\nUser stated: For brf01 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"d21bc2a1\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf01 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf02": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_3a9aa473a4a6ca4ca5020149db6f8c18: User stated: For brf02 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf02?\":\n\n[1] [memory] score=0.33 id=mem_3a9aa473a4a6ca4ca5020149db6f8c18 category=PROJECT_RULES match=lexical\nUser stated: For brf02 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"f0d151d1\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf02 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf03": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_d10ab930f9b7110bae0c9d4a14c4f223: User stated: For brf03 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf03?\":\n\n[1] [memory] score=0.33 id=mem_d10ab930f9b7110bae0c9d4a14c4f223 category=PROJECT_RULES match=lexical\nUser stated: For brf03 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ade25184\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf03 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf04": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_87bdf604b1bee78816180450094c88d6: User stated: For brf04 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf04?\":\n\n[1] [memory] score=0.33 id=mem_87bdf604b1bee78816180450094c88d6 category=PROJECT_RULES match=lexical\nUser stated: For brf04 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"a1ff7439\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf04 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf05": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_23da655c507e52c84d59d0a1aadc409e: User stated: For brf05 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf05?\":\n\n[1] [memory] score=0.33 id=mem_23da655c507e52c84d59d0a1aadc409e category=PROJECT_RULES match=lexical\nUser stated: For brf05 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"65481321\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf05 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf06": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_707b25f3a0633a44fbf6912a3cbcf133: User stated: For brf06 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf06?\":\n\n[1] [memory] score=0.33 id=mem_707b25f3a0633a44fbf6912a3cbcf133 category=PROJECT_RULES match=lexical\nUser stated: For brf06 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"03214112\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf06 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf07": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_f115dca9d6e2daa7ed1a2ec611918abd: User stated: For brf07 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf07?\":\n\n[1] [memory] score=0.33 id=mem_f115dca9d6e2daa7ed1a2ec611918abd category=PROJECT_RULES match=lexical\nUser stated: For brf07 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2da0d10001GXAvH60F3lz0NN\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf07 we use amber.\",\"session\":\"ses_d3d262e17ffeVDWwijr6m1F6vE\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf08": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_5cd4021c94f72c49e59ec58bb9175490: User stated: For brf08 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf08?\":\n\n[1] [memory] score=0.33 id=mem_5cd4021c94f72c49e59ec58bb9175490 category=PROJECT_RULES match=lexical\nUser stated: For brf08 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"eeef1d7e\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf08 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf09": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_94b05780bba5268bd95fa8bb52096ffd: User stated: For brf09 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf09?\":\n\n[1] [memory] score=0.33 id=mem_94b05780bba5268bd95fa8bb52096ffd category=PROJECT_RULES match=lexical\nUser stated: For brf09 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2da1ef7001bDIezxCIVcyDf5\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf09 we use amber.\",\"session\":\"ses_d3d262e17ffeVDWwijr6m1F6vE\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf10": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_be3d2fd00bd6b1553195ce3856f44171: User stated: For brf10 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf10?\":\n\n[1] [memory] score=0.33 id=mem_be3d2fd00bd6b1553195ce3856f44171 category=PROJECT_RULES match=lexical\nUser stated: For brf10 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b1cff2d2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf10 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf11": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_e397c83024789291b8bdb306841dc6ec: User stated: For brf11 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf11?\":\n\n[1] [memory] score=0.33 id=mem_e397c83024789291b8bdb306841dc6ec category=PROJECT_RULES match=lexical\nUser stated: For brf11 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2da32e70017J5TKX6WaUezSM\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf11 we use amber.\",\"session\":\"ses_d3d262e17ffeVDWwijr6m1F6vE\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf12": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_4668e5e0edda7f6637d006758048feb9: User stated: For brf12 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf12?\":\n\n[1] [memory] score=0.33 id=mem_4668e5e0edda7f6637d006758048feb9 category=PROJECT_RULES match=lexical\nUser stated: For brf12 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"388a4419\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf12 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf13": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_0e9a53232c3a2c4ad9a1d10cd9c70509: User stated: For brf13 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf13?\":\n\n[1] [memory] score=0.33 id=mem_0e9a53232c3a2c4ad9a1d10cd9c70509 category=PROJECT_RULES match=lexical\nUser stated: For brf13 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"9d7b809e\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf13 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf14": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_fb176ef449bdaa42abfc49cf413ab2a5: User stated: For brf14 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf14?\":\n\n[1] [memory] score=0.33 id=mem_fb176ef449bdaa42abfc49cf413ab2a5 category=PROJECT_RULES match=lexical\nUser stated: For brf14 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"f27220d5\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf14 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brfrs": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_701885b9031e234709970de249a4c1a4: User stated: For brfrs we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brfrs?\":\n\n[1] [memory] score=0.33 id=mem_701885b9031e234709970de249a4c1a4 category=PROJECT_RULES match=lexical\nUser stated: For brfrs we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"af545773\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brfrs we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:30:31.356Z"
+  },
+  "oc": {
+   "blockBytes": 14020,
+   "told": [],
+   "per": {
+    "brf01": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_c0c6708146fc12b70404fb252751d70b: User stated: For brf01 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf01?\":\n\n[1] [memory] score=0.33 id=mem_c0c6708146fc12b70404fb252751d70b category=PROJECT_RULES match=lexical\nUser stated: For brf01 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"d21bc2a1\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf01 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf02": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_3a9aa473a4a6ca4ca5020149db6f8c18: User stated: For brf02 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf02?\":\n\n[1] [memory] score=0.33 id=mem_3a9aa473a4a6ca4ca5020149db6f8c18 category=PROJECT_RULES match=lexical\nUser stated: For brf02 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"f0d151d1\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf02 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf03": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_d10ab930f9b7110bae0c9d4a14c4f223: User stated: For brf03 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf03?\":\n\n[1] [memory] score=0.33 id=mem_d10ab930f9b7110bae0c9d4a14c4f223 category=PROJECT_RULES match=lexical\nUser stated: For brf03 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"ade25184\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf03 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf04": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_87bdf604b1bee78816180450094c88d6: User stated: For brf04 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf04?\":\n\n[1] [memory] score=0.33 id=mem_87bdf604b1bee78816180450094c88d6 category=PROJECT_RULES match=lexical\nUser stated: For brf04 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"a1ff7439\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf04 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf05": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_23da655c507e52c84d59d0a1aadc409e: User stated: For brf05 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf05?\":\n\n[1] [memory] score=0.33 id=mem_23da655c507e52c84d59d0a1aadc409e category=PROJECT_RULES match=lexical\nUser stated: For brf05 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"65481321\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf05 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf06": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_707b25f3a0633a44fbf6912a3cbcf133: User stated: For brf06 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf06?\":\n\n[1] [memory] score=0.33 id=mem_707b25f3a0633a44fbf6912a3cbcf133 category=PROJECT_RULES match=lexical\nUser stated: For brf06 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"03214112\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf06 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf07": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_f115dca9d6e2daa7ed1a2ec611918abd: User stated: For brf07 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf07?\":\n\n[1] [memory] score=0.33 id=mem_f115dca9d6e2daa7ed1a2ec611918abd category=PROJECT_RULES match=lexical\nUser stated: For brf07 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2da0d10001GXAvH60F3lz0NN\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf07 we use amber.\",\"session\":\"ses_d3d262e17ffeVDWwijr6m1F6vE\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf08": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_5cd4021c94f72c49e59ec58bb9175490: User stated: For brf08 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf08?\":\n\n[1] [memory] score=0.33 id=mem_5cd4021c94f72c49e59ec58bb9175490 category=PROJECT_RULES match=lexical\nUser stated: For brf08 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"eeef1d7e\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf08 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf09": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_94b05780bba5268bd95fa8bb52096ffd: User stated: For brf09 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf09?\":\n\n[1] [memory] score=0.33 id=mem_94b05780bba5268bd95fa8bb52096ffd category=PROJECT_RULES match=lexical\nUser stated: For brf09 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2da1ef7001bDIezxCIVcyDf5\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf09 we use amber.\",\"session\":\"ses_d3d262e17ffeVDWwijr6m1F6vE\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf10": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_be3d2fd00bd6b1553195ce3856f44171: User stated: For brf10 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf10?\":\n\n[1] [memory] score=0.33 id=mem_be3d2fd00bd6b1553195ce3856f44171 category=PROJECT_RULES match=lexical\nUser stated: For brf10 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"b1cff2d2\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf10 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf11": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_e397c83024789291b8bdb306841dc6ec: User stated: For brf11 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf11?\":\n\n[1] [memory] score=0.33 id=mem_e397c83024789291b8bdb306841dc6ec category=PROJECT_RULES match=lexical\nUser stated: For brf11 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c2da32e70017J5TKX6WaUezSM\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf11 we use amber.\",\"session\":\"ses_d3d262e17ffeVDWwijr6m1F6vE\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf12": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_4668e5e0edda7f6637d006758048feb9: User stated: For brf12 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf12?\":\n\n[1] [memory] score=0.33 id=mem_4668e5e0edda7f6637d006758048feb9 category=PROJECT_RULES match=lexical\nUser stated: For brf12 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"388a4419\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf12 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf13": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_0e9a53232c3a2c4ad9a1d10cd9c70509: User stated: For brf13 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf13?\":\n\n[1] [memory] score=0.33 id=mem_0e9a53232c3a2c4ad9a1d10cd9c70509 category=PROJECT_RULES match=lexical\nUser stated: For brf13 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"9d7b809e\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf13 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brf14": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_fb176ef449bdaa42abfc49cf413ab2a5: User stated: For brf14 we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brf14?\":\n\n[1] [memory] score=0.33 id=mem_fb176ef449bdaa42abfc49cf413ab2a5 category=PROJECT_RULES match=lexical\nUser stated: For brf14 we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"f27220d5\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brf14 we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    },
+    "brfrs": {
+     "block": [
+      "amber"
+     ],
+     "blockLines": [
+      "mem_701885b9031e234709970de249a4c1a4: User stated: For brfrs we use amber."
+     ],
+     "search": [
+      "amber"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about brfrs?\":\n\n[1] [memory] score=0.33 id=mem_701885b9031e234709970de249a4c1a4 category=PROJECT_RULES match=lexical\nUser stated: For brfrs we use amber.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"af545773\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"For brfrs we use amber.\",\"session\":\"01a2c2d9-cd9a-7186-b0c7-3d44f2202e13\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+    }
+   },
+   "blockReadAgainFrom": "2026-12-29T17:30:36.511Z"
+  }
+ },
+ "seconds": 58
+}

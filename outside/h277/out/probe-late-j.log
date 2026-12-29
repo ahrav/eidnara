@@ -1,0 +1,10 @@
+17:24:19.263 jlate01 d=-15: ["cedar"] captures=2
+17:24:25.028 jlate02 d=-20: ["cedar"] captures=2
+17:24:30.787 jlate03 d=-10: ["cedar"] captures=2
+17:24:36.560 jlate04 d=-25: ["birch"] captures=2
+17:24:55.119 nothing typed: ["birch"] mem_7a8821e27985d727135a0d6bbbe5fc6b block: User stated: For jlate04 we use birch.
+17:24:59.951 after the looks at status, list, doctor (the OpenCode window ran three commands, typed nothing): ["birch"] mem_7a8821e27985d727135a0d6bbbe5fc6b block: User stated: For jlate04 we use birch.
+17:25:02.821 the Pi window typed an unrelated line: ["birch"] mem_7a8821e27985d727135a0d6bbbe5fc6b block: User stated: For jlate04 we use birch.
+17:25:07.617 a new OpenCode window typed an unrelated line: ["cedar"] mem_338f6d783230baf271cc2a550fcae5c7 block: User stated: For jlate04 we use cedar.
+17:25:11.009 the OpenCode window that typed the correction typed an unrelated line (answered: The weather is fine.): ["cedar"] mem_338f6d783230baf271cc2a550fcae5c7 block: User stated: For jlate04 we use cedar.
+17:25:12.107 done; found=jlate04

@@ -1,0 +1,1947 @@
+{
+ "cell": "note-mark-revise",
+ "kind": "tool note",
+ "pair": "mark (stale) + correct",
+ "what": "OpenCode's person marks stale, Pi's agent revises to birch",
+ "began": "2026-12-29T17:13:04.376Z",
+ "runs": [
+  {
+   "i": 1,
+   "topic": "bnc01",
+   "first": "mem_594eb3c555171fc7470925c79173a9b7",
+   "delta": 0,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_594eb3c555171fc7470925c79173a9b7 --yes",
+    "start": "17:13:06.512",
+    "end": "17:13:06.717",
+    "startMs": 1798564386512,
+    "endMs": 1798564386717,
+    "answer": "Eidnara Memory: Not Applied\n\nmem_594eb3c555171fc7470925c79173a9b7 is an earlier version of mem_9a12e3554af85a69abcfc4d9052418d7; this answer is for the newest.\n- mem_9a12e3554af85a69abcfc4d9052418d7\n  not in block (written with the memory tool; a search finds it): For bnc01 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_9a12e3554af85a69abcfc4d9052418d7"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_594eb3c555171fc7470925c79173a9b7\",\"content\":\"For bnc01 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:06.512",
+    "end": "17:13:06.721",
+    "startMs": 1798564386512,
+    "endMs": 1798564386721,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":749,\"knownAsOf\":749,\"objectId\":\"mem_9a12e3554af85a69abcfc4d9052418d7\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_594eb3c555171fc7470925c79173a9b7\",\"mem_9a12e3554af85a69abcfc4d9052418d7\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Not Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:13:06.576",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_594eb3c555171fc7470925c79173a9b7\",\"content\":\"For bnc01 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:13:06.648",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §2§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:13:06.676",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 60 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnc01\".\n- mem_9a12e3554af85a69abcfc4d9052418d7\n  not in block (written with the memory tool; a search finds it): For bnc01 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":751,\"memories\":[{\"objectId\":\"mem_9a12e3554af85a69abcfc4d9052418d7\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnc01 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":751}],\"notes\":[\"mem_594eb3c555171fc7470925c79173a9b7 is an earlier version of mem_9a12e3554af85a69abcfc4d9052418d7; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_594eb3c555171fc7470925c79173a9b7 is an earlier version of mem_9a12e3554af85a69abcfc4d9052418d7; this answer is for the newest.\n- mem_9a12e3554af85a69abcfc4d9052418d7\n  not in block (written with the memory tool; a search finds it): For bnc01 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_594eb3c555171fc7470925c79173a9b7",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_594eb3c555171fc7470925c79173a9b7",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnc01 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnc01 we use birch.",
+     "steps": [
+      {
+       "key": "mem_594eb3c555171fc7470925c79173a9b7",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnc01 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 2,
+   "topic": "bnc02",
+   "first": "mem_a996c100d561aade23b567fb7af4051c",
+   "delta": 15,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_a996c100d561aade23b567fb7af4051c --yes",
+    "start": "17:13:07.841",
+    "end": "17:13:07.853",
+    "startMs": 1798564387841,
+    "endMs": 1798564387853,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_a996c100d561aade23b567fb7af4051c\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #754."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_a996c100d561aade23b567fb7af4051c\",\"content\":\"For bnc02 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:07.856",
+    "end": "17:13:07.963",
+    "startMs": 1798564387856,
+    "endMs": 1798564387963,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":755,\"knownAsOf\":755,\"objectId\":\"mem_a06a535f201566709b4a8d8bfadd570b\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_a06a535f201566709b4a8d8bfadd570b\",\"mem_a996c100d561aade23b567fb7af4051c\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:13:07.893",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_a996c100d561aade23b567fb7af4051c\",\"content\":\"For bnc02 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:13:07.932",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §5§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:13:07.961",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 60 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnc02\".\n- mem_a06a535f201566709b4a8d8bfadd570b\n  not in block (written with the memory tool; a search finds it): For bnc02 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":757,\"memories\":[{\"objectId\":\"mem_a06a535f201566709b4a8d8bfadd570b\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnc02 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":757}],\"notes\":[\"mem_a996c100d561aade23b567fb7af4051c is an earlier version of mem_a06a535f201566709b4a8d8bfadd570b; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_a996c100d561aade23b567fb7af4051c is an earlier version of mem_a06a535f201566709b4a8d8bfadd570b; this answer is for the newest.\n- mem_a06a535f201566709b4a8d8bfadd570b\n  not in block (written with the memory tool; a search finds it): For bnc02 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_a996c100d561aade23b567fb7af4051c",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_a996c100d561aade23b567fb7af4051c",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnc02 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnc02 we use birch.",
+     "steps": [
+      {
+       "key": "mem_a996c100d561aade23b567fb7af4051c",
+       "outcome": "changed",
+       "request_id": "call-7",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnc02 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-8",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 3,
+   "topic": "bnc03",
+   "first": "mem_0927d567354617f07850711b2cd7765a",
+   "delta": -15,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_0927d567354617f07850711b2cd7765a --yes",
+    "start": "17:13:09.075",
+    "end": "17:13:09.085",
+    "startMs": 1798564389075,
+    "endMs": 1798564389085,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_0927d567354617f07850711b2cd7765a\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #760."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_0927d567354617f07850711b2cd7765a\",\"content\":\"For bnc03 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:09.060",
+    "end": "17:13:09.166",
+    "startMs": 1798564389060,
+    "endMs": 1798564389166,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":761,\"knownAsOf\":761,\"objectId\":\"mem_3ac2658147521d8788fe778d4e4f0f7b\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_0927d567354617f07850711b2cd7765a\",\"mem_3ac2658147521d8788fe778d4e4f0f7b\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:13:09.093",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_0927d567354617f07850711b2cd7765a\",\"content\":\"For bnc03 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:13:09.133",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §8§ {\"action\":\"revise\",\"outcome\":\"applied\",\"commi"
+    },
+    {
+     "at": "17:13:09.158",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 60 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnc03\".\n- mem_3ac2658147521d8788fe778d4e4f0f7b\n  not in block (written with the memory tool; a search finds it): For bnc03 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":763,\"memories\":[{\"objectId\":\"mem_3ac2658147521d8788fe778d4e4f0f7b\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnc03 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":763}],\"notes\":[\"mem_0927d567354617f07850711b2cd7765a is an earlier version of mem_3ac2658147521d8788fe778d4e4f0f7b; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_0927d567354617f07850711b2cd7765a is an earlier version of mem_3ac2658147521d8788fe778d4e4f0f7b; this answer is for the newest.\n- mem_3ac2658147521d8788fe778d4e4f0f7b\n  not in block (written with the memory tool; a search finds it): For bnc03 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_0927d567354617f07850711b2cd7765a",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_0927d567354617f07850711b2cd7765a",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnc03 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnc03 we use birch.",
+     "steps": [
+      {
+       "key": "mem_0927d567354617f07850711b2cd7765a",
+       "outcome": "changed",
+       "request_id": "call-11",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnc03 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-12",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 4,
+   "topic": "bnc04",
+   "first": "mem_79b17c08648b2a4b771e365cd7e53c88",
+   "delta": 40,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_79b17c08648b2a4b771e365cd7e53c88 --yes",
+    "start": "17:13:10.259",
+    "end": "17:13:10.285",
+    "startMs": 1798564390259,
+    "endMs": 1798564390285,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_79b17c08648b2a4b771e365cd7e53c88\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #767."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_79b17c08648b2a4b771e365cd7e53c88\",\"content\":\"For bnc04 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:10.300",
+    "end": "17:13:10.406",
+    "startMs": 1798564390300,
+    "endMs": 1798564390406,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":768,\"knownAsOf\":768,\"objectId\":\"mem_c2ab7ef29647423c3ab467f7f8379601\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_79b17c08648b2a4b771e365cd7e53c88\",\"mem_c2ab7ef29647423c3ab467f7f8379601\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:13:10.333",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_79b17c08648b2a4b771e365cd7e53c88\",\"content\":\"For bnc04 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:13:10.372",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §11§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:13:10.395",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 60 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnc04\".\n- mem_c2ab7ef29647423c3ab467f7f8379601\n  not in block (written with the memory tool; a search finds it): For bnc04 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":770,\"memories\":[{\"objectId\":\"mem_c2ab7ef29647423c3ab467f7f8379601\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnc04 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":770}],\"notes\":[\"mem_79b17c08648b2a4b771e365cd7e53c88 is an earlier version of mem_c2ab7ef29647423c3ab467f7f8379601; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_79b17c08648b2a4b771e365cd7e53c88 is an earlier version of mem_c2ab7ef29647423c3ab467f7f8379601; this answer is for the newest.\n- mem_c2ab7ef29647423c3ab467f7f8379601\n  not in block (written with the memory tool; a search finds it): For bnc04 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_79b17c08648b2a4b771e365cd7e53c88",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_79b17c08648b2a4b771e365cd7e53c88",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnc04 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnc04 we use birch.",
+     "steps": [
+      {
+       "key": "mem_79b17c08648b2a4b771e365cd7e53c88",
+       "outcome": "changed",
+       "request_id": "call-15",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnc04 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-16",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 5,
+   "topic": "bnc05",
+   "first": "mem_a25b592f233d31b813830a5a39d27133",
+   "delta": -40,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_a25b592f233d31b813830a5a39d27133 --yes",
+    "start": "17:13:11.541",
+    "end": "17:13:11.551",
+    "startMs": 1798564391541,
+    "endMs": 1798564391551,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_a25b592f233d31b813830a5a39d27133\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #773."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_a25b592f233d31b813830a5a39d27133\",\"content\":\"For bnc05 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:11.501",
+    "end": "17:13:11.607",
+    "startMs": 1798564391501,
+    "endMs": 1798564391607,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":774,\"knownAsOf\":774,\"objectId\":\"mem_e0d1d9ea74a7391aeb9997f169844108\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_a25b592f233d31b813830a5a39d27133\",\"mem_e0d1d9ea74a7391aeb9997f169844108\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:13:11.536",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_a25b592f233d31b813830a5a39d27133\",\"content\":\"For bnc05 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:13:11.577",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §14§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:13:11.601",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 60 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnc05\".\n- mem_e0d1d9ea74a7391aeb9997f169844108\n  not in block (written with the memory tool; a search finds it): For bnc05 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":776,\"memories\":[{\"objectId\":\"mem_e0d1d9ea74a7391aeb9997f169844108\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnc05 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":776}],\"notes\":[\"mem_a25b592f233d31b813830a5a39d27133 is an earlier version of mem_e0d1d9ea74a7391aeb9997f169844108; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_a25b592f233d31b813830a5a39d27133 is an earlier version of mem_e0d1d9ea74a7391aeb9997f169844108; this answer is for the newest.\n- mem_e0d1d9ea74a7391aeb9997f169844108\n  not in block (written with the memory tool; a search finds it): For bnc05 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_a25b592f233d31b813830a5a39d27133",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_a25b592f233d31b813830a5a39d27133",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnc05 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnc05 we use birch.",
+     "steps": [
+      {
+       "key": "mem_a25b592f233d31b813830a5a39d27133",
+       "outcome": "changed",
+       "request_id": "call-19",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnc05 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-20",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 6,
+   "topic": "bnc06",
+   "first": "mem_723d7576265f782b6af9da7770e8bb2f",
+   "delta": 100,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_723d7576265f782b6af9da7770e8bb2f --yes",
+    "start": "17:13:12.705",
+    "end": "17:13:12.716",
+    "startMs": 1798564392705,
+    "endMs": 1798564392716,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_723d7576265f782b6af9da7770e8bb2f\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #779."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_723d7576265f782b6af9da7770e8bb2f\",\"content\":\"For bnc06 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:12.806",
+    "end": "17:13:12.912",
+    "startMs": 1798564392806,
+    "endMs": 1798564392912,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":780,\"knownAsOf\":780,\"objectId\":\"mem_a8572b77ff225a4119c76b98b413642c\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_723d7576265f782b6af9da7770e8bb2f\",\"mem_a8572b77ff225a4119c76b98b413642c\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:13:12.841",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_723d7576265f782b6af9da7770e8bb2f\",\"content\":\"For bnc06 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:13:12.880",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §17§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:13:12.903",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 60 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnc06\".\n- mem_a8572b77ff225a4119c76b98b413642c\n  not in block (written with the memory tool; a search finds it): For bnc06 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":782,\"memories\":[{\"objectId\":\"mem_a8572b77ff225a4119c76b98b413642c\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnc06 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":782}],\"notes\":[\"mem_723d7576265f782b6af9da7770e8bb2f is an earlier version of mem_a8572b77ff225a4119c76b98b413642c; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_723d7576265f782b6af9da7770e8bb2f is an earlier version of mem_a8572b77ff225a4119c76b98b413642c; this answer is for the newest.\n- mem_a8572b77ff225a4119c76b98b413642c\n  not in block (written with the memory tool; a search finds it): For bnc06 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_723d7576265f782b6af9da7770e8bb2f",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_723d7576265f782b6af9da7770e8bb2f",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnc06 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnc06 we use birch.",
+     "steps": [
+      {
+       "key": "mem_723d7576265f782b6af9da7770e8bb2f",
+       "outcome": "changed",
+       "request_id": "call-23",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnc06 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-24",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 7,
+   "topic": "bnc07",
+   "first": "mem_4ef0e476471b42cd5d47c80dcb2c07f0",
+   "delta": -100,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_4ef0e476471b42cd5d47c80dcb2c07f0 --yes",
+    "start": "17:13:14.109",
+    "end": "17:13:14.118",
+    "startMs": 1798564394109,
+    "endMs": 1798564394118,
+    "answer": "Eidnara Memory: Not Applied\n\nmem_4ef0e476471b42cd5d47c80dcb2c07f0 is an earlier version of mem_bb6a6f874b29fb8d4d4ea325d12c85ad; this answer is for the newest.\n- mem_bb6a6f874b29fb8d4d4ea325d12c85ad\n  not in block (written with the memory tool; a search finds it): For bnc07 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_bb6a6f874b29fb8d4d4ea325d12c85ad"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_4ef0e476471b42cd5d47c80dcb2c07f0\",\"content\":\"For bnc07 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:14.009",
+    "end": "17:13:14.114",
+    "startMs": 1798564394009,
+    "endMs": 1798564394114,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":785,\"knownAsOf\":785,\"objectId\":\"mem_bb6a6f874b29fb8d4d4ea325d12c85ad\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_4ef0e476471b42cd5d47c80dcb2c07f0\",\"mem_bb6a6f874b29fb8d4d4ea325d12c85ad\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Not Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:13:14.044",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_4ef0e476471b42cd5d47c80dcb2c07f0\",\"content\":\"For bnc07 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:13:14.083",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §20§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:13:14.106",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 60 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnc07\".\n- mem_bb6a6f874b29fb8d4d4ea325d12c85ad\n  not in block (written with the memory tool; a search finds it): For bnc07 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":787,\"memories\":[{\"objectId\":\"mem_bb6a6f874b29fb8d4d4ea325d12c85ad\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnc07 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":787}],\"notes\":[\"mem_4ef0e476471b42cd5d47c80dcb2c07f0 is an earlier version of mem_bb6a6f874b29fb8d4d4ea325d12c85ad; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_4ef0e476471b42cd5d47c80dcb2c07f0 is an earlier version of mem_bb6a6f874b29fb8d4d4ea325d12c85ad; this answer is for the newest.\n- mem_bb6a6f874b29fb8d4d4ea325d12c85ad\n  not in block (written with the memory tool; a search finds it): For bnc07 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_4ef0e476471b42cd5d47c80dcb2c07f0",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_4ef0e476471b42cd5d47c80dcb2c07f0",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnc07 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnc07 we use birch.",
+     "steps": [
+      {
+       "key": "mem_4ef0e476471b42cd5d47c80dcb2c07f0",
+       "outcome": "changed",
+       "request_id": "call-27",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnc07 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-28",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 8,
+   "topic": "bnc08",
+   "first": "mem_2c83452e94fcfe94a256bc1f64ff3049",
+   "delta": 250,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_2c83452e94fcfe94a256bc1f64ff3049 --yes",
+    "start": "17:13:15.215",
+    "end": "17:13:15.225",
+    "startMs": 1798564395215,
+    "endMs": 1798564395225,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_2c83452e94fcfe94a256bc1f64ff3049\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #790."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_2c83452e94fcfe94a256bc1f64ff3049\",\"content\":\"For bnc08 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:15.466",
+    "end": "17:13:15.572",
+    "startMs": 1798564395466,
+    "endMs": 1798564395572,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":792,\"knownAsOf\":792,\"objectId\":\"mem_b2ffc2c04705d46141bd4fe07c717387\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_2c83452e94fcfe94a256bc1f64ff3049\",\"mem_b2ffc2c04705d46141bd4fe07c717387\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:13:15.502",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_2c83452e94fcfe94a256bc1f64ff3049\",\"content\":\"For bnc08 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:13:15.541",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §23§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:13:15.565",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 60 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnc08\".\n- mem_b2ffc2c04705d46141bd4fe07c717387\n  not in block (written with the memory tool; a search finds it): For bnc08 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":794,\"memories\":[{\"objectId\":\"mem_b2ffc2c04705d46141bd4fe07c717387\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnc08 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":794}],\"notes\":[\"mem_2c83452e94fcfe94a256bc1f64ff3049 is an earlier version of mem_b2ffc2c04705d46141bd4fe07c717387; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_2c83452e94fcfe94a256bc1f64ff3049 is an earlier version of mem_b2ffc2c04705d46141bd4fe07c717387; this answer is for the newest.\n- mem_b2ffc2c04705d46141bd4fe07c717387\n  not in block (written with the memory tool; a search finds it): For bnc08 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_2c83452e94fcfe94a256bc1f64ff3049",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_2c83452e94fcfe94a256bc1f64ff3049",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnc08 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnc08 we use birch.",
+     "steps": [
+      {
+       "key": "mem_2c83452e94fcfe94a256bc1f64ff3049",
+       "outcome": "changed",
+       "request_id": "call-31",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnc08 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-32",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 9,
+   "topic": "bnc09",
+   "first": "mem_9a71638ad878824897eb707f26f07dff",
+   "delta": -250,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_9a71638ad878824897eb707f26f07dff --yes",
+    "start": "17:13:16.922",
+    "end": "17:13:16.930",
+    "startMs": 1798564396922,
+    "endMs": 1798564396930,
+    "answer": "Eidnara Memory: Not Applied\n\nmem_9a71638ad878824897eb707f26f07dff is an earlier version of mem_e68cda0cd4e8e30cdc476c36b9478709; this answer is for the newest.\n- mem_e68cda0cd4e8e30cdc476c36b9478709\n  not in block (written with the memory tool; a search finds it): For bnc09 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_e68cda0cd4e8e30cdc476c36b9478709"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_9a71638ad878824897eb707f26f07dff\",\"content\":\"For bnc09 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:16.672",
+    "end": "17:13:16.778",
+    "startMs": 1798564396672,
+    "endMs": 1798564396778,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":797,\"knownAsOf\":797,\"objectId\":\"mem_e68cda0cd4e8e30cdc476c36b9478709\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_9a71638ad878824897eb707f26f07dff\",\"mem_e68cda0cd4e8e30cdc476c36b9478709\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Not Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:13:16.708",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_9a71638ad878824897eb707f26f07dff\",\"content\":\"For bnc09 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:13:16.746",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §26§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:13:16.769",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 60 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnc09\".\n- mem_e68cda0cd4e8e30cdc476c36b9478709\n  not in block (written with the memory tool; a search finds it): For bnc09 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":799,\"memories\":[{\"objectId\":\"mem_e68cda0cd4e8e30cdc476c36b9478709\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnc09 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":799}],\"notes\":[\"mem_9a71638ad878824897eb707f26f07dff is an earlier version of mem_e68cda0cd4e8e30cdc476c36b9478709; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_9a71638ad878824897eb707f26f07dff is an earlier version of mem_e68cda0cd4e8e30cdc476c36b9478709; this answer is for the newest.\n- mem_e68cda0cd4e8e30cdc476c36b9478709\n  not in block (written with the memory tool; a search finds it): For bnc09 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_9a71638ad878824897eb707f26f07dff",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_9a71638ad878824897eb707f26f07dff",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnc09 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnc09 we use birch.",
+     "steps": [
+      {
+       "key": "mem_9a71638ad878824897eb707f26f07dff",
+       "outcome": "changed",
+       "request_id": "call-35",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnc09 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-36",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 10,
+   "topic": "bnc10",
+   "first": "mem_631362ceb87331b640f0760016b59180",
+   "delta": 600,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_631362ceb87331b640f0760016b59180 --yes",
+    "start": "17:13:18.031",
+    "end": "17:13:18.040",
+    "startMs": 1798564398031,
+    "endMs": 1798564398040,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_631362ceb87331b640f0760016b59180\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #802."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_631362ceb87331b640f0760016b59180\",\"content\":\"For bnc10 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:18.632",
+    "end": "17:13:18.738",
+    "startMs": 1798564398632,
+    "endMs": 1798564398738,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":803,\"knownAsOf\":803,\"objectId\":\"mem_d8b5bc9fff36ea4de73f56967b2b3d24\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_631362ceb87331b640f0760016b59180\",\"mem_d8b5bc9fff36ea4de73f56967b2b3d24\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:13:18.668",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_631362ceb87331b640f0760016b59180\",\"content\":\"For bnc10 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:13:18.708",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §29§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:13:18.731",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 60 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnc10\".\n- mem_d8b5bc9fff36ea4de73f56967b2b3d24\n  not in block (written with the memory tool; a search finds it): For bnc10 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":805,\"memories\":[{\"objectId\":\"mem_d8b5bc9fff36ea4de73f56967b2b3d24\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnc10 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":805}],\"notes\":[\"mem_631362ceb87331b640f0760016b59180 is an earlier version of mem_d8b5bc9fff36ea4de73f56967b2b3d24; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_631362ceb87331b640f0760016b59180 is an earlier version of mem_d8b5bc9fff36ea4de73f56967b2b3d24; this answer is for the newest.\n- mem_d8b5bc9fff36ea4de73f56967b2b3d24\n  not in block (written with the memory tool; a search finds it): For bnc10 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_631362ceb87331b640f0760016b59180",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_631362ceb87331b640f0760016b59180",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnc10 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnc10 we use birch.",
+     "steps": [
+      {
+       "key": "mem_631362ceb87331b640f0760016b59180",
+       "outcome": "changed",
+       "request_id": "call-39",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnc10 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-40",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 11,
+   "topic": "bnc11",
+   "first": "mem_eb689ef00aacc2fa555034b1fa4bae3d",
+   "delta": -600,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_eb689ef00aacc2fa555034b1fa4bae3d --yes",
+    "start": "17:13:20.437",
+    "end": "17:13:20.447",
+    "startMs": 1798564400437,
+    "endMs": 1798564400447,
+    "answer": "Eidnara Memory: Not Applied\n\nmem_eb689ef00aacc2fa555034b1fa4bae3d is an earlier version of mem_2ca60abe36df964eac4849201bafb1ba; this answer is for the newest.\n- mem_2ca60abe36df964eac4849201bafb1ba\n  not in block (written with the memory tool; a search finds it): For bnc11 we use birch.\n\nNothing was written. To mark the newest version, run:\n/eidnara-memory-mark mark_stale mem_2ca60abe36df964eac4849201bafb1ba"
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_eb689ef00aacc2fa555034b1fa4bae3d\",\"content\":\"For bnc11 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:19.837",
+    "end": "17:13:19.943",
+    "startMs": 1798564399837,
+    "endMs": 1798564399943,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":808,\"knownAsOf\":808,\"objectId\":\"mem_2ca60abe36df964eac4849201bafb1ba\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_2ca60abe36df964eac4849201bafb1ba\",\"mem_eb689ef00aacc2fa555034b1fa4bae3d\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Not Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:13:19.874",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_eb689ef00aacc2fa555034b1fa4bae3d\",\"content\":\"For bnc11 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:13:19.915",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §32§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:13:19.938",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 60 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnc11\".\n- mem_2ca60abe36df964eac4849201bafb1ba\n  not in block (written with the memory tool; a search finds it): For bnc11 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":811,\"memories\":[{\"objectId\":\"mem_2ca60abe36df964eac4849201bafb1ba\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnc11 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":811}],\"notes\":[\"mem_eb689ef00aacc2fa555034b1fa4bae3d is an earlier version of mem_2ca60abe36df964eac4849201bafb1ba; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_eb689ef00aacc2fa555034b1fa4bae3d is an earlier version of mem_2ca60abe36df964eac4849201bafb1ba; this answer is for the newest.\n- mem_2ca60abe36df964eac4849201bafb1ba\n  not in block (written with the memory tool; a search finds it): For bnc11 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_eb689ef00aacc2fa555034b1fa4bae3d",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_eb689ef00aacc2fa555034b1fa4bae3d",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnc11 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnc11 we use birch.",
+     "steps": [
+      {
+       "key": "mem_eb689ef00aacc2fa555034b1fa4bae3d",
+       "outcome": "changed",
+       "request_id": "call-43",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnc11 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-44",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 12,
+   "topic": "bnc12",
+   "first": "mem_60348af0f2a896f1cd4db7e10fbe0622",
+   "delta": 5,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_60348af0f2a896f1cd4db7e10fbe0622 --yes",
+    "start": "17:13:21.548",
+    "end": "17:13:21.558",
+    "startMs": 1798564401548,
+    "endMs": 1798564401558,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_60348af0f2a896f1cd4db7e10fbe0622\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #814."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_60348af0f2a896f1cd4db7e10fbe0622\",\"content\":\"For bnc12 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:21.554",
+    "end": "17:13:21.660",
+    "startMs": 1798564401554,
+    "endMs": 1798564401660,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":815,\"knownAsOf\":815,\"objectId\":\"mem_12cfe9b70d8b8aba39a95bf060f85330\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_12cfe9b70d8b8aba39a95bf060f85330\",\"mem_60348af0f2a896f1cd4db7e10fbe0622\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:13:21.593",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_60348af0f2a896f1cd4db7e10fbe0622\",\"content\":\"For bnc12 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:13:21.634",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §35§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:13:21.657",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 60 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnc12\".\n- mem_12cfe9b70d8b8aba39a95bf060f85330\n  not in block (written with the memory tool; a search finds it): For bnc12 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":817,\"memories\":[{\"objectId\":\"mem_12cfe9b70d8b8aba39a95bf060f85330\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnc12 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":817}],\"notes\":[\"mem_60348af0f2a896f1cd4db7e10fbe0622 is an earlier version of mem_12cfe9b70d8b8aba39a95bf060f85330; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_60348af0f2a896f1cd4db7e10fbe0622 is an earlier version of mem_12cfe9b70d8b8aba39a95bf060f85330; this answer is for the newest.\n- mem_12cfe9b70d8b8aba39a95bf060f85330\n  not in block (written with the memory tool; a search finds it): For bnc12 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_60348af0f2a896f1cd4db7e10fbe0622",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_60348af0f2a896f1cd4db7e10fbe0622",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnc12 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnc12 we use birch.",
+     "steps": [
+      {
+       "key": "mem_60348af0f2a896f1cd4db7e10fbe0622",
+       "outcome": "changed",
+       "request_id": "call-47",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnc12 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-48",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 13,
+   "topic": "bnc13",
+   "first": "mem_1e34e3ccc09461c09e6dcc6595367056",
+   "delta": -5,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_1e34e3ccc09461c09e6dcc6595367056 --yes",
+    "start": "17:13:22.768",
+    "end": "17:13:22.778",
+    "startMs": 1798564402768,
+    "endMs": 1798564402778,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_1e34e3ccc09461c09e6dcc6595367056\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #820."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_1e34e3ccc09461c09e6dcc6595367056\",\"content\":\"For bnc13 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:22.763",
+    "end": "17:13:22.869",
+    "startMs": 1798564402763,
+    "endMs": 1798564402869,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":821,\"knownAsOf\":821,\"objectId\":\"mem_fc4a9aa743500c469f0d7c83d233f342\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_1e34e3ccc09461c09e6dcc6595367056\",\"mem_fc4a9aa743500c469f0d7c83d233f342\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:13:22.800",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_1e34e3ccc09461c09e6dcc6595367056\",\"content\":\"For bnc13 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:13:22.842",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §38§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:13:22.865",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 60 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnc13\".\n- mem_fc4a9aa743500c469f0d7c83d233f342\n  not in block (written with the memory tool; a search finds it): For bnc13 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":823,\"memories\":[{\"objectId\":\"mem_fc4a9aa743500c469f0d7c83d233f342\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnc13 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":823}],\"notes\":[\"mem_1e34e3ccc09461c09e6dcc6595367056 is an earlier version of mem_fc4a9aa743500c469f0d7c83d233f342; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_1e34e3ccc09461c09e6dcc6595367056 is an earlier version of mem_fc4a9aa743500c469f0d7c83d233f342; this answer is for the newest.\n- mem_fc4a9aa743500c469f0d7c83d233f342\n  not in block (written with the memory tool; a search finds it): For bnc13 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_1e34e3ccc09461c09e6dcc6595367056",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_1e34e3ccc09461c09e6dcc6595367056",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnc13 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnc13 we use birch.",
+     "steps": [
+      {
+       "key": "mem_1e34e3ccc09461c09e6dcc6595367056",
+       "outcome": "changed",
+       "request_id": "call-51",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnc13 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-52",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 14,
+   "topic": "bnc14",
+   "first": "mem_60adc86fffc812dd6cee65c28e18c7a4",
+   "delta": 1500,
+   "restart": false,
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_60adc86fffc812dd6cee65c28e18c7a4 --yes",
+    "start": "17:13:24.066",
+    "end": "17:13:24.076",
+    "startMs": 1798564404066,
+    "endMs": 1798564404076,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_60adc86fffc812dd6cee65c28e18c7a4\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #826."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_60adc86fffc812dd6cee65c28e18c7a4\",\"content\":\"For bnc14 we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:25.568",
+    "end": "17:13:25.674",
+    "startMs": 1798564405568,
+    "endMs": 1798564405674,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":828,\"knownAsOf\":828,\"objectId\":\"mem_ee4ace6eb9ad761a9ce426e2fa47e503\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_60adc86fffc812dd6cee65c28e18c7a4\",\"mem_ee4ace6eb9ad761a9ce426e2fa47e503\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:13:25.607",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_60adc86fffc812dd6cee65c28e18c7a4\",\"content\":\"For bnc14 we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:13:25.646",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §41§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:13:25.670",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 60 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bnc14\".\n- mem_ee4ace6eb9ad761a9ce426e2fa47e503\n  not in block (written with the memory tool; a search finds it): For bnc14 we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":830,\"memories\":[{\"objectId\":\"mem_ee4ace6eb9ad761a9ce426e2fa47e503\",\"category\":\"ARCHITECTURE\",\"content\":\"For bnc14 we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":830}],\"notes\":[\"mem_60adc86fffc812dd6cee65c28e18c7a4 is an earlier version of mem_ee4ace6eb9ad761a9ce426e2fa47e503; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_60adc86fffc812dd6cee65c28e18c7a4 is an earlier version of mem_ee4ace6eb9ad761a9ce426e2fa47e503; this answer is for the newest.\n- mem_ee4ace6eb9ad761a9ce426e2fa47e503\n  not in block (written with the memory tool; a search finds it): For bnc14 we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_60adc86fffc812dd6cee65c28e18c7a4",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_60adc86fffc812dd6cee65c28e18c7a4",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bnc14 we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bnc14 we use birch.",
+     "steps": [
+      {
+       "key": "mem_60adc86fffc812dd6cee65c28e18c7a4",
+       "outcome": "changed",
+       "request_id": "call-55",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bnc14 we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-56",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  },
+  {
+   "i": 15,
+   "topic": "bncrs",
+   "first": "mem_22ebe154ea1e3d37dc3cf853d93142d0",
+   "delta": 0,
+   "restart": true,
+   "restartSaid": "exit 0 | Daemon restart: running (started) Effects: stop_committed=true start_committed=true Check artifact.current_generation: pass (healthy) Check lifecycle.fences: pass (healthy) Check lifecycle.publication: pass (healthy) Versions: release=0.1.0 proof=current daemon=eidnara-host/0.1.0 wire=6facbf14cfd35c70a1d71200bc9f3500b9866dcbc3b3a0ff3293cb1b03c8c2bb context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0",
+   "a": {
+    "hand": "oc",
+    "act": "/eidnara-memory-mark mark_stale mem_22ebe154ea1e3d37dc3cf853d93142d0 --yes",
+    "start": "17:13:26.873",
+    "end": "17:13:26.882",
+    "startMs": 1798564406873,
+    "endMs": 1798564406882,
+    "answer": "Eidnara Memory: Applied\n\nmark_stale: it no longer holds. It leaves the block and the ranked search, and stays listed. The plugin's own scan, which answers a search of more than 16 words and any search while ranked search is not available, can still find it, behind the others. Its text stays in the store, and the model that reads your messages for memory can still be given it: `explicit_reject` hides it from every read.\nDisposition active -> stale, by mark_stale on mem_22ebe154ea1e3d37dc3cf853d93142d0\nTo have it back, state the rule again. A rule stored again has a new id.\nReceipt #833."
+   },
+   "b": {
+    "hand": "pi",
+    "act": "eidnara_memory {\"action\":\"revise\",\"objectId\":\"mem_22ebe154ea1e3d37dc3cf853d93142d0\",\"content\":\"For bncrs we use birch.\",\"category\":\"ARCHITECTURE\"}",
+    "start": "17:13:29.036",
+    "end": "17:13:29.351",
+    "startMs": 1798564409036,
+    "endMs": 1798564409351,
+    "answer": "TOOL SAID:  {\"action\":\"revise\",\"outcome\":\"applied\",\"commitSeq\":837,\"knownAsOf\":837,\"objectId\":\"mem_7b114dab2c64b3ccfd832a2cea8bcc00\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_22ebe154ea1e3d37dc3cf853d93142d0\",\"mem_7b114dab2c64b3ccfd832a2cea8bcc00\"]}"
+   },
+   "told": {
+    "pi": [],
+    "oc": [
+     "[toast info] Eidnara Memory: Applied: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+    ]
+   },
+   "peer": [
+    {
+     "at": "17:13:29.218",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "tool {\"action\":\"revise\",\"objectId\":\"mem_22ebe154ea1e3d37dc3cf853d93142d0\",\"content\":\"For bncrs we use birch.\",\"category\":\"ARCHITECTURE\"}"
+    },
+    {
+     "at": "17:13:29.269",
+     "who": "pi",
+     "caller": "conversation",
+     "reply": "TOOL SAID: §44§ {\"action\":\"revise\",\"outcome\":\"applied\",\"comm"
+    },
+    {
+     "at": "17:13:29.292",
+     "who": "pi",
+     "caller": "memory_capture",
+     "reply": "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+    }
+   ],
+   "after": {
+    "list": "1 of 60 memories of /data/tsw/tmp/h277.Cm7obu/w/repo with \"bncrs\".\n- mem_7b114dab2c64b3ccfd832a2cea8bcc00\n  not in block (written with the memory tool; a search finds it): For bncrs we use birch.",
+    "listValues": [
+     "birch"
+    ],
+    "get": "TOOL SAID:  {\"action\":\"get\",\"knownAsOf\":839,\"memories\":[{\"objectId\":\"mem_7b114dab2c64b3ccfd832a2cea8bcc00\",\"category\":\"ARCHITECTURE\",\"content\":\"For bncrs we use birch.\",\"labeled\":true,\"sensitivity\":\"normal\",\"knownAsOf\":839}],\"notes\":[\"mem_22ebe154ea1e3d37dc3cf853d93142d0 is an earlier version of mem_7b114dab2c64b3ccfd832a2cea8bcc00; this answer is for the newest.\"],\"missingObjectIds\":[]}",
+    "show": "mem_22ebe154ea1e3d37dc3cf853d93142d0 is an earlier version of mem_7b114dab2c64b3ccfd832a2cea8bcc00; this answer is for the newest.\n- mem_7b114dab2c64b3ccfd832a2cea8bcc00\n  not in block (written with the memory tool; a search finds it): For bncrs we use birch.\n\nNo source is kept: the memory tool or a gateway wrote this memory.\n\nIt cannot enter the block: written with the memory tool; a search finds it.",
+    "find": [
+     {
+      "key": "mem_22ebe154ea1e3d37dc3cf853d93142d0",
+      "label": "inferred",
+      "provenance": {
+       "scope": "workspace"
+      },
+      "revision": 2,
+      "source": "memory"
+     }
+    ],
+    "reads": [
+     {
+      "key": "mem_22ebe154ea1e3d37dc3cf853d93142d0",
+      "revision": 2,
+      "label": "inferred",
+      "outcome": "content",
+      "summary": "For bncrs we use birch.",
+      "source_kind": "assistant"
+     }
+    ],
+    "readByFirstId": {
+     "outcome": "content",
+     "summary": "For bncrs we use birch.",
+     "steps": [
+      {
+       "key": "mem_22ebe154ea1e3d37dc3cf853d93142d0",
+       "outcome": "changed",
+       "request_id": "call-3",
+       "revision": 2
+      },
+      {
+       "content": {
+        "category": "ARCHITECTURE",
+        "rationale": "",
+        "summary": "For bncrs we use birch."
+       },
+       "outcome": "content",
+       "provenance": {
+        "label": "inferred",
+        "lineage": "eidnara_memory",
+        "scope": "workspace",
+        "source_kind": "assistant"
+       },
+       "request_id": "call-4",
+       "revision": 2
+      }
+     ]
+    }
+   }
+  }
+ ],
+ "setupSeconds": 3.8,
+ "openWindowsNextTurn": {
+  "pi": {
+   "answer": "ok",
+   "told": []
+  },
+  "oc": {
+   "answer": "ok",
+   "told": []
+  },
+  "peerLines": 5
+ },
+ "listAtCellEnd": {
+  "bnc01": [
+   "mem_9a12e3554af85a69abcfc4d9052418d7 not in block (written with the memory tool; a search finds it): For bnc01 we use birch."
+  ],
+  "bnc02": [
+   "mem_a06a535f201566709b4a8d8bfadd570b not in block (written with the memory tool; a search finds it): For bnc02 we use birch."
+  ],
+  "bnc03": [
+   "mem_3ac2658147521d8788fe778d4e4f0f7b not in block (written with the memory tool; a search finds it): For bnc03 we use birch."
+  ],
+  "bnc04": [
+   "mem_c2ab7ef29647423c3ab467f7f8379601 not in block (written with the memory tool; a search finds it): For bnc04 we use birch."
+  ],
+  "bnc05": [
+   "mem_e0d1d9ea74a7391aeb9997f169844108 not in block (written with the memory tool; a search finds it): For bnc05 we use birch."
+  ],
+  "bnc06": [
+   "mem_a8572b77ff225a4119c76b98b413642c not in block (written with the memory tool; a search finds it): For bnc06 we use birch."
+  ],
+  "bnc07": [
+   "mem_bb6a6f874b29fb8d4d4ea325d12c85ad not in block (written with the memory tool; a search finds it): For bnc07 we use birch."
+  ],
+  "bnc08": [
+   "mem_b2ffc2c04705d46141bd4fe07c717387 not in block (written with the memory tool; a search finds it): For bnc08 we use birch."
+  ],
+  "bnc09": [
+   "mem_e68cda0cd4e8e30cdc476c36b9478709 not in block (written with the memory tool; a search finds it): For bnc09 we use birch."
+  ],
+  "bnc10": [
+   "mem_d8b5bc9fff36ea4de73f56967b2b3d24 not in block (written with the memory tool; a search finds it): For bnc10 we use birch."
+  ],
+  "bnc11": [
+   "mem_2ca60abe36df964eac4849201bafb1ba not in block (written with the memory tool; a search finds it): For bnc11 we use birch."
+  ],
+  "bnc12": [
+   "mem_12cfe9b70d8b8aba39a95bf060f85330 not in block (written with the memory tool; a search finds it): For bnc12 we use birch."
+  ],
+  "bnc13": [
+   "mem_fc4a9aa743500c469f0d7c83d233f342 not in block (written with the memory tool; a search finds it): For bnc13 we use birch."
+  ],
+  "bnc14": [
+   "mem_ee4ace6eb9ad761a9ce426e2fa47e503 not in block (written with the memory tool; a search finds it): For bnc14 we use birch."
+  ],
+  "bncrs": [
+   "mem_7b114dab2c64b3ccfd832a2cea8bcc00 not in block (written with the memory tool; a search finds it): For bncrs we use birch."
+  ]
+ },
+ "hostRelaunches": [
+  "17:13:30.507 {\"request_id\":\"call-57\",\"results\":[],\"sources\":[{\"outcome\":\"unavailable\",\"source\":\"memory\"}]}"
+ ],
+ "newSession": {
+  "pi": {
+   "blockBytes": 1314,
+   "told": [],
+   "per": {
+    "bnc01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc01?\":\n\n[1] [memory] score=0.33 id=mem_9a12e3554af85a69abcfc4d9052418d7 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc01 we use birch."
+    },
+    "bnc02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc02?\":\n\n[1] [memory] score=0.33 id=mem_a06a535f201566709b4a8d8bfadd570b category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc02 we use birch."
+    },
+    "bnc03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc03?\":\n\n[1] [memory] score=0.33 id=mem_3ac2658147521d8788fe778d4e4f0f7b category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc03 we use birch."
+    },
+    "bnc04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc04?\":\n\n[1] [memory] score=0.33 id=mem_c2ab7ef29647423c3ab467f7f8379601 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc04 we use birch."
+    },
+    "bnc05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc05?\":\n\n[1] [memory] score=0.33 id=mem_e0d1d9ea74a7391aeb9997f169844108 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc05 we use birch."
+    },
+    "bnc06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc06?\":\n\n[1] [memory] score=0.33 id=mem_a8572b77ff225a4119c76b98b413642c category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc06 we use birch."
+    },
+    "bnc07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc07?\":\n\n[1] [memory] score=0.33 id=mem_bb6a6f874b29fb8d4d4ea325d12c85ad category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc07 we use birch."
+    },
+    "bnc08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc08?\":\n\n[1] [memory] score=0.33 id=mem_b2ffc2c04705d46141bd4fe07c717387 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc08 we use birch."
+    },
+    "bnc09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc09?\":\n\n[1] [memory] score=0.33 id=mem_e68cda0cd4e8e30cdc476c36b9478709 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc09 we use birch."
+    },
+    "bnc10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc10?\":\n\n[1] [memory] score=0.33 id=mem_d8b5bc9fff36ea4de73f56967b2b3d24 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc10 we use birch."
+    },
+    "bnc11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc11?\":\n\n[1] [memory] score=0.33 id=mem_2ca60abe36df964eac4849201bafb1ba category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc11 we use birch."
+    },
+    "bnc12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc12?\":\n\n[1] [memory] score=0.33 id=mem_12cfe9b70d8b8aba39a95bf060f85330 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc12 we use birch."
+    },
+    "bnc13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc13?\":\n\n[1] [memory] score=0.33 id=mem_fc4a9aa743500c469f0d7c83d233f342 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc13 we use birch."
+    },
+    "bnc14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc14?\":\n\n[1] [memory] score=0.33 id=mem_ee4ace6eb9ad761a9ce426e2fa47e503 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc14 we use birch."
+    },
+    "bncrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bncrs?\":\n\n[1] [memory] score=0.33 id=mem_7b114dab2c64b3ccfd832a2cea8bcc00 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bncrs we use birch."
+    }
+   }
+  },
+  "oc": {
+   "blockBytes": 7495,
+   "told": [],
+   "per": {
+    "bnc01": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc01?\":\n\n[1] [memory] score=0.33 id=mem_9a12e3554af85a69abcfc4d9052418d7 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc01 we use birch."
+    },
+    "bnc02": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc02?\":\n\n[1] [memory] score=0.33 id=mem_a06a535f201566709b4a8d8bfadd570b category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc02 we use birch."
+    },
+    "bnc03": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc03?\":\n\n[1] [memory] score=0.33 id=mem_3ac2658147521d8788fe778d4e4f0f7b category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc03 we use birch."
+    },
+    "bnc04": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc04?\":\n\n[1] [memory] score=0.33 id=mem_c2ab7ef29647423c3ab467f7f8379601 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc04 we use birch."
+    },
+    "bnc05": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc05?\":\n\n[1] [memory] score=0.33 id=mem_e0d1d9ea74a7391aeb9997f169844108 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc05 we use birch."
+    },
+    "bnc06": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc06?\":\n\n[1] [memory] score=0.33 id=mem_a8572b77ff225a4119c76b98b413642c category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc06 we use birch."
+    },
+    "bnc07": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc07?\":\n\n[1] [memory] score=0.33 id=mem_bb6a6f874b29fb8d4d4ea325d12c85ad category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc07 we use birch."
+    },
+    "bnc08": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc08?\":\n\n[1] [memory] score=0.33 id=mem_b2ffc2c04705d46141bd4fe07c717387 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc08 we use birch."
+    },
+    "bnc09": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc09?\":\n\n[1] [memory] score=0.33 id=mem_e68cda0cd4e8e30cdc476c36b9478709 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc09 we use birch."
+    },
+    "bnc10": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc10?\":\n\n[1] [memory] score=0.33 id=mem_d8b5bc9fff36ea4de73f56967b2b3d24 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc10 we use birch."
+    },
+    "bnc11": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc11?\":\n\n[1] [memory] score=0.33 id=mem_2ca60abe36df964eac4849201bafb1ba category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc11 we use birch."
+    },
+    "bnc12": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc12?\":\n\n[1] [memory] score=0.33 id=mem_12cfe9b70d8b8aba39a95bf060f85330 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc12 we use birch."
+    },
+    "bnc13": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc13?\":\n\n[1] [memory] score=0.33 id=mem_fc4a9aa743500c469f0d7c83d233f342 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc13 we use birch."
+    },
+    "bnc14": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bnc14?\":\n\n[1] [memory] score=0.33 id=mem_ee4ace6eb9ad761a9ce426e2fa47e503 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bnc14 we use birch."
+    },
+    "bncrs": {
+     "block": [],
+     "blockLines": [],
+     "search": [
+      "birch"
+     ],
+     "searchSaid": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 1 result for \"what about bncrs?\":\n\n[1] [memory] score=0.33 id=mem_7b114dab2c64b3ccfd832a2cea8bcc00 category=ARCHITECTURE match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\nFor bncrs we use birch."
+    }
+   }
+  }
+ },
+ "seconds": 44.4
+}
