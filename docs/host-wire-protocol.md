@@ -2353,7 +2353,8 @@ as it is, and what this document calls the user's own file is that one wherever 
 tier may only turn `memory.enabled`, `memory.auto_promote` or `memory.auto_capture` off: over a user-tier `false`, the
 daemon and each plugin ignore a project `true` with a warning. The same goes for `terse_text_compression.enabled`, which
 is off by default, so a project `true` counts only over a user-tier `true`, and a project may only raise
-`terse_text_compression.min_chars`. A route takes the three as they stood when it was bound, and capture asks the user's
+`terse_text_compression.min_chars`. A route takes the three as they stood when it was bound, but `memory.enabled` counts
+as off while the route's project is archived (Section 7.20), and capture asks the user's
 own file once more for them and for `enabled`, the switch of the plugins, which a running one no longer reads: ahead of
 a request's messages that it queues, of the text, the failed commands and the named files of a transform, of a batch
 that `next` makes ready, of that batch's answer, behind the record of its dispatch, of the judging that a drained `next`
@@ -3552,7 +3553,8 @@ permit, the session is primary, the pass's route names no principal (Section
 consents are read when a pass hands its results off, from the settings saved
 when the pass's route was bound: a route keeps its saved settings until it is
 bound again, so a changed setting governs the passes of routes bound after the
-change. A failed-command fact is a committed memory fact of its
+change. An archive of the project (Section 7.20) changes no saved setting and
+turns memory off for the passes of each route while it stands. A failed-command fact is a committed memory fact of its
 project: `session.delete` leaves it live and it has no retention deadline,
 while the tool span that source capture retains is retired with its session
 and at the end of its retention.
