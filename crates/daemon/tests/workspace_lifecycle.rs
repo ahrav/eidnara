@@ -31,6 +31,8 @@ mod delete;
 mod evidence;
 #[path = "workspace_lifecycle/files.rs"]
 mod files;
+#[path = "workspace_lifecycle/outside_h294_cuts.rs"]
+mod outside_h294_cuts;
 #[path = "workspace_lifecycle/projection.rs"]
 mod projection;
 #[path = "workspace_lifecycle/route.rs"]
