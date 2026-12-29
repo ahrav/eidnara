@@ -41,6 +41,10 @@ The bisect walks the first-parent line, builds each commit, and answers by wheth
 - `bisect/`: the steps and decisions of four bisects (bis1: kq14 in OpenCode; bis2: kq26 in Pi; bis3: kq11 in Pi; bis4:
   kq07 in Pi).
 - `opencode-plugin-logs-tip.tar.xz`: the OpenCode plugin's log of a third run of every class at the tip.
+- `unit-test-logs.tar.xz`: the daemon's tests with and without the prototype: the two new tests on the tip's code
+  (both fail) and with the prototype (both pass), `cargo test -p daemon --lib memory_capture` (337 passed), and
+  `cargo nextest run --profile ci -p daemon --lib` on each tree by itself (4,395 passed at the tip, 4,397 with the
+  prototype) and side by side (one test of the tip fails on both trees under that load, and passes alone).
 
 ## The prototype beside it
 
