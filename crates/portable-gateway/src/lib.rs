@@ -23,8 +23,9 @@
 //! of a `reach`, with the close of those where the `reach` is refused behind one, and behind an `end` the close of each
 //! route it ended; for Find, on the route of each source
 //! it searches, the
-//! pages of `kernel.read`, the chain lookups of `kernel.chain`, a first for every result it keeps and then one for
-//! the ids the lookup before left `unresolved` behind its first id, so at most one lookup for each kept result, and
+//! pages of `kernel.read`, the chain lookups of `kernel.chain`, a first for every result it keeps, on version 2
+//! with the memories equal to the last of them, and then one for
+//! the results the lookup before left `unresolved` behind its first id, so at most one lookup for each kept result, and
 //! the reads of the results' heads; for Read a
 //! `kernel.chain` of the key and the read of its head by id, and where a head's read returns a complete page with
 //! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
@@ -35,8 +36,12 @@
 //!
 //! A binding reaches its own workspace under the source `memory`, where Bind's `sources` lists it, and on version 2 each
 //! workspace that its one `reach` mapped, under the alias the host chose. Each has a route of its own, and all of them
-//! share the one connection that Bind opened. The aliases live in the gateway's process, each until an `end` names it, and
-//! end with the binding. A source that an `end` named is as one that Bind did not list. A Find
+//! share the one connection that Bind opened. On version 2 each route names the binding's principal, so it is served the
+//! records that this principal alone reads beside those that every principal of the workspace reads, and an answer says of
+//! each record of memory which of the two it is, who wrote it and whom it applies to, as stored; on version 1 no route
+//! names one, a result says none of it, and a Read says that the workspace reads the record. The aliases live in the
+//! gateway's process, each until an `end` names it, and end with the binding. A source that an `end` named is as one that
+//! Bind did not list. A Find
 //! or a Read of any other source answers `denied` from the gateway's own state, but for a Find of `host_records` on a
 //! binding whose Bind listed it and allows Find, which has no route. No member of either changes the
 //! map: the source's name selects within it. A code that a call on an alias's route gets because that route ended makes
@@ -155,7 +160,10 @@
 //! daemon binds. For a mapped root, a component swapped for a link does that, which needs write access to a
 //! parent of the project; the gateway resolves the directory again behind the open and refuses with
 //! `directory_unresolved` where the root differs, so only a swap that comes and goes between the two resolutions
-//! escapes, and so does a difference between the daemon's view of the file system and the gateway's. For an
+//! escapes, and so does a difference between the daemon's view of the file system and the gateway's. There a version 2
+//! binding's source answers `unavailable` where a page of it holds a row, since the gateway tells a shared record and a
+//! principal's own by its own root; a page with none reads as one of a workspace with no record.
+//! For an
 //! unmapped root it would take a directory `/proc/eidnara-workspace/<hex64>`, which neither a lookup nor a
 //! `mkdir` can reach where `/proc` is the process file system. What remains for it is a machine with no process
 //! file system at `/proc`, where something appears at `/proc/eidnara-workspace` between the gateway's probe and
@@ -214,8 +222,8 @@ pub use route::{
     Wire,
 };
 pub use seed::{
-    FOREIGN_PUBLICATION, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStatement,
-    Written, seed,
+    FOREIGN_PUBLICATION, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStanding,
+    SeedStatement, Written, seed, seed_as,
 };
 pub use serve::{ANOTHER_BUILD, Arrival, Ingress, Served, serve, serve_arrivals};
 pub use tools::{ToolLaunch, serve_tools};
@@ -369,12 +377,30 @@ pub struct Binding<D: Daemon = Wire> {
     /// Whether Bind's `operations` listed `end`.
     lists_end: bool,
     project_root: PathBuf,
-    route: D::Route,
-    /// Each alias that the binding's one `reach` mapped and no `end` named, with its route; `None` until a `reach` answers
-    /// `reached`.
-    reached: Option<Vec<(String, D::Route)>>,
+    memory: Reached<D::Route>,
+    /// Each alias that the binding's one `reach` mapped and no `end` named, with what it reaches; `None` until a `reach`
+    /// answers `reached`.
+    reached: Option<Vec<(String, Reached<D::Route>)>>,
     /// The routes of a `reach` that has not answered, one that was dropped among them.
     opening: Vec<D::Route>,
+}
+
+/// The memory of one workspace as a binding reaches it: its route, and the scope of its shared rows, as
+/// [`Source::shared_scope`] holds it.
+struct Reached<R> {
+    route: R,
+    shared_scope: Option<String>,
+}
+
+impl<R> Reached<R> {
+    /// The memory at `root` that `route`, opened for `identity`, reaches.
+    fn of(route: R, root: &Path, identity: &Identity<'_>) -> Self {
+        let names_principal = identity.route_principal().is_some();
+        Self {
+            route,
+            shared_scope: names_principal.then(|| identity::shared_scope(root)),
+        }
+    }
 }
 
 impl<D: Daemon> fmt::Debug for Binding<D> {
@@ -423,16 +449,17 @@ impl<D: Daemon> Binding<D> {
             return None;
         }
         let is_own = name == MEMORY_SOURCE;
-        let route = if is_own {
-            self.lists(name).then_some(&self.route)
+        let memory = if is_own {
+            self.lists(name).then_some(&self.memory)
         } else {
             let mut reached = self.reached.iter().flatten();
-            reached.find_map(|(alias, route)| (alias == name).then_some(route))
+            reached.find_map(|(alias, memory)| (alias == name).then_some(memory))
         }?;
         Some(Source {
             name,
-            route,
+            route: &memory.route,
             is_own,
+            shared_scope: memory.shared_scope.as_deref(),
         })
     }
 
@@ -541,7 +568,7 @@ impl Gateway {
     /// Panics where a binding's client is closed outside a Tokio runtime with its I/O and time drivers.
     pub async fn close(self) {
         // Behind an `end` of the binding whose routes still wait, each of them holds the connection.
-        let route = self.binding.map(|binding| binding.route);
+        let route = self.binding.map(|binding| binding.memory.route);
         if let Some(route) = route.or_else(|| self.ended.into_iter().next()) {
             route.close().await;
         }
@@ -596,7 +623,8 @@ impl<D: Daemon> Gateway<D> {
     }
 
     /// Answers a Bind request with a binding or with one refusal, checked in the contract's order:
-    /// `malformed_request` for a request the contract's decoder would refuse, `already_bound`, `unsupported_version`,
+    /// `malformed_request` for a request the contract's decoder would refuse, and for one that would bind version 2 with a
+    /// NUL in its principal, `already_bound`, `unsupported_version`,
     /// `directory_unresolved` or `reserved_path_present`, `daemon_unreachable` or `daemon_busy`.
     ///
     /// Bind writes nothing. A refused Bind leaves the gateway as it was, so a second Bind leaves the first binding
@@ -624,7 +652,13 @@ impl<D: Daemon> Gateway<D> {
             request_id: Some(request.request_id.clone()),
             body: BindBody::Refused { refusal, versions },
         };
-        let identity = match Identity::of(request) {
+        let version = choose_version(&request.versions, SERVED_VERSIONS);
+        let identity = if version == Some(CONTRACT_VERSION_2) {
+            Identity::named(request)
+        } else {
+            Identity::of(request)
+        };
+        let identity = match identity {
             Ok(identity) => identity,
             Err(malformed) => {
                 return BindAnswer {
@@ -639,7 +673,7 @@ impl<D: Daemon> Gateway<D> {
         if self.binding.is_some() || self.is_over {
             return refused(Refusal::AlreadyBound, None);
         }
-        let Some(version) = choose_version(&request.versions, SERVED_VERSIONS) else {
+        let Some(version) = version else {
             return refused(Refusal::UnsupportedVersion, Some(SERVED_VERSIONS.to_vec()));
         };
         let (route, project_root) = match route::open(&self.daemon, &self.config, &identity).await {
@@ -669,8 +703,8 @@ impl<D: Daemon> Gateway<D> {
             served,
             lists_reach: request.operations.iter().any(|word| word == REACH),
             lists_end: request.operations.iter().any(|word| word == END),
+            memory: Reached::of(route, &project_root, &identity),
             project_root,
-            route,
             reached: None,
             opening: Vec::new(),
         });
@@ -752,13 +786,15 @@ impl<D: Daemon> Gateway<D> {
             }
             entries.push((identity, root));
         }
-        let (first, opening) = (&binding.route, &mut binding.opening);
+        let (first, opening) = (&binding.memory.route, &mut binding.opening);
         let (daemon, config, met) = (&self.daemon, &self.config, &self.met);
         // Those of an `end` whose caller has not closed them go ahead of the first open, as a dropped `reach`'s do.
         route::close_all_beside(daemon, met, &mut self.ended).await;
         route::open_all_beside(daemon, config, met, first, &entries, opening).await?;
         let aliases = request.sources.iter().map(|entry| entry.source.clone());
-        binding.reached = Some(aliases.zip(binding.opening.drain(..)).collect());
+        let opened = binding.opening.drain(..).zip(&entries);
+        let reached = opened.map(|(route, (identity, root))| Reached::of(route, root, identity));
+        binding.reached = Some(aliases.zip(reached).collect());
         Ok(ReachOutcome::Reached)
     }
 
@@ -792,7 +828,7 @@ impl<D: Daemon> Gateway<D> {
                 self.ended.append(&mut binding.opening);
                 if let Some(reached) = &mut binding.reached {
                     let ended = reached.extract_if(.., |(alias, _)| alias == source);
-                    self.ended.extend(ended.map(|(_, route)| route));
+                    self.ended.extend(ended.map(|(_, memory)| memory.route));
                 }
                 EndOutcome::Ended
             }
@@ -800,10 +836,10 @@ impl<D: Daemon> Gateway<D> {
                 self.is_over = true;
                 if let Some(binding) = self.binding.take() {
                     // The last goes first, so Bind's own route goes behind the others, those of an earlier `end` too.
-                    self.ended.insert(0, binding.route);
+                    self.ended.insert(0, binding.memory.route);
                     self.ended.extend(binding.opening);
                     let reached = binding.reached.into_iter().flatten();
-                    self.ended.extend(reached.map(|(_, route)| route));
+                    self.ended.extend(reached.map(|(_, memory)| memory.route));
                 }
                 EndOutcome::Ended
             }
@@ -876,7 +912,8 @@ impl<D: Daemon> Gateway<D> {
     /// their source reports `complete`, or `unavailable` where the budget ends before they are ranked. Their results
     /// and those of every source of memory are one list, cut once at the limit: more distinct terms first, then a memory
     /// ahead of a candidate, the newer memory first, and of two memories of one commit the one whose source stands earlier
-    /// in the request's `sources`. A memory within the cut that the search leaves out leaves its place empty; a source
+    /// in the request's `sources`, or on version 2, of two of one source, the one of the lesser key. A memory within the cut
+    /// that the search leaves out leaves its place empty; a source
     /// whose scan the deadline ends ranks no memory, and the memories of a source are results only where their rows were
     /// confirmed by then, so where the deadline ends a scan the candidates within the cut stand alone. Where a first page
     /// fails or the daemon refuses the source's root with time left, the other sources' results stand beside its
@@ -892,13 +929,18 @@ impl<D: Daemon> Gateway<D> {
     /// snapshot, of which it reads at least each page's best `limit`, leaving out of the count those whose revision, source
     /// kind, lineage or served text is past its bound, keeps those that have not expired at
     /// `received` and whose summary or answered rationale (the section "What Read serves") holds one of them, ranks them by
-    /// those terms in the reference function's order, cuts at the limit, ahead of any test of a key, with equal ranks of
-    /// two sources in the order of the request's `sources`, reads no further page of a source
+    /// those terms in the reference function's order, cuts at the limit, with equal ranks of
+    /// two sources in the order of the request's `sources`, on version 1 ahead of any test of a key and on version 2 with
+    /// those of one source in the order of their keys, reads no further page of a source
     /// once it holds `limit` rows that each hold every one of the terms, in those two texts together, and the
     /// position to read on from is of an
     /// older commit than each of them, takes each result's
-    /// key and label from a chain lookup, asking again for the ids a lookup leaves `unresolved` behind its first id,
-    /// and leaves out a result whose chain names another object as its head, or whose row no read by id serves, or
+    /// key and label from a chain lookup, which on version 2 also names the equal memories of the last one's source just
+    /// behind the limit, so that their keys tell which are within it, asking again for the ids of the results alone that a
+    /// lookup leaves `unresolved` behind its first id,
+    /// leaves out on version 2 every one of those equal memories where their keys do not tell which are within the limit,
+    /// and leaves out a result whose stored author or applicability is out of an answer's bounds on version 2, whose chain
+    /// names another object as its head, or whose row no read by id serves, or
     /// whose row that read serves with the labeled mark where the lookup gave no caution, so no record hidden before
     /// the first read by id is returned and none is answered with no label for want of a word. The whole Find has
     /// one budget, `deadline_ms` from `received`, and each call to the daemon gets what is left of it as its time
@@ -930,13 +972,14 @@ impl<D: Daemon> Gateway<D> {
             .collect();
         let has_candidates = request.sources.iter().any(|it| it == HOST_RECORDS_SOURCE)
             && binding.is_some_and(|it| it.allows(HOST_RECORDS_SOURCE, Operation::Find));
+        let orders_by_key = binding.is_some_and(|it| it.version == CONTRACT_VERSION_2);
         let searched = find::search(
             &self.daemon,
             &memories,
             has_candidates,
             &self.clock,
             &self.met,
-            &find::Query::new(request, received),
+            &find::Query::new(request, received, orders_by_key),
             self.scan_bound,
         )
         .await;

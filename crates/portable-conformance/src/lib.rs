@@ -23,7 +23,8 @@
 //! folds a record; the gateway's own tests hold that rule against a fixture daemon.
 //!
 //! A case of version 2 of the contract can send `reach` ([`ReachCall`]) on a binding of that version, and name a memory
-//! of a workspace it mapped under the alias that reaches it. It can send `end` ([`EndCall`]) there too, behind which a
+//! of a workspace it mapped under the alias that reaches it, or state in whose name a memory is written and who alone
+//! reads it. It can send `end` ([`EndCall`]) there too, behind which a
 //! source it ended is held to reach nothing, and `write` ([`WriteCall`]), which is held to `denied` wherever its binding
 //! does not allow it. A build lists its capabilities for each version alone, so the
 //! run compares a Bind answer's list with those of its own version, and with every other of the case in the sources that

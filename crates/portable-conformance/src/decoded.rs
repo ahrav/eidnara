@@ -65,7 +65,12 @@ impl StandIn for FindAnswer {
     fn stand_in(&mut self) {
         match &mut self.body {
             FindBody::Refused { refusal } => *refusal = Refusal::MalformedRequest,
-            FindBody::Found { sources, .. } => {
+            FindBody::Found { results, sources } => {
+                for provenance in results.iter_mut().filter_map(|it| it.provenance.as_mut()) {
+                    if provenance.scope == Scope::Unrecognized {
+                        provenance.scope = Scope::Workspace;
+                    }
+                }
                 for report in sources {
                     if let Coverage::Partial { gap, .. } = &mut report.coverage
                         && *gap == Gap::Unrecognized
@@ -390,6 +395,11 @@ mod tests {
         ] {
             assert_eq!(said::<FindAnswer>(&line), at(place));
         }
+        let scoped = r#"{"request_id":"f","results":[{"source":"memory","key":"k","revision":1,"provenance":{"scope":"varied"}}],"sources":[]}"#;
+        assert_eq!(
+            said::<FindAnswer>(scoped),
+            at("results[0].provenance.scope")
+        );
         let content = r#"{"request_id":"r","outcome":"content","revision":1,"content":{"category":"c","summary":"s","rationale":""},"provenance":{"source_kind":"k","lineage":"l","scope":"varied"}}"#;
         assert_eq!(said::<ReadAnswer>(content), at("provenance.scope"));
         // A Read's refusal in a word of a later version has its place, as a Bind's and a Find's have theirs.

@@ -403,6 +403,8 @@ fn the_reference_client_completes_bind_find_and_read_and_fails_with_no_daemon() 
         content: content.clone(),
         writer: "assistant".to_owned(),
         lineage: "reference".to_owned(),
+        author: None,
+        own: false,
     };
     let put = Statement::Put {
         workspace: workspace.to_owned(),
@@ -866,6 +868,8 @@ fn a_query_that_is_a_record_s_key_finds_no_record_whose_text_lacks_it() {
                 },
                 writer: "assistant".to_owned(),
                 lineage: "kept".to_owned(),
+                author: None,
+                own: false,
             },
         };
         (provider.seed(&put).expect("the put is stored")).expect("a put returns its pair")
@@ -1907,6 +1911,8 @@ fn a_seed_is_sent_again_while_unreachable_or_unknown_and_fails_at_a_repeated_unk
         },
         writer: "assistant".to_owned(),
         lineage: "seed".to_owned(),
+        author: None,
+        own: false,
     };
     let put = Statement::Put {
         workspace: "ws-seed".to_owned(),
@@ -2574,6 +2580,8 @@ fn a_restart_of_the_store_closes_the_open_gateway_and_stops_and_starts_the_daemo
         },
         writer: "assistant".to_owned(),
         lineage: "restart".to_owned(),
+        author: None,
+        own: false,
     };
     let put = Statement::Put {
         workspace: "ws".to_owned(),
@@ -3207,6 +3215,8 @@ fn a_tool_server_leaves_the_active_selection_and_the_connection_record_as_they_s
         },
         writer: "assistant".to_owned(),
         lineage: "kept".to_owned(),
+        author: None,
+        own: false,
     };
     let stored = (provider.seed(&Statement::Put { workspace, memory }))
         .expect("the memory is written")
@@ -3339,7 +3349,7 @@ fn every_reach_case_passes_on_a_real_build() {
 /// `summarize` and `edit`, so the cases that need one are not served.
 #[test]
 fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
-    passes_on_a_real_build(&fixtures_version_2_dir(), 34, 8);
+    passes_on_a_real_build(&fixtures_version_2_dir(), 36, 8);
 }
 
 /// The build's own matcher, which counts the terms of a query of forty and more in one pass over a text: it finds a

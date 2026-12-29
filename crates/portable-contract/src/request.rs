@@ -467,7 +467,8 @@ pub enum Rule {
     /// `operations` holds twice, `existing_project` with no `directory`, a candidate that names a source the Find
     /// does not ask or repeats another's source and key, an entry of `reach` or an `end` that names `memory` or
     /// `host_records`, an entry of `reach` that repeats another's source, a `write` that holds no form or more than one,
-    /// and, which a provider finds behind the decoder, an entry that reaches a memory another name of the binding reaches.
+    /// and, which a provider finds behind the decoder, an entry that reaches a memory another name of the binding reaches,
+    /// and the principal of a Bind of version 2 that holds a NUL.
     OutOfRange,
     /// The line carries what the build does not serve: `candidates` its capabilities do not list. The decoder does not
     /// know the build, so a provider finds this fault behind it.
@@ -483,6 +484,9 @@ impl Fault {
 
     /// The fault of a `reach` two of whose entries, or an entry and Bind, reach one memory.
     pub const MEMORY_REACHED_TWICE: Self = Self::of(Rule::OutOfRange, Some("sources"));
+
+    /// The fault of a Bind of version 2 whose principal holds a NUL, which no route can name.
+    pub const PRINCIPAL_HOLDS_NUL: Self = Self::of(Rule::OutOfRange, Some("principal"));
 
     const fn of(what: Rule, member: Option<&'static str>) -> Self {
         Self { what, member }
@@ -866,7 +870,7 @@ fn content_ok(content: &MemoryContent) -> bool {
 }
 
 /// Decodes an optional member only from a value of its own type, so an explicit `null` is refused.
-fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
+pub(crate) fn present<'de, D: Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
 ) -> Result<Option<T>, D::Error> {
     T::deserialize(deserializer).map(Some)

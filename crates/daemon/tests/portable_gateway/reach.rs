@@ -23,18 +23,20 @@ use super::scripted::{
 };
 use super::sequences::Rng;
 use super::{
-    ALPHA_ROOT, BETA_ROOT, Daemon, ScriptedHost, bind_request, decoded, handle_of, put, seeded,
-    start,
+    ALPHA_ROOT, BETA_ROOT, Daemon, ScriptedHost, bind_request, decoded, handle_of, put, scope_of,
+    seeded, start,
 };
 
-/// A route of the double: the root it was opened at, and whether the workspace's memory was off then.
+/// A route of the double: the root it was opened at, the principal it names, and whether the workspace's memory was off
+/// then.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(super) struct Opened {
     pub(super) root: PathBuf,
+    principal: Option<String>,
     is_off: bool,
 }
 
-/// A memory of the double: its commit, its object id, which is its key, and its summary.
+/// A memory of the double: its commit, its object id, which is its key where [`Store::keys`] holds no other, and its summary.
 type Stored = (i64, String, String);
 
 /// What runs once, right behind the answer to a call of the kind, with as many of the kind answered ahead of it.
@@ -80,11 +82,17 @@ pub(super) struct Store {
     pub(super) failing: Vec<(PathBuf, &'static str, Fails)>,
     /// The members that take the place of its own in the next answer to a call of the kind on the route at the root.
     alters: Option<(PathBuf, &'static str, Value)>,
+    /// The key of each object id that is a correction; every other memory's is its object id.
+    keys: BTreeMap<String, String>,
     /// The commit that hid each object id.
     hidden: BTreeMap<String, i64>,
     /// The state each answered read was asked at, `None` for the tip.
     asked_at: Vec<Option<u64>>,
     behind: Option<Behind>,
+    /// What stands behind the shared scope's id in each row's, or, with no colon ahead of it, in its place.
+    scope_behind: Option<&'static str>,
+    /// The name that the payload of the row `own` holds as `null`.
+    null_name: Option<&'static str>,
     /// The time a call takes on the clock, by its route's root.
     takes: BTreeMap<PathBuf, Duration>,
     pub(super) elapsed: Duration,
@@ -172,9 +180,10 @@ impl Store {
         memories
     }
 
-    fn take(&mut self, root: &Path) -> Opened {
+    fn take(&mut self, root: &Path, principal: Option<&str>) -> Opened {
         let opened = Opened {
             root: root.to_owned(),
+            principal: principal.map(str::to_owned),
             is_off: self.off.contains(root),
         };
         self.open.push(opened.clone());
@@ -185,11 +194,16 @@ impl Store {
 impl Seam for Workspaces {
     type Route = Opened;
 
-    async fn open(&self, root: &Path, _session: &str) -> Result<Opened, Unreachable> {
+    async fn open(
+        &self,
+        root: &Path,
+        _session: &str,
+        principal: Option<&str>,
+    ) -> Result<Opened, Unreachable> {
         let mut store = self.store();
         store.seam_calls += 1;
         store.connects += 1;
-        Ok(store.take(root))
+        Ok(store.take(root, principal))
     }
 
     async fn open_beside(
@@ -197,6 +211,7 @@ impl Seam for Workspaces {
         first: &Opened,
         root: &Path,
         _session: &str,
+        principal: Option<&str>,
     ) -> Result<Opened, Unreachable> {
         self.store().seam_calls += 1;
         let pends = |at_open: &mut (usize, AtOpen)| matches!(at_open, (0, AtOpen::Pend));
@@ -211,7 +226,7 @@ impl Seam for Workspaces {
             Some((left, at_open)) => store.at_open = Some((left - 1, at_open)),
             None => {}
         }
-        Ok(store.take(root))
+        Ok(store.take(root, principal))
     }
 
     async fn close_beside(&self, route: &Opened) -> bool {
@@ -270,10 +285,25 @@ impl Seam for Workspaces {
         if let Rows::Objects { ids, .. } = rows {
             served.retain(|(_, id, _)| ids.contains(&id.as_str()));
         }
+        let scope = match store.scope_behind {
+            Some(own) if own.starts_with(':') => scope_of(&route.root) + own,
+            Some(other) => other.to_owned(),
+            None => scope_of(&route.root),
+        };
+        let null_name = store.null_name;
         drop(store);
-        let rows = served
-            .iter()
-            .map(|(seq, id, summary)| memory(*seq, id, summary));
+        let rows = served.iter().map(|(seq, id, summary)| {
+            let mut row = memory(*seq, id, summary);
+            if let Some(name) = null_name.filter(|_| id == "own") {
+                row["decision"]["payload"][name] = Value::Null;
+            }
+            row["scope_id"] = json!(if id == "own" {
+                scope.clone()
+            } else {
+                scope_of(&route.root)
+            });
+            row
+        });
         let mut answer = page(rows.collect(), false).unwrap();
         // The daemon answers a route whose memory is off at 0, whatever the store's tip and whatever it is asked.
         answer["known_as_of"] = json!(if route.is_off { 0 } else { as_of });
@@ -291,10 +321,12 @@ impl Seam for Workspaces {
         }
         let store = self.store();
         let served = store.served(route, store.tip);
+        let keys = store.keys.clone();
         drop(store);
         let chains = ids.iter().map(|id| {
             if served.iter().any(|(_, served, _)| served == id) {
-                resolved_entry(id, id, id, 1, true)
+                let key = keys.get(*id).map_or(*id, String::as_str);
+                resolved_entry(key, id, key, 1, true)
             } else {
                 json!({"state": "absent"})
             }
@@ -459,6 +491,7 @@ pub(super) fn found(results: &[(&str, &str)], reports: Vec<Value>) -> Value {
         let mut result = json!({"source": source, "key": key, "revision": 1});
         if *source != HOST {
             result["label"] = json!("inferred");
+            result["provenance"] = json!({"scope": "workspace"});
         }
         result
     });
@@ -483,7 +516,8 @@ pub(super) fn word(source: &str, outcome: &str) -> Value {
 
 /// AU2, I4: a `reach` refused at its ninth entry, by an open that fails and by an identity that no longer stands behind
 /// its open, closes each route it opened, maps nothing and leaves the binding open to a later one. That one maps all
-/// nine on the binding's one connection, and a second behind it is `denied` and changes nothing.
+/// nine on the binding's one connection, each on a route that names the binding's principal as Bind's own does, and a
+/// second behind it is `denied` and changes nothing.
 #[tokio::test]
 async fn a_reach_refused_at_its_ninth_entry_leaves_no_route_open_and_a_later_one_maps() {
     let double = Workspaces::default();
@@ -515,6 +549,11 @@ async fn a_reach_refused_at_its_ninth_entry_leaves_no_route_open_and_a_later_one
     assert_eq!(bound.reach(&entries).await, json!({"outcome": "reached"}));
     let open = double.store().open.clone();
     assert_eq!((open.len(), double.store().connects), (10, 1));
+    let names = |route: &Opened| route.principal.as_deref() == Some("p-1");
+    assert!(
+        open.iter().all(names),
+        "a route names no principal, or another: {open:?}"
+    );
     let ninth = bound.find(&["s9"], "alpha", 8).await;
     assert_eq!(ninth, found(&[("s9", "in-9")], vec![complete("s9")]));
     assert_eq!(
@@ -783,15 +822,54 @@ async fn one_find_over_four_workspaces_ranks_them_at_one_state_and_cuts_once() {
     assert_eq!(answer, found(&ranked, turned.map(complete).to_vec()));
 }
 
+/// A tie of more rows than one lookup takes is a cause at the cut alone. Where a later source's scan spent the budget
+/// ahead of it, the gap is `deadline`, and with time left it is `read_interrupted`. No row is looked up either way.
+#[tokio::test]
+async fn a_deadline_ahead_of_the_cut_is_an_earlier_cause_than_a_tie_past_the_bound() {
+    for (takes, reports) in [
+        (0, vec![interrupted("a"), complete("b")]),
+        (5_000, vec![late("a"), word("b", "unavailable")]),
+    ] {
+        let double = Workspaces::default();
+        for number in 0..65 {
+            double.write("w-a", 7, &format!("in-a-{number:02}"), "alpha");
+        }
+        double.write("w-b", 6, "in-b", "alpha");
+        let bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
+        let takes = Duration::from_millis(takes);
+        double.store().takes.insert(unmapped_root("w-b"), takes);
+        let answer = bound.find(&["a", "b"], "alpha", 1).await;
+        assert_eq!(answer, found(&[], reports), "{takes:?}");
+        let calls = double.store().calls.clone();
+        assert!(calls.iter().all(|(_, kind)| *kind == "page"), "{calls:?}");
+    }
+}
+
+/// A tie that lies whole within the cut is not parted by an equal record of the next source behind it: the record of the
+/// first source that the gateway does not name is left out alone, and its equal is a result.
+#[tokio::test]
+async fn an_equal_record_of_the_next_source_parts_no_tie() {
+    let double = Workspaces::default();
+    double.write("w-a", 7, "in-a", "alpha");
+    double.write("w-a", 7, &"z".repeat(513), "alpha");
+    double.write("w-b", 7, "in-b", "alpha");
+    let bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
+    let answer = bound.find(&["a", "b"], "alpha", 2).await;
+    let reports = vec![interrupted("a"), complete("b")];
+    assert_eq!(answer, found(&[("a", "in-a")], reports));
+}
+
 /// SC2 over drawn stores: a Find of sources in a drawn order, the host's candidates among them, answers what one sort
 /// of all their records gives, by the
-/// count of terms, the commit, the source's place and the id. A candidate has no commit and stands behind each memory
-/// that holds as many terms. Commits are drawn from a few, so equal ranks are common.
+/// count of terms, the commit, the source's place and the key. A candidate has no commit and stands behind each memory
+/// that holds as many terms. Commits are drawn from a few, so equal ranks are common, and a memory's key is drawn beside
+/// its object id, so the two order equal memories of one source apart. The keys are looked up once for each source that
+/// has a result, and for no other.
 #[tokio::test]
 async fn a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records() {
     const WORDS: [&str; 4] = ["alpha", "bravo", "charlie", "delta"];
     let entries = [("a", "w-a"), ("b", "w-b"), ("c", "w-c"), ("d", "w-d")];
-    let mut ties = 0;
+    let (mut ties, mut parted) = (0, 0);
     for seed in 0..300 {
         let mut rng = Rng(seed);
         let double = Workspaces::default();
@@ -806,7 +884,7 @@ async fn a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records() {
             let words = WORDS.into_iter().filter(|_| rng.chance(50));
             let words: Vec<&str> = words.collect();
             let text = format!("{} noted", words.join(" "));
-            let id = format!("{:02x}-{number}", rng.below(256));
+            let mut id = format!("{:02x}-{number}", rng.below(256));
             let mut seq = 1 + rng.below(3) as i64;
             let source = if rng.chance(25) {
                 candidates.push(candidate(&id, &text));
@@ -816,6 +894,9 @@ async fn a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records() {
             } else {
                 let (alias, workspace) = rng.pick(&entries);
                 double.write(workspace, seq, &id, &text);
+                let key = format!("{:02x}-k{number}", rng.below(256));
+                double.store().keys.insert(id, key.clone());
+                id = key;
                 alias
             };
             let matched = words.iter().filter(|word| **word != "delta").count();
@@ -832,6 +913,10 @@ async fn a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records() {
             .filter(|pair| ranks(&pair[0]) == ranks(&pair[1]))
             .count();
         let limit = 1 + rng.below(8);
+        let place = |one: &(usize, i64, usize, String)| (ranks(one), one.2);
+        let is_parted = |ends: &[(usize, i64, usize, String)]| place(&ends[0]) == place(&ends[1]);
+        let ends = expected.get(limit - 1..=limit);
+        parted += usize::from(ends.is_some_and(|ends| ends[0].1 < 3 && is_parted(ends)));
         let results = expected.iter().take(limit);
         let results: Vec<(&str, &str)> = results
             .map(|(_, _, place, id)| (order[*place], id.as_str()))
@@ -843,8 +928,23 @@ async fn a_find_over_drawn_workspaces_answers_the_one_sort_of_their_records() {
             .await;
         let reports = order.iter().map(|source| complete(source)).collect();
         assert_eq!(answer, found(&results, reports), "seed {seed}");
+        let of_results = entries
+            .iter()
+            .filter(|(alias, _)| results.iter().any(|(it, _)| it == alias));
+        let of_results: BTreeSet<_> = of_results
+            .map(|(_, workspace)| unmapped_root(workspace))
+            .collect();
+        let mut looked_up = double.store().calls.clone();
+        looked_up.retain(|(_, kind)| *kind == "chain");
+        assert_eq!(looked_up.len(), of_results.len(), "seed {seed}");
+        let looked_up: BTreeSet<_> = looked_up.into_iter().map(|(root, _)| root).collect();
+        assert_eq!(looked_up, of_results, "seed {seed}");
     }
     assert!(ties > 100, "{ties} equal ranks were drawn");
+    assert!(
+        parted > 5,
+        "{parted} cuts parted equal memories of one source"
+    );
 }
 
 /// The sources of a Find share its one budget. A source that was decided ahead of the deadline keeps its report; one
@@ -1047,7 +1147,8 @@ async fn a_source_lost_behind_its_first_page_leaves_its_state_to_the_next() {
     let cases = [
         (cut.clone(), Some(Some(CallFailed::RouteEnded))),
         (cut, Some(None)),
-        (json!({"ranked": 2}), Some(Some(CallFailed::Answered))),
+        // The page holds the two rows it was asked for, so it left one of three out.
+        (json!({"ranked": 3}), Some(Some(CallFailed::Answered))),
         (at_0(vec![], "truncated", json!(true)), None),
         (at_0(vec![], "ranked_at_most", json!(1)), None),
         (
@@ -1058,6 +1159,7 @@ async fn a_source_lost_behind_its_first_page_leaves_its_state_to_the_next() {
     for (page, lost) in cases {
         let double = Workspaces::default();
         double.write("w-a", 5, "in-a", "no term of the query");
+        double.write("w-a", 5, "ahead-in-a", "no term of the query");
         double.write("w-b", 4, "in-b", "alpha");
         let bound = Bound::reached(&double, &[("a", "w-a"), ("b", "w-b")]).await;
         double.store().alters = Some((unmapped_root("w-a"), "page", page.clone()));
@@ -1416,7 +1518,7 @@ async fn an_alias_keeps_the_memory_switch_that_its_reach_read() {
         switch_memory(&daemon, &project, tier, config).await;
         // The read that tells this switch from an empty store answers with the state it asks for where memory is on.
         let wire = Wire::at(&daemon.fixture.connection_file());
-        let route = wire.open(&project, "look").await.unwrap();
+        let route = wire.open(&project, "look", None).await.unwrap();
         let (ids, as_of) = (&[][..], Some(1));
         let look = wire.read(&route, Rows::Objects { ids, as_of }, Duration::from_secs(5));
         let look = decoded(&look.await.unwrap());
@@ -1503,10 +1605,10 @@ async fn a_refused_reach_ends_its_routes_on_the_host_and_no_other() {
 async fn a_call_on_an_aliass_route_tells_the_end_of_its_connection_from_its_own() {
     let host = ScriptedHost::start();
     let wire = Wire::at(host.config().connection_file());
-    let first = wire.open(Path::new(ALPHA_ROOT), "own").await.unwrap();
-    let closed = wire.open_beside(&first, Path::new(BETA_ROOT), "closed");
+    let first = wire.open(Path::new(ALPHA_ROOT), "own", None).await.unwrap();
+    let closed = wire.open_beside(&first, Path::new(BETA_ROOT), "closed", None);
     let closed = closed.await.unwrap();
-    let alias = wire.open_beside(&first, Path::new(BETA_ROOT), "alias");
+    let alias = wire.open_beside(&first, Path::new(BETA_ROOT), "alias", None);
     let alias = alias.await.unwrap();
     let limit = Duration::from_secs(5);
     assert!(wire.close_beside(&closed).await, "the connection stands");
@@ -1520,4 +1622,57 @@ async fn a_call_on_an_aliass_route_tells_the_end_of_its_connection_from_its_own(
         assert_eq!(ended, Err(CallFailed::Unanswered), "{call} call");
     }
     assert!(!wire.close_beside(&alias).await, "the connection has ended");
+}
+
+/// A version 2 answer names the shared scope and a principal's own by the forms of their ids. A row under any other, as
+/// of a root that the daemon resolved elsewhere, makes the page none: the source answers `unavailable`, and no word that
+/// would be wrong.
+#[tokio::test]
+async fn a_row_under_a_scope_that_no_answer_names_is_no_page() {
+    let double = Workspaces::default();
+    double.write("ws-own", 1, "own", "alpha");
+    double.write("ws-own", 2, "shared", "alpha");
+    let bound = Bound::new(&double, &bind_of("ws-own", &[])).await;
+    let unavailable = json!({"source": "memory", "outcome": "unavailable"});
+    for (scope, word) in [
+        (None, Some("workspace")),
+        (Some(":principal:0a"), Some("principal")),
+        (Some("project:0a"), None),
+        (Some(":team:0a"), None),
+    ] {
+        double.store().scope_behind = scope;
+        let found = bound.find(&["memory"], "alpha", 4).await;
+        let read = bound.read("memory", "own").await;
+        if let Some(word) = word {
+            let stated = [0, 1].map(|at| found["results"][at]["provenance"]["scope"].clone());
+            assert_eq!(stated, [json!("workspace"), json!(word)]);
+            assert_eq!(read["provenance"]["scope"], word, "{read}");
+        } else {
+            assert_eq!(found, json!({"results": [], "sources": [unavailable]}));
+            assert_eq!(read, json!({"outcome": "unavailable"}), "{scope:?}");
+        }
+    }
+}
+
+/// A row whose payload holds a name as `null` makes the page none: read as absent, a `null` for `applies_to` would say
+/// that the record applies to the whole workspace.
+#[tokio::test]
+async fn a_row_with_a_name_that_is_null_is_no_page() {
+    let unavailable = json!({"source": "memory", "outcome": "unavailable"});
+    for name in ["applies_to", "author"] {
+        let double = Workspaces::default();
+        double.write("ws-null", 1, "own", "alpha");
+        let bound = Bound::new(&double, &bind_of("ws-null", &[])).await;
+        let found = bound.find(&["memory"], "alpha", 4).await;
+        assert_eq!(found["results"][0]["key"], "own", "{found}");
+        double.store().null_name = Some(name);
+        let found = bound.find(&["memory"], "alpha", 4).await;
+        assert_eq!(
+            found,
+            json!({"results": [], "sources": [unavailable]}),
+            "{name}"
+        );
+        let read = bound.read("memory", "own").await;
+        assert_eq!(read, json!({"outcome": "unavailable"}), "{name}");
+    }
 }

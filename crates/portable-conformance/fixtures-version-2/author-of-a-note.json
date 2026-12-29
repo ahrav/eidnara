@@ -1,0 +1,17 @@
+{
+  "name": "a note to the workspace answers the principal that wrote it, and a host's own record answers no provenance",
+  "steps": [
+    {"workspace": {"name": "a"}},
+    {"put": {"memory": "named", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "written in alice's name", "writer": "assistant", "lineage": "named", "author": "alice"}},
+    {"put": {"memory": "unnamed", "workspace": "a", "category": "DECISION", "summary": "delta", "rationale": "written in nobody's name", "writer": "assistant", "lineage": "unnamed"}},
+    {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory", "host_records"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "g", "query": "delta", "sources": ["memory", "host_records"], "limit": 5, "deadline_ms": 1000, "candidates": [{"source": "host_records", "key": "ticket-7", "revision": 3, "fields": ["delta"]}], "expect": {"count": 3, "includes": ["named", "unnamed"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}, {"source": "host_records", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "named"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "named"}}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "unnamed"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "unnamed"}}},
+    {"bind": {"gateway": "h", "workspace": "a", "principal": "alice", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {"version": 1}}}},
+    {"find": {"gateway": "h", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 2, "includes": ["named", "unnamed"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "h", "source": "memory", "key": {"latest": "named"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "named"}}},
+    {"correct": {"memory": "named", "summary": "delta echo", "rationale": "corrected in alice's name"}},
+    {"read": {"gateway": "g", "source": "memory", "key": {"latest": "named"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "named"}}}
+  ]
+}

@@ -28,10 +28,10 @@ import {
     constrainProjectTextCompression,
     constrainProjectThresholdOverrides,
     keepMemorySwitchOptOuts,
+    type LoadedOffSources,
     loadBeside,
-    type MemoryOffSource,
+    loadedOffSources,
     type MemoryOptOutTier,
-    memoryOffSources,
     memoryOptOutTier,
     optOutsBeside,
     PROJECT_TIER_IGNORED,
@@ -45,10 +45,15 @@ import {
     type EidnaraConfig,
     type EidnaraConfigParse,
     EidnaraConfigSchema,
+    keepPrincipal,
+    lostPrincipalToken,
     parseEidnaraConfig,
+    RefusedConfigError,
+    refuseUnusablePrincipal,
     shownFilePath,
     UnknownConfigKeyError,
     unknownConfigKeyGroups,
+    writesPrincipal,
 } from "./schema/eidnara";
 import {
     describeRejectedKeyPath,
@@ -60,9 +65,8 @@ import { type SubstituteFailure, substituteConfigVariables } from "./variable";
 export type { ConfigAdmission } from "./fold-authority";
 export type { LoadOutcome } from "./load-outcome";
 
-export interface EidnaraPluginConfig extends EidnaraConfig {
+export interface EidnaraPluginConfig extends EidnaraConfig, LoadedOffSources {
     disabled_hooks?: string[];
-    memoryOffSources?: readonly MemoryOffSource[];
     command?: Record<
         string,
         {
@@ -180,6 +184,7 @@ function loadConfigTextDetailed(
             );
         }
         const config: Record<string, unknown> = parsed;
+        if (source === "user" && lostPrincipalToken(substituted.failures)) config.principal = null;
         const prefix = (warning: string) => `${configPath}: ${warning}`;
         const substitutionWarnings = substituted.warnings.map(prefix);
         const substitutionFailures = substituted.failures.map((failure) => ({
@@ -217,12 +222,14 @@ function loadConfigTextDetailed(
         };
     } catch (error) {
         const failure = error instanceof Error ? error.message : String(error);
-        return failedLoad(
+        const failed = failedLoad(
             configPath,
             source,
             `${configPath}: failed to load config: ${[...refusals, failure].join("; ")}`,
             "project-file-parse-error",
         );
+        if (source === "user" && writesPrincipal(rawText)) failed.config.principal = null;
+        return failed;
     }
 }
 
@@ -313,6 +320,7 @@ function parsePluginConfig(
 ): EidnaraPluginConfig & { configWarnings?: string[] } {
     const preMigrationWarnings: string[] = dropRemovedConfigKeys(rawConfig);
     const parsed = assertKnownConfigKeys(rawConfig, source ?? undefined);
+    if (source) refuseUnusablePrincipal(parsed, source.path);
     return pluginConfigFromParse(rawConfig, parsed, recoveries, preMigrationWarnings, retryFailure);
 }
 
@@ -456,6 +464,7 @@ function pluginConfigFromParse(
     warnings.push(
         ...keepMemorySwitchOptOuts(defaults, [{ tier: retryFailure.tier, raw: rawConfig }]),
     );
+    keepPrincipal(defaults, rawConfig);
     return {
         ...defaults,
         disabled_hooks: disabledHooks,
@@ -673,7 +682,7 @@ export function inspectPluginConfig(directory: string): LoadResultDetailed {
             }),
         );
     }
-    config.memoryOffSources = memoryOffSources(optOutTiers);
+    Object.assign(config, loadedOffSources(optOutTiers));
 
     const admission = admissionOf(userLoaded, projectLoaded);
     // First, since the start toast and the doctors show a few warnings alone.
@@ -798,7 +807,7 @@ export function loadProjectTierAdmission(directory: string): ConfigAdmission {
         return {
             status: "unresolved",
             reason:
-                error instanceof UnknownConfigKeyError
+                error instanceof RefusedConfigError
                     ? error.message
                     : `${shownFilePath(path)}: ${error instanceof Error ? error.message : String(error)}`,
         };

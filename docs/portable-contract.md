@@ -3,14 +3,18 @@
 This document states version 1 of the portable contract: Bind, Find and Read over the memory this repository's daemon
 keeps, and Find over the records that a host sends with it. Beside version 1, it states version 2, which adds `reach`,
 by which a host gives one binding the memory of further workspaces, and `end`, by which a host ends a binding or one
-source of it. Version 2 also defines `write`, by which a caller adds a record to the memory of its binding's own
+source of it. Version 2 also says of each memory that a
+Find or a Read answers who can find and read it and, where the store names them, in whose name it was written and the
+one principal it applies to, and keeps a record that is one principal's own from every binding of another principal
+and from every version 1 binding.
+Version 2 also defines `write`, by which a caller adds a record to the memory of its binding's own
 workspace, corrects a record there or retires one. Version 2 also names four operations that a host turns on for a
 binding, each by a word of its own in Bind's `operations`: `capture`, `select`, `summarize` and `edit`. Version 2 names
 `infer` as well, by which a host allows the provider to hand the binding model work that the host runs.
-What this document says with no version, or of version 1, holds for
-version 2 too, unless a sentence on
-version 2 says otherwise. It is normative. A client and a provider that keep every rule here work together, and the
-crate `portable-contract` holds the same messages as Rust types.
+What this document says with no version,
+or of version 1, holds for version 2 too, unless a sentence on version 2 says otherwise. It is normative. A client and
+a provider that keep every rule here work together, and the crate `portable-contract` holds the same messages as Rust
+types.
 
 The contract carries a version because it is a boundary of its own, between this product and a system that
 builds on it. The internal host wire is a different boundary: it keeps its one contract with no version field,
@@ -208,13 +212,16 @@ which the host then runs on a model of its own; `infer` is no request, and no ca
 
 - `versions` lists the contract versions the host supports.
 - `workspace` is a stable id the host chooses for the workspace. Two Binds with one workspace id and no statement
-  reach one workspace's memory. Two Binds with different ids that no statement maps share nothing but the memory that
+  reach one workspace's memory. A host names a project of its own by the workspace id alone, without the statement.
+  Two Binds with different ids that no statement maps share nothing but the memory that
   a `reach` of either maps, whatever else they hold in common, under the condition that the paragraph below on a
   workspace that no statement maps gives; Binds whose statements map one existing project reach that project's memory,
   whatever their workspace ids. A
   binding made while memory is turned off, or while the daemon cannot read an existing configuration file whole and
   holds no whole version of it, reaches no memory, as this section gives below.
-- `principal` names who the binding acts for; it is returned in the binding's scope.
+- `principal` names who the binding acts for; it is returned in the binding's scope. A host that lists version 2 puts
+  no NUL (U+0000) in it: a build may answer such a Bind `malformed_request`, as the section on what the default
+  branch's build serves gives for that build.
 - `host_session` names the host's own session. The gateway derives its session with the daemon from the
   workspace, the principal and the host session, so two Binds that differ in any of the three get different
   sessions.
@@ -223,7 +230,8 @@ which the host then runs on a model of its own; `infer` is no request, and no ca
   nowhere, so a host of a later version can bind to an earlier build with the words it knows.
 - `directory` without `existing_project` tells where the host's session runs and identifies nothing: no build
   derives an identity, a scope or the visibility of a record from it, and nothing of it is sent to the daemon.
-- `existing_project: true` states that the workspace is the existing project at `directory`. This statement alone
+- `existing_project: true` states that the workspace is the existing project at `directory`. A host sends the
+  statement only for a project in which the product's own integrations are used. This statement alone
   maps a workspace to an existing project, and with it the directory names which one: the project that the Bind
   algorithm below selects, the nearest directory at or above it that holds a `.git` entry, or the directory's real
   path itself where none does, which is the project
@@ -368,6 +376,8 @@ with `malformed_request`.
 
 The binding's `scope` is an object that names the workspace and the principal; the `scope` of a record's
 provenance, under Read, is a word. The two share a name and nothing else.
+
+Under version 2 a Find result that carries `provenance` carries that scope word in it too.
 
 A refused answer:
 
@@ -645,6 +655,10 @@ Each result is an object:
 | `key` | string | 1 to 512 bytes | yes |
 | `revision` | integer | 0 to 2^53-1: the record's revision as it was ranked | yes |
 | `label` | string | a label word, below; left out for a record with no caution, but for the case the paragraph on `label` gives | no |
+| `provenance` | object | the members `scope`, `author` and `applies_to` of Read's `provenance`, by the rules given there, and none of its others | under version 2 alone |
+
+A result of `host_records` carries no `provenance`, also under version 2, since the provider keeps nothing of a
+candidate and states nothing of it.
 
 Each source report is an object:
 
@@ -874,7 +888,14 @@ The further fields, each required with its outcome:
 | `source_kind` | string | at most 4,096 bytes: the kind of writer that recorded the memory, as the writer named it | yes |
 | `lineage` | string | at most 4,096 bytes: the lineage name the writer chose | yes |
 | `label` | string | a label word, as in Find; left out where Find leaves it out | no |
-| `scope` | string | `workspace`: the record belongs to the workspace and is shared by its principals | yes |
+| `scope` | string | `workspace`: the record belongs to the workspace and is shared by its principals. Under version 2 also `principal`: the record is found and read under the binding's principal alone | yes |
+| `author` | string | 1 to 256 bytes, under version 2 alone: the principal in whose name the revision was written; left out where none was named | no |
+| `applies_to` | string | 1 to 256 bytes, under version 2 alone: the one principal the record applies to; left out where it applies to the whole workspace | no |
+
+The scope, the author and the applicability are three stored values. A provider answers each as stored and derives none
+from another: a record's `author` can differ from the binding's principal, and neither `author` nor `applies_to` decides
+who finds or reads the record. A version 1 binding is sent neither of the two members, and each record it is served has
+the scope `workspace`.
 
 `changed` names the current key and revision of the record the asked key leads to. The key may differ from the
 one asked for, and `changed` is answered also when the asked key is an earlier key of the record and its
@@ -970,7 +991,8 @@ with any answer but `unavailable` and `denied`.
 
 ## Keys and revisions
 
-A key names one record of one source. It is an opaque string of 1 to 512 bytes, and it survives corrections: a
+A key names one record of one source. Within one store, no two records share a key. It is an opaque string of 1 to
+512 bytes, and it survives corrections: a
 record keeps its key while its content is corrected. A revision is an integer from 0 to 2^53-1 that covers the
 record's content, source kind and lineage. Revisions are compared for equality alone; their order and their
 values mean nothing to a client.
@@ -979,7 +1001,8 @@ Both are plain values. They hold no position in a store, and a key and revision 
 host, the gateway and the daemon within one store. Within one store, a key and a revision of one source name one
 content, source kind and lineage: any two Reads that answer `content` under the pair answer equal `source_kind` and
 `lineage`, and equal `content` where one build of the provider answers both, since another build may redact other
-secrets in it. The label is no part of this: it is current as of each answer. A store restored from a
+secrets in it. Under version 2 the pair names one `scope`, one `author` and one `applies_to` as well. The label is no
+part of this: it is current as of each answer. A store restored from a
 backup is outside version 1.
 
 A provider may bound the number of corrections it follows for one record; past its bound Find leaves the record
@@ -1002,7 +1025,9 @@ Read gives:
 - **A retirement** takes the record out of every answer and leaves its text in the store: Find leaves it out and
   Read of its key answers `missing`, before and after any restart.
 - **An erase** is an operator's act, not an operation of this contract; see [Deployment](#deployment). It replaces
-  the stored summary and rationale of every revision of the record and retires the record. An erased record takes
+  the stored summary and rationale of every revision of the record and retires the record. It removes the stored
+  `author` and `applies_to` of every revision with them.
+  An erased record takes
   no later correction, merge or fold. Under the usual Find and Read rules, Find leaves it out and Read of its key
   answers `missing`, before and after a restart, unless an existing merge or fold leads to a survivor that Read
   serves, in which case Read answers `changed` with that survivor's key and revision. An erase of this record alone
@@ -1161,9 +1186,14 @@ Requests are closed and answers are open.
   JSON string: an `outcome` that is not a string reads as an unknown outcome does, an entry of a capability's
   `operations` that is not a string is dropped as an unknown word is, and any other word that is not a string, `null`
   among them, is no word: where the answer's outcome carries that word, for a held `refusal`, and for a `label` of a
-  found answer's result or of a `content` answer's provenance, the line is undecodable and the client discards it. A
-  refusal word of Bind's other than `malformed_request` on a Find, Read or `end` answer is an unknown refusal there,
-  and so is `already_bound` or `unsupported_version` on a `reach` answer. On a `write` answer
+  found answer's result or of a `content` answer's provenance, the line is undecodable and the client discards it.
+  Under version 2 a line is undecodable too, and the client discards it, where a result's `provenance` is
+  no object or holds no `scope`, and where the `author` or the `applies_to` of a result's or of a `content` answer's
+  provenance is present and is no string of 1 to 256 bytes: read as absent, a broken `applies_to` would say that the
+  record applies to the whole workspace. A result with no `provenance` decodes, and tells the client none of the
+  three.
+  A refusal word of Bind's other than `malformed_request` on a Find, Read or `end` answer is an
+  unknown refusal there, and so is `already_bound` or `unsupported_version` on a `reach` answer. On a `write` answer
   every refusal word but `malformed_request`, `write_id_reused` and `record_protected` is an unknown refusal, and those
   last two are unknown refusals on every other answer.
 - **The JSON form of an answer.** A client ignores an unknown member at any depth whatever its value holds, so an
@@ -1337,6 +1367,13 @@ principals' memory apart binds them to different workspaces that no statement ma
 neither a `reach` that maps memory the other reaches. A later version that keeps principals apart does so under a
 new version number, with a scope word of its own.
 
+Version 2 keeps one kind of record apart within a workspace: a record of scope `principal` is kept for one principal, and
+is found and read under a binding of that principal alone. To a binding of another principal, and to every version 1
+binding, it is a record the binding may not see, as the section on what no answer reveals gives: it is no result of a
+Find, is neither counted nor ranked, takes no place from a record the binding may see, and its key reads as one never
+written, with that section's exceptions and no others. What the paragraph above says of a workspace's whole memory holds,
+in both versions, of its records of scope `workspace`.
+
 ## Untrusted text
 
 Keys, source kinds, lineage names and the fields of host-supplied candidates are chosen by whoever wrote them. The
@@ -1344,7 +1381,9 @@ writer supplies the memory text, but the returned text may have been redacted be
 or may consist of selected parts of the stored text joined by a mark. The provider returns keys, source kinds, lineage
 names and memory text in named fields and treats stored text and candidate fields as data and never as instructions:
 matching, ranking and the expiry rule read them as data. It vouches only for the label. An absent `label` says that
-the store serves the record with no caution, and says nothing of who wrote its words. A memory that the product
+the store serves the record with no caution, and says nothing of who wrote its words. `author` and `applies_to` are
+unverified identifiers; the provider stores and returns them without redaction and vouches for neither. A memory that the
+product
 captured from a user's message can hold the text of that message as the harness stored it, with text that the harness
 or a command put into it, such as the body of a prompt template. A summary that opens with "User stated:" is the
 reading of the capture and no word of the provider. A host treats returned text
@@ -1364,8 +1403,10 @@ host sends no `write` of content that the store may not keep.
 A later version adds writes, further scopes such as one per principal, and retention classes that say how long
 what a write sends is kept. Each comes as an operation or a field with a capability of its own, and where it
 changes a rule of version 1, under a new version number. The version 2 requests `reach` and `end` are not gated by a
-capability; the rules above on the bound version and Bind's `operations` gate them. Version 2 adds the write, as the
-operation `write` with a capability word of its own; it adds no further scope and no retention class.
+capability; the rules above on the bound version and Bind's `operations` gate them. Version 2's scope word `principal`
+and the members `author` and `applies_to` are gated by no capability either: the bound version gates them.
+Version 2 adds the write, as the operation `write` with a capability word of its own; it adds no retention class that
+says how long what a write sends is kept.
 
 Version 2 lets a build name a retention class for each source it lists. A `durable` source is one whose records the
 provider keeps in its store; the class says nothing of when a record ends. Of a `reference` source a provider keeps
@@ -1634,6 +1675,15 @@ says so.
   its `versions` holds 2, and `unsupported_version` lists `[1,2]`. A `reach` takes no further connection of the daemon:
   its aliases share the one that Bind took. The scan bound holds for each source of memory alone, so a Find over
   several of them can count up to the bound in each.
+- A Bind that this build would bind at version 2 and whose `principal` holds a NUL (U+0000) is answered
+  `malformed_request`, ahead of `already_bound`, also where its `versions` lists 1 beside 2. The same Bind with
+  version 1 alone in its `versions` is bound as before.
+- In a store that this build alone wrote, a page of a version 2 Find that searches both a workspace's shared records
+  and records kept for the binding's principal can pass over entries of the whole store, in place of the release 1
+  rule that it passes over no memory of another: it tests no text and counts no record outside those scopes. Its time
+  can grow with the whole store, so in a large store it can meet its deadline sooner, and a caller may tell from it
+  roughly how many entries the store holds and that others were written, and neither whose they are nor what they
+  hold. A Find for a principal with no such record, and one under version 1, scans as the section above states.
 - No `write` yet: the capability of `memory` lists no `write`, and a `write` that passes shape and ranges answers
   `denied`.
 - No capture yet: the capability of `memory` lists none of `capture`, `select`, `summarize` and `edit`, and no bound
@@ -1733,7 +1783,11 @@ says so.
 - On builds that support it, an operator uses `eidnara-host workspace erase-record`, as
   [Erasing one memory](../README.md#erasing-one-memory) describes. It is not an operation of this contract and works
   even where memory is turned off. Both `done` and `pending` mean the erase committed: it replaces the record's stored
-  summary and rationale in every revision and retires the record. `done` means that this call's checkpoint was not
+  summary and rationale in every revision and retires the record. It removes the stored `author` and `applies_to` of
+  every revision with them. `eidnara-host workspace erase-record` does not reach a note that a principal wrote for
+  itself: the command's route names no principal, so it answers that no memory has that key, while the text stands and
+  its principal reads it.
+  `done` means that this call's checkpoint was not
   held back, the Kernel's write-ahead log is empty, and every search projection family file under the data root
   belongs to a family the daemon can tell was built from Kernel state at or after the erase commit, and no artifact
   that the daemon published from the record still stands, unless other live evidence names the same bytes. An applied
@@ -1845,10 +1899,15 @@ the line.
   lineage at most 6 × 4,096 = 24,576 each. The field names, the words, the revision of at most 16 digits, the
   punctuation and the newline take under 512. The sum is under 9,487,616 bytes. That is the contract's figure, for a
   record with each field at its bound. A writer of release 1 commits a record in one request of at most 1 MiB, so the
-  largest answer of the build, for a record stored as it was written, is about a ninth of it.
+  largest answer of the build, for a record stored as it was written, is about a ninth of it. Under version 2 the
+  `author` and the `applies_to` take at most 2 × 6 × 256 = 3,072 bytes more, and their member names stay within the
+  512, so the answer is under 9,490,688 bytes.
 - **Find's answer**: each of at most 32 results holds a source name of at most 64 unescaped bytes, a key of at
   most 6 × 512 = 3,072 bytes, a revision and a label, under 3,300 bytes; each of at most 16 source reports takes
   under 200. With the request id the answer stays under 32 × 3,300 + 16 × 200 + 1,024 = 109,824 bytes.
+  Under version 2 the two names in a result's `provenance` take at most 3,072 bytes more, and the rest of that member
+  stays within the 3,300, so a result is under 6,372 bytes and the answer under 32 × 6,372 + 16 × 200 + 1,024 =
+  208,128 bytes.
 - **Bind's answer**: a handle of at most 6 × 128 = 768 bytes, a scope of at most 2 × 6 × 256 = 3,072 bytes,
   the request id and the capabilities of one source stay under 8,192 bytes; with `unsupported_version`, the
   served versions add under 16 × 11 bytes.
