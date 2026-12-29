@@ -14,8 +14,8 @@
 //! - `fat-2000`: the delivered block ends with 4,800 bytes more, 2,000 tokens at 2.4 bytes a token.
 //! - `slow-2s`: each call that a harness makes of the daemon waits two seconds more.
 //! - `reindex`: each transform pass rebuilds every index of the two stores (`REINDEX`).
-//! - `reindex-side`: each transform pass builds a search index of its own anew, in the file that
-//!   the production route keeps its index in.
+//! - `reindex-side`: each transform pass builds a search index of its own anew, in a file of its
+//!   own under the state root (`eidnara/search/search.sqlite`), which is none of the two stores.
 //!
 //! - `selection-drop`: as `stale-clean`, named for the lines of current values that it leaves out.
 //!
