@@ -631,6 +631,33 @@ describe("bootstrap staging (U3 scenarios 3 and 6)", () => {
         });
     });
 
+    // Rejects a stager that is refused over a whole launcher because its own copy went away: a stager in another process
+    // namespace takes this one for dead and reclaims it.
+    test("a stager whose copy goes away while it checks a taken name is served", () => {
+        withStore(({ store, published, stage }) => {
+            const first = stage();
+            const originalStat = fs.lstatSync;
+            const removed: string[] = [];
+            const stat = spyOn(fs, "lstatSync").mockImplementation((file, options) => {
+                if (path.basename(String(file)) === path.basename(published)) {
+                    for (const name of readdirSync(store)) {
+                        if (!name.startsWith(".staging-")) continue;
+                        rmSync(path.join(store, name));
+                        removed.push(name);
+                    }
+                }
+                return originalStat(file, options);
+            });
+            try {
+                expect(fstatSync(stage()).ino).toBe(fstatSync(first).ino);
+            } finally {
+                stat.mockRestore();
+            }
+            expect(removed).toHaveLength(1);
+            expect(readdirSync(store)).toEqual([path.basename(published)]);
+        });
+    });
+
     // Rejects a stager that trusts whatever holds the name, and one that clears the name ahead of its own copy: a
     // neighbour's check would then find no launcher.
     test("anything else at the name is replaced, and a damaged launcher is still refused", () => {
@@ -644,14 +671,16 @@ describe("bootstrap staging (U3 scenarios 3 and 6)", () => {
             // A stager that died between its link and its removal: no process can have this pid.
             const dead = path.join(store, ".staging-4194305-1-1");
             linkSync(published, dead);
-            const unlink = spyOn(fs, "unlinkSync");
+            const removals = [spyOn(fs, "unlinkSync"), spyOn(fs, "rmSync")];
             let second: number;
             try {
                 second = stage();
-                const removed = unlink.mock.calls.map(([file]) => path.basename(String(file)));
+                const removed = removals.flatMap(({ mock }) =>
+                    mock.calls.map(([file]) => path.basename(String(file))),
+                );
                 expect(removed).not.toContain(path.basename(published));
             } finally {
-                unlink.mockRestore();
+                for (const removal of removals) removal.mockRestore();
             }
             expect(fstatSync(second).ino).not.toBe(fstatSync(first).ino);
             expect(lstatSync(published).ino).toBe(fstatSync(second).ino);

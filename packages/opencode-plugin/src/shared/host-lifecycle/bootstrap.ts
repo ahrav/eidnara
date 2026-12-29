@@ -24,6 +24,7 @@ import {
     readSync,
     realpathSync,
     renameSync,
+    rmSync,
     type Stats,
     statfsSync,
     statSync,
@@ -725,7 +726,7 @@ function publishStaged(
             (error as NodeJS.ErrnoException).code === "EEXIST" &&
             holdsWholeLauncher(directory, published, expectedSha256, uid);
     }
-    if (isPublished) unlinkSync(staged);
+    if (isPublished) rmSync(staged, { force: true });
     else renameSync(staged, published);
 }
 
