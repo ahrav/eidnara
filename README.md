@@ -665,8 +665,8 @@ What a fresh install does:
   under the same `principal`, or none; it
   asks first, or tells you the line that ends in `--yes`, and says `Nothing Waits` where none does. A drop keeps a model
   from reading them for memory, but for one that is at a model already. Where Eidnara manages a session's context
-  window, the words stay in that session's stored history, until the session is deleted in OpenCode and on Pi until
-  the store is removed. Taking a message
+  window, the words stay in that session's stored history, until the session is deleted in OpenCode, and on Pi until
+  you delete the session and run `/eidnara-forget`, or the store is removed. Taking a message
   back, with `/undo` in OpenCode or in Pi's tree, takes nothing out of the queue: it can still become a memory. Capture
   makes no memory of what a drop took, also when its session is opened again within 30 days. A fork that you made of
   that session can offer the messages again, and so can the session itself where you delete it and bring it back. Where
