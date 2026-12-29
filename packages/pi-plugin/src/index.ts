@@ -104,6 +104,7 @@ import {
     memoryExtractionStatus,
     memoryOffNotice,
     NativeCaptureError,
+    noteLossTold,
     noticeUnreadText,
     type PiTyped,
     type PiTypedRecordData,
@@ -2016,16 +2017,16 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         return latest.ctx.hasUI;
                     });
                 },
-                onGivenUp: (_scope, count, unopened, elsewhere, isUnattended) => {
+                onGivenUp: (_scope, loss, isUnattended) => {
                     const { config } = resolveCurrentProjectDeps(latest.ctx);
-                    const cause = emptyChainCause(config.history_summarizer);
-                    const given = [count, unopened, elsewhere, cause] as const;
+                    const given = [loss, emptyChainCause(config.history_summarizer)] as const;
                     log.warn(`${PREFIX} memory capture: ${givenUpNotice(...given)}`);
                     const { hasUI, mode } = latest.ctx;
                     // The next terminal hears of what an unattended call was told. Who runs Pi by scripts alone opens none.
-                    if (hasUI && !isUnattended)
+                    if (hasUI && !isUnattended) {
                         latest.ctx.ui.notify(givenUpToast(...given), "warning");
-                    else if (mode === "print" || mode === "json")
+                        noteLossTold(loss);
+                    } else if (mode === "print" || mode === "json")
                         console.error(`[eidnara] ${givenUpNotice(...given)}`);
                 },
             },

@@ -656,7 +656,7 @@ describe("memory capture drain", () => {
         const reported: Array<[string, number]> = [];
         const outcomes: unknown[] = [];
         const drain = createMemoryCaptureDrain({ call: async () => replies.shift() }, noExecutor, {
-            onGivenUp: (passScope, count) => {
+            onGivenUp: (passScope, { count }) => {
                 reported.push([passScope.sessionId, count]);
                 throw new Error("hook bug");
             },
@@ -789,8 +789,7 @@ describe("memory capture drain", () => {
             {
                 onSettled: () => undefined,
                 onFailed: () => undefined,
-                onGivenUp: (_scope, count, _unopened, _elsewhere, wasUnattended) =>
-                    heard.push([count, wasUnattended]),
+                onGivenUp: (_scope, { count }, wasUnattended) => heard.push([count, wasUnattended]),
             },
         );
         drain.schedule({ ...scope, isUnattended: () => isUnattended });
@@ -827,7 +826,7 @@ describe("memory capture drain", () => {
                 onSettled: (_scope, result) => told.push(result),
                 onFailed: () => told.push("failed"),
                 onUnread: () => told.push("waits"),
-                onGivenUp: (_scope, count, unopened, elsewhere, isUnattended) => {
+                onGivenUp: (_scope, { count, unopened, elsewhere }, isUnattended) => {
                     const where = `${unopened} unopened, ${elsewhere} elsewhere`;
                     told.push(`${count} given up, ${where}${isUnattended ? ", unattended" : ""}`);
                     throw new Error("the context has ended");
@@ -854,7 +853,7 @@ describe("memory capture drain", () => {
             onSettled: (_scope, result) => told.push(result),
             onFailed: () => told.push("failed"),
             onUnread: (_scope, { oldestAtMs }) => told.push(`waits since ${oldestAtMs}`),
-            onGivenUp: (_scope, count, unopened) =>
+            onGivenUp: (_scope, { count, unopened }) =>
                 told.push(`${count} given up, ${unopened} unopened`),
         });
         for (const _pass of [1, 2]) {

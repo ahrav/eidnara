@@ -301,13 +301,24 @@ export function projectCaptureOffText(
 
 /**
  * What a status says of memory: how many messages wait for a model and since when, by `waiting_messages` of
- * `session.status`, how many of them this session does not get, and then `notice`.
- * `undefined` where neither is. While capture is off, by `capture`, it says so, also where nothing waits: the user
+ * `session.status`, how many of them this session does not get, then `notice`, and last what capture gave up on.
+ * `undefined` where none of them is. While capture is off, by `capture`, it says so, also where nothing waits: the user
  * has no other place to see it. Its words then are `projectOff`, of {@link projectCaptureOffText}, where there is one. This
  * session gives nothing to a model for it then, so a model that is missing does not matter. What the store
  * of sources and the reviews do goes by switches of their own, of which this says nothing.
  */
 export function memoryStatusText(
+    status: unknown,
+    notice: string | undefined,
+    projectOff?: string,
+): string | undefined {
+    const lost = givenUpIn(status);
+    const loss = lost && wholeNotice(givenUpParts(lost, undefined, true));
+    const texts = [waitingStatusText(status, notice, projectOff), loss];
+    return texts.filter((text) => text !== undefined).join(" ") || undefined;
+}
+
+function waitingStatusText(
     status: unknown,
     notice: string | undefined,
     projectOff?: string,
@@ -1203,25 +1214,56 @@ function flushOutcome(state: string | undefined): MemoryCaptureFlushResult | "wo
     }
 }
 
-/** What the user is told of messages that the daemon gave up. The count takes a part of a long
- * message for one. `unopened` of them waited for their own session, which the daemon did not see ask for them. It does
- * not see each one, so the notice says nothing of what the user opened. `elsewhere` others still waited after more than thirty
- * days, in another project or harness or in one that the user was away from, and the notice names no path, since it can
- * reach any terminal. A model gave no answer where some waited for neither, and none reads anything where `cause`
- * ({@link emptyChainCause}) says why the user's file has none. */
-function givenUpParts(
-    count: number,
-    unopened = 0,
-    elsewhere = 0,
-    cause?: string | undefined,
-): NoticePart[] {
+/**
+ * What the daemon gave up, by an answer of it. The count takes a part of a long message for one. `unopened` of them waited
+ * for their own session, which the daemon did not see ask for them. It does not see each one, so nothing is said of what
+ * the user opened. `elsewhere` others still waited after more than thirty days, in another project or harness or in one that
+ * the user was away from. A daemon that gives no times leaves them out.
+ */
+export interface GivenUp {
+    count: number;
+    unopened?: number;
+    elsewhere?: number;
+    firstAtMs?: number;
+    lastAtMs?: number;
+}
+
+/** `given_up` of `answer` and what stands beside it, `undefined` without a count. */
+export function givenUpIn(answer: unknown): GivenUp | undefined {
+    const members = record(answer);
+    const count = members?.given_up;
+    if (!boundedInteger(count, Number.MAX_SAFE_INTEGER)) return undefined;
+    const part = (value: unknown) => (boundedInteger(value, count) ? value : 0);
+    return {
+        count,
+        unopened: part(members?.given_up_unopened),
+        elsewhere: part(members?.given_up_elsewhere),
+        firstAtMs: wireTime(members?.given_up_first_at_ms),
+        lastAtMs: wireTime(members?.given_up_last_at_ms),
+    };
+}
+
+/** The days of a loss, behind its count. */
+function lossDays({ firstAtMs, lastAtMs }: GivenUp): string {
+    if (firstAtMs === undefined || lastAtMs === undefined) return "";
+    const [first, last] = [firstAtMs, lastAtMs].map((at) =>
+        new Date(at).toLocaleDateString(undefined, { dateStyle: "medium" }),
+    );
+    return first === last ? ` on ${last}` : ` between ${first} and ${last}`;
+}
+
+/** What the user is told of a loss. It names no path, since the notice can reach any terminal. A model gave no answer where
+ * some waited neither for their session nor elsewhere, and none reads anything where `cause` ({@link emptyChainCause}) says
+ * why the user's file has none. A status says that by itself, so `isStatus` leaves out what helps. */
+function givenUpParts(loss: GivenUp, cause?: string | undefined, isStatus = false): NoticePart[] {
+    const { count, unopened = 0, elsewhere = 0 } = loss;
     const reader =
         cause === SUMMARIZER_DISABLED
             ? `No model reads them, because ${SUMMARIZER_DISABLED} in your eidnara.jsonc. Take that key out, and what you say next is read.`
             : "Run `eidnara setup` to choose the model that reads them.";
     const parts: [text: string, rank: number, isSaid?: boolean][] = [
         [
-            `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}: ` +
+            `Eidnara gave up on ${count} ${count === 1 ? "message or part of a long one" : "messages or parts of long ones"}${lossDays(loss)}: ` +
                 "saving memories from them failed nine times, or they waited for more than seven days.",
             0,
         ],
@@ -1234,10 +1276,10 @@ function givenUpParts(
         [
             "What still waits is read once you open its project in its harness, under the same `principal` or none, and send a message.",
             4,
-            elsewhere > 0 && cause === undefined,
+            elsewhere > 0 && cause === undefined && !isStatus,
         ],
         ["Capture saved no memory from them.", 1],
-        [reader, 1, cause !== undefined || count > unopened + elsewhere],
+        [reader, 1, (cause !== undefined || count > unopened + elsewhere) && !isStatus],
     ];
     return parts.flatMap(([text, rank, isSaid = true]) => (isSaid ? [{ text, rank }] : []));
 }
@@ -1249,6 +1291,18 @@ export const givenUpNotice = (...given: Parameters<typeof givenUpParts>): string
 /** The same as a notice that comes by itself. */
 export const givenUpToast = (...given: Parameters<typeof givenUpParts>): string =>
     fitNotice(givenUpParts(...given));
+
+/** `/reload` of Pi and each directory of OpenCode evaluate this module anew in one process. */
+const LAST_LOSS_TOLD = Symbol.for("eidnara.last-loss-told");
+
+/** Notes that a terminal of this process was shown `loss`, so that the daemon's second word on it is not shown there. */
+export function noteLossTold({ lastAtMs }: GivenUp): void {
+    (globalThis as Record<symbol, unknown>)[LAST_LOSS_TOLD] = lastAtMs;
+}
+
+/** Whether the last loss that this process was shown is the last one of `loss`. */
+const isLossTold = ({ lastAtMs }: GivenUp): boolean =>
+    lastAtMs !== undefined && (globalThis as Record<symbol, unknown>)[LAST_LOSS_TOLD] === lastAtMs;
 
 /** The most rejected memories the daemon names in one answer. */
 const MAX_REJECTED_REPEATS = 64;
@@ -1281,8 +1335,8 @@ export function rejectedRepeatNotice(memories: readonly string[]): string {
 /** Native auth/model execution stays in the harness. Only bounded proposals go
  * back to the daemon; its confirmed receipts, not model success, finish capture.
  * An aborted `signal` stops before the next batch and cancels the batch in flight.
- * `onGivenUp` gets each count of given-up messages that an answer carries: the
- * daemon names each message in one answer alone. `onRepeats` receives the rejected
+ * `onGivenUp` gets each loss that an answer carries, but for one that this process has shown: the
+ * daemon names each to two calls that a user sees. `onRepeats` receives the rejected
  * memories the session's user stated again, where the last answer has any. Each hears
  * whether the call was unattended: the daemon tells the next one that is not of the same. */
 export async function flushMemoryCapture(
@@ -1291,7 +1345,7 @@ export async function flushMemoryCapture(
     execute: NativeCaptureExecutor,
     signal?: AbortSignal,
     onUnread?: (unread: UnreadText, isUnattended: boolean) => void,
-    onGivenUp?: (count: number, unopened: number, elsewhere: number, isUnattended: boolean) => void,
+    onGivenUp?: (loss: GivenUp, isUnattended: boolean) => void,
     onRepeats?: (memories: string[], isUnattended: boolean) => void,
 ): Promise<MemoryCaptureFlushResult> {
     // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
@@ -1315,16 +1369,10 @@ export async function flushMemoryCapture(
                 ...extra,
             },
         });
-        const givenUp = record(answer)?.given_up;
-        if (boundedInteger(givenUp, Number.MAX_SAFE_INTEGER)) {
+        const loss = givenUpIn(answer);
+        if (loss !== undefined && (isUnattended || !isLossTold(loss))) {
             hasToldOfLoss = true;
-            const [unopened = 0, elsewhere = 0] = ["given_up_unopened", "given_up_elsewhere"].map(
-                (name) => {
-                    const part = record(answer)?.[name];
-                    return boundedInteger(part, givenUp) ? part : 0;
-                },
-            );
-            onGivenUp?.(givenUp, unopened, elsewhere, isUnattended);
+            onGivenUp?.(loss, isUnattended);
         }
         return { answer, isUnattended };
     };
@@ -1441,15 +1489,9 @@ export interface MemoryCaptureDrainHooks {
     onFailed(scope: MemoryCaptureScope, error: unknown, isLossTold: boolean): void;
     /** Receives the text that waits without a model to read it, ahead of `onFailed` where a model gave no answer. */
     onUnread?(scope: MemoryCaptureScope, unread: UnreadText, isUnattended: boolean): void;
-    /** Receives how many messages the daemon gave up, of any project, while the pass still runs. The daemon says each
-     * number once to a user and once to an unattended caller, so one that arrives during a close is received as well. */
-    onGivenUp(
-        scope: MemoryCaptureScope,
-        count: number,
-        unopened: number,
-        elsewhere: number,
-        isUnattended: boolean,
-    ): void;
+    /** Receives what the daemon gave up, of any project, while the pass still runs, also during a close. Whoever shows it to
+     * a user calls {@link noteLossTold}. */
+    onGivenUp(scope: MemoryCaptureScope, loss: GivenUp, isUnattended: boolean): void;
     /** Receives the rejected memories whose rules the user of `scope.sessionId` stated again. */
     onRepeats?(scope: MemoryCaptureScope, memories: string[], isUnattended: boolean): void;
 }

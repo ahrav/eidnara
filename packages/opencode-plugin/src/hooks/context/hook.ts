@@ -55,6 +55,7 @@ import {
     memoryAutoCaptureEnabled,
     memoryExtractionNotice,
     NativeCaptureError,
+    noteLossTold,
     noticeUnreadText,
     openCodeCaptureMessages,
     openCodeLastFinalMessageId,
@@ -643,16 +644,17 @@ export function createEidnaraHook(deps: EidnaraDeps) {
                 holds,
             );
         },
-        onGivenUp: (scope, count, unopened, elsewhere, isAskedUnattended) => {
-            const cause = emptyChainCause(deps.config.history_summarizer);
-            const given = [count, unopened, elsewhere, cause] as const;
+        onGivenUp: (scope, loss, isAskedUnattended) => {
+            const given = [loss, emptyChainCause(deps.config.history_summarizer)] as const;
             sessionLog.warn(scope.sessionId, `memory capture: ${givenUpNotice(...given)}`);
             // The daemon tells the next terminal of it.
             if (isAskedUnattended) return;
-            // The daemon gives the number out once, and no status shows it again. What waits is lost when the instance
-            // ends, so this comes at once, and it stays long enough for its length.
+            // What waits is lost when the instance ends, and the daemon says it to one more call at most. So this comes at once,
+            // and it stays long enough for its length.
             holdScreen(20_000);
-            void showCaptureWarning(() => givenUpToast(...given), undefined, 20_000);
+            void showCaptureWarning(() => givenUpToast(...given), undefined, 20_000).then(
+                (isShown) => isShown && noteLossTold(loss),
+            );
         },
         onUnread: (scope, unread, isAskedUnattended) =>
             noticeUnreadText(

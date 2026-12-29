@@ -8910,6 +8910,12 @@ impl HandlerCore {
         if let Some(waiting) = self.waiting_messages(&store, &binding) {
             response["waiting_messages"] = waiting;
         }
+        if let Some(kept) = store.kept_given_up_captures(now_ms()) {
+            response["given_up"] = json!(kept.sources);
+            for (name, member) in memory_capture::beside_given_up(kept) {
+                response[name] = member;
+            }
+        }
         if let Some(says) = Self::capture_says(looked, &store, &binding) {
             response["capture"] = json!(says);
         }
@@ -32077,8 +32083,8 @@ mod tests {
     }
 
     /// The harness whose model fails a message for the last time reads in the answer to that
-    /// failure that the message was given up, and in no later answer. One that nobody sees leaves the number to the
-    /// next one that somebody does.
+    /// failure that the message was given up, and in no later answer of that day. One that nobody sees leaves the number to
+    /// the next one that somebody does. The status of a user who asks has it all along.
     #[tokio::test]
     async fn the_answer_to_a_last_failure_says_that_the_message_was_given_up() {
         for is_unattended in [false, true] {
@@ -32104,7 +32110,12 @@ mod tests {
                     .handle_native_capture_submit(test_route(7), &submit)
                     .await,
             );
-            assert_eq!(answer, json!({"state":"pending","given_up":1}));
+            let at = answer["given_up_last_at_ms"].clone();
+            assert!(at.as_i64().is_some_and(|at| (now_ms() - at).abs() < 60_000));
+            let loss = json!({"given_up":1,"given_up_first_at_ms":at,"given_up_last_at_ms":at});
+            let mut told = loss.clone();
+            told["state"] = json!("pending");
+            assert_eq!(answer, told);
             handler.sample_capture_queue_for_test().await;
             let metrics = handler.health().await.metrics.unwrap();
             assert_eq!(metrics["memory_capture"]["given_up"], 1, "{metrics}");
@@ -32116,6 +32127,11 @@ mod tests {
             assert_eq!(drained["state"], "ready", "{drained}");
             let left = is_unattended.then(|| json!(1));
             assert_eq!(drained.get("given_up"), left.as_ref());
+            let asks = json!({"method":"session.status","session_id":"ses"});
+            let status = tool_body(handler.dispatch_value_for_test(test_route(7), asks).await);
+            for (name, value) in loss.as_object().unwrap() {
+                assert_eq!(&status[name], value, "{status}");
+            }
         }
     }
 

@@ -183,6 +183,8 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
     test("is short enough", () => {
         const disabled = { model: "anthropic/m", disable: true };
         const reviewer = { enabled: true, model: "google/r" };
+        const days = { firstAtMs: Date.UTC(2026, 10, 24), lastAtMs: Date.UTC(2026, 11, 28) };
+        const all = { count: 9, unopened: 2, elsewhere: 3, ...days };
         const texts: Record<string, string | undefined> = {
             ...Object.fromEntries(
                 [
@@ -197,11 +199,11 @@ describe.each(HARNESSES)("every notice that comes by itself in %s", (harness) =>
                     summarizerOffNotice({ history_summarizer: disabled, ...config })?.shown,
                 ]),
             ),
-            given: capture.givenUpToast(3),
-            unopened: capture.givenUpToast(3, 3),
-            elsewhere: capture.givenUpToast(3, 1, 2),
-            "all three": capture.givenUpToast(9, 2, 3),
-            "without a model": capture.givenUpToast(9, 2, 3, SUMMARIZER_DISABLED),
+            given: capture.givenUpToast({ count: 3, ...days }),
+            unopened: capture.givenUpToast({ count: 3, unopened: 3, ...days }),
+            elsewhere: capture.givenUpToast({ count: 3, unopened: 1, elsewhere: 2, ...days }),
+            "all three": capture.givenUpToast(all),
+            "without a model": capture.givenUpToast(all, SUMMARIZER_DISABLED),
             repeat: capture.rejectedRepeatNotice([`mem_${"0".repeat(32)}`]),
             foreign: capture.foreignSessionNotice("start a new session"),
             "came on": capture.captureCameOnNotice(undefined),

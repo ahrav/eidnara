@@ -4,7 +4,7 @@
 use super::*;
 use crate::config::{CaptureModels, StatementReadingConfig};
 use memory_store::MemoryStoreError;
-use memory_store::memory_capture::{RipeSource, ToldGivenUp};
+use memory_store::memory_capture::RipeSource;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -489,8 +489,8 @@ impl HandlerCore {
         }
     }
 
-    /// `answer` with the count of messages given up that no harness was told of, and how many of them waited for their own
-    /// session or elsewhere. The next harness that asks for work or submits it is told, whatever its project. One that is
+    /// `answer` with the count of messages given up and [`beside_given_up`]. The harness that asks for work or submits it is
+    /// told, whatever its project, and once more a day later, since a terminal can close at the first answer. One that is
     /// unattended by its `request` is told as well, and takes nothing from what the next one with a user is told.
     fn telling_of_given_up(&self, answer: PreparedOutcome, request: &Value) -> PreparedOutcome {
         let is_unattended = is_unattended(request).unwrap_or_default();
@@ -501,11 +501,8 @@ impl HandlerCore {
                 .take_given_up_captures(now_ms(), is_unattended)?;
             Some(told.sources.into())
         });
-        for (name, count) in [
-            ("given_up_unopened", told.unopened),
-            ("given_up_elsewhere", told.elsewhere),
-        ] {
-            answer = answer.with_member(name, || (count > 0).then(|| count.into()));
+        for (name, member) in beside_given_up(told) {
+            answer = answer.with_member(name, || Some(member));
         }
         answer
     }

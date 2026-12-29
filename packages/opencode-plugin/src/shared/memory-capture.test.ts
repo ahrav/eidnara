@@ -563,20 +563,24 @@ describe("the notice of text that no model reads", () => {
 
 describe("what is told of messages that were given up", () => {
     it("names those that waited for their own session, and no others", () => {
-        const [plain, named] = [givenUpNotice(2), givenUpNotice(2, 1)];
+        const [plain, named] = [{}, { unopened: 1 }].map((apart) =>
+            givenUpNotice({ count: 2, ...apart }),
+        );
         const why =
             " own session, since another one that asked shows a key that Eidnara's daemon was started without. ";
         expect(plain).not.toContain("own session");
         expect(named).toContain(`1 of 2 waited for its${why}`);
         expect(named.replace(`1 of 2 waited for its${why}`, "")).toBe(plain);
-        expect(givenUpNotice(3, 2)).toContain(`2 of 3 waited for their${why}`);
+        expect(givenUpNotice({ count: 3, unopened: 2 })).toContain(`2 of 3 waited for their${why}`);
     });
 
     it("names those that waited elsewhere with what has the rest read, and setup only where no model answered", () => {
         const setup = "Run `eidnara setup`";
         const elsewhere =
             "1 of 2 still waited after more than thirty days. What still waits is read once you open its project in its harness, under the same `principal` or none, and send a message. ";
-        const [plain, named] = [givenUpNotice(2), givenUpNotice(2, 0, 1)];
+        const [plain, named] = [{}, { elsewhere: 1 }].map((apart) =>
+            givenUpNotice({ count: 2, ...apart }),
+        );
         expect(plain).not.toContain("thirty days");
         expect(named.replace(elsewhere, "")).toBe(plain);
         expect(named).toContain(elsewhere);
@@ -586,7 +590,7 @@ describe("what is told of messages that were given up", () => {
             [2, 0],
             [1, 1],
         ] as const) {
-            const notice = givenUpNotice(2, unopened, others);
+            const notice = givenUpNotice({ count: 2, unopened, elsewhere: others });
             expect(notice).not.toContain(setup);
             expect(notice).toEndWith("Capture saved no memory from them.");
         }
@@ -602,7 +606,7 @@ describe("what is told of messages that were given up", () => {
         ] as const) {
             const cause = emptyChainCause(history_summarizer);
             for (const elsewhere of [0, 1, 2]) {
-                const notice = givenUpNotice(2, 0, elsewhere, cause);
+                const notice = givenUpNotice({ count: 2, elsewhere }, cause);
                 expect(notice).toEndWith(step);
                 expect(notice).not.toContain("What still waits");
             }
