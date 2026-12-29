@@ -651,22 +651,33 @@ describe("the list of the branch the person stands on", () => {
         __test.clearPiEidnaraActive();
     }
 
-    /** Opens the file of `stored` with the plugin, as a new process of Pi does, and leaves the session before it. */
+    /**
+     * Opens the file of `stored` with the plugin, as a new process of Pi does, and leaves the session before it. `left`
+     * is the file of the session that Pi names as the one it came from.
+     */
     async function start(
         stored: SessionManager,
         options: {
             reason?: SessionStartEvent["reason"];
+            left?: string;
             overlay?: boolean;
             hasUi?: boolean;
             others?: ExtensionFactory[];
+            /** With the plugin's own compaction, which stands only where the settings name a model for its summaries. */
+            compaction?: boolean;
         } = {},
     ): Promise<TestAgentSession> {
-        const { reason = "startup", overlay = true, hasUi = true, others = [] } = options;
+        const { reason = "startup", left, overlay = true, hasUi = true, others = [] } = options;
         await quit();
         mkdirSync(join(root, "config", "eidnara"), { recursive: true });
         writeFileSync(
             join(root, "config", "eidnara", "eidnara.jsonc"),
-            JSON.stringify({ compaction: { enabled: false }, todowrite: { overlay } }),
+            JSON.stringify({
+                ...(options.compaction
+                    ? { history_summarizer: { model: "faux/auto" } }
+                    : { compaction: { enabled: false } }),
+                todowrite: { overlay },
+            }),
         );
         shown = [];
         widget = [];
@@ -687,7 +698,7 @@ describe("the list of the branch the person stands on", () => {
             extensionFactories: [...others, eidnaraPiExtension],
             tools: ["todowrite"],
             sessionManager: openSessionFile(stored.getSessionFile() as string, root),
-            startReason: reason,
+            startEvent: { reason, ...(left ? { previousSessionFile: left } : {}) },
             ...(hasUi ? { ui } : {}),
         });
         return harness;
@@ -698,32 +709,65 @@ describe("the list of the branch the person stands on", () => {
         return shown.at(-1);
     }
 
-    it("shows the newest list of a session that is started anew, with the overlay on and off", async () => {
+    it("shows the newest list of a session that is started anew, with the overlay and the compaction on and off", async () => {
         const stored = sessionOf(answerWith(plan(1, 4)), answerWith(plan(7, 12)), done);
-        await start(stored);
+        const entries = stored.getEntries().map(({ type }) => type);
+        const { sessionManager } = await start(stored);
         expect(await todos()).toBe(SEVEN_OF_TWELVE);
         expect(widget).toEqual(WIDGET_OF_SEVEN);
+        // Pi writes the thinking level of a session that it opens, and the fill writes nothing.
+        expect(sessionManager.getEntries().map(({ type }) => type)).toEqual([
+            ...entries,
+            "thinking_level_change",
+        ]);
         await start(stored, { overlay: false });
         expect(await todos()).toBe(SEVEN_OF_TWELVE);
         expect(widget).toEqual([]);
+        const folding = await start(stored, { compaction: true });
+        // The plugin has its tool for a reduction only where its compaction is on.
+        expect(folding.session.extensionRunner.getToolDefinition("eidnara_reduce")).toBeDefined();
+        expect(await todos()).toBe(SEVEN_OF_TWELVE);
+        expect(widget).toEqual(WIDGET_OF_SEVEN);
     });
 
     it("shows the newest list of the branch at a start for each other reason", async () => {
         const stored = sessionOf(done, answerWith(plan(1, 4)), answerWith(plan(7, 12)));
-        for (const reason of ["new", "resume", "reload"] as const) {
-            await start(stored, { reason });
+        const heard: SessionStartEvent[] = [];
+        const listener: ExtensionFactory = (pi) => {
+            pi.on("session_start", (event) => void heard.push(event));
+        };
+        const startedFor = async (reason: SessionStartEvent["reason"], left?: string) => {
+            await start(stored, { reason, others: [listener], ...(left ? { left } : {}) });
+            expect(heard.splice(0)).toEqual([
+                { type: "session_start", reason, previousSessionFile: left },
+            ]);
+        };
+        // At a start for `new`, `resume` and `fork` Pi names the session that it came from, where that one has a
+        // file. Here it holds another list.
+        const other = sessionOf(answerWith(plan(1, 4))).getSessionFile() as string;
+        for (const [reason, left] of [
+            ["new", undefined],
+            ["new", other],
+            ["resume", undefined],
+            ["resume", other],
+            ["reload", undefined],
+        ] as const) {
+            await startedFor(reason, left);
             expect(await todos()).toBe(SEVEN_OF_TWELVE);
             expect(widget).toEqual(WIDGET_OF_SEVEN);
         }
         const [, first] = promptsOf(stored);
         stored.createBranchedSession(stored.getLeafId() as string);
-        await start(stored, { reason: "fork" });
+        await startedFor("fork");
         expect(await todos()).toBe(SEVEN_OF_TWELVE);
         expect(widget).toEqual(WIDGET_OF_SEVEN);
+        const parent = stored.getSessionFile() as string;
         stored.createBranchedSession(first as string);
-        await start(stored, { reason: "fork" });
-        expect(await todos()).toBe(NONE);
-        expect(widget).toEqual([]);
+        for (const left of [undefined, parent]) {
+            await startedFor("fork", left);
+            expect(await todos()).toBe(NONE);
+            expect(widget).toEqual([]);
+        }
     });
 
     it.each([
@@ -780,6 +824,28 @@ describe("the list of the branch the person stands on", () => {
         }
     });
 
+    it("shows the last call of an answer that was stopped, of which the live session kept the first", async () => {
+        const { session, sessionManager, respond } = await start(sessionOf(done));
+        respond([{ ...answerWith(plan(1, 4), plan(7, 12)), stopReason: "aborted" }, done]);
+        await session.prompt("Plan it.");
+        // Pi starts no call of such an answer, so the live session has what the end of the answer took.
+        expect(await todos()).toStartWith("1/4 completed · 3 pending\n");
+        await session.prompt("Go on.");
+        expect(await todos()).toStartWith("1/4 completed · 3 pending\n");
+        await start(sessionManager);
+        expect(await todos()).toBe(SEVEN_OF_TWELVE);
+    });
+
+    it("shows at a start the list of the branch that the file ends on, where one that was left holds a newer", async () => {
+        const stored = sessionOf(answerWith(plan(7, 12)), answerWith(plan(8, 12)));
+        // The person stepped back to the second prompt and went on from there.
+        stored.branch(stored.getEntries()[1]?.id as string);
+        stored.appendMessage({ role: "user", content: "Another way.", timestamp: 1 });
+        stored.appendMessage(done);
+        await start(stored);
+        expect(await todos()).toBe(SEVEN_OF_TWELVE);
+    });
+
     const foreign = [
         { content: "Another extension's task", status: "pending", priority: "urgent" },
     ];
@@ -803,6 +869,8 @@ describe("the list of the branch the person stands on", () => {
             [seven, fauxAssistantMessage([fauxToolCall("task_list", { todos: plan(1, 4) })])],
         ],
         ["an answer that an older file holds without content", [seven, { ...done, content: null }]],
+        ["forty later answers without a call", [seven, ...Array.from({ length: 40 }, () => done)]],
+        ["a failure of the answer that holds its call", [{ ...seven, stopReason: "error" }]],
     ])("shows the list behind %s", async (_case, answers) => {
         await start(sessionOf(...answers));
         expect(await todos()).toBe(SEVEN_OF_TWELVE);
@@ -865,6 +933,18 @@ describe("the list of the branch the person stands on", () => {
         } finally {
             setWidget.mockRestore();
         }
+    });
+
+    it("empties the view at a shutdown and ahead of a switch, with the overlay off", async () => {
+        const stored = sessionOf(seven);
+        const { sessionManager } = await start(stored, { overlay: false });
+        expect(await todos()).toBe(SEVEN_OF_TWELVE);
+        await quit();
+        expect(getTodoSnapshot(sessionManager.getSessionId()).todos).toEqual([]);
+        const { session } = await start(stored, { overlay: false });
+        expect(await todos()).toBe(SEVEN_OF_TWELVE);
+        await session.extensionRunner.emit({ type: "session_before_switch", reason: "new" });
+        expect(await todos()).toBe(NONE);
     });
 
     it("shows a control character or a line break of a task as text, in each place", async () => {
