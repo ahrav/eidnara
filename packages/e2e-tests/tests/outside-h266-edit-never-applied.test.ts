@@ -824,7 +824,7 @@ async function piTalk(
         at,
         startEvent,
         toldBy = [],
-        hears = false,
+        hears = true,
         settings,
         isFull = false,
         hasSmaller = false,
@@ -1450,8 +1450,8 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             });
             const left = readFileSync(at.file, "utf8").trimEnd().split("\n");
             const kinds = left.slice(51).map((line) => {
-                const entry = JSON.parse(line) as { type: string; message?: { role?: string } };
-                return entry.message?.role ?? entry.type;
+                const entry = JSON.parse(line) as { type: string; customType?: string; message?: { role?: string } };
+                return entry.message?.role ?? (entry.customType ? `${entry.type}:${entry.customType}` : entry.type);
             });
             const renderedThen = await renderedEnd(stack, {
                 project_root: at.project,
@@ -1719,7 +1719,7 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
                     },
                 });
                 for (let turn = 0; turn < 5; turn += 1) await talk.turn();
-                await piEnd(`w6 lost: ${name}`, run + 1, talk, stack, { passes, losses });
+                await piEnd(`w6 lost: ${name}`, run + 1, talk, stack, { passes, lostOnTheWire: losses });
             } finally {
                 restore?.();
                 await talk.close();
@@ -1941,7 +1941,7 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             talk.write(51);
             await talk.ask();
             for (let turn = 0; turn < 4; turn += 1) await ocTurn(talk);
-            return { passes, losses };
+            return { passes, lostOnTheWire: losses };
         });
     }
 
@@ -2137,4 +2137,208 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             }
         });
     }
+
+    // W3 at a size where the conversation itself is longer than the model's window: the fork has none of the summaries.
+    cell("opencode w3 fork of a long session", async () => {
+        const session = "oc-fork-long";
+        const { root, stack } = await start(session);
+        const options = { isFull: true, window: SHORT_WINDOW.opencode };
+        const talk = await openCodeTalk(stack, session, join(root, session), "plain", options);
+        const fork = await openCodeTalk(stack, `${session}-copy`, join(root, session), "plain", options);
+        try {
+            talk.write(LONG + 1);
+            for (let request = 0; request < 3; request += 1) await talk.goOn();
+            const before = await stack.backendCounters();
+            fork.adopt(talk.tip().branch);
+            const started = Date.now();
+            const ms: number[] = [];
+            for (let turn = 0; turn < 4; turn += 1) {
+                await ocTurn(fork);
+                ms.push(Date.now() - started);
+            }
+            const after = await stack.backendCounters();
+            record("opencode", "w3 fork of a session of 741 messages that is longer than its window of 70,000 tokens", 4, fork.seen, {
+                rendered: await renderedEnd(stack, fork.identity),
+                parent: briefOf(talk.seen.rows.at(-1)),
+                parentStored: await storedBrief(talk.identity, stack),
+                forkStored: await storedBrief(fork.identity, stack),
+                msOfEachRequest: ms,
+                summarizerRunsForTheFork: after.started - before.started,
+            });
+        } finally {
+            talk.close();
+            fork.close();
+            await stack.stop();
+        }
+    });
+
+    // W2 once more for Pi: answers of a daemon that carry no boundary.
+    cell("pi w2 answers that carry no boundary", async () => {
+        const session = "pi-no-boundary";
+        const { root, stack } = await start(session);
+        const talk = await piTalk(stack, session, root, "plain", { met: 50, settings: EVICTING });
+        const restore = await onPiWire({
+            after: (args, answer) => {
+                if (args.method !== "transform") return answer;
+                const { boundary: _left, ...rest } = answer as Json;
+                return rest;
+            },
+        });
+        try {
+            for (let turn = 0; turn < 4; turn += 1) await talk.turn();
+            await piEnd("w2 answers that carry no boundary", 4, talk, stack);
+        } finally {
+            restore();
+            await talk.close();
+            await stack.stop();
+        }
+    });
+
+    // What the daemon holds as shown right behind an answer that the plugin never had, before any other pass.
+    ocCell("record behind a lost answer", 1, async (talk, stack) => {
+        const before = await renderedEnd(stack, talk.identity);
+        let isLost = false;
+        talk.wire({
+            after: (args, answer) => {
+                if (args.method !== "transform" || isLost) return answer;
+                isLost = true;
+                return lost();
+            },
+        });
+        talk.write(51);
+        await talk.ask();
+        return { renderedBeforeThePass: before, renderedBehindTheLostAnswer: await renderedEnd(stack, talk.identity) };
+    });
+    cell("pi record behind a lost answer", async () => {
+        const session = "pi-record";
+        const { root, stack } = await start(session);
+        const talk = await piTalk(stack, session, root, "plain", { met: 50, settings: EVICTING });
+        const before = await renderedEnd(stack, talk.identity);
+        let isLost = false;
+        const restore = await onPiWire({
+            after: (args, answer) => {
+                if (args.method !== "transform" || isLost) return answer;
+                isLost = true;
+                return lost();
+            },
+        });
+        try {
+            await talk.turn();
+            await piEnd("record behind a lost answer", 1, talk, stack, {
+                renderedBeforeThePass: before,
+                renderedBehindTheLostAnswer: await renderedEnd(stack, talk.identity),
+            });
+        } finally {
+            restore();
+            await talk.close();
+            await stack.stop();
+        }
+    });
+
+    // The same with a summary that was made during the conversation and that no answer has shown yet.
+    cell("opencode live record behind a lost answer", async () => {
+        const session = "oc-live-record";
+        const { root, stack } = await start(session);
+        const talk = await openCodeTalk(stack, session, join(root, session), "plain", { isFull: true });
+        try {
+            talk.write(51);
+            await talk.ask();
+            await talk.foldsHere();
+            const before = await renderedEnd(stack, talk.identity);
+            const storedBefore = await storedBrief(talk.identity, stack);
+            let isLost = false;
+            talk.wire({
+                after: (args, answer) => {
+                    if (args.method !== "transform" || isLost) return answer;
+                    isLost = true;
+                    return lost();
+                },
+            });
+            await ocTurn(talk);
+            const behind = await renderedEnd(stack, talk.identity);
+            for (let turn = 0; turn < 3; turn += 1) await ocTurn(talk);
+            await ocEnd("live record behind a lost answer", 1, talk, stack, {
+                storedBeforeThePass: storedBefore,
+                renderedBeforeThePass: before,
+                renderedBehindTheLostAnswer: behind,
+            });
+        } finally {
+            talk.close();
+            await stack.stop();
+        }
+    });
+    cell("pi live record behind a lost answer", async () => {
+        const session = "pi-live-record";
+        const { root, stack } = await start(session);
+        const talk = await piTalk(stack, session, root, "plain", { met: 50, settings: EVICTING, isFull: true });
+        let restore: (() => void) | undefined;
+        try {
+            await talk.foldsHere();
+            await Bun.sleep(300);
+            const before = await renderedEnd(stack, talk.identity);
+            const storedBefore = await storedBrief(talk.identity, stack);
+            const rowsBefore = piRows(talk);
+            let isLost = false;
+            restore = await onPiWire({
+                after: (args, answer) => {
+                    if (args.method !== "transform" || isLost) return answer;
+                    isLost = true;
+                    return lost();
+                },
+            });
+            await talk.turn();
+            const behind = await renderedEnd(stack, talk.identity);
+            const rowsBehind = piRows(talk);
+            for (let turn = 0; turn < 3; turn += 1) await talk.turn();
+            await piEnd("live record behind a lost answer", 1, talk, stack, {
+                storedBeforeThePass: storedBefore,
+                renderedBeforeThePass: before,
+                renderedBehindTheLostAnswer: behind,
+                rowsBeforeThePass: rowsBefore,
+                rowsBehindTheLostAnswer: rowsBehind,
+            });
+        } finally {
+            restore?.();
+            await talk.close();
+            await stack.stop();
+        }
+    });
+
+    // Whether the first process is folded again once the second has left.
+    cell("pi w4 the second leaves", async () => {
+        const session = "pi-leaves";
+        const { root, stack } = await start(session);
+        const options = { met: 50, settings: EVICTING, isFull: true };
+        const first = await piTalk(stack, session, root, "plain", options);
+        const second = await piTalk(stack, session, root, "plain", { ...options, existing: true, from: 1050 });
+        try {
+            await first.foldsHere();
+            await Bun.sleep(300);
+            const tokens: number[] = [];
+            const kept: number[] = [];
+            const look = async (): Promise<void> => {
+                tokens.push(Number(first.seen.rows.at(-1)?.tokens));
+                kept.push((await storedSegments(stack, first.identity)).length);
+            };
+            for (let round = 0; round < 6; round += 1) {
+                await second.turn();
+                await first.turn();
+                await look();
+            }
+            await second.close();
+            const runsBefore = (await stack.backendCounters()).started;
+            for (let turn = 0; turn < 14; turn += 1) {
+                await first.turn();
+                await look();
+            }
+            await piEnd("w4 six turns each, then the second leaves and the first takes fourteen more", 6, first, stack, {
+                tokensOfEachRequest: tokens,
+                summariesStoredBehindEachTurn: kept,
+                summarizerRunsBehindTheLeaving: (await stack.backendCounters()).started - runsBefore,
+            });
+        } finally {
+            await first.close();
+            await stack.stop();
+        }
+    });
 });
