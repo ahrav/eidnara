@@ -29,6 +29,8 @@ const UNRENDERED: &str = "Hung the door.";
 const SUMMARIES: [&str; 3] = ["Laid the base.", "Built the walls.", "Raised the roof."];
 /// It quotes the tag that opens its own block.
 const NOTE: &str = "Call Ada about <new-notes>.";
+/// [`NOTE`] as its block shows it.
+const SHOWN_NOTE: &str = "Call Ada about &lt;new-notes&gt;.";
 const DOCUMENT: &str = "Two storeys and a cellar.";
 const NATIVE: [&str; 2] = ["pi", "opencode-aisdk"];
 type Outcome<'a> = (&'a str, Option<&'a str>, Option<&'a str>);
@@ -266,7 +268,8 @@ impl Session {
         assert!(s.store.arm_soft_refresh("epoch").unwrap());
         let soft = s.pass_over(window, 150_000, false);
         assert_eq!(soft.action, "SOFT", "{profile}");
-        for text in MEMORIES.iter().chain(&SUMMARIES).chain(&[NOTE, DOCUMENT]) {
+        let beside = [SHOWN_NOTE, DOCUMENT];
+        for text in MEMORIES.iter().chain(&SUMMARIES).chain(&beside) {
             assert!(served(&soft).contains(text), "{profile} {text}");
         }
         s
@@ -967,7 +970,7 @@ fn assert_history_without_memory(answer: &TransformResponse, case: &str) {
         assert!(!bytes.contains(memory), "{case}: {memory}");
     }
     assert_eq!(answer.project_memory, None, "{case}");
-    for text in SUMMARIES.iter().chain(&[NOTE, DOCUMENT]) {
+    for text in SUMMARIES.iter().chain(&[SHOWN_NOTE, DOCUMENT]) {
         assert_eq!(bytes.matches(text).count(), 1, "{case}: {text}");
     }
 }
@@ -1218,7 +1221,8 @@ fn a_segment_date_that_opens_a_note_block_brings_no_profile_into_a_deferred_answ
             for memory in MEMORIES {
                 assert!(!bytes.contains(memory), "{profile} {date:?}: {memory}");
             }
-            assert_eq!(bytes.matches(NOTE).count(), kept, "{profile} {date:?}");
+            let shown = bytes.matches(SHOWN_NOTE).count();
+            assert_eq!(shown, kept, "{profile} {date:?}");
         }
     }
 }
@@ -1359,7 +1363,7 @@ fn a_deferred_answer_with_memory_off_is_masked_and_the_stored_pair_keeps_its_sum
         assert!(!bytes.contains("hunter-two"), "{profile}");
         let masked = "password=<REDACTED:password>";
         assert_eq!(bytes.matches(masked).count(), 2, "{profile}");
-        for text in SUMMARIES.iter().chain(&["about <new-notes>."]) {
+        for text in SUMMARIES.iter().chain(&["about &lt;new-notes&gt;."]) {
             assert_eq!(bytes.matches(text).count(), 1, "{profile} {text}");
         }
         // The commit masks the stored note and keeps the rest of the pair.
@@ -1815,7 +1819,7 @@ fn a_moved_folding_session_that_defers_is_served_its_own_project_and_stores_none
             let own = s.ctx.project_memory_composition();
             assert_eq!(answer.project_memory, own, "{case} {pass}");
             let bytes = served(&answer);
-            for text in [FIRST.2, DOCUMENT, NOTE] {
+            for text in [FIRST.2, DOCUMENT, SHOWN_NOTE] {
                 assert!(!bytes.contains(text), "{case} {pass}: {text}");
             }
             let kept = [SECOND.2, "Layout of B.", PROFILE, NEWER_PROFILE];

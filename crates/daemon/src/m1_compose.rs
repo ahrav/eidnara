@@ -189,9 +189,11 @@ fn render_note_delta(notes: &[StoredNote]) -> String {
     }
     let mut lines = vec!["<new-notes>".to_string()];
     for note in notes {
-        let mut line = format!("- #{}: {}", note.id, served(&note.content));
+        let view = crate::NoteView::NewNotes;
+        let content = crate::shown_note_text(&note.content, view);
+        let mut line = format!("- #{}: {content}", note.id);
         crate::append_undone_line(&mut line, note);
-        crate::append_note_condition_lines(&mut line, note, true);
+        crate::append_note_condition_lines(&mut line, note, view, true);
         lines.push(line);
     }
     lines.push("</new-notes>".to_string());
@@ -201,9 +203,9 @@ fn render_note_delta(notes: &[StoredNote]) -> String {
 /// The note block of a stored m1: where the text ahead of it ends, and the id of its first note. `None` says that m1
 /// holds none: it is one line, as a placeholder is, or the closing line of another block ends it.
 ///
-/// The block opens behind the line that opens m1, or behind the closing line of another block. A note can hold its opening
-/// line as text, and so can the date of a segment, which the daemon does not escape. The first of them counts, since what
-/// stands behind it can be a note's.
+/// The block opens behind the line that opens m1, or behind the closing line of another block. A note that an earlier
+/// build rendered can hold its opening line as text, and so can the date of a segment, which the daemon does not escape.
+/// The first of them counts, since what stands behind it can be a note's.
 ///
 /// A mask that begins ahead of the block can take the opening line along, and nothing tells such a mask from one that
 /// stands in a summary. So the text ahead of the notes ends at the first mask, if not before. A block of summaries that
