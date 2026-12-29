@@ -2,9 +2,11 @@ OUTSIDE explore: the frame table, part 2 of 2: the archive draft (#2269) and the
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: the second part of the bet's result table. Part 1 (`OUTSIDE-explore-frame-table`) gives the fixture, the reader, how to read a line, and the limits.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
+
+This is the second part of the bet's result table; part 1, `OUTSIDE-explore-frame-table`, gives the fixture, the reader, how to read a line, and the limits.
 
 Build `draft` = head of `eid/eid-1/2269-archive-restore` at e0b02f8f9, release, x86_64; its base is 86f0f2dba, 203 commits behind the tip and before #2234. The same fixture and the same reader as in part 1; the idle spread of B's fifty questions on this build: Find v1 0.73 to 0.85 ms, v2 0.76 to 0.85 ms, Pi search 86.0 to 87.3 ms; three idle askings equal byte for byte.
 

@@ -2,9 +2,11 @@ OUTSIDE explore: the frame table, part 1 of 2: what each operation on workspace 
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: the result table of the bet, in two parts (part 2: `OUTSIDE-explore-frame-table-2`, the archive draft and the ranked variant).
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
+
+This is the result table of the bet, in two parts; part 2 is `OUTSIDE-explore-frame-table-2`, the archive draft and the ranked variant.
 
 Seat h287 (explore, system), 29 December, host x86_64 (`uname -m`), 96 cores, its own disk. Two release builds, named apart in every line: `tip` = default branch at 205b64e83; `draft` = head of `eid/eid-1/2269-archive-restore` at e0b02f8f9 (base 86f0f2dba). Tools and every output: branch `eid-outside/eid-1/outside-h287-system`, directory `outside/h287-frame/` (the tools descend from h265's twin test; `run.md` there gives the commands in order).
 

@@ -2,9 +2,11 @@ OUTSIDE explore: a prototype for one operation: a version 2 Find reads its princ
 
 ## What I need
 
-Nothing. This is an outside seat's finding for the lead: the idea with its prototype and its measured comparison.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
+
+This is the idea with its prototype and its measured comparison.
 
 Seat h287 (explore, system), host x86_64. Tip = default branch at 205b64e83; prototype = the tip with the commits fc475a517 and c72003e2e of the branch `eid-outside/eid-1/outside-h287-system` ("Prototype: a matching walk reads two admitted scopes by their own rows"; `crates/kernel/src/admission.rs` 197 lines added and 18 taken out, comments among them; `crates/kernel/tests/kernel_matching.rs` 7 assertions with their comments), both release builds, measured on the same snapshots of the frame walk (finding `OUTSIDE-explore-neighbour-time`).
 

@@ -2,9 +2,11 @@ OUTSIDE explore: correction to OUTSIDE-explore-neighbour-time: the 3.9 s wait be
 
 ## What I need
 
-Nothing. This is an outside seat's correction of a finding for the lead.
+Nothing. This is an outside seat's finding for the lead.
 
 ## What I have
+
+This corrects one figure of the finding `OUTSIDE-explore-neighbour-time`.
 
 The request `OUTSIDE-explore-neighbour-time` as I filed it at 21:46 UTC said that behind A's delete B's Finds are `unavailable` for 3.9 s "at each later start". That was wrong, and the file is rewritten since 21:57 UTC. My probe started a fresh copy of the root each time, and a fresh copy's store file is not in the page cache. The run that shows it (tip 205b64e83, the root behind the delete of A's 9,986 records, 358 MB):
 
