@@ -337,6 +337,10 @@ fn part_key(id: &str) -> Cow<'_, str> {
     }
 }
 
+/// OpenCode's tool that asks the person, and how the capture id of what they typed into it begins.
+pub(crate) const QUESTION_TOOL: &str = "question";
+pub(crate) const QUESTION_ANSWER_ID: &str = "opencode-question-answer#";
+
 /// What the user typed in answer to OpenCode's `question` tool, each with its capture id; a chosen option holds the agent's words and is none. `part` has to be the tool's completed call in the session and message named, with one list of answers per question and the output OpenCode writes for exactly those. Any other part, such as one a plugin changed or one whose output the host cut, is `None` and refuses nothing.
 fn question_answers<'v>(
     session_id: &str,
@@ -345,7 +349,7 @@ fn question_answers<'v>(
     state: &'v Value,
 ) -> Option<Vec<(String, &'v str)>> {
     let text = |value: &'v Value, name: &str| value.get(name).and_then(Value::as_str);
-    let proven = text(part, "tool")? == "question"
+    let proven = text(part, "tool")? == QUESTION_TOOL
         && text(state, "status")? == "completed"
         && text(part, "sessionID")? == session_id
         && text(part, "messageID")? == message_id;
@@ -372,7 +376,7 @@ fn question_answers<'v>(
             .collect::<Option<Vec<_>>>()?;
         for (place, answer) in given.iter().enumerate() {
             if !labels.contains(answer) && !is_blank(answer) {
-                let id = format!("opencode-question-answer#{key}#{index}#{place}");
+                let id = format!("{QUESTION_ANSWER_ID}{key}#{index}#{place}");
                 typed.push((id, *answer));
             }
         }

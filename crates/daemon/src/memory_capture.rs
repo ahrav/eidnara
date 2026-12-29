@@ -23,7 +23,7 @@ pub(crate) use failures::{DeleteFence, FailureMemo, is_failure_lineage};
 #[cfg(test)]
 pub(crate) use head::fixtures as head_fixtures;
 pub(crate) use head::{FrozenHead, observe_head, observe_head_in};
-pub(crate) use held::HeldFragments;
+pub(crate) use held::{Hold, RouteHold, Shown, lock_hold};
 use held::{Offered, Queue};
 #[cfg(test)]
 pub(crate) use native::CaptureWaits;
@@ -2639,13 +2639,13 @@ impl HandlerCore {
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
-        let queue = Queue {
+        let queue = Arc::new(Queue {
             project: capture_project(&binding),
             harness: binding.harness.clone(),
             session,
-        };
+        });
         let gate = Arc::clone(&self.capture_commit_gate);
-        let held = Arc::clone(&self.held_fragments);
+        let hold = self.route_hold(channel).unwrap_or_default();
         let consent = self
             .capture_consent
             .for_session(&binding.config.session_keys);
@@ -2674,6 +2674,7 @@ impl HandlerCore {
             };
             let mut offered: Vec<Offered> = offered
                 .map(|((message, beside), charge)| Offered {
+                    queue: Arc::clone(&queue),
                     message,
                     beside,
                     _charge: charge,
@@ -2681,12 +2682,11 @@ impl HandlerCore {
                 .filter(|offered| read_from.takes(offered.beside.said_at_ms))
                 .collect();
             if !tools.is_empty() {
-                let mut held = held.lock().unwrap_or_else(PoisonError::into_inner);
-                offered = held.sort(channel, &queue, &tools, offered);
+                offered = lock_hold(&hold).sort(channel, &tools, offered);
             }
             let mut accepted = Vec::new();
             for offered in &offered {
-                match offered.enqueue(&store, &queue) {
+                match offered.enqueue(&store) {
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));

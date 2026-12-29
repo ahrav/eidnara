@@ -321,9 +321,12 @@ describe("KernelClient transport mapping", () => {
         expect(JSON.stringify(bodies[0])).toBe(JSON.stringify(bodies[1]));
     });
 
-    test("an admission_policy refusal settles a first send and leaves a reissued write outcome_unknown", async () => {
-        // A route whose memory is off refuses ahead of the receipt lookup, so a refusal behind an ambiguous send says nothing of that send.
+    test("a refusal ahead of the receipt settles a first send and leaves a reissued write outcome_unknown", async () => {
+        // A route whose memory is off, or whose window holds a transient result, refuses ahead of the receipt lookup, so a refusal behind an ambiguous send says nothing of that send.
         const refused = { state: { kind: "invalid", reason: "admission_policy" } };
+        const withheld = {
+            state: { kind: "invalid", reason: "unsupported_retention", path: "memory_write" },
+        };
         // A `not_found` comes from inside the commit's transaction, behind the receipt lookup, so behind a reissue it
         // still settles the write. A busy store and a conflict behind a reissue are returned as they came, as before.
         const missing = { state: { kind: "invalid", reason: "not_found" } };
@@ -334,6 +337,8 @@ describe("KernelClient transport mapping", () => {
         const unknown = { kind: "unavailable", reason: "outcome_unknown" };
         for (const [replies, state] of [
             [[refused], refused.state],
+            [[withheld], withheld.state],
+            [[lost(), withheld], unknown],
             [[unbound, refused], refused.state],
             [[lost(), refused], unknown],
             [[lost(), unbound, refused], unknown],

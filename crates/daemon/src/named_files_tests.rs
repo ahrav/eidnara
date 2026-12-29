@@ -401,6 +401,22 @@ async fn a_pass_records_only_named_files_a_read_or_a_command_used() {
     let calls = shell("a1", 2, "cat docs/handover.md");
     assert_eq!(turn(&handler, &project, "s5", said, calls), 0);
 
+    // Named, and read by a call that stands in the answer to a transient result.
+    let mut messages = vec![ck("u1", 1, &format!("Read {NOTES} first."))];
+    messages.extend(answered("a1", 2, "vault", json!({})));
+    messages.extend(read("a2", 4, NOTES));
+    let mut shown = window("s6", &messages);
+    let binding = session_binding(&project, "s6");
+    let tools = super::transient_tests::listed(&["vault"]);
+    shown.transient_answers = transient::TransientAnswers::of(
+        &shown.messages,
+        &[],
+        &tools,
+        &BTreeMap::new(),
+        transient::LastWindow::default(),
+    );
+    assert_eq!(pass(&handler, &binding, &shown), 0);
+
     assert!(stored_records(&handler, &project).is_empty());
     assert!(delivered_lines(&handler, &project, "s9").is_empty());
 }

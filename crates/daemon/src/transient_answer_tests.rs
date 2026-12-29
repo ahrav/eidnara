@@ -6,11 +6,12 @@ use super::transient_tests::{
     keeping, listed, opencode_row, pi_row, settled, store_file,
 };
 use super::*;
-use crate::transient::{LastWindow, TRANSIENT_DIGEST, TransientAnswers};
+use crate::injection::id_digest;
+use crate::transient::{LastWindow, TRANSIENT_DIGEST, TransientAnswers, place_of};
 use memory_store::BlockIdentity;
 
 /// One message of a window, in the words of the table below: `ask`, `say`, `call <tool>`, `say, call <tool>`, `result
-/// <tool>`, and a step that ended ahead of its answer, `refused`, `aborted` or `killed`, each with the words that it had
+/// <tool>`, `run <tool>` for one that the provider ran, OpenCode's own `summary`, and a step that ended ahead of its answer, `refused`, `aborted` or `killed`, each with the words that it had
 /// come to.
 fn row(harness: &str, id: &str, shown: &str) -> Value {
     let text = |words: &str| json!({ "type": "text", "text": words });
@@ -43,8 +44,8 @@ fn row(harness: &str, id: &str, shown: &str) -> Value {
     let step = |part: &str| match part.split_once(' ') {
         None if part == "step" => json!({ "type": "step-start" }),
         None => text(part),
-        Some((_, tool)) => {
-            json!({ "type": "tool", "callID": format!("{id}-{tool}"), "tool": tool, "state": {
+        Some((kind, tool)) => {
+            json!({ "type": "tool", "callID": format!("{id}-{tool}"), "tool": tool, "metadata": { "providerExecuted": kind == "run" }, "state": {
                 "status": "completed", "title": "", "metadata": {}, "input": { "command": "made" }, "output": "made",
                 "time": { "start": AT_MS, "end": AT_MS } } })
         }
@@ -62,6 +63,10 @@ fn row(harness: &str, id: &str, shown: &str) -> Value {
         "refused" => _ = info.insert("error".into(), json!({ "name": "APIError" })),
         "aborted" => _ = info.insert("error".into(), json!({ "name": "MessageAbortedError" })),
         "killed" => _ = info["time"].as_object_mut().unwrap().remove("completed"),
+        "summary" => info.extend([
+            ("summary".into(), json!(true)),
+            ("finish".into(), json!("stop")),
+        ]),
         _ => {}
     }
     row
@@ -252,6 +257,40 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
             false,
         ),
         (
+            "a call behind the listed one in the answer that makes both",
+            "opencode",
+            &[
+                "step, call vault",
+                "step, say, call vault, call lathe",
+                "step, say",
+                "step, say",
+            ],
+            &["m1#0", "m1#1", "m1#2", "m1#4", "m2#0", "m2#1"],
+            false,
+        ),
+        (
+            "a tool that the provider ran within the step",
+            "opencode",
+            &["ask", "step, run vault, say", "step, say"],
+            &["m1#3"],
+            false,
+        ),
+        (
+            "a killed step behind an earlier summary, which the window leaves out",
+            "opencode",
+            &[
+                "ask",
+                "step, say",
+                "summary",
+                "step, call vault",
+                "killed",
+                "ask",
+                "step, say",
+            ],
+            &["m4#0", "m4#1", "m6#0", "m6#1"],
+            false,
+        ),
+        (
             "a refused, an aborted and a killed step between",
             "opencode",
             &[
@@ -280,7 +319,7 @@ fn the_first_answer_behind_a_transient_result_is_transient_and_no_later_one() {
         };
         let answers = walk(&BTreeMap::new(), &tools);
         assert_eq!(withheld(&answers, &messages), *expected, "{case}");
-        assert_eq!(answers.is_awaited, *is_awaited, "{case}");
+        assert_eq!(answers.waits_behind.is_some(), *is_awaited, "{case}");
         // The rows that the pass stores give the same classes to the pass run again.
         let projection = wire::MessageProjection::new(&messages).with_answers(&answers);
         let known = projection.project(&tools).unwrap().identity_by_mid;
@@ -310,11 +349,14 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
         };
         (mid.to_owned(), vec![block])
     };
+    // The window from `m3` on, the stored identities, the message behind which the last pass left the answer to come, and
+    // the first one of the array that it had.
     type Row<'r> = (
         &'r str,
+        [&'r str; 2],
         &'r [&'r str],
         &'r [(String, Vec<BlockIdentity>)],
-        (&'r str, bool),
+        Option<&'r str>,
         &'r [&'r str],
         bool,
     );
@@ -322,55 +364,88 @@ fn an_answer_is_known_behind_a_fold_and_a_later_pass() {
     let table: &[Row] = &[
         (
             "the fold ends on another tool's result of the run",
+            ["pi", "m0"],
             &["result lathe", "say", "ask", "say"],
             std::slice::from_ref(&kept),
-            ("m3", true),
+            Some("m3"),
             &["m4#0"],
             false,
         ),
         (
             "the fold took the whole window",
+            ["pi", "m0"],
             &["say", "ask"],
             &[],
-            ("m2", true),
+            Some("m2"),
             &["m3#0"],
             false,
         ),
         (
             "the fold ends on a result, and none has answered",
+            ["pi", "m0"],
             &["result lathe", "ask"],
             std::slice::from_ref(&kept),
-            ("m3", true),
+            Some("m3"),
             &[],
             true,
         ),
         (
             "the user took the turn back",
+            ["pi", "m0"],
             &["ask", "say", "ask", "say"],
             std::slice::from_ref(&kept),
-            ("m9", true),
+            Some("m9"),
             &[],
             false,
         ),
         (
+            "the user took the turn back, and no identity is stored",
+            ["pi", "m3"],
+            &["ask", "say", "ask", "say"],
+            &[],
+            Some("m9"),
+            &[],
+            false,
+        ),
+        (
+            "the harness put its own summary in the place of the window",
+            ["opencode", "m0"],
+            &["ask", "summary", "ask", "step, say"],
+            &[],
+            Some("m2"),
+            &["m6#0", "m6#1"],
+            false,
+        ),
+        (
+            "the message that held the result has gone on to answer it",
+            ["opencode", "m3"],
+            &["step, call vault, step, say", "step, say"],
+            &[],
+            Some("m3"),
+            &["m3#3", "m3#4"],
+            false,
+        ),
+        (
             "a pass has withheld it",
+            ["pi", "m0"],
             &["say", "ask", "say"],
             std::slice::from_ref(&word),
-            ("m5", false),
+            None,
             &["m3#0"],
             false,
         ),
     ];
-    for (case, shown, known, (newest, was_awaited), expected, is_awaited) in table {
-        let (messages, native) = window("pi", 3, shown);
+    for (case, [harness, first], shown, known, behind, expected, is_awaited) in table {
+        let (messages, native) = window(harness, 3, shown);
         let known = known.iter().cloned().collect();
+        let (behind, first) = (behind.map(place_of), id_digest(first));
         let last = LastWindow {
-            newest: Some(newest),
-            is_awaited: *was_awaited,
+            waits_behind: behind.as_deref(),
+            first: Some(&first),
         };
         let answers = TransientAnswers::of(&messages, &native, &tools, &known, last);
         assert_eq!(withheld(&answers, &messages), *expected, "{case}");
-        assert_eq!(answers.is_awaited, *is_awaited, "{case}");
+        assert_eq!(answers.waits_behind.is_some(), *is_awaited, "{case}");
     }
 }
 
@@ -381,6 +456,8 @@ const TODO: &str = "granite whistle borrows a slow umbrella";
 const COMMAND: &str = "tin sparrows mend the evening clock";
 /// What the command gives, with the last line that Pi's shell tool writes of one that failed.
 const FAILED: &str = "error: nothing made\n\nCommand exited with code 2";
+/// What stands beside a reminder in a second text of the answer.
+const REMINDED: &str = "hazel compass turns under the pale bridge";
 /// A hash of a commit, which the summarizer is shown beside a durable text.
 const COMMIT: &str = "4f1c9ab";
 
@@ -393,11 +470,13 @@ fn said() -> String {
 }
 
 /// A turn of `harness` in its messages: the user asks, the model calls the tool, its result, the answer with a reasoning,
-/// a text, a list of tasks and a command that fails, the results of these two, and what the model says next. In Pi the
+/// two texts, a list of tasks and a command that fails, the results of these two, the first of which repeats the list, and what the model says next. In Pi the
 /// command stands in the answer to a second result, since each of its results is a message of its own.
 fn turn(harness: &str) -> Vec<Value> {
     let todos =
         json!([{ "id": "1", "content": TODO, "status": "in_progress", "priority": "high" }]);
+    let listed = todos.to_string();
+    let reminded = json!({ "type": "text", "text": format!("<system-reminder>made</system-reminder>\n{REMINDED}") });
     if harness == "opencode" {
         let step = || json!({ "type": "step-start" });
         let tool = |call: &str, name: &str, input: Value, mut state: Value| {
@@ -433,8 +512,8 @@ fn turn(harness: &str) -> Vec<Value> {
                 "assistant",
                 AT_MS + 2,
                 json!([
-                    step(), { "type": "reasoning", "text": REASONING }, { "type": "text", "text": said() },
-                    tool("c2", "todowrite", json!({ "todos": todos }), done("noted")),
+                    step(), { "type": "reasoning", "text": REASONING }, { "type": "text", "text": said() }, reminded,
+                    tool("c2", "todowrite", json!({ "todos": todos }), done(&listed)),
                     tool("c3", "bash", json!({ "command": COMMAND }), failed),
                 ]),
             ),
@@ -475,11 +554,11 @@ fn turn(harness: &str) -> Vec<Value> {
             "a2",
             3,
             json!([
-                { "type": "thinking", "thinking": REASONING }, { "type": "text", "text": said() },
+                { "type": "thinking", "thinking": REASONING }, { "type": "text", "text": said() }, reminded,
                 call("c2", "todowrite", json!({ "todos": todos })),
             ]),
         ),
-        result("r2", 4, ["c2", "todowrite"], false, "noted"),
+        result("r2", 4, ["c2", "todowrite"], false, &listed),
         assistant(
             "b1",
             5,
@@ -511,7 +590,7 @@ fn request(harness: &str, rows: &[Value], exchanges: u64, tokens: u64) -> Value 
 /// What no place may hold of the answer: each planted text, and the SHA-256 of each, of the answer's whole text and of
 /// each of its blocks, in hex and raw, by a run of its first bytes.
 fn needles(harness: &str) -> Vec<(String, Vec<u8>)> {
-    let texts = [REASONING, VALUE, TODO, COMMAND, COMMIT];
+    let texts = [REASONING, VALUE, REMINDED, TODO, COMMAND, COMMIT];
     let rows: Vec<_> = turn(harness).into_iter().map(Arc::new).collect();
     let messages = match harness {
         "pi" => codec::pi::derive_pi_window(&rows).unwrap(),
@@ -617,8 +696,15 @@ async fn the_answer_to_a_listed_tools_result_is_stored_in_no_row() {
             let (handler, store, dir, project) = bound(Arc::default(), harness, tools).await;
             let calls = if harness == "pi" { 3 } else { 2 };
             pass(&handler, request(harness, &rows[..calls], 0, 1_000)).await;
-            let waits = || store.load(SESSION).unwrap().meta.transient_result_waits;
-            assert_eq!(waits(), is_listed, "{case}");
+            let waits = || {
+                let meta = store.load(SESSION).unwrap().meta;
+                (
+                    meta.transient_behind.is_some(),
+                    serde_json::to_string(&meta).unwrap(),
+                )
+            };
+            assert_eq!(waits().0, is_listed, "{case}");
+            assert_eq!(waits().1.contains("transient"), is_listed, "{case}");
 
             handler.unbind_route(test_route(7));
             bind(&handler, 7, &project, harness, tools);
@@ -634,7 +720,7 @@ async fn the_answer_to_a_listed_tools_result_is_stored_in_no_row() {
                 jobs.push(offer(&handler, answer.clone()).await);
             }
             assert_eq!(jobs, [usize::from(!is_listed); 3], "{case}");
-            assert!(!waits(), "{case}");
+            assert!(!waits().0, "{case}");
 
             let log = store_file(&dir.path().join("data")).with_extension("db-wal");
             assert!(
@@ -714,9 +800,10 @@ async fn a_fold_over_a_transient_answer_is_shown_its_size_and_its_tools_alone() 
                 .unwrap();
             assert_eq!(facts, i64::from(!is_listed && harness == "pi"), "{case}");
             let counts = counts_in_host_status(&handler).await;
-            // At each of the two passes each result and each answer, and in Pi the failed command of an answer.
+            // At each of the two passes each result and each answer, and in Pi the message of the to-do list's result and the
+            // failed command of an answer.
             let left_out = |count: u64| if is_listed { 2 * count } else { 0 };
-            let of_a_pass = if harness == "pi" { 4 } else { 2 };
+            let of_a_pass = if harness == "pi" { 5 } else { 2 };
             assert_eq!(
                 counts["transient_source_capture"],
                 left_out(of_a_pass),
@@ -745,15 +832,22 @@ async fn a_fold_over_a_transient_answer_is_shown_its_size_and_its_tools_alone() 
             found.extend(found_below(dir.path(), &needles));
             let prompts = producer.prompts.lock().unwrap().concat();
             assert!(prompts.contains("plain words"), "{case}: {prompts}");
-            let withheld = format!("[answer withheld; bytes={}]", said().len());
+            let bytes =
+                said().len() + REMINDED.len() + "<system-reminder>made</system-reminder>\n".len();
+            let withheld = format!("[answer withheld; bytes={bytes}] / TC: todowrite / ");
             let failed = format!("TC: bash; error; bytes={}", FAILED.len());
-            let shown = [&*withheld, "TC: todowrite", "TC: bash", &*failed];
+            let shown = [
+                &*withheld,
+                "TC: bash / ",
+                &*failed,
+                "TC: todowrite; completed; bytes=",
+            ];
             if is_listed {
                 assert_eq!(found, BTreeSet::new(), "{case}");
                 for text in shown {
                     assert!(prompts.contains(text), "{case}: {text}: {prompts}");
                 }
-                for text in [REASONING, VALUE, TODO, COMMAND, COMMIT] {
+                for text in [REASONING, VALUE, REMINDED, TODO, COMMAND, COMMIT] {
                     assert!(!prompts.contains(text), "{case}: {text}: {prompts}");
                 }
                 continue;
@@ -765,6 +859,7 @@ async fn a_fold_over_a_transient_answer_is_shown_its_size_and_its_tools_alone() 
             let places = [
                 "store.db:cache_state.meta: \"granite",
                 "store.db:cache_state.core_state: \"4f1c9ab",
+                "store.db:cache_state.core_state: \"hazel",
                 "store.db:made_copies.payload inflated: \"copper",
                 "store.db:made_copies.payload inflated: \"tin",
             ];
@@ -774,6 +869,48 @@ async fn a_fold_over_a_transient_answer_is_shown_its_size_and_its_tools_alone() 
                     "{case}: {place}: {found:#?}"
                 );
             }
+        }
+    }
+}
+
+/// The harness can take the result out of the window and keep the answer, as Pi's own compaction does: it cuts at an
+/// assistant message and never at a result. The daemon still keeps nothing of the answer then, also where the harness
+/// folds the session and its passes store no other identity, and where no pass has seen the answer behind a message of its
+/// own. A daemon that knows the answer by what stands ahead of it takes it for any other message.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn an_answer_stays_withheld_once_its_result_has_left_the_window() {
+    let needles = needles("pi");
+    for (is_native, seen) in [(true, 5), (true, 3), (false, 5)] {
+        for is_listed in [true, false] {
+            let case = format!("native: {is_native}, seen: {seen}, listed: {is_listed}");
+            let (handler, _store, dir, project) =
+                handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+            let mut bound = binding_with_harness(project.to_str().unwrap(), "pi", SESSION);
+            bound.config = keeping(listed(if is_listed { &[VAULT] } else { &[] }));
+            if is_native {
+                bound.config.model_chain.clear();
+            }
+            handler.bind_route(test_route(7), bound);
+            let rows = &turn("pi")[..5];
+            let mut first = request("pi", &rows[..seen], 0, 1_000);
+            first["mid_turn"] = json!(true);
+            pass(&handler, first).await;
+            let kept = [
+                &[row("pi", "s1", "ask")],
+                &rows[3..],
+                &[row("pi", "u2", "ask")],
+            ]
+            .concat();
+            for _ in 0..2 {
+                pass(&handler, request("pi", &kept, 0, 1_000)).await;
+            }
+            let found = found_below(dir.path(), &needles);
+            assert_eq!(found.is_empty(), is_listed, "{case}: {found:#?}");
+            assert_eq!(
+                queued(&dir).contains(&"a2".to_owned()),
+                !is_listed,
+                "{case}"
+            );
         }
     }
 }
@@ -894,28 +1031,22 @@ async fn a_fragment_is_queued_once_a_pass_has_shown_its_message_to_be_durable() 
     assert_eq!(queued(&dir), ["m0", "m1"]);
 
     pass(&handler, rows(&turn[..4])).await;
-    assert_eq!(
-        offer(
-            &handler,
-            json!([assistant("m4", "say"), assistant("m5", "say")])
-        )
-        .await,
-        0
-    );
+    // A long answer comes in parts, under a hash of its id. The user's own words wait for nothing here either.
+    let part = format!("{}:0", sha256_hex(b"m4"));
+    let said = json!([
+        assistant("m4", "say"),
+        assistant(&part, "say"),
+        assistant("m5", "say"),
+        { "id": "m6", "role": "user", "text": "ask" }
+    ]);
+    assert_eq!(offer(&handler, said.clone()).await, 1);
     pass(&handler, rows(&turn[..5])).await;
-    assert_eq!(queued(&dir), ["m0", "m1"], "the answer");
+    assert_eq!(queued(&dir), ["m0", "m1", "m6"], "the answer");
     pass(&handler, rows(&turn)).await;
-    assert_eq!(queued(&dir), ["m0", "m1", "m5"]);
-    // Behind the pass each has its class, and the queue has the one already.
-    assert_eq!(
-        offer(
-            &handler,
-            json!([assistant("m4", "say"), assistant("m5", "say")])
-        )
-        .await,
-        1
-    );
-    assert_eq!(queued(&dir), ["m0", "m1", "m5"]);
+    assert_eq!(queued(&dir), ["m0", "m1", "m6", "m5"]);
+    // Behind the pass each has its class, and the queue has the others already.
+    assert_eq!(offer(&handler, said).await, 2);
+    assert_eq!(queued(&dir), ["m0", "m1", "m6", "m5"]);
 
     assert_eq!(offer(&handler, json!([assistant("m7", "say")])).await, 0);
     handler.unbind_route(test_route(7));
@@ -927,12 +1058,33 @@ async fn a_fragment_is_queued_once_a_pass_has_shown_its_message_to_be_durable() 
     .await;
     assert_eq!(
         queued(&dir),
-        ["m0", "m1", "m5"],
+        ["m0", "m1", "m6", "m5"],
         "the hold ended with its route"
     );
 
     bind(&handler, 7, &project, "opencode", &[]);
     assert_eq!(offer(&handler, json!([assistant("m9", "say")])).await, 1);
+}
+
+/// What is held goes by the user's word at the time of the pass that shows it, and a deletion of the session ends it. A
+/// queue that asks once, at the offer, stores a message behind the user's no.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn what_is_held_is_not_queued_behind_a_no_or_a_deletion() {
+    let shown = request("opencode", &[row("opencode", "m0", "step, say")], 0, 1_000);
+    for is_deleted in [false, true] {
+        let (handler, _store, dir, _project) = bound(Arc::default(), "opencode", &[VAULT]).await;
+        assert_eq!(offer(&handler, json!([assistant("m0", "say")])).await, 0);
+        if is_deleted {
+            let delete = json!({ "method": "session.delete", "session_id": SESSION });
+            handler.dispatch_value(test_route(7), delete).await;
+        } else {
+            handler.capture_yeses.store(0, Ordering::SeqCst);
+            pass(&handler, shown.clone()).await;
+            handler.capture_yeses.store(usize::MAX, Ordering::SeqCst);
+        }
+        pass(&handler, shown.clone()).await;
+        assert_eq!(queued(&dir), [""; 0], "deleted: {is_deleted}");
+    }
 }
 
 /// The hold's bounds, in fragments and in bytes with what stands beside a fragment: the one that arrives past them is
@@ -1029,12 +1181,15 @@ async fn what_the_user_types_into_a_listed_question_is_never_queued() {
 async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it_holds() {
     let (handler, _store, dir, project) = bound(Arc::default(), "pi", &[VAULT]).await;
     let route = test_route(7);
-    let commit = async |key: &str, kind: &str, operation: Value| {
+    let commit_of = async |route, session: &str, key: &str, kind: &str, operation: Value| {
         let digest = sha256_hex(operation.to_string().as_bytes());
-        let request = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
+        let request = json!({ "method": "kernel.commit", "session_id": session, "project_root": project,
             "intent": { "producer": "plugin", "operation_key": key, "request_digest": digest, "actor": "assistant", "cause": "made" },
             "tokens": [], "operations": [operation], "source_kind": kind });
         tool_body(handler.dispatch_value(route, request).await)
+    };
+    let commit = async |key: &str, kind: &str, operation: Value| {
+        commit_of(route, SESSION, key, kind, operation).await
     };
     let create = |id: &str, summary: &str| {
         json!({ "op": "insert_decision", "spec": { "decision_id": format!("dec-{id}"), "object_id": format!("mem-{id}"),
@@ -1129,6 +1284,19 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
         assert_eq!(note(json!({ "action": "read" })).await, read);
     }
     assert_eq!(sequence(), before);
+    // Another session with the same list is not refused.
+    let mut other = binding_with_harness(project.to_str().unwrap(), "pi", "other");
+    other.config = keeping(listed(&[VAULT]));
+    handler.bind_route(test_route(9), other);
+    let taken = commit_of(
+        test_route(9),
+        "other",
+        "nine",
+        "assistant",
+        create("nine", "plain words"),
+    );
+    let taken = taken.await;
+    assert_eq!(taken["state"]["kind"], "available", "{taken}");
     let value = [("the value".to_owned(), VALUE.as_bytes().to_vec())];
     assert_eq!(found_below(dir.path(), &value), BTreeSet::new());
 
@@ -1160,9 +1328,13 @@ async fn a_memory_or_note_write_beside_a_transient_result_is_refused_whatever_it
         refusal
     );
     bind(&handler, 8, Path::new(&project), "pi", &[]);
-    let unlisted = json!({ "method": "kernel.commit", "session_id": SESSION, "project_root": project,
-        "intent": { "producer": "plugin", "operation_key": "seven", "request_digest": "7".repeat(64), "actor": "assistant", "cause": "made" },
-        "tokens": [], "operations": [create("seven", "plain words")], "source_kind": "assistant" });
-    let taken = tool_body(handler.dispatch_value(test_route(8), unlisted).await);
+    let taken = commit_of(
+        test_route(8),
+        SESSION,
+        "seven",
+        "assistant",
+        create("seven", "plain words"),
+    );
+    let taken = taken.await;
     assert_eq!(taken["state"]["kind"], "available", "{taken}");
 }

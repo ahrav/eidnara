@@ -762,7 +762,7 @@ fn recorded_metadata_bounds() -> Vec<(&'static str, usize)> {
         block_identity_basis => label;
         tail_identity_re_adopt_count => int;
         newest_live_block_id => block_id;
-        transient_result_waits => boolean;
+        transient_behind => ascii(8);
         first_message_digest => ascii(16);
         last_usage => 256;
         last_serializer_profile => label;
@@ -1002,7 +1002,7 @@ fn worst_case_module_meta() -> memory_store::ModuleMeta {
         block_identity_basis: memory_store::BlockIdentityBasis::Replay,
         tail_identity_re_adopt_count: u64::MAX,
         newest_live_block_id: Some(escaped(block_id)),
-        transient_result_waits: true,
+        transient_behind: Some(crate::transient::place_of("the last message")),
         first_message_digest: Some(crate::injection::id_digest("the first message")),
         last_usage: Some(memory_store::ModuleUsage {
             current_total_input_tokens: u64::MAX,

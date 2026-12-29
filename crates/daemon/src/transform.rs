@@ -3269,8 +3269,14 @@ fn served_output_fingerprints(
             message.block_fingerprints.iter().enumerate()
         {
             let block = &message.content()[block_index];
-            let is_result = matches!(block.kind(), wire::BlockKind::ToolResult { .. });
-            let is_withheld = tools.marks(block) || (!is_result && answers.include(&message_id));
+            let is_withheld = tools.marks(block)
+                || (answers.include(&message_id)
+                    && match block.kind() {
+                        wire::BlockKind::ToolResult { tool_name, .. } => {
+                            crate::tool_vocabulary::is_injected_todo_tool(tool_name)
+                        }
+                        _ => true,
+                    });
             let (content_hash, serialized_len) = match is_withheld {
                 true => (TRANSIENT_DIGEST, 0),
                 // The stored fingerprint keeps the first 128 bits (32 hex) of the block hash.
@@ -3424,7 +3430,7 @@ fn normalize_synthetic_todo_ingress(req: &TransformRequest) -> TransformIngress<
 }
 
 /// A message carrying the daemon's synthetic todo arc is synthetic whatever its ingress flag.
-fn carries_synthetic_todo(message: &IngressMessage) -> bool {
+pub(crate) fn carries_synthetic_todo(message: &IngressMessage) -> bool {
     message.ck.content().iter().any(|block| match block.kind() {
         wire::BlockKind::ToolCall { id, .. } | wire::BlockKind::ToolResult { id, .. } => {
             is_synthetic_todo_id(id)
@@ -4182,7 +4188,11 @@ fn apply_additive_only(
     if state_changed {
         meta.last_committed_pass_at_ms = ctx.now_ms;
     }
-    let commit_required = core != loaded.core || meta != loaded.meta;
+    // Native adoption clears the identity rows a legacy compaction-off row
+    // recorded; the clear rides the adopting commit as the adoption does.
+    let clear_identities = authority.adopt == Some(false);
+    let identities = new_answer_identities(store, req, &projection, clear_identities)?;
+    let commit_required = core != loaded.core || meta != loaded.meta || !identities.is_empty();
     let store_commit_started_at = Instant::now();
     let row_version = if commit_required {
         #[cfg(test)]
@@ -4200,9 +4210,8 @@ fn apply_additive_only(
                 first_divergence: None,
                 pass: Some(pass_record(req, pass_observation.clone())),
                 overlays: TransformOverlayBatch {
-                    // Native adoption clears the identity rows a legacy compaction-off row
-                    // recorded; the clear rides the adopting commit as the adoption does.
-                    clear_identities: authority.adopt == Some(false),
+                    identities: Some(&identities),
+                    clear_identities,
                     ..TransformOverlayBatch::default()
                 },
             },
@@ -5455,6 +5464,12 @@ fn apply_once(
         &identity_enforcement,
         &held_edits,
     );
+    // A fold can take the result ahead of the next pass, which then knows the answer by its row alone.
+    if let Some(mid) = provisional_tail_mid.filter(|mid| req.transient_answers.include(mid))
+        && let Some(vector) = projection.identity_by_mid.get(mid)
+    {
+        window_identities.insert(mid.to_owned(), vector.clone());
+    }
     // A pass that asks nothing of the folds leaves a new message under their numbers unknown, so the next one
     // that asks still sees that no run has read it.
     if authority.eidnara_folds
@@ -7186,7 +7201,8 @@ fn enforce_block_identity(
         let Some(stored) = stored_identities.get(mid) else {
             continue;
         };
-        if stored == vector {
+        // The row of an answer that the turn can still be writing says which message it is, and what comes to it is no edit.
+        if stored == vector || (is_provisional && req.transient_answers.include(mid)) {
             continue;
         }
         // The digest of a transient block shows an edit from a stored digest. It is for this comparison alone.
@@ -7332,6 +7348,7 @@ fn apply_ingress_scalars(
     req: &TransformRequest,
     projection: &FlatProjection,
 ) {
+    (meta.transient_behind).clone_from(&req.transient_answers.waits_behind);
     // The newest message stands behind a window that a suffix follows, and has no ordinal yet.
     if !req.suffix_follows {
         let newest_live = projection
@@ -7340,7 +7357,6 @@ fn apply_ingress_scalars(
             .filter(|block| !block.synthetic)
             .max_by_key(|block| block.ordinal);
         meta.newest_live_block_id = newest_live.map(|block| block.id.clone());
-        meta.transient_result_waits = req.transient_answers.is_awaited;
         // A window that begins behind a fold does not show where the array begins.
         if meta.first_message_digest.is_none() || !matches!(req.boundary, Some(Some(_))) {
             let live = projection.blocks.iter().filter(|block| !block.synthetic);
@@ -7375,8 +7391,34 @@ fn withdraw_firing_member(meta: &mut ModuleMeta, mid: &str) {
     }
 }
 
+/// The identity rows by which a later pass knows the transient answers again once the harness's own compaction has taken
+/// their results. A session that the harness folds stores no other.
+fn new_answer_identities(
+    store: &MemoryStore,
+    req: &TransformRequest,
+    projection: &FlatProjection,
+    clears: bool,
+) -> Result<BlockIdentityDelta, MemoryStoreError> {
+    let mut rows = BlockIdentityDelta::default();
+    if req.transient_answers.is_empty() {
+        return Ok(rows);
+    }
+    let mids: Vec<&str> = req.transient_answers.mids().collect();
+    let stored = match clears {
+        true => BTreeMap::new(),
+        false => store.load_block_identities(&req.session_id, &mids)?,
+    };
+    let own = mids
+        .iter()
+        .filter_map(|mid| projection.identity_by_mid.get_key_value(*mid));
+    let new = own.filter(|(mid, vector)| stored.get(*mid) != Some(*vector));
+    rows.upserts
+        .extend(new.map(|(mid, vector)| (mid.clone(), vector.clone())));
+    Ok(rows)
+}
+
 /// Identity adoption belongs to the folding path: only folds read stored identities, so a
-/// native-folds session keeps its identity map empty.
+/// native-folds session keeps those of its transient answers alone ([`new_answer_identities`]).
 fn apply_ingress_identities(
     meta: &mut ModuleMeta,
     identities: &mut WindowIdentities,

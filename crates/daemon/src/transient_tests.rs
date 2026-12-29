@@ -1084,7 +1084,7 @@ fn a_pass_run_again_writes_the_same_rows() {
 #[test]
 fn a_listed_tools_call_is_kept_with_its_arguments_as_any_call_is() {
     use crate::transform::tests::{pctx, req, store};
-    let kept = |tools: &TransientTools| {
+    let kept = |tools: &TransientTools, with_answers: bool| {
         let dir = tempfile::tempdir().unwrap();
         let store = store(dir.path());
         let long = "copper kettle hums ".repeat(40);
@@ -1118,6 +1118,11 @@ fn a_listed_tools_call_is_kept_with_its_arguments_as_any_call_is() {
         let mut request = req(SESSION, "cfg0", messages);
         (request.serializer_profile, request.tool_present) = ("opencode-aisdk".to_owned(), true);
         request.protected_tags = 0;
+        if with_answers {
+            let last = crate::transient::LastWindow::default();
+            request.transient_answers =
+                TransientAnswers::of(&request.messages, &[], tools, &BTreeMap::new(), last);
+        }
         let mut ctx = pctx("git:made", "/nonexistent-docs", 0);
         ctx.transient_tools = tools;
         let covered = [stored_comp(1, 1, 1, "u", "the coins")];
@@ -1142,9 +1147,15 @@ fn a_listed_tools_call_is_kept_with_its_arguments_as_any_call_is() {
             )
         })
     };
-    let listed = kept(&listed(&[VAULT]));
-    assert_eq!(listed, kept(&TransientTools::default()));
-    let [(identity, short), (_, long)] = listed;
+    let tools = listed(&[VAULT]);
+    let any = kept(&TransientTools::default(), false);
+    assert_eq!(kept(&tools, false), any);
+    // The second call answers the first one's result, so nothing stands of its arguments.
+    let [first, (identity, payload)] = kept(&tools, true);
+    assert_eq!(first, any[0]);
+    assert_eq!(identity[0].byte_fingerprint, "transient");
+    assert_eq!(payload, "null");
+    let [(identity, short), (_, long)] = any;
     assert_eq!(identity[0].kind_tag, "tool_call");
     assert_eq!(short, r#"{"command":"make coins"}"#);
     assert!(
@@ -1153,15 +1164,24 @@ fn a_listed_tools_call_is_kept_with_its_arguments_as_any_call_is() {
     );
 }
 
-/// Where a later text changes, the trace of the pass says how much stood ahead of it. A transient result counts for
-/// nothing there: its size is no function of what the row may hold. Unlisted, the longer result shows.
+/// Where a later text changes, the trace of the pass says how much stood ahead of it. A transient result and its answer
+/// count for nothing there: its size is no function of what the row may hold. Unlisted, the longer result shows.
 #[test]
 fn a_divergence_behind_a_transient_result_counts_nothing_of_it() {
-    let traced = |words: &str, tools: &TransientTools| -> String {
-        let first = made_window(1, words);
+    let traced = |words: &str, answered: &str, tools: &TransientTools| -> String {
+        let mut first = made_window(1, words);
+        let said = json!({ "mid": "b1", "ordinal": 4, "ck": { "role": "assistant", "meta": { "harness_id": "b1" },
+            "content": [{ "kind": { "type": "text", "text": answered } }] } });
+        first.messages[3] = Arc::new(serde_json::from_value(said).unwrap());
+        let later = json!({ "mid": "u2", "ordinal": 5, "ck": { "role": "user",
+            "content": [{ "kind": { "type": "text", "text": "go on" } }] } });
+        (first.messages).push(serde_json::from_value(later).unwrap());
+        let last = crate::transient::LastWindow::default();
+        first.transient_answers =
+            TransientAnswers::of(&first.messages, &[], tools, &BTreeMap::new(), last);
         let mut second = first.clone();
-        let answer = json!({ "mid": "b1", "ordinal": 4, "ck": { "role": "assistant",
-            "content": [{ "kind": { "type": "text", "text": "counted twice" } }] } });
+        let answer = json!({ "mid": "u2", "ordinal": 5, "ck": { "role": "user",
+            "content": [{ "kind": { "type": "text", "text": "go on twice" } }] } });
         let answer: IngressMessage = serde_json::from_value(answer).unwrap();
         *second.messages.last_mut().unwrap() = Arc::new(answer);
         let rows = rows_behind(&[&first, &second], tools).into_iter();
@@ -1173,11 +1193,14 @@ fn a_divergence_behind_a_transient_result_counts_nothing_of_it() {
         "amber lantern folds seven quiet maps ".repeat(9),
     );
     let tools = listed(&[VAULT]);
-    let depth = traced(short, &tools);
+    let depth = traced(short, short, &tools);
     assert!(depth.contains("content_changed"), "{depth}");
-    assert_eq!(traced(&long, &tools), depth);
+    assert_eq!(traced(&long, short, &tools), depth);
+    assert_eq!(traced(short, &long, &tools), depth);
     let kept = TransientTools::default();
-    assert_ne!(traced(&long, &kept), traced(short, &kept));
+    let depth = traced(short, short, &kept);
+    assert_ne!(traced(&long, short, &kept), depth);
+    assert_ne!(traced(short, &long, &kept), depth);
 }
 
 /// The boundary prices a transient result by what the summarizer is shown of it, also where a route that did not list

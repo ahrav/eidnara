@@ -280,7 +280,7 @@ describe("executeEidnaraMemory", () => {
             ["archive", { objectId: "mem_a" }],
             ["archive", { objectId: "mem_never" }],
         ];
-        for (const [action, args] of writes) {
+        const refuses = async (action: EidnaraMemoryAction, args: EidnaraMemoryArgs) => {
             kernel.nextCommitState = {
                 kind: "invalid",
                 reason: "unsupported_retention",
@@ -289,8 +289,20 @@ describe("executeEidnaraMemory", () => {
             expect(await run(client, action, args, `call-${action}`)).toBe(
                 "Error: Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.",
             );
-        }
+            expect(kernel.nextCommitState).toBeNull();
+        };
+        for (const [action, args] of writes) await refuses(action, args);
         expect(kernel.liveRows()).toHaveLength(2);
+        // One that was applied earlier is refused alike, and the answer does not tell that it was.
+        kernel.seedDecision({ object_id: "mem_c", decision_kind: "NAMING", summary: "C." });
+        for (const [action, args] of [
+            ["revise", { objectId: "mem_c", content: "D." }],
+            ["merge", { objectIds: ["mem_a", "mem_b"], content: "E.", category: "NAMING" }],
+        ] as [EidnaraMemoryAction, EidnaraMemoryArgs][]) {
+            const applied = await run(client, action, args, `call-${action}`);
+            expect(JSON.parse(applied)).toMatchObject({ outcome: "applied" });
+            await refuses(action, args);
+        }
     });
 
     test("a redelivered merge lists every retired target alongside the survivor", async () => {

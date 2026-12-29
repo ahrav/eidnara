@@ -424,6 +424,11 @@ function renderCommit(
     });
 }
 
+/** Whether the daemon took no write beside a transient result, whatever the call names and whether it was applied earlier. */
+function isRefusedBesideTransient(result: CommitResult): boolean {
+    return !isAvailable(result) && stateKey(result.state) === "invalid:unsupported_retention";
+}
+
 export interface ExecuteEidnaraMemoryArgs {
     client: KernelClient;
     args: EidnaraMemoryArgs;
@@ -834,11 +839,8 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             if (isAvailable(probe) && probe.receipt.replayed) {
                 return renderCommit(action, probe, []);
             }
+            if (isRefusedBesideTransient(probe)) return renderCommit(action, probe, []);
             const refusal = isAvailable(probe) ? "available" : stateKey(probe.state);
-            // Whatever the call names, no write is taken beside a transient result.
-            if (refusal === "invalid:unsupported_retention") {
-                return renderCommit(action, probe, [target]);
-            }
             if (
                 refusal === "invalid:admission_policy" ||
                 refusal === "unavailable:outcome_unknown"
@@ -883,6 +885,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
             if (isAvailable(probe) && probe.receipt.replayed) {
                 return renderCommit(action, probe, [], replayed.object.object_id);
             }
+            if (isRefusedBesideTransient(probe)) return renderCommit(action, probe, []);
         }
         const predecessors = requireVisible(read.rows, [target], derivedId("mem", identity, 0));
         const merged = revisionArgs(args, predecessors);
@@ -969,6 +972,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
         if (isAvailable(probe) && probe.receipt.replayed) {
             return renderCommit(action, probe, [], replayed.object.object_id);
         }
+        if (isRefusedBesideTransient(probe)) return renderCommit(action, probe, []);
     }
     const predecessors = requireVisible(read.rows, targets, derivedId("mem", identity, 0));
     const predecessorCategory = requireMergeableCategory(predecessors);
