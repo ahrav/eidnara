@@ -328,19 +328,10 @@ impl ModelUsage {
         })
     }
 
-    /// Forgets both frozen project spellings of a successfully deleted session, including runs
-    /// that had not settled yet. Project-wide sorting and review counts remain.
-    pub(crate) fn forget_session(
-        &self,
-        project: &str,
-        named: Option<&str>,
-        harness: &str,
-        session: &str,
-    ) {
-        let belongs = |scope: &Scope| {
-            scope.matches_session(project, harness, session)
-                || named.is_some_and(|named| scope.matches_session(named, harness, session))
-        };
+    /// Forgets a successfully deleted session by its id alone, as the stores delete it: under each harness and project,
+    /// and with the runs that had not settled yet. Project-wide sorting and review counts remain.
+    pub(crate) fn forget_session(&self, session: &str) {
+        let belongs = |scope: &Scope| matches!(scope, Scope::Session { session: kept, .. } if kept == session);
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         if session.len() <= MAX_ROUTE_SESSION_BYTES {
             state.forgotten.retain(|id| id.as_ref() != session);
@@ -552,7 +543,7 @@ mod tests {
     }
 
     #[test]
-    fn deletion_clears_both_session_identities_without_touching_project_counts() {
+    fn deletion_clears_the_session_under_each_harness_and_project_but_no_project_counts() {
         let usage = ModelUsage::default();
         let original = usage
             .prepare_session("linked", "pi", "s")
@@ -566,6 +557,7 @@ mod tests {
                 .observe(None)
                 .is_some()
         );
+        let other_harness = usage.prepare_session("linked", "opencode", "s").unwrap();
         let firing_scope = usage.prepare_session("named", "pi", "s").unwrap();
         let pending = firing_scope.fork().unwrap();
         assert!(
@@ -575,7 +567,7 @@ mod tests {
                 .observe(None)
                 .is_some()
         );
-        usage.forget_session("linked", Some("named"), "pi", "s");
+        usage.forget_session("s");
         assert!(usage.read("linked", "pi", "s").is_none());
         let named = json!(usage.read("named", "pi", "s").unwrap());
         assert!(named.get("session").is_none());
@@ -584,6 +576,7 @@ mod tests {
             json!([{ "kind": "review", "calls": 1, "unreported": 1, "refused": 0 }])
         );
         assert!(pending.observe(Some(tally(12))).is_none());
+        assert!(other_harness.observe(Some(tally(12))).is_none());
         assert!(firing_scope.fork().is_none());
         assert!(usage.prepare_session("linked", "pi", "s").is_none());
         assert!(usage.prepare_session("named", "pi", "s").is_none());

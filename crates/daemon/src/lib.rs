@@ -8451,7 +8451,6 @@ impl HandlerCore {
                 );
                 // Named-file records check the deletion count under the gate. Advancing it before either store changes fences earlier observations even if deletion fails.
                 core.named_files.delete_session(&session_id);
-                let usage_project = binding.kernel_project.digest().to_owned();
                 // Captured sources retire and the session's use-outcome records are marked deleted before the memory rows go, so no deleted session keeps a live descriptor or reads as live.
                 core.delete_kernel_step(&binding, &session_id, &mut ended.1)?;
                 // For a root that was gone at its bind the session's lineage row holds the directory's own name, and what the session captured while the directory stood is under that.
@@ -8490,12 +8489,7 @@ impl HandlerCore {
                         .unwrap_or_else(std::sync::PoisonError::into_inner);
                     capture.forget_session(&session_id);
                 }
-                core.model_usage.forget_session(
-                    &usage_project,
-                    Some(binding.kernel_project.digest()),
-                    &binding.harness,
-                    &binding.session,
-                );
+                core.model_usage.forget_session(&session_id);
                 // Behind the wait above, so a checkpoint admitted during it is retired too.
                 core.capture_memo
                     .lock()
