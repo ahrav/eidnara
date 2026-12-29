@@ -5075,7 +5075,7 @@ Every scenario has one required outcome. These are review vectors; executable fi
 | V54 | Native addon, attachment, or pool operation fails | Connection fails terminally; no alternate transport or frame replay |
 | V55 | Authenticated `host.status` after ring activation | One route-free response reports separate closed component states and shared-memory diagnostics; no routed application body is sent, handler detail is omitted, and starting storage refreshes until ready or unavailable |
 | V56 | Every connection is taken and one more client proves the key | Host sends `{"type":"full"}` without a descriptor and closes; the connections in use go on |
-| V57 | Authenticated `host.projects` | One route-free response within 65,536 bytes, with at most 256 projects and the count of the rest, or `unavailable` where a store is not open or one second has passed; no store is written, no route opens, and no text of a memory is carried |
+| V57 | Authenticated `host.projects` | One route-free response within 65,536 bytes, with at most 256 projects and the count of the rest, or `unavailable` where a store is not open, the read failed or one second has passed; no store is written, no route opens, and no text of a memory is carried |
 
 ### 14.1 Fixture oracle
 
