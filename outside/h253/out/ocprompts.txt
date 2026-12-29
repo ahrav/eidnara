@@ -1,0 +1,16 @@
+o1 db  Extract durable project memory: 0, existing_memories: 7, zarquon: 249 (3010560 bytes)
+o1 wal Extract durable project memory: 0, existing_memories: 67, zarquon: 691 (4268352 bytes)
+o1 rows that hold a prompt: [] sessions: {"n":4}
+o1 behind VACUUM: Extract durable project memory: 0, existing_memories: 0, zarquon: 179 (2940928 bytes)
+o2 db  Extract durable project memory: 0, existing_memories: 0, zarquon: 207 (4612096 bytes)
+o2 wal none
+o2 rows that hold a prompt: [] sessions: {"n":6}
+o2 behind VACUUM: Extract durable project memory: 0, existing_memories: 0, zarquon: 207 (4612096 bytes)
+o3 db  Extract durable project memory: 0, existing_memories: 3, zarquon: 126 (2912256 bytes)
+o3 wal Extract durable project memory: 0, existing_memories: 23, zarquon: 46 (3547352 bytes)
+o3 rows that hold a prompt: [] sessions: {"n":4}
+o3 behind VACUUM: Extract durable project memory: 0, existing_memories: 0, zarquon: 95 (2899968 bytes)
+o4 db  Extract durable project memory: 0, existing_memories: 3, zarquon: 15 (462848 bytes)
+o4 wal Extract durable project memory: 0, existing_memories: 12, zarquon: 30 (1437912 bytes)
+o4 rows that hold a prompt: [] sessions: {"n":9}
+o4 behind VACUUM: Extract durable project memory: 0, existing_memories: 0, zarquon: 7 (458752 bytes)

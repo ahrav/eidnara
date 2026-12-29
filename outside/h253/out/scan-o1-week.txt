@@ -1,0 +1,12 @@
+install directory: 8825 files, 855156012 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}
+data root: eidnara: 74 files, 1009078349 bytes; 44 hold the person's words (360 typed sentences whole, 31586 bytes); words {"zarquon":371,"quibblenote":20,"quartz77":21,"SUMMARY-H253":129,"eidnara":25442,"waitword":6}
+data root: .eidnara-coordination: 3 files, 72238 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {"eidnara":48}
+harness sessions: OpenCode data (opencode.db and beside): 68 files, 6222192 bytes; 2 hold the person's words (465 typed sentences whole, 40341 bytes); words {"eidnara":961,"zarquon":513,"quibblenote":49,"quartz77":2,"waitword":17}
+harness configuration: OpenCode (~/.config/opencode): 3654 files, 55787001 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {"eidnara":4}
+product settings: ~/.config/eidnara: 1 files, 324 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {"eidnara":2}
+cache: npm (~/.npm): 733 files, 579578615 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}
+cache: ~/.cache: 1 files, 7524100 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}
+project: other files: 28 files, 27034 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}
+temporary directory: eidnara-*: 1 files, 148738 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {"eidnara":792}
+temporary directory: other: 544 files, 14773704 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}
+home: other: 61 files, 4274828 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {"eidnara":489}

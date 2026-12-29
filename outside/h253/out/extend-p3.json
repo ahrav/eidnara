@@ -1,0 +1,246 @@
+{
+ "person": "p3",
+ "turns": [
+  {
+   "turn": 20,
+   "at": "10:35:23",
+   "answerChars": 49183,
+   "answerHead": "The topic20 module keeps its ledger of ordinary work in plai",
+   "requests": [
+    {
+     "bytes": 80419,
+     "messages": 15,
+     "marks": {
+      "zarquon": 46,
+      "summary": 8,
+      "native": 0,
+      "block": 3,
+      "note": 2,
+      "wait": 1,
+      "eidnara": 14,
+      "toolUse": 2,
+      "toolResult": 2
+     }
+    }
+   ],
+   "summarizerCalls": 0
+  },
+  {
+   "turn": 21,
+   "at": "10:35:24",
+   "answerChars": 49183,
+   "answerHead": "The topic21 module keeps its ledger of ordinary work in plai",
+   "requests": [
+    {
+     "bytes": 129747,
+     "messages": 17,
+     "marks": {
+      "zarquon": 46,
+      "summary": 8,
+      "native": 0,
+      "block": 3,
+      "note": 2,
+      "wait": 1,
+      "eidnara": 14,
+      "toolUse": 2,
+      "toolResult": 2
+     }
+    }
+   ],
+   "summarizerCalls": 0
+  },
+  {
+   "turn": 22,
+   "at": "10:35:25",
+   "answerChars": 49183,
+   "answerHead": "The topic22 module keeps its ledger of ordinary work in plai",
+   "requests": [
+    {
+     "bytes": 179075,
+     "messages": 19,
+     "marks": {
+      "zarquon": 46,
+      "summary": 8,
+      "native": 0,
+      "block": 3,
+      "note": 2,
+      "wait": 1,
+      "eidnara": 14,
+      "toolUse": 2,
+      "toolResult": 2
+     }
+    }
+   ],
+   "summarizerCalls": 0
+  },
+  {
+   "turn": 23,
+   "at": "10:35:27",
+   "answerChars": 49183,
+   "answerHead": "The topic23 module keeps its ledger of ordinary work in plai",
+   "requests": [
+    {
+     "bytes": 228403,
+     "messages": 21,
+     "marks": {
+      "zarquon": 46,
+      "summary": 8,
+      "native": 0,
+      "block": 3,
+      "note": 2,
+      "wait": 1,
+      "eidnara": 14,
+      "toolUse": 2,
+      "toolResult": 2
+     }
+    }
+   ],
+   "summarizerCalls": 1
+  },
+  {
+   "turn": 24,
+   "at": "10:35:28",
+   "answerChars": 49183,
+   "answerHead": "The topic24 module keeps its ledger of ordinary work in plai",
+   "requests": [
+    {
+     "bytes": 277731,
+     "messages": 23,
+     "marks": {
+      "zarquon": 46,
+      "summary": 8,
+      "native": 0,
+      "block": 3,
+      "note": 2,
+      "wait": 1,
+      "eidnara": 14,
+      "toolUse": 2,
+      "toolResult": 2
+     }
+    }
+   ],
+   "summarizerCalls": 1
+  },
+  {
+   "turn": 25,
+   "at": "10:35:29",
+   "answerChars": 49183,
+   "answerHead": "The topic25 module keeps its ledger of ordinary work in plai",
+   "requests": [
+    {
+     "bytes": 327059,
+     "messages": 25,
+     "marks": {
+      "zarquon": 46,
+      "summary": 8,
+      "native": 0,
+      "block": 3,
+      "note": 2,
+      "wait": 1,
+      "eidnara": 14,
+      "toolUse": 2,
+      "toolResult": 2
+     }
+    }
+   ],
+   "summarizerCalls": 1
+  },
+  {
+   "turn": 26,
+   "at": "10:35:30",
+   "answerChars": 49183,
+   "answerHead": "The topic26 module keeps its ledger of ordinary work in plai",
+   "requests": [
+    {
+     "bytes": 376387,
+     "messages": 27,
+     "marks": {
+      "zarquon": 46,
+      "summary": 8,
+      "native": 0,
+      "block": 3,
+      "note": 2,
+      "wait": 1,
+      "eidnara": 14,
+      "toolUse": 2,
+      "toolResult": 2
+     }
+    }
+   ],
+   "summarizerCalls": 0
+  },
+  {
+   "turn": 27,
+   "at": "10:35:32",
+   "answerChars": 49183,
+   "answerHead": "The topic27 module keeps its ledger of ordinary work in plai",
+   "requests": [
+    {
+     "bytes": 425715,
+     "messages": 29,
+     "marks": {
+      "zarquon": 46,
+      "summary": 8,
+      "native": 0,
+      "block": 3,
+      "note": 2,
+      "wait": 1,
+      "eidnara": 14,
+      "toolUse": 2,
+      "toolResult": 2
+     }
+    }
+   ],
+   "summarizerCalls": 1
+  },
+  {
+   "turn": 28,
+   "at": "10:35:33",
+   "answerChars": 49183,
+   "answerHead": "The topic28 module keeps its ledger of ordinary work in plai",
+   "requests": [
+    {
+     "bytes": 171258,
+     "messages": 9,
+     "marks": {
+      "zarquon": 21,
+      "summary": 12,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "wait": 1,
+      "eidnara": 9,
+      "toolUse": 0,
+      "toolResult": 0
+     }
+    }
+   ],
+   "summarizerCalls": 1
+  },
+  {
+   "turn": 29,
+   "at": "10:35:34",
+   "answerChars": 49183,
+   "answerHead": "The topic29 module keeps its ledger of ordinary work in plai",
+   "requests": [
+    {
+     "bytes": 220586,
+     "messages": 11,
+     "marks": {
+      "zarquon": 21,
+      "summary": 12,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "wait": 1,
+      "eidnara": 9,
+      "toolUse": 0,
+      "toolResult": 0
+     }
+    }
+   ],
+   "summarizerCalls": 0
+  }
+ ],
+ "told": []
+}

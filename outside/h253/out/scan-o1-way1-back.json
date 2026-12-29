@@ -1,0 +1,505 @@
+{
+ "person": "o1",
+ "label": "way1-back",
+ "at": "2026-12-29T10:37:55.089Z",
+ "places": [
+  {
+   "place": "install directory",
+   "files": 8825,
+   "bytes": 855156012,
+   "productNamed": 8825,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "data root: eidnara",
+   "files": 76,
+   "bytes": 1010676207,
+   "productNamed": 76,
+   "withPersonText": 46,
+   "sentencesWhole": 238,
+   "personBytes": 20731,
+   "words": {
+    "zarquon": 238,
+    "waitword": 13,
+    "quibblenote": 6,
+    "quartz77": 5,
+    "SUMMARY-H253": 55,
+    "eidnara": 25452
+   }
+  },
+  {
+   "place": "data root: .eidnara-coordination",
+   "files": 3,
+   "bytes": 99796,
+   "productNamed": 3,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 75
+   }
+  },
+  {
+   "place": "harness sessions: OpenCode data (opencode.db and beside)",
+   "files": 134,
+   "bytes": 7699305,
+   "productNamed": 0,
+   "withPersonText": 2,
+   "sentencesWhole": 1201,
+   "personBytes": 104597,
+   "words": {
+    "eidnara": 1104,
+    "zarquon": 1175,
+    "waitword": 44,
+    "quibblenote": 11,
+    "quartz77": 2
+   }
+  },
+  {
+   "place": "harness configuration: OpenCode (~/.config/opencode)",
+   "files": 3654,
+   "bytes": 55787006,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 4
+   }
+  },
+  {
+   "place": "product settings: ~/.config/eidnara",
+   "files": 1,
+   "bytes": 324,
+   "productNamed": 1,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 2
+   }
+  },
+  {
+   "place": "cache: npm (~/.npm)",
+   "files": 733,
+   "bytes": 579578615,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "cache: ~/.cache",
+   "files": 1,
+   "bytes": 7524100,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "project: other files",
+   "files": 28,
+   "bytes": 27034,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "temporary directory: eidnara-*",
+   "files": 1,
+   "bytes": 203892,
+   "productNamed": 1,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 1080
+   }
+  },
+  {
+   "place": "temporary directory: other",
+   "files": 544,
+   "bytes": 14773704,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "home: other",
+   "files": 61,
+   "bytes": 4274828,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 489
+   }
+  }
+ ],
+ "filesWithPersonText": [
+  {
+   "path": "o1/.local/share/opencode/opencode.db",
+   "bytes": 3002368,
+   "zarquon": 221,
+   "waitword": 5,
+   "quibblenote": 11,
+   "quartz77": 2,
+   "eidnara": 53,
+   "sentencesWhole": 213,
+   "personBytes": 18667
+  },
+  {
+   "path": "o1/.local/share/opencode/opencode.db-wal",
+   "bytes": 4268352,
+   "zarquon": 954,
+   "waitword": 39,
+   "eidnara": 777,
+   "sentencesWhole": 988,
+   "personBytes": 85930
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/store.db",
+   "bytes": 3354624,
+   "zarquon": 112,
+   "waitword": 5,
+   "quibblenote": 6,
+   "quartz77": 5,
+   "SUMMARY-H253": 55,
+   "eidnara": 923,
+   "sentencesWhole": 104,
+   "personBytes": 9143
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/store.db-wal",
+   "bytes": 4268352,
+   "zarquon": 14,
+   "eidnara": 853,
+   "sentencesWhole": 14,
+   "personBytes": 1218
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/24/842110f8f152b55f528e6612e89c07fe27d9d910ddfafa598de841acba063d",
+   "bytes": 96,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 83
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/26/4e37dacd8f3fde9ad3b865604bb07ae520bf92f18cd088d53100e3dde80a4c",
+   "bytes": 369,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 86
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/36/953aa5d37b02b8ab72a528993cd55d41954be2cc99b539c555e8ecc6d1bbcd",
+   "bytes": 99,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 86
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/58/8a8a2a1bd2779d6a07c65f2671db5f1d39030027c6cb72371e61dbba5d0669",
+   "bytes": 366,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 83
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/6a/ec1b52f7b06150dd4934529d3f764109dfb20dc2ef2cd7d077658ba60c68ab",
+   "bytes": 369,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 86
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/a4/6d6abe9914b321716fa009a5506faef8da02799ce2550d07bf41eef3d66c57",
+   "bytes": 99,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 86
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/27/32a642c5643a71cb28598ebb77bf90e003a299902e563c531a347cbab4ac7f",
+   "bytes": 369,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 86
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/45/9b2997df80e2043b5d9d7d9c50d0f322d9643920259c18bb55afdb04f60634",
+   "bytes": 374,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 91
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/4b/3eeb6397e0107a8440acd8fcbb5a32f24f37648b15e87c161d2bbb710ab011",
+   "bytes": 101,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 88
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/4d/38a6ab8ae1839e1bcbdc552fc87b3bdd18e1deca6b947737769933ca5afd10",
+   "bytes": 101,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 88
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/60/8b102bc59f63fca1fce4a23e353645fc5c543530a5f4fdf9a8e1016ba72168",
+   "bytes": 100,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 87
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/62/8ece044efe6b8a757ced1331c6917e1bce63d427785379f83a60888aea2861",
+   "bytes": 104,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 91
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/66/1cb154eda1ae2da86f9e8701284dee874fd6220c22d0ea20c28764f4a47487",
+   "bytes": 101,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 88
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/80/c7b49c4959baca638e05ca79f0a07c8f6458ccede63b061574fe11a717c0b5",
+   "bytes": 371,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 88
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/87/bab1beedd5fbc1231f5cdc315608431346d6e840b454c48944f335c7ae1718",
+   "bytes": 371,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 88
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/87/880253e485bf246ac98906842bf5c3f97f3f1dab6463ac21d1436e2d86d0e4",
+   "bytes": 104,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 91
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/8f/f7dc1df4242036f1d42729a50d8acd459ab8533ac94d2d1a6a4b4b1197e92d",
+   "bytes": 99,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 86
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/a6/77c2b4a307877eb34843666876a3f2e72a0531deafb1f412e938ffe1b2c7bd",
+   "bytes": 371,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 88
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/b6/784a456a61da7e71c4114cc2442faedac087db4ebc9d86e5769af4e2d42bc3",
+   "bytes": 373,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 90
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/bd/5293b9626ff9966addba449675e028d4c4f3e3d5bb8d3fd8f56eabd05839b1",
+   "bytes": 103,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 90
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/bf/5f0782c2206af61afdff8e6d310dc38a482652cc3d29a4c38d6ccb01def333",
+   "bytes": 370,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 87
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/00/427d8109dc35bf7decb5b6ef2a060f9f022514c94dbe987edbafad027bb7e4",
+   "bytes": 373,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 90
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/03/e42df3aff47a90ead10a4cae99b5e9cdaa2db1f182b52d44251f83b26460e1",
+   "bytes": 102,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 89
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/28/087739e50c4546e8221474d8deddd93abe48bad7ff46b26e0bbf44f129a175",
+   "bytes": 371,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 88
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/38/0926072ff6c1f69ec13c9bc13fe7d071bb0731122122ac4d9d98e7649e592b",
+   "bytes": 373,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 90
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/3c/0dfc140360eb59eb93abb56f74bf559a9857a510662976a56a6cffb9af67d3",
+   "bytes": 103,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 90
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/43/e32b86458929dcdc786077043496281362075f036e4493beb9b9a78e920ffd",
+   "bytes": 372,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 89
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/57/355d5bcf7147c5329eef343679cabcac1b58fc5788f4a88699c7a3a954a50a",
+   "bytes": 374,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 91
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/5e/0e3261b35919ce4bb9b73ba28eb71a9d324f1b3ee582ce6796fe05300f71ee",
+   "bytes": 370,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 87
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/61/6e381df5572d37d008097a0ecdbb04dd50861fc27eb50fddd18edb6f89276b",
+   "bytes": 102,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 89
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/79/78554337f6477cdb2fdd26baeda12e2240e652ee9158978e379dc53955457e",
+   "bytes": 372,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 89
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/c1/4f856b16d6ab92a7fb9d3fb3767773f012f46af05c432d7a48e29d3bf29502",
+   "bytes": 103,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 90
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/c1/e25031518c1f61d5132c04dfa0e73a79c5f78a5a3a0920bbaf1d51c55692c9",
+   "bytes": 102,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 89
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/c4/1b4cc9a76bf4c3eb55d08f733ddfd015bb638f223f4dab247808d13c68fc0e",
+   "bytes": 103,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 90
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/c6/564a9cd441e38de3ce6b9b61edceec5a1cdaf004aa4026db6b896655c4afd5",
+   "bytes": 101,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 88
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/cf/99dbf3c85680dd2718552a5a02eb10cef8f87c988ded21bce8f2ac830e294c",
+   "bytes": 373,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 90
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/d5/a03428f787e228f70a18abf8f065e2dad83d9d411bf4f60bbc065b85bf6f2d",
+   "bytes": 371,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 88
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/dd/9babfb8421897821664337b1ee9b5826fcc87cfc569fc09cf39e67b7081819",
+   "bytes": 100,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 87
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/f1/5a3e1e54bf702556ec855958ac37f48ad8f74b1bdd368e5973f91b6a7357bb",
+   "bytes": 372,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 89
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/f2/2f8d6486332fc931f208e3d47ffe8fbb2a280884b7bbf31cf8414e3e9be78f",
+   "bytes": 101,
+   "zarquon": 1,
+   "sentencesWhole": 1,
+   "personBytes": 88
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/92/9ef451c8b09b843d335dd12f692eb5f8921217edac68709ae6555ab1dc93af",
+   "bytes": 344,
+   "waitword": 1,
+   "sentencesWhole": 1,
+   "personBytes": 61
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/artifacts/objects/be/838c533dea2b89a0eb3682b2a9cd872df43a76c3dc0189aa652c505f53cd90",
+   "bytes": 74,
+   "waitword": 1,
+   "sentencesWhole": 1,
+   "personBytes": 61
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/kernel.sqlite",
+   "bytes": 2088960,
+   "zarquon": 60,
+   "waitword": 3,
+   "eidnara": 281,
+   "sentencesWhole": 63,
+   "personBytes": 5475
+  },
+  {
+   "path": "o1/.local/share/eidnara/context/kernel/kernel.sqlite-wal",
+   "bytes": 4334272,
+   "zarquon": 12,
+   "waitword": 3,
+   "eidnara": 565,
+   "sentencesWhole": 15,
+   "personBytes": 1245
+  }
+ ],
+ "skipped": []
+}

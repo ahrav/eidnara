@@ -1,0 +1,109 @@
+{
+ "person": "o3",
+ "label": "way3-after-sessions",
+ "at": "2026-12-29T10:37:42.246Z",
+ "places": [
+  {
+   "place": "harness sessions: OpenCode data (opencode.db and beside)",
+   "files": 112,
+   "bytes": 7549176,
+   "productNamed": 0,
+   "withPersonText": 2,
+   "sentencesWhole": 281,
+   "personBytes": 24540,
+   "words": {
+    "eidnara": 377,
+    "zarquon": 288,
+    "waitword": 12,
+    "quibblenote": 13,
+    "quartz77": 2
+   }
+  },
+  {
+   "place": "harness configuration: OpenCode (~/.config/opencode)",
+   "files": 3654,
+   "bytes": 55786752,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "cache: npm (~/.npm)",
+   "files": 3,
+   "bytes": 166358,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "cache: ~/.cache",
+   "files": 1,
+   "bytes": 7524100,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "project: other files",
+   "files": 28,
+   "bytes": 27035,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "temporary directory: other",
+   "files": 545,
+   "bytes": 14777612,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "home: other",
+   "files": 61,
+   "bytes": 4274828,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 489
+   }
+  }
+ ],
+ "filesWithPersonText": [
+  {
+   "path": "o3/.local/share/opencode/opencode.db",
+   "bytes": 2912256,
+   "zarquon": 148,
+   "waitword": 4,
+   "quibblenote": 11,
+   "quartz77": 2,
+   "eidnara": 48,
+   "sentencesWhole": 139,
+   "personBytes": 12158
+  },
+  {
+   "path": "o3/.local/share/opencode/opencode.db-wal",
+   "bytes": 4260112,
+   "zarquon": 140,
+   "waitword": 8,
+   "quibblenote": 2,
+   "eidnara": 102,
+   "sentencesWhole": 142,
+   "personBytes": 12382
+  }
+ ],
+ "skipped": []
+}

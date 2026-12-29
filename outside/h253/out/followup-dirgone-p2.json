@@ -1,0 +1,186 @@
+{
+ "person": "p2",
+ "harness": "pi",
+ "what": "dirgone",
+ "began": "2026-12-29T10:47:34.828Z",
+ "steps": [
+  {
+   "step": "before: processes",
+   "at": "10:47:34",
+   "processes": [
+    "pid 36537 comm 3 ppid 1 up 573s rss 111912kB exe /data/tsw/tmp/h253.cpI0yr/p2/.local/share/eidnara/lifecycle/generations/5867ab527c0e97c1cd620972c44624afaa26a9ee62cf1c8784e553893ef22eb2/payload/bin/eidnara-host :: eidnara-host serve "
+   ],
+   "sockets": [
+    "/data/tsw/tmp/h253.cpI0yr/p2/.local/share/eidnara/run/setup.sock"
+   ],
+   "byNameOnThisHostForAllSixPersons": "pgrep -x eidnara-host: 0 ; pidof eidnara-host: 6 ; pgrep -f 'eidnara-host serve': 8\nbash: line 1: /proc/43587/environ: No such file or directory"
+  },
+  {
+   "step": "the directory that was installed into, deleted, and nothing else",
+   "at": "10:47:35",
+   "typed": "rm -rf \"$HOME/eidnara-install\"; echo removed",
+   "exit": 0,
+   "said": "removed\n"
+  },
+  {
+   "step": "eidnara daemon status (the shell's PATH still names the directory)",
+   "at": "10:47:35",
+   "typed": "eidnara daemon status",
+   "exit": 127,
+   "said": "bash: line 1: eidnara: command not found\n"
+  },
+  {
+   "step": "pi list",
+   "at": "10:47:35",
+   "typed": "pi list",
+   "exit": 0,
+   "said": "User packages:\n  ../../eidnara-install/node_modules/@eidnara/pi\n"
+  },
+  {
+   "step": "dirgone-old: opened",
+   "at": "10:47:35",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "the old session, the directory gone: a typed message",
+   "at": "10:47:37",
+   "typed": "Let us go on with the shop importer.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 105330,
+     "messages": 11,
+     "marks": {
+      "zarquon": 0,
+      "summary": 2,
+      "native": 2,
+      "block": 0,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 0,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "tools": "read,bash,edit,write",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "refused-host": 3
+   },
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "dirgone-old: closed",
+   "at": "10:47:37",
+   "stderrAtClose": "",
+   "allCalls": {
+    "refused-host": 3,
+    "conversation": 1
+   }
+  },
+  {
+   "step": "dirgone-new: opened",
+   "at": "10:47:37",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "a new session, the directory gone: a typed message",
+   "at": "10:47:39",
+   "typed": "Hello again.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 6013,
+     "messages": 1,
+     "marks": {
+      "zarquon": 0,
+      "summary": 0,
+      "native": 0,
+      "block": 0,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 0,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "tools": "read,bash,edit,write",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "refused-host": 3
+   },
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "dirgone-new: closed",
+   "at": "10:47:39",
+   "stderrAtClose": "",
+   "allCalls": {
+    "refused-host": 3,
+    "conversation": 1
+   }
+  },
+  {
+   "step": "behind the sessions: processes",
+   "at": "10:47:39",
+   "processes": [
+    "pid 36537 comm 3 ppid 1 up 578s rss 111912kB exe /data/tsw/tmp/h253.cpI0yr/p2/.local/share/eidnara/lifecycle/generations/5867ab527c0e97c1cd620972c44624afaa26a9ee62cf1c8784e553893ef22eb2/payload/bin/eidnara-host :: eidnara-host serve "
+   ],
+   "sockets": [
+    "/data/tsw/tmp/h253.cpI0yr/p2/.local/share/eidnara/run/setup.sock"
+   ],
+   "byNameOnThisHostForAllSixPersons": "pgrep -x eidnara-host: 0 ; pidof eidnara-host: 6 ; pgrep -f 'eidnara-host serve': 8"
+  },
+  {
+   "step": "README: pi list has the first line alone",
+   "at": "10:47:39",
+   "typed": "pi list",
+   "exit": 0,
+   "said": "User packages:\n  ../../eidnara-install/node_modules/@eidnara/pi\n"
+  },
+  {
+   "step": "README: pi remove with the first line written out in full from ~/.pi/agent",
+   "at": "10:47:40",
+   "typed": "pi remove \"$HOME/.pi/agent/../../eidnara-install/node_modules/@eidnara/pi\"; pi list",
+   "exit": 0,
+   "said": "Removing /data/tsw/tmp/h253.cpI0yr/p2/.pi/agent/../../eidnara-install/node_modules/@eidnara/pi...\nRemoved /data/tsw/tmp/h253.cpI0yr/p2/.pi/agent/../../eidnara-install/node_modules/@eidnara/pi\nNo packages installed.\n"
+  },
+  {
+   "step": "README: the directory that current-profile.json names",
+   "at": "10:47:40",
+   "typed": "cat \"$HOME/.local/share/eidnara/lifecycle/current-profile.json\"; echo; ls \"$HOME/.local/share/eidnara/lifecycle/generations/\"",
+   "exit": 0,
+   "said": "{\"schema\":1,\"current\":\"5867ab527c0e97c1cd620972c44624afaa26a9ee62cf1c8784e553893ef22eb2\"}\n5867ab527c0e97c1cd620972c44624afaa26a9ee62cf1c8784e553893ef22eb2\n"
+  },
+  {
+   "step": "README: payload/bin/eidnara-host stop, from the daemon's own copy",
+   "at": "10:47:40",
+   "typed": "cd \"$HOME/.local/share/eidnara/lifecycle/generations/\"*/ && payload/bin/eidnara-host stop; echo \"exit $?\"",
+   "exit": 0,
+   "said": "{\"schema\":\"eidnara.daemon/v1\",\"command\":\"stop\",\"ok\":true,\"state\":\"stopped\",\"reason\":\"stopped\",\"remediation\":null,\"effects\":null,\"checks\":[{\"id\":\"lifecycle.fences\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"lifecycle.publication\",\"status\":\"skip\",\"reason\":\"healthy\",\"remediation\":null}],\"versions\":{\"release\":\"0.1.0\",\"proof\":null,\"daemon\":null,\"wire\":null,\"context\":\"0.1.0\",\"local_embeddings\":\"0.1.0\",\"model_execution\":\"0.1.0\"}}\nexit 0\n"
+  },
+  {
+   "step": "README: payload/bin/eidnara-host status",
+   "at": "10:47:40",
+   "typed": "cd \"$HOME/.local/share/eidnara/lifecycle/generations/\"*/ && payload/bin/eidnara-host status; echo \"exit $?\"",
+   "exit": 0,
+   "said": "{\"schema\":\"eidnara.daemon/v1\",\"command\":\"status\",\"ok\":false,\"state\":\"stopped\",\"reason\":\"not_running\",\"remediation\":\"run_daemon_start\",\"effects\":null,\"checks\":[{\"id\":\"lifecycle.fences\",\"status\":\"pass\",\"reason\":\"healthy\",\"remediation\":null},{\"id\":\"lifecycle.publication\",\"status\":\"skip\",\"reason\":\"healthy\",\"remediation\":null}],\"versions\":{\"release\":\"0.1.0\",\"proof\":null,\"daemon\":null,\"wire\":null,\"context\":\"0.1.0\",\"local_embeddings\":\"0.1.0\",\"model_execution\":\"0.1.0\"}}\nexit 1\n"
+  },
+  {
+   "step": "behind the stop: processes",
+   "at": "10:47:40",
+   "processes": [],
+   "sockets": [],
+   "byNameOnThisHostForAllSixPersons": "pgrep -x eidnara-host: 0 ; pidof eidnara-host: 5 ; pgrep -f 'eidnara-host serve': 7"
+  }
+ ],
+ "ended": "2026-12-29T10:47:40.441Z"
+}

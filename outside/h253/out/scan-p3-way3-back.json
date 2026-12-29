@@ -1,0 +1,152 @@
+{
+ "person": "p3",
+ "label": "way3-back",
+ "at": "2026-12-29T10:39:55.623Z",
+ "places": [
+  {
+   "place": "install directory",
+   "files": 8825,
+   "bytes": 855156012,
+   "productNamed": 8825,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "data root: eidnara",
+   "files": 1534,
+   "bytes": 927756115,
+   "productNamed": 1534,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 23054
+   }
+  },
+  {
+   "place": "data root: .eidnara-coordination",
+   "files": 3,
+   "bytes": 2282,
+   "productNamed": 3,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 4
+   }
+  },
+  {
+   "place": "harness sessions: Pi session files",
+   "files": 4,
+   "bytes": 1064777,
+   "productNamed": 0,
+   "withPersonText": 2,
+   "sentencesWhole": 42,
+   "personBytes": 3685,
+   "words": {
+    "zarquon": 47,
+    "quibblenote": 4,
+    "eidnara": 60,
+    "waitword": 2,
+    "quartz77": 4,
+    "NATIVE-SUMMARY-H253": 2,
+    "SUMMARY-H253": 25
+   }
+  },
+  {
+   "place": "harness configuration: Pi (~/.pi/agent)",
+   "files": 3,
+   "bytes": 80,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 2
+   }
+  },
+  {
+   "place": "product settings: ~/.config/eidnara",
+   "files": 1,
+   "bytes": 324,
+   "productNamed": 1,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 2
+   }
+  },
+  {
+   "place": "cache: npm (~/.npm)",
+   "files": 719,
+   "bytes": 569639081,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "project: other files",
+   "files": 27,
+   "bytes": 26995,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "temporary directory: eidnara-*",
+   "files": 1,
+   "bytes": 9344,
+   "productNamed": 1,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 108
+   }
+  },
+  {
+   "place": "temporary directory: other",
+   "files": 585,
+   "bytes": 9701566,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 574
+   }
+  }
+ ],
+ "filesWithPersonText": [
+  {
+   "path": "p3/.pi/agent/sessions/--data-tsw-tmp-h253.cpI0yr-p3-work-shop--/2026-12-29T10-31-35-619Z_01a2c15a-fdc2-7398-bde5-ededa048ed25.jsonl",
+   "bytes": 29267,
+   "zarquon": 10,
+   "quibblenote": 2,
+   "eidnara": 10,
+   "sentencesWhole": 10,
+   "personBytes": 873
+  },
+  {
+   "path": "p3/.pi/agent/sessions/--data-tsw-tmp-h253.cpI0yr-p3-work-shop--/2026-12-29T10-31-58-897Z_01a2c15b-58b0-72e5-8d25-3113a68fff8e.jsonl",
+   "bytes": 1010073,
+   "zarquon": 37,
+   "waitword": 2,
+   "quibblenote": 2,
+   "quartz77": 4,
+   "NATIVE-SUMMARY-H253": 2,
+   "SUMMARY-H253": 25,
+   "eidnara": 43,
+   "sentencesWhole": 32,
+   "personBytes": 2812
+  }
+ ],
+ "skipped": []
+}

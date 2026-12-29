@@ -1,0 +1,171 @@
+{
+ "person": "p1",
+ "harness": "pi",
+ "what": "tools",
+ "began": "2026-12-29T10:47:34.827Z",
+ "steps": [
+  {
+   "step": "tools-again: opened",
+   "at": "10:47:35",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 27.2K (18%)"
+   ],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "the old session a second time with Eidnara back: a typed message",
+   "at": "10:47:37",
+   "typed": "One more thing for the importer.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 109007,
+     "messages": 13,
+     "marks": {
+      "zarquon": 10,
+      "summary": 2,
+      "native": 2,
+      "block": 1,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 0,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "tools": "read,bash,edit,write,todowrite",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "refused-host": 3,
+    "memory_capture": 1
+   },
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "tools-again: /eidnara-status",
+   "at": "10:47:41",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 27,219 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 27.2k / 150k usable (18.1%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 21,665 tok · held until baseline refresh\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h253.cpI0yr/p1/work/shop\n- Memories: 21\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 10:30 AM\n- Summaries of this session: 9 calls, 416,912 tokens read, 1,936 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+  },
+  {
+   "step": "tools-again: closed",
+   "at": "10:47:41",
+   "stderrAtClose": "",
+   "allCalls": {
+    "refused-host": 3,
+    "conversation": 1,
+    "memory_capture": 1
+   }
+  },
+  {
+   "step": "eidnara doctor --harness pi (does it name the missing tools?)",
+   "at": "10:47:42",
+   "typed": "cd \"$HOME/eidnara-install\" && eidnara doctor --harness pi 2>&1 | grep -i -E \"tool|WARN|FAIL|Summary\"",
+   "exit": 0,
+   "said": "│  Summary: PASS 9 / WARN 0 / FAIL 0\n"
+  },
+  {
+   "step": "tools-plus: opened",
+   "at": "10:47:42",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 27.3K (18%)"
+   ],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "the old session with Pi's --tools +eidnara_search,+eidnara_memory,+eidnara_note,+eidnara_reduce: a typed message",
+   "at": "10:47:45",
+   "typed": "And another thing for the importer.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 118866,
+     "messages": 15,
+     "marks": {
+      "zarquon": 10,
+      "summary": 2,
+      "native": 2,
+      "block": 3,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "tools": "read,bash,edit,write,todowrite,eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "refused-host": 3,
+    "memory_capture": 1
+   },
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "tools-plus: closed",
+   "at": "10:47:45",
+   "stderrAtClose": "",
+   "allCalls": {
+    "refused-host": 3,
+    "conversation": 1,
+    "memory_capture": 1
+   }
+  },
+  {
+   "step": "tools-after-plus: opened",
+   "at": "10:47:45",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 29.7K (20%)"
+   ],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "the old session opened plainly behind that: a typed message",
+   "at": "10:47:47",
+   "typed": "A last thing for the importer.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 118997,
+     "messages": 17,
+     "marks": {
+      "zarquon": 10,
+      "summary": 2,
+      "native": 2,
+      "block": 3,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "tools": "read,bash,edit,write,todowrite,eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "refused-host": 3,
+    "memory_capture": 1
+   },
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "tools-after-plus: closed",
+   "at": "10:47:47",
+   "stderrAtClose": "",
+   "allCalls": {
+    "refused-host": 3,
+    "conversation": 1,
+    "memory_capture": 1
+   }
+  }
+ ],
+ "ended": "2026-12-29T10:47:47.827Z"
+}

@@ -1,0 +1,157 @@
+{
+ "person": "p4",
+ "steps": [
+  {
+   "step": "or-1-on",
+   "at": "11:04:04",
+   "session": "/data/tsw/tmp/h253.cpI0yr/p4/.pi/agent/sessions/--data-tsw-tmp-h253.cpI0yr-p4-work-shop--/2026-12-29T11-03-58-167Z_01a2c178-a1d6-72f6-a8a4-369686f41b73.jsonl",
+   "typed": [
+    "Hello, a new piece of work."
+   ],
+   "told": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ],
+   "captureRequests": 1,
+   "list": ""
+  },
+  {
+   "step": "user file",
+   "at": "11:04:04",
+   "mtime": "2026-12-29T11:03:41.949Z"
+  },
+  {
+   "step": "pi remove",
+   "at": "11:04:05",
+   "typed": "pi remove \"$HOME/eidnara-install/node_modules/@eidnara/pi\"; pi list",
+   "exit": 0,
+   "said": "Removing /data/tsw/tmp/h253.cpI0yr/p4/eidnara-install/node_modules/@eidnara/pi...\nRemoved /data/tsw/tmp/h253.cpI0yr/p4/eidnara-install/node_modules/@eidnara/pi\nNo packages installed.\n"
+  },
+  {
+   "step": "or-2-out",
+   "at": "11:04:08",
+   "session": "/data/tsw/tmp/h253.cpI0yr/p4/.pi/agent/sessions/--data-tsw-tmp-h253.cpI0yr-p4-work-shop--/2026-12-29T11-03-58-167Z_01a2c178-a1d6-72f6-a8a4-369686f41b73.jsonl",
+   "typed": [
+    "In this project we always run the leak scan with the zarquon77 profile before a merge."
+   ],
+   "told": [],
+   "captureRequests": 0,
+   "list": ""
+  },
+  {
+   "step": "put back: pi install, doctor --force",
+   "at": "11:04:10",
+   "typed": "cd \"$HOME/eidnara-install\" && pi install \"$PWD/node_modules/@eidnara/pi\" && eidnara doctor --harness pi --force | tail -n 3",
+   "exit": 0,
+   "said": "Installing /data/tsw/tmp/h253.cpI0yr/p4/eidnara-install/node_modules/@eidnara/pi...\nInstalled /data/tsw/tmp/h253.cpI0yr/p4/eidnara-install/node_modules/@eidnara/pi\n│\n└  Doctor repair complete\n\n"
+  },
+  {
+   "step": "user file ahead of setup",
+   "at": "11:04:10",
+   "mtime": "2026-12-29T11:03:41.949Z"
+  },
+  {
+   "step": "put back: setup",
+   "at": "11:04:13",
+   "typed": "cd \"$HOME/eidnara-install\" && /usr/bin/bun /data/tsw/tmp/h253.cpI0yr/rig/auto.ts 150000 -- eidnara setup --harness pi | grep -E \"Config written|holds your answers|exit\"",
+   "exit": 0,
+   "said": "●  /data/tsw/tmp/h253.cpI0yr/p4/.config/eidnara/eidnara.jsonc holds your answers already and stays as it is.\n--- exit 0\n"
+  },
+  {
+   "step": "user file behind setup",
+   "at": "11:04:13",
+   "mtime": "2026-12-29T11:03:41.949Z"
+  },
+  {
+   "step": "or-3-back",
+   "at": "11:04:21",
+   "session": "/data/tsw/tmp/h253.cpI0yr/p4/.pi/agent/sessions/--data-tsw-tmp-h253.cpI0yr-p4-work-shop--/2026-12-29T11-03-58-167Z_01a2c178-a1d6-72f6-a8a4-369686f41b73.jsonl",
+   "typed": [
+    "One more step."
+   ],
+   "told": [
+    "[notify] ## Eidnara Memory\n\n1 of 1 memory of /data/tsw/tmp/h253.cpI0yr/p4/work/shop with \"zarquon77\".\n\n- mem_b89355253d1469b0da4bfcd1a14cfac3\n  block: User stated: In this project we always run the leak scan with the zarquon77 profile before…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent "
+   ],
+   "captureRequests": 1,
+   "capturesThatHoldTheWord": 1,
+   "extractorSaid": [
+    "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"In this project we always run the leak scan with the zarquon77 profile before a merge.\",\"quote\":\"In this project we always run the leak scan with the zarquon77 profile before a merge.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]},{\"message_id\":\"source_3\",\"memori"
+   ],
+   "firstRequestBlockHoldsTheWord": false,
+   "list": "[notify] ## Eidnara Memory\n\n1 of 1 memory of /data/tsw/tmp/h253.cpI0yr/p4/work/shop with \"zarquon77\".\n\n- mem_b89355253d1469b0da4bfcd1a14cfac3\n  block: User stated: In this project we always run the leak scan with the zarquon77 profile before…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You c"
+  },
+  {
+   "step": "or-4-new",
+   "at": "11:04:29",
+   "session": "/data/tsw/tmp/h253.cpI0yr/p4/.pi/agent/sessions/--data-tsw-tmp-h253.cpI0yr-p4-work-shop--/2026-12-29T11-04-21-414Z_01a2c178-fca6-75fe-87f6-4be271fc9bd8.jsonl",
+   "typed": [
+    "Good morning."
+   ],
+   "told": [
+    "[notify] ## Eidnara Memory\n\n1 of 1 memory of /data/tsw/tmp/h253.cpI0yr/p4/work/shop with \"zarquon77\".\n\n- mem_b89355253d1469b0da4bfcd1a14cfac3\n  block: User stated: In this project we always run the leak scan with the zarquon77 profile before…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent "
+   ],
+   "captureRequests": 1,
+   "capturesThatHoldTheWord": 1,
+   "extractorSaid": [
+    "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "firstRequestBlockHoldsTheWord": true,
+   "list": "[notify] ## Eidnara Memory\n\n1 of 1 memory of /data/tsw/tmp/h253.cpI0yr/p4/work/shop with \"zarquon77\".\n\n- mem_b89355253d1469b0da4bfcd1a14cfac3\n  block: User stated: In this project we always run the leak scan with the zarquon77 profile before…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You c"
+  },
+  {
+   "step": "enabled: false written",
+   "at": "11:04:29"
+  },
+  {
+   "step": "or-5-off",
+   "at": "11:04:33",
+   "session": "/data/tsw/tmp/h253.cpI0yr/p4/.pi/agent/sessions/--data-tsw-tmp-h253.cpI0yr-p4-work-shop--/2026-12-29T11-04-29-766Z_01a2c179-1d46-7409-90eb-f9b3f2c65110.jsonl",
+   "typed": [
+    "Hello, another piece of work.",
+    "In this project we always run the leak scan with the zarquon78 profile before a merge."
+   ],
+   "told": [],
+   "captureRequests": 0,
+   "list": ""
+  },
+  {
+   "step": "enabled: true written",
+   "at": "11:04:33"
+  },
+  {
+   "step": "or-6-on",
+   "at": "11:05:11",
+   "session": "/data/tsw/tmp/h253.cpI0yr/p4/.pi/agent/sessions/--data-tsw-tmp-h253.cpI0yr-p4-work-shop--/2026-12-29T11-04-29-766Z_01a2c179-1d46-7409-90eb-f9b3f2c65110.jsonl",
+   "typed": [
+    "One more step there."
+   ],
+   "told": [
+    "[notify] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h253.cpI0yr/p4/work/shop has \"zarquon78\". A rejected memory is not listed, and one that a correction replaced can be missing as well."
+   ],
+   "captureRequests": 1,
+   "capturesThatHoldTheWord": 0,
+   "extractorSaid": [
+    "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "firstRequestBlockHoldsTheWord": false,
+   "list": "[notify] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h253.cpI0yr/p4/work/shop has \"zarquon78\". A rejected memory is not listed, and one that a correction replaced can be missing as well."
+  },
+  {
+   "step": "or-7-new",
+   "at": "11:05:49",
+   "session": "/data/tsw/tmp/h253.cpI0yr/p4/.pi/agent/sessions/--data-tsw-tmp-h253.cpI0yr-p4-work-shop--/2026-12-29T11-05-11-417Z_01a2c179-bff8-7718-b1d2-a21edc96e77c.jsonl",
+   "typed": [
+    "Good evening."
+   ],
+   "told": [
+    "[notify] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h253.cpI0yr/p4/work/shop has \"zarquon78\". A rejected memory is not listed, and one that a correction replaced can be missing as well."
+   ],
+   "captureRequests": 1,
+   "capturesThatHoldTheWord": 0,
+   "extractorSaid": [
+    "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "firstRequestBlockHoldsTheWord": false,
+   "list": "[notify] ## Eidnara Memory\n\nNo memory of /data/tsw/tmp/h253.cpI0yr/p4/work/shop has \"zarquon78\". A rejected memory is not listed, and one that a correction replaced can be missing as well."
+  }
+ ]
+}

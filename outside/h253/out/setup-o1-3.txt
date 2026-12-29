@@ -1,0 +1,49 @@
+┌  Eidnara setup
+│
+◇  Configuring OpenCode (@eidnara/opencode)…
+┌  Eidnara — Setup
+│
+◇  OpenCode 1.19.6 detected
+│
+◇  Found 192 models
+│
+◇  HistorySummarizer ────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                    │
+│  The daemon uses this chain to fold history and sort stored statements under its own credentials.  │
+│  When automatic capture is on, the harness uses the chain to read captured messages and replies    │
+│  after turns, to keep rules for later sessions. A small, inexpensive model works well here.        │
+│  A new choice is written to history_summarizer.model.                                              │
+│  Without a model no history is folded, and no memory is taken from what you say.                   │
+│                                                                                                    │
+├────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◆  History summarizer
+│  ● Keep the existing summarizer settings (no model is configured)
+│  ○ Choose a summarizer model
+│  ○ No summarizer: remove every summarizer model field
+│  ↑/↓ to navigate • Enter: confirm
+└
+│  ○ Keep the existing summarizer settings (no model is configured)
+│  ● Choose a summarizer model
+│  ○ No summarizer: remove every summarizer model field
+│  ↑/↓ to navigate • Enter: confirm
+└
+◇  History summarizer
+│  Choose a summarizer model
+│
+◆  Select a model for history_summarizer.model (the list goes by name, not by price)
+│
+│  Search: type to filter (e.g. haiku, flash, mini)…
+│  ● (none)
+│  ○ amazon-bedrock/amazon.nova-2-lite-v1:0
+│  ○ amazon-bedrock/amazon.nova-lite-v1:0
+│  ○ amazon-bedrock/amazon.nova-micro-v1:0
+│  ○ amazon-bedrock/amazon.nova-pro-v1:0
+│  ○ amazon-bedrock/anthropic.claude-fable-5
+│  ○ amazon-bedrock/anthropic.claude-fable-5-1
+│  ○ amazon-bedrock/anthropic.claude-fable-5-2
+│  ○ amazon-bedrock/anthropic.claude-haiku-4-5-20251001-v1:0
+│  ...
+│  ↑/↓ to select • Enter: confirm • Type: to search
+└
+--- exit killed at the time limit

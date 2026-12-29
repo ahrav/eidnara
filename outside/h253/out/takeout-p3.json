@@ -1,0 +1,555 @@
+{
+ "person": "p3",
+ "harness": "pi",
+ "way": 3,
+ "oldSession": "/data/tsw/tmp/h253.cpI0yr/p3/.pi/agent/sessions/--data-tsw-tmp-h253.cpI0yr-p3-work-shop--/2026-12-29T10-31-58-897Z_01a2c15b-58b0-72e5-8d25-3113a68fff8e.jsonl",
+ "began": "2026-12-29T10:37:24.308Z",
+ "steps": [
+  {
+   "step": "way 3 begins",
+   "at": "10:37:24",
+   "readme": "README, Taking Eidnara out and Removing what Eidnara stored"
+  },
+  {
+   "step": "before the way: processes",
+   "at": "10:37:24",
+   "processes": [],
+   "daemons": 0,
+   "sockets": [
+    "/data/tsw/tmp/h253.cpI0yr/p3/.local/share/eidnara/run/setup.sock"
+   ]
+  },
+  {
+   "step": "before the way: the harness's configuration",
+   "at": "10:37:24",
+   "files": {
+    "~/.pi/agent/settings.json": {
+     "text": "{\n  \"packages\": [\n    \"../../eidnara-install/node_modules/@eidnara/pi\"\n  ]\n}",
+     "linesThatNameTheProduct": 1
+    }
+   },
+   "linesThatNameTheProduct": 1,
+   "userFile": "~/.config/eidnara/eidnara.jsonc stands",
+   "profile": "the person's shell profile: export PATH=\"/data/tsw/tmp/h253.cpI0yr/p3/eidnara-install/node_modules/.bin:$PATH\" (README Install); the directory stands"
+  },
+  {
+   "step": "step 1: eidnara daemon stop",
+   "at": "10:37:24",
+   "typed": "eidnara daemon stop",
+   "exit": 0,
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  },
+  {
+   "step": "step 1: eidnara daemon status",
+   "at": "10:37:25",
+   "typed": "eidnara daemon status",
+   "exit": 1,
+   "said": "Daemon status: stopped (not_running)\nRemediation: run_daemon_start\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  },
+  {
+   "step": "step 2: pi list",
+   "at": "10:37:25",
+   "typed": "pi list",
+   "exit": 0,
+   "said": "User packages:\n  ../../eidnara-install/node_modules/@eidnara/pi\n    /data/tsw/tmp/h253.cpI0yr/p3/eidnara-install/node_modules/@eidnara/pi\n"
+  },
+  {
+   "step": "step 2: pi remove with the full path (the second line of pi list)",
+   "at": "10:37:25",
+   "typed": "pi remove /data/tsw/tmp/h253.cpI0yr/p3/eidnara-install/node_modules/@eidnara/pi",
+   "exit": 0,
+   "said": "Removing /data/tsw/tmp/h253.cpI0yr/p3/eidnara-install/node_modules/@eidnara/pi...\nRemoved /data/tsw/tmp/h253.cpI0yr/p3/eidnara-install/node_modules/@eidnara/pi\n"
+  },
+  {
+   "step": "step 2: pi list again",
+   "at": "10:37:25",
+   "typed": "pi list",
+   "exit": 0,
+   "said": "No packages installed.\n"
+  },
+  {
+   "step": "Removing what Eidnara stored: eidnara daemon status once more (go on only at stopped (not_running))",
+   "at": "10:37:25",
+   "typed": "eidnara daemon status",
+   "exit": 1,
+   "said": "Daemon status: stopped (not_running)\nRemediation: run_daemon_start\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  },
+  {
+   "step": "Removing what Eidnara stored: the four places of the list",
+   "at": "10:37:25",
+   "typed": "rm -rf \"$HOME/.local/share/eidnara\" \"$HOME/.local/share/search-families\" \"$HOME/.local/share/search-lifecycle\" \"$HOME/.local/share/.eidnara-coordination\"; rm -rf \"$TMPDIR\"/eidnara-*; echo removed",
+   "exit": 0,
+   "said": "removed\n"
+  },
+  {
+   "step": "step 4: delete the directory that you installed into",
+   "at": "10:37:26",
+   "typed": "rm -rf \"$HOME/eidnara-install\"; echo removed",
+   "exit": 0,
+   "said": "removed\n"
+  },
+  {
+   "step": "behind the way: processes",
+   "at": "10:37:26",
+   "processes": [],
+   "daemons": 0,
+   "sockets": []
+  },
+  {
+   "step": "behind the way: the harness's configuration",
+   "at": "10:37:26",
+   "files": {
+    "~/.pi/agent/settings.json": {
+     "text": "{\n  \"packages\": []\n}",
+     "linesThatNameTheProduct": 0
+    }
+   },
+   "linesThatNameTheProduct": 0,
+   "userFile": "~/.config/eidnara/eidnara.jsonc stands",
+   "profile": "the person's shell profile: export PATH=\"/data/tsw/tmp/h253.cpI0yr/p3/eidnara-install/node_modules/.bin:$PATH\" (README Install); the directory is gone"
+  },
+  {
+   "step": "scan of the disk: way3",
+   "at": "10:37:26",
+   "places": [
+    "harness sessions: Pi session files: 2 files, 1026452 bytes; 2 hold the person's words (42 typed sentences whole, 3685 bytes); words {\"zarquon\":47,\"quibblenote\":4,\"eidnara\":49,\"waitword\":2,\"quartz77\":4,\"SUMMARY-H253\":25}",
+    "harness configuration: Pi (~/.pi/agent): 3 files, 24 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "product settings: ~/.config/eidnara: 1 files, 324 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":2}",
+    "cache: npm (~/.npm): 717 files, 569473033 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "project: other files: 27 files, 26995 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "temporary directory: other: 584 files, 9697690 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":574}"
+   ]
+  },
+  {
+   "step": "the README names the settings beside the list: the user file's directory and the project's .eidnara; and npm's cache",
+   "at": "10:37:26",
+   "typed": "rm -rf \"$HOME/.config/eidnara\" \"$HOME/work/shop/.eidnara\"; npm cache clean --force 2>&1 | tail -n 2; echo removed",
+   "exit": 0,
+   "said": "npm warn using --force Recommended protections disabled.\nremoved\n"
+  },
+  {
+   "step": "scan of the disk: way3b",
+   "at": "10:37:26",
+   "places": [
+    "harness sessions: Pi session files: 2 files, 1026452 bytes; 2 hold the person's words (42 typed sentences whole, 3685 bytes); words {\"zarquon\":47,\"quibblenote\":4,\"eidnara\":49,\"waitword\":2,\"quartz77\":4,\"SUMMARY-H253\":25}",
+    "harness configuration: Pi (~/.pi/agent): 3 files, 24 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "cache: npm (~/.npm): 3 files, 166364 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "project: other files: 27 files, 26995 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "temporary directory: other: 585 files, 9701566 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":574}"
+   ]
+  },
+  {
+   "step": "way3-old: opened",
+   "at": "10:37:26",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "way3-old: a typed message in the old session",
+   "at": "10:37:28",
+   "typed": "Let us go on with the shop importer.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 304489,
+     "messages": 13,
+     "marks": {
+      "zarquon": 1,
+      "summary": 12,
+      "native": 0,
+      "block": 0,
+      "note": 0,
+      "wait": 1,
+      "eidnara": 2,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [],
+     "tools": 4,
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "refused-host": 2
+   },
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "way3-old: the harness's own compaction, once",
+   "at": "10:37:30",
+   "said": "{\"id\":\"h253-3\",\"type\":\"response\",\"command\":\"compact\",\"success\":true,\"data\":{\"summary\":\"NATIVE-SUMMARY-H253 The session went over several topic modules and one ledger word.\\n\\n---\\n\\n**Turn Context (split turn):**\\n\\nNATIVE-SUMMARY-H253 The session went over several topic modules and one ledger word.\",\"firstKeptEntryId\":\"b84b6813\",\"tokensBefore\":76125,\"estimatedTokensAfter\":26027,\"usage\":{\"input\":50699,\"output\":42,\"cacheRead\":0,\"cacheWrite\":0,\"totalTokens\":50741,\"cost\":{\"input\":0.0557689,\"output\":0.000231,\"cacheRead\":0,\"cacheWrite\":0,\"total\":0.0559999,\"totalFromProvider\":false}},\"details\":{\"readFiles\":[],\"modifiedFiles\":[]}}}",
+   "modelWasSent": [
+    {
+     "caller": "harness_compaction",
+     "bytes": 201434,
+     "messages": 1,
+     "marks": {
+      "zarquon": 1,
+      "summary": 12,
+      "native": 0,
+      "block": 0,
+      "note": 0,
+      "wait": 1,
+      "eidnara": 2,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [],
+     "tools": 0,
+     "reply": "NATIVE-SUMMARY-H253 The session went over several topic modules and one ledger word."
+    },
+    {
+     "caller": "harness_compaction",
+     "bytes": 1358,
+     "messages": 1,
+     "marks": {
+      "zarquon": 0,
+      "summary": 0,
+      "native": 0,
+      "block": 0,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 0,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [],
+     "tools": 0,
+     "reply": "NATIVE-SUMMARY-H253 The session went over several topic modules and one ledger word."
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "way3-old: a typed message behind the compaction",
+   "at": "10:37:31",
+   "typed": "And now the next step of the importer.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 105076,
+     "messages": 7,
+     "marks": {
+      "zarquon": 0,
+      "summary": 2,
+      "native": 2,
+      "block": 0,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 0,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [],
+     "tools": 4,
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {},
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "way3-old: closed",
+   "at": "10:37:31",
+   "allCallsOfThisSession": {
+    "refused-host": 3,
+    "conversation": 2,
+    "harness_compaction": 2
+   }
+  },
+  {
+   "step": "way3-new: opened",
+   "at": "10:37:32",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "way3-new: a first typed message in a new session of the same folder",
+   "at": "10:37:33",
+   "typed": "Hello again.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 6013,
+     "messages": 1,
+     "marks": {
+      "zarquon": 0,
+      "summary": 0,
+      "native": 0,
+      "block": 0,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 0,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [],
+     "tools": 4,
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "refused-host": 3
+   },
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "way3-new: closed",
+   "at": "10:37:33",
+   "allCallsOfThisSession": {
+    "refused-host": 3,
+    "conversation": 1
+   }
+  },
+  {
+   "step": "behind the sessions: processes (was a daemon started again?)",
+   "at": "10:37:33",
+   "processes": [],
+   "daemons": 0,
+   "sockets": []
+  },
+  {
+   "step": "calls that reached the scripted model between the way out and here, by caller",
+   "at": "10:37:33",
+   "quiet": {},
+   "old": {
+    "refused-host": 3,
+    "conversation": 2,
+    "harness_compaction": 2
+   },
+   "fresh": {
+    "refused-host": 3,
+    "conversation": 1
+   },
+   "readingsOfTheWaitingRule": 0
+  },
+  {
+   "step": "scan of the disk: way3-after-sessions",
+   "at": "10:37:33",
+   "places": [
+    "harness sessions: Pi session files: 3 files, 1042599 bytes; 2 hold the person's words (42 typed sentences whole, 3685 bytes); words {\"zarquon\":47,\"quibblenote\":4,\"eidnara\":53,\"waitword\":2,\"quartz77\":4,\"NATIVE-SUMMARY-H253\":2,\"SUMMARY-H253\":25}",
+    "harness configuration: Pi (~/.pi/agent): 3 files, 24 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "cache: npm (~/.npm): 3 files, 166364 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "project: other files: 27 files, 26995 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "temporary directory: other: 585 files, 9701566 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":574}"
+   ]
+  },
+  {
+   "step": "put back: the README's install into the same directory (package.json, npm install)",
+   "at": "10:39:26",
+   "said": "npm warn install-scripts 1 package has install scripts not yet covered by allowScripts:\nnpm warn install-scripts   msgpackr-extract@3.0.7 (install: node-gyp-build-optional-packages)\nnpm warn install-scripts\nnpm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.\nINSTALL-DONE p3 10:39:26 exit 0\n"
+  },
+  {
+   "step": "put back: pi install",
+   "at": "10:39:26",
+   "typed": "cd \"$HOME/eidnara-install\" && pi install \"$PWD/node_modules/@eidnara/pi\"",
+   "exit": 0,
+   "said": "Installing /data/tsw/tmp/h253.cpI0yr/p3/eidnara-install/node_modules/@eidnara/pi...\nInstalled /data/tsw/tmp/h253.cpI0yr/p3/eidnara-install/node_modules/@eidnara/pi\n"
+  },
+  {
+   "step": "put back: eidnara doctor --harness pi --force",
+   "at": "10:39:28",
+   "typed": "cd \"$HOME/eidnara-install\" && eidnara doctor --harness pi --force",
+   "exit": 0,
+   "said": "│\n◇  Running doctor for Pi…\n┌  Eidnara for Pi Doctor\n◆  PASS Pi 1.12.0 detected at /data/tsw/tmp/h253.cpI0yr/g/bin/pi\n◆  PASS Pi version meets minimum 1.8.0 requirement\n◆  PASS Pi 1.12.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy\n●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 d200807732add18bd6939438c118c28610036d1475235165633bd4163d3a656a)\n◆  PASS Pi settings found at /data/tsw/tmp/h253.cpI0yr/p3/.pi/agent/settings.json\n◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h253.cpI0yr/p3/eidnara-install/node_modules/@eidnara/pi\n▲  WARN No user eidnara.jsonc found at /data/tsw/tmp/h253.cpI0yr/p3/.config/eidnara/eidnara.jsonc\n●  INFO No project Eidnara config found at /data/tsw/tmp/h253.cpI0yr/p3/eidnara-install/.eidnara/eidnara.jsonc\n◆  PASS Pi Eidnara config loads successfully\n●  INFO Project: /data/tsw/tmp/h253.cpI0yr/p3/eidnara-install. Memory is kept under this path; another worktree or clone has its own.\n●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: no summarizer model is configured. One that was kept before stays.\n▲  WARN By the files that doctor reads: Memory extraction waits for a summarizer model. Messages that wait can expire after seven days; memories already saved are unaffected. Run `eidnara setup` and answer `Choose a summarizer model`. Restart for a new session.\n◆  PASS No conflicting Eidnara entries in Pi packages[]\n●  INFO No other Pi extensions listed in settings.json\n●  INFO No plugin log file yet at /data/tsw/tmp/h253.cpI0yr/t/p3/eidnara-1001/pi/eidnara.log\n●  INFO Daemon stopped (not_running). A harness starts it when a session needs it. Where one said that it did not start, its notice names the reason.\n│  Summary: PASS 7 / WARN 2 / FAIL 0\n◆  Wrote default Eidnara config to /data/tsw/tmp/h253.cpI0yr/p3/.config/eidnara/eidnara.jsonc\n│  Repair attempted; 1 item(s) changed. Re-running health checks.\n◆  PASS Pi 1.12.0 detected at /data/tsw/tmp/h253.cpI0yr/g/bin/pi\n◆  PASS Pi version meets minimum 1.8.0 requirement\n◆  PASS Pi 1.12.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy\n●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 d200807732add18bd6939438c118c28610036d1475235165633bd4163d3a656a)\n◆  PASS Pi settings found at /data/tsw/tmp/h253.cpI0yr/p3/.pi/agent/settings.json\n◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h253.cpI0yr/p3/eidnara-install/node_modules/@eidnara/pi\n◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h253.cpI0yr/p3/.config/eidnara/eidnara.jsonc\n●  INFO No project Eidnara config found at /data/tsw/tmp/h253.cpI0yr/p3/eidnara-install/.eidnara/eidnara.jsonc\n◆  PASS Pi Eidnara config loads successfully\n●  INFO Project: /data/tsw/tmp/h253.cpI0yr/p3/eidnara-install. Memory is kept under this path; another wo [cut at 3000 of 3988]"
+  },
+  {
+   "step": "put back: eidnara setup --harness pi (answered at a terminal)",
+   "at": "10:39:33",
+   "typed": "cd \"$HOME/eidnara-install\" && /usr/bin/bun /data/tsw/tmp/h253.cpI0yr/rig/auto.ts 150000 -- eidnara setup --harness pi",
+   "exit": 0,
+   "said": "┌  Eidnara setup\n◇  Configuring Pi (@eidnara/pi)…\n┌  Eidnara for Pi: Setup\n◇  Pi 1.12.0 detected at /data/tsw/tmp/h253.cpI0yr/g/bin/pi\n◇  Found 209 model choices\n◆  Configure Pi to load Eidnara?\n│  ● Yes / ○ No\n└\n◇  Configure Pi to load Eidnara?\n│  Yes\n◇  HistorySummarizer ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\n│                                                                                                                                                                                                  │\n│  The daemon uses this chain to fold history and sort stored statements under its own credentials.                                                                                                │\n│  When automatic capture is on, the harness uses the chain to read captured messages and replies                                                                                                  │\n│  after turns, to keep rules for later sessions. A small, inexpensive model works well here.                                                                                                      │\n│  A new choice is written to history_summarizer.model.                                                                                                                                            │\n│  Without a model no history is folded, and no memory is taken from what you say.                                                                                                                 │\n│                                                                                                                                                                                                  │\n│  Pi also tries text that is already queued and due when a TUI or RPC session opens, without waiting for it.                                                                                      │\n│  For OpenAI capture, Pi uses its ChatGPT login if the model is available there with that login, otherwise its OpenAI key where the model is listed; a refused request does not switch accounts.  │\n│  An Antigravity choice is saved as google/... and needs a Google credential, not an Antigravity login.                                                                                           │\n│                                                                                                                                                                                                  │\n├──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────╯\n◆  History summarizer\n│  ● Keep the existing summarizer settings (no model is configured)\n│  ○ Choose a summarizer model\n│  ○ No summarizer: remove every summarizer model field\n│  ↑/↓ to [cut at 3000 of 10792]"
+  },
+  {
+   "step": "put back: the harness's configuration",
+   "at": "10:39:33",
+   "files": {
+    "~/.pi/agent/settings.json": {
+     "text": "{\n  \"packages\": [\n    \"../../eidnara-install/node_modules/@eidnara/pi\"\n  ]\n}",
+     "linesThatNameTheProduct": 1
+    }
+   },
+   "linesThatNameTheProduct": 1,
+   "userFile": "~/.config/eidnara/eidnara.jsonc stands",
+   "profile": "the person's shell profile: export PATH=\"/data/tsw/tmp/h253.cpI0yr/p3/eidnara-install/node_modules/.bin:$PATH\" (README Install); the directory stands"
+  },
+  {
+   "step": "put back: eidnara daemon status (before a harness opens)",
+   "at": "10:39:33",
+   "typed": "eidnara daemon status",
+   "exit": 1,
+   "said": "Daemon status: stopped (not_running)\nRemediation: run_daemon_start\nVersions: release=0.1.0\n"
+  },
+  {
+   "step": "way3-back-old: opened",
+   "at": "10:39:33",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 26.3K (18%)"
+   ],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "way3-back-old: a typed message in the old session",
+   "at": "10:39:38",
+   "typed": "Let us go on with the shop importer.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 107017,
+     "messages": 9,
+     "marks": {
+      "zarquon": 0,
+      "summary": 2,
+      "native": 2,
+      "block": 0,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 0,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "todowrite"
+     ],
+     "tools": 5,
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "refused-host": 3,
+    "memory_capture": 1
+   },
+   "toldUnasked": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ],
+   "stderrTail": ""
+  },
+  {
+   "step": "way3-back-old: /eidnara-status",
+   "at": "10:39:42",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h253.cpI0yr/p3/work/shop\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  },
+  {
+   "step": "way3-back-old: /eidnara-memory-mark list",
+   "at": "10:39:46",
+   "said": "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h253.cpI0yr/p3/work/shop has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
+  },
+  {
+   "step": "way3-back-old: closed",
+   "at": "10:39:46",
+   "allCallsOfThisSession": {
+    "refused-host": 3,
+    "conversation": 1,
+    "memory_capture": 1
+   }
+  },
+  {
+   "step": "way3-back-new: opened",
+   "at": "10:39:46",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "way3-back-new: a first typed message in a new session of the same folder",
+   "at": "10:39:48",
+   "typed": "Hello again.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 17712,
+     "messages": 3,
+     "marks": {
+      "zarquon": 0,
+      "summary": 0,
+      "native": 0,
+      "block": 2,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "tools": 9,
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "refused-host": 3,
+    "memory_capture": 1
+   },
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "way3-back-new: /eidnara-memory-mark list",
+   "at": "10:39:52",
+   "said": "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h253.cpI0yr/p3/work/shop has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
+  },
+  {
+   "step": "way3-back-new: closed",
+   "at": "10:39:53",
+   "allCallsOfThisSession": {
+    "refused-host": 3,
+    "conversation": 1,
+    "memory_capture": 1
+   }
+  },
+  {
+   "step": "put back: eidnara daemon status (behind the sessions)",
+   "at": "10:39:53",
+   "typed": "eidnara daemon status",
+   "exit": 0,
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 0, paused 0, prepared 0; sampled 16 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 0, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (no_required_consumer)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: warn (no_required_consumer)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=eea66b121b1f3bb85012aea25fb091b5a4fcca8a86922cfd5bdd91e58fcafc3b context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  },
+  {
+   "step": "put back: eidnara doctor --harness pi",
+   "at": "10:39:54",
+   "typed": "cd \"$HOME/eidnara-install\" && eidnara doctor --harness pi",
+   "exit": 0,
+   "said": "│\n◇  Running doctor for Pi…\n┌  Eidnara for Pi Doctor\n◆  PASS Pi 1.12.0 detected at /data/tsw/tmp/h253.cpI0yr/g/bin/pi\n◆  PASS Pi version meets minimum 1.8.0 requirement\n◆  PASS Pi 1.12.0 and the Node.js that runs it are, file by file, what the daemon's own Pi calls need. A session on it gives the daemon a copy\n●  INFO Eidnara for Pi CLI v0.1.0 (eidnara-host SHA-256 d200807732add18bd6939438c118c28610036d1475235165633bd4163d3a656a)\n◆  PASS Pi settings found at /data/tsw/tmp/h253.cpI0yr/p3/.pi/agent/settings.json\n◆  PASS @eidnara/pi is registered at /data/tsw/tmp/h253.cpI0yr/p3/eidnara-install/node_modules/@eidnara/pi\n◆  PASS user eidnara.jsonc is valid JSONC: /data/tsw/tmp/h253.cpI0yr/p3/.config/eidnara/eidnara.jsonc\n●  INFO No project Eidnara config found at /data/tsw/tmp/h253.cpI0yr/p3/eidnara-install/.eidnara/eidnara.jsonc\n◆  PASS Pi Eidnara config loads successfully\n●  INFO Project: /data/tsw/tmp/h253.cpI0yr/p3/eidnara-install. Memory is kept under this path; another worktree or clone has its own.\n●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.\n◆  PASS No conflicting Eidnara entries in Pi packages[]\n●  INFO No other Pi extensions listed in settings.json\n●  INFO Log file: /data/tsw/tmp/h253.cpI0yr/t/p3/eidnara-1001/pi/eidnara.log (9 KB)\n●  INFO Last plugin log line: [2026-12-29T10:39:52.994Z] fact connection_let_go {\"how\":\"release\"}\n◆  PASS Daemon check readiness.storage: pass (healthy)\n│  Summary: PASS 9 / WARN 0 / FAIL 0\n└  Doctor complete\n\n"
+  },
+  {
+   "step": "put back: processes",
+   "at": "10:39:54",
+   "processes": [],
+   "daemons": 0,
+   "sockets": [
+    "/data/tsw/tmp/h253.cpI0yr/p3/.local/share/eidnara/run/setup.sock"
+   ]
+  },
+  {
+   "step": "scan of the disk: way3-back",
+   "at": "10:39:55",
+   "places": [
+    "install directory: 8825 files, 855156012 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "data root: eidnara: 1534 files, 927756115 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":23054}",
+    "data root: .eidnara-coordination: 3 files, 2282 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":4}",
+    "harness sessions: Pi session files: 4 files, 1064777 bytes; 2 hold the person's words (42 typed sentences whole, 3685 bytes); words {\"zarquon\":47,\"quibblenote\":4,\"eidnara\":60,\"waitword\":2,\"quartz77\":4,\"NATIVE-SUMMARY-H253\":2,\"SUMMARY-H253\":25}",
+    "harness configuration: Pi (~/.pi/agent): 3 files, 80 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":2}",
+    "product settings: ~/.config/eidnara: 1 files, 324 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":2}",
+    "cache: npm (~/.npm): 719 files, 569639081 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "project: other files: 27 files, 26995 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "temporary directory: eidnara-*: 1 files, 9344 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":108}",
+    "temporary directory: other: 585 files, 9701566 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":574}"
+   ]
+  }
+ ],
+ "ended": "2026-12-29T10:39:55.684Z"
+}

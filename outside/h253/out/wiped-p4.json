@@ -1,0 +1,64 @@
+{
+ "person": "p4",
+ "steps": [
+  {
+   "step": "the user file",
+   "at": "11:06:44",
+   "mtime": "2026-12-29T11:04:33.200Z"
+  },
+  {
+   "step": "eidnara daemon stop",
+   "at": "11:06:44",
+   "typed": "eidnara daemon stop",
+   "exit": 0,
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  },
+  {
+   "step": "eidnara daemon status",
+   "at": "11:06:44",
+   "typed": "eidnara daemon status",
+   "exit": 1,
+   "said": "Daemon status: stopped (not_running)\nRemediation: run_daemon_start\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  },
+  {
+   "step": "the four places of the README's list, deleted",
+   "at": "11:06:44",
+   "typed": "rm -rf \"$HOME/.local/share/eidnara\" \"$HOME/.local/share/search-families\" \"$HOME/.local/share/search-lifecycle\" \"$HOME/.local/share/.eidnara-coordination\"; rm -rf \"$TMPDIR\"/eidnara-*; ls -A \"$HOME/.local/share\"",
+   "exit": 0,
+   "said": ""
+  },
+  {
+   "step": "wiped-new",
+   "at": "11:07:35",
+   "typed": "Good day.",
+   "capturesThatHoldTheWord": 0,
+   "extractorSaid": [
+    "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "blockHoldsTheWord": false,
+   "list": "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h253.cpI0yr/p4/work/shop has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
+  },
+  {
+   "step": "wiped-old",
+   "at": "11:08:23",
+   "typed": "One more step.",
+   "capturesThatHoldTheWord": 0,
+   "extractorSaid": [
+    "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "blockHoldsTheWord": false,
+   "list": "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h253.cpI0yr/p4/work/shop has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
+  },
+  {
+   "step": "wiped-new2",
+   "at": "11:09:11",
+   "typed": "Good night.",
+   "capturesThatHoldTheWord": 0,
+   "extractorSaid": [
+    "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "blockHoldsTheWord": false,
+   "list": "[notify] ## Eidnara Memory\n\n/data/tsw/tmp/h253.cpI0yr/p4/work/shop has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
+  }
+ ]
+}

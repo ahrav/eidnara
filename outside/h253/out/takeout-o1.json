@@ -1,0 +1,484 @@
+{
+ "person": "o1",
+ "harness": "opencode",
+ "way": 1,
+ "oldSession": "ses_d3ea61727ffeEQdNqTdhxEwdqN",
+ "began": "2026-12-29T10:37:24.308Z",
+ "steps": [
+  {
+   "step": "way 1 begins",
+   "at": "10:37:24",
+   "readme": "no section: the plugin is taken out of the harness as any plugin is"
+  },
+  {
+   "step": "before the way: processes",
+   "at": "10:37:24",
+   "processes": [],
+   "daemons": 0,
+   "sockets": [
+    "/data/tsw/tmp/h253.cpI0yr/o1/.local/share/eidnara/run/setup.sock"
+   ]
+  },
+  {
+   "step": "before the way: the harness's configuration",
+   "at": "10:37:24",
+   "files": {
+    "~/.config/opencode/opencode.json": {
+     "text": "{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"plugin\": [\"file:///data/tsw/tmp/h253.cpI0yr/o1/eidnara-install/node_modules/@eidnara/opencode\"],\"compaction\": {\"auto\":false,\"prune\": false}\n}\n",
+     "linesThatNameTheProduct": 1
+    },
+    "~/.config/opencode/tui.jsonc": {
+     "text": "{\n  \"plugin\": [\n    \"file:///data/tsw/tmp/h253.cpI0yr/o1/eidnara-install/node_modules/@eidnara/opencode\"\n  ]\n}\n",
+     "linesThatNameTheProduct": 1
+    },
+    "~/.config/opencode/package.json": {
+     "text": "{\n  \"dependencies\": {\n    \"@opencode-ai/plugin\": \"1.19.6\"\n  }\n}\n",
+     "linesThatNameTheProduct": 0
+    }
+   },
+   "linesThatNameTheProduct": 2,
+   "userFile": "~/.config/eidnara/eidnara.jsonc stands",
+   "profile": "the person's shell profile: export PATH=\"/data/tsw/tmp/h253.cpI0yr/o1/eidnara-install/node_modules/.bin:$PATH\" (README Install); the directory stands"
+  },
+  {
+   "step": "edited ~/.config/opencode/opencode.json: the entry that names @eidnara/opencode deleted",
+   "at": "10:37:24",
+   "before": "{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"plugin\": [\"file:///data/tsw/tmp/h253.cpI0yr/o1/eidnara-install/node_modules/@eidnara/opencode\"],\"compaction\": {\"auto\":false,\"prune\": false}\n}\n",
+   "after": "{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\n  \"compaction\": {\n    \"auto\": false,\n    \"prune\": false\n  }\n}\n"
+  },
+  {
+   "step": "edited ~/.config/opencode/tui.jsonc: the entry that names @eidnara/opencode deleted",
+   "at": "10:37:24",
+   "before": "{\n  \"plugin\": [\n    \"file:///data/tsw/tmp/h253.cpI0yr/o1/eidnara-install/node_modules/@eidnara/opencode\"\n  ]\n}\n",
+   "after": "{}\n"
+  },
+  {
+   "step": "behind the way: processes",
+   "at": "10:37:24",
+   "processes": [],
+   "daemons": 0,
+   "sockets": [
+    "/data/tsw/tmp/h253.cpI0yr/o1/.local/share/eidnara/run/setup.sock"
+   ]
+  },
+  {
+   "step": "behind the way: the harness's configuration",
+   "at": "10:37:24",
+   "files": {
+    "~/.config/opencode/opencode.json": {
+     "text": "{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\n  \"compaction\": {\n    \"auto\": false,\n    \"prune\": false\n  }\n}\n",
+     "linesThatNameTheProduct": 0
+    },
+    "~/.config/opencode/tui.jsonc": {
+     "text": "{}\n",
+     "linesThatNameTheProduct": 0
+    },
+    "~/.config/opencode/package.json": {
+     "text": "{\n  \"dependencies\": {\n    \"@opencode-ai/plugin\": \"1.19.6\"\n  }\n}\n",
+     "linesThatNameTheProduct": 0
+    }
+   },
+   "linesThatNameTheProduct": 0,
+   "userFile": "~/.config/eidnara/eidnara.jsonc stands",
+   "profile": "the person's shell profile: export PATH=\"/data/tsw/tmp/h253.cpI0yr/o1/eidnara-install/node_modules/.bin:$PATH\" (README Install); the directory stands"
+  },
+  {
+   "step": "scan of the disk: way1",
+   "at": "10:37:26",
+   "places": [
+    "install directory: 8825 files, 855156012 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "data root: eidnara: 74 files, 1010286669 bytes; 44 hold the person's words (413 typed sentences whole, 36265 bytes); words {\"zarquon\":448,\"waitword\":23,\"quibblenote\":6,\"quartz77\":17,\"SUMMARY-H253\":199,\"eidnara\":25622}",
+    "data root: .eidnara-coordination: 3 files, 92727 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":66}",
+    "harness sessions: OpenCode data (opencode.db and beside): 90 files, 7000217 bytes; 2 hold the person's words (193 typed sentences whole, 16860 bytes); words {\"eidnara\":389,\"zarquon\":202,\"waitword\":6,\"quibblenote\":13,\"quartz77\":2}",
+    "harness configuration: OpenCode (~/.config/opencode): 3654 files, 55786813 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "product settings: ~/.config/eidnara: 1 files, 324 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":2}",
+    "cache: npm (~/.npm): 733 files, 579578615 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "cache: ~/.cache: 1 files, 7524100 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "project: other files: 28 files, 27034 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "temporary directory: eidnara-*: 1 files, 187994 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":1000}",
+    "temporary directory: other: 544 files, 14773704 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "home: other: 61 files, 4274828 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":489}"
+   ]
+  },
+  {
+   "step": "way1-old: opened",
+   "at": "10:37:26",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "way1-old: a typed message in the old session",
+   "at": "10:37:29",
+   "typed": "Let us go on with the shop importer.",
+   "answered": "",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 980044,
+     "messages": 71,
+     "eidnaraTools": [],
+     "tools": 0,
+     "reply": ""
+    }
+   ],
+   "otherCalls": {},
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "way1-old: the harness's own compaction, once",
+   "at": "10:37:30",
+   "said": "200 true",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 894570,
+     "messages": 1,
+     "eidnaraTools": [],
+     "tools": 0,
+     "reply": ""
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "way1-old: a typed message behind the compaction",
+   "at": "10:37:32",
+   "typed": "And now the next step of the importer.",
+   "answered": "",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 980128,
+     "messages": 71,
+     "eidnaraTools": [],
+     "tools": 0,
+     "reply": ""
+    }
+   ],
+   "otherCalls": {},
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "way1-old: closed",
+   "at": "10:37:32",
+   "allCallsOfThisSession": {
+    "refused-too-long": 3
+   }
+  },
+  {
+   "step": "way1-new: opened",
+   "at": "10:37:33",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "way1-new: a first typed message in a new session of the same folder",
+   "at": "10:37:36",
+   "typed": "Hello again.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 32070,
+     "messages": 1,
+     "marks": {
+      "zarquon": 0,
+      "summary": 0,
+      "native": 0,
+      "block": 0,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 0,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "todowrite"
+     ],
+     "tools": 11,
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "title": 1
+   },
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "way1-new: closed",
+   "at": "10:37:36",
+   "allCallsOfThisSession": {
+    "title": 1,
+    "conversation": 1
+   }
+  },
+  {
+   "step": "behind the sessions: processes (was a daemon started again?)",
+   "at": "10:37:36",
+   "processes": [],
+   "daemons": 0,
+   "sockets": [
+    "/data/tsw/tmp/h253.cpI0yr/o1/.local/share/eidnara/run/setup.sock"
+   ]
+  },
+  {
+   "step": "calls that reached the scripted model between the way out and here, by caller",
+   "at": "10:37:36",
+   "quiet": {},
+   "old": {
+    "refused-too-long": 3
+   },
+   "fresh": {
+    "title": 1,
+    "conversation": 1
+   },
+   "readingsOfTheWaitingRule": 0
+  },
+  {
+   "step": "scan of the disk: way1-after-sessions",
+   "at": "10:37:38",
+   "places": [
+    "install directory: 8825 files, 855156012 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "data root: eidnara: 74 files, 1010286669 bytes; 44 hold the person's words (413 typed sentences whole, 36265 bytes); words {\"zarquon\":448,\"waitword\":23,\"quibblenote\":6,\"quartz77\":17,\"SUMMARY-H253\":199,\"eidnara\":25622}",
+    "data root: .eidnara-coordination: 3 files, 92727 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":66}",
+    "harness sessions: OpenCode data (opencode.db and beside): 90 files, 7467960 bytes; 2 hold the person's words (237 typed sentences whole, 20713 bytes); words {\"eidnara\":370,\"zarquon\":241,\"waitword\":9,\"quibblenote\":13,\"quartz77\":2}",
+    "harness configuration: OpenCode (~/.config/opencode): 3654 files, 55786813 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "product settings: ~/.config/eidnara: 1 files, 324 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":2}",
+    "cache: npm (~/.npm): 733 files, 579578615 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "cache: ~/.cache: 1 files, 7524100 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "project: other files: 28 files, 27034 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "temporary directory: eidnara-*: 1 files, 187994 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":1000}",
+    "temporary directory: other: 544 files, 14773704 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "home: other: 61 files, 4274828 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":489}"
+   ]
+  },
+  {
+   "step": "put back: eidnara setup --harness opencode (answered at a terminal)",
+   "at": "10:37:41",
+   "typed": "cd \"$HOME/eidnara-install\" && /usr/bin/bun /data/tsw/tmp/h253.cpI0yr/rig/auto.ts 150000 -- eidnara setup --harness opencode",
+   "exit": 0,
+   "said": "┌  Eidnara setup\n◇  Configuring OpenCode (@eidnara/opencode)…\n┌  Eidnara — Setup\n◇  OpenCode 1.19.6 detected\n◇  Found 192 models\n◇  HistorySummarizer ────────────────────────────────────────────────────────────────────────────────╮\n│                                                                                                    │\n│  The daemon uses this chain to fold history and sort stored statements under its own credentials.  │\n│  When automatic capture is on, the harness uses the chain to read captured messages and replies    │\n│  after turns, to keep rules for later sessions. A small, inexpensive model works well here.        │\n│  A new choice is written to history_summarizer.model.                                              │\n│                                                                                                    │\n├────────────────────────────────────────────────────────────────────────────────────────────────────╯\n◆  History summarizer\n│  ● Keep the existing summarizer chain (amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) (recommended)\n│  ○ Choose a summarizer model\n│  ○ No summarizer: remove every summarizer model field\n│  ↑/↓ to navigate • Enter: confirm\n└\n◇  History summarizer\n│  Keep the existing summarizer chain (amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) (recommended)\n│  Pasted blocks: memory.pasted_text.enabled is off in /data/tsw/tmp/h253.cpI0yr/o1/.config/eidnara/eidnara.jsonc, and setup leaves it so. `eidnara doctor` says whether they can be kept.\n◆  Enable context_researcher?\n│  ○ Yes / ● No\n└\n◇  Enable context_researcher?\n│  No\n●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n●  /data/tsw/tmp/h253.cpI0yr/o1/.config/eidnara/eidnara.jsonc holds your answers already and stays as it is.\n◆  OpenCode config is in place: /data/tsw/tmp/h253.cpI0yr/o1/.config/opencode/opencode.json\n●  OpenCode compaction.auto=false and compaction.prune=false (Eidnara folds; OpenCode's compaction would interfere)\n◆  TUI sidebar plugin added to tui.jsonc\n│  Read back: /data/tsw/tmp/h253.cpI0yr/o1/.config/eidnara/eidnara.jsonc → Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0); /data/tsw/tmp/h253.cpI0yr/o1/.config/opencode/opencode.json → compaction.auto=false, compaction.prune=false\n●  Written, restart required: OpenCode reads these files at startup.\n◇  Configuration ────────────────────────────────────────────────────────────────────────────────────────────────────────────────╮\n│                                                                                                                                │\n│  Plugin: @eidnara/opencode                                                                                                     │\n│  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)                  │\n│  Compaction: OpenCode compaction.auto [cut at 3000 of 4313]"
+  },
+  {
+   "step": "put back: the harness's configuration",
+   "at": "10:37:41",
+   "files": {
+    "~/.config/opencode/opencode.json": {
+     "text": "{\n  \"$schema\": \"https://opencode.ai/config.json\",\n  \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\n  \"compaction\": {\n    \"auto\": false,\n    \"prune\": false\n  },\"plugin\": [\"file:///data/tsw/tmp/h253.cpI0yr/o1/eidnara-install/node_modules/@eidnara/opencode\"]\n}\n",
+     "linesThatNameTheProduct": 1
+    },
+    "~/.config/opencode/tui.jsonc": {
+     "text": "{\"plugin\": [\"file:///data/tsw/tmp/h253.cpI0yr/o1/eidnara-install/node_modules/@eidnara/opencode\"]}\n",
+     "linesThatNameTheProduct": 1
+    },
+    "~/.config/opencode/package.json": {
+     "text": "{\n  \"dependencies\": {\n    \"@opencode-ai/plugin\": \"1.19.6\"\n  }\n}\n",
+     "linesThatNameTheProduct": 0
+    }
+   },
+   "linesThatNameTheProduct": 2,
+   "userFile": "~/.config/eidnara/eidnara.jsonc stands",
+   "profile": "the person's shell profile: export PATH=\"/data/tsw/tmp/h253.cpI0yr/o1/eidnara-install/node_modules/.bin:$PATH\" (README Install); the directory stands"
+  },
+  {
+   "step": "put back: eidnara daemon status (before a harness opens)",
+   "at": "10:37:41",
+   "typed": "eidnara daemon status",
+   "exit": 0,
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 45, leased 0, retrying 7, paused 0, prepared 0; oldest 6 min; sampled 29 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 95, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=eea66b121b1f3bb85012aea25fb091b5a4fcca8a86922cfd5bdd91e58fcafc3b context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  },
+  {
+   "step": "way1-back-old: opened",
+   "at": "10:37:42",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "way1-back-old: a typed message in the old session",
+   "at": "10:37:47",
+   "typed": "Let us go on with the shop importer.",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"What did we do so far?\":\n\n[1] [memory] score=0.33 id=mem_0e1a0b17521b931f625f6233628a8194 category=PROJECT_RULES match=lexical\nUser stated: In this project we always run the docs build with the zarquon19 profile before a merge.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"msg_2c159fe4f001LeyI1Bgn5OQm11\",\"model\":\"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\",\"quote\":\"In this project we always run the docs build",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 254204,
+     "messages": 9,
+     "marks": {
+      "zarquon": 22,
+      "summary": 13,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "wait": 1,
+      "eidnara": 45,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "tools": 15,
+     "reply": "tool eidnara_search"
+    },
+    {
+     "caller": "conversation",
+     "bytes": 260736,
+     "messages": 11,
+     "marks": {
+      "zarquon": 42,
+      "summary": 13,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "wait": 1,
+      "eidnara": 46,
+      "toolUse": 1,
+      "toolResult": 1
+     },
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "tools": 15,
+     "reply": "TOOL SAID: §72§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"What did we do s [cut at 160 of 611]"
+    }
+   ],
+   "otherCalls": {
+    "history_summarizer": 1,
+    "memory_capture": 5
+   },
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "way1-back-old: /eidnara-status",
+   "at": "10:37:47",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 63,551 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 61\n- HistorySegments: 13\n- Pending: 0 drops, 72 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 37 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h253.cpI0yr/o1/.config/eidnara/eidnara.jsonc; session ses_d3ea6172 (last active 1s ago): 13 history_segments, coverage ordinal 61, boundary present, 0 pending drops, 72 tags, pending m1 delta false, last history_summarizer: fire seq 10 awaiting_producer, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h253.cpI0yr/o1/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h253.cpI0yr/o1/.config/eidnara/eidnara.jsonc\n- Context: 63.6k / 150k usable (42.4%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Last summary #10 (pressure path): in flight\n- Waited to start 0.0s, ran unknown, sat unactivated unknown\n- Publish to activation: max 272.7s over 6 (0.4s, 0.4s, 1.1s, 3.0s, 127.4s, 272.7s), 0 pending\n- Firings 10, published 9, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- Pass reasons: HARD coverage_fold ×1, HARD epoch_change ×4, HARD first_render ×1, SOFT coverage_fold ×4, SOFT+ - ×27\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 45,173 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h253.cpI0yr/o1/work/shop\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 28 messages wait to be read for memory, the oldest since Dec 29, 2026, 10:35 AM. A long one counts as several.\n\n### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 10:30 AM\n- Summaries of this session: 9 calls, 417,284 tokens read, 1,948 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+  },
+  {
+   "step": "way1-back-old: /eidnara-memory-mark list",
+   "at": "10:37:47",
+   "said": "Eidnara Memory\n\n21 memories of /data/tsw/tmp/h253.cpI0yr/o1/work/shop, page 1 of 7.\n\n- mem_00967cc148224c41a4ce0e3d1370b82f\n  block: User stated: In this project the waitword99 gate stays closed on a Friday.\n- mem_6802f0df3bcddfeb2bb5df4b7001617b\n  block: User stated: In this project we always run the quota report with the zarquon20 profile bef…\n- mem_0e1a0b17521b931f625f6233628a8194\n  block: User stated: In this project we always run the docs build with the zarquon19 profile befor…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "way1-back-old: closed",
+   "at": "10:37:48",
+   "allCallsOfThisSession": {
+    "history_summarizer": 2,
+    "conversation": 2,
+    "memory_capture": 5
+   }
+  },
+  {
+   "step": "way1-back-new: opened",
+   "at": "10:37:48",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "way1-back-new: a first typed message in a new session of the same folder",
+   "at": "10:37:51",
+   "typed": "Hello again.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 54193,
+     "messages": 1,
+     "marks": {
+      "zarquon": 20,
+      "summary": 0,
+      "native": 0,
+      "block": 6,
+      "note": 0,
+      "wait": 1,
+      "eidnara": 43,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "eidnara_search",
+      "todowrite"
+     ],
+     "tools": 15,
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "title": 1,
+    "memory_capture": 5
+   },
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "way1-back-new: /eidnara-memory-mark list",
+   "at": "10:37:51",
+   "said": "Eidnara Memory\n\n21 memories of /data/tsw/tmp/h253.cpI0yr/o1/work/shop, page 1 of 7.\n\n- mem_00967cc148224c41a4ce0e3d1370b82f\n  block: User stated: In this project the waitword99 gate stays closed on a Friday.\n- mem_6802f0df3bcddfeb2bb5df4b7001617b\n  block: User stated: In this project we always run the quota report with the zarquon20 profile bef…\n- mem_0e1a0b17521b931f625f6233628a8194\n  block: User stated: In this project we always run the docs build with the zarquon19 profile befor…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "way1-back-new: closed",
+   "at": "10:37:52",
+   "allCallsOfThisSession": {
+    "title": 1,
+    "conversation": 1,
+    "memory_capture": 5
+   }
+  },
+  {
+   "step": "put back: eidnara daemon status (behind the sessions)",
+   "at": "10:37:52",
+   "typed": "eidnara daemon status",
+   "exit": 0,
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 45, leased 0, retrying 7, paused 0, prepared 0; oldest 6 min; sampled 10 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 95, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=eea66b121b1f3bb85012aea25fb091b5a4fcca8a86922cfd5bdd91e58fcafc3b context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  },
+  {
+   "step": "put back: eidnara doctor --harness opencode",
+   "at": "10:37:53",
+   "typed": "cd \"$HOME/eidnara-install\" && eidnara doctor --harness opencode",
+   "exit": 0,
+   "said": "│\n◇  Running doctor for OpenCode…\n┌  Eidnara Doctor\n◆  PASS OpenCode 1.19.6 installed\n◆  PASS OpenCode version meets minimum 1.15.0 requirement\n◆  PASS OpenCode reports version 1.19.6, the release the daemon's harness closure pins\n●  Eidnara CLI v0.1.0 (eidnara-host SHA-256 d200807732add18bd6939438c118c28610036d1475235165633bd4163d3a656a)\n◆  PASS OpenCode config: /data/tsw/tmp/h253.cpI0yr/o1/.config/opencode/opencode.json\n◆  PASS Eidnara user config: /data/tsw/tmp/h253.cpI0yr/o1/.config/eidnara/eidnara.jsonc\n◆  PASS Eidnara user eidnara.jsonc parses as valid JSONC\n◆  PASS Eidnara config loads successfully\n◆  PASS Plugin registered in opencode.json (file:///data/tsw/tmp/h253.cpI0yr/o1/eidnara-install/node_modules/@eidnara/opencode)\n●  Project: /data/tsw/tmp/h253.cpI0yr/o1/eidnara-install. Memory is kept under this path; another worktree or clone has its own.\n●  Fold authority: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n●  A running Eidnara daemon applies a changed fold authority at a session's next quiescent bind; while another OpenCode instance holds the session, restart other OpenCode instances. If an OpenCode instance started the daemon from a different configuration root, run `eidnara daemon restart`.\n●  Compaction check: file-based; the running server's resolved config may differ — `opencode debug config` is authoritative\n◆  PASS No conflicts detected (compaction, DCP, OMO hooks)\n●  Pasted blocks, by the files that doctor reads: no new one is kept. With memory.pasted_text.enabled: true in your user configuration, fenced blocks of new messages can be kept for search. One that was kept before stays.\n◆  PASS TUI sidebar plugin registered in tui.jsonc (file:///data/tsw/tmp/h253.cpI0yr/o1/eidnara-install/node_modules/@eidnara/opencode)\n●  Log file: /data/tsw/tmp/h253.cpI0yr/t/o1/eidnara-1001/opencode/eidnara.log (199 KB)\n◆  PASS Daemon check readiness.storage: pass (healthy)\n│  Summary: PASS 11 / WARN 0 / FAIL 0\n└  Everything looks good! ✨\n\n"
+  },
+  {
+   "step": "put back: processes",
+   "at": "10:37:53",
+   "processes": [],
+   "daemons": 0,
+   "sockets": [
+    "/data/tsw/tmp/h253.cpI0yr/o1/.local/share/eidnara/run/setup.sock"
+   ]
+  },
+  {
+   "step": "scan of the disk: way1-back",
+   "at": "10:37:55",
+   "places": [
+    "install directory: 8825 files, 855156012 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "data root: eidnara: 76 files, 1010676207 bytes; 46 hold the person's words (238 typed sentences whole, 20731 bytes); words {\"zarquon\":238,\"waitword\":13,\"quibblenote\":6,\"quartz77\":5,\"SUMMARY-H253\":55,\"eidnara\":25452}",
+    "data root: .eidnara-coordination: 3 files, 99796 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":75}",
+    "harness sessions: OpenCode data (opencode.db and beside): 134 files, 7699305 bytes; 2 hold the person's words (1201 typed sentences whole, 104597 bytes); words {\"eidnara\":1104,\"zarquon\":1175,\"waitword\":44,\"quibblenote\":11,\"quartz77\":2}",
+    "harness configuration: OpenCode (~/.config/opencode): 3654 files, 55787006 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":4}",
+    "product settings: ~/.config/eidnara: 1 files, 324 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":2}",
+    "cache: npm (~/.npm): 733 files, 579578615 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "cache: ~/.cache: 1 files, 7524100 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "project: other files: 28 files, 27034 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "temporary directory: eidnara-*: 1 files, 203892 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":1080}",
+    "temporary directory: other: 544 files, 14773704 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}",
+    "home: other: 61 files, 4274828 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {\"eidnara\":489}"
+   ]
+  }
+ ],
+ "ended": "2026-12-29T10:37:55.154Z"
+}

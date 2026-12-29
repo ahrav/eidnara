@@ -1,0 +1,91 @@
+{
+ "person": "o2",
+ "harness": "opencode",
+ "what": "fork",
+ "began": "2026-12-29T11:00:10.391Z",
+ "steps": [
+  {
+   "step": "fork: opened",
+   "at": "11:00:11",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "fork from the 12th prompt from the end",
+   "at": "11:00:11",
+   "said": "HTTP 200: ses_d3ea4ad83ffe8M6msZkAlySsQW at msg_2c15e9433001n6cPG2PoSg3FRR -> ses_d3e8ad4bcffer2TumYkQUqRcEk; 41 user messages"
+  },
+  {
+   "step": "the fork: a typed message",
+   "at": "11:00:13",
+   "typed": "Let us go on with the shop importer.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 782772,
+     "messages": 63,
+     "marks": {
+      "zarquon": 35,
+      "summary": 0,
+      "native": 0,
+      "block": 0,
+      "note": 2,
+      "wait": 1,
+      "eidnara": 4,
+      "toolUse": 2,
+      "toolResult": 2
+     },
+     "tools": "bash,edit,glob,grep,question,read,skill,task,todowrite,webfetch,write",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {},
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "fork: compact",
+   "at": "11:00:13",
+   "said": "200 true"
+  },
+  {
+   "step": "the fork behind its compaction: a typed message",
+   "at": "11:00:15",
+   "typed": "And the next step.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 81696,
+     "messages": 7,
+     "marks": {
+      "zarquon": 0,
+      "summary": 0,
+      "native": 0,
+      "block": 0,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 1,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "tools": "bash,edit,glob,grep,question,read,skill,task,todowrite,webfetch,write",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {},
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "fork: closed",
+   "at": "11:00:16",
+   "stderrAtClose": "",
+   "allCalls": {
+    "conversation": 3
+   }
+  }
+ ],
+ "ended": "2026-12-29T11:00:16.041Z"
+}

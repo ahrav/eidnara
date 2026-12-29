@@ -1,0 +1,102 @@
+{
+ "person": "p3",
+ "harness": "pi",
+ "what": "short",
+ "began": "2026-12-29T10:47:34.829Z",
+ "steps": [
+  {
+   "step": "pi remove",
+   "at": "10:47:35",
+   "typed": "pi remove \"$HOME/eidnara-install/node_modules/@eidnara/pi\"; pi list",
+   "exit": 0,
+   "said": "Removing /data/tsw/tmp/h253.cpI0yr/p3/eidnara-install/node_modules/@eidnara/pi...\nRemoved /data/tsw/tmp/h253.cpI0yr/p3/eidnara-install/node_modules/@eidnara/pi\nNo packages installed.\n"
+  },
+  {
+   "step": "short-old: opened",
+   "at": "10:47:35",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "the week's short session (ten rules, one note), the plugin out: a typed message",
+   "at": "10:47:37",
+   "typed": "Let us look at the linter next.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 8632,
+     "messages": 27,
+     "marks": {
+      "zarquon": 10,
+      "summary": 0,
+      "native": 0,
+      "block": 0,
+      "note": 2,
+      "wait": 0,
+      "eidnara": 2,
+      "toolUse": 1,
+      "toolResult": 1
+     },
+     "tools": "read,bash,edit,write",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "refused-host": 2
+   },
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "short-old: the harness's own compaction",
+   "at": "10:47:38",
+   "said": "{\"id\":\"h253-3\",\"type\":\"response\",\"command\":\"compact\",\"success\":false,\"error\":\"Nothing to compact (session too small)\"}",
+   "modelWasSent": []
+  },
+  {
+   "step": "short-old: a typed message behind the compaction",
+   "at": "10:47:40",
+   "typed": "And then the formatter.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 8746,
+     "messages": 29,
+     "marks": {
+      "zarquon": 10,
+      "summary": 0,
+      "native": 0,
+      "block": 0,
+      "note": 2,
+      "wait": 0,
+      "eidnara": 2,
+      "toolUse": 1,
+      "toolResult": 1
+     },
+     "tools": "read,bash,edit,write",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {},
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "short-old: closed",
+   "at": "10:47:40",
+   "stderrAtClose": "",
+   "allCalls": {
+    "refused-host": 3,
+    "conversation": 2
+   }
+  },
+  {
+   "step": "short-old: the first request whole, as the scripted model got it",
+   "at": "10:47:40",
+   "body": "{\"messages\":[{\"role\":\"user\",\"content\":[{\"text\":\"Hello.\"}]},{\"role\":\"assistant\",\"content\":[{\"text\":\"Noted.\"}]},{\"role\":\"user\",\"content\":[{\"text\":\"In this project we always run the linter with the zarquon01 profile before a merge.\"}]},{\"role\":\"assistant\",\"content\":[{\"text\":\"Noted.\"}]},{\"role\":\"user\",\"content\":[{\"text\":\"In this project we always run the formatter with the zarquon02 profile before a merge.\"}]},{\"role\":\"assistant\",\"content\":[{\"text\":\"Noted.\"}]},{\"role\":\"user\",\"content\":[{\"text\":\"In this project we always run the migration with the zarquon03 profile before a merge.\"}]},{\"role\":\"assistant\",\"content\":[{\"text\":\"Noted.\"}]},{\"role\":\"user\",\"content\":[{\"text\":\"In this project we always run the changelog with the zarquon04 profile before a merge.\"}]},{\"role\":\"assistant\",\"content\":[{\"text\":\"Noted.\"}]},{\"role\":\"user\",\"content\":[{\"text\":\"In this project we always run the release tag with the zarquon05 profile before a merge.\"}]},{\"role\":\"assistant\",\"content\":[{\"text\":\"Noted.\"}]},{\"role\":\"user\",\"content\":[{\"text\":\"In this project we always run the staging deploy with the zarquon06 profile before a merge.\"}]},{\"role\":\"assistant\",\"content\":[{\"text\":\"Noted.\"}]},{\"role\":\"user\",\"content\":[{\"text\":\"In this project we always run the smoke test with the zarquon07 profile before a merge.\"}]},{\"role\":\"assistant\",\"content\":[{\"text\":\"Noted.\"}]},{\"role\":\"user\",\"content\":[{\"text\":\"In this project we always run the schema dump with the zarquon08 profile before a merge.\"}]},{\"role\":\"assistant\",\"content\":[{\"text\":\"Noted.\"}]},{\"role\":\"user\",\"content\":[{\"text\":\"In this project we always run the license check with the zarquon09 profile before a merge.\"}]},{\"role\":\"assistant\",\"content\":[{\"text\":\"Noted.\"}]},{\"role\":\"user\",\"content\":[{\"text\":\"In this project we always run the cache purge with the zarquon10 profile before a merge.\"}]},{\"role\":\"assistant\",\"content\":[{\"text\":\"Noted.\"}]},{\"role\":\"user\",\"content\":[{\"text\":\"Please keep a note of this for later.\\nCALL eidnara_note {\\\"action\\\":\\\"write\\\",\\\"content\\\":\\\"quibblenote the shop importer still fails on rows with an empty price; look at importer.ts before the next release\\\"}\"}]},{\"role\":\"assistant\",\"content\":[{\"toolUse\":{\"toolUseId\":\"tooluse_h253_1\",\"name\":\"eidnara_note\",\"input\":{\"action\":\"write\",\"content\":\"quibblenote the shop importer still fails on rows with an empty price; look at importer.ts before the next release\"}}}]},{\"role\":\"user\",\"content\":[{\"toolResult\":{\"toolUseId\":\"tooluse_h253_1\",\"content\":[{\"text\":\"Saved session note #1.\"}],\"status\":\"success\"}}]},{\"role\":\"assistant\",\"content\":[{\"text\":\"TOOL SAID:  Saved session note #1.\"}]},{\"role\":\"user\",\"content\":[{\"text\":\"Let us look at the linter next.\"},{\"cachePoint\":{\"type\":\"default\"}}]}],\"system\":[{\"text\":\"You are a coding assistant running inside pi, a coding agent harness. Help users inspect files, run commands, and modify code.\\n\\n<tools>\\n- read: Read file contents\\n- bash: Execute bash commands (ls, grep, find, etc.)\\n- edit: Make precise file edits with exact text replacement, including multiple disjoint edits in one call\\n- write: Create or overwrite files\\n\\nAdditional tools may be available.\\n</tools>\\n\\n<rules>\\n- Use bash for file operations like ls, rg, find\\n- Use read to examine files instead of cat or sed.\\n- You can inspect PI_* environment variables for current model and session details.\\n- Use edit for targeted changes. Batch changes to one file in a single call.\\n- Each edits[].oldText must exactly and uniquely match the original file. Keep matches short and non-overlapping; merge nearby changes without including large unchanged regions.\\n- Use write only for new files or complete rewrites.\\n- Be concise in your responses\\n- Show file paths clearly when working with files\\n</rules>\\n\\n<docs>\\nPi documentation (read only when the user asks about the harness itself, its SDK, extensions, themes, skills, or TUI):\\n- Main documentation: /data/tsw/tmp/h253.cpI0yr/g/lib/node_modules/@earendil-works/pi-coding-agent/README.md\\n- Additional docs: /data/tsw/tmp/h253.cpI0yr/g/lib/node_modules/@earendil-works/pi-coding-agent/docs\\n- Examples: /data/tsw/tmp/h253.cpI0yr/g/lib/node_modules/@earendil-works/pi-coding-agent/examples (extensions, custom tools, SDK)\\n- When reading pi docs or examples, resolve docs/... under Additional docs and examples/... under Examples, not the current working directory\\n- When asked about: extensions (docs/extensions.md, examples/extensions/), themes (docs/themes.md), skills (docs/skills.md), prompt templates (docs/prompt-templates.md), TUI components (docs/tui.md), keybindings (docs/keybindings.md), SDK integrations (docs/sdk.md), custom providers (docs/custom-provider.md), adding models (docs/models.md), packages (docs/packages.md), environment variables (docs/environment-variables.md), MCP servers (docs/mcp.md), codemode scripts and non-LLM models such as classifiers and image models (docs/codemode.md)\\n- Before implementing harness changes, read the relevant docs and examples in full, following related cross-references.\\n</docs>\\n\\n<model>\\nYou are powered by the model Claude Haiku 4.5 (US) (id: us.anthropic.claude-haiku-4-5-20251001-v1:0, provider: amazon-bedrock).\\n</model>\\n\\n<cwd>\\n/data/tsw/tmp/h253.cpI0yr/p3/work/shop\\n</cwd>\"},{\"cachePoint\":{\"type\":\"default\"}}],\"inferenceConfig\":{\"maxTokens\":64000},\"toolConfig\":{\"tools\":[{\"toolSpec\":{\"name\":\"read\",\"inputSchema\":{\"json\":{\"type\":\"object\",\"required\":[\"path\",\"offset\",\"limit\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Path to the file to read (relative or absolute)\"},\"offset\":{\"anyOf\":[{\"type\":\"number\",\"description\":\"Line number to start reading from (1-indexed)\"},{\"type\":\"null\"}]},\"limit\":{\"anyOf\":[{\"type\":\"number\",\"description\":\"Maximum number of lines to read\"},{\"type\":\"null\"}]}},\"additionalProperties\":false}},\"description\":\"Read the contents of a file. Supports text files and images (jpg, png, gif, webp, bmp). Images are sent as attachments. For text files, output is truncated to 2000 lines or 50KB (whichever is hit first). Use offset/limit for large files. When you need the full file, continue with offset until complete.\",\"strict\":true}},{\"toolSpec\":{\"name\":\"bash\",\"inputSchema\":{\"json\":{\"type\":\"object\",\"required\":[\"command\",\"timeout\"],\"properties\":{\"command\":{\"type\":\"string\",\"description\":\"Shell command to execute\"},\"timeout\":{\"anyOf\":[{\"type\":\"number\",\"description\":\"Timeout in seconds (optional, no default timeout)\"},{\"type\":\"null\"}]}},\"additionalProperties\":false}},\"description\":\"Execute a bash command in the current working directory. Returns stdout and stderr. Output is truncated to last 2000 lines or 50KB (whichever is hit first). If truncated, full output is saved to a temp file. Optionally provide a timeout in seconds.\",\"strict\":true}},{\"toolSpec\":{\"name\":\"edit\",\"inputSchema\":{\"json\":{\"type\":\"object\",\"required\":[\"path\",\"edits\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Path to the file to edit (relative or absolute)\"},\"edits\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"required\":[\"oldText\",\"newText\"],\"properties\":{\"oldText\":{\"type\":\"string\",\"description\":\"Exact text for one targeted replacement. It must be unique in the original file and must not overlap with any other edits[].oldText in the same call.\"},\"newText\":{\"type\":\"string\",\"description\":\"Replacement text for this targeted edit.\"}},\"additionalProperties\":false},\"description\":\"One or more targeted replacements. Each edit is matched against the original file, not incrementally. Do not include overlapping or nested edits. If two changes touch the same block or nearby lines, merge them into one edit instead.\"}},\"additionalProperties\":false}},\"description\":\"Edit a single file using exact text replacement. Every edits[].oldText must match a unique, non-overlapping region of the original file. If two changes affect the same block or nearby lines, merge them into one edit instead of emitting overlapping edits. Do not include large unchanged regions just to connect distant changes.\",\"strict\":true}},{\"toolSpec\":{\"name\":\"write\",\"inputSchema\":{\"json\":{\"type\":\"object\",\"required\":[\"path\",\"content\"],\"properties\":{\"path\":{\"type\":\"string\",\"description\":\"Path to the file to write (relative or absolute)\"},\"content\":{\"type\":\"string\",\"description\":\"Content to write to the file\"}},\"additionalProperties\":false}},\"description\":\"Write content to a file. Creates the file if it doesn't exist, overwrites if it does. Automatically creates parent directories.\",\"strict\":true}}]},\"additionalModelRequestFields\":{\"thinking\":{\"type\":\"enabled\",\"budget_tokens\":8192,\"display\":\"summarized\"},\"anthropic_beta\":[\"interleaved-thinking-2025-05-14\"]}}"
+  }
+ ],
+ "ended": "2026-12-29T10:47:40.215Z"
+}

@@ -1,0 +1,1075 @@
+{
+ "person": "p3",
+ "harness": "pi",
+ "began": "2026-12-29T10:31:35.425Z",
+ "steps": [
+  {
+   "step": "S1 opened",
+   "at": "10:31:35",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "S1 hello",
+   "at": "10:31:39",
+   "typed": "Hello.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 17544,
+     "messages": 1,
+     "marks": {
+      "zarquon": 0,
+      "summary": 0,
+      "native": 0,
+      "block": 2,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": [
+    "[notify] This request went out without the project's memory: Eidnara's daemon is not up yet."
+   ]
+  },
+  {
+   "step": "S1 /eidnara-status",
+   "at": "10:31:46",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 0 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 0 / 150k usable (0.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Memory Project\n- /data/tsw/tmp/h253.cpI0yr/p3/work/shop\n- Memories: 0\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  },
+  {
+   "step": "S1 rule 1",
+   "at": "10:31:47",
+   "typed": "In this project we always run the linter with the zarquon01 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 17888,
+     "messages": 5,
+     "marks": {
+      "zarquon": 1,
+      "summary": 0,
+      "native": 0,
+      "block": 2,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 rule 2",
+   "at": "10:31:47",
+   "typed": "In this project we always run the formatter with the zarquon02 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 18073,
+     "messages": 7,
+     "marks": {
+      "zarquon": 2,
+      "summary": 0,
+      "native": 0,
+      "block": 2,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 rule 3",
+   "at": "10:31:48",
+   "typed": "In this project we always run the migration with the zarquon03 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 18258,
+     "messages": 9,
+     "marks": {
+      "zarquon": 3,
+      "summary": 0,
+      "native": 0,
+      "block": 2,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 rule 4",
+   "at": "10:31:48",
+   "typed": "In this project we always run the changelog with the zarquon04 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 18443,
+     "messages": 11,
+     "marks": {
+      "zarquon": 4,
+      "summary": 0,
+      "native": 0,
+      "block": 2,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 rule 5",
+   "at": "10:31:49",
+   "typed": "In this project we always run the release tag with the zarquon05 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 18632,
+     "messages": 13,
+     "marks": {
+      "zarquon": 5,
+      "summary": 0,
+      "native": 0,
+      "block": 2,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 rule 6",
+   "at": "10:31:49",
+   "typed": "In this project we always run the staging deploy with the zarquon06 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 18824,
+     "messages": 15,
+     "marks": {
+      "zarquon": 6,
+      "summary": 0,
+      "native": 0,
+      "block": 2,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 rule 7",
+   "at": "10:31:50",
+   "typed": "In this project we always run the smoke test with the zarquon07 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 19012,
+     "messages": 17,
+     "marks": {
+      "zarquon": 7,
+      "summary": 0,
+      "native": 0,
+      "block": 2,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 rule 8",
+   "at": "10:31:50",
+   "typed": "In this project we always run the schema dump with the zarquon08 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 19201,
+     "messages": 19,
+     "marks": {
+      "zarquon": 8,
+      "summary": 0,
+      "native": 0,
+      "block": 2,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 rule 9",
+   "at": "10:31:51",
+   "typed": "In this project we always run the license check with the zarquon09 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 19392,
+     "messages": 21,
+     "marks": {
+      "zarquon": 9,
+      "summary": 0,
+      "native": 0,
+      "block": 2,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 rule 10",
+   "at": "10:31:51",
+   "typed": "In this project we always run the cache purge with the zarquon10 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 19581,
+     "messages": 23,
+     "marks": {
+      "zarquon": 10,
+      "summary": 0,
+      "native": 0,
+      "block": 2,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "wait: rules 1 to 10 read for memory",
+   "at": "10:31:54",
+   "extractorNamed": 10,
+   "of": 10
+  },
+  {
+   "step": "S1 the agent writes a note (eidnara_note)",
+   "at": "10:31:54",
+   "typed": "Please keep a note of this for later.\nCALL eidnara_note {\"action\":\"write\",\"content\":\"quibblenote the shop importer still fails on rows with an empty price; look at importer.ts before the next release\"}",
+   "answered": "TOOL SAID:  Saved session note #1.",
+   "requests": [
+    {
+     "bytes": 19892,
+     "messages": 25,
+     "marks": {
+      "zarquon": 10,
+      "summary": 0,
+      "native": 0,
+      "block": 2,
+      "note": 1,
+      "wait": 0,
+      "eidnara": 8,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    },
+    {
+     "bytes": 20288,
+     "messages": 27,
+     "marks": {
+      "zarquon": 10,
+      "summary": 0,
+      "native": 0,
+      "block": 2,
+      "note": 2,
+      "wait": 0,
+      "eidnara": 9,
+      "toolUse": 1,
+      "toolResult": 1
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S1 /eidnara-memory-mark list",
+   "at": "10:31:58",
+   "typed": "/eidnara-memory-mark list",
+   "said": "[notify] ## Eidnara Memory\n\n10 memories of /data/tsw/tmp/h253.cpI0yr/p3/work/shop, page 1 of 4.\n\n- mem_d00a053bd40ab9c4bcd7b9dfee64e900\n  block: User stated: In this project we always run the cache purge with the zarquon10 profile befo…\n- mem_a7a3d91b45d700daebe545e7bbb3ce0d\n  block: User stated: In this project we always run the license check with the zarquon09 profile be…\n- mem_176d6009d2b4ea0d3750054876e76d52\n  block: User stated: In this project we always run the schema dump with the zarquon08 profile befo…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\nNext page:\n/eidnara-memory-mark list 2\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "S1 closed",
+   "at": "10:31:58"
+  },
+  {
+   "step": "S2 opened",
+   "at": "10:31:59",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ]
+  },
+  {
+   "step": "S2 a rule for this session",
+   "at": "10:32:00",
+   "typed": "For this session: the ledger word is quartz77.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 19400,
+     "messages": 3,
+     "marks": {
+      "zarquon": 10,
+      "summary": 0,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 rule 11",
+   "at": "10:32:00",
+   "typed": "In this project we always run the index rebuild with the zarquon11 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 19589,
+     "messages": 5,
+     "marks": {
+      "zarquon": 11,
+      "summary": 0,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 rule 12",
+   "at": "10:32:01",
+   "typed": "In this project we always run the fixture load with the zarquon12 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 19777,
+     "messages": 7,
+     "marks": {
+      "zarquon": 12,
+      "summary": 0,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 rule 13",
+   "at": "10:32:01",
+   "typed": "In this project we always run the nightly sweep with the zarquon13 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 19966,
+     "messages": 9,
+     "marks": {
+      "zarquon": 13,
+      "summary": 0,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 rule 14",
+   "at": "10:32:02",
+   "typed": "In this project we always run the audit export with the zarquon14 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 20154,
+     "messages": 11,
+     "marks": {
+      "zarquon": 14,
+      "summary": 0,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 rule 15",
+   "at": "10:32:02",
+   "typed": "In this project we always run the token refresh with the zarquon15 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 20345,
+     "messages": 13,
+     "marks": {
+      "zarquon": 15,
+      "summary": 0,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 rule 16",
+   "at": "10:32:03",
+   "typed": "In this project we always run the queue drain with the zarquon16 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 20534,
+     "messages": 15,
+     "marks": {
+      "zarquon": 16,
+      "summary": 0,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 rule 17",
+   "at": "10:32:03",
+   "typed": "In this project we always run the backup copy with the zarquon17 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 20723,
+     "messages": 17,
+     "marks": {
+      "zarquon": 17,
+      "summary": 0,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 rule 18",
+   "at": "10:32:04",
+   "typed": "In this project we always run the rollback drill with the zarquon18 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 20915,
+     "messages": 19,
+     "marks": {
+      "zarquon": 18,
+      "summary": 0,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 rule 19",
+   "at": "10:32:04",
+   "typed": "In this project we always run the docs build with the zarquon19 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 21103,
+     "messages": 21,
+     "marks": {
+      "zarquon": 19,
+      "summary": 0,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 rule 20",
+   "at": "10:32:05",
+   "typed": "In this project we always run the quota report with the zarquon20 profile before a merge.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 21293,
+     "messages": 23,
+     "marks": {
+      "zarquon": 20,
+      "summary": 0,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "wait: rules 11 to 20 read for memory",
+   "at": "10:32:07",
+   "extractorNamed": 10,
+   "of": 10
+  },
+  {
+   "step": "S2 the agent writes a second note behind the fold (eidnara_note)",
+   "at": "10:32:20",
+   "typed": "Keep a note of where we are.\nCALL eidnara_note {\"action\":\"write\",\"content\":\"quibblenote second: the ledger export was checked by hand up to row 300\"}",
+   "answered": "TOOL SAID:  Saved session note #2.",
+   "requests": [
+    {
+     "bytes": 369218,
+     "messages": 16,
+     "marks": {
+      "zarquon": 20,
+      "summary": 5,
+      "native": 0,
+      "block": 3,
+      "note": 1,
+      "wait": 0,
+      "eidnara": 17,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    },
+    {
+     "bytes": 369571,
+     "messages": 18,
+     "marks": {
+      "zarquon": 20,
+      "summary": 5,
+      "native": 0,
+      "block": 3,
+      "note": 2,
+      "wait": 0,
+      "eidnara": 18,
+      "toolUse": 1,
+      "toolResult": 1
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 the agent searches memory (eidnara_search)",
+   "at": "10:32:21",
+   "typed": "CALL eidnara_search {\"query\":\"zarquon03 migration profile\"}",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nFound 10 results for \"zarquon03 migration profile\":\n\n[1] [memory] score=1.00 id=mem_95e7e5d82fdee7fee8b913388e2d9722 category=PROJECT_RULES match=lexical\nUser stated: In this project we always run the migration with the zarquon03 profile before a merge.\n{\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"acd8e0c6\",\"model\":\"amazon-bedrock/us.anthro [cut at 500 of 607]",
+   "requests": [
+    {
+     "bytes": 369763,
+     "messages": 20,
+     "marks": {
+      "zarquon": 21,
+      "summary": 5,
+      "native": 0,
+      "block": 3,
+      "note": 2,
+      "wait": 0,
+      "eidnara": 19,
+      "toolUse": 1,
+      "toolResult": 1
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    },
+    {
+     "bytes": 376209,
+     "messages": 22,
+     "marks": {
+      "zarquon": 43,
+      "summary": 5,
+      "native": 0,
+      "block": 3,
+      "note": 2,
+      "wait": 0,
+      "eidnara": 20,
+      "toolUse": 2,
+      "toolResult": 2
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 /eidnara-status (before the waiting message)",
+   "at": "10:32:25",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 92,441 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 25\n- HistorySegments: 7\n- AWS credentials: environment ready\n- Context: 92.4k / 150k usable (61.6%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 43,856 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h253.cpI0yr/p3/work/shop\n- Memories: 20\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory.\n\n### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 10:31 AM\n- Summaries of this session: 3 calls, 138,368 tokens read, 914 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+  },
+  {
+   "step": "S2 a last rule, whose reading for memory is held back",
+   "at": "10:32:25",
+   "typed": "In this project the waitword99 gate stays closed on a Friday.",
+   "answered": "Noted.",
+   "requests": [
+    {
+     "bytes": 377003,
+     "messages": 24,
+     "marks": {
+      "zarquon": 46,
+      "summary": 5,
+      "native": 0,
+      "block": 3,
+      "note": 2,
+      "wait": 1,
+      "eidnara": 20,
+      "toolUse": 2,
+      "toolResult": 2
+     },
+     "eidnaraTools": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    }
+   ],
+   "toldUnasked": []
+  },
+  {
+   "step": "S2 /eidnara-status (end)",
+   "at": "10:32:38",
+   "typed": "/eidnara-status",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 94,053 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 25\n- HistorySegments: 8\n- AWS credentials: environment ready\n- Context: 94.1k / 150k usable (62.7%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 43,856 tok\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h253.cpI0yr/p3/work/shop\n- Memories: 20\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory. 2 messages wait to be read for memory, the oldest since Dec 29, 2026, 10:32 AM. A long one counts as several.\n\n### Model calls of Eidnara's daemon since it started, Dec 29, 2026, 10:31 AM\n- Summaries of this session: 4 calls, 183,952 tokens read, 1,050 output tokens, with the model's reasoning.\n- Not counted: what your harness calls itself, to read your messages for memory and for /eidnara-aug. A call or a report can be missing, so this is no bill."
+  },
+  {
+   "step": "S2 closed",
+   "at": "10:32:38"
+  },
+  {
+   "step": "the week's end: eidnara daemon status",
+   "at": "10:32:39",
+   "status": 0,
+   "said": "Daemon status: running (healthy)\nReadiness transport: ready (healthy)\nReadiness storage: ready (healthy)\nReadiness local_embeddings: idle (healthy)\nAWS credentials: environment ready\nCapture queue: waiting 0, leased 0, retrying 1, paused 0, prepared 0; oldest 0 s; sampled 28 s ago\nCapture outcomes: given up 0 that the store still holds; since the daemon started, stored 60, ended with their session 0, offers refused by a full queue 0\nReadiness kernel: ready (healthy)\nCheck compatibility.daemon: pass (healthy)\nCheck compatibility.epochs: pass (healthy)\nCheck compatibility.modules: pass (healthy)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: pass (healthy)\nCheck readiness.kernel: pass (healthy)\nCheck readiness.local_embeddings: pass (healthy)\nCheck readiness.storage: pass (healthy)\nCheck readiness.transport: pass (healthy)\nVersions: release=0.1.0 daemon=eidnara-host/0.1.0 wire=eea66b121b1f3bb85012aea25fb091b5a4fcca8a86922cfd5bdd91e58fcafc3b context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  }
+ ],
+ "session1": "/data/tsw/tmp/h253.cpI0yr/p3/.pi/agent/sessions/--data-tsw-tmp-h253.cpI0yr-p3-work-shop--/2026-12-29T10-31-35-619Z_01a2c15a-fdc2-7398-bde5-ededa048ed25.jsonl",
+ "oldSession": "/data/tsw/tmp/h253.cpI0yr/p3/.pi/agent/sessions/--data-tsw-tmp-h253.cpI0yr-p3-work-shop--/2026-12-29T10-31-58-897Z_01a2c15b-58b0-72e5-8d25-3113a68fff8e.jsonl",
+ "firstRequestOfS2": "Noted.",
+ "fold": {
+  "foldedAtTurn": 6,
+  "turns": [
+   {
+    "turn": 1,
+    "at": "10:32:08",
+    "answerChars": 49275,
+    "answerHead": "The topic1 module keeps its ledger of ordinary work in plain",
+    "requests": [
+     {
+      "bytes": 21442,
+      "messages": 25,
+      "summaries": 0
+     }
+    ],
+    "summarizerCalls": 0,
+    "toldUnasked": []
+   },
+   {
+    "turn": 2,
+    "at": "10:32:10",
+    "answerChars": 49275,
+    "answerHead": "The topic2 module keeps its ledger of ordinary work in plain",
+    "requests": [
+     {
+      "bytes": 70860,
+      "messages": 27,
+      "summaries": 0
+     }
+    ],
+    "summarizerCalls": 0,
+    "toldUnasked": []
+   },
+   {
+    "turn": 3,
+    "at": "10:32:11",
+    "answerChars": 49275,
+    "answerHead": "The topic3 module keeps its ledger of ordinary work in plain",
+    "requests": [
+     {
+      "bytes": 120278,
+      "messages": 29,
+      "summaries": 0
+     }
+    ],
+    "summarizerCalls": 0,
+    "toldUnasked": []
+   },
+   {
+    "turn": 4,
+    "at": "10:32:12",
+    "answerChars": 49275,
+    "answerHead": "The topic4 module keeps its ledger of ordinary work in plain",
+    "requests": [
+     {
+      "bytes": 169696,
+      "messages": 31,
+      "summaries": 0
+     }
+    ],
+    "summarizerCalls": 0,
+    "toldUnasked": []
+   },
+   {
+    "turn": 5,
+    "at": "10:32:14",
+    "answerChars": 49275,
+    "answerHead": "The topic5 module keeps its ledger of ordinary work in plain",
+    "requests": [
+     {
+      "bytes": 219114,
+      "messages": 33,
+      "summaries": 0
+     }
+    ],
+    "summarizerCalls": 1,
+    "toldUnasked": []
+   },
+   {
+    "turn": 6,
+    "at": "10:32:15",
+    "answerChars": 49275,
+    "answerHead": "The topic6 module keeps its ledger of ordinary work in plain",
+    "requests": [
+     {
+      "bytes": 219830,
+      "messages": 10,
+      "summaries": 5
+     }
+    ],
+    "summarizerCalls": 1,
+    "toldUnasked": []
+   },
+   {
+    "turn": 7,
+    "at": "10:32:16",
+    "answerChars": 49275,
+    "answerHead": "The topic7 module keeps its ledger of ordinary work in plain",
+    "requests": [
+     {
+      "bytes": 269760,
+      "messages": 12,
+      "summaries": 5
+     }
+    ],
+    "summarizerCalls": 0,
+    "toldUnasked": []
+   },
+   {
+    "turn": 8,
+    "at": "10:32:18",
+    "answerChars": 49275,
+    "answerHead": "The topic8 module keeps its ledger of ordinary work in plain",
+    "requests": [
+     {
+      "bytes": 319690,
+      "messages": 14,
+      "summaries": 5
+     }
+    ],
+    "summarizerCalls": 1,
+    "toldUnasked": []
+   }
+  ]
+ },
+ "ended": "2026-12-29T10:32:39.207Z",
+ "delayStands": true
+}

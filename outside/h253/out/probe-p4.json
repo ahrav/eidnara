@@ -1,0 +1,62 @@
+{
+ "person": "p4",
+ "steps": [
+  {
+   "step": "Eidnara on, no harness open",
+   "at": "11:11:31",
+   "found": [
+    "pid 56396 name '3' ppid 1 started Tue Dec 29 11:09:35 2026 rss 103264 kB args eidnara-host serve ",
+    "sockets: 1"
+   ]
+  },
+  {
+   "step": "way 1: pi remove",
+   "at": "11:11:31",
+   "typed": "pi remove \"$HOME/eidnara-install/node_modules/@eidnara/pi\"",
+   "exit": 0,
+   "said": "Removing /data/tsw/tmp/h253.cpI0yr/p4/eidnara-install/node_modules/@eidnara/pi...\nRemoved /data/tsw/tmp/h253.cpI0yr/p4/eidnara-install/node_modules/@eidnara/pi\n"
+  },
+  {
+   "step": "probe-1",
+   "at": "11:11:31",
+   "answered": "Noted.",
+   "told": []
+  },
+  {
+   "step": "behind way 1 and a session without the plugin",
+   "at": "11:11:34",
+   "found": [
+    "pid 56396 name '3' ppid 1 started Tue Dec 29 11:09:35 2026 rss 103264 kB args eidnara-host serve ",
+    "sockets: 1"
+   ]
+  },
+  {
+   "step": "way 2: eidnara daemon stop",
+   "at": "11:11:35",
+   "typed": "eidnara daemon stop | head -n 1; eidnara daemon status | head -n 1",
+   "exit": 0,
+   "said": "Daemon stop: stopped (stopped)\nDaemon status: stopped (not_running)\n"
+  },
+  {
+   "step": "way 2: the install directory deleted",
+   "at": "11:11:35",
+   "typed": "rm -rf \"$HOME/eidnara-install\"; echo removed",
+   "exit": 0,
+   "said": "removed\n"
+  },
+  {
+   "step": "probe-2",
+   "at": "11:11:36",
+   "answered": "Noted.",
+   "told": []
+  },
+  {
+   "step": "behind way 2 and a session without the plugin",
+   "at": "11:11:39",
+   "found": [
+    "sockets: 0",
+    "bash: line 1: /proc/58243/environ: No such file or directory"
+   ]
+  }
+ ]
+}

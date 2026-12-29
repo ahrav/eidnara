@@ -1,0 +1,241 @@
+{
+ "person": "p1",
+ "harness": "pi",
+ "what": "offon",
+ "began": "2026-12-29T10:55:23.044Z",
+ "steps": [
+  {
+   "step": "a new session with Eidnara on: a typed message",
+   "at": "10:55:25",
+   "session": "/data/tsw/tmp/h253.cpI0yr/p1/.pi/agent/sessions/--data-tsw-tmp-h253.cpI0yr-p1-work-shop--/2026-12-29T10-55-23-239Z_01a2c170-c666-769a-afe8-8fb05e220a24.jsonl",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 20916,
+     "messages": 3,
+     "marks": {
+      "zarquon": 20,
+      "summary": 0,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "wait": 1,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "tools": "read,bash,edit,write,eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite",
+     "reply": "Noted."
+    }
+   ]
+  },
+  {
+   "step": "the user file with enabled: false",
+   "at": "10:55:25",
+   "file": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  },\n  \"enabled\": false\n}\n"
+  },
+  {
+   "step": "eidnara doctor --harness pi, Eidnara off",
+   "at": "10:55:26",
+   "typed": "cd \"$HOME/eidnara-install\" && eidnara doctor --harness pi 2>&1 | grep -i -E \"disabled|enabled|WARN|FAIL|Summary\"",
+   "exit": 0,
+   "said": "●  INFO Pasted blocks, by the files that doctor reads: no new one is kept. memory.pasted_text.enabled is not true in your user configuration, and new messages would give none: enabled is false. One that was kept before stays.\n│  Summary: PASS 9 / WARN 0 / FAIL 0\n"
+  },
+  {
+   "step": "offon-2: opened",
+   "at": "10:55:26",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "the same session while Eidnara is off: a typed message",
+   "at": "10:55:28",
+   "typed": "One step further.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 6136,
+     "messages": 3,
+     "marks": {
+      "zarquon": 0,
+      "summary": 0,
+      "native": 0,
+      "block": 0,
+      "note": 0,
+      "wait": 0,
+      "eidnara": 0,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "tools": "read,bash,edit,write",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "refused-host": 3
+   },
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "offon-2: closed",
+   "at": "10:55:28",
+   "stderrAtClose": "",
+   "allCalls": {
+    "refused-host": 3,
+    "conversation": 1
+   }
+  },
+  {
+   "step": "the user file as it was (enabled taken out again)",
+   "at": "10:55:28",
+   "file": "{\n  \"$schema\": \"https://raw.githubusercontent.com/ahrav/eidnara/main/assets/eidnara.schema.json\",\n  \"history_summarizer\": {\n    \"model\": \"amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0\"\n  },\n  \"memory\": {\n    \"pasted_text\": {\n      \"enabled\": false\n    }\n  },\n  \"context_researcher\": {\n    \"disable\": true\n  }\n}\n"
+  },
+  {
+   "step": "offon-3: opened",
+   "at": "10:55:28",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 1.5K (1%)"
+   ],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "the same session with Eidnara on again: a typed message",
+   "at": "10:55:30",
+   "typed": "And one more step.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 11426,
+     "messages": 7,
+     "marks": {
+      "zarquon": 20,
+      "summary": 0,
+      "native": 0,
+      "block": 1,
+      "note": 0,
+      "wait": 1,
+      "eidnara": 0,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "tools": "read,bash,edit,write,todowrite",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "refused-host": 3,
+    "memory_capture": 1
+   },
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "offon-3: /eidnara-status",
+   "at": "10:55:34",
+   "said": "[notify] ## Eidnara Status\n\n### Module Cache\n- Usage: 1,534 / 150,000 tokens\n- Boundary: absent\n- Coverage ordinal: none\n- HistorySegments: 0\n- AWS credentials: environment ready\n- Context: 1.5k / 150k usable (1.0%) — window 200k − 50k output reserve [shared_upfront]\n\n### Tail Hygiene\n- Reclaimable / eligible: 0.0% · 0 / 8 tok · held until baseline refresh\n- Reasoning is excluded from both terms.\n\n### Memory Project\n- /data/tsw/tmp/h253.cpI0yr/p1/work/shop\n- Memories: 21\n\n**Memory:** Capture is on: Eidnara takes in what you say in this session for memory."
+  },
+  {
+   "step": "offon-3: closed",
+   "at": "10:55:34",
+   "stderrAtClose": "",
+   "allCalls": {
+    "refused-host": 3,
+    "conversation": 1,
+    "memory_capture": 1
+   }
+  },
+  {
+   "step": "offon-4: opened",
+   "at": "10:55:35",
+   "toldAtOpen": [
+    "[setStatus] eidnara: 0 (0%)"
+   ],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "a new session with Eidnara on again: a typed message",
+   "at": "10:55:37",
+   "typed": "Hello once more.",
+   "answered": "Noted.",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 20905,
+     "messages": 3,
+     "marks": {
+      "zarquon": 20,
+      "summary": 0,
+      "native": 0,
+      "block": 3,
+      "note": 0,
+      "wait": 1,
+      "eidnara": 7,
+      "toolUse": 0,
+      "toolResult": 0
+     },
+     "tools": "read,bash,edit,write,eidnara_search,eidnara_memory,eidnara_note,eidnara_reduce,todowrite",
+     "reply": "Noted."
+    }
+   ],
+   "otherCalls": {
+    "refused-host": 3,
+    "memory_capture": 1
+   },
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "offon-4: closed",
+   "at": "10:55:37",
+   "stderrAtClose": "",
+   "allCalls": {
+    "refused-host": 3,
+    "conversation": 1,
+    "memory_capture": 1
+   }
+  },
+  {
+   "step": "the session file: its system messages",
+   "at": "10:55:37",
+   "entries": [
+    {
+     "at": "2026-12-29T10:55:23.559Z",
+     "toolsAdded": [
+      "read",
+      "bash",
+      "edit",
+      "write",
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ],
+     "toolsRemoved": []
+    },
+    {
+     "at": "2026-12-29T10:55:26.660Z",
+     "toolsAdded": [],
+     "toolsRemoved": [
+      "eidnara_search",
+      "eidnara_memory",
+      "eidnara_note",
+      "eidnara_reduce",
+      "todowrite"
+     ]
+    },
+    {
+     "at": "2026-12-29T10:55:28.889Z",
+     "toolsAdded": [
+      "todowrite"
+     ],
+     "toolsRemoved": []
+    }
+   ]
+  }
+ ],
+ "ended": "2026-12-29T10:55:37.183Z"
+}

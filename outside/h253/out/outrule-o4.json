@@ -1,0 +1,145 @@
+{
+ "person": "o4",
+ "steps": [
+  {
+   "step": "or-1-on",
+   "at": "11:04:46",
+   "session": "ses_d3e86bee4ffefdvCVKA79wjEuK",
+   "typed": [
+    "Hello, a new piece of work."
+   ],
+   "told": [],
+   "captureRequests": 1,
+   "list": ""
+  },
+  {
+   "step": "user file",
+   "at": "11:04:46",
+   "mtime": "2026-12-29T11:03:38.989Z"
+  },
+  {
+   "step": "the entries that name @eidnara/opencode deleted",
+   "at": "11:04:46"
+  },
+  {
+   "step": "or-2-out",
+   "at": "11:04:51",
+   "session": "ses_d3e86bee4ffefdvCVKA79wjEuK",
+   "typed": [
+    "In this project we always run the leak scan with the zarquon77 profile before a merge."
+   ],
+   "told": [],
+   "captureRequests": 0,
+   "list": ""
+  },
+  {
+   "step": "user file ahead of setup",
+   "at": "11:04:51",
+   "mtime": "2026-12-29T11:03:38.989Z"
+  },
+  {
+   "step": "put back: setup",
+   "at": "11:04:54",
+   "typed": "cd \"$HOME/eidnara-install\" && /usr/bin/bun /data/tsw/tmp/h253.cpI0yr/rig/auto.ts 150000 -- eidnara setup --harness opencode | grep -E \"Config written|holds your answers|exit\"",
+   "exit": 0,
+   "said": "●  /data/tsw/tmp/h253.cpI0yr/o4/.config/eidnara/eidnara.jsonc holds your answers already and stays as it is.\n--- exit 0\n"
+  },
+  {
+   "step": "user file behind setup",
+   "at": "11:04:54",
+   "mtime": "2026-12-29T11:03:38.989Z"
+  },
+  {
+   "step": "or-3-back",
+   "at": "11:05:01",
+   "session": "ses_d3e86bee4ffefdvCVKA79wjEuK",
+   "typed": [
+    "One more step."
+   ],
+   "told": [
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ],
+   "captureRequests": 1,
+   "capturesThatHoldTheWord": 1,
+   "extractorSaid": [
+    "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"In this project we always run the leak scan with the zarquon77 profile before a merge.\",\"quote\":\"In this project we always run the leak scan with the zarquon77 profile before a merge.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_3\",\"memori"
+   ],
+   "firstRequestBlockHoldsTheWord": false,
+   "list": "Eidnara Memory\n\n1 of 1 memory of /data/tsw/tmp/h253.cpI0yr/o4/work/shop with \"zarquon77\".\n\n- mem_d6d6ded0ced897fd5614787156e0f071\n  block: User stated: In this project we always run the leak scan with the zarquon77 profile before…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it fi"
+  },
+  {
+   "step": "or-4-new",
+   "at": "11:05:08",
+   "session": "ses_d3e8663c4ffeypgbH6PBwE6TV3",
+   "typed": [
+    "Good morning."
+   ],
+   "told": [
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ],
+   "captureRequests": 1,
+   "capturesThatHoldTheWord": 1,
+   "extractorSaid": [
+    "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "firstRequestBlockHoldsTheWord": true,
+   "list": "Eidnara Memory\n\n1 of 1 memory of /data/tsw/tmp/h253.cpI0yr/o4/work/shop with \"zarquon77\".\n\n- mem_d6d6ded0ced897fd5614787156e0f071\n  block: User stated: In this project we always run the leak scan with the zarquon77 profile before…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it fi"
+  },
+  {
+   "step": "enabled: false written",
+   "at": "11:05:08"
+  },
+  {
+   "step": "or-5-off",
+   "at": "11:05:13",
+   "session": "ses_d3e8649fcffe24MVXE0FxHo7UW",
+   "typed": [
+    "Hello, another piece of work.",
+    "In this project we always run the leak scan with the zarquon78 profile before a merge."
+   ],
+   "told": [],
+   "captureRequests": 0,
+   "list": ""
+  },
+  {
+   "step": "enabled: true written",
+   "at": "11:05:13"
+  },
+  {
+   "step": "or-6-on",
+   "at": "11:05:49",
+   "session": "ses_d3e8649fcffe24MVXE0FxHo7UW",
+   "typed": [
+    "One more step there."
+   ],
+   "told": [
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ],
+   "captureRequests": 1,
+   "capturesThatHoldTheWord": 0,
+   "extractorSaid": [
+    "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "firstRequestBlockHoldsTheWord": false,
+   "list": "Eidnara Memory\n\nNo memory of /data/tsw/tmp/h253.cpI0yr/o4/work/shop has \"zarquon78\". A rejected memory is not listed, and one that a correction replaced can be missing as well."
+  },
+  {
+   "step": "or-7-new",
+   "at": "11:06:24",
+   "session": "ses_d3e85a923ffePhYel2MXsw4zA5",
+   "typed": [
+    "Good evening."
+   ],
+   "told": [
+    "[toast info] Eidnara Memory: /eidnara-memory-mark was answered, but its text could not be shown in a terminal. The next terminal that opens its session shows it. To check Eidnara's plugin, run:\neidnara doctor"
+   ],
+   "captureRequests": 1,
+   "capturesThatHoldTheWord": 0,
+   "extractorSaid": [
+    "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "firstRequestBlockHoldsTheWord": false,
+   "list": "Eidnara Memory\n\nNo memory of /data/tsw/tmp/h253.cpI0yr/o4/work/shop has \"zarquon78\". A rejected memory is not listed, and one that a correction replaced can be missing as well."
+  }
+ ]
+}

@@ -1,0 +1,92 @@
+{
+ "person": "p3",
+ "label": "way3-after-sessions",
+ "at": "2026-12-29T10:37:33.887Z",
+ "places": [
+  {
+   "place": "harness sessions: Pi session files",
+   "files": 3,
+   "bytes": 1042599,
+   "productNamed": 0,
+   "withPersonText": 2,
+   "sentencesWhole": 42,
+   "personBytes": 3685,
+   "words": {
+    "zarquon": 47,
+    "quibblenote": 4,
+    "eidnara": 53,
+    "waitword": 2,
+    "quartz77": 4,
+    "NATIVE-SUMMARY-H253": 2,
+    "SUMMARY-H253": 25
+   }
+  },
+  {
+   "place": "harness configuration: Pi (~/.pi/agent)",
+   "files": 3,
+   "bytes": 24,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "cache: npm (~/.npm)",
+   "files": 3,
+   "bytes": 166364,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "project: other files",
+   "files": 27,
+   "bytes": 26995,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "temporary directory: other",
+   "files": 585,
+   "bytes": 9701566,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 574
+   }
+  }
+ ],
+ "filesWithPersonText": [
+  {
+   "path": "p3/.pi/agent/sessions/--data-tsw-tmp-h253.cpI0yr-p3-work-shop--/2026-12-29T10-31-35-619Z_01a2c15a-fdc2-7398-bde5-ededa048ed25.jsonl",
+   "bytes": 29267,
+   "zarquon": 10,
+   "quibblenote": 2,
+   "eidnara": 10,
+   "sentencesWhole": 10,
+   "personBytes": 873
+  },
+  {
+   "path": "p3/.pi/agent/sessions/--data-tsw-tmp-h253.cpI0yr-p3-work-shop--/2026-12-29T10-31-58-897Z_01a2c15b-58b0-72e5-8d25-3113a68fff8e.jsonl",
+   "bytes": 1006341,
+   "zarquon": 37,
+   "waitword": 2,
+   "quibblenote": 2,
+   "quartz77": 4,
+   "NATIVE-SUMMARY-H253": 2,
+   "SUMMARY-H253": 25,
+   "eidnara": 43,
+   "sentencesWhole": 32,
+   "personBytes": 2812
+  }
+ ],
+ "skipped": []
+}

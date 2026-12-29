@@ -1,0 +1,185 @@
+{
+ "person": "o3",
+ "label": "way3-back",
+ "at": "2026-12-29T10:39:53.677Z",
+ "places": [
+  {
+   "place": "install directory",
+   "files": 8825,
+   "bytes": 855156012,
+   "productNamed": 8825,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "data root: eidnara",
+   "files": 33,
+   "bytes": 1001922561,
+   "productNamed": 33,
+   "withPersonText": 1,
+   "sentencesWhole": 32,
+   "personBytes": 2812,
+   "words": {
+    "zarquon": 34,
+    "waitword": 1,
+    "quibblenote": 1,
+    "quartz77": 4,
+    "SUMMARY-H253": 12,
+    "eidnara": 23667
+   }
+  },
+  {
+   "place": "data root: .eidnara-coordination",
+   "files": 3,
+   "bytes": 4631,
+   "productNamed": 3,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 6
+   }
+  },
+  {
+   "place": "harness sessions: OpenCode data (opencode.db and beside)",
+   "files": 156,
+   "bytes": 4857332,
+   "productNamed": 0,
+   "withPersonText": 2,
+   "sentencesWhole": 290,
+   "personBytes": 25306,
+   "words": {
+    "eidnara": 518,
+    "zarquon": 300,
+    "waitword": 13,
+    "quibblenote": 11,
+    "quartz77": 2
+   }
+  },
+  {
+   "place": "harness configuration: OpenCode (~/.config/opencode)",
+   "files": 3654,
+   "bytes": 55786988,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 4
+   }
+  },
+  {
+   "place": "product settings: ~/.config/eidnara",
+   "files": 1,
+   "bytes": 324,
+   "productNamed": 1,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 2
+   }
+  },
+  {
+   "place": "cache: npm (~/.npm)",
+   "files": 719,
+   "bytes": 569639069,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "cache: ~/.cache",
+   "files": 1,
+   "bytes": 7524100,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "project: other files",
+   "files": 28,
+   "bytes": 27035,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "temporary directory: eidnara-*",
+   "files": 1,
+   "bytes": 10613,
+   "productNamed": 1,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 62
+   }
+  },
+  {
+   "place": "temporary directory: other",
+   "files": 545,
+   "bytes": 14777612,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {}
+  },
+  {
+   "place": "home: other",
+   "files": 61,
+   "bytes": 4274828,
+   "productNamed": 0,
+   "withPersonText": 0,
+   "sentencesWhole": 0,
+   "personBytes": 0,
+   "words": {
+    "eidnara": 489
+   }
+  }
+ ],
+ "filesWithPersonText": [
+  {
+   "path": "o3/.local/share/opencode/opencode.db",
+   "bytes": 2912256,
+   "zarquon": 132,
+   "waitword": 3,
+   "quibblenote": 11,
+   "quartz77": 2,
+   "eidnara": 80,
+   "sentencesWhole": 122,
+   "personBytes": 10674
+  },
+  {
+   "path": "o3/.local/share/opencode/opencode.db-wal",
+   "bytes": 1487352,
+   "zarquon": 168,
+   "waitword": 10,
+   "eidnara": 179,
+   "sentencesWhole": 168,
+   "personBytes": 14632
+  },
+  {
+   "path": "o3/.local/share/eidnara/context/store.db-wal",
+   "bytes": 3984072,
+   "zarquon": 34,
+   "waitword": 1,
+   "quibblenote": 1,
+   "quartz77": 4,
+   "SUMMARY-H253": 12,
+   "eidnara": 781,
+   "sentencesWhole": 32,
+   "personBytes": 2812
+  }
+ ],
+ "skipped": []
+}

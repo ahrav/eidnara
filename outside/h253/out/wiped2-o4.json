@@ -1,0 +1,75 @@
+{
+ "person": "o4",
+ "steps": [
+  {
+   "step": "the user file",
+   "at": "11:09:23",
+   "mtime": "2026-12-29T11:05:13.470Z"
+  },
+  {
+   "step": "wiped2-rule",
+   "at": "11:09:30",
+   "typed": "In this project we always run the leak scan with the zarquon79 profile before a merge.",
+   "capturesThatHoldTheWord": 1,
+   "extractorSaid": [
+    "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"In this project we always run the leak scan with the zarquon79 profile before a merge.\",\"quote\":\"In this project we always run the leak scan with the zarquon79 profile before a merge.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "blockHoldsTheWord": false,
+   "list": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h253.cpI0yr/o4/work/shop, page 1 of 1.\n\n- mem_94b2c09a6c033124378b5822b0da1799\n  block: User stated: In this project we always run the leak scan with the zarquon79 profile before…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "eidnara daemon stop",
+   "at": "11:09:30",
+   "typed": "eidnara daemon stop",
+   "exit": 0,
+   "said": "Daemon stop: stopped (stopped)\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  },
+  {
+   "step": "eidnara daemon status",
+   "at": "11:09:30",
+   "typed": "eidnara daemon status",
+   "exit": 1,
+   "said": "Daemon status: stopped (not_running)\nRemediation: run_daemon_start\nCheck lifecycle.fences: pass (healthy)\nCheck lifecycle.publication: skip (healthy)\nVersions: release=0.1.0 context=0.1.0 local_embeddings=0.1.0 model_execution=0.1.0\n"
+  },
+  {
+   "step": "the four places of the README's list, deleted",
+   "at": "11:09:30",
+   "typed": "rm -rf \"$HOME/.local/share/eidnara\" \"$HOME/.local/share/search-families\" \"$HOME/.local/share/search-lifecycle\" \"$HOME/.local/share/.eidnara-coordination\"; rm -rf \"$TMPDIR\"/eidnara-*; ls -A \"$HOME/.local/share\"",
+   "exit": 0,
+   "said": "opencode\n"
+  },
+  {
+   "step": "wiped2-new",
+   "at": "11:10:19",
+   "typed": "Good day.",
+   "capturesThatHoldTheWord": 0,
+   "extractorSaid": [
+    "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "blockHoldsTheWord": false,
+   "list": "Eidnara Memory\n\n/data/tsw/tmp/h253.cpI0yr/o4/work/shop has no memory to list. A rejected memory is not listed, and files that a session named are no part of this list.\nThe daemon may read memory as off for this project. Its log names your own configuration file at its start and at each change of whether that file turns memory off, and warns of a file that it could not read whole.\nTo store a rule, state it as a plain sentence in a message of its own, such as \"From now on always run clippy.\" With memory.auto_capture on and a summarizer model configured and not turned off, that model can read it after the turn, and a rule it finds is normally listed here."
+  },
+  {
+   "step": "wiped2-old",
+   "at": "11:10:26",
+   "typed": "One more step.",
+   "capturesThatHoldTheWord": 1,
+   "extractorSaid": [
+    "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[{\"category\":\"PROJECT_RULES\",\"content\":\"In this project we always run the leak scan with the zarquon79 profile before a merge.\",\"quote\":\"In this project we always run the leak scan with the zarquon79 profile before a merge.\",\"lifetime\":\"lasting\",\"speaker\":\"user\"}]},{\"message_id\":\"source_3\",\"memories\":[]},{\"message_id\":\"source_4\",\"memories\":[]}]}"
+   ],
+   "blockHoldsTheWord": false,
+   "list": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h253.cpI0yr/o4/work/shop, page 1 of 1.\n\n- mem_94b2c09a6c033124378b5822b0da1799\n  block: User stated: In this project we always run the leak scan with the zarquon79 profile before…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  },
+  {
+   "step": "wiped2-new2",
+   "at": "11:10:32",
+   "typed": "Good night.",
+   "capturesThatHoldTheWord": 1,
+   "extractorSaid": [
+    "{\"version\":1,\"decisions\":[{\"message_id\":\"source_1\",\"memories\":[]},{\"message_id\":\"source_2\",\"memories\":[]}]}"
+   ],
+   "blockHoldsTheWord": true,
+   "list": "Eidnara Memory\n\n1 memory of /data/tsw/tmp/h253.cpI0yr/o4/work/shop, page 1 of 1.\n\n- mem_94b2c09a6c033124378b5822b0da1799\n  block: User stated: In this project we always run the leak scan with the zarquon79 profile before…\n\nThis checkout was made today. Memory is kept by path: anything that was stated at this path before then is listed by /eidnara-memory-mark list and can be given to the agent. /eidnara-memory-mark mark_stale ID takes one out of the block.\n\"block\": the agent can be given it when your next session here starts, while memory.auto_inject.enabled is on.\nFind one by words of its text or by its id:\n/eidnara-memory-mark list WORDS\nTake one out of the block. You confirm it first, and it stays listed here:\n/eidnara-memory-mark mark_stale ID"
+  }
+ ]
+}

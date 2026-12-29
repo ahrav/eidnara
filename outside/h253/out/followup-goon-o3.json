@@ -1,0 +1,132 @@
+{
+ "person": "o3",
+ "harness": "opencode",
+ "what": "goon",
+ "began": "2026-12-29T11:00:10.391Z",
+ "steps": [
+  {
+   "step": "eidnara setup --harness opencode (the plugin back)",
+   "at": "11:00:13",
+   "typed": "cd \"$HOME/eidnara-install\" && /usr/bin/bun /data/tsw/tmp/h253.cpI0yr/rig/auto.ts 150000 -- eidnara setup --harness opencode | tail -n 4",
+   "exit": 0,
+   "said": "\n\n--- keys: Enter | Enter\n--- exit 0\n"
+  },
+  {
+   "step": "goon: opened",
+   "at": "11:00:13",
+   "toldAtOpen": [],
+   "stderrAtOpen": ""
+  },
+  {
+   "step": "go on, try 1",
+   "at": "11:00:19",
+   "typed": "go on",
+   "answered": "",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 942803,
+     "messages": 47,
+     "tools": "",
+     "reply": ""
+    }
+   ],
+   "otherCalls": {
+    "history_summarizer": 1,
+    "memory_capture": 1
+   },
+   "toldUnasked": [
+    "[toast warning] Eidnara: The model refused a request as too long. Your message is still in that session, so send a short one there, such as \"go on\": Eidnara tries to make room ahead of it, and a long session can need a second try. If that does not help, /eidnara-status there says whether summaries fail, and why. Or start a new session."
+   ],
+   "stderrTail": ""
+  },
+  {
+   "step": "go on, try 2",
+   "at": "11:00:28",
+   "typed": "go on",
+   "answered": "",
+   "modelWasSent": [
+    {
+     "caller": "refused-too-long",
+     "bytes": 844196,
+     "messages": 43,
+     "tools": "",
+     "reply": ""
+    }
+   ],
+   "otherCalls": {
+    "history_summarizer": 1,
+    "memory_capture": 1
+   },
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "go on, try 3",
+   "at": "11:00:41",
+   "typed": "go on",
+   "answered": "TOOL SAID:  Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"What did we do so far?\" in the memories of /data/tsw/tmp/h253.cpI0yr/o3/work/shop.\n\n<system-reminder>\n~55k tokens of unreduced tool output has built up. At your next natural stopping point, consider dropping what you have already processed with eidnara_reduce.\n</system-reminder>",
+   "modelWasSent": [
+    {
+     "caller": "conversation",
+     "bytes": 745589,
+     "messages": 39,
+     "marks": {
+      "zarquon": 4,
+      "summary": 7,
+      "native": 0,
+      "block": 5,
+      "note": 2,
+      "wait": 1,
+      "eidnara": 47,
+      "toolUse": 2,
+      "toolResult": 2
+     },
+     "tools": "bash,edit,eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,glob,grep,question,read,skill,task,todowrite,webfetch,write",
+     "reply": "tool eidnara_search"
+    },
+    {
+     "caller": "conversation",
+     "bytes": 647621,
+     "messages": 37,
+     "marks": {
+      "zarquon": 4,
+      "summary": 8,
+      "native": 0,
+      "block": 5,
+      "note": 2,
+      "wait": 1,
+      "eidnara": 49,
+      "toolUse": 3,
+      "toolResult": 3
+     },
+     "tools": "bash,edit,eidnara_memory,eidnara_note,eidnara_reduce,eidnara_search,glob,grep,question,read,skill,task,todowrite,webfetch,write",
+     "reply": "TOOL SAID: §75§ Memory: the fused search route is unavailable (no_manifest); results come from the legacy snapshot scan.\n\nNo results found for \"What did we do so far?\" in the memories of /data/tsw/tmp [cut at 200 of 423]"
+    }
+   ],
+   "otherCalls": {
+    "history_summarizer": 2,
+    "memory_capture": 1
+   },
+   "toldUnasked": [],
+   "stderrTail": ""
+  },
+  {
+   "step": "goon: /eidnara-status",
+   "at": "11:00:47",
+   "said": "Eidnara Status\n\n### Module Cache\n- Usage: 186,398 / 150,000 tokens\n- Boundary: present\n- Coverage ordinal: 37\n- HistorySegments: 8\n- Pending: 0 drops, 75 tags, m1 delta none\n- Wrapup: idle\n- HistorySummarizer publish health: ok (0 consecutive publish failures)\n- AWS credentials: environment ready\n- Search admission: refused (no_manifest)\n- Passes: 5 received, 0 rejected\n- Daemon: fold authority eidnara; user config encoded:/data/tsw/tmp/h253.cpI0yr/o3/.config/eidnara/eidnara.jsonc; session ses_d3ea4abc (last active 7s ago): 8 history_segments, coverage ordinal 37, boundary present, 0 pending drops, 75 tags, pending m1 delta false, last history_summarizer: published seq 5, publish failures: 0, surface active\n\n### Fold Authority\n- On disk: ` Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0) `\n- Plugin startup: Eidnara folds (summarizer chain: amazon-bedrock/us.anthropic.claude-haiku-4-5-20251001-v1:0)\n- Daemon applied (session.status): Eidnara folds\n- User config: daemon /data/tsw/tmp/h253.cpI0yr/o3/.config/eidnara/eidnara.jsonc, plugin /data/tsw/tmp/h253.cpI0yr/o3/.config/eidnara/eidnara.jsonc\n- Context: 186.4k / 150k usable (124.3%) — window 200k − 50k output reserve [shared_upfront]\n\n### Compaction Timing\n- Last summary #5 (pressure path): activated\n- Waited to start 0.0s, ran 2.2s, sat unactivated unknown\n- Firings 5, published 5, superseded before activation 0\n- Best effort: validation rejected 0, invalidated 0, connect failed 0\n- [cut at 1500 of 2162]"
+  },
+  {
+   "step": "goon: closed",
+   "at": "11:00:47",
+   "stderrAtClose": "",
+   "allCalls": {
+    "history_summarizer": 4,
+    "refused-too-long": 2,
+    "memory_capture": 3,
+    "conversation": 2
+   }
+  }
+ ],
+ "ended": "2026-12-29T11:00:47.712Z"
+}

@@ -1,0 +1,10 @@
+install directory: 8825 files, 855156012 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}
+data root: eidnara: 1574 files, 936746648 bytes; 44 hold the person's words (453 typed sentences whole, 39785 bytes); words {"eidnara":25725,"zarquon":477,"waitword":7,"quibblenote":17,"quartz77":27,"SUMMARY-H253":151}
+data root: .eidnara-coordination: 3 files, 70549 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {"eidnara":45}
+harness sessions: Pi session files: 2 files, 487317 bytes; 2 hold the person's words (42 typed sentences whole, 3685 bytes); words {"zarquon":46,"quibblenote":4,"eidnara":31,"waitword":1,"quartz77":2,"SUMMARY-H253":5}
+harness configuration: Pi (~/.pi/agent): 3 files, 80 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {"eidnara":2}
+product settings: ~/.config/eidnara: 1 files, 324 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {"eidnara":2}
+cache: npm (~/.npm): 717 files, 569473031 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}
+project: other files: 27 files, 26994 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {}
+temporary directory: eidnara-*: 1 files, 104955 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {"eidnara":568}
+temporary directory: other: 584 files, 9697946 bytes; 0 hold the person's words (0 typed sentences whole, 0 bytes); words {"eidnara":574}

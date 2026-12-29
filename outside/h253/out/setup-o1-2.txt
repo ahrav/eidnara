@@ -1,0 +1,40 @@
+┌  Eidnara setup
+│
+◇  Configuring OpenCode (@eidnara/opencode)…
+┌  Eidnara — Setup
+│
+◇  OpenCode 1.19.6 detected
+│
+◇  No models found
+│
+▲  You can configure models manually in eidnara.jsonc later
+│
+◇  HistorySummarizer ────────────────────────────────────────────────────────────────────────────────╮
+│                                                                                                    │
+│  The daemon uses this chain to fold history and sort stored statements under its own credentials.  │
+│  When automatic capture is on, the harness uses the chain to read captured messages and replies    │
+│  after turns, to keep rules for later sessions. A small, inexpensive model works well here.        │
+│  A new choice is written to history_summarizer.model.                                              │
+│  Without a model no history is folded, and no memory is taken from what you say.                   │
+│                                                                                                    │
+├────────────────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◆  History summarizer
+│  ● Keep the existing summarizer settings (no model is configured)
+│  ○ Choose a summarizer model
+│  ○ No summarizer: remove every summarizer model field
+│  ↑/↓ to navigate • Enter: confirm
+└
+│  ○ Keep the existing summarizer settings (no model is configured)
+│  ● Choose a summarizer model
+│  ○ No summarizer: remove every summarizer model field
+│  ↑/↓ to navigate • Enter: confirm
+└
+◇  History summarizer
+│  Choose a summarizer model
+│
+◆  Select a model for history_summarizer.model (type a provider/model id)
+│  e.g. anthropic/claude-haiku-4-5
+└
+
+--- exit killed at the time limit
