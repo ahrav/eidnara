@@ -48,7 +48,7 @@ Host wire and application:
   `readObjectRowsChunked` on the `explicit_search` surface (`:151`). Payload
   text therefore loads after the route answers, through the daemon's read
   surface, never from the lexical lane. `routeFieldsOf`
-  (`tools/eidnara-search/render.ts:36`) renders the collected lanes as
+  (`packages/opencode-plugin/src/tools/eidnara-search/render.ts#routeFieldsOf`) renders the collected lanes as
   `lanes=...`, followed by `provenance=...`.
 - Pi's tool (`packages/pi-plugin/src/tools/eidnara-search.ts:3`) imports
   `executeEidnaraSearch` from the OpenCode package, which calls

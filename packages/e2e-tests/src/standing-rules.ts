@@ -52,7 +52,7 @@ export interface Talk {
 }
 
 /** The last `<project-memory>` block of a request. The guidance in the system prompt names the tag as well. */
-export function memoryBlock(request: CapturedBedrockRequest): string {
+export function memoryBlock(request: Pick<CapturedBedrockRequest, "request">): string {
     const text = `${request.request?.system ?? ""}\n${request.request?.messages ?? ""}`;
     const end = text.lastIndexOf("</project-memory>");
     const start = text.lastIndexOf("<project-memory>", end);
@@ -99,7 +99,7 @@ export function requestsFor(peer: BedrockPeer, prompt: string): CapturedBedrockR
     );
 }
 
-/** What memory holds of the project, by its text, with whether it is `visible` or only `labeled` for the search. */
+/** What memory holds of the project, by its text, with whether it is `visible` or only `labeled` for the search. A read that was refused or cut throws. */
 export async function storedStatements(
     host: HermeticHostStack,
     identity: BindIdentity,
@@ -111,7 +111,11 @@ export async function storedStatements(
         surface: "explicit_search",
         gated: false,
     });
-    const rows = (read.rows ?? []) as {
+    if (!Array.isArray(read.rows)) {
+        throw new Error(`memory was not read: ${JSON.stringify(read.state ?? read)}`);
+    }
+    if (read.truncated === true) throw new Error("memory was not read whole: the page was cut");
+    const rows = read.rows as {
         object?: { domain_id?: unknown };
         visibility?: unknown;
         decision?: { payload?: { summary?: unknown } } | null;

@@ -195,7 +195,7 @@ export function renderEidnaraMemoryStateText(
         const id = objectIds.length === 1 ? named : "<object_id>";
         const which = named === id ? "" : " The daemon names none of them, so the user picks one.";
         // The same reason answers a failure lineage and a sensitivity floor, so the cause is only likely.
-        return `Error: ${text} If memory is on for this session, the likely cause is that ${named} rests on the user's own statement or approval, which this tool cannot lower. Tell the user the two ways, in a session opened at the root of this project: /${MEMORY_MARK_COMMAND} mark_stale ${id} takes it out of the <project-memory> block, and /${MEMORY_MARK_COMMAND} explicit_reject ${id} hides it from every list and search.${which} Its text stays in the store either way.`;
+        return `Error: ${text} If memory is on for this session, the likely cause is that ${named} rests on the user's own statement or approval, which this tool cannot lower, or is a memory kept for the whole project that this tool did not write, which this tool can change in no session that names a principal. Tell the user the two ways, in a session opened at the root of this project: /${MEMORY_MARK_COMMAND} mark_stale ${id} takes it out of the <project-memory> block, and /${MEMORY_MARK_COMMAND} explicit_reject ${id} hides it from every list and search.${which} Its text stays in the store either way.`;
     }
     return `Error: ${text}`;
 }
