@@ -476,15 +476,22 @@ Pi has no to-do list, and Eidnara brings one: the agent keeps it with the tool `
 while tasks are active, and `/todos` shows it. Where another extension has a tool of that name, Eidnara adds none and says
 so once at the start of Pi. `"todowrite": { "enabled": false }` in your own file turns the list off, and that notice.
 
-The daemon's own Pi model calls run from a verified copy of Pi 1.10.0, 1.11.0 or 1.12.0, installed with Pi's own
-installer or with `npm install -g @earendil-works/pi-coding-agent@1.12.0`, and run by Node.js 24.24.0. Where Pi's
-installer brought a Node.js of its own, in `pi-node` under `$XDG_DATA_HOME` or `~/.local/share`, the `pi` that it laid
-runs on that one and not on the one in your `PATH`. If that is another release, run that `npm install -g` with Node.js
-24.24.0 from nodejs.org, and put the `pi` that it lays first on your `PATH`. A Pi session from another install gives the
-daemon no copy. The plugin log names the reason, and so does `eidnara doctor --harness pi` where the launcher shows it
-where Pi lies; both go by the releases, and the daemon alone compares the files. A daemon that such a session starts
-goes on with a copy from before, where there is one, so an upgrade of Pi or of Node.js does not stop the folding by
-itself.
+The daemon makes its own Pi model calls with a verified copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0, and
+not with the Pi that you type into. A session on a Pi of one of these releases, under that Node.js, brings the daemon
+both. Where a file of yours is another, `eidnara setup --harness pi` asks once whether to fetch them, on x64 Linux: 63
+MB to load, and 364 MB of the disk for good, of which 221 MB are what comes and 143 MB the daemon's copy. A Node.js
+24.24.0 that a distribution built counts as another one. A yes has your npm lay Pi, three packages that Pi needs, and
+`node-linux-x64` in `eidnara/pi-runner` below the data root, from the registry and through the proxy that you gave npm.
+No script of a package runs, and your Pi, your Node.js and your `PATH` stay as they are. npm refuses each archive that
+differs from the one in npm's own registry, so a registry that repacks packages does not serve, and the daemon compares
+each file again as it copies it. After a no, or where the fetch fails, the daemon folds no history of Pi sessions and
+sorts no memories of them until it has a copy. All else works. Only setup fetches them, and only by your yes.
+
+A Pi session that starts the daemon names your own Pi to it where that one fits, and what setup fetched where it does
+not, also where setup saw that a file of yours is another one than its release has. A daemon that runs with another copy
+goes on with that until `eidnara daemon stop`. The copy stays when you upgrade your Pi or your Node.js. For these
+calls `eidnara doctor --harness pi` says what there is, whether each file of it is whole, and when setup has a newer
+Pi. You can delete `pi-runner` once a session has given the daemon its copy.
 
 Name each model by the whole id in Pi's list, as in `openai/gpt-6.3-astra`; the region, vendor, date and version of an
 Amazon Bedrock id can be left out, but not the region `us-gov.` of GovCloud, nor a `-v2` that ends the id, which belongs
