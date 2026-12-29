@@ -13,7 +13,7 @@ use host_runtime::{
 };
 use portable_contract::BindRequest;
 use portable_gateway::{
-    GatewayConfig, SeedMemory, SeedStanding, SeedStatement, seed_as, unmapped_root,
+    GatewayConfig, SeedMemory, SeedStanding, SeedStatement, Written, seed_as, unmapped_root,
 };
 use serde_json::{Value, json};
 use tokio_util::sync::CancellationToken;
@@ -57,7 +57,7 @@ fn applied(status: i32, erase: Value) -> (i32, Value, String) {
 /// the actor and the cause of each.
 fn commits(root: &Path) -> Vec<[String; 3]> {
     let store = kernel(root);
-    let sql = "SELECT substr(operation_key, -70), actor, cause FROM commit_log WHERE producer = 'eidnara-host'";
+    let sql = "SELECT substr(operation_key, -70), actor, cause FROM commit_log WHERE producer = 'eidnara-host' ORDER BY commit_seq";
     let mut statement = store.prepare(sql).unwrap();
     let rows = statement.query_map([], |row| Ok([row.get(0)?, row.get(1)?, row.get(2)?]));
     rows.unwrap().map(Result::unwrap).collect()
@@ -65,17 +65,22 @@ fn commits(root: &Path) -> Vec<[String; 3]> {
 
 /// Writes a note with `text` in `workspace-a` that `principal` alone reads, and returns its key. The daemon's store is open.
 async fn own_note(root: &Path, principal: &str, text: &str) -> String {
-    let publication = host_runtime::runtime_dir_path(Some(root)).unwrap();
-    let config = GatewayConfig::new(publication.join(host_runtime::CONNECTION_FILE_NAME));
-    let request: BindRequest = serde_json::from_value(bound_as(principal)["bind"].take()).unwrap();
     let note = SeedStatement::Put {
         // The name stands in the key's digest alone; the text's own keeps two notes apart.
         name: text,
         memory: SeedMemory::tool("DECISION", text),
         writer: principal,
     };
-    let written = seed_as(&config, &request, &note, SeedStanding::Own).await;
-    written.expect("the note is written").object_id
+    state_own(root, principal, note).await.object_id
+}
+
+/// Makes `statement` of a record of `workspace-a` that `principal` alone reads.
+async fn state_own(root: &Path, principal: &str, statement: SeedStatement<'_>) -> Written {
+    let publication = host_runtime::runtime_dir_path(Some(root)).unwrap();
+    let config = GatewayConfig::new(publication.join(host_runtime::CONNECTION_FILE_NAME));
+    let request: BindRequest = serde_json::from_value(bound_as(principal)["bind"].take()).unwrap();
+    let written = seed_as(&config, &request, &statement, SeedStanding::Own).await;
+    written.expect("the statement is written")
 }
 
 /// A Bind of version 2 of `workspace-a` for `principal`.
@@ -107,8 +112,7 @@ async fn start_with_shared(root: &Path) -> FixtureProcess {
 
 /// LC1 and LC3: with the principal that two notes are kept for, the erase takes each: no file holds a piece of its text
 /// and the principal reads it as missing. The same command again makes no second commit. The shared record and another
-/// principal's note stand. The digest of the name stays in the row's scope and stands in the key of the erase's commit;
-/// it is worked outside the crate by `sha256sum`: the label, then the name behind its length.
+/// principal's note stand. The command without the name then answers as for a key never written, with no commit.
 #[tokio::test]
 async fn the_command_erases_a_principals_own_note_where_it_names_the_principal() {
     let state = tempfile::tempdir().expect("a state root");
@@ -140,12 +144,48 @@ async fn the_command_erases_a_principals_own_note_where_it_names_the_principal()
     for key in ["shared", &bobs] {
         needles(&root, &[key]);
     }
-    let sql = "SELECT scope_id FROM decisions WHERE object_id=?1";
-    let scope: String = (kernel(&root).query_row(sql, [&hers[0]], |row| row.get(0))).unwrap();
+    let unnamed = erase_in(&root, &["--workspace", "workspace-a"], &hers[0]);
+    assert_eq!(unnamed, (1, Value::Null, NO_MEMORY.to_owned()));
+    assert_eq!(commits(&root).len(), 2);
+    daemon.shutdown();
+}
+
+/// What an erase leaves of a principal's name: the scope of each revision, as it stood, and the key of the erase's commit
+/// hold the digest of the name. It is worked outside the crate by `sha256sum`: the label, then the name behind its length.
+#[tokio::test]
+async fn an_erase_leaves_the_digest_of_the_name_in_each_revisions_scope_and_in_its_key() {
+    let state = tempfile::tempdir().expect("a state root");
+    let root = std::fs::canonicalize(state.path()).expect("the root resolves");
+    let daemon = start_with_shared(&root).await;
+    let (first, second) = (prose("first", 12), prose("second", 12));
+    let note = SeedStatement::Put {
+        name: "note",
+        memory: SeedMemory::tool("DECISION", &first),
+        writer: "alice",
+    };
+    let first = state_own(&root, "alice", note).await;
+    let correction = SeedStatement::Correct {
+        predecessor: &first,
+        memory: SeedMemory::tool("DECISION", &second),
+        writer: "alice",
+    };
+    let second = state_own(&root, "alice", correction).await;
+    let revisions = [&first.object_id, &second.object_id];
+    let scopes = || {
+        let sql = "SELECT scope_id FROM decisions WHERE object_id=?1";
+        let of = |id| kernel(&root).query_row(sql, [id], |row| row.get(0));
+        revisions.map(|id| -> String { of(id).unwrap() })
+    };
+    let before = scopes();
+    let alice = ":principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
+    assert!(before.iter().all(|id| id.ends_with(alice)), "{before:?}");
+    let named = ["--workspace", "workspace-a", "--principal", "alice"];
+    let erase = erase_in(&root, &named, &first.object_id);
+    assert_eq!(erase, applied(0, done()));
+    assert_eq!(revisions.map(|id| payload(&root, id)), [marker(), marker()]);
+    assert_eq!(scopes(), before);
     let made = "SELECT operation_key FROM commit_log WHERE producer='eidnara-host'";
     let made: String = (kernel(&root).query_row(made, [], |row| row.get(0))).unwrap();
-    let alice = ":principal:87e9eb5ef64cbb861e3b6fdc4ccbc203a68960f1c4335dc2bbbed534c7a63fc5";
-    assert!(scope.ends_with(alice), "{scope}");
     assert!(made.contains(alice), "{made}");
     daemon.shutdown();
 }
@@ -183,8 +223,8 @@ async fn a_key_under_another_principal_is_answered_as_a_key_that_does_not_exist(
 }
 
 /// LC1 and LC3: a record of the whole workspace is erased with the argument as without it. Where one that was erased
-/// without it is erased again with it, the two routes keep their receipts apart, so that run commits once more, and it
-/// changes no row. Each commit has the key, the actor and the cause of an erase that names no principal; the two keys are
+/// without it is erased again with it, or the other way round, the two routes keep their receipts apart, so that run
+/// commits once more, and it changes no row. Each commit has the key, the actor and the cause of an erase that names no principal; the two keys are
 /// worked by `sha256sum`.
 #[tokio::test]
 async fn with_a_principal_the_command_still_erases_a_record_of_the_whole_workspace() {
@@ -210,10 +250,14 @@ async fn with_a_principal_the_command_still_erases_a_record_of_the_whole_workspa
     assert_gone(&root, &live);
     let standing = "SELECT COUNT(*) FROM decisions WHERE invalidated_commit_seq IS NULL";
     assert_eq!(count(&root, standing), 0);
+    let before = changes();
+    assert_eq!(erase_in(&root, &workspace, "live"), applied(0, done()));
+    assert_eq!(changes(), before);
     let shared = "erase-ab1f756b14919d09986c90007d162ef3b62d6f399fc6387b36e04ff740378b95";
     let live = "erase-dad97f8ea3c71c5a69eb2b4b9a61b16bd57886bf2324084b726cfa4967c5cafb";
     let made = |key| [key, "operator", "workspace_erase_record"].map(str::to_owned);
-    assert_eq!(commits(&root), [made(shared), made(shared), made(live)]);
+    let whole = [shared, shared, live, live].map(made);
+    assert_eq!(commits(&root), whole);
     daemon.shutdown();
 }
 
