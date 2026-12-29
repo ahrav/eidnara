@@ -1,4 +1,4 @@
-OUTSIDE explore: table 1 of 3: every default that turns something on, the figure the documents hold for it, and what one day showed
+OUTSIDE explore: table 1 of 4: every default that turns something on, the figure the documents hold for it, and what one day showed
 
 ## What I need
 
@@ -36,4 +36,4 @@ Seat h290 (explore, system; the bet "every default, and what it earned", for the
 | `commit_cluster_trigger.enabled`, `storage.enforce_private_permissions`, `fail_closed_blocking` true | the schema: "Accepted without effect" | variant `inert` (these three off, six of the seven numbers of that kind lowered and `memory.git_commit_indexing.enabled` turned on, at once): nothing moves | nothing moves | agrees |
 | no summarizer named (`history_summarizer.model` unset: the file that `eidnara doctor --force` writes holds `$schema` alone) | the harness files: capture and history editing "yes", "once a summarizer model is named at `eidnara setup`" | 2/4; 94 messages wait in the queue and none is read; no fold; 14 tools; -4.9% | 2/4; 94 wait; -8.9% | agrees: two defaults that are on do nothing until a third, unset, is set |
 
-Read with: table 2 (sizes, counts, times, and what stands outside the schema) and table 3 (the four counts, the support table's cells, and the check of the README's sentence "The defaults are the measured configuration").
+Read with: table 2 (sizes, counts, times, and what stands outside the schema), table 3 (the four counts, the support table's cells, and the check of the README's sentence "The defaults are the measured configuration") and table 4 (every key of the schema).

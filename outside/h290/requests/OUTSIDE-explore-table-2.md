@@ -1,4 +1,4 @@
-OUTSIDE explore: table 2 of 3: every default that sets a size, a count or a time, and what is on with no key in the schema
+OUTSIDE explore: table 2 of 4: every default that sets a size, a count or a time, and what is on with no key in the schema
 
 ## What I need
 

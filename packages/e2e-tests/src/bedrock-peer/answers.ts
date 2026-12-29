@@ -3,6 +3,8 @@ export type Caller =
     | "memory_classifier"
     | "memory_capture"
     | "context_researcher"
+    /** Outside seat h290, a prototype: the product's sorting of statements as standing or remark (`block_order`). */
+    | "block_order"
     | "conversation";
 
 export interface ConverseRequest {
@@ -32,6 +34,7 @@ export function callerOf(request: ConverseRequest): Caller {
         return "memory_classifier";
     }
     if (request.system.includes("You are ContextResearcher")) return "context_researcher";
+    if (request.system.includes("You sort statements that a user made to a coding agent")) return "block_order";
     if (request.messages.includes("<new_messages>")) return "history_summarizer";
     return "conversation";
 }
@@ -58,6 +61,8 @@ export function answer(
             return captureAnswer(request.lastUser, captures);
         case "context_researcher":
             return RESEARCHER_ANSWER;
+        case "block_order":
+            return sortingAnswer(request.lastUser);
         case "conversation":
             return CONVERSATION_ANSWER;
     }
@@ -112,6 +117,12 @@ export function scriptedSummary(prompt: string): string | undefined {
     }
     const next = (lines.at(-1) as [number, number, string])[1] + 1;
     return `<output><history_segments>${segments}</history_segments><meta><unprocessed_from>${next}</unprocessed_from></meta></output>`;
+}
+
+/** Every numbered statement of a sorting request as standing, one line a statement, as the daemon reads a reply. */
+export function sortingAnswer(prompt: string): string {
+    const numbers = [...prompt.matchAll(/^(\d+)\. /gm)].map((line) => line[1]);
+    return `${numbers.map((n) => `${n} standing`).join("\n")}\n`;
 }
 
 export function classifyAnswer(prompt: string): string {

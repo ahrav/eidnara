@@ -1,4 +1,4 @@
-OUTSIDE explore: table 3 of 3: the four counts, the support table cell by cell, and the check of "The defaults are the measured configuration"
+OUTSIDE explore: table 3 of 4: the four counts, the support table cell by cell, and the check of "The defaults are the measured configuration"
 
 ## What I need
 

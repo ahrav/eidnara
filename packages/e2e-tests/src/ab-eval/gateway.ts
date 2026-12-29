@@ -30,6 +30,7 @@ export type Caller =
     | "memory_capture"
     | "memory_classifier"
     | "context_researcher"
+    | "block_order"
     | "other"
     /** The gateway refused the request before any provider call: unknown route or malformed body. */
     | "rejected";
@@ -40,6 +41,7 @@ const OF_PRODUCT: Record<Exclude<PeerCaller, "conversation">, true> = {
     memory_capture: true,
     memory_classifier: true,
     context_researcher: true,
+    block_order: true,
 };
 export const PRODUCT_CALLERS = Object.keys(OF_PRODUCT) as readonly Caller[];
 

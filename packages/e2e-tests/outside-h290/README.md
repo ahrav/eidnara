@@ -46,3 +46,6 @@ Later additions of the same day:
 - The gateway's count of what a request repeats from the one before it stands behind `H290_CACHE`
   (`src/ab-eval/gateway.ts`), and `outside/h290/tables/day3-cache.txt` holds it for each variant.
 - `outside/h290/requests/` holds the seat's requests to the lead as they were filed.
+- A prototype outside this directory: `src/bedrock-peer/answers.ts` knows the product's sorting call (`block_order`) and
+  answers every numbered statement as standing, and `src/ab-eval/gateway.ts` counts that caller as the product's. With
+  it `day.ts --day budget` needs no `--judge`.
