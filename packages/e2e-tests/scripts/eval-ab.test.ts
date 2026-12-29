@@ -960,6 +960,34 @@ describe("what the commands say of themselves", () => {
             rmSync(root, { recursive: true, force: true });
         }
     });
+
+    it("plans for the arms it is given what those arms need", async () => {
+        /** The lines of what a run of `arms` needs, as its plan prints them. */
+        const neededBy = async (...arms: string[]) => {
+            const heard = heardConsole();
+            try {
+                expect(await main(["--plan", "--arms", arms.join()])).toBe(0);
+            } finally {
+                heard.restore();
+            }
+            const lines = heard.lines.join("\n").split("\n");
+            return lines.slice(lines.indexOf("It needs:") + 1);
+        };
+        const every = await neededBy("pi-on", "pi-off", "oc-on", "oc-off");
+        // What the other harness and Eidnara bring into a run: its program, the daemon's fixture and the addon.
+        const brought = ["`opencode`", "direct_host_fixture", "shm-native"];
+        const names = (lines: string[], word: string) => lines.some((line) => line.includes(word));
+        const shared = every.filter((line) => !brought.some((word) => line.includes(word)));
+        expect(every).toHaveLength(shared.length + brought.length);
+        expect(every[0]).toBe("- `opencode` 1.19.6 and the pinned `node` on PATH");
+        const pi = await neededBy("pi-off");
+        expect(brought.filter((word) => names(pi, word))).toEqual([]);
+        expect(pi).toEqual(["- the pinned `node` on PATH", ...shared]);
+        const opencode = await neededBy("oc-off");
+        expect(opencode).toEqual(["- `opencode` 1.19.6 on PATH", ...shared]);
+        // An arm with Eidnara runs both harnesses' closures beside its daemon.
+        expect(await neededBy("oc-on")).toEqual(every);
+    });
 });
 
 /**
