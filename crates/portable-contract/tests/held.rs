@@ -7,9 +7,10 @@ use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
 use portable_contract::{
-    Attribution, BindReply, BindRequest, Client, FindAnswer, FindBody, FindRequest, FindResult,
-    HeldContent, Label, MemoryContent, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
-    Reply, Request, Scope, decode_request,
+    Attribution, BindReply, BindRequest, Client, EndAnswer, EndBody, EndOutcome, EndRequest,
+    FindAnswer, FindBody, FindRequest, FindResult, HeldContent, Label, MemoryContent, ReachBody,
+    ReachOutcome, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
+    Refusal, Reply, Request, Scope, decode_request,
 };
 use serde_json::{Value, json};
 
@@ -745,5 +746,256 @@ fn a_record_past_the_bound_is_not_held() {
         assert_eq!(*small, held("bb", None).filter(|_| !fills));
         drop(client);
         peer.join().unwrap();
+    }
+}
+
+fn end_request(source: Option<&str>) -> EndRequest {
+    EndRequest {
+        request_id: String::new(),
+        handle: "h-1".to_owned(),
+        source: source.map(str::to_owned),
+    }
+}
+
+/// The body of the gateway's answer to an `end`.
+fn end_body(reply: Reply<EndAnswer>) -> EndBody {
+    match reply {
+        Reply::Answer(answer) => answer.body,
+        Reply::Unavailable => panic!("the `end` has an answer"),
+    }
+}
+
+const ENDED: EndBody = EndBody::Answered {
+    outcome: EndOutcome::Ended,
+};
+
+/// Fails a client that gives the content of a source behind the `end` it sent for it; one that drops the content of
+/// the binding's other sources with it; one that holds what a provider still answers of the ended source, or gives it
+/// once a later Find names its pair; one that ends its gateway behind an `ended`; and one that writes another line
+/// than the `end` it was asked for.
+#[test]
+fn an_end_of_a_source_withdraws_that_source_s_content_for_the_binding_s_life() {
+    let both = ["memory", "team"];
+    let own = result("memory", "k-1", 4, None);
+    let granted = result("team", "k-2", 7, None);
+    let named = [own.clone(), granted.clone()];
+    let (mut client, peer) = connect(vec![
+        content(4, "port 4321"),
+        content(7, "the team's port 8765"),
+        found_in(&both, &named),
+        json!({"outcome": "ended"}),
+        // A provider that still serves an ended source breaks the contract, and the client holds none of it.
+        content(7, "the team's port 8765"),
+        found_in(&both, &named),
+    ]);
+    let _ = read_from(&mut client, "memory", "k-1", 4);
+    let _ = read_from(&mut client, "team", "k-2", 7);
+    find_in(&mut client, &both);
+    assert_eq!(client.held(&granted), held("the team's port 8765", None));
+    let reply = client.end(end_request(Some("team")), Duration::from_secs(5));
+    assert_eq!(end_body(reply), ENDED);
+    assert_eq!(client.held(&granted), None);
+    assert_eq!(client.held(&own), held("port 4321", None));
+    let _ = read_from(&mut client, "team", "k-2", 7);
+    find_in(&mut client, &both);
+    assert_eq!(client.held(&granted), None);
+    assert_eq!(client.held(&own), held("port 4321", None));
+    assert!(!client.take_end(), "an `ended` leaves the gateway serving");
+    drop(client);
+    let sent = peer.join().unwrap();
+    let [
+        _,
+        _,
+        _,
+        Request::End(end),
+        Request::Read(_),
+        Request::Find(_),
+    ] = &sent[..]
+    else {
+        panic!("{sent:?}");
+    };
+    assert_eq!((&*end.handle, end.source.as_deref()), ("h-1", Some("team")));
+}
+
+/// Fails a client that gives the content of any source behind an `end` of the binding, and one that holds what a
+/// provider answers behind it.
+#[test]
+fn an_end_of_the_binding_withdraws_every_source_s_content() {
+    let both = ["memory", "team"];
+    let own = result("memory", "k-1", 4, None);
+    let granted = result("team", "k-2", 7, None);
+    let named = [own.clone(), granted.clone()];
+    let (mut client, peer) = connect(vec![
+        content(4, "port 4321"),
+        content(7, "the team's port 8765"),
+        found_in(&both, &named),
+        json!({"outcome": "ended"}),
+        content(4, "port 4321"),
+        found_in(&both, &named),
+    ]);
+    let _ = read_from(&mut client, "memory", "k-1", 4);
+    let _ = read_from(&mut client, "team", "k-2", 7);
+    find_in(&mut client, &both);
+    assert_eq!(client.held(&own), held("port 4321", None));
+    assert_eq!(client.held(&granted), held("the team's port 8765", None));
+    let reply = client.end(end_request(None), Duration::from_secs(5));
+    assert_eq!(end_body(reply), ENDED);
+    assert_eq!((client.held(&own), client.held(&granted)), (None, None));
+    let _ = read_from(&mut client, "memory", "k-1", 4);
+    find_in(&mut client, &both);
+    assert_eq!((client.held(&own), client.held(&granted)), (None, None));
+    drop(client);
+    let sent = peer.join().unwrap();
+    assert!(
+        matches!(&sent[3], Request::End(end) if end.source.is_none()),
+        "{sent:?}"
+    );
+}
+
+/// Fails a client that leaves its gateway serving behind an `end` that was not answered `ended`, where the host cannot
+/// tell that the source is ended: at a `denied`, at a refusal, at an outcome word the crate does not know, and with no
+/// answer inside the wait. It fails as well one that gives the source's content behind any of them.
+#[test]
+fn an_end_that_is_not_answered_ended_ends_the_gateway() {
+    let answered = |outcome| EndBody::Answered { outcome };
+    let refused = EndBody::Refused {
+        refusal: Refusal::MalformedRequest,
+    };
+    for (answer, expected) in [
+        (
+            Some(json!({"outcome": "denied"})),
+            Some(answered(EndOutcome::Denied)),
+        ),
+        (Some(json!({"refusal": "malformed_request"})), Some(refused)),
+        (
+            Some(json!({"outcome": "later"})),
+            Some(answered(EndOutcome::Unrecognized)),
+        ),
+        (None, None),
+    ] {
+        let granted = result("team", "k-2", 7, None);
+        let mut answers = vec![
+            content(7, "the team's port 8765"),
+            found_in(&["team"], std::slice::from_ref(&granted)),
+        ];
+        answers.extend(answer);
+        let (mut client, peer) = connect(answers);
+        let _ = read_from(&mut client, "team", "k-2", 7);
+        find_in(&mut client, &["team"]);
+        assert_eq!(client.held(&granted), held("the team's port 8765", None));
+        let reply = client.end(end_request(Some("team")), Duration::from_millis(300));
+        match &expected {
+            Some(body) => assert_eq!(end_body(reply), *body),
+            None => assert_eq!(reply, Reply::Unavailable),
+        }
+        assert_eq!(client.held(&granted), None, "{expected:?}");
+        assert!(client.take_end(), "{expected:?}: the gateway is ended");
+        let later = client.find(find_request_in(&["team"], 32));
+        assert_eq!(later, Reply::Unavailable, "{expected:?}");
+        drop(client);
+        let sent = peer.join().unwrap();
+        assert!(matches!(&sent[..], [_, _, Request::End(_)]), "{sent:?}");
+    }
+}
+
+/// Fails a client that forgets a source it ended to make room for the name of a later one, and then holds again what a
+/// provider still answers of it: past the sixteen sources that a Bind can list, the client holds nothing of any
+/// source before the next Bind.
+#[test]
+fn more_ended_sources_than_a_bind_lists_leave_nothing_held() {
+    let first_ended = result("team0", "k-2", 7, None);
+    let own = result("memory", "k-1", 4, None);
+    let both = ["memory", "team0"];
+    let named = [own.clone(), first_ended.clone()];
+    let mut answers = vec![content(4, "port 4321"), found_in(&both, &named)];
+    answers.extend((0..17).map(|_| json!({"outcome": "ended"})));
+    answers.extend([
+        content(7, "the team's port 8765"),
+        content(4, "port 4321"),
+        found_in(&both, &named),
+    ]);
+    let (mut client, peer) = connect(answers);
+    let _ = read_from(&mut client, "memory", "k-1", 4);
+    find_in(&mut client, &both);
+    for alias in 0..17 {
+        // Sixteen ended sources leave the binding's own memory as it was held.
+        assert_eq!(client.held(&own), held("port 4321", None), "team{alias}");
+        let reply = client.end(
+            end_request(Some(&format!("team{alias}"))),
+            Duration::from_secs(5),
+        );
+        assert_eq!(end_body(reply), ENDED);
+    }
+    let _ = read_from(&mut client, "team0", "k-2", 7);
+    let _ = read_from(&mut client, "memory", "k-1", 4);
+    find_in(&mut client, &both);
+    assert_eq!((client.held(&first_ended), client.held(&own)), (None, None));
+    drop(client);
+    peer.join().unwrap();
+}
+
+/// Fails a client that ends its gateway behind a `reach` whose answer leaves the binding as it stood, a `reached`, a
+/// `denied` or a refusal, and one that goes on with a gateway whose `reach` was answered by a word the crate does not
+/// know, or by nothing inside the wait, where the host cannot tell which alias is mapped.
+#[test]
+fn a_reach_ends_the_gateway_only_where_the_host_cannot_tell_its_effect() {
+    let answered = |outcome| ReachBody::Answered { outcome };
+    let busy = ReachBody::Refused {
+        refusal: Refusal::DaemonBusy,
+    };
+    for (answer, expected, serves_on) in [
+        (
+            Some(json!({"outcome": "reached"})),
+            Some(answered(ReachOutcome::Reached)),
+            true,
+        ),
+        (
+            Some(json!({"outcome": "denied"})),
+            Some(answered(ReachOutcome::Denied)),
+            true,
+        ),
+        (Some(json!({"refusal": "daemon_busy"})), Some(busy), true),
+        (
+            Some(json!({"outcome": "later"})),
+            Some(answered(ReachOutcome::Unrecognized)),
+            false,
+        ),
+        (None, None, false),
+    ] {
+        let mut answers: Vec<Value> = answer.into_iter().collect();
+        if serves_on {
+            answers.push(found_in(&["team"], &[]));
+        }
+        let (mut client, peer) = connect(answers);
+        let entry = ReachSource {
+            source: "team".to_owned(),
+            workspace: "ws-9".to_owned(),
+            directory: None,
+            existing_project: false,
+        };
+        let request = ReachRequest {
+            request_id: String::new(),
+            handle: "h-1".to_owned(),
+            sources: vec![entry.clone()],
+        };
+        let reply = client.reach(request, Duration::from_millis(300));
+        match &expected {
+            Some(body) => {
+                assert!(
+                    matches!(&reply, Reply::Answer(answer) if answer.body == *body),
+                    "{reply:?}"
+                );
+            }
+            None => assert_eq!(reply, Reply::Unavailable),
+        }
+        assert_eq!(client.take_end(), !serves_on, "{expected:?}");
+        let later = client.find(find_request_in(&["team"], 32));
+        assert_eq!(matches!(later, Reply::Answer(_)), serves_on, "{expected:?}");
+        drop(client);
+        let sent = peer.join().unwrap();
+        assert!(
+            matches!(&sent[0], Request::Reach(reach) if reach.handle == "h-1" && reach.sources == [entry]),
+            "{sent:?}"
+        );
     }
 }

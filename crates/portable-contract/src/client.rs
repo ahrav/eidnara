@@ -12,9 +12,10 @@ use crate::answer::decode_noted;
 use crate::held::{Held, HeldContent};
 use crate::json::{Reader, text};
 use crate::{
-    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, FindAnswer, FindBody, FindRequest,
-    FindResult, MAX_LINE_BYTES, REQUEST_ID_BYTES, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Request,
+    Answer, BindAnswer, BindRequest, CLIENT_GRACE_MS, EndAnswer, EndBody, EndOutcome, EndRequest,
+    FindAnswer, FindBody, FindRequest, FindResult, MAX_LINE_BYTES, REQUEST_ID_BYTES, ReachAnswer,
+    ReachBody, ReachOutcome, ReachRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal,
+    Request,
 };
 
 /// The number of the next request of this process; a request id is `c` and its number.
@@ -277,11 +278,11 @@ impl Client {
         match self.exchange(&request, wait) {
             Outcome::Answer(answer) => BindReply::Answer(answer),
             Outcome::Late | Outcome::Cancelled | Outcome::Ended => {
-                self.end();
+                self.end_gateway();
                 BindReply::NoAnswer
             }
             Outcome::Unoffered => {
-                self.end();
+                self.end_gateway();
                 BindReply::UnofferedVersion
             }
             Outcome::Closed => BindReply::Unavailable,
@@ -313,6 +314,54 @@ impl Client {
         reply
     }
 
+    /// Sends a `reach` of version 2 under a request id of the client's own and waits for its answer at most `wait`
+    /// from when it hands the line to its writer, since a `reach` carries no deadline. Where no answer that decodes
+    /// comes in that time, or the caller cancelled, the host cannot tell whether the `reach` took effect: the client
+    /// ends the gateway and returns [`Reply::Unavailable`]. It ends the gateway behind an outcome word it does not
+    /// know as well, under which the host takes no alias as mapped. A `denied` and a refusal leave the binding as it
+    /// stood.
+    pub fn reach(&mut self, mut request: ReachRequest, wait: Duration) -> Reply<ReachAnswer> {
+        next_request(&mut request.request_id);
+        let outcome = self.exchange(&Request::Reach(request), wait);
+        let unknown = ReachBody::Answered {
+            outcome: ReachOutcome::Unrecognized,
+        };
+        match &outcome {
+            Outcome::Answer(ReachAnswer { body, .. }) if *body != unknown => {}
+            Outcome::Closed => {}
+            _ => self.end_gateway(),
+        }
+        reply(outcome)
+    }
+
+    /// Sends an `end` of version 2 under a request id of the client's own and waits for its answer at most `wait`
+    /// from when it hands the line to its writer, since an `end` carries no deadline.
+    ///
+    /// Ahead of the line, the client drops what it holds under the request's source, or under every source where the
+    /// request names none, and keeps nothing of it again before the next Bind: from the instant a host writes an
+    /// `end` it takes no text of that source, and no answer lifts that. So [`Client::held`] gives nothing of an
+    /// ended source from this call on, whatever the reply.
+    ///
+    /// Only the outcome `ended` tells the host that the source, or the binding, is ended. Behind every other reply
+    /// the contract has the host end the gateway, and the client does: at a `denied`, at a refusal, which a build
+    /// that serves no `end` gives and the client itself for a request the contract refuses, at an outcome word it
+    /// does not know, and where no answer comes within `wait` or the caller cancelled. The reply is then the
+    /// gateway's answer, the client's own refusal, or [`Reply::Unavailable`].
+    pub fn end(&mut self, mut request: EndRequest, wait: Duration) -> Reply<EndAnswer> {
+        self.held.end(request.source.as_deref());
+        next_request(&mut request.request_id);
+        let outcome = self.exchange(&Request::End(request), wait);
+        let ended = EndBody::Answered {
+            outcome: EndOutcome::Ended,
+        };
+        match &outcome {
+            Outcome::Answer(EndAnswer { body, .. }) if *body == ended => {}
+            Outcome::Closed => {}
+            _ => self.end_gateway(),
+        }
+        reply(outcome)
+    }
+
     /// The content, source kind and lineage that a Read of this binding answered for the source, key and revision of
     /// `result`, with the label of `result`; it sends nothing. `None`, on which the caller reads, unless the client's
     /// latest Find came behind that Read, named the three with that label and reported the source `current`, whether
@@ -324,7 +373,8 @@ impl Client {
     /// Held content says what the pair names and not that the pair is still current, so it confirms nothing where
     /// the caller's action for a word asks for a Read, and a later Read that answers `changed` or `missing` does not
     /// withdraw it: it stands until the next Find, which decides anew. A pair the latest Find does not name stays held
-    /// for a later one. The client holds at most 8 MiB of text: a record that would pass the bound is not held, and
+    /// for a later one. [`Client::end`] withdraws what is held under the source it ends, at the call.
+    /// The client holds at most 8 MiB of text: a record that would pass the bound is not held, and
     /// what is held stays until the next Bind or the gateway's end, or until a Read answers a held pair with another
     /// content, source kind, lineage, scope, author or applicability, which drops all of it and holds nothing more before
     /// the next Bind.
@@ -356,8 +406,8 @@ impl Client {
     /// child to `stop` and returns `None`. `close` also returns `None` for a client with no child.
     pub fn close(mut self, wait: Duration) -> Option<std::process::ExitStatus> {
         let child = self.child.take();
-        // `end()` sets the latch, drops the writer's queue, and releases the event slot.
-        self.end();
+        // `end_gateway()` sets the latch, drops the writer's queue, and releases the event slot.
+        self.end_gateway();
         let mut child = child?;
         let Some(until) = Instant::now().checked_add(wait) else {
             return match child.wait() {
@@ -458,7 +508,7 @@ impl Client {
                         .as_ref()
                         .is_some_and(|lines| lines.try_send(line).is_ok());
                 if !handed {
-                    self.end();
+                    self.end_gateway();
                     return Outcome::Ended;
                 }
                 self.writing = true;
@@ -484,10 +534,10 @@ impl Client {
                     None
                 }
                 Ok(Event::Wake) => None,
-                // `answer` runs only before `end`, while the receiver it reads has its senders, so `Disconnected`
+                // `answer` runs only before `end_gateway`, while the receiver it reads has its senders, so `Disconnected`
                 // does not come; it reads as the end all the same.
                 Ok(Event::End) | Err(RecvTimeoutError::Disconnected) => {
-                    self.end();
+                    self.end_gateway();
                     return Outcome::Ended;
                 }
                 Err(RecvTimeoutError::Timeout) => return Outcome::Late,
@@ -518,7 +568,7 @@ impl Client {
     fn see_end(&mut self) {
         self.drain();
         if self.closed.load(Ordering::SeqCst) {
-            self.end();
+            self.end_gateway();
         }
     }
 
@@ -527,7 +577,7 @@ impl Client {
     fn drain(&mut self) {
         for _ in 0..DRAIN_EVENTS {
             match self.events.try_recv() {
-                Ok(Event::End) => self.end(),
+                Ok(Event::End) => self.end_gateway(),
                 Ok(Event::Written) => self.writing = false,
                 Ok(Event::Line(_) | Event::Wake) => {}
                 Err(_) => break,
@@ -538,7 +588,7 @@ impl Client {
     /// Treats the gateway as ended: the latch is set ahead of the close of the writer's queue, so the writer writes
     /// no line it takes behind it, the writer thread closes the gateway's input, a thread blocked on the full event
     /// slot is released, what the client held for the binding is dropped, and a child gateway is killed.
-    fn end(&mut self) {
+    fn end_gateway(&mut self) {
         self.closed.store(true, Ordering::SeqCst);
         self.lines = None;
         // The stand-in receiver has no sender, so a later read reports `Disconnected` and `drain` stops at once.
@@ -554,7 +604,7 @@ impl Client {
 
 impl Drop for Client {
     fn drop(&mut self) {
-        self.end();
+        self.end_gateway();
     }
 }
 
@@ -804,6 +854,26 @@ impl Paired for ReadAnswer {
             }
             _ => true,
         }
+    }
+}
+
+impl Paired for ReachAnswer {
+    fn request_id(&self) -> Option<&str> {
+        self.request_id.as_deref()
+    }
+
+    fn fits(&self, _: &Request, _: u32) -> bool {
+        true
+    }
+}
+
+impl Paired for EndAnswer {
+    fn request_id(&self) -> Option<&str> {
+        self.request_id.as_deref()
+    }
+
+    fn fits(&self, _: &Request, _: u32) -> bool {
+        true
     }
 }
 
@@ -1244,7 +1314,7 @@ mod tests {
             let _ = done.send(wake.send(Event::Wake).is_err());
         });
         thread::sleep(Duration::from_millis(50));
-        client.end();
+        client.end_gateway();
         assert_eq!(
             released.recv_timeout(Duration::from_secs(5)),
             Ok(true),
