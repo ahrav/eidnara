@@ -860,7 +860,7 @@ pub const MERGED_CONFIG_RETAINED_BYTES_BOUND: u64 = 4 << 20;
 /// before the merge, is not memoized: a
 /// filesystem stamps times from a coarse clock, so a second rewrite inside the
 /// same tick could keep every `stat` field the memo compares.
-const RECENT_CHANGE_MARGIN: std::time::Duration = std::time::Duration::from_secs(1);
+pub(crate) const RECENT_CHANGE_MARGIN: std::time::Duration = std::time::Duration::from_secs(1);
 
 /// The `stat` fields any rewrite, rename, or relink of a path changes.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -12649,6 +12649,16 @@ mod interleaved_loads {
         let removed = fixture.load_discovered();
         assert_eq!(removed.transient_tools, TransientTools::default());
         assert!(!removed.opt_out_missing);
+        // A read whose lookup ended ahead of the last one that saw the file leaves the list of that one.
+        let early = Instant::now();
+        let other = r#"{ "retention": { "transient_tools": ["ledger"] } }"#;
+        std::fs::write(&fixture.user, other).unwrap();
+        let (_, stale) = fixture.read(None, &Arc::default()).unwrap();
+        std::fs::write(&fixture.user, text).unwrap();
+        assert!(fixture.load_discovered().transient_tools.matches("vault"));
+        let mut cache = fixture.cache.lock().unwrap();
+        assert_eq!(cache.list_of_a_missing_file(&stale, (early, early)), None);
+        assert!(cache.kept_list.as_ref().unwrap().tools.matches("vault"));
     }
 
     /// A load has given up an opt-out whose file is gone. Another load of the root begins its lookup inside the wait, and a load of another root begins and ends behind the wait ahead of the first one's merge. The first still has memory off. A cache that drops the mark at the first lookup behind the wait answers it with memory on. The mark is set by hand, so that the wait ends between the two lookups.
