@@ -288,13 +288,13 @@ describe("a stored text that is longer than its field", () => {
         );
     });
 
-    // Rejects a marker on a line of its own, and a field that ends inside a quotation the writer opened.
+    // Rejects a marker on a line of its own, and a cut that closes the writer's quotation.
     it("stands behind the last line of the cut text, also inside an open quotation", () => {
         const end = endFor(memoryResult(5, "").objectId);
         const room = 1024 - Buffer.byteLength(end);
-        const lines = `${"a".repeat(room - 2)}\n\n${"b".repeat(500)}`;
+        const lines = `${"a".repeat(room - 6)}\n\n    ${"b".repeat(500)}`;
         expect(formatSearchResults("q", [memoryResult(5, lines)])).toEndWith(
-            `\n${"a".repeat(room - 2)}${end}`,
+            `\n${"a".repeat(room - 6)}${end}`,
         );
         const quoting = `The review said: "${"keep this rule. ".repeat(100)}"`;
         expect(formatSearchResults("q", [memoryResult(5, quoting)])).toEndWith(
