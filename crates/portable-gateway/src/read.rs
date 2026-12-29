@@ -26,13 +26,18 @@ pub(crate) async fn read<D: Daemon>(
     let Some(budget) = Budget::starting(received, request.deadline_ms, clock, met) else {
         return ReadOutcome::Unavailable;
     };
-    answer(daemon, source, &budget, request)
+    judged(daemon, source, &budget, (&request.key, request.revision))
         .await
+        .map(|(outcome, _)| outcome)
         .filter(|_| !budget.left().is_zero())
         .unwrap_or(ReadOutcome::Unavailable)
 }
 
-/// The outcome of `request`, or `None` where it is `unavailable`. A head whose read returns a complete page with no
+/// What a Read of a pair gives, and beside `content` the object id of the head it was read from, which a
+/// [`write`](crate::write) names to the daemon. Beside another outcome the id says nothing.
+pub(crate) type Judged = (ReadOutcome, String);
+
+/// The outcome of a Read of `pair`, a key and a revision, or `None` where it is `unavailable`. A head whose read returns a complete page with no
 /// row is looked up once more: the same head answers `missing`, and a head that moved is read and answered from its
 /// row under the current key that lookup names. That lookup holds the moved head to the first's checks in
 /// [`resolve`]: a head that is not live, whose current key passes a key's bounds or whose revision lies outside the
@@ -42,31 +47,32 @@ pub(crate) async fn read<D: Daemon>(
 /// A head's read that [`head_row`] takes as no evidence answers `unavailable` with no further lookup, and so does a
 /// head's row at another revision than the lookup it follows names, since one id has one stored revision. So does a
 /// row the contract serves with the labeled mark where that lookup gave no caution ([`at_revision`]).
-async fn answer<D: Daemon>(
+pub(crate) async fn judged<D: Daemon>(
     daemon: &D,
     source: &Source<'_, D::Route>,
     budget: &Budget<'_>,
-    request: &ReadRequest,
-) -> Option<ReadOutcome> {
-    let Resolved::Head(head) = resolve(daemon, source, budget, &request.key).await? else {
-        return Some(ReadOutcome::Missing);
+    pair: (&str, u64),
+) -> Option<Judged> {
+    const MISSING: Judged = (ReadOutcome::Missing, String::new());
+    let Resolved::Head(head) = resolve(daemon, source, budget, pair.0).await? else {
+        return Some(MISSING);
     };
     if let Some(row) = head_row(daemon, source, budget, &head.id).await? {
-        return at_revision(request, source, head, row);
+        return at_revision(pair, source, head, row);
     }
-    let Resolved::Head(moved) = resolve(daemon, source, budget, &request.key).await? else {
-        return Some(ReadOutcome::Missing);
+    let Resolved::Head(moved) = resolve(daemon, source, budget, pair.0).await? else {
+        return Some(MISSING);
     };
     if moved.id == head.id {
-        return Some(ReadOutcome::Missing);
+        return Some(MISSING);
     }
     if let Some(row) = head_row(daemon, source, budget, &moved.id).await? {
-        return at_revision(request, source, moved, row);
+        return at_revision(pair, source, moved, row);
     }
-    let Resolved::Head(again) = resolve(daemon, source, budget, &request.key).await? else {
-        return Some(ReadOutcome::Missing);
+    let Resolved::Head(again) = resolve(daemon, source, budget, pair.0).await? else {
+        return Some(MISSING);
     };
-    (again.id == moved.id).then_some(ReadOutcome::Missing)
+    (again.id == moved.id).then_some(MISSING)
 }
 
 /// `head_row` reads `head_id` at the tip. `Some(None)` means a complete page holds no row. Read answers
@@ -105,14 +111,15 @@ async fn head_row<D: Daemon>(
 /// the lookup gave no caution: the lookup read the head hidden or served with no label, and no word for its label
 /// was read.
 fn at_revision<R>(
-    request: &ReadRequest,
+    pair: (&str, u64),
     source: &Source<'_, R>,
     head: Head,
     row: Row,
-) -> Option<ReadOutcome> {
+) -> Option<Judged> {
     let unworded = head.caution.is_none() && row.labeled && row.ranks();
+    let head_id = head.id.clone();
     (row.object.source_revision == head.revision && !unworded)
-        .then(|| compare(request, source, head, row))
+        .then(|| (compare(pair, source, head, row), head_id))
 }
 
 /// What one lookup of a key gives.
@@ -167,12 +174,12 @@ async fn resolve<D: Daemon>(
 
 /// The outcome for the head `row` the read served under `current_key`: `missing` for a row the contract does not
 /// serve by its portable fields ([`Row::ranks`]), or that stores a name out of its bounds ([`names_fit`]); `changed` naming the current key and the head's revision where
-/// the request names another key or another revision; else the content of that same row, its texts as
+/// `pair` names another key or another revision; else the content of that same row, its texts as
 /// [`Payload::answered`](crate::find::Payload::answered) gives them, labeled with `caution`, the word of the lookup
 /// that resolved the key to this head, with the scope, the author and the applicability that
 /// [`Source::take_attribution`](crate::find::Source::take_attribution) reads from it. The head's own object id is no key
 /// and its length is not tested: the key is `current_key`, which [`resolve`] holds to a key's bounds.
-fn compare<R>(request: &ReadRequest, source: &Source<'_, R>, head: Head, row: Row) -> ReadOutcome {
+fn compare<R>(pair: (&str, u64), source: &Source<'_, R>, head: Head, row: Row) -> ReadOutcome {
     let Head {
         current_key,
         caution,
@@ -188,7 +195,7 @@ fn compare<R>(request: &ReadRequest, source: &Source<'_, R>, head: Head, row: Ro
     if !names_fit(&attribution) {
         return ReadOutcome::Missing;
     }
-    if request.key != current_key || request.revision != revision {
+    if pair != (current_key.as_str(), revision) {
         return ReadOutcome::Changed {
             key: current_key,
             revision,

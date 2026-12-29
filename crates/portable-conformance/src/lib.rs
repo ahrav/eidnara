@@ -34,9 +34,10 @@
 //! take candidates, which are the same under each version, and with the run's first in the operations of `memory` beside
 //! Find and Read, which a build lists for every binding of either version. No case of the release is one:
 //! [`ScriptedProvider::optional_operations`] serves this crate's own once [`ScriptedProvider::with_write`] lets it serve a
-//! `write`. [`ScriptedProvider::both_versions`] and the gateway of the same commit, which lists no `write`, serve those
+//! `write`. [`ScriptedProvider::both_versions`] serves those
 //! whose binding allows no `write` and that need none of `capture`, `select`, `summarize` and `edit`, words that a build
-//! lists for `memory` once it serves them; a case of these words holds what Bind's answer names under `unsupported`
+//! lists for `memory` once it serves them, and the gateway of the same commit, which serves `write`, those that need none of
+//! the four; a case of these words holds what Bind's answer names under `unsupported`
 //! ([`BindExpect::Bound`]). Each case that binds version 2 or sends a `reach`, an `end`, a `write` or a `capture` fails behind
 //! [`ThroughClient`] and [`ThroughProgram`], which carry version 1 alone. A case that
 //! expects a result takes each word of its query as a term, which the contract leaves to the provider, and twenty-four of

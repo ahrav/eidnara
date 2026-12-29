@@ -1,0 +1,375 @@
+//! A `write` of the contract over the daemon's `kernel.commit`: one operation under an operation key that names the
+//! workspace, the principal and the `write_id`, so the daemon's receipt tells the write sent again for as long as the
+//! store stands. The gateway keeps nothing of a `write`, and the commit alone decides whether the head still stands.
+//!
+//! A `correct` and a `retire` ask for the receipt ahead of the pair, and once more where the pair is not the head's:
+//! `written` and `write_id_reused` come ahead of what a Read of the pair says, and an earlier send of the same write can
+//! land between the two. A `put` names no pair, and its commit is its own look-up of the receipt.
+
+use std::sync::OnceLock;
+use std::time::Instant;
+
+use portable_contract::{
+    CorrectForm, MAX_REVISION, MemoryContent, Provenance, PutForm, ReadOutcome, Refusal, Scope,
+    WriteBody, WriteForm, WriteOutcome, WriteRequest,
+};
+use serde_json::{Value, json};
+
+use crate::AVAILABLE;
+use crate::find::{Budget, Clock, Met, Source, decoded};
+use crate::identity::tagged_digest;
+use crate::read::judged;
+use crate::route::{CallFailed, Commit, Daemon, Rows};
+use crate::seed::{Intent, PRODUCER, SOURCE_KIND, SeedMemory, confirms, decision, rejection};
+
+/// The domain tag of the digest that a write's operation key is and its new ids are taken from. Stores hold receipts under
+/// such keys, so it never changes.
+const KEY_TAG: &[u8] = b"eidnara.portable.write.v1";
+
+/// The domain tag of a write's request digest, which stores hold too.
+const REQUEST_TAG: &[u8] = b"eidnara.portable.write.request.v1";
+
+/// The audit cause of a write's commit.
+const CAUSE: &str = "portable_write";
+
+/// The source kinds that the daemon's commit takes. A head of another, as an accepted review writes one, cannot be
+/// corrected under its own.
+const COMMITTED_KINDS: [&str; 4] = [SOURCE_KIND, "model", "memory_classifier", "user"];
+
+/// What a `write` asks of the binding that allows it.
+pub(crate) struct Writer<'a, R> {
+    /// The memory of Bind's own workspace.
+    pub(crate) source: Source<'a, R>,
+    /// The root of that workspace.
+    pub(crate) root: &'a str,
+    pub(crate) principal: &'a str,
+    /// Whether the binding was made while memory was on, once a write has learned it.
+    pub(crate) memory_on: &'a OnceLock<bool>,
+}
+
+/// Answers `request` as [`Gateway::write`](crate::Gateway::write) states, within the budget that starts at `received`.
+/// What the daemon answered of a commit stands also where the budget ended while it did.
+pub(crate) async fn write<D: Daemon>(
+    daemon: &D,
+    writer: &Writer<'_, D::Route>,
+    clock: &Clock,
+    met: &Met,
+    request: &WriteRequest,
+    received: Instant,
+) -> WriteBody {
+    let unavailable = WriteBody::Answered(WriteOutcome::Unavailable);
+    let Some(budget) = Budget::starting(received, request.deadline_ms, clock, met) else {
+        return unavailable;
+    };
+    let sending = Sending {
+        daemon,
+        writer,
+        budget: &budget,
+        key: operation_key(writer.root, writer.principal, &request.write_id),
+        digest: request_digest(&request.form),
+    };
+    sending.answer(&request.form).await.unwrap_or(unavailable)
+}
+
+/// The operation key of the write `write_id` by `principal` in the workspace at `root`.
+fn operation_key(root: &str, principal: &str, write_id: &str) -> String {
+    tagged_digest(KEY_TAG, &[root, principal, write_id])
+}
+
+/// The digest by which the daemon tells a write sent again from another under its `write_id`: over the members of the
+/// contract alone, and nothing that the gateway read from the store.
+fn request_digest(form: &WriteForm) -> String {
+    let revision;
+    let mut parts = match form {
+        WriteForm::Put(_) => vec!["put"],
+        WriteForm::Correct(correct) => {
+            revision = correct.revision.to_string();
+            vec!["correct", &correct.key, &revision]
+        }
+        WriteForm::Retire(retire) => {
+            revision = retire.revision.to_string();
+            vec!["retire", &retire.key, &revision]
+        }
+    };
+    if let WriteForm::Put(PutForm { content }) | WriteForm::Correct(CorrectForm { content, .. }) =
+        form
+    {
+        parts.extend([&*content.category, &content.summary, &content.rationale]);
+    }
+    tagged_digest(REQUEST_TAG, &parts)
+}
+
+/// One send of a write, with the identity that the daemon tells it by.
+struct Sending<'a, D: Daemon> {
+    daemon: &'a D,
+    writer: &'a Writer<'a, D::Route>,
+    budget: &'a Budget<'a>,
+    key: String,
+    digest: String,
+}
+
+/// What a `correct`, with its content, or a `retire` changes: the record of the pair that the caller read.
+#[derive(Clone, Copy)]
+struct Change<'a> {
+    key: &'a str,
+    revision: u64,
+    content: Option<&'a MemoryContent>,
+}
+
+impl Change<'_> {
+    /// The answer where the change took effect: the record's new pair, or the pair that was retired.
+    fn written(self) -> WriteBody {
+        written(self.key, self.revision + u64::from(self.content.is_some()))
+    }
+}
+
+fn written(key: &str, revision: u64) -> WriteBody {
+    let key = key.to_owned();
+    WriteBody::Answered(WriteOutcome::Written { key, revision })
+}
+
+const fn refused(refusal: Refusal) -> WriteBody {
+    WriteBody::Refused { refusal }
+}
+
+/// Whether the commit cannot keep what a `correct` keeps of the record that a Read answers so at `revision`: no revision
+/// follows its own, the commit does not take its source kind, or it is shared and names whom it applies to, which a
+/// commit writes on a principal's own record alone.
+fn cannot_keep(revision: u64, provenance: &Provenance) -> bool {
+    revision >= MAX_REVISION
+        || !COMMITTED_KINDS.contains(&&*provenance.source_kind)
+        || provenance.scope == Scope::Workspace && provenance.applies_to.is_some()
+}
+
+/// `None` is `unavailable` throughout: a call failed, was not sent for want of time, or answered what does not say
+/// whether the write took effect.
+impl<D: Daemon> Sending<'_, D> {
+    async fn answer(&self, form: &WriteForm) -> Option<WriteBody> {
+        if !self.memory_is_on().await? {
+            return Some(WriteBody::Answered(WriteOutcome::Denied));
+        }
+        let (key, revision, content) = match form {
+            WriteForm::Put(PutForm { content }) => return self.put(content).await,
+            WriteForm::Correct(it) => (&it.key, it.revision, Some(&it.content)),
+            WriteForm::Retire(it) => (&it.key, it.revision, None),
+        };
+        self.change(Change {
+            key,
+            revision,
+            content,
+        })
+        .await
+    }
+
+    /// Whether memory was on in the configuration that the binding's route was opened with, which the daemon does not ask
+    /// of a command-line client's commit. A read of no object at snapshot 1 answers snapshot 0 where memory
+    /// is off, ahead of the store and its state; so an `unavailable` state, as of a store that is not open or holds no
+    /// commit, says that it is on.
+    async fn memory_is_on(&self) -> Option<bool> {
+        if let Some(&known) = self.writer.memory_on.get() {
+            return Some(known);
+        }
+        let left = Some(self.budget.left()).filter(|left| !left.is_zero())?;
+        let rows = Rows::Objects {
+            ids: &[],
+            as_of: Some(1),
+        };
+        let answer = self.daemon.read(self.writer.source.route, rows, left).await;
+        let page: Value = decoded(self.budget, true, answer, |_| true).ok()??;
+        let known_as_of = page["known_as_of"].as_u64();
+        let is_on = match (page["state"]["kind"].as_str(), known_as_of) {
+            (Some(AVAILABLE), Some(0)) => false,
+            (Some(AVAILABLE), Some(1)) | (Some("unavailable"), _) => true,
+            _ => return None,
+        };
+        Some(*self.writer.memory_on.get_or_init(|| is_on))
+    }
+
+    async fn put(&self, content: &MemoryContent) -> Option<WriteBody> {
+        let memory = SeedMemory {
+            rationale: &content.rationale,
+            ..SeedMemory::tool(&content.category, &content.summary)
+        };
+        let (spec, new) = decision(&self.key, &memory, 1, false);
+        let operation = json!({"op": "insert_decision", "spec": spec});
+        let written = written(&new.object_id, new.revision);
+        let object_id = Some(&*new.object_id);
+        let said = self.commit(operation, SOURCE_KIND, object_id, None, written);
+        said.await?.ok()
+    }
+
+    async fn change(&self, change: Change<'_>) -> Option<WriteBody> {
+        let pair = (change.key, change.revision);
+        let read = async || judged(self.daemon, &self.writer.source, self.budget, pair).await;
+        if let Some(earlier) = self.earlier(change).await? {
+            return Some(earlier);
+        }
+        let mut outcome = read().await?;
+        if let (ReadOutcome::Content { provenance, .. }, head) = &outcome {
+            if change.content.is_some() && cannot_keep(change.revision, provenance) {
+                return Some(refused(Refusal::RecordProtected));
+            }
+            match self.commit_change(change, Some((head, provenance))).await? {
+                Ok(answer) => return Some(answer),
+                Err(reason) => match &*reason {
+                    "invalid:admission_policy" => return Some(refused(Refusal::RecordProtected)),
+                    // Another write took the head first: judged again, the pair names that one's.
+                    "invalid:not_found" | "invalid:revision_not_advanced" => {
+                        outcome = read().await?;
+                    }
+                    _ => return None,
+                },
+            }
+        }
+        if let Some(earlier) = self.earlier(change).await? {
+            return Some(earlier);
+        }
+        let outcome = match outcome.0 {
+            ReadOutcome::Changed { key, revision } => WriteOutcome::Changed { key, revision },
+            ReadOutcome::Missing => WriteOutcome::Missing,
+            _ => return None,
+        };
+        Some(WriteBody::Answered(outcome))
+    }
+
+    /// The answer where the daemon holds a receipt under this identity, `Some(None)` where it holds none.
+    async fn earlier(&self, change: Change<'_>) -> Option<Option<WriteBody>> {
+        match self.commit_change(change, None).await? {
+            Ok(answer) => Some(Some(answer)),
+            Err(reason) => match &*reason {
+                "invalid:not_found"
+                | "conflict:known_as_of_advanced"
+                | "conflict:superseded"
+                | "conflict:retracted" => Some(None),
+                _ => None,
+            },
+        }
+    }
+
+    /// Commits `change` of the record with the head `head`, an object id and what a Read says of its record, whose source
+    /// kind, lineage and scope a `correct` keeps. With no head it asks for the receipt alone: the write's own operation goes
+    /// with one token at snapshot 0, which the daemon refuses for every id behind its look-up of the receipt. The pair's key
+    /// stands in the head's place and the memory tool's names in the record's, since the digest covers neither.
+    async fn commit_change(
+        &self,
+        change: Change<'_>,
+        head: Option<(&str, &Provenance)>,
+    ) -> Option<Result<WriteBody, String>> {
+        let probed = head.is_none().then_some(change.key);
+        let id = head.map_or(change.key, |(id, _)| id);
+        let Some(content) = change.content else {
+            let operation = json!({"op": "retire_decision", "object_id": id});
+            let commit = self.commit(operation, SOURCE_KIND, None, probed, change.written());
+            return commit.await;
+        };
+        let mut memory = SeedMemory {
+            rationale: &content.rationale,
+            ..SeedMemory::tool(&content.category, &content.summary)
+        };
+        let mut is_own = false;
+        if let Some((_, kept)) = head {
+            (memory.source_kind, memory.lineage) = (&kept.source_kind, &kept.lineage);
+            is_own = kept.scope == Scope::Principal;
+        }
+        let (spec, new) = decision(&self.key, &memory, change.revision + 1, is_own);
+        let operation = json!({"op": "supersede_decision", "replaced_object_id": id, "spec": spec});
+        let object_id = Some(&*new.object_id);
+        let kind = memory.source_kind;
+        self.commit(operation, kind, object_id, probed, change.written())
+            .await
+    }
+
+    /// Sends `operation` alone. `Ok` holds the answer, `written` where the operation took effect, now or when it was first
+    /// sent. `Err` is the daemon's other refusal, `<kind>:<reason>`, by which this send wrote nothing.
+    /// `object_id` is the new object that the operation writes.
+    async fn commit(
+        &self,
+        operation: Value,
+        source_kind: &str,
+        object_id: Option<&str>,
+        probed: Option<&str>,
+        written: WriteBody,
+    ) -> Option<Result<WriteBody, String>> {
+        let left = Some(self.budget.left()).filter(|left| !left.is_zero())?;
+        let commit = Commit {
+            intent: Intent {
+                producer: PRODUCER,
+                operation_key: &self.key,
+                actor: self.writer.principal,
+                cause: CAUSE,
+            },
+            request_digest: &self.digest,
+            source_kind,
+            operation,
+            probed,
+        };
+        let sent = self.daemon.commit(self.writer.source.route, commit, left);
+        let answer = match sent.await {
+            Ok(body) => serde_json::from_slice::<Value>(&body).ok()?,
+            Err(failed) => {
+                if let CallFailed::RouteEnded | CallFailed::Unanswered = failed.call() {
+                    self.budget.lose();
+                }
+                return None;
+            }
+        };
+        match rejection(&answer) {
+            // The key is spent under another digest, or the text that its write stored was erased.
+            Some(("invalid", "operation_key_reused")) => Some(Ok(refused(Refusal::WriteIdReused))),
+            Some((kind, reason)) => Some(Err(format!("{kind}:{reason}"))),
+            None => confirms(&answer, object_id).then_some(Ok(written)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use portable_contract::{CorrectForm, MemoryContent, PutForm, RetireForm, WriteForm};
+
+    use super::{CAUSE, PRODUCER, operation_key, request_digest};
+
+    /// `unmapped_root("ws-alpha")`, a reference vector of the workspace's identity.
+    const ROOT: &str = "/proc/eidnara-workspace/./ebe1a80826c08b9c0decc776f37f77dc62eb68e204108d2b704c025fc6aae1b2";
+
+    /// Stores hold receipts under the producer and the key, and tell a write sent again by the digest, so a build that
+    /// changes one of the three writes a second time what an earlier build wrote. The digests are worked with `sha256sum`
+    /// over the domain's tag and each part behind its length in bytes, as eight big-endian bytes.
+    #[test]
+    fn the_identity_of_a_write_never_changes() {
+        assert_eq!((PRODUCER, CAUSE), ("plugin", "portable_write"));
+        assert_eq!(
+            operation_key(ROOT, "p-1", "lamp"),
+            "b97a31caecaa5294b165e9bb6cf21814d686f92120ae1dbf967bfb1ac713841c"
+        );
+        let content = |rationale: &str| MemoryContent {
+            category: "FACT".to_owned(),
+            summary: "the harbor".to_owned(),
+            rationale: rationale.to_owned(),
+        };
+        let key = "k-1".to_owned();
+        let put = PutForm {
+            content: content(""),
+        };
+        let correct = CorrectForm {
+            key: key.clone(),
+            revision: 41,
+            content: content("a reason"),
+        };
+        for (form, digest) in [
+            (
+                WriteForm::Put(put),
+                "5c36d67e66a6c67514e405fd2d8fc50a301afefe912f0e70164de499b574886b",
+            ),
+            (
+                WriteForm::Correct(correct),
+                "5d72c7b578e443ff42f21f9e217a481c925553932600b0f234c38139c604174c",
+            ),
+            (
+                WriteForm::Retire(RetireForm { key, revision: 41 }),
+                "817cc8b6a2f5593f47d005f45ed3a2ef411a1586859b0ee542585b5606b212fb",
+            ),
+        ] {
+            assert_eq!(request_digest(&form), digest, "{form:?}");
+        }
+    }
+}

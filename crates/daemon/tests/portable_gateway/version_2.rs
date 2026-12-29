@@ -1,5 +1,5 @@
-//! What a run of version 2's cases reports on this build, whose gateway lists no `write` and none of `capture`, `select`,
-//! `summarize` and `edit`, over the gateway library and over the real build alike.
+//! What a run of version 2's cases reports on this build, whose gateway lists none of `capture`, `select`, `summarize` and
+//! `edit`, over the gateway library and over the real build alike.
 
 use std::path::Path;
 
@@ -10,8 +10,8 @@ use portable_conformance::{
 use portable_contract::Operation;
 
 /// The case files of the operations that this build lists for no binding, each with the operation it names, in the order of
-/// their paths: the ten of the four words, and the seventeen that send a `write` which their binding allows.
-const UNSERVED: [(&str, Operation); 27] = [
+/// their paths. Each file that sends a `write` passes.
+const UNSERVED: [(&str, Operation); 10] = [
     ("capture-alone", Operation::Capture),
     ("capture-by-no-author", Operation::Capture),
     ("capture-offer-twice", Operation::Capture),
@@ -19,32 +19,12 @@ const UNSERVED: [(&str, Operation); 27] = [
     ("edit-alone", Operation::Edit),
     ("select-alone", Operation::Select),
     ("select-and-edit-without-infer", Operation::Select),
-    ("shared-case-2-second-harness-write", Operation::Write),
     ("summarize-alone", Operation::Summarize),
     ("summarize-without-infer", Operation::Summarize),
     ("words-on-version-1", Operation::Capture),
-    ("write-acceptance-in-a-repository", Operation::Write),
-    (
-        "write-acceptance-of-an-unmapped-workspace",
-        Operation::Write,
-    ),
-    ("write-acceptance-reversed", Operation::Write),
-    ("write-acceptance-without-a-repository", Operation::Write),
-    ("write-again-behind-a-later-correct", Operation::Write),
-    ("write-again-by-two-principals", Operation::Write),
-    ("write-again-correct", Operation::Write),
-    ("write-again-put", Operation::Write),
-    ("write-again-retire", Operation::Write),
-    ("write-again-with-other-members", Operation::Write),
-    ("write-at-a-later-revision", Operation::Write),
-    ("write-at-an-older-revision", Operation::Write),
-    ("write-correct", Operation::Write),
-    ("write-of-a-key-out-of-reach", Operation::Write),
-    ("write-put", Operation::Write),
-    ("write-retire", Operation::Write),
 ];
 
-/// Runs version 2's cases and holds the whole report: each case once, in order, passes but the twenty-seven of [`UNSERVED`],
+/// Runs version 2's cases and holds the whole report: each case once, in order, passes but those of [`UNSERVED`],
 /// and the report lists exactly those as not served, each for want of its operation on `memory`. The names are pinned
 /// here, so a case file that names another word fails it.
 pub fn passes_but_for_the_operations_it_does_not_list(

@@ -1,7 +1,8 @@
 //! The gateway of the portable contract: it connects to a daemon that already runs, answers Bind with a binding
 //! of one workspace or with one refusal word, gives a binding of version 2 the memory of further workspaces by one
 //! `reach`, answers Find and Read over the memory the binding reaches and Find over the records its host sends with it,
-//! ends the binding or one source of it by an `end`, denies every `write` and every `capture`,
+//! ends the binding or one source of it by an `end`, writes to the memory of the binding's own workspace by a `write`,
+//! denies every `capture`,
 //! and seeds test memory, and erases one memory or deletes a workspace's for an operator, through the daemon's commit.
 //! [`serve`] frames the seven as
 //! a process does, one line in and one line out; [`serve_arrivals`] does the same over the lines an [`Ingress`] reads
@@ -29,8 +30,9 @@
 //! the reads of the results' heads; for Read a
 //! `kernel.chain` of the key and the read of its head by id, and where a head's read returns a complete page with
 //! no row a further `kernel.chain` and the read of a head that moved, then a last `kernel.chain`: at most three
-//! lookups and two reads. No path calls the daemon's batch eligibility method, which tells a foreign or hidden id
-//! from an unwritten one. [`Wire`] is the seam over the internal client.
+//! lookups and two reads. A `write` sends `kernel.commit`, behind a `kernel.read` of no object for the first of the
+//! binding, and for a `correct` and a `retire` beside a Read's calls. No path calls the daemon's batch eligibility
+//! method, which tells a foreign or hidden id from an unwritten one. [`Wire`] is the seam over the internal client.
 //!
 //! # What a binding reaches
 //!
@@ -111,7 +113,7 @@
 //! wake it: the daemon may then keep the connection taken until the gateway is dropped, and [`Gateway::binding`]
 //! still answers.
 //!
-//! Find and Read calls through [`Wire`] panic outside a Tokio runtime with its time driver enabled.
+//! Find, Read and `write` calls through [`Wire`] panic outside a Tokio runtime with its time driver enabled.
 //!
 //! Each Bind and each [`seed`] call whose connect the daemon admits takes one of the daemon's connections from its
 //! authenticated connect, ahead of the route's open, and a bound gateway keeps it until [`Gateway::close`] or its
@@ -195,11 +197,12 @@ mod route;
 mod seed;
 mod serve;
 mod tools;
+mod write;
 
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use std::sync::{Arc, OnceLock};
 
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, BindingScope, CONTRACT_VERSION, CONTRACT_VERSION_2,
@@ -218,12 +221,12 @@ pub use identity::{RESERVED_PATH, internal_session, unmapped_root};
 #[cfg(feature = "test-support")]
 pub use route::HARNESS;
 pub use route::{
-    BUSY_WINDOW, Best, CallFailed, Cause, Daemon, Matching, NextPage, Route, Rows, Unreachable,
-    Wire,
+    BUSY_WINDOW, Best, CallFailed, Cause, Commit, CommitFailed, Daemon, Matching, NextPage, Route,
+    Rows, Unreachable, Wire,
 };
 pub use seed::{
-    FOREIGN_PUBLICATION, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory, SeedStanding,
-    SeedStatement, Written, seed, seed_as,
+    FOREIGN_PUBLICATION, Intent, NO_MARKER, SEEDING_MARKER, SeedError, SeedLine, SeedMemory,
+    SeedStanding, SeedStatement, Written, seed, seed_as,
 };
 pub use serve::{ANOTHER_BUILD, Arrival, Ingress, Served, serve, serve_arrivals};
 pub use tools::{ToolLaunch, serve_tools};
@@ -239,7 +242,7 @@ const MEMORY_DOMAIN: &str = "memory";
 
 const AVAILABLE: &str = "available";
 
-/// The operations the build serves on each source of memory.
+/// The operations the build serves on each source of memory. A `write` has a rule of its own, [`Binding::write_source`].
 const SERVED_OPERATIONS: [Operation; 2] = [Operation::Find, Operation::Read];
 
 /// The word of Bind's `operations` by which a host allows a binding its one `reach`.
@@ -376,6 +379,10 @@ pub struct Binding<D: Daemon = Wire> {
     lists_reach: bool,
     /// Whether Bind's `operations` listed `end`.
     lists_end: bool,
+    /// Whether Bind's `operations` listed `write`.
+    lists_write: bool,
+    /// Whether memory was on in the configuration that Bind's route was opened with, once a `write` has asked.
+    memory_on: OnceLock<bool>,
     project_root: PathBuf,
     memory: Reached<D::Route>,
     /// Each alias that the binding's one `reach` mapped and no `end` named, with what it reaches; `None` until a `reach`
@@ -433,10 +440,12 @@ impl<D: Daemon> Binding<D> {
     }
 
     /// Whether the binding serves `operation` on `source`: the binding reaches the source, the host allowed the
-    /// operation, and the build serves it.
+    /// operation, and the build serves it. A `write` is served on a binding of version 2 alone, and of [`MEMORY_SOURCE`]
+    /// alone.
     pub fn allows(&self, source: &str, operation: Operation) -> bool {
         // [`HOST_RECORDS_SOURCE`] has no route.
         self.source(source, operation).is_some()
+            || operation == Operation::Write && self.write_source(source).is_some()
             || source == HOST_RECORDS_SOURCE
                 && operation == Operation::Find
                 && self.served.contains(&operation)
@@ -448,6 +457,21 @@ impl<D: Daemon> Binding<D> {
         if !self.served.contains(&operation) {
             return None;
         }
+        self.memory_of(name)
+    }
+
+    /// The source of memory `name`, where the binding takes a `write` of it, by its own fields: it is of version 2, Bind
+    /// listed `write`, and the source is [`MEMORY_SOURCE`] as the binding lists it, and so no alias.
+    fn write_source<'a>(&'a self, name: &'a str) -> Option<Source<'a, D::Route>> {
+        let serves_write = self.version == CONTRACT_VERSION_2 && self.lists_write;
+        if !serves_write || name != MEMORY_SOURCE {
+            return None;
+        }
+        self.memory_of(name)
+    }
+
+    /// The source of memory `name`, where the binding reaches it.
+    fn memory_of<'a>(&'a self, name: &'a str) -> Option<Source<'a, D::Route>> {
         let is_own = name == MEMORY_SOURCE;
         let memory = if is_own {
             self.lists(name).then_some(&self.memory)
@@ -494,8 +518,8 @@ pub(crate) fn word(value: &impl serde::Serialize) -> String {
 }
 
 /// What the build serves by a source's name on a binding of `version`, whatever a request allowed: [`MEMORY_SOURCE`]
-/// with Find and Read, and [`HOST_RECORDS_SOURCE`] with Find over the candidates a request carries. No capability lists
-/// an alias, `reach` or `end`, nor `write` or `capture`, which this build does not serve. Under version 2 each capability
+/// with Find, Read and `write`, and [`HOST_RECORDS_SOURCE`] with Find over the candidates a request carries. No
+/// capability lists an alias, `reach` or `end`, nor `capture`, which this build does not serve. Under version 2 each capability
 /// names its retention class, a constant of the build; version 1 has
 /// no such member. The two versions list the same sources, operations and `candidates`.
 pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
@@ -503,7 +527,7 @@ pub(crate) fn capabilities(version: u32) -> Vec<Capability> {
     vec![
         Capability {
             source: MEMORY_SOURCE.to_owned(),
-            operations: SERVED_OPERATIONS.to_vec(),
+            operations: [&SERVED_OPERATIONS[..], &[Operation::Write]].concat(),
             candidates: false,
             retention: class(Retention::Durable),
         },
@@ -703,6 +727,8 @@ impl<D: Daemon> Gateway<D> {
             served,
             lists_reach: request.operations.iter().any(|word| word == REACH),
             lists_end: request.operations.iter().any(|word| word == END),
+            lists_write: request.allows(Operation::Write),
+            memory_on: OnceLock::new(),
             memory: Reached::of(route, &project_root, &identity),
             project_root,
             reached: None,
@@ -849,19 +875,52 @@ impl<D: Daemon> Gateway<D> {
         EndAnswer { request_id, body }
     }
 
-    /// Answers a `write` `denied`, whatever it names and whatever the binding allows, since this build serves none. The
-    /// answer is made from the request alone, with no call to the daemon and no read of a record, and nothing of the
-    /// request is kept but its id in the answer.
+    /// Answers a `write` received at `received`, an instant of the gateway's clock. An unknown handle, a `write` before
+    /// Bind and one that the binding does not take ([`Binding::allows`]) answer `denied`, decided from the binding's fields
+    /// with no daemon call. So does every `write` of a binding made while memory was off, which the first of them asks the
+    /// daemon and the binding then holds.
+    ///
+    /// Otherwise a `put` adds a record as the memory tool writes one, with the binding's principal as its author, a
+    /// `correct` writes the next revision of the pair's record under its source kind, lineage and scope, and a `retire`
+    /// retires that record, each by one `kernel.commit` on Bind's own route. A `write` that took effect before under the
+    /// same workspace, principal and `write_id` answers `written` as it did, and one with other members, or whose text was
+    /// erased since, is refused with `write_id_reused`; both come ahead of what the pair says now. A pair that is not the
+    /// head's answers `changed` or `missing`, as a Read of it does. A change that the daemon's policy refuses, and a
+    /// `correct` that the commit cannot write as the record's next revision, is refused with `record_protected`.
+    /// Everything else answers `unavailable`, behind which the `write` may stand: a spent budget, a call that failed, an
+    /// answer that does not establish the commit, and every other refusal of the daemon, as of a text or a principal that
+    /// its store does not take.
+    ///
+    /// The one budget is `deadline_ms` from `received`, and the daemon begins no commit behind it. The gateway keeps
+    /// nothing of the request.
+    ///
+    /// # Panics
+    ///
+    /// A call that a `write` sends through [`Wire`] panics outside a Tokio runtime with its time driver enabled.
     #[must_use = "the answer is the only output of a `write`"]
-    pub fn write(&self, request: &WriteRequest) -> WriteAnswer {
-        WriteAnswer {
-            request_id: Some(request.request_id.clone()),
-            body: WriteBody::Answered(WriteOutcome::Denied),
-        }
+    pub async fn write(&self, request: &WriteRequest, received: std::time::Instant) -> WriteAnswer {
+        let binding = self.binding(&request.handle).ok();
+        let allowed = binding.and_then(|it| Some((it, it.write_source(&request.source)?)));
+        let body = match allowed {
+            None => WriteBody::Answered(WriteOutcome::Denied),
+            Some((binding, source)) => {
+                let writer = write::Writer {
+                    source,
+                    root: &binding.project_root.to_string_lossy(),
+                    principal: &binding.scope.principal,
+                    memory_on: &binding.memory_on,
+                };
+                let (daemon, clock, met) = (&self.daemon, &self.clock, &self.met);
+                write::write(daemon, &writer, clock, met, request, received).await
+            }
+        };
+        let request_id = Some(request.request_id.clone());
+        WriteAnswer { request_id, body }
     }
 
     /// Answers a `capture` `denied`, whatever it holds and whatever the binding allows, since this build serves none. The
-    /// answer is made as a `write`'s is, and nothing of the request is kept but its id in the answer.
+    /// answer is made from the request alone, with no call to the daemon and no read of a record, and nothing of the
+    /// request is kept but its id in the answer.
     #[must_use = "the answer is the only output of a `capture`"]
     pub fn capture(&self, request: &CaptureRequest) -> CaptureAnswer {
         CaptureAnswer {

@@ -675,7 +675,7 @@ impl<'a> Budget<'a> {
     }
 
     /// A call invokes `lose` when it finds its connection ended, or the Bind's own route.
-    fn lose(&self) -> Lost {
+    pub(crate) fn lose(&self) -> Lost {
         self.met.lost.store(true, Ordering::Relaxed);
         Lost::Daemon
     }
@@ -1331,7 +1331,7 @@ pub(crate) async fn page<D: Daemon>(
 /// such a call comes only from the codes of an ended route or connection, so it shows a loss before
 /// the answer. A call that failed while the connection stands, and a body that arrives after the budget ended,
 /// whatever it holds, are no answer and leave the deadline's rule to decide.
-fn decoded<T: DeserializeOwned>(
+pub(crate) fn decoded<T: DeserializeOwned>(
     budget: &Budget<'_>,
     is_own: bool,
     answer: Result<Vec<u8>, CallFailed>,

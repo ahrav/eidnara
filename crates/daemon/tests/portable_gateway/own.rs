@@ -445,7 +445,7 @@ async fn a_bind_of_version_2_takes_no_nul_in_its_principal() {
 }
 
 /// A name in which this build's scanner finds a secret, invented here.
-fn flagged(name: &str) -> String {
+pub(super) fn flagged(name: &str) -> String {
     format!("{name} GPG_PASSPHRASE={}", ["lantern", "!kq7-9"].concat())
 }
 

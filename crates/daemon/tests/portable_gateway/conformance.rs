@@ -629,6 +629,7 @@ impl Provider for Library {
         gateway: &str,
         request: &Sent<WriteRequest>,
     ) -> Result<WriteAnswer, ProviderError> {
+        let received = Instant::now();
         let request = match decode_request(&request.line()) {
             Ok(Request::Write(request)) => request,
             Ok(_) => {
@@ -642,12 +643,12 @@ impl Provider for Library {
                 return Ok(WriteAnswer { request_id, body });
             }
         };
-        let (_, store) = self.parts()?;
+        let (runtime, store) = self.parts()?;
         let gateway = store.gateway(gateway);
         if gateway.lost() {
             return Err(ProviderError("the gateway takes no further line".into()));
         }
-        Ok(gateway.write(&request))
+        Ok(runtime.block_on(gateway.write(&request, received)))
     }
 
     fn capture(
@@ -838,8 +839,8 @@ fn every_case_file_runs_through_the_library() {
     assert!(report.passed);
 }
 
-/// Version 2's cases pass through the library, but for those that need a word this build lists for no binding, `write`
-/// among them, each of which is reported as not served with the word that the case names.
+/// Version 2's cases pass through the library, but for those that need a word this build lists for no binding, each of which
+/// is reported as not served with the word that the case names.
 #[test]
 fn every_case_of_version_2_that_the_library_serves_passes_through_it() {
     passes_but_for_the_operations_it_does_not_list(&mut Library::new(), "gateway-library");

@@ -23,6 +23,7 @@ use serde_json::{Value, json};
 use crate::GatewayConfig;
 use crate::find::Met;
 use crate::identity::Identity;
+use crate::seed::{Intent, body_of};
 
 /// The module every route of the gateway is opened on.
 const MODULE: &str = "context";
@@ -146,6 +147,23 @@ pub enum CallFailed {
     RouteEnded,
     /// The connection to the daemon ended before the call got an answer.
     Unanswered,
+}
+
+/// A `kernel.commit` that gave no answer: what the call met, and whether the commit may stand all the same.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommitFailed {
+    /// The commit was not sent, or the host or the daemon refused it ahead of the write: it took no effect.
+    NoEffect(CallFailed),
+    /// The commit may have reached the daemon and taken effect.
+    Unknown(CallFailed),
+}
+
+impl CommitFailed {
+    /// What the call met of its route and its connection.
+    pub(crate) fn call(self) -> CallFailed {
+        let (Self::NoEffect(call) | Self::Unknown(call)) = self;
+        call
+    }
 }
 
 /// The codes of a call whose route has ended: the host's for a channel it no longer knows and for a route it closes, a
@@ -295,6 +313,18 @@ impl Rows<'_> {
     }
 }
 
+/// One `kernel.commit` of a `write`: an operation alone, under the identity by which the daemon tells it sent again.
+pub struct Commit<'a> {
+    /// Its actor is the principal of the binding.
+    pub intent: Intent<'a>,
+    pub request_digest: &'a str,
+    pub source_kind: &'a str,
+    pub operation: Value,
+    /// The object id of the commit's one token, at snapshot 0. No object stands there, so the daemon refuses such a commit
+    /// ahead of its operation, and answers it only where its key is spent.
+    pub probed: Option<&'a str>,
+}
+
 /// The daemon as the gateway reaches it. Each call takes the time left to the operation as its limit, and each
 /// answer is the daemon's response body, which the gateway decodes.
 pub trait Daemon: Sync {
@@ -350,6 +380,17 @@ pub trait Daemon: Sync {
         ids: &[&str],
         limit: Duration,
     ) -> impl Future<Output = Result<Vec<u8>, CallFailed>> + Send;
+
+    /// `kernel.commit` of `commit`, with `limit` as the time the daemon may wait to begin it too. The default, for an
+    /// implementation whose callers send no `write` that their binding allows, panics.
+    fn commit(
+        &self,
+        _route: &Self::Route,
+        _commit: Commit<'_>,
+        _limit: Duration,
+    ) -> impl Future<Output = Result<Vec<u8>, CommitFailed>> + Send {
+        async { panic!("{} commits nothing", std::any::type_name::<Self>()) }
+    }
 }
 
 /// The daemon at a connection file, reached through the internal client, which holds the daemon's key.
@@ -454,6 +495,33 @@ impl Daemon for Wire {
         let mut body = route.body("kernel.chain");
         body["ids"] = json!(ids);
         route.call(&body, limit).await
+    }
+
+    async fn commit(
+        &self,
+        route: &Route,
+        commit: Commit<'_>,
+        limit: Duration,
+    ) -> Result<Vec<u8>, CommitFailed> {
+        let operations = Value::Array(vec![commit.operation]);
+        let digest = commit.request_digest;
+        let mut body = body_of(
+            route,
+            &commit.intent,
+            digest,
+            commit.source_kind,
+            operations,
+        );
+        body["deadline_ms"] = json!(limit.as_millis() as u64);
+        if let Some(object_id) = commit.probed {
+            body["tokens"] = json!([{"object_id": object_id, "known_as_of": 0}]);
+        }
+        let answer = route.send(&body, limit).await;
+        let is_live = route.client.is_live();
+        answer.map_err(|failure| match failure {
+            Failure::NoEffect(_) => CommitFailed::NoEffect(CallFailed::from(failure).on(is_live)),
+            Failure::Unknown(_) => CommitFailed::Unknown(CallFailed::from(failure).on(is_live)),
+        })
     }
 }
 

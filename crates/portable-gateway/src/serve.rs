@@ -44,8 +44,8 @@ pub const ANOTHER_BUILD: &str =
 /// memory, and refused with `malformed_request` and no request id; a line that [`decode_request`] refuses
 /// is refused with the request id it yielded. `serve` writes answers alone to
 /// `output` and its JSON events to `log`.
-/// Once a Find, a Read or a `reach` finds the connection to the daemon ended, or a Find or a Read the end of Bind's own
-/// route, `serve` returns [`Served::Lost`] after flushing that request's answer. The end of a route that a `reach` opened
+/// Once a Find, a Read, a `write` or a `reach` finds the connection to the daemon ended, or one of the first three the end
+/// of Bind's own route, `serve` returns [`Served::Lost`] after flushing that request's answer. The end of a route that a `reach` opened
 /// is the loss of its alias alone, and `serve` goes on.
 ///
 /// Behind the flushed answer to an `end`, `serve` closes each route that it ended ahead of the next line. A close that
@@ -57,8 +57,8 @@ pub const ANOTHER_BUILD: &str =
 /// the line yielded one, `outcome`, `duration_us`, which measures microseconds from receipt through completion of
 /// `output.flush()`, and `wait_us`, the microseconds the line waited from its arrival to its receipt, which is 0
 /// here, since `serve` reads a line as it takes it up. The outcome is `bound` or the refusal word for a Bind; `reached`,
-/// `denied` or the refusal word for a `reach`; `ended`, `denied` or the refusal word for an `end`; `denied` or the
-/// refusal word for a `write` or a `capture`; the refusal word, or the least coverage word among the reports of the
+/// `denied` or the refusal word for a `reach`; `ended`, `denied` or the refusal word for an `end`; `written`, another
+/// outcome word or the refusal word for a `write`; `denied` or the refusal word for a `capture`; the refusal word, or the least coverage word among the reports of the
 /// sources it searched (`unavailable`, `partial`, `complete`), for a Find, `denied` where it searched none; the refusal word, `content` or the outcome word for a Read;
 /// and `malformed_request` for a line that decodes as no request. Where `serve` returns `Ok`,
 /// it logs a final `input_ended` or `daemon_lost` event. Each `answered` line contains only `event`, `outcome`,
@@ -115,13 +115,13 @@ pub async fn serve<D: Daemon>(
 ///
 /// The gateway takes the lines up in their order, one at a time, and reads both clocks at the take-up as [`serve`]
 /// reads them at its receipt: a line's budget and the instant its expiry rule reads start there. A shed line's
-/// budget alone is counted from its arrival, so it is spent; its expiry instant stays the take-up's. A Find or a Read
-/// that waited from its arrival to its take-up longer than its deadline plus the client's grace of
+/// budget alone is counted from its arrival, so it is spent; its expiry instant stays the take-up's. A Find, a Read or a
+/// `write` that waited from its arrival to its take-up longer than its deadline plus the client's grace of
 /// [`CLIENT_GRACE_MS`] is shed: a client that keeps the client rules counts both from its handoff of the line, which
 /// is no later than the arrival, so it has given that line up. A shed line is decoded and checked as every line is,
 /// so a malformed or denied one answers as it would; it then reads no record, calls no daemon and answers
 /// `unavailable`, as a request whose budget is spent. A wait of exactly the deadline and the grace is not shed, a
-/// Bind, a `reach`, an `end`, and a `write` and a `capture`, which are denied, never are, and every other line is answered
+/// Bind, a `reach`, an `end` and a `capture`, which is denied, never are, and every other line is answered
 /// as [`serve`] answers it.
 ///
 /// The log is [`serve`]'s, and an `answered` line's `wait_us` holds the line's wait from its arrival to its take-up.
@@ -466,9 +466,10 @@ pub(crate) async fn answer<D: Daemon>(
     waited: Duration,
     received: Received,
 ) -> io::Result<Answered> {
-    // A shed Find or Read is worked on the budget its deadline gives from its arrival, which ended during its wait,
+    // A shed Find, Read or `write` is worked on the budget its deadline gives from its arrival, which ended during its wait,
     // before its take-up, so it passes the checks as any line does and then answers as a spent budget answers, with
-    // no call: `search` and the lookup a Read starts with return before any call once the budget is spent. Its wall
+    // no call: `search`, the lookup a Read starts with and each call of a `write` return before any call once the budget
+    // is spent. Its wall
     // time stays the take-up's, and nothing reads it.
     let start = |deadline_ms: u32| {
         let given_up = Duration::from_millis(u64::from(deadline_ms) + u64::from(CLIENT_GRACE_MS));
@@ -510,7 +511,7 @@ pub(crate) async fn answer<D: Daemon>(
             Answered::of(&answer, answer.request_id.clone(), outcome)
         }
         Ok(Request::Write(request)) => {
-            let answer = gateway.write(&request);
+            let answer = gateway.write(&request, start(request.deadline_ms).at).await;
             let outcome = match &answer.body {
                 WriteBody::Refused { refusal } => word(refusal),
                 WriteBody::Answered(outcome) => word(outcome),

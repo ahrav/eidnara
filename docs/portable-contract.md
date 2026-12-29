@@ -440,6 +440,9 @@ waits 60 s.
 {"request_id":"b-1","version":1,"handle":"9c1f…","capabilities":[{"source":"memory","operations":["find","read"]}],"scope":{"workspace":"ws-7","principal":"p-1"}}
 ```
 
+The answer shown is that of the pinned build of release 1; the section
+[What the default branch's build serves](#what-the-default-branchs-build-serves) names what a later build lists.
+
 ## Reach
 
 `reach` is version 2's request by which the host maps aliases of its Bind to workspaces. The host alone sends it, behind
@@ -1717,7 +1720,7 @@ serves each item that this document holds at that commit, and an item that repla
 says so.
 
 - A second source, `host_records`, in place of the first two items above: the capabilities are
-  `[{"source":"memory","operations":["find","read"]},{"source":"host_records","operations":["find"],"candidates":true}]`,
+  `[{"source":"memory","operations":["find","read","write"]},{"source":"host_records","operations":["find"],"candidates":true}]`,
   and a Find of `host_records` may carry `candidates`.
 - A ranking of candidates by the reference function of release 1, over the terms that the section above says the build
   takes from a query. A candidate that holds none of them is no result. In the one list of a Find, a record that holds
@@ -1774,8 +1777,15 @@ says so.
   whole store, with the same effect on its time. A caller may then tell from that time, beside what the sentence on time
   above says, that records of their own were written for principals of that workspace, and neither for which principals
   nor what the records hold.
-- No `write` yet: the capability of `memory` lists no `write`, and a `write` that passes shape and ranges answers
-  `denied`.
+- A `write` of `memory`: the capability of `memory` lists `find`, `read` and `write`, and the build serves `write` of
+  `memory` on a binding of version 2 whose Bind listed `write` and `memory` among its `operations` and `sources`,
+  respectively. A record that a `put` writes has the source kind `assistant` and the lineage `eidnara_memory`, those of
+  a record that the product's explicit memory tools write, and the label `inferred` from its write on. The product's
+  integrations place no record that a `put` wrote in the memory that a session is given without asking. A session finds
+  it by a search of the explicit memory tools, with its label. The build protects a record approved as the user's own
+  statement and a record that an approval stands behind: a `correct` and a `retire` of one are refused with
+  `record_protected`. The pinned build refuses a `write` line with `malformed_request` and echoes the request id when
+  the line yields one.
 - No capture yet: the capability of `memory` lists none of `capture`, `select`, `summarize` and `edit`, and no bound
   answer holds `unsupported`. A `capture` that passes shape and ranges answers `denied`. This
   build refuses one that holds `work` or `result` with `malformed_request`. It knows no part again, since it takes none.
