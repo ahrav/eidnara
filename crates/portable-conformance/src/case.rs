@@ -428,8 +428,8 @@ pub enum EndExpect {
 /// A `write` on a gateway. One that is to be `written` names its record as a setup statement does, and every later step
 /// speaks of the record by that name: a `put` declares it, and a `correct` or a `retire` moves the one its key names. No
 /// setup statement names it from there on, since a provider seeds by the pairs that its own seeding gave. A provider may
-/// protect a record that stands as the user's own statement, so no case file of this crate corrects or retires one whose
-/// put names the writer `user`.
+/// protect a record that stands as the user's own statement, so no case file of this crate asks that a `write` correct or
+/// retire one whose put names the writer `user`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WriteCall {
