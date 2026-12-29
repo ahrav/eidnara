@@ -27,12 +27,13 @@ import { type HarnessFile, MEANS, parseHarness } from "./harness-file";
 import { type KeyedRow, rowText } from "./keyed-log";
 import { procStats } from "./procs";
 import { claimRunDir } from "./run-dir";
-import { runsEidnara } from "./sandbox";
+import { checkRunRoot, programDirs, runsEidnara } from "./sandbox";
 import { digestsOf, readWorkflow, sha256, type Workflow, type WorkflowTurn } from "./workflow";
 import { initRepo, type Turn, writeRepo } from "./world";
 
 export type Means = ArmSpec["memory"];
 export type Age = keyof Workflow["projects"];
+export const AGES: readonly Age[] = ["fresh", "aged"];
 
 /** What a run holds equal across the records of a cell, beside what the workflow states. */
 export interface GivenInputs {
@@ -78,7 +79,27 @@ export interface Comparison {
     fixtureBin: string;
     /** Missing or empty. `records/` in it holds the manifest and the records alone. */
     dir: string;
+    /** Launches each arm in the sandbox, which hides `dir` but for the arm's own root. The caller knows that it can be made. */
+    sandbox?: boolean;
+    /** A built payload's `payload-manifest.json`: each daemon then answers a search by the production route. */
+    productionSearchManifest?: string;
+    /** What the manifest says of the run beside what it was asked to hold. */
+    stated?: RunStated;
 }
+
+export const KINDS = ["development", "held_out"] as const;
+
+export interface RunStated {
+    /** A run with a kind is a run of record. */
+    kind?: (typeof KINDS)[number];
+    started_at: string;
+    binaries: { name: string; digest: BinaryDigest }[];
+    host_revision?: string;
+    contract_version?: number;
+    checkout: { commit: string; clean: boolean };
+}
+
+type BinaryDigest = { kind: "present"; sha256: string };
 
 export interface FixedInput {
     digest: string;
@@ -96,7 +117,7 @@ export interface FixedInputs {
 /** What the arm of a record lived. */
 export interface LivedRun {
     sandbox: "on" | "off";
-    search_route?: "fixture_scan";
+    search_route?: "production" | "fixture_scan";
     search_admission?: unknown;
     fused_searches?: boolean[];
     /** The distinct texts among the statements that memory serves to a search behind the last task. */
@@ -213,7 +234,7 @@ interface Cell {
 }
 
 /** The five fixed inputs, of one cell for a record's head and of them all for the manifest. */
-function fixedInputs({ workflow, inputs }: Comparison, cell?: Cell): FixedInputs {
+function fixedInputs({ workflow, inputs, sandbox }: Comparison, cell?: Cell): FixedInputs {
     const { harness, age } = cell ?? {};
     const { tools } = inputs.permissions;
     const { context_window_tokens, ...budgets } = inputs.budget;
@@ -226,7 +247,7 @@ function fixedInputs({ workflow, inputs }: Comparison, cell?: Cell): FixedInputs
         permissions: digest({
             workspace: "a directory of the arm's own, which holds the project's files",
             principal: "the user that runs the driver",
-            sandbox: "off",
+            sandbox: sandbox ? "on" : "off",
             tools: harness ? tools[harness.name] : tools,
         }),
         evidence: digest({
@@ -489,6 +510,8 @@ export interface ArmReport {
     means: Means;
     /** How many tasks got no answer. */
     unanswered: number;
+    /** Each of those tasks with the reason that its record holds. */
+    failures: string[];
     /** Whether an arm with Eidnara's memory on held a statement behind the last task, or null for another means. */
     stored: boolean | null;
     /** The state of the daemon's fused search route, or null where it reported none. */
@@ -588,8 +611,7 @@ export function livedRun(
     return {
         sandbox: ctx.sandboxDir ? "on" : "off",
         ...(runsEidnara(spec) && {
-            // An arm starts the daemon's fixture without its option for the production route.
-            search_route: "fixture_scan",
+            search_route: ctx.productionSearchManifest ? "production" : "fixture_scan",
             ...(searchAdmission !== null && { search_admission: searchAdmission }),
             fused_searches: fusedSearches,
             ...(storedCount !== undefined && { stored_memories: { count: storedCount } }),
@@ -614,7 +636,7 @@ export function armOf({ driver }: HarnessFile, memory: Means, name: string): Arm
 }
 
 /** Those of the run's means that the harness can run. */
-function meansOf({ means }: Comparison, { memory }: HarnessFile): Means[] {
+export function meansOf({ means }: Pick<Comparison, "means">, { memory }: HarnessFile): Means[] {
     return means.filter((kind) => memory.includes(kind));
 }
 
@@ -643,7 +665,8 @@ async function runArm(
         root,
         resultsDir: armRoot(join(dir, "results"), name),
         workdir,
-        sandboxDir: "",
+        sandboxDir: comparison.sandbox ? dir : "",
+        productionSearchManifest: comparison.productionSearchManifest,
         model: {
             id: inputs.model.identifier,
             contextTokens: inputs.budget.context_window_tokens,
@@ -674,6 +697,7 @@ async function runArm(
     models.delete(inputs.model.identifier);
     if (models.size > 0) throw new Error(`the arm ${name} called ${[...models]} too`);
     const { rows, storedCount = 0, told } = lived;
+    const unanswered = rows.filter((row) => row.answer === null);
     const head: RecordHead = {
         schema: "eval-compare-record/v1",
         harness: harness.name,
@@ -689,7 +713,10 @@ async function runArm(
         harness: harness.name,
         age,
         means,
-        unanswered: rows.filter((row) => row.answer === null).length,
+        unanswered: unanswered.length,
+        failures: unanswered.map(({ task, stages: { final_action: end } }) =>
+            `${task}: ${"unseen" in end ? end.unseen : "an empty answer"}`.replace(/\s+/g, " "),
+        ),
         stored: means === "eidnara" ? storedCount > 0 : null,
         ...told,
     };
@@ -726,6 +753,11 @@ function fileMark(path: string): string {
     return [dev, ino, size, mtimeMs].join();
 }
 
+export const binaryDigest = (path: string): BinaryDigest => ({
+    kind: "present",
+    sha256: createHash("sha256").update(readFileSync(path)).digest("hex"),
+});
+
 /** The caller's values as they stand at the start, held to what the forms of the run's files can state. */
 function taken(given: Comparison): Comparison {
     const { means } = given;
@@ -742,6 +774,17 @@ function taken(given: Comparison): Comparison {
     if (new Set(harnesses.map(({ name }) => name)).size !== harnesses.length || !harnesses.length)
         throw new Error("the harnesses are not one or more of distinct names");
     for (const harness of harnesses) checkHarness(comparison, harness);
+    if (given.stated?.kind && !(given.sandbox && given.productionSearchManifest))
+        throw new Error("a run of record has the sandbox and the production search route");
+    if (given.sandbox) {
+        const specs = harnesses.flatMap((harness) =>
+            meansOf(comparison, harness).map((kind) => armOf(harness, kind, harness.name)),
+        );
+        const own = harnesses.flatMap(({ command }) =>
+            command ? programDirs(command.executable) : [],
+        );
+        checkRunRoot(given.dir, specs, own);
+    }
     return comparison;
 }
 
@@ -769,17 +812,17 @@ function checkHarness(comparison: Comparison, harness: HarnessFile): void {
 export async function compare(given: Comparison): Promise<ArmReport[]> {
     const comparison = taken(given);
     const { workflow, harnesses, inputs, upstream, fixtureBin, dir } = comparison;
+    const { kind, started_at, ...stated }: Partial<RunStated> = comparison.stated ?? {};
     await checkModel(inputs.model.identifier, inputs.time.task_deadline_ms, upstream);
     claimRunDir(dir);
-    const ages: Age[] = ["fresh", "aged"];
-    const cells = harnesses.flatMap((harness) => ages.map((age) => ({ harness, age })));
+    const cells = harnesses.flatMap((harness) => AGES.map((age) => ({ harness, age })));
     const build = fileMark(fixtureBin);
     const manifest = {
         schema: "eval-compare-manifest/v1",
-        build: {
-            kind: "present",
-            sha256: createHash("sha256").update(readFileSync(fixtureBin)).digest("hex"),
-        },
+        kind,
+        started_at,
+        build: binaryDigest(fixtureBin),
+        ...stated,
         fixed: inOrder(fixedInputs(comparison)),
         harnesses: harnesses.map(({ name, version }) => ({ name, version })),
         workflows: [{ id: workflow.id, outcome: workflow.outcome }],

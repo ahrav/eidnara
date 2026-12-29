@@ -11,6 +11,7 @@ import {
 import { settleWithin, within } from "./deadline";
 import { fill, type HarnessCommand, type HarnessFile } from "./harness-file";
 import { stopOwnedTree } from "./procs";
+import { ensureSandboxScript, programDirs, sandboxKeep } from "./sandbox";
 
 /** How long a command of the harness that asks the model nothing may take. */
 const SETUP_MS = 60_000;
@@ -83,7 +84,6 @@ export class CommandArm extends Arm {
     ) {
         super(spec, ctx);
         if (!harness.command) throw new Error(`the harness ${harness.name} states no command`);
-        if (ctx.sandboxDir) throw new Error("the driver command starts no sandbox");
         this.command = harness.command;
         this.home = join(ctx.root, "home");
         mkdirSync(this.home);
@@ -125,10 +125,20 @@ export class CommandArm extends Arm {
         };
     }
 
+    /** The words that start the harness, in the arm's sandbox where it has one. */
+    private launch(argv: string[]): string[] {
+        const { sandboxDir, root } = this.ctx;
+        const { executable } = this.command;
+        if (!sandboxDir) return [executable, ...argv];
+        const keep = sandboxKeep(this.spec, root, programDirs(executable));
+        return [ensureSandboxScript(sandboxDir), ...keep, "--", executable, ...argv];
+    }
+
     /** Runs the harness to its end or to its stop at `timeoutMs`, and ends what is left of its process group. */
     private async run(argv: string[], timeoutMs: number) {
+        const line = this.launch(argv);
         const started = performance.now();
-        const child = Bun.spawn([this.command.executable, ...argv], {
+        const child = Bun.spawn(line, {
             cwd: this.ctx.workdir,
             env: this.environment(),
             stdio: ["ignore", "pipe", "pipe"],

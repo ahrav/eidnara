@@ -1,17 +1,11 @@
 import { spawnSync } from "node:child_process";
-import {
-    appendFileSync,
-    existsSync,
-    mkdirSync,
-    readFileSync,
-    realpathSync,
-    writeFileSync,
-} from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { probeCapabilities } from "@eidnara/shm-native";
 import {
     type Arm,
+    type ArmSpec,
     armRoot,
     armSpec,
     MODEL,
@@ -29,12 +23,7 @@ import {
 } from "../src/ab-eval/gateway";
 import { procStats, stallFor, treeStats } from "../src/ab-eval/procs";
 import { claimRunDir, pointLatest, timestampedRunDir } from "../src/ab-eval/run-dir";
-import {
-    assertRunRootMaskable,
-    plainPath,
-    sandboxAvailable,
-    sharedKeep,
-} from "../src/ab-eval/sandbox";
+import { checkRunRoot, runsEidnara, sandboxAvailable } from "../src/ab-eval/sandbox";
 import {
     AB_USAGE,
     type ArmEnd,
@@ -305,17 +294,6 @@ export async function runArm(
     return { arm: arm.spec.name, probes, unanswered, stored: memory?.value ?? null };
 }
 
-/** `out` with its existing ancestor resolved through symlinks, as the sandbox will see it once it exists. */
-function realRunRoot(out: string): string {
-    const missing: string[] = [];
-    let dir = out;
-    while (!existsSync(dir)) {
-        missing.unshift(basename(dir));
-        dir = dirname(dir);
-    }
-    return join(realpathSync(dir), ...missing);
-}
-
 /** What stands in the place of the provider, of a harness and of the two builds. A test gives its own. */
 interface Given {
     upstream?: Upstream;
@@ -324,7 +302,7 @@ interface Given {
 }
 
 /** Bundles the OpenCode plugin and the Pi extension from the current sources. */
-function buildBundles(): void {
+export function buildBundles(): void {
     const { status } = spawnSync(process.execPath, ["run", "eval:ab:build"], {
         cwd: resolve(import.meta.dir, ".."),
         stdio: "inherit",
@@ -364,9 +342,18 @@ export async function main(argv: string[], given: Given = {}): Promise<number> {
         );
     }
     const opts: Options = { ...asked, sandbox };
-    if (eidnaraArms && !isExecutableFile(opts.fixtureBin)) {
+    checkHost(specs, opts.fixtureBin);
+    if (opts.sandbox) checkRunRoot(opts.out, specs);
+    else console.warn("arms run unsandboxed: agents can read other arms and the answer key");
+    return runArms(opts, world, given);
+}
+
+/** Throws where this host lacks what an arm of `specs` needs. */
+export function checkHost(specs: readonly ArmSpec[], fixtureBin: string): void {
+    const eidnaraArms = specs.some(runsEidnara);
+    if (eidnaraArms && !isExecutableFile(fixtureBin)) {
         throw new Error(
-            `${opts.fixtureBin} is not an executable file; build the release fixture with \`${FIXTURE_BUILD}\` or pass --fixture-bin`,
+            `${fixtureBin} is not an executable file; build the release fixture with \`${FIXTURE_BUILD}\` or pass --fixture-bin`,
         );
     }
     const channel = probeCapabilities();
@@ -396,16 +383,6 @@ export async function main(argv: string[], given: Given = {}): Promise<number> {
         const sources = detectHarnessRuntimeSources();
         if (!sources.ok) throw new Error(`Eidnara arms need both toolchains: ${sources.reason}`);
     }
-    // The run root is checked against the kept paths before it exists, so a refused location
-    // leaves nothing behind.
-    if (opts.sandbox) {
-        const runRoot = realRunRoot(opts.out);
-        const keep = sharedKeep(specs);
-        assertRunRootMaskable(runRoot, keep);
-        // The launcher takes every path as one plain word; a path it cannot name fails here.
-        for (const path of [...keep, resolve(opts.out), runRoot]) plainPath(path);
-    } else console.warn("arms run unsandboxed: agents can read other arms and the answer key");
-    return runArms(opts, world, given);
 }
 
 /**

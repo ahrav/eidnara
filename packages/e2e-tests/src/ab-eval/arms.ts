@@ -144,6 +144,8 @@ export interface ArmContext {
     enforceWindow: boolean;
     onCall: (record: CallRecord, usage?: ReportedUsage) => void;
     fixtureBin: string;
+    /** A built payload's manifest, where the arm's daemon answers a search by the production route. */
+    productionSearchManifest?: string;
     /** Answers the calls that both gateways forward, in place of the provider. */
     upstream?: Upstream;
 }
@@ -254,6 +256,7 @@ export abstract class Arm {
         this.host = await HermeticHostStack.start({
             dataDir: this.hostDataDir,
             fixtureBin: this.ctx.fixtureBin,
+            productionSearchManifest: this.ctx.productionSearchManifest,
             startTimeoutMs: 300_000,
             harnessRuntime,
             credentialSource: DUMMY_AWS,

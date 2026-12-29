@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { realpathSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, realpathSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { ensurePiInstall, pinnedOpencodeOnPath } from "../bedrock-peer/harness-runtime";
@@ -47,6 +47,33 @@ export function assertRunRootMaskable(runRoot: string, shared: readonly string[]
             `the run directory ${runRoot} is inside ${keeper}, which every sandboxed arm can read; pass --out outside it`,
         );
     }
+}
+
+/** `out` with its existing ancestor resolved through symlinks, as the sandbox will see it once it exists. */
+function realRunRoot(out: string): string {
+    const missing: string[] = [];
+    let dir = out;
+    while (!existsSync(dir)) {
+        missing.unshift(basename(dir));
+        dir = dirname(dir);
+    }
+    return join(realpathSync(dir), ...missing);
+}
+
+/**
+ * Throws where the sandbox cannot hide the run root `out` from the arms of `specs`, or cannot name a path. It checks
+ * the root before it exists, so a refused location leaves nothing behind.
+ */
+export function checkRunRoot(
+    out: string,
+    specs: readonly ArmSpec[],
+    own?: readonly string[],
+): void {
+    const runRoot = realRunRoot(out);
+    const keep = sharedKeep(specs, own);
+    assertRunRootMaskable(runRoot, keep);
+    // The launcher takes every path as one plain word; a path it cannot name fails here.
+    for (const path of [...keep, resolve(out), runRoot]) plainPath(path);
 }
 
 /**
@@ -122,11 +149,12 @@ function launchesNode(spec: ArmSpec): boolean {
  * The paths the selected arms need visible: the repository, the Node runtime and the pinned Pi
  * install for arms that launch Node, the OpenCode install for OpenCode arms, both for an Eidnara
  * arm, whose harness closures hold both, and the directory of the driver's Bun for a keyed arm,
- * whose tool server it runs. Every kept path lies beside or below the masked
- * paths; one that contains a masked path would expose it.
+ * whose tool server it runs. `own` holds those of a harness that its file alone describes.
+ * Every kept path lies beside or below the masked paths; one that contains a masked path would
+ * expose it.
  */
-export function sharedKeep(specs: readonly ArmSpec[]): string[] {
-    const keep = [REPO_ROOT];
+export function sharedKeep(specs: readonly ArmSpec[], own: readonly string[] = []): string[] {
+    const keep = [REPO_ROOT, ...own];
     if (specs.some(launchesNode)) keep.push(nodeRoot(), ensurePiInstall());
     if (specs.some((spec) => runsEidnara(spec) || spec.harness === "opencode")) {
         keep.push(opencodeKeepRoot(opencodeBinary()));
@@ -140,8 +168,15 @@ export function sharedKeep(specs: readonly ArmSpec[]): string[] {
     return keep;
 }
 
-export function sandboxKeep(spec: ArmSpec, armRoot: string): string[] {
-    return [...sharedKeep([spec]), armRoot].map(plainPath);
+export function sandboxKeep(spec: ArmSpec, armRoot: string, own?: readonly string[]): string[] {
+    return [...sharedKeep([spec], own), armRoot].map(plainPath);
+}
+
+/** The directory of a program on PATH, and the one of the file that a link there names. */
+export function programDirs(executable: string): string[] {
+    const program = Bun.which(executable);
+    if (!program) throw new Error(`${executable} is not on PATH`);
+    return [dirname(program), dirname(realpathSync(program))];
 }
 
 /** The PATH inside an arm's sandbox; the Node runtime appears for arms that launch it. */
