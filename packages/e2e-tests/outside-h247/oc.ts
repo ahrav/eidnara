@@ -336,6 +336,14 @@ try {
         script.pending = undefined;
     }
     for (const text of await noticeParts(later)) told.push(`opencode notice in the session: ${text}`);
+    // What the plugin wrote to its log alone: a server with no terminal has some notices there and nowhere else.
+    const { existsSync, readFileSync } = await import("node:fs");
+    if (existsSync(h.logPath)) {
+        writeFileSync(join(outDir, `opencode-${klass.name}.plugin.log`), readFileSync(h.logPath));
+        for (const line of readFileSync(h.logPath, "utf8").split("\n"))
+            if (/into memory again|capture is off|kept for search|unknown command|not offered/i.test(line))
+                notes.push(`plugin log: ${line.slice(0, 400)}`);
+    }
 } catch (error) {
     notes.push(`FAILED: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`);
     notes.push(`host log: ${h.host.hostLog().slice(-2_000)}`);

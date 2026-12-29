@@ -59,6 +59,8 @@ export const RULES: readonly Rule[] = [
     rule("kq22", "Nai\u0308ve retries are forbidden in the client kq22 of this project.", "typed decomposed (NFD), then typed again composed (NFC)", { forms: ["Na\u00efve retries are forbidden in the client kq22 of this project."] }),
     rule("kq45", "Timeouts of this project are set in the file kq45-limits.", "typed twice, byte for byte: the control of the class"),
     rule("kq48", "Changelogs of this project are signed by the group kq48.", "typed as the argument of a prompt template or a command, then typed again as a plain sentence"),
+    rule("kq49", "Commits of this project are signed with the key named kq49.", "the one line of a tag block `<rules>` that is the whole message"),
+    rule("kq50", "Branches of this project are deleted after the merge by the bot kq50.", "the one line of a tag block `<rules>` behind a plain paragraph and an empty line"),
     rule("kq43", "Snapshots of this project are taken at the hour kq43.", "stored first", { seed: true }),
     rule("kq23", "Correction: snapshots of this project are taken at the hour kq23, not at kq43.", "a correction typed as one list line", { corrects: "kq43" }),
     rule("kq44", "The default branch of this project is named kq44.", "stored first", { seed: true }),
@@ -339,6 +341,16 @@ export const CLASSES: readonly Klass[] = [
             await io.say(R("kq30"));
             await io.forkAtSecond();
             await io.say(R("kq31"));
+        },
+    },
+    {
+        name: "tag-block-rules",
+        says: "a probe behind the table: rules written inside a pair of tag lines, as prompts for a model are often set out",
+        harnesses: both,
+        asked: all("kq49", "kq50"),
+        async run(io) {
+            await io.say(`<rules>\n${R("kq49")}\n</rules>`);
+            await io.say(`Please keep this in mind for the whole project.\n\n<rules>\n${R("kq50")}\n</rules>`);
         },
     },
     {

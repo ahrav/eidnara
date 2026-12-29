@@ -1,0 +1,18 @@
+# bad: [a932e6fb7f4470fb39ce142105df19b860dc91dd] Merge pull request #2194 from ahrav/refuse-a-delete-below-the-root
+# good: [9bf1e8da97ec1b07116845ee7ca5eea1cc8c25ba] Merge pull request #1925 from ahrav/fix/follow-an-added-text-that-changes
+git bisect start '--first-parent' 'a932e6fb7' '9bf1e8da9'
+# bad: [f684eb830820746692af66cfbdb9391d8e8bc506] Merge pull request #1994 from ahrav/eid/eid-1/1989-reads-that-end
+git bisect bad f684eb830820746692af66cfbdb9391d8e8bc506
+# bad: [32981b3457caa4e71934b568ed0f626bb25ff30e] Merge pull request #1969 from ahrav/eid/eid-1/1954-unread-settings-file
+git bisect bad 32981b3457caa4e71934b568ed0f626bb25ff30e
+# bad: [3c7a2e68cc8ef29775a79ca7ca6d49e88ea6342f] Merge pull request #1912 from ahrav/eid/eid-1/1838-sweep-by-descriptor
+git bisect bad 3c7a2e68cc8ef29775a79ca7ca6d49e88ea6342f
+# bad: [09db2e7af097eef4b4c7bdd4bdfce667d2cc3ec5] Merge pull request #1869 from ahrav/eid/eid-1/1823-refusals-name-their-cause
+git bisect bad 09db2e7af097eef4b4c7bdd4bdfce667d2cc3ec5
+# good: [3701814292aa5664e30acfbfd2bc9f075de20195] Merge pull request #1934 from ahrav/fix/keep-no-second-copy
+git bisect good 3701814292aa5664e30acfbfd2bc9f075de20195
+# bad: [2691b4a24363df5d0a555bf2102b99efb23dc083] Merge pull request #1887 from ahrav/eid/eid-1/1847-suite-serves-version-2
+git bisect bad 2691b4a24363df5d0a555bf2102b99efb23dc083
+# bad: [f487efc9036dfce2526ea2253b610ffc21dfed2c] Merge pull request #1935 from ahrav/feat/stop-reading-when-capture-is-off
+git bisect bad f487efc9036dfce2526ea2253b610ffc21dfed2c
+# first bad commit: [f487efc9036dfce2526ea2253b610ffc21dfed2c] Merge pull request #1935 from ahrav/feat/stop-reading-when-capture-is-off

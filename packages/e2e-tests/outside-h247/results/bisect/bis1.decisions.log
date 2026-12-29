@@ -1,0 +1,18 @@
+# bad: [a932e6fb7f4470fb39ce142105df19b860dc91dd] Merge pull request #2194 from ahrav/refuse-a-delete-below-the-root
+# good: [9bf1e8da97ec1b07116845ee7ca5eea1cc8c25ba] Merge pull request #1925 from ahrav/fix/follow-an-added-text-that-changes
+git bisect start '--first-parent' 'a932e6fb7' '9bf1e8da9'
+# bad: [f684eb830820746692af66cfbdb9391d8e8bc506] Merge pull request #1994 from ahrav/eid/eid-1/1989-reads-that-end
+git bisect bad f684eb830820746692af66cfbdb9391d8e8bc506
+# good: [32981b3457caa4e71934b568ed0f626bb25ff30e] Merge pull request #1969 from ahrav/eid/eid-1/1954-unread-settings-file
+git bisect good 32981b3457caa4e71934b568ed0f626bb25ff30e
+# bad: [f2270200c903e144eab5103a55986ddd06612931] Merge pull request #1966 from ahrav/eid/eid-1/1841-release-as-it-is
+git bisect bad f2270200c903e144eab5103a55986ddd06612931
+# bad: [95dc9a64c087142e79d0363f46fefa3577c51abf] Merge pull request #1983 from ahrav/fix/name-compact-without-a-daemon
+git bisect bad 95dc9a64c087142e79d0363f46fefa3577c51abf
+# good: [1780531dd3fa8477b6965e029308154115f3bd16] Merge pull request #1948 from ahrav/eid/eid-1/1855-abandon-behind-the-envelope
+git bisect good 1780531dd3fa8477b6965e029308154115f3bd16
+# bad: [cfc9d61ee60efe9fd27f0a8474dfc2c982dd3244] Merge pull request #1982 from ahrav/fix/a-no-at-the-checkouts-root
+git bisect bad cfc9d61ee60efe9fd27f0a8474dfc2c982dd3244
+# good: [35920e0aa15012350f5860a067d3e317833f4f70] Merge pull request #1963 from ahrav/eid/eid-1/1947-openai-cap-under-pi
+git bisect good 35920e0aa15012350f5860a067d3e317833f4f70
+# first bad commit: [cfc9d61ee60efe9fd27f0a8474dfc2c982dd3244] Merge pull request #1982 from ahrav/fix/a-no-at-the-checkouts-root

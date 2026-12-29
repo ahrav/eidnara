@@ -1,0 +1,7 @@
+f684eb830 2026-12-27T19:49:41-08:00 Merge pull request #1994 from ahrav/eid/eid-1/1989-reads-that-end -> 1
+32981b345 2026-12-27T10:38:35-08:00 Merge pull request #1969 from ahrav/eid/eid-1/1954-unread-settings-file -> 0
+f2270200c 2026-12-27T14:54:46-08:00 Merge pull request #1966 from ahrav/eid/eid-1/1841-release-as-it-is -> 1
+95dc9a64c 2026-12-27T11:42:10-08:00 Merge pull request #1983 from ahrav/fix/name-compact-without-a-daemon -> 1
+1780531dd 2026-12-27T11:16:28-08:00 Merge pull request #1948 from ahrav/eid/eid-1/1855-abandon-behind-the-envelope -> 0
+cfc9d61ee 2026-12-27T11:42:06-08:00 Merge pull request #1982 from ahrav/fix/a-no-at-the-checkouts-root -> 1
+35920e0aa 2026-12-27T11:41:58-08:00 Merge pull request #1963 from ahrav/eid/eid-1/1947-openai-cap-under-pi -> 0

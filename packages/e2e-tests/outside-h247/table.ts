@@ -100,7 +100,8 @@ for (const klass of CLASSES) {
             const key = `${harness} ${build}`;
             const [sum, of] = totals.get(key) ?? [0, 0];
             totals.set(key, [sum + held, of + run.asked.length]);
-            return `${held} of ${run.asked.length}${failed ? " (run failed)" : ""}`;
+            const waits = run.notes.find((note) => note.includes("capture rows still wait"));
+            return `${held} of ${run.asked.length}${failed ? " (run failed)" : ""}${waits ? ` (not judged: the queue did not drain)` : ""}`;
         }),
     );
     out.push(`| ${klass.name} | ${cells.join(" | ")} |`);
@@ -114,9 +115,11 @@ const RIG = /Your configuration sends the calls to|Eidnara.s daemon was started 
 function toldOf(run: RunRecord): string {
     const lines = [...new Set([...run.told, ...run.printed].filter((line) => !RIG.test(line)))];
     const failed = run.notes.filter((note) => note.startsWith("FAILED"));
+    const waits = run.notes.filter((note) => note.includes("capture rows still wait"));
     return [
         lines.length === 0 ? "nothing" : lines.map((line) => `\`${scrub(line).replace(/\d{4,} bytes of events/, "N bytes of events").replace(/Warning: Extension package .*?runtime modules\.\\n/g, "(Pi.s own warning about the extension.s package file)").slice(0, 700)}\``).join("; "),
         ...(failed.length > 0 ? [`THE RUN FAILED: ${scrub(failed[0] as string).slice(0, 300)}`] : []),
+        ...waits.map((note) => `(the run ended with the queue undrained: ${note}, and the model was shown ${run.offered.length} sources)`),
     ].join(" ");
 }
 

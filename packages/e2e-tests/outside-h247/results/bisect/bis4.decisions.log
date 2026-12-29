@@ -1,0 +1,20 @@
+# bad: [9bf1e8da97ec1b07116845ee7ca5eea1cc8c25ba] Merge pull request #1925 from ahrav/fix/follow-an-added-text-that-changes
+# good: [61dd39f4e43181d7da33bf54b00dc794236e9a74] Merge pull request #1306 from ahrav/fix/rust-local-embeddings-fixture
+git bisect start '--first-parent' '9bf1e8da9' '61dd39f4e'
+# bad: [8b7659bcef8bfbd65c56f51cb6ef353eb84b764b] Merge pull request #1609 from ahrav/chore/opus-5-6
+git bisect bad 8b7659bcef8bfbd65c56f51cb6ef353eb84b764b
+# bad: [7b5164122e7086dd6c620d4f3fa1cf05bea0b321] Merge pull request #1506 from ahrav/eid/eid-1/1466-silent-daemon-timeout
+git bisect bad 7b5164122e7086dd6c620d4f3fa1cf05bea0b321
+# good: [3d70d80b246915c0c4ae0291f1dc0c64ef43afcf] Merge pull request #1381 from ahrav/eid/eid-1/1353-preservation-witnesses
+git bisect good 3d70d80b246915c0c4ae0291f1dc0c64ef43afcf
+# bad: [03c8825086fac2a03d5a549f22b36b628c36fdc3] Merge pull request #1456 from ahrav/eid/eid-1/1450-review-remainders
+git bisect bad 03c8825086fac2a03d5a549f22b36b628c36fdc3
+# bad: [012fa2758af0581de49e65645fc64757cef52a67] Merge pull request #1438 from ahrav/eid/eid-1/help/e2e-summarizer-flake
+git bisect bad 012fa2758af0581de49e65645fc64757cef52a67
+# good: [44f03ec9fb637fcfd5f708e711436cd50ce9dcc0] Merge pull request #1396 from ahrav/eid/eid-1/helper-1322-no-python-guard
+git bisect good 44f03ec9fb637fcfd5f708e711436cd50ce9dcc0
+# bad: [37a4ccdbc91f825d22b9a03389eb2a2decbff5fb] Merge pull request #1406 from ahrav/eid/eid-1/1387-cautions-and-hides
+git bisect bad 37a4ccdbc91f825d22b9a03389eb2a2decbff5fb
+# bad: [7f03accb828daef21f1b4f21c16965e861464d98] Merge pull request #1395 from ahrav/eid/eid-1/1386-loader-refusals
+git bisect bad 7f03accb828daef21f1b4f21c16965e861464d98
+# first bad commit: [7f03accb828daef21f1b4f21c16965e861464d98] Merge pull request #1395 from ahrav/eid/eid-1/1386-loader-refusals

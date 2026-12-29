@@ -1,0 +1,7 @@
+f684eb830 2026-12-27T19:49:41-08:00 Merge pull request #1994 from ahrav/eid/eid-1/1989-reads-that-end -> 1
+32981b345 2026-12-27T10:38:35-08:00 Merge pull request #1969 from ahrav/eid/eid-1/1954-unread-settings-file -> 1
+3c7a2e68c 2026-12-27T05:43:09-08:00 Merge pull request #1912 from ahrav/eid/eid-1/1838-sweep-by-descriptor -> 1
+09db2e7af 2026-12-27T03:27:31-08:00 Merge pull request #1869 from ahrav/eid/eid-1/1823-refusals-name-their-cause -> 1
+370181429 2026-12-27T00:22:30-08:00 Merge pull request #1934 from ahrav/fix/keep-no-second-copy -> 0
+2691b4a24 2026-12-27T02:42:24-08:00 Merge pull request #1887 from ahrav/eid/eid-1/1847-suite-serves-version-2 -> 1
+f487efc90 2026-12-27T00:49:42-08:00 Merge pull request #1935 from ahrav/feat/stop-reading-when-capture-is-off -> 1

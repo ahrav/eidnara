@@ -1,0 +1,8 @@
+8b7659bce 2026-12-24T12:49:21-08:00 Merge pull request #1609 from ahrav/chore/opus-5-6 -> 1
+7b5164122 2026-12-22T08:32:18-08:00 Merge pull request #1506 from ahrav/eid/eid-1/1466-silent-daemon-timeout -> 1
+3d70d80b2 2026-12-20T21:38:25-08:00 Merge pull request #1381 from ahrav/eid/eid-1/1353-preservation-witnesses -> 0
+03c882508 2026-12-21T12:33:57-08:00 Merge pull request #1456 from ahrav/eid/eid-1/1450-review-remainders -> 1
+012fa2758 2026-12-21T04:45:48-08:00 Merge pull request #1438 from ahrav/eid/eid-1/help/e2e-summarizer-flake -> 1
+44f03ec9f 2026-12-20T23:50:18-08:00 Merge pull request #1396 from ahrav/eid/eid-1/helper-1322-no-python-guard -> 0
+37a4ccdbc 2026-12-21T04:45:06-08:00 Merge pull request #1406 from ahrav/eid/eid-1/1387-cautions-and-hides -> 1
+7f03accb8 2026-12-21T01:59:44-08:00 Merge pull request #1395 from ahrav/eid/eid-1/1386-loader-refusals -> 1
