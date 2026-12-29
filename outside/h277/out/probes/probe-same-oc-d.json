@@ -1,0 +1,98 @@
+{
+ "label": "probe-same-oc-d",
+ "harness": "oc",
+ "delayMs": 3000,
+ "began": "2026-12-29T18:29:20.454Z",
+ "tries": [
+  {
+   "topic": "docs01",
+   "ruleStoodBefore": true,
+   "gapMs": 300,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For docs01 we use birch."
+   ],
+   "valueThen": "birch",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For docs01 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "docs02",
+   "ruleStoodBefore": true,
+   "gapMs": 1000,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For docs02 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For docs02 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "docs03",
+   "ruleStoodBefore": true,
+   "gapMs": 2000,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For docs03 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For docs03 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "docs04",
+   "ruleStoodBefore": false,
+   "gapMs": 300,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For docs04 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For docs04 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "docs05",
+   "ruleStoodBefore": false,
+   "gapMs": 1000,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For docs05 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For docs05 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "docs06",
+   "ruleStoodBefore": false,
+   "gapMs": 2000,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For docs06 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For docs06 we use cedar."
+   ],
+   "valueLater": "cedar"
+  }
+ ]
+}

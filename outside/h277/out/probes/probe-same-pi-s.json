@@ -1,0 +1,187 @@
+{
+ "label": "probe-same-pi-s",
+ "harness": "pi",
+ "began": "2026-12-29T18:25:09.039Z",
+ "tries": [
+  {
+   "topic": "spis01",
+   "ruleStoodBefore": true,
+   "gapMs": 0,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For spis01 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For spis01 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "spis02",
+   "ruleStoodBefore": true,
+   "gapMs": 5,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For spis02 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For spis02 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "spis03",
+   "ruleStoodBefore": true,
+   "gapMs": 15,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For spis03 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For spis03 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "spis04",
+   "ruleStoodBefore": true,
+   "gapMs": 40,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For spis04 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For spis04 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "spis05",
+   "ruleStoodBefore": true,
+   "gapMs": 100,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For spis05 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For spis05 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "spis06",
+   "ruleStoodBefore": true,
+   "gapMs": 250,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For spis06 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For spis06 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "spis07",
+   "ruleStoodBefore": false,
+   "gapMs": 0,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For spis07 we use amber."
+   ],
+   "valueThen": "amber",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For spis07 we use amber."
+   ],
+   "valueLater": "amber"
+  },
+  {
+   "topic": "spis08",
+   "ruleStoodBefore": false,
+   "gapMs": 5,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For spis08 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For spis08 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "spis09",
+   "ruleStoodBefore": false,
+   "gapMs": 15,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For spis09 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For spis09 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "spis10",
+   "ruleStoodBefore": false,
+   "gapMs": 40,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For spis10 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For spis10 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "spis11",
+   "ruleStoodBefore": false,
+   "gapMs": 100,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For spis11 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For spis11 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "spis12",
+   "ruleStoodBefore": false,
+   "gapMs": 250,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For spis12 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For spis12 we use cedar."
+   ],
+   "valueLater": "cedar"
+  }
+ ]
+}

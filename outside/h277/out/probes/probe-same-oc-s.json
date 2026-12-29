@@ -1,0 +1,187 @@
+{
+ "label": "probe-same-oc-s",
+ "harness": "oc",
+ "began": "2026-12-29T18:23:27.009Z",
+ "tries": [
+  {
+   "topic": "socs01",
+   "ruleStoodBefore": true,
+   "gapMs": 0,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For socs01 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For socs01 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "socs02",
+   "ruleStoodBefore": true,
+   "gapMs": 5,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For socs02 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For socs02 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "socs03",
+   "ruleStoodBefore": true,
+   "gapMs": 15,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For socs03 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For socs03 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "socs04",
+   "ruleStoodBefore": true,
+   "gapMs": 40,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For socs04 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For socs04 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "socs05",
+   "ruleStoodBefore": true,
+   "gapMs": 100,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For socs05 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For socs05 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "socs06",
+   "ruleStoodBefore": true,
+   "gapMs": 250,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For socs06 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For socs06 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "socs07",
+   "ruleStoodBefore": false,
+   "gapMs": 0,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For socs07 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For socs07 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "socs08",
+   "ruleStoodBefore": false,
+   "gapMs": 5,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For socs08 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For socs08 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "socs09",
+   "ruleStoodBefore": false,
+   "gapMs": 15,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For socs09 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For socs09 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "socs10",
+   "ruleStoodBefore": false,
+   "gapMs": 40,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For socs10 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For socs10 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "socs11",
+   "ruleStoodBefore": false,
+   "gapMs": 100,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For socs11 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For socs11 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "socs12",
+   "ruleStoodBefore": false,
+   "gapMs": 250,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For socs12 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For socs12 we use cedar."
+   ],
+   "valueLater": "cedar"
+  }
+ ]
+}

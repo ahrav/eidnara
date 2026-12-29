@@ -1,0 +1,98 @@
+{
+ "label": "probe-same-pi-d",
+ "harness": "pi",
+ "delayMs": 3000,
+ "began": "2026-12-29T18:27:01.776Z",
+ "tries": [
+  {
+   "topic": "dpis01",
+   "ruleStoodBefore": true,
+   "gapMs": 300,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For dpis01 we use birch."
+   ],
+   "valueThen": "birch",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For dpis01 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "dpis02",
+   "ruleStoodBefore": true,
+   "gapMs": 1000,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For dpis02 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For dpis02 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "dpis03",
+   "ruleStoodBefore": true,
+   "gapMs": 2000,
+   "window1Typed": "birch",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For dpis03 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For dpis03 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "dpis04",
+   "ruleStoodBefore": false,
+   "gapMs": 300,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For dpis04 we use amber."
+   ],
+   "valueThen": "amber",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For dpis04 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "dpis05",
+   "ruleStoodBefore": false,
+   "gapMs": 1000,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For dpis05 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For dpis05 we use cedar."
+   ],
+   "valueLater": "cedar"
+  },
+  {
+   "topic": "dpis06",
+   "ruleStoodBefore": false,
+   "gapMs": 2000,
+   "window1Typed": "amber",
+   "window2Typed": "cedar",
+   "listOnceBothCapturesAnswered": [
+    "block: User stated: For dpis06 we use cedar."
+   ],
+   "valueThen": "cedar",
+   "listAfterBothTypedAgain": [
+    "block: User stated: For dpis06 we use cedar."
+   ],
+   "valueLater": "cedar"
+  }
+ ]
+}
