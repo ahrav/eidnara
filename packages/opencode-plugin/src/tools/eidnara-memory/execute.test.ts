@@ -787,14 +787,20 @@ describe("executeEidnaraMemory evidence", () => {
             "call-3",
         );
         expect(merged.rationale).toBe("first run");
-        // A survivor would keep the first target's evidence and drop the other's without a word, so the merge is refused as an input error and sends no commit, also where it names no category and where its evidence is blank or null.
+        // The targets' evidence would leave without a word of the caller's, so the merge is refused as an input error and sends no commit: where it names no category, where its evidence is blank or null, where it states a reason alone, and where the survivor takes another category.
         const both = { content: "One.", objectIds: [merged.objectId, other.objectId] };
         const live = h.kernel.liveRows();
         const commits = () => h.transport.methods().filter((method) => method === "kernel.commit");
         const sent = commits();
         expect(sent.length).toBeGreaterThan(0);
-        for (const evidence of [undefined, " \n", null]) {
-            const refused = run(h.client, "merge", rawArgs({ ...both, evidence }), "call-4");
+        for (const without of [
+            {},
+            { evidence: " \n" },
+            { evidence: null },
+            { category: "FINDING", reason: "clarified" },
+            { category: "CONSTRAINTS", reason: "settled" },
+        ]) {
+            const refused = run(h.client, "merge", rawArgs({ ...both, ...without }), "call-4");
             const refusal = await refused.catch((error: unknown) => error);
             expect(refusal).toBeInstanceOf(MemoryInputError);
             expect((refusal as Error).message).toBe(MERGE_NEEDS_EVIDENCE);

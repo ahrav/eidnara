@@ -988,7 +988,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     }
     const predecessors = requireVisible(read.rows, targets, derivedId("mem", identity, 0));
     const predecessorCategory = requireMergeableCategory(predecessors);
-    // A survivor inherits the first target's evidence alone, which would drop every other target's without a word.
+    // A survivor keeps at most its first target's evidence, so the others' would leave without a word of the caller's.
     const withEvidence = predecessors.filter((row) => row.decision?.payload.rationale).length;
     if (predecessorCategory === FINDING_CATEGORY && withEvidence > 1 && !args.evidence?.trim()) {
         throw new MemoryInputError(
