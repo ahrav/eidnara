@@ -74,9 +74,10 @@ pub struct ReadFrom {
     /// back behind the change.
     changed_ms: Option<i64>,
     is_untold: bool,
-    /// When this daemon first saw the file say yes as it stands, by the kernel's boot clock in milliseconds: the end
-    /// of the first look that found this change of it. Each later look at the unchanged file gives the same value.
-    seen_boot_ms: i64,
+    /// From when on this daemon has seen the file say yes as it stands, by the kernel's boot clock in milliseconds
+    /// ([`CaptureSwitch::sight_of`]). Each later look at the unchanged file gives the same value. Absent until a second
+    /// look has settled it.
+    seen_boot_ms: Option<i64>,
 }
 
 /// The kernel's boot clock in milliseconds. Every process of one boot reads the same line, and neither `date -s`,
@@ -116,9 +117,12 @@ impl ReadFrom {
     /// of a look that began behind the message's arrival, as a hand-in's is: one kept from an earlier look would read
     /// what was typed under a no that came between.
     pub(crate) fn takes_typed(self, said_at_ms: Option<i64>, typed_boot_ms: Option<i64>) -> bool {
-        self.takes(said_at_ms)
-            || typed_boot_ms
-                .is_some_and(|typed| self.seen_boot_ms < typed && typed <= boot_clock_ms())
+        self.takes(said_at_ms) || self.saw_typed(typed_boot_ms, boot_clock_ms())
+    }
+
+    /// Whether `typed_boot_ms` is later than the sight of the yes and not ahead of `now_boot_ms`.
+    fn saw_typed(self, typed_boot_ms: Option<i64>, now_boot_ms: i64) -> bool {
+        matches!((self.seen_boot_ms, typed_boot_ms), (Some(seen), Some(typed)) if seen < typed && typed <= now_boot_ms)
     }
 
     /// When capture came on again behind a no, where the user has not been told yet. Their own edit is not the only way to
@@ -198,9 +202,18 @@ pub(crate) struct CaptureSwitch {
     last_no_ms: AtomicI64,
     /// Whether a look runs that a pass has started.
     is_looking: AtomicBool,
-    /// The yes that the looks of this process have seen last, by the change of the file that says it and by which file
-    /// that is, with the boot-clock time at the end of the first look that saw it. None behind a no.
-    sight: Mutex<Option<(Changed, bool, i64)>>,
+    /// The yes that the looks of this process have seen last. None behind a no.
+    sight: Mutex<Option<Sight>>,
+}
+
+/// A yes of the file as looks of this process saw it: by the change of the file that says it and by which file that is.
+struct Sight {
+    changed: Changed,
+    in_jsonc: bool,
+    /// The boot-clock time at the end of the first look that saw it.
+    first_ms: i64,
+    /// The boot-clock time at the end of the first look that saw it again once no other change could bear its stamp.
+    settled_ms: Option<i64>,
 }
 
 /// A look that a pass has started. The next one can start when this is dropped.
@@ -223,16 +236,33 @@ impl CaptureSwitch {
         })
     }
 
-    /// The boot-clock time at which a look of this process first saw the yes of the file whose last change is `changed`,
-    /// which is now where this look is that one.
-    fn first_sight(&self, changed: Changed, in_jsonc: bool) -> i64 {
+    /// From when on the file has said the yes whose last change is `changed`, by a look that ends at `now_boot_ms` of
+    /// the boot clock: the end of the first look that saw this change again once no other one could bear its stamp.
+    ///
+    /// A file system stamps by a clock that stands up to 20 ms behind, and by whole seconds on some, so two changes
+    /// that close together bear one stamp, and a no between two looks at that stamp would go unseen. A change later than
+    /// that bears another stamp. So the first look at a stamp settles nothing, and the first one that ends as far behind
+    /// it as a stamp can lie behind its change ([`Changed::at`]) settles the sight for as long as the stamp stands.
+    fn sight_of(&self, changed: Changed, in_jsonc: bool, now_boot_ms: i64) -> Option<i64> {
         let mut sight = self.sight.lock().unwrap_or_else(PoisonError::into_inner);
-        match *sight {
-            Some((stood, by_jsonc, seen)) if stood == changed && by_jsonc == in_jsonc => seen,
+        match sight.as_mut() {
+            Some(seen) if seen.changed == changed && seen.in_jsonc == in_jsonc => {
+                let slack_ms = changed.over_by_ms.saturating_sub(changed.stamped_ms);
+                if seen.settled_ms.is_none()
+                    && seen.first_ms.saturating_add(slack_ms) <= now_boot_ms
+                {
+                    seen.settled_ms = Some(now_boot_ms);
+                }
+                seen.settled_ms
+            }
             _ => {
-                let seen = boot_clock_ms();
-                *sight = Some((changed, in_jsonc, seen));
-                seen
+                *sight = Some(Sight {
+                    changed,
+                    in_jsonc,
+                    first_ms: now_boot_ms,
+                    settled_ms: None,
+                });
+                None
             }
         }
     }
@@ -264,9 +294,20 @@ impl CaptureSwitch {
         self.found_at(setting, began_ms, now_ms())
     }
 
+    /// [`Self::found_at_by`] for a look that ends now by the boot clock.
+    fn found_at(&self, setting: CaptureSetting, began_ms: i64, now_ms: i64) -> CaptureWord {
+        self.found_at_by(setting, began_ms, now_ms, boot_clock_ms())
+    }
+
     /// A look can last, and the user can change the file behind its reading. So a no counts from when the look began, and
     /// a change that came behind it is a later one.
-    fn found_at(&self, setting: CaptureSetting, began_ms: i64, now_ms: i64) -> CaptureWord {
+    fn found_at_by(
+        &self,
+        setting: CaptureSetting,
+        began_ms: i64,
+        now_ms: i64,
+        now_boot_ms: i64,
+    ) -> CaptureWord {
         let last_no = match setting {
             CaptureSetting::No { .. } => began_ms,
             CaptureSetting::Yes { .. } => i64::MIN,
@@ -296,7 +337,7 @@ impl CaptureSwitch {
                     since_ms: mark.on_since_ms,
                     changed_ms: (changed != Changed::NEVER).then_some(changed.over_by_ms),
                     is_untold: mark.is_untold,
-                    seen_boot_ms: self.first_sight(changed, in_jsonc),
+                    seen_boot_ms: self.sight_of(changed, in_jsonc, now_boot_ms),
                 };
                 Ok((mark, CaptureWord::Yes { read_from, models }))
             }
@@ -695,6 +736,8 @@ mod tests {
         /// Said in a session that was opened with capture off, in a pass that had the file looked at or came within a minute
         /// behind a look that found a no.
         is_shown: bool,
+        /// When it was typed, by the boot clock, which goes on where the wall clock is set back.
+        boot_ms: i64,
     }
 
     /// The user turns capture off and on, edits other keys, takes the file away, and says something in between, in two
@@ -710,11 +753,17 @@ mod tests {
     ///
     /// The clock goes back behind a look alone. A message of the time between the last look and that step has a time that
     /// nothing here can tell from a later one.
+    ///
+    /// The boot clock goes on through every step of the wall clock, and each message bears its reading. By it alone
+    /// ([`ReadFrom::saw_typed`]), and at a look that began behind the message, as a hand-in's does, nothing said while the
+    /// file said no is read: where a look met the no or a pass showed the message, and where the yes bears a stamp, also
+    /// where the wall clock was set back. It reads what the two dates pass over behind a clock that went back.
     #[test]
     fn no_order_of_events_reads_what_was_said_under_a_no_that_was_met() {
         let mut read = 0;
         let mut passed_over = 0;
         let (mut by_floor, mut by_mark) = (0, 0);
+        let (mut by_sight, mut by_sight_alone) = (0, 0);
         for seed in 1..=20 {
             let dir = tempfile::tempdir().unwrap();
             let store = Arc::new(MemoryStore::open_for_test(dir.path(), "switch"));
@@ -722,6 +771,7 @@ mod tests {
             let mut switch = CaptureSwitch::new(Arc::clone(&slot));
             let mut dice = Dice(0x9e37_79b9_7f4a_7c15_u64.wrapping_mul(seed));
             let mut clock = 1_800_000_000_000;
+            let mut boot = 1_000_000;
             let keeps_seconds = seed % 3 == 0;
             // The clock is set back in every other walk alone.
             let mut went_back = false;
@@ -733,7 +783,10 @@ mod tests {
             let mut was_off = false;
             let mut said: Vec<Said> = Vec::new();
             for step in 0..400 {
-                clock += [0, 1, 7, 400, 90_000][usize::try_from(dice.below(5)).unwrap()];
+                let passed = [0, 1, 7, 400, 90_000][usize::try_from(dice.below(5)).unwrap()];
+                clock += passed;
+                boot += passed;
+                let began_boot = boot;
                 let now = stretches.len() - 1;
                 let says_yes = stretches[now].0;
                 // What a look reads that begins now.
@@ -745,6 +798,7 @@ mod tests {
                             at_ms: clock,
                             under: now,
                             is_shown: false,
+                            boot_ms: boot,
                         });
                         looks = false;
                     }
@@ -755,6 +809,7 @@ mod tests {
                             at_ms: clock,
                             under: now,
                             is_shown: !is_due || answers,
+                            boot_ms: boot,
                         });
                         looks = is_due && answers;
                     }
@@ -776,14 +831,17 @@ mod tests {
                     9 => {
                         // The file is changed behind its reading, and the look ends later, but in time.
                         clock += 700;
+                        boot += 700;
                         stretches.push((says_yes != (dice.below(2) == 0), false));
                         changed = change(clock - dice.below(11), keeps_seconds);
                         said.push(Said {
                             at_ms: clock + 500,
                             under: now + 1,
                             is_shown: false,
+                            boot_ms: boot + 500,
                         });
                         clock += 1_000;
+                        boot += 1_000;
                     }
                     10 => goes_back = seed % 2 == 0 && dice.below(4) == 0,
                     _ => {}
@@ -803,7 +861,7 @@ mod tests {
                         unread: false,
                     },
                 };
-                let word = switch.found_at(setting, began, clock);
+                let word = switch.found_at_by(setting, began, clock, boot);
                 assert_eq!(word.is_yes(), says_yes);
                 if let CaptureWord::Yes { read_from, .. } = word {
                     if last_no.take().is_some_and(|no| reads.stamped_ms <= no) {
@@ -839,6 +897,20 @@ mod tests {
                         assert!(!was_yes || takes || may_pass_over, "lost: {case}");
                         read += usize::from(takes);
                         passed_over += usize::from(!takes);
+                        // By the boot clock alone, for a look that began behind the message.
+                        let saw = message.boot_ms <= began_boot
+                            && read_from.saw_typed(Some(message.boot_ms), boot);
+                        assert!(
+                            was_yes || !saw || !(was_met || message.is_shown),
+                            "seen typed under a no: {case}"
+                        );
+                        let is_judged_by_sight = reads != Changed::NEVER && message.under <= now;
+                        assert!(
+                            was_yes || !saw || !is_judged_by_sight,
+                            "seen typed under a no that nothing met: {case}"
+                        );
+                        by_sight += usize::from(saw);
+                        by_sight_alone += usize::from(saw && !takes);
                     }
                 } else {
                     was_off = true;
@@ -852,6 +924,11 @@ mod tests {
         }
         assert!(read > 1_000 && passed_over > 1_000, "{read} {passed_over}");
         assert!(by_floor > 100 && by_mark > 100, "{by_floor} {by_mark}");
+        eprintln!("seen typed: {by_sight}, of them passed over by the dates: {by_sight_alone}");
+        assert!(
+            by_sight > 0 && by_sight_alone > 0,
+            "{by_sight} {by_sight_alone}"
+        );
     }
 
     /// The file was last changed at 5,000 of the wall clock, and this daemon first saw its yes five seconds ago by the
@@ -866,7 +943,7 @@ mod tests {
             since_ms: None,
             changed_ms: Some(5_000),
             is_untold: false,
-            seen_boot_ms: now - 5_000,
+            seen_boot_ms: Some(now - 5_000),
         };
         let a_day_behind = Some(5_000 - 86_400_000);
         assert!(!read_from.takes(a_day_behind));
@@ -878,28 +955,73 @@ mod tests {
         assert!(!read_from.takes_typed(a_day_behind, None));
         // What the two stamps read is read with or without the harness's sight of it.
         assert!(read_from.takes_typed(Some(5_001), None));
+        // A sight that no second look has settled reads nothing.
+        let unsettled = ReadFrom {
+            seen_boot_ms: None,
+            ..read_from
+        };
+        assert!(!unsettled.takes_typed(a_day_behind, Some(now - 2_000)));
     }
 
-    /// Two looks at one unchanged file name one first sight, so their answers are equal, as the session review needs
-    /// them. A no between two looks, and a change of the file, each begin a sight that is no earlier than the look that
-    /// met it.
+    /// The sight of a yes is settled by the first look that ends as far behind the first look at its stamp as a stamp can
+    /// lie behind its change: 20 ms, or 1,020 ms for a stamp of whole seconds. The first look at a stamp settles
+    /// nothing, the settled sight stands for every later look at the unchanged file, and a change of the file and a no
+    /// each begin anew.
     #[test]
-    fn the_first_sight_stands_while_the_file_does_and_begins_anew_behind_a_no_or_a_change() {
+    fn a_second_look_settles_the_sight_once_no_other_change_can_bear_the_stamp() {
         let (switch, _store, _dir) = switch_of_a_store();
-        let first = yes_of(&switch, change(5_000, false), 6_001);
-        let again = yes_of(&switch, change(5_000, false), 7_001);
-        assert_eq!(first, again);
-        let before_the_change = boot_clock_ms();
-        let changed = yes_of(&switch, change(8_000, false), 9_001);
-        assert!(changed.seen_boot_ms >= before_the_change);
+        let seen = |changed: Changed, boot_ms: i64| {
+            let setting = CaptureSetting::Yes {
+                in_jsonc: true,
+                changed,
+                models: CaptureModels::Any,
+            };
+            read_from(&switch.found_at_by(setting, 20_000, 20_000, boot_ms)).seen_boot_ms
+        };
+        let by_nanoseconds = change(5_000, false);
+        assert_eq!(
+            [100, 119, 120, 500].map(|boot_ms| seen(by_nanoseconds, boot_ms)),
+            [None, None, Some(120), Some(120)]
+        );
+        let by_seconds = change(8_000, true);
+        assert_eq!(
+            [600, 1_619, 1_620, 9_000].map(|boot_ms| seen(by_seconds, boot_ms)),
+            [None, None, Some(1_620), Some(1_620)]
+        );
         let no = CaptureSetting::No {
             in_jsonc: true,
             unread: false,
         };
-        switch.found_at(no, 10_000, 10_001);
-        let before_the_yes = boot_clock_ms();
-        let behind_a_no = yes_of(&switch, change(8_000, false), 11_001);
-        assert!(behind_a_no.seen_boot_ms >= before_the_yes);
+        switch.found_at_by(no, 21_000, 21_000, 9_500);
+        assert_eq!(
+            [9_600, 10_620].map(|boot_ms| seen(by_seconds, boot_ms)),
+            [None, Some(10_620)]
+        );
+    }
+
+    /// Capture is turned off and on again within the 20 ms that a stamp can lie behind its change, so the file bears the
+    /// stamp of the yes that the first look saw, and no look met the no. A line typed in between, at 105 of the boot
+    /// clock, is not read by the sight: neither at the look of 110, which settles nothing, nor at the look of 130, whose
+    /// sight begins at 130. A line typed at 131 is. A switch whose first look settled the sight at 100 would read the
+    /// line of 105.
+    #[test]
+    fn a_no_within_the_stamp_of_the_yes_ahead_of_it_is_not_read_by_the_sight() {
+        let (switch, _store, _dir) = switch_of_a_store();
+        let stamp = change(5_000, false);
+        let looked = |boot_ms: i64| {
+            let setting = CaptureSetting::Yes {
+                in_jsonc: true,
+                changed: stamp,
+                models: CaptureModels::Any,
+            };
+            read_from(&switch.found_at_by(setting, 20_000, 20_000, boot_ms))
+        };
+        assert!(!looked(100).saw_typed(Some(105), 110));
+        assert!(!looked(110).saw_typed(Some(105), 110));
+        let settled = looked(130);
+        assert_eq!(settled.seen_boot_ms, Some(130));
+        assert!(!settled.saw_typed(Some(105), 140));
+        assert!(settled.saw_typed(Some(131), 140));
     }
 
     /// The harness's boot-clock time counts where it names this daemon's boot, and under another boot's id or none it
