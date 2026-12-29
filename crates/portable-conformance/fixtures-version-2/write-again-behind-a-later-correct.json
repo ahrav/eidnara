@@ -2,7 +2,7 @@
   "name": "a correct sent again behind another principal's correct answers the pair it gave the first time, and the later text stands",
   "steps": [
     {"workspace": {"name": "a"}},
-    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta echo", "rationale": "the text ahead of both corrects", "writer": "assistant", "lineage": "kept"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta echo", "rationale": "the text ahead of both corrects", "writer": "assistant", "lineage": "eidnara_memory"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
     {"bind": {"gateway": "h", "workspace": "a", "principal": "carol", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
     {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "kept"}, "content": {"category": "DECISION", "summary": "delta foxtrot", "rationale": "the text that the first correct gave"}}}, "name": "sent", "expect": {"written": {"memory": "kept"}}}},

@@ -26,6 +26,7 @@ use crate::case::{Grant, ReachEntry, of_contract};
 use crate::decoded::{StandIn, decoded};
 use crate::provider::{
     Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement, StoreState, Stored,
+    make_directory,
 };
 use crate::suite::judged;
 
@@ -773,9 +774,7 @@ impl Provider for BuildProvider {
                     return Err(error("a workspace id stated twice: one provider, one run"));
                 }
                 if let Some(directory) = directory.as_deref().filter(|_| *resolves) {
-                    let entry = if *has_repository { ".git" } else { "" };
-                    std::fs::create_dir_all(Path::new(directory).join(entry))
-                        .map_err(|cause| failed("a project directory", cause))?;
+                    make_directory(directory, *has_repository)?;
                 }
                 let mut stated =
                     json!({"workspace": workspace, "existing_project": existing_project});

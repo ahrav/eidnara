@@ -1006,11 +1006,7 @@ fn a_write_moves_the_memory_it_names_for_each_step_behind_it() {
     let latest = |memory: &str| json!({"latest": memory});
     let first = |memory: &str| json!({"first": memory});
     let corrected = |memory: &str| correct(latest(memory), written(memory));
-    let named = |mut write: Value| {
-        write["write"]["name"] = "w".into();
-        write
-    };
-    let nobody = || named(retire(json!("unwritten"), json!({"missing": {}})));
+    let nobody = || named_w(retire(json!("unwritten"), json!({"missing": {}})));
     let malformed = || {
         let mut write = nobody();
         write["write"]["deadline_ms"] = json!(0);
@@ -1020,7 +1016,7 @@ fn a_write_moves_the_memory_it_names_for_each_step_behind_it() {
     let denied = || {
         let mut other = write("denied");
         other["write"]["source"] = "north".into();
-        named(other)
+        named_w(other)
     };
     let mut joined = read("memory", "in-a", "content");
     joined.push(joined[0].clone());
@@ -1216,8 +1212,8 @@ fn again_on(gateway: &str, expect: Value) -> Value {
     json!({"write": {"gateway": gateway, "again": "w", "expect": expect}})
 }
 
-/// A step sends its own `write` or an earlier one again: `again` stands beside no member of the first and no `equal_to`, and
-/// the refusal of either form names the member at fault.
+/// A step sends its own `write` or an earlier one again: `again` stands beside no other member of the first, and the refusal
+/// of either form names the member at fault.
 #[test]
 fn a_write_step_holds_its_own_members_or_again_and_never_both() {
     let written = json!({"written": {"memory": "new"}});
@@ -1228,18 +1224,9 @@ fn a_write_step_holds_its_own_members_or_again_and_never_both() {
         step.err().map(|error| error.to_string())
     };
     assert_eq!((refusal(own.clone()), refusal(again.clone())), (None, None));
-    for member in ["form", "source", "write_id", "deadline_ms"] {
-        let mut both = again.clone();
-        both["write"][member] = own["write"][member].clone();
-        let said = refusal(both).expect(member);
-        assert!(
-            said.contains(&format!("unknown field `{member}`")),
-            "{said}"
-        );
-    }
-    for member in ["equal_to", "name", "handle_of"] {
+    for member in "form source write_id deadline_ms name handle_of".split(' ') {
         let mut more = again.clone();
-        more["write"][member] = "w".into();
+        more["write"][member] = own["write"].get(member).cloned().unwrap_or("w".into());
         let said = refusal(more).expect(member);
         assert!(
             said.contains(&format!("unknown field `{member}`")),
@@ -1298,9 +1285,9 @@ fn a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing() {
         joined[1].clone(),
     ];
     let later = vec![named_w(correct()), correct(), in_a(), joined[0].clone()];
-    // The `write_id` of a `write` that wrote nothing is free.
-    let mut free = write_of("put", Value::Null, text, written("new"));
-    free["write"]["write_id"] = "a-lamp".into();
+    let mut nobody = write("missing");
+    nobody["write"]["name"] = "nobody".into();
+    let equals_it = again_on("g", json!({"missing": {"equal_to": "nobody"}}));
     let unnamed = Some("names no earlier `write` that was written");
     let unmet = Some("no answer to the `write` \"w\" sent again");
     let rows = [
@@ -1308,7 +1295,6 @@ fn a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing() {
         (around, None),
         (later, None),
         (vec![named_w(retire()), in_a()], None),
-        (vec![write("missing"), free], None),
         (vec![again("written"), first()], unnamed),
         (
             vec![
@@ -1323,6 +1309,7 @@ fn a_write_sent_again_is_answered_as_the_first_time_and_moves_nothing() {
         ),
         (vec![first(), again("changed")], unmet),
         (vec![first(), again("missing")], unmet),
+        (vec![first(), nobody, equals_it], unmet),
         (vec![first(), again("denied")], unmet),
         (vec![first(), again("unavailable")], unmet),
         (vec![first(), again("write_id_reused")], unmet),

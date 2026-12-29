@@ -10,6 +10,7 @@
 //! daemon key or any other authority beyond what the request itself holds.
 
 use std::fmt;
+use std::path::Path;
 use std::time::Duration;
 
 use portable_contract::{
@@ -114,9 +115,11 @@ pub trait Provider {
 
     /// Sends a `write`, version 2's request, on the gateway. The default and the refusal of version 1 alone are those of
     /// `reach`. The run holds what is `written` as it holds a statement that `seed` stored, by the pair the answer names, and
-    /// takes the binding's principal as the author of the revision. One sent again under the same workspace identity,
-    /// principal and `write_id`, on a binding that allows it and over a store that stands, is to be answered as the first time
-    /// and to write nothing. The source kind and the lineage of a record that a `put`
+    /// takes the binding's principal as the author of the revision. A `write` that took effect tells later ones under its
+    /// workspace identity, principal and `write_id`, on a binding that allows them and over a store that stands: the same form,
+    /// pair and content are answered as the first time and write nothing, and others are refused with `write_id_reused`. One
+    /// that took no effect tells none: its `write_id` is free. The contract's section "A write sent again" has the whole rule,
+    /// with the cases that no file of this crate holds. The source kind and the lineage of a record that a `put`
     /// starts are the provider's choice: the first Read that answers its content states them for every later one.
     fn write(
         &mut self,
@@ -180,8 +183,8 @@ pub enum Statement {
     /// A workspace the case's Binds will name. With `existing_project`, the workspace is the existing project at
     /// `directory`, and its memory is that project's. The provider makes `directory` exist, as a project the
     /// product's integrations would bind, unless `resolves` is false: then it leaves the path absent. Where
-    /// `has_repository` is false, the directory it makes holds no `.git` entry, and none above it does. The run does not see
-    /// whether that is so, so a provider holds it by a test of its own.
+    /// `has_repository` is false, the directory it makes holds no `.git` entry, and none above it does, or the statement
+    /// fails: [`make_directory`] is both. The run does not see which directory a provider made.
     Workspace {
         workspace: String,
         directory: Option<String>,
@@ -214,6 +217,39 @@ pub enum Statement {
     /// The memory stored under this pair is hidden from every binding: no Find returns it or gives it a place, and
     /// a Read of its pair answers as one of an unwritten key does.
     Hide { key: String, revision: u64 },
+}
+
+impl Statement {
+    /// A workspace with no directory, which is no existing project.
+    #[must_use]
+    pub fn workspace(id: &str) -> Self {
+        Self::Workspace {
+            workspace: id.to_owned(),
+            directory: None,
+            existing_project: false,
+            resolves: true,
+            has_repository: true,
+        }
+    }
+}
+
+/// Makes a directory that a workspace statement resolves, with a `.git` entry in it or with none. One stated with none has
+/// none above its real path either, or this fails, since the nearest one would name the project in the directory's place. It
+/// looks once, so an entry made later is not seen.
+pub fn make_directory(directory: &str, has_repository: bool) -> Result<(), ProviderError> {
+    let failed = |cause: std::io::Error| ProviderError(format!("{directory:?}: {cause}"));
+    let directory = Path::new(directory);
+    if has_repository {
+        return std::fs::create_dir_all(directory.join(".git")).map_err(failed);
+    }
+    std::fs::create_dir_all(directory).map_err(failed)?;
+    let real = directory.canonicalize().map_err(failed)?;
+    match real.ancestors().find(|at| at.join(".git").exists()) {
+        None => Ok(()),
+        Some(at) => Err(ProviderError(format!(
+            "{at:?} holds a .git entry, so {real:?} is no directory without a repository: choose a root outside every checkout"
+        ))),
+    }
 }
 
 /// A caution a store serves a memory with, as a case states it.

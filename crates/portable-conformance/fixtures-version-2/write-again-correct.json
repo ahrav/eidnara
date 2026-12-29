@@ -2,7 +2,7 @@
   "name": "a correct sent again names the pair it sent first and answers the revision it gave then, and leaves one record at that revision, on its gateway, behind a restart and under another host session",
   "steps": [
     {"workspace": {"name": "a"}},
-    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta echo", "rationale": "the text ahead of the correct", "writer": "assistant", "lineage": "kept"}},
+    {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "delta echo", "rationale": "the text ahead of the correct", "writer": "assistant", "lineage": "eidnara_memory"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
     {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"correct": {"key": {"latest": "kept"}, "content": {"category": "DECISION", "summary": "delta foxtrot", "rationale": "the text that the correct gave"}}}, "name": "sent", "expect": {"written": {"memory": "kept"}}}},
     {"write": {"gateway": "g", "again": "sent", "expect": {"written": {"memory": "kept"}}}},

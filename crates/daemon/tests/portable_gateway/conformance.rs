@@ -2,7 +2,7 @@
 //! the conformance crate's interface whose Bind, `reach`, `end`, `write`, `capture`, Find and Read are the library's own, which seeds through the
 //! library's seeding function and opens a fresh daemon for each case. Its Bind lists what the library lists, so of the
 //! release's files the `stale` cases, the cautions file and the two files that hide a memory alone go unserved, and of
-//! version 2's those of `version_2.rs`, the six whose `write` a binding allows among them. The lane of draws (`draws.rs`) and the
+//! version 2's those that `version_2.rs` lists. The lane of draws (`draws.rs`) and the
 //! race (`race.rs`) drive the same provider: they state a caution, end the daemon and start another on its state,
 //! call from a second set of gateways beside the writes, and end a call's budget at a reading of the gateways' clock.
 
@@ -14,7 +14,8 @@ use std::time::{Duration, Instant};
 
 use portable_conformance::{
     CAUTIONED_SOURCE, CaseResult, Caution, Memory, Needed, NotServed, Opened, Provider,
-    ProviderError, Sent, SentCapture, Statement, StoreState, Stored, fixtures_dir, load_cases, run,
+    ProviderError, Sent, SentCapture, Statement, StoreState, Stored, fixtures_dir, load_cases,
+    make_directory, run,
 };
 use portable_contract::{
     BindAnswer, BindBody, BindRequest, CONTRACT_VERSION, CaptureAnswer, CaptureBody, DEADLINE_MS,
@@ -379,9 +380,7 @@ impl Provider for Library {
                 has_repository,
             } => {
                 if let Some(directory) = directory.as_deref().filter(|_| *resolves) {
-                    let entry = if *has_repository { ".git" } else { "" };
-                    std::fs::create_dir_all(Path::new(directory).join(entry))
-                        .map_err(|error| failed("a project directory", error))?;
+                    make_directory(directory, *has_repository)?;
                 }
                 let stated = Workspace {
                     directory: directory.clone(),
@@ -869,13 +868,7 @@ fn a_restart_of_the_store_starts_another_daemon() {
 fn a_store_stated_unavailable_twice_stays_unavailable() {
     let mut library = Library::new();
     library.open(None).expect("a store opens");
-    let workspace = Statement::Workspace {
-        workspace: "w".to_owned(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-        has_repository: true,
-    };
+    let workspace = Statement::workspace("w");
     library.seed(&workspace).expect("a workspace");
     let memory = Memory {
         content: MemoryContent {

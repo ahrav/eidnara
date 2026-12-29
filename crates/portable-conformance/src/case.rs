@@ -238,7 +238,8 @@ pub enum Step {
 /// A workspace the case's Binds name. `directory` is one path component under the provider's root, and
 /// `existing_project` states that the workspace is the existing project there. With `unresolved`, the provider
 /// leaves the directory absent, so that a mapped Bind of it is refused, and with `without_repository` it makes the
-/// directory with no `.git` entry in it. Every statement of one directory says the same of both.
+/// directory with no `.git` entry in it. Every statement of one directory says the same of both. No directory is named
+/// `.git`, which would be such an entry for each other one of the case.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorkspaceStatement {
@@ -1006,8 +1007,16 @@ struct NamedWrite {
     identity: Option<WriteIdentity>,
 }
 
-/// The workspace identity, the principal and the `write_id`, by which a provider tells a `write` sent again.
-type WriteIdentity = (bool, [String; 3]);
+/// By which a provider tells a `write` sent again: the workspace identity, which is that of a project where the workspace
+/// is mapped to one, the principal and the `write_id`.
+#[derive(Clone, PartialEq, Eq, Hash)]
+struct WriteIdentity {
+    is_project: bool,
+    /// The project's directory, or the workspace's own name.
+    home: String,
+    principal: String,
+    write_id: String,
+}
 /// The memory and the count of its corrections that the sent pair names, and the content: with these the contract tells a
 /// `write` sent again from another under its `write_id`.
 type SentWrite = (Option<(String, usize)>, Option<MemoryContent>);
@@ -1147,6 +1156,28 @@ impl Declared {
         (self.bound.get(gateway)).filter(|_| handle_of.is_none_or(|other| other == gateway))
     }
 
+    /// The binding of the call's handle where it allows the operation on the source. Refuses a call whose answer turns on a
+    /// version that the case leaves open.
+    fn allowing(
+        &self,
+        gateway: &String,
+        handle_of: Option<&String>,
+        source: &str,
+        operation: Operation,
+    ) -> Result<Option<&Grant>, String> {
+        let grant = self.grant(gateway, handle_of);
+        let is_open = |grant: &Grant| {
+            grant.may_be_version_2 && grant.admits_under_version_2(source, operation)
+        };
+        if grant.is_some_and(is_open) {
+            let word = operation.word();
+            return Err(format!(
+                "the answer to this `{word}` turns on the version of its binding, so the Bind states it, or the case shows it"
+            ));
+        }
+        Ok(grant.filter(|grant| grant.allows(source, operation)))
+    }
+
     /// The identity of a `write` of the source that the binding allows, and the capability it needs; `None` for one that the
     /// binding does not allow.
     fn admitted(
@@ -1156,19 +1187,17 @@ impl Declared {
         source: &str,
         write_id: &str,
     ) -> Result<Option<(WriteIdentity, Needed)>, String> {
-        let Some(grant) = self.grant(gateway, handle_of) else {
-            return Ok(None);
-        };
-        if grant.may_be_version_2 && grant.admits_under_version_2(source, Operation::Write) {
-            return Err("the answer to this `write` turns on the version of its binding, so the Bind states it, or the case shows it".into());
-        }
-        if !grant.allows(source, Operation::Write) {
-            return Ok(None);
-        }
-        let (is_project, home) = self.workspaces[&grant.workspace].memory();
-        let names = [home, grant.principal.as_str(), write_id];
-        let identity = (is_project, names.map(str::to_owned));
-        Ok(Some((identity, grant.needs(source, Operation::Write))))
+        let grant = self.allowing(gateway, handle_of, source, Operation::Write)?;
+        Ok(grant.map(|grant| {
+            let (is_project, home) = self.workspaces[&grant.workspace].memory();
+            let identity = WriteIdentity {
+                is_project,
+                home: home.to_owned(),
+                principal: grant.principal.clone(),
+                write_id: write_id.to_owned(),
+            };
+            (identity, grant.needs(source, Operation::Write))
+        }))
     }
 
     fn known_bound(&self, gateway: Option<&String>) -> Result<(), String> {
@@ -2068,6 +2097,8 @@ impl Case {
                     write.expect != WriteExpect::Refused(malformed)
                 }
                 Step::Capture(capture) => capture.expect != CaptureExpect::Refused(malformed),
+                // The `write` it names was `written`, or the case is refused, and shows the version already.
+                Step::Write(WriteStep::Again(_)) => false,
                 _ => false,
             };
             let version_2 = vec![CONTRACT_VERSION_2];
@@ -2171,6 +2202,12 @@ impl Case {
                         );
                     }
                     Some("" | "." | "..") => return Err("a directory is a name".into()),
+                    Some(".git") => {
+                        return Err(
+                            "a directory named .git is the repository entry of the case's root"
+                                .into(),
+                        );
+                    }
                     Some(directory) if directory.len() > MAX_DIRECTORY_NAME_BYTES => {
                         return Err("a directory name holds at most 255 bytes".into());
                     }
@@ -3023,7 +3060,7 @@ impl AgainCall {
         declared.stands(&self.gateway)?;
         let may_find_the_loss = declared.unavailable && self.expect == WriteExpect::Unavailable;
         (declared.gateways).insert(self.gateway.clone(), may_find_the_loss);
-        let (_, [_, _, write_id]) = identity;
+        let write_id = &identity.write_id;
         let admitted = declared.admitted(&self.gateway, None, MEMORY_SOURCE, write_id)?;
         let met = match admitted {
             None => self.expect == WriteExpect::Denied,
@@ -3054,13 +3091,9 @@ impl CaptureCall {
             };
         }
         let operation = Operation::Capture;
-        let grant = declared.grant(&self.gateway, self.handle_of.as_ref());
-        if grant.is_some_and(|grant| {
-            grant.may_be_version_2 && grant.admits_under_version_2(MEMORY_SOURCE, operation)
-        }) {
-            return Err("the answer to this `capture` turns on the version of its binding, so the Bind states it, or the case shows it".into());
-        }
-        let allowed = grant.is_some_and(|grant| grant.allows(MEMORY_SOURCE, operation));
+        let handle_of = self.handle_of.as_ref();
+        let grant = declared.allowing(&self.gateway, handle_of, MEMORY_SOURCE, operation)?;
+        let allowed = grant.is_some();
         let met = match self.expect {
             CaptureExpect::Denied => !allowed,
             CaptureExpect::Unavailable => allowed,

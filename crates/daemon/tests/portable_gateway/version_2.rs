@@ -81,10 +81,28 @@ pub fn passes_but_for_the_operations_it_does_not_list(
 }
 
 /// A provider makes each stated directory that resolves, mapped or not, with a `.git` entry but where the statement says it
-/// has none, and then none stands above it either: the nearest one would name the project. No case that this build serves
-/// states such a directory.
+/// has none, and it refuses such a one where a directory above it holds an entry. No case that this build serves states such
+/// a directory.
 pub fn makes_a_repository_entry_but_where_none_is_stated(provider: &mut dyn Provider) {
     let root = provider.open(None).expect("a store opens").root;
+    let real = Path::new(&root).canonicalize().expect("the root resolves");
+    // The nearest entry names the project.
+    let nearest = |of: &Path| {
+        let mut at = of.ancestors();
+        at.find(|at| at.join(".git").exists())
+            .map(Path::to_path_buf)
+    };
+    let around = nearest(&real);
+    assert_eq!(around, None, "set TMPDIR outside every checkout");
+    let mut stated = |name: &str, existing_project, resolves, has_repository| {
+        provider.seed(&Statement::Workspace {
+            workspace: name.to_owned(),
+            directory: Some(format!("{root}/{name}")),
+            existing_project,
+            resolves,
+            has_repository,
+        })
+    };
     for (name, existing_project, resolves, has_repository) in [
         ("mapped", true, true, true),
         ("plain", false, true, true),
@@ -92,20 +110,16 @@ pub fn makes_a_repository_entry_but_where_none_is_stated(provider: &mut dyn Prov
         ("plain-bare", false, true, false),
         ("absent", true, false, true),
     ] {
-        let directory = format!("{root}/{name}");
-        let stated = Statement::Workspace {
-            workspace: name.to_owned(),
-            directory: Some(directory.clone()),
-            existing_project,
-            resolves,
-            has_repository,
-        };
-        provider.seed(&stated).expect("the workspace is stated");
-        let made = Path::new(&directory);
-        let found = (
-            made.is_dir(),
-            made.ancestors().any(|above| above.join(".git").exists()),
-        );
-        assert_eq!(found, (resolves, resolves && has_repository), "{name}");
+        let made = real.join(name);
+        let seeded = stated(name, existing_project, resolves, has_repository);
+        assert_eq!(seeded, Ok(None), "{name}");
+        let stands = (made.is_dir(), made.symlink_metadata().is_ok());
+        assert_eq!(stands, (resolves, resolves), "{name}");
+        let own = (resolves && has_repository).then(|| made.clone());
+        assert_eq!(nearest(&made), own, "{name}");
     }
+    std::fs::create_dir(real.join(".git")).expect("an entry above the next two");
+    let refused = stated("bare-in-a-checkout", true, true, false).expect_err("an entry above");
+    assert!(refused.0.contains("holds a .git entry"), "{refused}");
+    assert_eq!(stated("in-a-checkout", true, true, true), Ok(None));
 }

@@ -581,6 +581,10 @@ fn check_refuses_each_case_no_answer_can_meet() {
         (r#", {"workspace": {"name": "b", "unresolved": true}}"#.to_owned(), "needs a directory"),
         (r#", {"workspace": {"name": "b", "without_repository": true}}"#.to_owned(), "needs a directory"),
         (
+            r#", {"workspace": {"name": "b", "directory": ".git"}}"#.to_owned(),
+            "is the repository entry of the case's root",
+        ),
+        (
             r#", {"workspace": {"name": "b", "directory": "d", "unresolved": true, "without_repository": true}}"#.to_owned(),
             "nothing is said of its repository entry",
         ),

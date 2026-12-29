@@ -17,8 +17,8 @@ use portable_contract::{
     FindBody, FindRequest, FindResult, Freshness, HOST_RECORDS_SOURCE, Label, MAX_REVISION,
     MemoryContent, Operation, PutForm, ReachAnswer, ReachBody, ReachOutcome, ReachRequest,
     ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Retention, RetireForm,
-    Scope, Unsupported, UnsupportedReason, WriteAnswer, WriteBody, WriteForm, WriteOutcome,
-    WriteRequest,
+    Scope, Unsupported, UnsupportedReason, WRITE_ID_BYTES, WriteAnswer, WriteBody, WriteForm,
+    WriteOutcome, WriteRequest,
 };
 use serde_json::{Map, Value, json};
 
@@ -28,17 +28,18 @@ use serde_json::{Map, Value, json};
 #[test]
 fn version_2s_cases_pass_beside_the_release_whose_results_stand_as_on_the_provider_of_version_1() {
     let mut cases = load_cases(&fixtures_version_2_dir()).expect("the cases load");
-    assert_eq!(cases.len(), 60);
+    let of_version_2 = cases.len();
+    assert_eq!(of_version_2, 60);
     cases.extend(load_cases(&fixtures_dir()).expect("the release's cases load"));
     let both = run(&mut serving_a_write(), &cases, "both");
     for case in &both.cases {
         assert_eq!(case.result, CaseResult::Pass, "{}", case.name);
     }
     assert!(both.passed, "{both:?}");
-    let release = run(&mut ScriptedProvider::new(), &cases[60..], "one");
-    assert_eq!(both.cases[60..], release.cases);
+    let release = run(&mut ScriptedProvider::new(), &cases[of_version_2..], "one");
+    assert_eq!(both.cases[of_version_2..], release.cases);
     let mut without = ScriptedProvider::both_versions().with_write();
-    let without = run(&mut without, &cases[..60], "both");
+    let without = run(&mut without, &cases[..of_version_2], "both");
     let [capture, select, summarize, edit] = FOUR;
     let unserved = [
         ("capture-alone", capture),
@@ -335,12 +336,21 @@ enum Fault {
     /// first answer.
     AnswersAResendAtTheHead,
     AppliesAResendToTheHead,
-    /// A `write_id` is told by its principal alone, in whichever workspace it was sent.
+    /// A `write_id` is told by its principal alone, in whichever workspace it was sent, or by the principal and the directory
+    /// that its Bind states with no mapping.
     TellsNoWorkspaceOfAWrite,
+    TellsAWriteByItsDirectory,
+    /// A `write_id` that another principal of the workspace, or the same principal in another workspace, sent with other members
+    /// is refused as spent.
+    SpendsTheIdOfAnother(&'static str),
+    /// A `put` of a text that its gateway has put under another `write_id` is answered with that record and writes nothing.
+    TakesAnEqualTextForAResend,
+    /// A `put` sent again is answered as the first time, and its text then stands at the head's pair until a `correct`.
+    PutsItsTextBackAtAResend,
     /// A `write` that took no effect spends its `write_id`.
     SpendsAWriteIdInVain,
-    /// The record that a `put` started does not outlive a restart.
-    ForgetsAPutAtARestart,
+    /// The record that a `put` started does not outlive a restart, or that of a `put` from this host session.
+    ForgetsAPutAtARestart(Option<&'static str>),
     /// A Bind that maps a directory without a repository entry is refused as one whose directory does not resolve, or reaches
     /// the memory of its own workspace id.
     MapsNoDirectoryWithoutARepository,
@@ -817,7 +827,7 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
     let missing = (tells.chain(applies)).map(|(f, step)| (f, "write-of-a-key-out-of-reach", step));
     // A `write` sent again: on its gateway, behind a restart and under another host session, for each form.
     let resends = [
-        ("write-again-put", [3, 7, 9]),
+        ("write-again-put", [3, 7, 10]),
         ("write-again-correct", [4, 8, 10]),
         ("write-again-retire", [5, 9, 11]),
     ];
@@ -836,13 +846,19 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
     let two = "write-again-by-two-principals";
     let shared = "shared-case-2-second-harness-write";
     let resends = resends.chain([
-        (Fault::AnswersAsTheLastSender, "write-again-put", 11),
-        (Fault::StoresAgainAtAResend, "write-again-put", 12),
-        (Fault::TellsAResendBy("retirement"), "write-again-put", 15),
+        (Fault::TakesTheFirstFor(3), "write-again-put", 7),
+        (Fault::TakesTheFirstFor(5), "write-again-put", 10),
+        (Fault::AnswersAsTheLastSender, "write-again-put", 13),
+        (Fault::StoresAgainAtAResend, "write-again-put", 14),
+        (Fault::TellsAResendBy("retirement"), "write-again-put", 17),
+        (Fault::StoresNothing("retire"), "write-again-put", 18),
         (Fault::StoresAgainAtAResend, "write-again-correct", 11),
         (Fault::StoresNothing("retire"), "write-again-retire", 12),
         // Of the retired record's key, another form under the spent `write_id` is refused ahead of `missing`.
         (Fault::TellsAResendBy("members"), "write-again-retire", 15),
+        (Fault::TakesTheFirstFor(6), "write-again-retire", 16),
+        (Fault::TakesTheFirstFor(7), "write-again-retire", 17),
+        (Fault::AppliesADeniedWrite(6), "write-again-retire", 18),
         (Fault::TellsAResendBy("members"), members, 4),
         (Fault::TakesTheFirstFor(2), members, 4),
         (Fault::TakesTheFirstFor(3), members, 5),
@@ -854,18 +870,26 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         (Fault::TakesTheFirstFor(8), members, 12),
         (Fault::TakesTheFirstFor(9), members, 13),
         (Fault::TakesTheFirstFor(10), members, 14),
-        (Fault::AnswersAResendAtTheHead, members, 15),
-        (Fault::AppliesADeniedWrite(7), members, 16),
-        (Fault::SpendsAWriteIdInVain, members, 17),
-        (Fault::AppliesADeniedWrite(9), members, 18),
-        (Fault::StoresAgainAtAResend, members, 18),
+        (Fault::TakesTheFirstFor(11), members, 15),
+        (Fault::TakesTheFirstFor(12), members, 16),
+        (Fault::ServesTheTextOfADeniedCorrect, members, 17),
+        (Fault::AppliesADeniedWrite(7), members, 18),
+        (Fault::AnswersAResendAtTheHead, members, 19),
+        (Fault::PutsItsTextBackAtAResend, members, 20),
+        (Fault::SpendsAWriteIdInVain, members, 22),
+        (Fault::StoresAgainAtAResend, members, 23),
         (Fault::TellsAResendBy("line"), later, 6),
         (Fault::AnswersAResendAtTheHead, later, 6),
         (Fault::AppliesAResendToTheHead, later, 7),
         (Fault::StoresAgainAtAResend, later, 8),
         (Fault::AnswersAsTheLastSender, two, 6),
         (Fault::TellsNoWorkspaceOfAWrite, two, 7),
+        (Fault::TellsAWriteByItsDirectory, two, 7),
         (Fault::TellsAResendBy("line"), two, 8),
+        (Fault::SpendsTheIdOfAnother("workspace"), two, 12),
+        (Fault::SpendsTheIdOfAnother("principal"), two, 14),
+        (Fault::TakesAnEqualTextForAResend, two, 19),
+        (Fault::StoresAgainAtAResend, two, 20),
         (Fault::TellsAResendBy("line"), shared, 7),
         (Fault::StoresNothing("correct"), shared, 8),
     ]);
@@ -877,10 +901,10 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
         ("write-acceptance-without-a-repository", 1),
         ("write-acceptance-of-an-unmapped-workspace", 0),
     ];
-    let [(alice, _), (bob, _), (bare, _), _] = acceptance;
+    let [(alice, _), (bob, _), (bare, _), (unmapped, _)] = acceptance;
     let accepted = acceptance.into_iter().flat_map(|(file, more)| {
         [
-            (Fault::ForgetsAPutAtARestart, 7),
+            (Fault::ForgetsAPutAtARestart(None), 7),
             (Fault::WritesAtAnyRevision("correct"), 13),
             (Fault::WritesThoughChanged("correct"), 14),
             (Fault::ReadsTheHeadAtAnyRevision, 14),
@@ -894,9 +918,17 @@ fn each_case_of_version_2_fails_on_a_provider_with_one_planted_fault() {
     let accepted = accepted.chain([
         (Fault::BindsAsAlice, alice, 15),
         (Fault::BindsAsAlice, bob, 7),
+        (Fault::ForgetsAPutAtARestart(Some("t")), bob, 7),
+        // The copy that the writer alone reads stands in the other workspace.
+        (Fault::StoresAnOwnCopy(1, "alice"), alice, 20),
+        (Fault::StoresAnOwnCopy(1, "bob"), bob, 20),
+        (Fault::StoresAnOwnCopy(1, "alice"), unmapped, 20),
+        (Fault::StoresAnOwnCopy(1, "alice"), bare, 25),
         (Fault::MapsNoDirectoryWithoutARepository, bare, 3),
         (Fault::BindsABareDirectoryByItsWorkspace, bare, 8),
         (Fault::TellsAResendBy("workspace"), bare, 21),
+        (Fault::PutsItsTextBackAtAResend, bare, 22),
+        (Fault::StoresAgainAtAResend, bare, 23),
     ]);
     let writes = writes
         .chain(effects)
@@ -1849,13 +1881,7 @@ fn the_loader_holds_an_own_memory_to_its_reader() {
     let mut provider = ScriptedProvider::both_versions();
     provider.open(None).expect("the store opens");
     let workspace = "a".to_owned();
-    let stated = Statement::Workspace {
-        workspace: workspace.clone(),
-        directory: None,
-        existing_project: false,
-        resolves: true,
-        has_repository: true,
-    };
+    let stated = Statement::workspace(&workspace);
     provider.seed(&stated).expect("the workspace is stated");
     let mut memory = Memory {
         content: MemoryContent {
@@ -2193,6 +2219,8 @@ struct Faulty {
     restarts: usize,
     /// The pair that a `put` was answered with last.
     started: Option<Stored>,
+    /// The key and the text that a `put` sent again has put back.
+    put_back: Option<(String, MemoryContent)>,
     /// The directories stated to hold no repository entry.
     bare: HashSet<String>,
     /// Whether a Bind of the run has been accepted.
@@ -2229,6 +2257,7 @@ impl Faulty {
             retired_on: None,
             restarts: 0,
             started: None,
+            put_back: None,
             bare: HashSet::new(),
             has_bound: false,
         }
@@ -2469,7 +2498,7 @@ impl Provider for Faulty {
         if *state == StoreState::Restarted {
             self.restarts += 1;
             if let Some(Stored { key, revision }) = self.started.take()
-                && self.has(Fault::ForgetsAPutAtARestart)
+                && matches!(self.fault, Some(Fault::ForgetsAPutAtARestart(_)))
             {
                 self.inner.seed(&Statement::Retire { key, revision })?;
             }
@@ -2800,7 +2829,8 @@ impl Provider for Faulty {
         let own = Some(sent.request.request_id.clone());
         let sent_before = |(_, w): &&(String, WriteRequest)| w.write_id == sent.request.write_id;
         let first = self.writes.iter().find(sent_before).cloned();
-        let last_sender = self.writes.iter().rfind(sent_before).cloned();
+        let last_sender = self.writes.iter().rfind(sent_before);
+        let last_sender = last_sender.map(|(sender, _)| sender.clone());
         let is_reused = first.is_some();
         let has_the_first_form = (first.iter()).any(|(_, first)| first.form == sent.request.form);
         (self.writes).push((gateway.to_owned(), sent.request.clone()));
@@ -2855,25 +2885,58 @@ impl Provider for Faulty {
                 _ => panic!("{what:?} tells no `write`"),
             };
             told.request.write_id = format!("{}/{by}", sent.request.write_id);
+            assert!(
+                told.request.write_id.len() <= WRITE_ID_BYTES.1,
+                "the fault's id is one"
+            );
         }
         if let Some((_, first)) = &first
             && self.has(Fault::TakesTheFirstFor(self.writes.len()))
         {
             told.request.form = first.form.clone();
         }
-        if let Some((sender, _)) = &last_sender
-            && self.has(Fault::AnswersAsTheLastSender)
-        {
+        let of = |gateway: &str| &self.binds[gateway].0.request;
+        let is_alike = |sender: &&str| {
+            let [theirs, ours] = [*sender, gateway].map(of);
+            theirs.principal == ours.principal
+                && (self.has(Fault::TellsNoWorkspaceOfAWrite)
+                    || theirs.directory.is_some() && theirs.directory == ours.directory)
+        };
+        let first_sender = first.as_ref().map(|(sender, _)| sender.as_str());
+        let answering = match self.fault {
+            Some(Fault::AnswersAsTheLastSender) => last_sender.as_deref(),
+            Some(Fault::TellsNoWorkspaceOfAWrite | Fault::TellsAWriteByItsDirectory) => {
+                first_sender.filter(is_alike)
+            }
+            _ => None,
+        };
+        if let Some(sender) = answering {
             told.request.handle.clone_from(&self.binds[sender].1);
             return self.inner.write(sender, &told);
         }
-        if let Some((sender, _)) = &first
-            && self.has(Fault::TellsNoWorkspaceOfAWrite)
-            && let [theirs, own] = [sender, gateway].map(|of| &self.binds[of].0.request)
-            && theirs.principal == own.principal
+        let earlier = &self.writes[..self.writes.len() - 1];
+        let mut of_the_id = (earlier.iter()).filter(|(_, w)| w.write_id == sent.request.write_id);
+        if let Some(Fault::SpendsTheIdOfAnother(shared)) = self.fault
+            && of_the_id.clone().all(|(sender, _)| *sender != gateway)
+            && of_the_id.any(|(sender, w)| {
+                let [theirs, ours] = [sender.as_str(), gateway].map(of);
+                w.form != sent.request.form
+                    && match shared {
+                        "workspace" => theirs.workspace == ours.workspace,
+                        _ => theirs.principal == ours.principal,
+                    }
+            })
         {
-            told.request.handle.clone_from(&self.binds[sender].1);
-            return self.inner.write(sender, &told);
+            let (request_id, refusal) = (own, Refusal::WriteIdReused);
+            let body = WriteBody::Refused { refusal };
+            return Ok(WriteAnswer { request_id, body });
+        }
+        if self.has(Fault::TakesAnEqualTextForAResend)
+            && form == "put"
+            && let Some((_, equal)) = (earlier.iter())
+                .find(|(sender, w)| sender == gateway && w.form == sent.request.form)
+        {
+            told.request.write_id.clone_from(&equal.write_id);
         }
         if self.has(Fault::SpendsAWriteIdInVain) && is_reused && !has_the_first_form {
             let (request_id, refusal) = (own, Refusal::WriteIdReused);
@@ -2926,8 +2989,19 @@ impl Provider for Faulty {
         let mut answer = self.inner.write(&writer, &as_sent)?;
         if let WriteBody::Answered(WriteOutcome::Written { key, revision }) = answer.body.clone() {
             let written = Stored { key, revision };
-            if form == "put" {
+            let session = &self.binds[gateway].0.request.host_session;
+            let is_kept =
+                matches!(self.fault, Some(Fault::ForgetsAPutAtARestart(Some(of))) if of != session);
+            if form == "put" && !is_kept {
                 self.started = Some(written.clone());
+            }
+            if self.has(Fault::PutsItsTextBackAtAResend) {
+                self.put_back = match &sent.request.form {
+                    WriteForm::Put(put) if has_the_first_form => {
+                        Some((written.key.clone(), put.content.clone()))
+                    }
+                    _ => None,
+                };
             }
             if self.has(Fault::AnswersAResendAtTheHead) && has_the_first_form {
                 let revision = self.head(gateway, &sent.request.handle, &written)?;
@@ -3271,8 +3345,12 @@ impl Provider for Faulty {
         if self.has(Fault::ReadsTheHeadAtAnyRevision)
             && let ReadOutcome::Changed { revision, .. } = outcome
         {
-            sent.request.revision = *revision;
-            return self.inner.read(&gateway, &sent);
+            let asked = std::mem::replace(&mut sent.request.revision, *revision);
+            let mut answer = self.inner.read(&gateway, &sent)?;
+            if let ReadBody::Answered(ReadOutcome::Content { revision, .. }) = &mut answer.body {
+                *revision = asked;
+            }
+            return Ok(answer);
         }
         let unwritten = !self.stored.contains(&sent.request.key);
         if self.retired_on == Some((gateway.clone(), sent.request.key.clone())) {
@@ -3337,6 +3415,12 @@ impl Provider for Faulty {
         }
         if self.has(Fault::LosesContent) && matches!(outcome, ReadOutcome::Content { .. }) {
             *outcome = ReadOutcome::Missing;
+        }
+        if let Some((key, text)) = &self.put_back
+            && *key == sent.request.key
+            && let ReadOutcome::Content { content, .. } = outcome
+        {
+            content.clone_from(text);
         }
         if self.has(Fault::ServesTheTextOfADeniedCorrect)
             && let ReadOutcome::Content { content, .. } = outcome

@@ -1,5 +1,5 @@
 {
-  "name": "alice's record of a project whose directory holds no repository is found and corrected by bob, who binds the directory under a workspace name of his own, each behind a restart, and her first pair answers changed; and a different user, whom only another workspace keeps from such a record, finds nothing from there under the same directory name; her write sent again under the second workspace name answers as it did",
+  "name": "alice's record of a project whose directory holds no repository is found and corrected by bob, who binds the directory under a workspace name of his own, each behind a restart, and her first pair answers changed; and a different user, whom only another workspace keeps from such a record, finds nothing from there under the same directory name, nor does the writer; her write sent again under the second workspace name answers as it did",
   "steps": [
     {"workspace": {"name": "other", "directory": "shop", "without_repository": true}},
     {"workspace": {"name": "shop", "directory": "shop", "existing_project": true, "without_repository": true}},
@@ -23,6 +23,10 @@
     {"read": {"gateway": "k", "source": "memory", "key": {"latest": "decision"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}},
     {"bind": {"gateway": "m", "workspace": "shop-again", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
     {"write": {"gateway": "m", "again": "recorded", "expect": {"written": {"memory": "decision"}}}},
-    {"find": {"gateway": "m", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["decision"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}}
+    {"read": {"gateway": "m", "source": "memory", "key": {"latest": "decision"}, "deadline_ms": 1000, "expect": {"outcome": "content", "memory": "decision"}}},
+    {"find": {"gateway": "m", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 1, "includes": ["decision"], "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"bind": {"gateway": "n", "workspace": "other", "principal": "alice", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "n", "query": "delta", "sources": ["memory"], "limit": 5, "deadline_ms": 1000, "expect": {"count": 0, "sources": [{"source": "memory", "outcome": "complete", "freshness": "current"}]}}},
+    {"read": {"gateway": "n", "source": "memory", "key": {"latest": "decision"}, "deadline_ms": 1000, "expect": {"outcome": "missing"}}}
   ]
 }

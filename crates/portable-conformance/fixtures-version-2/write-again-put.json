@@ -1,5 +1,5 @@
 {
-  "name": "a put sent again answers as it did the first time and leaves one record, on its gateway, behind a restart and under another host session, is denied where the binding does not allow it, and brings back no record that was retired since",
+  "name": "a put sent again answers as it did the first time and leaves one record, on its gateway, behind a restart and under another host session, is denied where the binding does not allow it, and brings back no record that was retired since; ahead of each such answer behind the restart and under the other session, a text changed under its write_id is refused",
   "steps": [
     {"workspace": {"name": "a"}},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
@@ -8,8 +8,10 @@
     {"close": {"gateway": "g"}},
     {"store": "restarted"},
     {"bind": {"gateway": "g", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "g", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta echo", "rationale": "a text that no answer holds"}}}, "expect": {"refused": "write_id_reused"}}},
     {"write": {"gateway": "g", "again": "sent", "expect": {"written": {"memory": "new"}}}},
     {"bind": {"gateway": "h", "workspace": "a", "principal": "bob", "host_session": "t", "versions": [2], "sources": ["memory"], "operations": ["find", "read", "write"], "expect": {"bound": {}}}},
+    {"write": {"gateway": "h", "source": "memory", "write_id": "a-first-lamp", "deadline_ms": 5000, "form": {"put": {"content": {"category": "DECISION", "summary": "delta echo", "rationale": "a text that no answer holds"}}}, "expect": {"refused": "write_id_reused"}}},
     {"write": {"gateway": "h", "again": "sent", "expect": {"written": {"memory": "new"}}}},
     {"bind": {"gateway": "k", "workspace": "a", "principal": "bob", "host_session": "s", "versions": [2], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
     {"write": {"gateway": "k", "again": "sent", "expect": "denied"}},

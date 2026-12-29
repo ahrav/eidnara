@@ -27,8 +27,8 @@
 //! reads it. It can send `end` ([`EndCall`]) there too, behind which a
 //! source it ended is held to reach nothing, and `write` ([`WriteCall`]) and `capture` ([`CaptureCall`]), each of which is
 //! held to `denied` wherever its binding does not allow it, and each later step to the record as a `write` that is `written`
-//! left it. A `write` step can send an earlier one again ([`AgainCall`]), which is held to the first answer. A build lists its
-//! capabilities for each version alone, so the
+//! left it. A `write` step can send an earlier one that was `written` again ([`AgainCall`]), which is held to the first answer
+//! where its binding allows it and the store stands. A build lists its capabilities for each version alone, so the
 //! run compares a Bind answer's list with those of its own version, with every other of the case in the sources that
 //! take candidates, which are the same under each version, and with the run's first in the operations of `memory` beside
 //! Find and Read, which a build lists for every binding of either version. No case of the release is one:
@@ -103,7 +103,7 @@ pub use case::{
 };
 pub use provider::{
     Caution, MAX_ROOT_BYTES, Memory, Opened, Provider, ProviderError, Sent, SentCapture, Statement,
-    StoreState, Stored,
+    StoreState, Stored, make_directory,
 };
 pub use scripted::{DERIVED_SOURCE, ScriptedProvider};
 pub use suite::{
