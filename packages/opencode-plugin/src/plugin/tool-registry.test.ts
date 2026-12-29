@@ -404,7 +404,7 @@ describe("createToolRegistry — what serves a memory that the tool wrote", () =
         for (const [, asset] of DAEMON_GUIDANCE_ASSETS) {
             const guidance = readGuidanceAsset(asset);
             expect(guidance.split("\n"), asset).toContain(
-                "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated.",
+                "Use `eidnara_memory` for durable project knowledge: create what future sessions must be able to find, and revise/archive/merge stale or duplicate memories of your own. Memories you create persist across sessions and are found with `eidnara_search`; where `eidnara_memory` has the argument `forProject`, one that you create without it is kept for this user alone, and another user's search does not find it. Each has no line of its own in `<project-memory>`, and the block of a new session holds what the user stated.",
             );
             expect(guidance, asset).not.toContain("every new session starts with them");
         }
