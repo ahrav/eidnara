@@ -1123,15 +1123,22 @@ pub enum AcceptRefusal {
     Kernel(kernel::AcceptanceRefusal),
 }
 
-impl From<kernel::AcceptanceError> for AcceptRefusal {
-    fn from(error: kernel::AcceptanceError) -> Self {
-        match error {
-            kernel::AcceptanceError::Refused(refusal) => Self::Kernel(refusal),
-            kernel::AcceptanceError::Store(error) => {
-                Self::Receipt(ReadRefusal::Store(error.to_string()))
-            }
-        }
-    }
+/// How long an acceptance waits for a Kernel reader each time it asks whether the settled memory was erased.
+const ERASE_READ_BUDGET: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Whether the memory that the selected proposal's settlement wrote was erased since. Both names come from the job's receipt and none from the caller, so each failure is the store's.
+fn settled_memory_erased(
+    store: &KernelStore,
+    run: &MemoryReviewerHoldBinding,
+    selected: &ReviewStagedReference,
+) -> Result<bool, AcceptRefusal> {
+    let budget = kernel::applicability::EvalBudget::new(
+        Some(std::time::Instant::now() + ERASE_READ_BUDGET),
+        Default::default(),
+    );
+    store
+        .settled_memory_remediated(&budget, run, selected)
+        .map_err(|error| AcceptRefusal::Receipt(ReadRefusal::Store(error.to_string())))
 }
 
 /// The template an acceptance names: the one the proposal was written under, which the selected row records. A settled proposal replays before any revision is compared, so a row the Kernel refuses to read names the fact-set template. A read the store fails is the acceptance's store refusal, which a caller retries.
@@ -1156,7 +1163,7 @@ fn accepted_template(
     })
 }
 
-/// Accepts the proposal the job's completed `receipt` selects, the copy the caller read from the Memory Store and released before this call. `expected` names the Kernel and Memory Store incarnations the acceptance runs under; a receipt bound to a different incarnation yields `IncarnationMismatch`, no receipt yields `NotSelected`, a receipt that selects another proposal than `read`, the reference the caller's `review.read` returned, yields `NotSelected` before the Kernel's acceptance runs, and that acceptance refuses `Unavailable` before reading anything else when the Kernel's live incarnation is not the expected one. Behind an erase of the memory that the selected proposal's settlement wrote, every call yields `NotSelected`: the Kernel is asked for that before `read` is compared, so neither that answer nor the failure to read it tells whether `read`, whose digest covers the erased text, is the selected reference. The Kernel replays an existing settlement before checking the review hold, queue deadline, or payload; otherwise, it applies the selected proposal at `target` in one envelope. Creates use the project's scope, `project:<digest>`. The caller intent's identity is the run's project digest, the job's causal identity, and the digest of `operation_key`; reusing the key for a different target causes a conflict.
+/// Accepts the proposal the job's completed `receipt` selects, the copy the caller read from the Memory Store and released before this call. `expected` names the Kernel and Memory Store incarnations the acceptance runs under; a receipt bound to a different incarnation yields `IncarnationMismatch`, no receipt yields `NotSelected`, a receipt that selects another proposal than `read`, the reference the caller's `review.read` returned, yields `NotSelected` before the Kernel's acceptance runs, and that acceptance refuses `Unavailable` before reading anything else when the Kernel's live incarnation is not the expected one. Behind an erase of the memory that the selected proposal's settlement wrote, every call yields `NotSelected`, or `Store` where the Kernel cannot tell or cannot record it: the Kernel is asked for that before `read` is compared, so neither answer tells whether `read`, whose digest covers the erased text, is the selected reference. It is asked once more behind every acceptance that did not write the settlement itself, a refusal of a proposal that was never settled among them, since an erase can commit while the call waits for the writer; a restore in between that brings back a store without the erase brings back the text, and the settlement is answered. The Kernel replays an existing settlement for its own target before checking the review hold, queue deadline, or payload; otherwise, it applies the selected proposal at `target` in one envelope. Creates use the project's scope, `project:<digest>`. The caller intent's identity is the run's project digest, the job's causal identity, and the digest of `operation_key`; reusing the key for a different target causes a conflict.
 pub fn accept_selected_proposal(
     store: &KernelStore,
     receipt: Option<MemoryReviewerReceipt>,
@@ -1178,7 +1185,7 @@ pub fn accept_selected_proposal(
     if run.kernel_incarnation != live_kernel {
         return Err(AcceptRefusal::Receipt(ReadRefusal::IncarnationMismatch));
     }
-    let erased = store.settled_memory_remediated(&run, &reference)?;
+    let erased = settled_memory_erased(store, &run, &reference)?;
     if erased || *read != reference {
         return Err(AcceptRefusal::Receipt(ReadRefusal::NotSelected));
     }
@@ -1193,7 +1200,17 @@ pub fn accept_selected_proposal(
         question_template_revision: question.revision(),
         scope_id: Some(scope_id),
     };
-    Ok(store.accept_review_proposal(&acceptance)?)
+    let accepted = store.accept_review_proposal(&acceptance);
+    let applied = matches!(&accepted, Ok(outcome) if !outcome.replayed);
+    if !applied && settled_memory_erased(store, &acceptance.run, &acceptance.proposal)? {
+        return Err(AcceptRefusal::Receipt(ReadRefusal::NotSelected));
+    }
+    accepted.map_err(|error| match error {
+        kernel::AcceptanceError::Refused(refusal) => AcceptRefusal::Kernel(refusal),
+        kernel::AcceptanceError::Store(error) => {
+            AcceptRefusal::Receipt(ReadRefusal::Store(error.to_string()))
+        }
+    })
 }
 
 /// The caller's commit intent: its identity is hex text only, the run's project digest, the job's causal identity, and the SHA-256 of the caller's key, since the Kernel refuses an identity in which its secret scanner finds a match; the request digest covers the causal identity and target.
