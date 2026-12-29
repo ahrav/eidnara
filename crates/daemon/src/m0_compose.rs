@@ -1221,7 +1221,7 @@ mod trim_memories_tests {
         let requests: Vec<CanonicalMemory> = (0..10)
             .map(|id| work(id, &format!("request number {id}")))
             .collect();
-        let budget = 2_143.0;
+        let budget = bytes(delivered_memory_frame()) as f64 + 1_790.0;
         let alone = trim_memories_to_budget(&lasting, budget, bytes).0;
         assert!(
             alone.len() < lasting.len(),
@@ -1282,7 +1282,11 @@ mod trim_memories_tests {
     fn a_budget_below_the_section_wrapper_renders_no_section() {
         let bytes = |text: &str| text.len();
         let requests = [work(0, "short")];
-        assert!(trim_block_to_budget(&[], &[], &requests, 450.0, bytes).is_empty());
+        let row = bytes(&(render_memory_line(&requests[0]) + "\n"));
+        let tags = section_tags_cost(CURRENT_WORK_SECTION, bytes) as usize;
+        let budget = bytes(delivered_memory_frame()) + 97;
+        assert!((row..tags).contains(&97) && (row..tags).contains(&(budget / 4)));
+        assert!(trim_block_to_budget(&[], &[], &requests, budget as f64, bytes).is_empty());
         assert!(trim_block_to_budget(&[], &[], &requests, f64::NAN, bytes).is_empty());
         assert!(trim_block_to_budget(&[], &[], &requests, -5.0, bytes).is_empty());
     }

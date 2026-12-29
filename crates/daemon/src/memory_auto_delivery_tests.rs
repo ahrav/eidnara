@@ -20019,11 +20019,11 @@ async fn a_request_whose_file_and_rule_disagree_says_to_tell_the_user() {
     let mut request = request_with_usage(vec![ck("00000001", 1, &paste)], 1_000, 200_000);
     request["session_id"] = json!("s2");
     let served = call_transform_request_on_channel(&handler, SECOND, request).await;
-    assert_eq!(
-        served["messages"].to_string().matches(NPM).count(),
-        2,
-        "the file's line and the pasted one: {served}"
-    );
+    let messages = served["messages"].as_array().unwrap();
+    let is_typed = |message: &&Value| message["meta"]["synthetic"] != json!(true);
+    let typed = messages.iter().find(is_typed).unwrap();
+    let typed = typed["content"][0]["kind"]["text"].as_str().unwrap();
+    assert!(typed.contains(&paste), "{served}");
     let block = delivered_block(&served).expect("the statement is delivered");
     assert!(block.contains(&stated(PNPM)), "{block}");
     assert!(
@@ -20047,22 +20047,25 @@ async fn a_block_of_an_earlier_build_is_replayed_until_it_is_composed_again() {
         vec![fact(PNPM)]
     })
     .await;
-    let composed = delivered_block(&serve(&handler, SECOND, "s2").await).unwrap();
-    let loaded = store.load("s2").unwrap();
-    let mut core = loaded.core.clone();
-    let m0 = core
+    serve(&handler, SECOND, "s2").await;
+    let mut loaded = store.load("s2").unwrap();
+    let m0 = (loaded.core)
         .frozen_units
         .iter_mut()
         .find(|unit| unit.key == "m0")
         .unwrap();
     assert!(m0.frozen_payload.contains(BLOCK_LAST_LINE));
-    m0.frozen_payload = m0.frozen_payload.replace(BLOCK_LAST_LINE, RECORD_SENTENCE);
+    let earlier = m0.frozen_payload.replace(BLOCK_LAST_LINE, RECORD_SENTENCE);
+    m0.frozen_payload = earlier.clone();
     store
-        .commit("s2", loaded.row_version, &core, &loaded.meta)
+        .commit("s2", loaded.row_version, &loaded.core, &loaded.meta)
         .unwrap();
 
-    let replayed = delivered_block(&serve(&handler, SECOND, "s2").await).unwrap();
-    assert_eq!(replayed, composed.replace(BLOCK_LAST_LINE, RECORD_SENTENCE));
+    let replayed = serve(&handler, SECOND, "s2").await;
+    assert_eq!(
+        replayed["messages"][0]["content"][0]["kind"]["text"],
+        json!(earlier)
+    );
 
     capture(
         &handler,
