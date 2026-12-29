@@ -5472,11 +5472,16 @@ fn apply_once(
             && !ordinary_history_summarizer_veto)
             || pass_already_busting;
     let bust_opportunity = independent_bust_opportunity || reductions_pending_now;
+    // A session that no fold has covered holds no boundary, and none can be missing from its request: the empty id
+    // is the core's sentinel for "never minted" (`step_soft`, `step_defer`). Its pending drops ride a soft pass as
+    // those of a folded session do; without this they wait for a hard pass, which a session with no summary gets
+    // from a pause of the cache's lifetime alone.
+    let never_folded = loaded.core.boundary_id.is_empty() && coverage.resolved.anchor.is_none();
     let mut plan = classify(&ClassifierInput {
         shape: persisted_shape(&loaded.core, &loaded.meta),
         render_config_changed,
         hard_fold_requested,
-        boundary_present,
+        boundary_present: boundary_present || never_folded,
         reconcile_pending: loaded.core.reconcile_pending,
         m1_revision_changed: current_m1_digest != loaded.meta.m1_revision
             || loaded.meta.soft_refresh_pending
