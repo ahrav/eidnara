@@ -34,7 +34,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::broker::{check_render, check_whole_artifact};
 use super::coordinator::{MAX_REPORTED_MODEL_CHARS, Rejection};
-use super::host_execution::{CHILD_SESSION_PREFIX, HostExecution};
+use super::host_execution::{CHILD_SESSION_PREFIX, HostAnswer, HostExecution};
 use super::model_request::{ResponseAccounting, SendError};
 use super::model_response::StopReason;
 use super::steps::unfenced;
@@ -1465,26 +1465,35 @@ pub struct Writes {
     pub record_sentences: bool,
 }
 
-/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the whole sentence, or whose text does where the record masks a part of the quotation, else a row the pass records for the sentence, approved when `approve`. `None` when no row of the message holds the sentence and the user's consent leaves capture off. `renamed` maps each statement this pass rewrote to the row that superseded it, so a finding names the statement's live row: the delivered row of a statement the pass contested, and the labeled row of one it replaced, retired or ended, which explicit search serves with what changed it.
+/// The row a finding names as what changed its statement: a delivered row of the same session and message whose quotation holds the finding's words, or whose text does where the record masks a part of the quotation, else a row the pass records for them, approved for a replacement. Every action but a contest needs them as whole sentences of that row: `MySQL is optional.` holds the letters of `SQL is optional.` and does not say it. `None` when no row of the message holds the sentence and the user's consent leaves capture off. `renamed` maps each statement this pass rewrote to the row that superseded it, so a finding names the statement's live row: the delivered row of a statement the pass contested, and the labeled row of one it replaced, retired or ended, which explicit search serves with what changed it.
 fn later_row(
     envelope: &mut kernel::Envelope<'_>,
     project: &ProjectBinding,
     (statements, renamed): (&[DeliveredStatement], &HashMap<String, String>),
     read: &SessionRead,
     finding: &Finding,
-    approve: bool,
+    action: Action,
     writes: Writes,
 ) -> Result<Option<String>, KernelError> {
+    let approve = action == Action::Replace;
     let target = &statements[finding.statement];
     let message = &read.messages[finding.message];
+    let holds = |text: &str| {
+        if action == Action::Contest {
+            return text.contains(&finding.sentence);
+        }
+        // Alone, a stored sentence that opens as a list item does is no prose, so the text is read behind a sentence as well, as it stood in its message. That one is in lowercase, which leaves it to the text whether its sentences open with a capital.
+        [text, &format!("said. {text}")]
+            .into_iter()
+            .any(|text| memory_capture::states_whole_sentences(text, &finding.sentence))
+    };
     let reuse = statements.iter().find(|statement| {
         source_message(statement, &read.session).as_deref() == Some(message.message_id.as_str())
             && memory_capture::capture_source(&statement.decision)
                 .quote
                 .is_some_and(|quote| {
                     let said = memory_capture::unattributed(&statement.decision.payload.summary);
-                    quote.contains(&finding.sentence)
-                        || contains_redaction_token(&quote) && said.contains(&finding.sentence)
+                    holds(&quote) || contains_redaction_token(&quote) && holds(said)
                 })
             && statement.decision.object_id != target.decision.object_id
     });
@@ -1656,7 +1665,7 @@ fn apply(
                 (statements, renamed),
                 read,
                 finding,
-                action == Action::Replace,
+                action,
                 writes,
             )?
             else {
@@ -1717,7 +1726,8 @@ pub struct PassSettings<'a> {
     pub moment: Moment,
     /// The user's consent to capture, asked ahead of each request and of what the pass writes.
     pub(crate) consent: &'a UserConsent<CaptureWord>,
-    /// The user's switch of the review, asked behind `consent` each time.
+    /// The user's switch of the review, asked ahead of `consent` each time. A `consent` that is still the one that the
+    /// messages were chosen by shows that the file has not changed since, so this word is of the same file.
     pub(crate) review_reads: &'a UserConsent<ReviewReads>,
     pub memory_budget_tokens: f64,
     /// `DaemonConfig::memory_numbered_block`: with it, a Pi or OpenCode session's statements are those its numbered block delivers under `memory_budget_tokens`.
@@ -1836,7 +1846,7 @@ pub async fn pass(
             return outcome;
         }
     };
-    // The session's messages come from source capture, which has a switch of its own. What the user said while capture was off is sent to no model and changes no statement, and the pass covers it. Where nobody knows what may be sent, nothing is, and the session stays to be read.
+    // The session's messages come from source capture, which has a switch of its own. What the user said while capture was off, or ahead of the last change of their file, is sent to no model and changes no statement, and the pass covers it. Where nobody knows what may be sent, nothing is, and the session stays to be read.
     // A project's file can turn capture off for its own root beside the user's. It leaves no mark, and that the pass covers these messages is what keeps them from a later one.
     let consents = || {
         if !settings.writes.record_sentences {
@@ -1859,7 +1869,7 @@ pub async fn pass(
         }
     };
     let consent_holds =
-        || consents() == Ok(read_from) && settings.review_reads.word() == ReviewReads::Sessions;
+        || settings.review_reads.word() == ReviewReads::Sessions && consents() == Ok(read_from);
     read.messages.retain(|message| {
         read_from.is_some_and(|read_from| read_from.takes(Some(message.written_ms)))
     });
@@ -1970,27 +1980,32 @@ pub async fn pass(
                     &gate,
                 ) => answered,
             };
-            let text = match answered {
+            let (text, credit) = match answered {
                 // A response the provider stopped carries no answer and no model id: the request is settled with no change.
-                Ok(text) if text.stop_reason == Some(StopReason::Refusal) => {
+                Ok(answer) if answer.text.stop_reason == Some(StopReason::Refusal) => {
                     sent_any = true;
                     continue;
                 }
-                Ok(text) if !host.answered_by_requested(text.model.as_deref()) => {
-                    outcome.rejection = Some(Rejection::ModelMismatch {
-                        reported: text
-                            .model
-                            .as_deref()
-                            .map(|model| model.chars().take(MAX_REPORTED_MODEL_CHARS).collect()),
-                        expected: host.expected_model().to_string(),
-                    });
+                Ok(answer) if !host.answered_by_requested(answer.text.model.as_deref()) => {
+                    outcome.rejection =
+                        Some(Rejection::ModelMismatch {
+                            reported: answer.text.model.as_deref().map(|model| {
+                                model.chars().take(MAX_REPORTED_MODEL_CHARS).collect()
+                            }),
+                            expected: host.expected_model().to_string(),
+                        });
                     break;
                 }
-                Ok(text) if text.stop_reason == Some(StopReason::EndTurn) => {
+                Ok(HostAnswer { text, usage }) if text.stop_reason == Some(StopReason::EndTurn) => {
                     sent_any = true;
-                    text.text
+                    (text.text, usage)
                 }
-                Ok(_) => {
+                Ok(answer) => {
+                    if answer.text.stop_reason == Some(StopReason::MaxTokens)
+                        && let Some(usage) = answer.usage
+                    {
+                        usage.refuse();
+                    }
                     sent_any = true;
                     reportln!(
                         "daemon: memory_reviewer change detection answer ended before its end"
@@ -2026,6 +2041,9 @@ pub async fn pass(
                 }
             };
             let Some(answered) = parse_answer(&text, &chunk, read.messages.len()) else {
+                if let Some(credit) = credit {
+                    credit.refuse();
+                }
                 reportln!("daemon: memory_reviewer change detection answer is not the closed form");
                 complete = false;
                 break;

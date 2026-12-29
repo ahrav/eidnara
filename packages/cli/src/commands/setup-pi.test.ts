@@ -1434,18 +1434,26 @@ describe("runSetup", () => {
                 getPiUserExtensionsPath: () => join(agentDir, "settings.json"),
             },
         };
-        const prompts =
-            answer === undefined
-                ? new EnterPrompts()
-                : new MockPrompts({ confirms: [false, false] });
-        prompts.summarizer = answer;
-
-        expect(await runSetup({ prompts, env })).toBe(0);
+        const run = async (dryRun: boolean) => {
+            const prompts =
+                answer === undefined
+                    ? new EnterPrompts()
+                    : new MockPrompts({ confirms: [false, false] });
+            prompts.summarizer = answer;
+            expect(await runSetup({ prompts, env, dryRun })).toBe(0);
+            expect(prompts.messages).toContainEqual(
+                expect.stringMatching(
+                    /^warn:The proposed user configuration .* memory extraction waits\. A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case; memories already saved are unaffected\.$/,
+                ),
+            );
+            return prompts;
+        };
+        await run(true);
+        const prompts = await run(false);
 
         const config = parseJsonc(readFileSync(configPath, "utf-8"));
         expect(config.history_summarizer).toEqual(written);
         const said = prompts.messages.join("\n");
-        expect(said).toMatch(/warn:The proposed user configuration .* memory extraction waits\./);
         expect(said).not.toContain("existing chain kept");
         expect(said.includes("it takes out history_summarizer.module_model and ")).toBe(
             answer === "remove",
@@ -2029,3 +2037,48 @@ describe("runSetup", () => {
         );
     });
 });
+
+describe.if(process.platform === "linux" && process.arch === "x64")(
+    "the fetch of a Pi for the daemon's own calls",
+    () => {
+        const setUp = async (last: boolean, dryRun = false) => {
+            const root = makeTempRoot();
+            setConfigEnv(root, join(root, ".pi", "agent"));
+            const prompts = new MockPrompts({ confirms: [true, false, last] });
+            const did: unknown[] = [];
+            const env: SetupEnvironment = {
+                detectPiBinary: () => ({ path: "/usr/bin/pi", source: "path" }),
+                getPiVersion: () => "99.0.0",
+                getAvailableModels: () => ["anthropic/claude-haiku-4-5"],
+                paths: {
+                    getPiAgentConfigDir: () => join(root, ".pi", "agent"),
+                    getPiUserConfigPath: () => join(root, ".config", "eidnara", "eidnara.jsonc"),
+                    getPiUserExtensionsPath: () => join(root, ".pi", "agent", "settings.json"),
+                },
+                runner: {
+                    root: () => ({ root }),
+                    settle: () => undefined,
+                    hasPi: (_root, pi) => did.push(pi) < 0,
+                    freeBytes: () => undefined,
+                    fetch: async (_root, pi) => void did.push(`for ${pi.path}`),
+                },
+            };
+            const code = await runSetup({ prompts, env, dryRun });
+            const asked = prompts.asked.filter((question) => question.includes("Fetch Pi "));
+            return { code, did, asked: asked.length, said: prompts.messages.join("\n") };
+        };
+
+        it("goes by the settings that setup writes and the Pi that it found, and by a yes", async () => {
+            const looked = { path: "/usr/bin/pi", version: "99.0.0" };
+            expect(await setUp(true)).toMatchObject({
+                code: 0,
+                asked: 1,
+                did: [looked, "for /usr/bin/pi"],
+            });
+            expect(await setUp(false)).toMatchObject({ code: 0, asked: 1, did: [looked] });
+            const dry = await setUp(true, true);
+            expect(dry).toMatchObject({ code: 0, asked: 0, did: [looked] });
+            expect(dry.said).toContain("[dry-run] would ask whether to fetch a Pi ");
+        });
+    },
+);

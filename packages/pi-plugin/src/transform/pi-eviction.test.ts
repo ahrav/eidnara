@@ -12,6 +12,7 @@ import {
     SessionManager,
 } from "@earendil-works/pi-coding-agent";
 import { HostModuleTransport } from "@eidnara/opencode/hooks/context/module-transport";
+import { HostCallError } from "@eidnara/opencode/shared/host-client";
 import { Type } from "typebox";
 
 import { createTestAgentSession, type TestAgentSession } from "../__tests__/agent-session";
@@ -325,6 +326,184 @@ describe("Pi eviction", () => {
             expect(outcome).toBe("Compaction cancelled");
             expect(compactions(harness)).toEqual([evicted as CompactionEntry]);
             expect(harness.requests).toHaveLength(requests);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    const QUESTION =
+        "Eidnara takes in nothing more of this session as it is, and Pi's own summary can end that. Once Eidnara can take the session in again, its own summaries of it are deleted. Your memories stay. Go on?";
+    const CANCELLED = "Compaction cancelled";
+
+    /**
+     * A session that Eidnara has folded and whose requests the daemon refuses from then on, as where a message holds half
+     * of an emoji. `answer` is what the user says to each question, and `undefined` leaves the session without an interface.
+     */
+    async function refusedSession(answer: ((signal?: AbortSignal) => unknown) | undefined) {
+        const daemon = foldingDaemon(true);
+        const serves = daemon.call.getMockImplementation();
+        const asked: unknown[] = [];
+        const { ui } = recordingUi();
+        const select = async (
+            title: string,
+            options: string[],
+            opts?: { signal?: AbortSignal; timeout?: number },
+        ) => {
+            asked.push([title, ...options, opts?.timeout]);
+            return (await answer?.(opts?.signal)) as string | undefined;
+        };
+        const h = await createTestAgentSession({
+            cwd: root,
+            extensionFactories: [eidnaraPiExtension],
+            contextWindow: 20_000,
+            settings: { compaction: { enabled: true, keepRecentTokens: 1, reserveTokens: 16_000 } },
+            ...(answer ? { ui: { ...ui, select } } : {}),
+        });
+        harness = h;
+        for (const prompt of ["one", "two"]) await h.session.prompt(`${prompt} ${"x".repeat(400)}`);
+        await eventually(() => compactions(h).length > 0);
+        await h.session.prompt("three");
+        const ahead = h.sessionManager.getLeafId() as string;
+        daemon.call.mockImplementation(async ({ method }) => {
+            if (method === "transform")
+                throw new HostCallError("terminal", "refused", "unrecognized_request_shape");
+            return method === "transform.boundary" ? { anchors: [] } : { state: "accepted" };
+        });
+        await h.session.prompt("cut in two: \ud83d");
+        return { h, asked, ahead, call: daemon.call, serves };
+    }
+
+    it("leaves /compact over an Eidnara compaction to Pi at the user's yes where the session's requests are refused", async () => {
+        const { h, asked, call } = await refusedSession(() => "Yes");
+        try {
+            const ends = compactionEnds(h);
+            const before = h.requests.length;
+            // What Pi asks for by itself at its threshold stays cancelled, and asks nobody.
+            await h.session.prompt(`big ${"x".repeat(20_000)}`);
+            await eventually(() => ends.length > 0);
+            expect(ends).toMatchObject([{ reason: "threshold", aborted: true }]);
+            expect(asked).toEqual([]);
+
+            h.respond([fauxAssistantMessage("pi summary")]);
+            await h.session.compact("Keep the names.");
+            expect(asked).toEqual([[QUESTION, "No", "Yes", 120_000]]);
+            expect(compactions(h)).toHaveLength(2);
+            const latest = compactions(h).at(-1);
+            expect(latest?.fromHook).not.toBe(true);
+            expect(latest?.summary).toContain("pi summary");
+            // Its model reads what Eidnara has folded, what the daemon refuses, and the user's instructions.
+            const sent = JSON.stringify(h.requests.slice(before + 1));
+            for (const part of ["## 1-2 · folded", "cut in two", "Keep the names."])
+                expect(sent).toContain(part);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it.each([
+        ["says no", () => "No", 1],
+        ["leaves the question", () => undefined, 1],
+        [
+            "cannot be asked, since the question fails",
+            () => {
+                throw new Error("no terminal");
+            },
+            1,
+        ],
+        ["has no interface", undefined, 0],
+    ] as const)("cancels /compact in a refused session where the user %s", async (_what, answer, questions) => {
+        const { h, asked, call } = await refusedSession(answer);
+        try {
+            const before = h.requests.length;
+            await expect(h.session.compact()).rejects.toThrow(CANCELLED);
+            expect(asked).toHaveLength(questions);
+            expect(h.requests).toHaveLength(before);
+            expect(compactions(h)).toHaveLength(1);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("asks nothing once the user has gone to another place of the session, until a request there is refused", async () => {
+        const { h, asked, ahead, call } = await refusedSession(() => "No");
+        try {
+            await h.session.navigateTree(ahead);
+            await expect(h.session.compact()).rejects.toThrow(CANCELLED);
+            expect(asked).toEqual([]);
+            await h.session.prompt("cut in two again: \ud83d");
+            await expect(h.session.compact()).rejects.toThrow(CANCELLED);
+            expect(asked).toHaveLength(1);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("asks nothing where the first request at another place of the session is cut off", async () => {
+        const { h, asked, ahead, call } = await refusedSession(() => "No");
+        try {
+            await h.session.navigateTree(ahead);
+            const isSent = Promise.withResolvers<void>();
+            call.mockImplementation(async ({ method, signal }) => {
+                if (method === "transform.boundary") return { anchors: [] };
+                if (method !== "transform") return { state: "accepted" };
+                return new Promise((_, reject) => {
+                    signal?.addEventListener("abort", () => reject(signal.reason));
+                    isSent.resolve();
+                });
+            });
+            const turn = h.session.prompt("later");
+            await isSent.promise;
+            await h.session.abort();
+            await turn;
+            await expect(h.session.compact()).rejects.toThrow(CANCELLED);
+            expect(asked).toEqual([]);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("asks as well where the daemon has gone away since the session's requests were refused", async () => {
+        const { h, asked, call } = await refusedSession(() => "No");
+        try {
+            call.mockImplementation(async ({ method }) => {
+                if (method === "transform")
+                    throw new HostCallError("outcome_unknown", "lost", "connection_dropped");
+                return method === "transform.boundary" ? { anchors: [] } : { state: "accepted" };
+            });
+            await h.session.prompt("later");
+            await expect(h.session.compact()).rejects.toThrow(CANCELLED);
+            expect(asked).toHaveLength(1);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("ends the question with the /compact that asked it", async () => {
+        const isOpen = Promise.withResolvers<void>();
+        const { h, asked, call } = await refusedSession(async (signal) => {
+            isOpen.resolve();
+            await new Promise((resolve) => signal?.addEventListener("abort", resolve));
+            return undefined;
+        });
+        try {
+            const outcome = h.session.compact().catch((error: Error) => error.message);
+            await isOpen.promise;
+            h.session.abortCompaction();
+            expect(await outcome).toBe(CANCELLED);
+            expect(asked).toHaveLength(1);
+        } finally {
+            call.mockRestore();
+        }
+    });
+
+    it("asks nothing once Eidnara has taken the session in again", async () => {
+        const { h, asked, call, serves } = await refusedSession(() => "Yes");
+        try {
+            if (serves) call.mockImplementation(serves);
+            await h.session.prompt("later");
+            await expect(h.session.compact()).rejects.toThrow(CANCELLED);
+            expect(asked).toEqual([]);
+            expect(compactions(h)).toHaveLength(1);
         } finally {
             call.mockRestore();
         }

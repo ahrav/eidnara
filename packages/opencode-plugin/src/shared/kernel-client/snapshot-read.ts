@@ -61,12 +61,13 @@ const CHAIN_IDS = 64;
 /** A working value: four lists of ids for one snapshot. A list that the client sends again, over a route opened anew or behind a lost answer, is not counted. */
 const STALE_MARKS_ROWS = 4 * CHAIN_IDS;
 
-/** The ids of `rows` that a person marked stale; `undefined` where one daemon did not say it of all of them. Only a labeled row can be stale, so without one nothing is asked. One deadline bounds the calls together, and `leftMs` can shorten it. They go out one after another, so another call of the session waits for one of them and not for all. Each is answered at the tip of its own time, so of more than `CHAIN_IDS` rows the set can be one that held at no single time. */
+/** The ids of `rows` that a person marked stale; `undefined` where one daemon did not say it of all of them. Only a labeled row can be stale, so without one nothing is asked. One deadline bounds the calls together, and `leftMs` can shorten it. They go out one after another, so another call of the session waits for one of them and not for all. Each is answered at the tip of its own time, so of more than `CHAIN_IDS` rows the set can be one that held at no single time. The same answers say which rows the daemon holds as disputed, and not who disputes them; `disputed` takes those ids, and holds them all only where a set is returned. */
 export async function readStaleMarks(
     client: KernelClient,
     rows: readonly ReadRow[],
     signal?: AbortSignal,
     leftMs = STALE_MARKS_DEADLINE_MS,
+    disputed?: Set<string>,
 ): Promise<ReadonlySet<string> | undefined> {
     const objectIds = rows.filter((row) => row.labeled).map((row) => row.object.object_id);
     const connection = client.connectionIdentity();
@@ -80,6 +81,7 @@ export async function readStaleMarks(
         });
         if (!isAvailable(marks) || client.connectionIdentity() !== connection) return undefined;
         for (const id of marks.stale) stale.add(id);
+        for (const id of marks.disputed) disputed?.add(id);
     }
     return stale;
 }
