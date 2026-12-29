@@ -1,13 +1,5 @@
 import { createHash } from "node:crypto";
-import {
-    existsSync,
-    lstatSync,
-    mkdirSync,
-    readdirSync,
-    readFileSync,
-    rmSync,
-    statSync,
-} from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { writeFileAtomicSync } from "@eidnara/opencode/shared/atomic-file";
 import { getEidnaraStorageDir } from "@eidnara/opencode/shared/data-path";
@@ -23,12 +15,6 @@ export interface Place {
     readonly sessionFile: string;
 }
 
-/** A session that Pi has no file of any more, with each path where it had one, the newest name first. */
-export interface GoneSession {
-    readonly sessionId: string;
-    readonly files: readonly string[];
-}
-
 const directory = (): string => join(getEidnaraStorageDir(), "opened-pi");
 const hash = (...parts: string[]): string =>
     createHash("sha256").update(JSON.stringify(parts)).digest("hex");
@@ -36,26 +22,26 @@ const hash = (...parts: string[]): string =>
 export const noteFile = ({ sessionId, projectRoot, sessionFile }: Place): string =>
     join(directory(), `${hash(sessionId)}-${hash(projectRoot, sessionFile)}.json`);
 
-/** The place that `file` notes. A file that cannot be read, or that has the name of another note, gives none. */
+/**
+ * The daemon deletes most rows by the session's id alone, and Pi takes any id by `--session-id`. Each id of OpenCode's
+ * begins with these letters: `packages/schema/src/session-id.ts` of OpenCode 1.19.6, line 5.
+ */
+const canBeOpenCodes = ({ sessionId }: Place): boolean => sessionId.startsWith("ses");
+
+/** The place that `file` notes. One that cannot be read, or that has the name or the id of another's, gives none. */
 function read(file: string): Place | undefined {
     try {
         const place = JSON.parse(readFileSync(file, "utf8")) as Place;
-        return noteFile(place) === file ? place : undefined;
+        return noteFile(place) === file && !canBeOpenCodes(place) ? place : undefined;
     } catch {
         return undefined;
     }
 }
 
-/**
- * The daemon deletes most rows by the session's id alone, and Pi takes any id by `--session-id`. Each id of OpenCode's
- * begins with these letters: `packages/schema/src/session-id.ts` of OpenCode 1.19.6, line 5.
- */
-const canBeOpenCodes = (sessionId: string): boolean => sessionId.startsWith("ses");
-
 /** Pi makes the file with the first message, and nothing is noted until then. */
 export function noteOpened(place: Place): void {
     const file = noteFile(place);
-    if (canBeOpenCodes(place.sessionId) || read(file) || !existsSync(place.sessionFile)) return;
+    if (canBeOpenCodes(place) || read(file) || !existsSync(place.sessionFile)) return;
     mkdirSync(directory(), { recursive: true, mode: 0o700 });
     writeFileAtomicSync(file, JSON.stringify(place));
 }
@@ -72,41 +58,28 @@ function isGone({ sessionFile: file }: Place): boolean {
     }
 }
 
-/** The newest first, since Pi's name for a file begins with the time. */
-const byName = (a: string, b: string): number => basename(b).localeCompare(basename(a));
-
 /**
- * The sessions of the project, but `current`, that Pi has no file of at any noted place, the newest name first. A session
- * with a note that cannot be read is left out. `elsewhere` counts those that are left out for a place in another project.
+ * The sessions of the project, but `current`, that Pi has no file of at any noted place, each by its places, the newest
+ * name first. One with a note that gives no place is left out. `elsewhere` counts those that were in another project too.
  */
 export function goneSessions(
     projectRoot: string,
     current: string,
-): { gone: GoneSession[]; elsewhere: number } {
-    const names = existsSync(directory()) ? readdirSync(directory()) : [];
-    const bySession = new Map<string, string[]>();
-    for (const name of names.filter((one) => one.endsWith(".json")).sort()) {
-        const owner = name.split("-", 1)[0] ?? "";
-        bySession.set(owner, [...(bySession.get(owner) ?? []), name]);
+): { gone: Place[][]; elsewhere: number } {
+    const bySession = new Map<string, (Place | undefined)[]>();
+    for (const name of existsSync(directory()) ? readdirSync(directory()).sort() : []) {
+        if (!name.endsWith(".json")) continue;
+        const [owner = ""] = name.split("-", 1);
+        bySession.set(owner, [...(bySession.get(owner) ?? []), read(join(directory(), name))]);
     }
-    const gone: GoneSession[] = [];
-    let elsewhere = 0;
-    for (const notes of bySession.values()) {
-        const places = notes.flatMap((name) => read(join(directory(), name)) ?? []);
-        const here = places.filter((place) => place.projectRoot === projectRoot);
-        const [first] = here;
-        if (!first || places.length < notes.length) continue;
-        const { sessionId } = first;
-        if (sessionId === current || canBeOpenCodes(sessionId) || !places.every(isGone)) continue;
-        if (here.length < places.length) elsewhere += 1;
-        else gone.push({ sessionId, files: here.map((place) => place.sessionFile).sort(byName) });
-    }
-    gone.sort((a, b) => byName(a.files[0] ?? "", b.files[0] ?? ""));
-    return { gone, elsewhere };
-}
-
-/** Takes away the notes of the places that `session` was listed with. */
-export function dropNotes({ sessionId, files }: GoneSession, projectRoot: string): void {
-    for (const sessionFile of files)
-        rmSync(noteFile({ sessionId, projectRoot, sessionFile }), { force: true });
+    const isHere = (place?: Place) => place?.projectRoot === projectRoot;
+    const all = [...bySession.values()].filter(
+        (places): places is Place[] =>
+            places.some(isHere) &&
+            places.every((place) => place && place.sessionId !== current && isGone(place)),
+    );
+    const nameOf = ([place]: Place[]) => basename(place?.sessionFile ?? "");
+    const gone = all.filter((places) => places.every(isHere));
+    gone.sort((a, b) => nameOf(b).localeCompare(nameOf(a)));
+    return { gone, elsewhere: all.length - gone.length };
 }

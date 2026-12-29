@@ -1,9 +1,10 @@
+import { rmSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import type { ExtensionAPI, ExtensionCommandContext } from "@earendil-works/pi-coding-agent";
 import { shownFilePath } from "@eidnara/opencode/config/schema/eidnara";
 import type { HostModuleClient } from "@eidnara/opencode/hooks/context/module-transport";
 import { sessionLog } from "@eidnara/opencode/shared/logger";
-import { dropNotes, type GoneSession, goneSessions } from "../opened-sessions";
+import { goneSessions, noteFile, type Place } from "../opened-sessions";
 import type { RegisterEidnaraMemoryMarkDeps } from "./eidnara-memory-mark";
 import { answerCommand, resolveSessionId } from "./pi-command-utils";
 
@@ -28,15 +29,19 @@ const question = (line: string): string =>
     ].join("\n");
 
 /** One line for each session: its files, and its id as well where two would read alike. */
-function linesOf(gone: readonly GoneSession[]): string[] {
-    const paths = gone.map(({ files }) => files.map((file) => shownFilePath(file)).join(" and "));
+function linesOf(gone: readonly Place[][]): string[] {
+    const paths = gone.map((places) =>
+        places.map(({ sessionFile }) => shownFilePath(sessionFile)).join(" and "),
+    );
     if (new Set(paths).size === paths.length) return paths;
-    return gone.map(({ sessionId }, at) => `${paths[at]} (session ${shownFilePath(sessionId)})`);
+    return gone.map(
+        ([place], at) => `${paths[at]} (session ${shownFilePath(place?.sessionId ?? "")})`,
+    );
 }
 
 async function forget(
     client: Deps["client"],
-    { hasUI, ui }: ExtensionCommandContext,
+    { ui }: ExtensionCommandContext,
     projectRoot: string,
     current: string,
     signal: AbortSignal,
@@ -47,32 +52,32 @@ async function forget(
             ? ""
             : `\n\nLeft out, since they were used in another project too: ${elsewhere}. What is stored of them stays.`;
     if (gone.length === 0) return NONE + leftOut;
-    if (!hasUI)
-        return `Nothing was deleted: run /${FORGET_COMMAND} in Pi's terminal, which asks for your yes.`;
     const lines = linesOf(gone);
     const title =
         "Pi has no file of these sessions any more. Which one is to be deleted in Eidnara too?";
     const at =
         lines.length === 1 ? 0 : lines.indexOf((await ui.select(title, lines, { signal })) ?? "");
-    const [line, session] = [lines[at], gone[at]];
+    const [line, places] = [lines[at], gone[at]];
+    const sessionId = places?.[0]?.sessionId;
     const typed = line && (await ui.input(question(line), "yes", { signal }));
-    if (!session || !typed || !/^\s*yes\s*$/i.test(typed)) return `Nothing was deleted.${leftOut}`;
+    if (!sessionId || !typed || !/^\s*yes\s*$/i.test(typed))
+        return `Nothing was deleted. Only a yes, typed at the question in Pi's terminal, deletes.${leftOut}`;
     const isAsShown = () =>
         !signal.aborted &&
-        goneSessions(projectRoot, current).gone.some((one) => isDeepStrictEqual(one, session));
+        goneSessions(projectRoot, current).gone.some((one) => isDeepStrictEqual(one, places));
     let outcome = `Not confirmed: ${line}\n\n${NO_ANSWER}`;
     try {
-        await client.deleteSession(session.sessionId, projectRoot, () => {
+        await client.deleteSession(sessionId, projectRoot, () => {
             if (isAsShown()) return true;
             outcome = `Left alone: ${line}\n\n${NOT_ASKED}`;
             return false;
         });
         outcome = `Deleted: ${line}`;
-        if (isAsShown()) dropNotes(session, projectRoot);
+        if (isAsShown()) for (const place of places) rmSync(noteFile(place), { force: true });
     } catch (error) {
-        sessionLog.warn(session.sessionId, "its deletion is not confirmed:", error);
+        sessionLog.warn(sessionId, "its deletion is not confirmed:", error);
     } finally {
-        client.closeSession(session.sessionId);
+        client.closeSession(sessionId);
     }
     return outcome + leftOut;
 }

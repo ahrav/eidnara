@@ -225,8 +225,8 @@ sessions, and a long session keeps working inside its context window.
   statements. Deleting a Pi session does not notify Eidnara, so its stored messages and prompt text, including memory it
   was shown, stay in that store until you run `/eidnara-forget`, as
   [Deleting what is stored of one Pi session](#deleting-what-is-stored-of-one-pi-session) says. A note that the agent
-  wrote with `eidnara_note` and dismissed stays in the Memory Store and can still be read with the `dismissed` or `all` filter, but not by default. The text of a
-  session's notes also stays when that session is deleted. All of it at once can be deleted, as
+  wrote with `eidnara_note` and dismissed stays in the Memory Store and can still be read with the `dismissed` or `all`
+  filter, but not by default. The text of a session's notes also stays when that session is deleted. All of it at once can be deleted, as
   [Removing what Eidnara stored](#removing-what-eidnara-stored) says. A session that you delete in OpenCode while the
   daemon cannot answer is deleted in Eidnara at the end of a later turn there. The harness's own transcripts and any
   backup of yours are outside the store. Close every harness and stop the daemon before you copy

@@ -22,6 +22,7 @@ import type { CtxStatusEntryData } from "./pi-command-utils";
 
 const originalDataHome = process.env.XDG_DATA_HOME;
 const HEAD = "## Eidnara: Deleted Session\n\n";
+const NOTHING = `${HEAD}Nothing was deleted. Only a yes, typed at the question in Pi's terminal, deletes.`;
 let root = "";
 let project = "";
 let sessions = "";
@@ -75,6 +76,7 @@ const notes = () => readdirSync(join(getEidnaraStorageDir(), "opened-pi"));
 interface Said {
     at?: number;
     typed?: string;
+    /** Where Pi has no terminal, as in print mode, each of its questions answers nothing. */
     hasUI?: boolean;
 }
 
@@ -116,7 +118,7 @@ function forgetting(answer: () => Promise<void> = async () => undefined) {
             },
             input: async (title: string) => {
                 asked = title;
-                return typed;
+                return hasUI ? typed : undefined;
             },
         };
         const { handler } = fake.commands.get(FORGET_COMMAND) as {
@@ -145,7 +147,7 @@ describe("/eidnara-forget", () => {
             const { asked, told } = await run({ typed });
             expect(named(asked)).toBe(sessionFile);
             expect(asked).toEndWith("\nType yes to delete:");
-            expect(told).toBe(`${HEAD}Nothing was deleted.`);
+            expect(told).toBe(NOTHING);
         }
         expect(sent).toEqual([]);
         expect(notes()).toHaveLength(2);
@@ -176,7 +178,7 @@ describe("/eidnara-forget", () => {
         const { run, sent } = forgetting();
         const { listed, asked, told } = await run();
         expect(listed).toEqual(files);
-        expect([asked, told]).toEqual([undefined, `${HEAD}Nothing was deleted.`]);
+        expect([asked, told]).toEqual([undefined, NOTHING]);
 
         const one = await run({ at: 17 });
         expect(sent).toEqual([["gone-07", project]]);
@@ -210,7 +212,9 @@ describe("/eidnara-forget", () => {
         rmSync(own.sessionFile);
         expect((await run()).asked).toBeUndefined();
         rmSync(copy.sessionFile);
-        expect(named((await run()).asked)).toBe(`${own.sessionFile} and ${copy.sessionFile}`);
+        const { asked } = await run();
+        const files = [copy.sessionFile, own.sessionFile];
+        expect(named(asked)?.split(" and ").sort()).toEqual(files);
         expect(sent).toEqual([["twice", project]]);
         expect(notes()).toHaveLength(1);
     });
@@ -267,7 +271,9 @@ describe("/eidnara-forget", () => {
         const renamed = gone("renamed");
         renameSync(noteFile(renamed), noteFile({ ...renamed, sessionId: "other-name" }));
         const { run, sent } = forgetting();
-        expect((await run()).asked).toBeUndefined();
+        const { asked, told } = await run();
+        expect(asked).toBeUndefined();
+        expect(told).not.toContain("Left out");
         expect(sent).toEqual([]);
         // The next turn there writes the damaged note anew.
         noteOpened(lost);
@@ -339,7 +345,7 @@ describe("/eidnara-forget", () => {
     it("deletes nothing without a terminal, or without a project", async () => {
         gone("one");
         const { run, sent } = forgetting();
-        expect((await run({ hasUI: false })).told).toContain("in Pi's terminal");
+        expect((await run({ hasUI: false })).told).toBe(NOTHING);
         expect((await run({}, root)).told).toContain("has no project for this session");
         expect(sent).toEqual([]);
     });
