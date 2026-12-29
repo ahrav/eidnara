@@ -789,13 +789,17 @@ impl Session {
     ) -> Self {
         let lease =
             lease_ms.map(|lease_ms| ("EIDNARA_PROTOTYPE_REFERENCE_LEASE_MS", lease_ms.to_string()));
-        Self::launched(root, principal, name, keeps, lease)
+        Self::launched(root, principal, name, keeps, lease.as_slice())
     }
 
-    /// [`Session::open`] of a gateway that keeps references and in whose index the host's revision orders the writes.
-    fn ordered(root: &Path, principal: &str, name: &str) -> Self {
-        let order = ("EIDNARA_PROTOTYPE_REFERENCE_ORDER", "revision".to_owned());
-        Self::launched(root, principal, name, true, Some(order))
+    /// [`Session::open`] of a gateway that keeps references and in whose index the host's revision orders the writes,
+    /// with a lease of `lease_ms` on each reference where one is given.
+    fn ordered(root: &Path, principal: &str, name: &str, lease_ms: Option<u64>) -> Self {
+        let mut variables = vec![("EIDNARA_PROTOTYPE_REFERENCE_ORDER", "revision".to_owned())];
+        if let Some(lease_ms) = lease_ms {
+            variables.push(("EIDNARA_PROTOTYPE_REFERENCE_LEASE_MS", lease_ms.to_string()));
+        }
+        Self::launched(root, principal, name, true, &variables)
     }
 
     fn launched(
@@ -803,10 +807,10 @@ impl Session {
         principal: &str,
         name: &str,
         keeps: bool,
-        variable: Option<(&str, String)>,
+        variables: &[(&str, String)],
     ) -> Self {
         let mut command = gateway_process::gateway_command(root, &[]);
-        if let Some((name, value)) = variable {
+        for (name, value) in variables {
             command.env(name, value);
         }
         if keeps {
@@ -1624,6 +1628,34 @@ fn a_lease_bounds_how_long_a_find_names_what_the_host_no_longer_shows() {
     );
     let _ = (leased.gateway.finish(), plain.gateway.finish());
 
+    // The lease under the order by revision, for a principal of its own: a renewal is a `refer` of the same pair, which
+    // the order takes as written, and which starts the lease anew and leaves no receipt.
+    let mut both = Session::ordered(&root, "eve", "eve-leased", Some(LEASE_MS));
+    let handed = std::time::Instant::now();
+    for (key, held) in &desk.documents {
+        assert_eq!(
+            both.refer(key, held.revision, &[&held.title, &held.tags]),
+            "\"written\""
+        );
+    }
+    std::thread::sleep(Duration::from_millis(LEASE_MS + 300).saturating_sub(handed.elapsed()));
+    let behind = both.referred(&title(3), 32).len();
+    let mut renewals = BTreeSet::new();
+    for (key, held) in desk
+        .documents
+        .iter()
+        .filter(|(_, held)| held.readers.contains(reader))
+    {
+        renewals.insert(both.refer(key, held.revision, &[&held.title, &held.tags]));
+    }
+    println!(
+        "h291 lease under the order by revision: results for a readable document's title behind the lease {behind}; a renewal of the same pair answers {renewals:?}; results behind the renewal {}, and for the closed document {}; the principal's entries (references, receipts, tombstones, bytes, entries of document 7's key): {:?}",
+        both.referred(&title(3), 32).len(),
+        both.referred(&title(6), 32).len(),
+        held_for(&root, "eve", &Desk::key(7))
+    );
+    let _ = both.gateway.finish();
+
     // A workspace's delete by a command whose launch has the switch takes the index too: the outside seat h224's hunk.
     let operator = ["--workspace", WORKSPACE, "--operator", "op-1"];
     let mut delete = gateway_process::delete_command(&root, &operator);
@@ -1733,7 +1765,7 @@ fn the_hosts_revision_orders_the_writes_of_a_reference_where_receipts_do_not() {
     let root = build.root();
     let desk = Desk::stocked("ada");
     let mut kept = Session::open(&root, "ada", "ada-receipts", true);
-    let mut ordered = Session::ordered(&root, "eve", "eve-ordered");
+    let mut ordered = Session::ordered(&root, "eve", "eve-ordered", None);
     for (mode, session, principal) in [
         ("receipts", &mut kept, "ada"),
         ("revision", &mut ordered, "eve"),
