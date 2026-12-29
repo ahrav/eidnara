@@ -684,8 +684,14 @@ async function storedTwin(
     ownId: string,
     signal?: AbortSignal,
 ): Promise<{ row: ReadRow; knownAsOf: number } | undefined> {
-    const read = await readMemoryRows(client, signal);
-    if (!read.ok) return undefined;
+    // The rows are compared and dropped, so their tokens stay out of the cache, as a search's do.
+    const read = await client.read({
+        surface: "explicit_search",
+        gated: false,
+        cacheTokens: false,
+        ...(signal ? { signal } : {}),
+    });
+    if (!isAvailable(read)) return undefined;
     const nowMs = Date.now();
     const equal = read.rows
         .filter(
@@ -702,7 +708,7 @@ async function storedTwin(
     const row = equal.find(
         ({ object }) => !stale.has(object.object_id) && !disputed.has(object.object_id),
     );
-    return row && { row, knownAsOf: read.knownAsOf };
+    return row && { row, knownAsOf: read.known_as_of };
 }
 
 /** The answer to a create whose words an earlier call stored: that memory's id, and that this call wrote nothing. */
