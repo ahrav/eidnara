@@ -238,18 +238,16 @@ impl Library {
         held.expect("the store's daemon").fixture.pid()
     }
 
-    /// Ends every gateway of the open store and kills its daemon, and starts another daemon on the state it left.
-    /// The store is one that no statement made unavailable, and its daemon has not ended by itself.
+    /// Starts another daemon on the state that the open store's daemon left. It kills that daemon first, which has not
+    /// ended by itself, unless a statement that made the store unavailable did. Each gateway stands across it.
     pub(super) fn restart(&mut self) {
-        let (runtime, store) = self.standing();
+        let (runtime, store) = self.parts().expect("a store is open");
         let held = store.daemon.as_mut().expect("the store's daemon");
-        let gateways = std::mem::take(&mut store.gateways);
-        runtime.block_on(async {
-            for (_, gateway) in gateways {
-                gateway.close().await;
-            }
+        if !std::mem::take(&mut store.killed) {
             let ended = held.fixture.kill();
             assert_eq!(ended.signal(), Some(9), "the daemon ended by itself");
+        }
+        runtime.block_on(async {
             held.fixture = open_stores(held.state.path(), held.scratch.path()).await.0;
         });
     }
@@ -848,7 +846,7 @@ fn one_find_over_the_six_scopes_passes_through_the_library() {
 }
 
 /// A case's restart of the store starts another daemon in place of the first. Rejects a provider that takes the step and
-/// leaves its daemon in place, which passes every case file.
+/// leaves its daemon in place, which passes every case file but the one that restarts the store under a bound gateway.
 #[test]
 fn a_restart_of_the_store_starts_another_daemon() {
     let mut library = Library::new();

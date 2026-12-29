@@ -621,12 +621,13 @@ fn correct(stored: &Stored, rationale: &str) -> Statement {
     }
 }
 
-/// A restart of the store ends the binding of a gateway, whose handle then answers `denied` and whose name a Bind takes
-/// again, and leaves the rest as it stood: a cautioned memory, a hidden one, and the derived source behind a correction
-/// answer the same Finds as before. Rejects a provider that takes the step and does nothing, and one that opens the
-/// store afresh or brings its derived source up to date.
+/// A restart of the store, with a loss ahead of it and with none, leaves the store lost to a gateway that is bound at it:
+/// its handle answers `unavailable` with no result, but for a Find with no term, and its name takes no Bind until its
+/// close. The rest stands as it stood: a cautioned memory, a hidden one, and the derived source behind a correction
+/// answer the same Finds as before on a new binding. Rejects a provider that takes the step and does nothing, one that
+/// ends the binding, and one that opens the store afresh or brings its derived source up to date.
 #[test]
-fn a_restart_of_the_store_ends_the_binding_and_leaves_each_answer_as_it_was() {
+fn a_restart_of_the_store_leaves_it_lost_to_the_binding_and_each_answer_as_it_was() {
     let mut provider = opened();
     let cautioned = put(&mut provider, "a", "kilo");
     let hidden = put(&mut provider, "a", "kilo");
@@ -652,19 +653,50 @@ fn a_restart_of_the_store_ends_the_binding_and_leaves_each_answer_as_it_was() {
     let answers = |provider: &mut ScriptedProvider, handle: &str| {
         sources.map(|source| found_on(provider, handle, source, "kilo", 5))
     };
-    let ended = handle_on(&mut provider, &sources);
-    let before = answers(&mut provider, &ended);
+    let bound = |provider: &mut ScriptedProvider| match bind_on(
+        provider,
+        "g",
+        "bind",
+        &sources,
+        &["find", "read"],
+        vec![1],
+    )
+    .body
+    {
+        BindBody::Bound { handle, .. } => handle,
+        refused => panic!("{refused:?}"),
+    };
+    let mut old = bound(&mut provider);
+    let before = answers(&mut provider, &old);
     let [(memory, _), (_, derived)] = &before;
     assert_eq!((memory.len(), memory[0].label), (1, Some(Label::Disputed)));
     let freshness = Freshness::Stale;
     let stale = reports(&[(DERIVED_SOURCE, Coverage::Complete { freshness })]);
     assert_eq!(*derived, stale);
 
-    (provider.set_store(&StoreState::Restarted)).expect("the store comes back");
-    let denied = sources.map(|source| (Vec::new(), reports(&[(source, Coverage::Denied)])));
-    assert_eq!(answers(&mut provider, &ended), denied);
-    let handle = handle_on(&mut provider, &sources);
-    assert_eq!(answers(&mut provider, &handle), before);
+    let of_each =
+        |coverage: Coverage| sources.map(|source| (Vec::new(), reports(&[(source, coverage)])));
+    for states in [
+        &[StoreState::Restarted][..],
+        &[StoreState::Unavailable, StoreState::Restarted],
+    ] {
+        for state in states {
+            provider.set_store(state).expect("the store state applies");
+        }
+        assert_eq!(answers(&mut provider, &old), of_each(Coverage::Unavailable));
+        let termless = sources.map(|source| found_on(&mut provider, &old, source, "", 5));
+        assert_eq!(termless, of_each(COMPLETE));
+        let answer = read(&mut provider, &old, &cautioned.key, cautioned.revision);
+        assert_eq!(answer.body, ReadBody::Answered(ReadOutcome::Unavailable));
+        let refused = BindBody::Refused {
+            refusal: Refusal::AlreadyBound,
+            versions: None,
+        };
+        assert_eq!(bind(&mut provider, &["find"], vec![1]), refused);
+        provider.close("g").expect("the gateway closes");
+        old = bound(&mut provider);
+        assert_eq!(answers(&mut provider, &old), before);
+    }
 }
 
 /// A store stated unavailable takes no memory write: a put, a correction and a retirement behind the statement are

@@ -3,8 +3,8 @@
 //! A provider stands for one store and the gateways a case starts over it. The suite opens a fresh store for
 //! each case, seeds it with the case's statements, puts it into the states the case asks for, and sends Bind,
 //! version 2's `reach`, `end`, `write` and `capture`, Find and Read through named gateways. A gateway starts at the first
-//! call that names it, holds at most one binding, and ends at `close`, and may end at a restart of the store; closing a
-//! gateway and binding it again is how a case restarts one.
+//! call that names it, holds at most one binding, and ends at `close`, and may end at a restart of the store or behind an
+//! answer that finds the store lost; closing a gateway and binding it again is how a case restarts one.
 //!
 //! `seed` is a test path of the provider and no `write` of the contract, and no call carries a
 //! daemon key or any other authority beyond what the request itself holds.
@@ -262,16 +262,20 @@ pub struct Stored {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum StoreState {
-    /// The store cannot be reached: every Find, Read and allowed `write` or `capture` that would reach it answers
-    /// `unavailable`, a Bind or a `reach` that passes the checks ahead of the store is refused with `daemon_unreachable`, and a statement that writes a
-    /// memory is an error of the provider, which holds no store to write to.
+    /// The store cannot be reached until a [`Restarted`](Self::Restarted) behind it: every Find, Read and allowed `write`
+    /// or `capture` that would reach it answers `unavailable`, a Bind or a `reach` that passes the checks ahead of the
+    /// store is refused with `daemon_unreachable`, and a statement that writes a memory is an error of the provider, which
+    /// holds no store to write to.
     Unavailable,
-    /// The store stops and comes back in this one step, with every record, pair, caution, hide, retirement and part
-    /// handed in as it stood and each source that was behind still behind. No binding outlives it: the loader refuses the step where a
-    /// gateway is bound, or was and is not closed, also behind an `end` of its binding, and behind
-    /// [`Unavailable`](Self::Unavailable). A gateway that a call started and that holds
-    /// no binding may stand across it or end with it, and a later call on its name and its `close` pass either way. The
-    /// run does not see whether the store stopped, so a provider holds that by a test of its own.
+    /// The store stops and comes back in this one step, or comes back alone where it is
+    /// [`Unavailable`](Self::Unavailable), with every record, pair, caution, hide, retirement and part handed in as it
+    /// stood and each source that was behind still behind. No binding outlives it: to a gateway that holds one at the step
+    /// the store stays lost until its `close`, so its Finds and Reads answer as behind
+    /// [`Unavailable`](Self::Unavailable) and a Bind on its name is refused with `already_bound`. The loader refuses a
+    /// `reach`, an `end`, a `write` or a `capture` on such a gateway. A Bind on another gateway is answered as ahead of the
+    /// step. A gateway that a call started and that holds no binding may stand across the step or end with it, and a later
+    /// call on its name and its `close` pass either way. The run sees that the store stopped only in what a gateway that
+    /// held a binding answers behind it, so a provider holds that by a test of its own.
     Restarted,
     /// The derived state that serves this source is behind its records: from here on the source answers from a
     /// copy of the records as they stood. A copied record that the binding may no longer see, retired or hidden

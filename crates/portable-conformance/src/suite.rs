@@ -213,7 +213,7 @@ struct CaseState {
     /// By version, the source-and-operation pairs, and the sources listed with `candidates`, of the case's first
     /// accepted Bind answer of that version, which every later one of it lists alike.
     listings: BTreeMap<u32, (HashSet<Needed>, HashSet<String>)>,
-    /// Whether a store state has made the store unavailable.
+    /// Whether the store is unavailable, from the store state that says so to a restart.
     lost: bool,
     /// The sources a store state has put behind, which depend on the store as `memory` does.
     behind: HashSet<String>,
@@ -519,6 +519,10 @@ impl Run<'_> {
             }
             Step::Store(store) => {
                 state.lost |= *store == crate::provider::StoreState::Unavailable;
+                if *store == crate::provider::StoreState::Restarted {
+                    state.lost = false;
+                    (state.grants.values_mut()).for_each(|grant| grant.lost = true);
+                }
                 if let crate::provider::StoreState::Behind { source } = store {
                     state.behind.insert(source.clone());
                 }
@@ -1166,6 +1170,11 @@ impl CaseState {
         })
     }
 
+    /// Whether the store is lost to a call on the gateway: unavailable, or restarted under the gateway's binding.
+    fn lost_to(&self, gateway: &str) -> bool {
+        self.lost || self.grants.get(gateway).is_some_and(|grant| grant.lost)
+    }
+
     /// Whether the source answers from the records of a workspace, as `Grant::of_records` says.
     fn of_records(&self, gateway: &str, source: &str) -> bool {
         (self.grants.get(gateway)).map_or(source == MEMORY_SOURCE, |grant| grant.of_records(source))
@@ -1331,7 +1340,7 @@ impl Run<'_> {
             });
             let taking = |source: &String| taking.is_some_and(|takes| takes.contains(source));
             let of_lost = |source: &String| {
-                state.lost
+                state.lost_to(&find.gateway)
                     && (state.of_records(&find.gateway, source) || state.behind.contains(source))
             };
             any_lost |= sources.iter().any(|report| {
@@ -1622,7 +1631,7 @@ impl Run<'_> {
             return Err("a Read answers denied exactly where its binding does not allow it".into());
         }
         let of_records = state.of_records(gateway, &sent.request.source);
-        let behind = state.lost && allowed && of_records;
+        let behind = state.lost_to(gateway) && allowed && of_records;
         if behind && matches!(&answer.body, ReadBody::Answered(o) if *o != ReadOutcome::Unavailable)
         {
             return Err("a Read of memory behind the loss of the store answers unavailable".into());

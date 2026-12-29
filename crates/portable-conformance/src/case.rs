@@ -287,8 +287,8 @@ pub struct RetireStatement {
 }
 
 /// A caution the store serves a memory with from here on, until a correction. Like a hide, it names a memory that
-/// was put, is neither retired nor hidden, and stands behind the Bind that classes the case and ahead of the loss
-/// of the store. A memory that joined Finds both hold carries one label in both, so a caution of it between them is
+/// was put, is neither retired nor hidden, and stands behind the Bind that classes the case and at a store that is not
+/// lost. A memory that joined Finds both hold carries one label in both, so a caution of it between them is
 /// refused; and a caution, a hide, a retirement or a correction between two joined Finds that read a row, of a memory a
 /// joined binding reaches that neither names, is refused unless the shorter answer's count names every memory it finds,
 /// holds only memories that a sibling or the longer answer leave it, the memory not among them, or, for a caution,
@@ -902,8 +902,8 @@ struct Declared {
     cautions: HashMap<String, Caution>,
     oversized: HashSet<String>,
     unserved: HashSet<String>,
-    /// The gateways that a call started and no close ended, each with whether its last call ran behind the loss of the
-    /// store, which may have found the loss and ended it.
+    /// The gateways that a call started and no close ended, each with whether the store was lost to its last call, which
+    /// may have found the loss and ended it.
     gateways: HashMap<String, bool>,
     /// What the binding each gateway holds allows.
     bound: HashMap<String, Grant>,
@@ -946,7 +946,7 @@ struct Declared {
     /// the choice of the version, or the one version it states, and version 2 where a `reach`, an `end`, a
     /// `write` or a `capture` is answered otherwise.
     needed_versions: Vec<Vec<u32>>,
-    /// Whether a store state has made the store unavailable; nothing in the case restores it.
+    /// Whether the store is unavailable, from the store state that says so to a restart.
     unavailable: bool,
     /// What each `write` that took effect sent, by its `write_id` with the workspace and the principal.
     spent: HashMap<WriteIdentity, SentWrite>,
@@ -1098,6 +1098,11 @@ impl Declared {
     /// The binding the call's handle names where it is its own gateway's.
     fn grant(&self, gateway: &String, handle_of: Option<&String>) -> Option<&Grant> {
         (self.bound.get(gateway)).filter(|_| handle_of.is_none_or(|other| other == gateway))
+    }
+
+    /// Whether the store is lost to a call on the gateway: unavailable, or restarted under the gateway's binding.
+    fn lost_to(&self, gateway: &String) -> bool {
+        self.unavailable || self.bound.get(gateway).is_some_and(|grant| grant.lost)
     }
 
     fn known_bound(&self, gateway: Option<&String>) -> Result<(), String> {
@@ -1801,6 +1806,8 @@ pub(crate) struct Grant {
     may_be_version_2: bool,
     /// The workspace each alias reaches that no `end` named, by its name in the case or by the id a request held: `None` until a `reach` maps the binding.
     aliases: Option<BTreeMap<String, String>>,
+    /// Whether the store has restarted behind the Bind, which leaves the binding lost until its gateway's close.
+    pub(crate) lost: bool,
 }
 
 impl Grant {
@@ -1812,6 +1819,7 @@ impl Grant {
             operations: bind.operations.clone(),
             version,
             may_be_version_2: false,
+            lost: false,
             aliases: None,
         }
     }
@@ -1825,6 +1833,7 @@ impl Grant {
             operations: bind.operations.clone(),
             version: Some(version),
             may_be_version_2: false,
+            lost: false,
             aliases: None,
         }
     }
@@ -2158,16 +2167,10 @@ impl Case {
                 declared.record(&hide.memory);
             }
             Step::Store(StoreState::Unavailable) => declared.unavailable = true,
-            Step::Store(StoreState::Restarted) if declared.unavailable => {
-                return Err("no restart follows the loss of the store".into());
+            Step::Store(StoreState::Restarted) => {
+                declared.unavailable = false;
+                (declared.bound.values_mut()).for_each(|grant| grant.lost = true);
             }
-            Step::Store(StoreState::Restarted) if !declared.bound.is_empty() => {
-                return Err(
-                    "a restart ends every binding, so a case closes each bound gateway ahead of it"
-                        .into(),
-                );
-            }
-            Step::Store(StoreState::Restarted) => {}
             Step::Store(StoreState::Behind { source }) => {
                 declared.behind.push((declared.step, source.clone()));
                 let needed = Needed {
@@ -2180,6 +2183,16 @@ impl Case {
                          the Bind that classes the case"
                     ));
                 }
+            }
+            Step::Reach(ReachCall { gateway, .. })
+            | Step::End(EndCall { gateway, .. })
+            | Step::Write(WriteCall { gateway, .. })
+            | Step::Capture(CaptureCall { gateway, .. })
+                if declared.bound.get(gateway).is_some_and(|grant| grant.lost) =>
+            {
+                return Err(format!(
+                    "{gateway:?} was bound ahead of a restart, so a case sends it no `reach`, `end`, `write` or `capture`"
+                ));
             }
             Step::Bind(bind) => bind.check(declared)?,
             Step::Reach(reach) => reach.check(declared)?,
@@ -2253,7 +2266,8 @@ impl Case {
                 let grant = declared
                     .grant(&find.gateway, find.handle_of.as_ref())
                     .cloned();
-                let class = class.with(declared.member(find, grant, keep));
+                let lost = declared.lost_to(&find.gateway);
+                let class = class.with(declared.member(find, grant, lost, keep));
                 (declared.equal_finds).record(find.name.as_ref(), equal_to, class);
                 // This call may have joined the class of a prefix or of the Find it names, so each is checked again.
                 let finds = &declared.equal_finds;
@@ -2264,7 +2278,7 @@ impl Case {
                         }
                     }
                 }
-                (declared.gateways).insert(find.gateway.clone(), declared.unavailable);
+                (declared.gateways).insert(find.gateway.clone(), lost);
             }
             Step::Read(read) => {
                 extra_ok(&read.extra, &READ_FIELDS)?;
@@ -2299,7 +2313,7 @@ impl Case {
                 let grant = declared.grant(&read.gateway, read.handle_of.as_ref());
                 let allowed = grant
                     .is_some_and(|grant| grant.allows(&read.source, Operation::Read))
-                    && !declared.unavailable;
+                    && !declared.lost_to(&read.gateway);
                 let keyed = declared.keyed(grant, read).filter(|_| allowed);
                 let labelled = match &read.key {
                     KeyRef::First(memory) => declared.corrections(memory) == 0,
@@ -2358,9 +2372,10 @@ impl Case {
                 let grant = declared
                     .grant(&read.gateway, read.handle_of.as_ref())
                     .cloned();
-                let class = class.with(declared.member(read, grant, keep));
+                let lost = declared.lost_to(&read.gateway);
+                let class = class.with(declared.member(read, grant, lost, keep));
                 (declared.equal_reads).record(read.name.as_ref(), equal_to, class);
-                (declared.gateways).insert(read.gateway.clone(), declared.unavailable);
+                (declared.gateways).insert(read.gateway.clone(), lost);
             }
         }
         Ok(())
@@ -2575,7 +2590,8 @@ impl BindCall {
                 declared.first_version = decided.or(open.then_some(CONTRACT_VERSION_2));
             }
         }
-        (declared.gateways).insert(self.gateway.clone(), declared.unavailable);
+        let lost = declared.lost_to(&self.gateway);
+        (declared.gateways).insert(self.gateway.clone(), lost);
         Ok(())
     }
 
@@ -3075,7 +3091,7 @@ impl FindExpect {
         let sources: BTreeSet<&str> = sources.collect::<Result<_, _>>()?;
         // A lost store gives the memory source no result; another source or a candidate may give one.
         let gives = gives_result(find, self, grant);
-        if declared.unavailable && (!asked.is_empty() || (fewest > 0 && !gives)) {
+        if declared.lost_to(&find.gateway) && (!asked.is_empty() || (fewest > 0 && !gives)) {
             return Err("a Find of an unavailable store finds no memory".into());
         }
         let reports = self.sources.iter().flatten();
@@ -3389,7 +3405,7 @@ impl ReadExpect {
             if declared.source(grant, memory)? != read.source {
                 return Err("a Read that names a memory of the case asks the memory source, or the alias that reaches it".into());
             }
-            if declared.unavailable {
+            if declared.lost_to(&read.gateway) {
                 return Err(
                     "a Read of an unavailable store answers neither content nor changed".into(),
                 );
@@ -3398,7 +3414,7 @@ impl ReadExpect {
         // The binding allows a Read that expects `missing`, so a Read of a source of records reads the store.
         let of_records = grant.is_some_and(|grant| grant.of_records(&read.source));
         let missing = self.outcome == Some(ReadWord::Missing) && of_records;
-        if declared.unavailable && missing {
+        if declared.lost_to(&read.gateway) && missing {
             return Err("a key of memory in an unavailable store is not missing".into());
         }
         if let Some(memory) = declared.keyed(grant, read).filter(|_| missing)
@@ -3706,12 +3722,18 @@ impl Declared {
     }
 
     /// A call of this step as a member of its class, which keeps the case as it stands where `keep` asks it.
-    fn member<C: Clone>(&mut self, call: &C, grant: Option<Grant>, keep: bool) -> Member<C> {
+    fn member<C: Clone>(
+        &mut self,
+        call: &C,
+        grant: Option<Grant>,
+        lost: bool,
+        keep: bool,
+    ) -> Member<C> {
         Member {
             call: call.clone(),
             step: self.step,
             grant,
-            lost: self.unavailable,
+            lost,
             then: keep.then(|| self.snapshot()),
         }
     }

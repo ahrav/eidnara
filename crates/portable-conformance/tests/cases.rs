@@ -2658,37 +2658,130 @@ fn l11_l12_a_build_serves_one_set_of_versions_and_no_write_follows_the_loss() {
     rows(&rows_of);
 }
 
-/// A restart of the store refuses the case where a gateway is bound at it and where it follows the loss of the store.
-/// Rejects a loader that takes either, one that looks at the last gateway alone, and one that also refuses a gateway a
-/// call started and no Bind bound, which may stand across the step and be closed behind it. Behind the step a case binds,
-/// writes and loses the store as ahead of it.
+/// A restart of the store loads behind a loss, with a gateway bound, and with both. A gateway bound ahead of it is held
+/// to what a lost store answers until its close, and one bound behind it to what a standing store does. Rejects a loader
+/// that refuses the step; one that takes it and leaves an old gateway's result, content, `changed` or `missing` open; one
+/// that holds the loss for a new gateway too, or ends it for every one; and one that forgets it with a second restart.
 #[test]
-fn l20_a_store_restarts_where_no_gateway_is_bound_and_not_behind_its_loss() {
+fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahead_of_it() {
     const RESTARTED: &str = r#", {"store": "restarted"}"#;
-    const BOUND: &str = "a case closes each bound gateway ahead of it";
-    const LOST_FIRST: &str = "no restart follows the loss of the store";
+    const NO_CONTENT: &str = "unavailable store answers neither content nor changed";
+    const HELD: &str = "was bound ahead of a restart";
     let close = |gateway: &str| format!(r#", {{"close": {{"gateway": "{gateway}"}}}}"#);
     let (g, h) = (close("g"), close("h"));
-    let bound = bind("h", "[1]", r#""expect": {"bound": {}}"#);
+    let expect_bound = r#""expect": {"bound": {}}"#;
+    let bound = bind("h", "[1]", expect_bound);
     let unbound = bind(
         "h",
         "[7]",
         r#""expect": {"refused": "unsupported_version"}"#,
     );
     let retired = r#", {"retire": {"memory": "kept"}}"#;
-    rows(&[
-        (base("", RESTARTED), Some(BOUND)),
-        (base("", &format!("{bound}{g}{RESTARTED}")), Some(BOUND)),
-        (base("", &format!("{bound}{h}{RESTARTED}")), Some(BOUND)),
-        (base("", &format!("{unbound}{RESTARTED}")), Some(BOUND)),
-        (base("", &format!("{LOST}{g}{RESTARTED}")), Some(LOST_FIRST)),
-        (base("", &format!("{g}{RESTARTED}")), None),
+    let corrected = r#", {"correct": {"memory": "kept", "summary": "s", "rationale": "later"}}"#;
+    // The query holds a term, so the Find reads the store.
+    let find = |gateway: &str, expect: &str| {
+        let expect = format!(r#""expect": {expect}"#);
+        find_on(gateway, r#"["memory"]"#, 5, &expect).replace(r#""s""#, r#""kilo""#)
+    };
+    let read = |gateway: &str, key: &str, expect: &str| {
+        read_on(gateway, "memory", key, &format!(r#""expect": {expect}"#))
+    };
+    let (first, latest, unwritten) = (
+        r#"{"first": "kept"}"#,
+        r#"{"latest": "kept"}"#,
+        r#""unwritten""#,
+    );
+    let content = r#"{"outcome": "content", "memory": "kept"}"#;
+    let changed = r#"{"outcome": "changed", "memory": "kept"}"#;
+    let report = |word: &str| format!(r#"{{"sources": [{{"source": "memory", {word}}}]}}"#);
+    let unavailable = report(r#""outcome": "unavailable""#);
+    let current = report(r#""outcome": "complete", "freshness": "current""#);
+    let mut rows_of = Vec::new();
+    for ahead in [String::new(), LOST.to_owned(), format!("{bound}{h}{LOST}")] {
+        let mut row = |steps: String, reason| {
+            rows_of.push((base("", &format!("{ahead}{RESTARTED}{steps}")), reason));
+        };
+        row(String::new(), None);
+        for (steps, old) in [
+            (find("%", r#"{"includes": ["kept"]}"#), LOSS),
+            (find("%", r#"{"count": 1}"#), LOSS),
+            (find("%", &current), "reports a source it reads unavailable"),
+            (read("%", latest, content), NO_CONTENT),
+            (
+                format!("{corrected}{}", read("%", first, changed)),
+                NO_CONTENT,
+            ),
+            (
+                read("%", unwritten, r#"{"outcome": "missing"}"#),
+                "unavailable store is not missing",
+            ),
+        ] {
+            row(steps.replace('%', "g"), Some(old));
+            row(format!("{bound}{}", steps.replace('%', "h")), None);
+            row(
+                format!("{bound}{RESTARTED}{}", steps.replace('%', "h")),
+                Some(old),
+            );
+        }
+        row(find("g", &unavailable), None);
+        row(read("g", latest, r#"{"outcome": "unavailable"}"#), None);
+        let again = bind("g", "[1]", expect_bound);
+        row(again.clone(), Some("holds a binding already"));
+        row(
+            bind("g", "[1]", r#""expect": {"refused": "already_bound"}"#),
+            None,
+        );
+        row(format!("{g}{again}{}", read("g", latest, content)), None);
+        row(format!("{bound}{OTHER}{retired}{LOST}"), None);
+        row(format!("{LOST}{bound}"), Some("daemon_unreachable"));
+        for call in [
+            r#""end": {"gateway": "g", "expect": "denied"}"#,
+            r#""reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "a"}], "expect": "denied"}"#,
+            r#""write": {"gateway": "g", "source": "memory", "write_id": "a-kite", "deadline_ms": 100,
+                "form": {"retire": {"key": "unwritten"}}, "expect": "denied"}"#,
+            r#""capture": {"gateway": "g", "deadline_ms": 100, "form": {"offer": {"parts": [{"id": "k", "by": "user",
+                "text": "a kite"}]}}, "expect": "denied"}"#,
+        ] {
+            row(format!(", {{{call}}}"), Some(HELD));
+            let (new, call) = (
+                bind("h", "[1]", expect_bound),
+                call.replace("\"g\"", "\"h\""),
+            );
+            row(format!("{new}, {{{call}}}"), None);
+        }
+    }
+    let named = read_on(
+        "g",
+        "memory",
+        latest,
+        &format!(r#""name": "held", "expect": {content}"#),
+    );
+    let equal = |gateway: &str| read(gateway, latest, r#"{"equal_to": "held"}"#);
+    rows_of.extend([
+        (
+            base("", &format!("{named}{RESTARTED}{}", equal("g"))),
+            Some(NO_CONTENT),
+        ),
+        (
+            base(
+                "",
+                &format!("{named}{LOST}{RESTARTED}{bound}{}", equal("h")),
+            ),
+            None,
+        ),
         (base("", &format!("{g}{unbound}{RESTARTED}{h}")), None),
         (
-            base("", &format!("{g}{RESTARTED}{bound}{OTHER}{retired}{LOST}")),
+            base(
+                "",
+                &format!(
+                    "{g}{unbound}{RESTARTED}{bound}{}",
+                    read("h", latest, content)
+                ),
+            ),
             None,
         ),
     ]);
+    rows(&rows_of);
 }
 
 #[test]

@@ -103,9 +103,9 @@ pub struct Launch {
 /// Each constructor takes a lock on the data root for the provider's life, so a second provider on it is refused. The
 /// first `open` starts the one daemon of the run, which is ready when `search status` leaves `store_starting` with its
 /// status record and status 0, or the terminal record `unavailable` and status 1. Each case gets a directory of its
-/// own and fresh workspace ids. If a case stops the daemon, the next `open` starts it again; a case's restart of the
-/// store closes each gateway that stands open, stops the daemon, which fails where it had ended by itself, and starts it
-/// again. A daemon that `start`
+/// own and fresh workspace ids. If a case stops the daemon, the next `open` starts it again. A case's restart of the
+/// store closes no gateway: it stops the daemon, which fails where it had ended by itself, and starts it again, or
+/// starts it alone where the case had stopped it, and fails where none was ever started. A daemon that `start`
 /// reports `already_running` at the provider's first start fails that start and stays running. [`Launch`] lists the
 /// calls that a launcher gets.
 ///
@@ -150,6 +150,8 @@ pub struct BuildProvider {
 #[derive(Default)]
 struct Store {
     scan_bound: Option<u32>,
+    /// Whether a store state stopped the daemon and none started it again.
+    is_lost: bool,
     gateways: HashMap<String, Gateway>,
     workspaces: HashMap<String, Value>,
     memories: HashMap<String, Kept>,
@@ -427,20 +429,15 @@ impl BuildProvider {
     /// or the daemon did not stop, naming both where both failed; the provider's drop does the same, and says so on
     /// standard error.
     pub fn stop(&mut self) -> Result<(), ProviderError> {
-        self.stopped().map(drop)
-    }
-
-    /// Does what [`BuildProvider::stop`] does, and returns the record that the host command's `stop` printed, or null where
-    /// no stop was owed.
-    fn stopped(&mut self) -> Result<Value, ProviderError> {
         match (self.end_case(), self.stop_daemon()) {
             (Err(ProviderError(closed)), Err(ProviderError(stopped))) => {
                 Err(error(format!("{closed}; and {stopped}")))
             }
-            (closed, stopped) => closed.and(stopped),
+            (closed, stopped) => closed.and(stopped.map(drop)),
         }
     }
 
+    /// Stops the daemon and returns the record that the host command's `stop` printed, or null where no stop was owed.
     fn stop_daemon(&mut self) -> Result<Value, ProviderError> {
         if !self.running {
             return Ok(Value::Null);
@@ -692,6 +689,13 @@ impl BuildProvider {
         answer
     }
 
+    /// Whether an answer of the gateway may have found its daemon lost: the provider holds the daemon down, or has
+    /// restarted it since the gateway's Bind.
+    fn may_find_a_loss(&self, gateway: &str) -> bool {
+        let grant = self.store.gateways[gateway].grant.as_ref();
+        !self.ready || grant.is_some_and(|(_, grant)| grant.lost)
+    }
+
     fn take(&mut self, key: &str, revision: u64) -> Result<Kept, ProviderError> {
         let held = self
             .store
@@ -834,11 +838,18 @@ impl Provider for BuildProvider {
 
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
         match state {
-            StoreState::Unavailable => self.stop_daemon().map(drop),
+            StoreState::Unavailable => {
+                self.store.is_lost |= !self.stop_daemon()?.is_null();
+                Ok(())
+            }
             StoreState::Restarted => {
-                if self.stopped()?["reason"] != "stopped" {
+                let is_lost = std::mem::take(&mut self.store.is_lost);
+                if !is_lost && self.stop_daemon()?["reason"] != "stopped" {
                     return Err(error("the restart's `stop` ended no running daemon"));
                 }
+                let gateways = self.store.gateways.values_mut();
+                (gateways.flat_map(|gateway| &mut gateway.grant))
+                    .for_each(|(_, grant)| grant.lost = true);
                 self.start()
             }
             StoreState::Behind { .. } => Err(error("the build serves no derived state")),
@@ -896,7 +907,7 @@ impl Provider for BuildProvider {
         request: &Sent<ReachRequest>,
     ) -> Result<ReachAnswer, ProviderError> {
         let answer = self.call::<ReachAnswer>(gateway, false, &request.line(), READY_WAIT)?;
-        let is_ready = self.ready;
+        let may_find_a_loss = self.may_find_a_loss(gateway);
         let answering = self.store.gateways.get_mut(gateway).expect("called");
         let refusal = Refusal::DaemonUnreachable;
         let unreachable = ReachBody::Refused { refusal };
@@ -908,7 +919,7 @@ impl Provider for BuildProvider {
         let entries: Vec<ReachEntry> = request.request.sources.iter().map(entry).collect();
         if let Some(answer) = answer {
             let echoed = answer.request_id == request_id;
-            answering.may_end |= !is_ready && echoed && answer.body == unreachable;
+            answering.may_end |= may_find_a_loss && echoed && answer.body == unreachable;
             let outcome = ReachOutcome::Reached;
             if let Some((_, grant)) = &mut answering.grant
                 && echoed
@@ -942,6 +953,7 @@ impl Provider for BuildProvider {
         let answer = self.call::<EndAnswer>(gateway, false, &request.line(), READY_WAIT)?;
         // The contract gives this `end` no answer, but where the build serves version 1 alone, and this provider makes none.
         let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `end`"))?;
+        let may_find_a_loss = self.may_find_a_loss(gateway);
         let answering = self.store.gateways.get_mut(gateway).expect("called");
         let request = &request.request;
         let outcome = EndOutcome::Ended;
@@ -950,7 +962,7 @@ impl Provider for BuildProvider {
             && let Some((_, grant)) = &mut answering.grant
         {
             // Behind the answer the gateway closes the routes it ended, where there is one, which can find the daemon lost.
-            answering.may_end = !self.ready && request.source.iter().all(|it| grant.maps(it));
+            answering.may_end = may_find_a_loss && request.source.iter().all(|it| grant.maps(it));
             grant.end(request.source.as_ref());
         }
         Ok(answer)
@@ -975,7 +987,7 @@ impl Provider for BuildProvider {
         let answer = self.call::<CaptureAnswer>(gateway, false, &request.line(), wait)?;
         let answer = answer.ok_or_else(|| error("the gateway ended ahead of the `capture`"))?;
         let outcome = CaptureOutcome::Unavailable;
-        let lost = !self.ready
+        let lost = self.may_find_a_loss(gateway)
             && answer.request_id.as_deref() == Some(request.request_id.as_str())
             && answer.body == (CaptureBody::Answered { outcome });
         let gateways = &mut self.store.gateways;
@@ -990,12 +1002,12 @@ impl Provider for BuildProvider {
     ) -> Result<FindAnswer, ProviderError> {
         let wait = with_grace(request.request.deadline_ms);
         if let Some(answer) = self.call::<FindAnswer>(gateway, false, &request.line(), wait)? {
-            // A gateway finds its daemon lost only while the provider holds the daemon down, in an answer to this line,
+            // A gateway finds its daemon lost only where `may_find_a_loss` says so, in an answer to this line,
             // and only at a read of the daemon. An answer to a query with no term under the build's tokenizer holds
             // none; one to a query with a term may hold one, or none where its budget was spent before its first page. The
             // report of `memory` or of an alias alone tells of a read, since a source of the host's own records reads no
             // daemon, and a loss leaves no searched source another word.
-            let lost = !self.ready
+            let lost = self.may_find_a_loss(gateway)
                 && !query_terms(&request.request.query).is_empty()
                 && answer.request_id.as_deref() == Some(request.request.request_id.as_str())
                 && matches!(&answer.body, FindBody::Found { sources, .. }
@@ -1038,7 +1050,7 @@ impl Provider for BuildProvider {
     ) -> Result<ReadAnswer, ProviderError> {
         let wait = with_grace(request.request.deadline_ms);
         if let Some(answer) = self.call::<ReadAnswer>(gateway, false, &request.line(), wait)? {
-            let lost = !self.ready
+            let lost = self.may_find_a_loss(gateway)
                 && answer.request_id.as_deref() == Some(request.request.request_id.as_str())
                 && matches!(answer.body, ReadBody::Answered(ReadOutcome::Unavailable));
             self.store
@@ -1076,8 +1088,8 @@ struct Gateway {
     /// The bytes of each queued line's first write, one report a line, and the count of reports not yet read.
     reports: Receiver<usize>,
     unreported: usize,
-    /// `may_end` that the last answer, to the line sent while the provider holds its daemon down, may have found the
-    /// daemon lost: `memory` or an alias unavailable in a Find whose query has a term, with each other source unavailable or
+    /// `may_end` that the last answer, to the line sent while the provider holds its daemon down or behind a restart of
+    /// the daemon that the gateway's binding stood through, may have found the daemon lost: `memory` or an alias unavailable in a Find whose query has a term, with each other source unavailable or
     /// denied, a Read or a `capture` answered unavailable, a `reach` refused with `daemon_unreachable`, or an `end` answered `ended` that ended a route, whose close can find it. Behind it the gateway may end with status 1. `unavailable` is needed for a detected loss and does not prove one: a Find
     /// with no term answers it with no read of the daemon, and so do a Find with a term whose budget is spent before
     /// its first page and a Read whose budget is spent before its lookup, neither of which can be told apart on the

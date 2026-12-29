@@ -115,6 +115,8 @@ struct Binding {
     /// The Bind, whose `sources` lose each that an `end` named, and whose `operations` lose `reach` once one has mapped the
     /// binding.
     request: BindRequest,
+    /// Whether the store has restarted since the Bind: from there on it is unavailable to the binding.
+    lost: bool,
 }
 
 #[derive(Debug, Default)]
@@ -246,6 +248,11 @@ impl ScriptedProvider {
     fn takes(&self, source: &str) -> bool {
         (self.capabilities.iter())
             .any(|capability| capability.candidates && capability.source == source)
+    }
+
+    /// Whether the store is lost to the binding: unavailable to every one, or restarted since this one's Bind.
+    fn is_lost_to(&self, binding: &Binding) -> bool {
+        self.store.unavailable || binding.lost
     }
 
     /// The binding the gateway holds, when the request names its handle and no `end` has ended it.
@@ -420,6 +427,10 @@ impl ScriptedProvider {
             }
             aliases.insert(entry.source.clone(), owner);
         }
+        if binding.lost {
+            let refusal = Refusal::DaemonUnreachable;
+            return Err(ReachBody::Refused { refusal });
+        }
         Ok(aliases)
     }
 
@@ -453,7 +464,7 @@ impl ScriptedProvider {
         } else {
             Freshness::Current
         };
-        if self.store.unavailable {
+        if self.is_lost_to(binding) {
             return (Coverage::Unavailable, Vec::new());
         }
         // A copy behind its records still never returns a record hidden since it was taken.
@@ -708,7 +719,11 @@ impl Provider for ScriptedProvider {
     fn set_store(&mut self, state: &StoreState) -> Result<(), ProviderError> {
         match state {
             StoreState::Unavailable => self.store.unavailable = true,
-            StoreState::Restarted => self.store.gateways.clear(),
+            StoreState::Restarted => {
+                self.store.unavailable = false;
+                let bindings = self.store.gateways.values_mut().flatten();
+                bindings.for_each(|binding| binding.lost = true);
+            }
             StoreState::Behind { source }
                 if source == DERIVED_SOURCE
                     && self.lists(CONTRACT_VERSION, source, Operation::Find) =>
@@ -771,6 +786,7 @@ impl Provider for ScriptedProvider {
             owner,
             aliases: HashMap::new(),
             request,
+            lost: false,
         };
         (self.store.gateways).insert(gateway.to_owned(), Some(binding));
         // A binding of version 1 names no retention class.
@@ -858,7 +874,7 @@ impl Provider for ScriptedProvider {
             .filter(|binding| self.serves_write(binding, &request.source));
         let outcome = match binding {
             None => WriteOutcome::Denied,
-            Some(_) if self.store.unavailable => WriteOutcome::Unavailable,
+            Some(binding) if self.is_lost_to(binding) => WriteOutcome::Unavailable,
             Some(binding) => {
                 let pair = match &request.form {
                     WriteForm::Put(_) => None,
@@ -911,7 +927,7 @@ impl Provider for ScriptedProvider {
         };
         let outcome = match self.capturing(gateway, &request) {
             None => CaptureOutcome::Denied,
-            Some(_) if self.store.unavailable => CaptureOutcome::Unavailable,
+            Some(binding) if self.is_lost_to(binding) => CaptureOutcome::Unavailable,
             Some(binding) => {
                 let bind = &binding.request;
                 let of = [&bind.workspace, &bind.principal, &bind.host_session].map(String::clone);
@@ -1062,7 +1078,7 @@ impl Provider for ScriptedProvider {
             .filter(|binding| self.serves(binding, &request.source, Operation::Read));
         let outcome = match binding {
             None => ReadOutcome::Denied,
-            Some(_) if self.store.unavailable => ReadOutcome::Unavailable,
+            Some(binding) if self.is_lost_to(binding) => ReadOutcome::Unavailable,
             Some(binding) => match self.head(binding, &request.source, &request.key) {
                 None => ReadOutcome::Missing,
                 Some(row) if row.revision == request.revision => ReadOutcome::Content {
