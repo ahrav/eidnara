@@ -2064,7 +2064,7 @@ fn rebuild_cause(
     error: &BuildError,
     running: &ProjectionIdentity,
 ) -> Option<Cause> {
-    if quarantined || damages_family(error) {
+    if quarantined || damages_family(error) || family_files_gone(error) {
         return Some(Cause::Corruption);
     }
     if !matches!(
@@ -2078,6 +2078,24 @@ fn rebuild_cause(
         return Some(Cause::KernelRestored);
     }
     identity_mismatch_cause(&stored, running)
+}
+
+/// Whether a Current family's refusal says that a file of the family is gone or cannot be read as it was written: its directory, its certificate, its database, or the seed its certificate pins. Nothing of such a family can serve again, and the Kernel holds all it was built from, so it earns the rebuild a damaged database earns.
+fn family_files_gone(error: &BuildError) -> bool {
+    match error {
+        BuildError::Io(io) => io.kind() == std::io::ErrorKind::NotFound,
+        BuildError::Invalid(reason) => matches!(
+            *reason,
+            "selected database missing"
+                | "bootstrap certificate missing"
+                | "bootstrap corrupt"
+                | "completed selection missing"
+        ),
+        BuildError::Generation(
+            host_runtime::generation::GenerationError::NativePayloadInvalid { .. },
+        ) => true,
+        _ => false,
+    }
 }
 
 /// The cause naming the first dimension in which `stored` differs from `running`; `None` when both name another kernel or agree on every dimension a rebuild changes.
