@@ -2549,6 +2549,10 @@ pub struct ModuleMeta {
     /// of the conversation that the note refers to.
     #[serde(default)]
     pub newest_live_block_id: Option<String>,
+    /// Whether the window of the newest committed pass holds the result of a tool that the user lists as transient and no
+    /// assistant message that answers it. The step under way is that answer then, so what it writes is kept nowhere.
+    #[serde(default, skip_serializing_if = "bool_is_false")]
+    pub transient_result_waits: bool,
     /// A digest of the id of the array's first message, as the last pass saw it that had the array from its beginning. A
     /// compaction of the host takes that message away, and an undo leaves it. The id is only compared, as those of a
     /// [`TodoPlace`].

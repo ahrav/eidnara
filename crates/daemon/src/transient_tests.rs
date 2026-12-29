@@ -6,18 +6,18 @@ use aho_corasick::AhoCorasick;
 use super::*;
 use crate::transient::{TRANSIENT_DIGEST, TransientTools};
 
-const SESSION: &str = "ses";
+pub(super) const SESSION: &str = "ses";
 /// Listed by its whole name.
-const VAULT: &str = "vault";
+pub(super) const VAULT: &str = "vault";
 /// Listed by its beginning.
 const LEDGER: &str = "mcp__made__ledger";
 
-fn listed(names: &[&str]) -> TransientTools {
+pub(super) fn listed(names: &[&str]) -> TransientTools {
     TransientTools::read(Some(&json!({ "retention": { "transient_tools": names } }))).unwrap()
 }
 
 /// Every consent under which a result is kept is on.
-fn keeping(transient_tools: TransientTools) -> DaemonConfig {
+pub(super) fn keeping(transient_tools: TransientTools) -> DaemonConfig {
     DaemonConfig {
         transient_tools,
         memory_auto_capture: true,
@@ -27,31 +27,31 @@ fn keeping(transient_tools: TransientTools) -> DaemonConfig {
 }
 
 /// A window of one harness: a turn that calls the two tools, and what the request names beside it.
-struct Turn {
+pub(super) struct Turn {
     profile: SerializerProfile,
     harness: &'static str,
     /// The member of the request that holds the rows.
     member: &'static str,
     rows: Vec<Value>,
-    /// How the summarizer is shown a result of the turn, where it is transient.
+    /// How the summarizer is shown a result of the turn, where it is transient. A call that answers an earlier one shows no command.
     shown: [&'static str; 2],
     /// The texts of the results.
     results: Vec<&'static str>,
     /// What a harness keeps of a result beside its text.
     beside: Vec<&'static str>,
     /// A later exchange of the user and the assistant, by its number.
-    later: fn(u64) -> [Value; 2],
+    pub(super) later: fn(u64) -> [Value; 2],
 }
 
-const AT_MS: u64 = 1_700_000_000_000;
+pub(super) const AT_MS: u64 = 1_700_000_000_000;
 
-fn pi_row(id: &str, message: Value) -> Value {
+pub(super) fn pi_row(id: &str, message: Value) -> Value {
     json!({ "type": "message", "id": id, "parentId": "parent", "message": message })
 }
 
 /// Pi: a failed command, a result that is a list of blocks, as a tool of an MCP server gives, and one over Pi's bound,
 /// which keeps a copy in its `details`.
-fn pi_turn() -> Turn {
+pub(super) fn pi_turn() -> Turn {
     let calls = |id: &str, call: &str, name: &str| {
         let call = json!({ "type": "toolCall", "id": call, "name": name, "arguments": { "command": "make coins" } });
         pi_row(
@@ -115,7 +115,7 @@ fn pi_turn() -> Turn {
         rows,
         shown: [
             "vault(make coins); error; bytes=43",
-            "vault(make coins); completed; bytes=39",
+            "vault; completed; bytes=39",
         ],
         results: vec![
             "error: amber lantern folds seven quiet maps",
@@ -149,7 +149,7 @@ fn later_ids(number: u64) -> [String; 2] {
 }
 
 /// OpenCode: a completed call whose output stands in its `metadata` too, a failed one, and one with an attachment.
-fn opencode_turn() -> Turn {
+pub(super) fn opencode_turn() -> Turn {
     let tool = |call: &str, name: &str, state: Value| {
         let mut state = state;
         state["input"] = json!({ "command": "make coins" });
@@ -226,7 +226,7 @@ fn opencode_turn() -> Turn {
     }
 }
 
-fn opencode_row(id: &str, role: &str, at_ms: u64, parts: Value) -> Value {
+pub(super) fn opencode_row(id: &str, role: &str, at_ms: u64, parts: Value) -> Value {
     let time = match role {
         "user" => json!({ "created": at_ms }),
         _ => json!({ "created": at_ms, "completed": at_ms + 5 }),
@@ -287,7 +287,7 @@ fn owned_turn() -> Turn {
         rows,
         shown: [
             "vault(make coins); completed; bytes=47",
-            "mcp__made__ledger(make coins); error; bytes=52",
+            "mcp__made__ledger; error; bytes=52",
         ],
         results: vec![
             "amber lantern folds seven quiet maps",
@@ -317,7 +317,7 @@ impl Turn {
         self.rows.iter().cloned().chain(later).collect()
     }
 
-    fn request(&self, exchanges: u64, tokens: u64) -> Value {
+    pub(super) fn request(&self, exchanges: u64, tokens: u64) -> Value {
         json!({
             "kind": "transform", "boundary": null, "base_revision": "test-base",
             "serializer_profile": self.profile.wire_id(), "session_id": SESSION, "render_config": "cfg0", "tool_present": true,
@@ -384,13 +384,13 @@ impl Turn {
     }
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub(super) fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// Where the needles stand below `root`, as `place: needle`: in a file's bytes or its path, and in each cell of each
 /// SQLite file, inflated too where it is deflated.
-fn found_below(root: &Path, needles: &[(String, Vec<u8>)]) -> BTreeSet<String> {
+pub(super) fn found_below(root: &Path, needles: &[(String, Vec<u8>)]) -> BTreeSet<String> {
     let search = AhoCorasick::new(needles.iter().map(|(_, bytes)| bytes)).unwrap();
     let mut found = BTreeSet::new();
     let mut look = |place: &str, bytes: &[u8]| {
@@ -422,7 +422,7 @@ fn found_below(root: &Path, needles: &[(String, Vec<u8>)]) -> BTreeSet<String> {
 }
 
 /// Calls `look` with each value of the store at `path` under `table.column`, and with a blob's inflated bytes.
-fn each_cell(path: &Path, mut look: impl FnMut(&str, &[u8])) {
+pub(super) fn each_cell(path: &Path, mut look: impl FnMut(&str, &[u8])) {
     use rusqlite::types::ValueRef;
     use std::io::Read;
     let flags = rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY;
@@ -462,13 +462,13 @@ fn each_cell(path: &Path, mut look: impl FnMut(&str, &[u8])) {
     }
 }
 
-fn store_file(data: &Path) -> PathBuf {
+pub(super) fn store_file(data: &Path) -> PathBuf {
     sqlite_store_path(data.to_str().unwrap(), DEFAULT_MODULE_ID).into()
 }
 
 /// Has the store below `data` copy each publication that a fold retains, since it drops the row once the fold is
 /// published. The copies are deflated as the rows are, and the scan reads them.
-fn copy_each_retained_publication(data: &Path) {
+pub(super) fn copy_each_retained_publication(data: &Path) {
     rusqlite::Connection::open(store_file(data))
         .unwrap()
         .execute_batch(
@@ -497,7 +497,7 @@ struct Kept {
 }
 
 /// Waits for what a pass left to do: the queue's checkpoint, the failure recorder and source capture.
-async fn settled(handler: &Handler) {
+pub(super) async fn settled(handler: &Handler) {
     source_capture_tests::settle(handler).await;
     for _ in 0..3_000 {
         if handler.tasks.is_empty() {
@@ -1374,7 +1374,7 @@ fn a_list_changed_at_the_next_bind_holds_from_there() {
 }
 
 /// The counters of source capture as `host.status` gives them to a client.
-async fn counts_in_host_status(handler: &Handler) -> Value {
+pub(super) async fn counts_in_host_status(handler: &Handler) -> Value {
     let metrics = handler.health().await.metrics.expect("context metrics");
     let report = host_runtime::HealthReport {
         status: host_runtime::HealthStatus::Ok,
@@ -1390,7 +1390,7 @@ async fn counts_in_host_status(handler: &Handler) -> Value {
 }
 
 /// The texts of the user's messages and the count of tool spans that source capture has published.
-fn published(handler: &Handler) -> (usize, usize) {
+pub(super) fn published(handler: &Handler) -> (usize, usize) {
     use kernel::source_identity::OccurrenceClass::{Messages, RawToolSpans};
     let store = handler.kernel.kernel_store().unwrap();
     let count = |class| source_capture_tests::live(&store, class).len();
@@ -1427,9 +1427,10 @@ async fn source_capture_publishes_no_unit_of_a_listed_tool() {
     no_unit.rows[1]["parts"][2]["state"]["time"].take();
     let vaults = || listed(&[VAULT, "mcp__made__*"]);
     for (case, turn, tools, left_out, kept) in [
-        ("pi", pi_turn(), vaults(), 3, (1, 0)),
+        // Two of Pi's three calls are the answers to the result ahead of them, and are counted with the results.
+        ("pi", pi_turn(), vaults(), 5, (1, 0)),
         ("pi, unlisted", pi_turn(), listed(&["other"]), 0, (1, 4)),
-        ("pi, an image", with_image, vaults(), 3, (1, 0)),
+        ("pi, an image", with_image, vaults(), 5, (1, 0)),
         ("opencode", opencode_turn(), vaults(), 3, (2, 0)),
         ("opencode, no text", no_unit, vaults(), 3, (2, 0)),
         (

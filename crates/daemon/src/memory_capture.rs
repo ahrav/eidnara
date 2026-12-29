@@ -9,6 +9,7 @@ pub(crate) mod cite;
 mod deleted;
 mod failures;
 mod head;
+mod held;
 mod native;
 mod queue_health;
 mod reading;
@@ -22,6 +23,8 @@ pub(crate) use failures::{DeleteFence, FailureMemo, is_failure_lineage};
 #[cfg(test)]
 pub(crate) use head::fixtures as head_fixtures;
 pub(crate) use head::{FrozenHead, observe_head, observe_head_in};
+pub(crate) use held::HeldFragments;
+use held::{Offered, Queue};
 #[cfg(test)]
 pub(crate) use native::CaptureWaits;
 #[cfg(test)]
@@ -2398,6 +2401,8 @@ impl HandlerCore {
     /// enqueue different text for the same message id and store scaffolding as
     /// user statements.
     ///
+    /// A transient answer ([`crate::transient`]) is no source.
+    ///
     /// Each retained fragment, headers and buffers included, and the text it is cut
     /// from are charged to `reserve` before they are copied, so detached checkpoints
     /// stay inside the scratch pool however small the fragments are. A refused charge
@@ -2435,6 +2440,7 @@ impl HandlerCore {
             let mut memo = self.capture_memo.lock().expect("capture memo mutex");
             for (index, message) in request.messages.iter().enumerate().skip(start) {
                 if message.ck.role != "assistant"
+                    || request.transient_answers.include(&message.mid)
                     || !native_role_is_a_source(index)
                     || message.ck.meta.synthetic
                     || message.ck.meta.summary
@@ -2581,6 +2587,21 @@ impl HandlerCore {
         let Ok(offered) = <Vec<OfferedMessage>>::deserialize(received) else {
             return invalid_params_error("memory.capture requires messages");
         };
+        let tools = binding.config.transient_tools.clone();
+        // A fragment that has to wait for a pass outlives the request, so it has a charge of its own.
+        let mut charges = Vec::with_capacity(offered.len());
+        for message in &offered {
+            charges.push(if tools.is_empty() {
+                None
+            } else {
+                let bytes = message.text.len() + message.lead.len() + message.tail.len();
+                let Some(charge) = reserve.try_reserve(bytes + std::mem::size_of::<Offered>())
+                else {
+                    return crate::resident_capacity_error();
+                };
+                Some(charge)
+            });
+        }
         let (messages, beside): (Vec<CaptureMessage>, Vec<OfferedBeside>) =
             offered.into_iter().map(OfferedMessage::split).unzip();
         let sizes = beside
@@ -2618,9 +2639,13 @@ impl HandlerCore {
         let Some(store) = self.store() else {
             return store_unavailable_error();
         };
-        let project = capture_project(&binding);
-        let harness = binding.harness.clone();
+        let queue = Queue {
+            project: capture_project(&binding),
+            harness: binding.harness.clone(),
+            session,
+        };
         let gate = Arc::clone(&self.capture_commit_gate);
+        let held = Arc::clone(&self.held_fragments);
         let consent = self
             .capture_consent
             .for_session(&binding.config.session_keys);
@@ -2633,11 +2658,11 @@ impl HandlerCore {
         kernel_routes::blocking(move || {
             // The first local is dropped last, behind the copies that the charge is for.
             let _charge = charge;
-            let offered = messages.into_iter().zip(beside);
+            let offered = messages.into_iter().zip(beside).zip(charges);
             // A look can last, so it stands ahead of the gate that a deletion waits for.
             let word = word_for_a_hand_in(&consent);
             let deleted = gate.lock().unwrap_or_else(PoisonError::into_inner);
-            if deleted.contains(&session) {
+            if deleted.contains(&queue.session) {
                 return respond(json!({"state":"accepted","jobs":[]}));
             }
             let read_from = match word {
@@ -2647,29 +2672,21 @@ impl HandlerCore {
                 }
                 _ => return word.refusal(),
             };
+            let mut offered: Vec<Offered> = offered
+                .map(|((message, beside), charge)| Offered {
+                    message,
+                    beside,
+                    _charge: charge,
+                })
+                .filter(|offered| read_from.takes(offered.beside.said_at_ms))
+                .collect();
+            if !tools.is_empty() {
+                let mut held = held.lock().unwrap_or_else(PoisonError::into_inner);
+                offered = held.sort(channel, &queue, &tools, offered);
+            }
             let mut accepted = Vec::new();
-            for (message, beside) in offered {
-                if !read_from.takes(beside.said_at_ms) {
-                    continue;
-                }
-                match store.enqueue_memory_capture_fragment(
-                    CaptureSource {
-                        project: &project,
-                        harness: &harness,
-                        session_id: &session,
-                        message_id: &message.id,
-                        role: match message.role {
-                            CaptureRole::User => "user",
-                            CaptureRole::Assistant => "assistant",
-                        },
-                        text: &message.text,
-                    },
-                    BesideFragment {
-                        lead: &beside.lead,
-                        tail: &beside.tail,
-                    },
-                    now_ms(),
-                ) {
+            for offered in &offered {
+                match offered.enqueue(&store, &queue) {
                     Ok(CaptureEnqueue::Accepted { job_id, .. }) => accepted.push(job_id),
                     Ok(CaptureEnqueue::Full) => {
                         return respond(json!({"state":"queue_full","accepted":accepted}));

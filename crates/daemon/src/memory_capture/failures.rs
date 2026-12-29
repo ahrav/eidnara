@@ -27,7 +27,8 @@
 //! supersedes it, and a later unmarked result rewrites it as resolved.
 //!
 //! A result of a tool that the route lists as transient
-//! ([`crate::transient`]), by the name that the result itself has, is none
+//! ([`crate::transient`]), by the name that the result itself has, and one of
+//! a call that stands in the model's answer to such a result, is none
 //! that is read here: a marked one writes no row and is counted as left out,
 //! and an unmarked one resolves none while the tool is listed.
 //!
@@ -1551,8 +1552,18 @@ impl HandlerCore {
         let mut considered = command_results(&request.messages, native)?;
         let tools = &binding.config.transient_tools;
         let mut left_out = 0;
+        // A command that stands in a transient answer is one of its arguments.
+        let answers = (request.messages.iter())
+            .filter(|message| request.transient_answers.include(&message.mid));
+        let withheld: HashSet<&str> = answers
+            .flat_map(|message| message.ck.content())
+            .filter_map(|block| match block.kind() {
+                BlockKind::ToolCall { id, .. } => Some(execution_id(block, id)),
+                _ => None,
+            })
+            .collect();
         considered.retain(|candidate| {
-            if !tools.matches(candidate.result_of) {
+            if !tools.matches(candidate.result_of) && !withheld.contains(candidate.call) {
                 return true;
             }
             // By the harness's mark alone: a count by the text would tell of it.

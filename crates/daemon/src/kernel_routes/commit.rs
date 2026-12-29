@@ -54,7 +54,9 @@
 //! asserted class above the derivation answers `class_over_declared`; a Kernel admission refusal, a
 //! reporter taint other than `user_inferred` on a decision the user stated or approved, or a route
 //! of another harness than `cli` whose memory is off answers `admission_policy`; an identity reused
-//! with different bytes answers `operation_key_reused`. Each refusal writes nothing, and a preview
+//! with different bytes answers `operation_key_reused`; and any commit but the user's own mark and an erase, while the
+//! newest committed window of the session holds a transient result that no message answers, `unsupported_retention`,
+//! whatever it holds. Each refusal writes nothing, and a preview
 //! answers the same name its commit would. The route's refusal comes ahead of the receipt lookup.
 //!
 //! This route is the validator for plugin-written disputes. Other callers of
@@ -139,6 +141,18 @@ struct CommitRequest {
     /// recorded. Refused for every other operation kind.
     #[serde(default)]
     preview: bool,
+}
+
+impl CommitRequest {
+    /// Whether the model's words can stand in the commit. The user's own mark is a disposition under the source kind
+    /// `user`, and an erase takes words away. Every other commit is a write of the memory tool, a dispute with the path
+    /// that it cites among them, also where a revised memory gives it another source kind.
+    fn is_the_models_own(&self) -> bool {
+        let is_disposition = |operation: &Operation| operation.disposition().is_some();
+        let is_mark = self.source_kind == "user" && self.operations.iter().all(is_disposition);
+        let is_erase = (self.operations.iter()).any(|operation| operation.erase().is_some());
+        !is_mark && !is_erase
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -1518,6 +1532,10 @@ impl HandlerCore {
             Ok(bound) => bound,
             Err(outcome) => return outcome,
         };
+        // Ahead of each check of what the commit holds, and of the receipt, so the answer tells nothing of either.
+        if parsed.is_the_models_own() && self.transient_result_waits(&session_id) {
+            return state_only(KernelOutcome::invalid(InvalidReason::UnsupportedRetention));
+        }
         if parsed.operations.len() > MAX_OPERATIONS {
             return crate::invalid_params_error(format!(
                 "{OPERATION} carries at most {MAX_OPERATIONS} operations"

@@ -1890,7 +1890,8 @@ repository.
 
 - State: in force from 2026-12-26.
 - Choice: the line of a tool result that the summarizer reads shows the command of a shell call without a description,
-  up to its first 140 characters. A call that stands on a message without its result shows none.
+  up to its first 140 characters, unless the call is part of a transient answer. A call that stands on a message
+  without its result shows none.
 - Reason: Pi's shell calls have no description, and those recorded from OpenCode 1.19.0 have none either. The
   summarizer read "TC: bash" and the output, so a summary could say what was built, deployed or started only where the
   output or the agent's own words said it. Pi's own compaction shows its summarizer the whole call.

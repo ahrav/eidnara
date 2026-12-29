@@ -779,6 +779,10 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
                 return renderCommit(action, probe, [target]);
             }
             const refusal = isAvailable(probe) ? "available" : stateKey(probe.state);
+            // Whatever the call names, no write is taken beside a transient result.
+            if (refusal === "invalid:unsupported_retention") {
+                return renderCommit(action, probe, [target]);
+            }
             if (
                 refusal === "invalid:admission_policy" ||
                 refusal === "unavailable:outcome_unknown"

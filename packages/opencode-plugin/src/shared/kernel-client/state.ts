@@ -43,6 +43,7 @@ export const INVALID_REASONS = [
     "upload_not_found",
     "ingestion_fail_closed",
     "artifact_unusable",
+    "unsupported_retention",
     "internal",
 ] as const;
 export type DaemonInvalidReason = (typeof INVALID_REASONS)[number];
@@ -67,7 +68,8 @@ export type MemoryState =
     | ({ kind: "abstained" } & LagFacts)
     | { kind: "unavailable"; reason: UnavailableReason }
     | { kind: "conflict"; reason: ConflictReason }
-    | { kind: "invalid"; reason: InvalidReason }
+    /** `path` names the daemon's path that refused, which `unsupported_retention` alone gives. */
+    | { kind: "invalid"; reason: InvalidReason; path?: "memory_write" }
     | { kind: "disabled"; sources?: readonly MemoryOffSource[] }
     | { kind: "cancelled" };
 
@@ -214,6 +216,9 @@ export const MEMORY_STATE_GUIDANCE = {
     },
     "invalid:artifact_unusable": {
         tool: "The artifact is not live or holds a secret the redactor cannot rewrite.",
+    },
+    "invalid:unsupported_retention": {
+        tool: "Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.",
     },
     "invalid:internal": {
         tool: "Memory hit an internal error; see the plugin log.",

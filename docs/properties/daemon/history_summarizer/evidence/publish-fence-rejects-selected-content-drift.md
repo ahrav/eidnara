@@ -197,4 +197,7 @@ Dependencies:
 - Conclusion: resolved with answer: the fence is silent on such an edit by
   design, since the daemon keeps nothing to compare it with. The summary can hold
   a stale status or size, or name the result with the call that it answered
-  before. The call's own block keeps its digest, so an edit of that is seen.
+  before. The call's own block keeps its digest, so an edit of that is seen. Since
+  #2073 the same holds of a transient answer: its text, its reasoning and its calls
+  have the fixed word, and the chunk fingerprint counts no byte of them
+  (`crates/daemon/src/transient_answer_tests.rs#a_fold_over_a_transient_answer_is_shown_its_size_and_its_tools_alone`).

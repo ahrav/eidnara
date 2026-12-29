@@ -158,6 +158,30 @@ describe("executeEidnaraMemory", () => {
         );
     });
 
+    test("a write beside a transient result prints one sentence, whatever it names", async () => {
+        const { kernel, client } = harness();
+        kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });
+        kernel.seedDecision({ object_id: "mem_b", decision_kind: "NAMING", summary: "B." });
+        const writes: [EidnaraMemoryAction, EidnaraMemoryArgs][] = [
+            ["create", { category: "NAMING", content: "C." }],
+            ["revise", { objectId: "mem_a", content: "D." }],
+            ["merge", { objectIds: ["mem_a", "mem_b"], content: "E." }],
+            ["archive", { objectId: "mem_a" }],
+            ["archive", { objectId: "mem_never" }],
+        ];
+        for (const [action, args] of writes) {
+            kernel.nextCommitState = {
+                kind: "invalid",
+                reason: "unsupported_retention",
+                path: "memory_write",
+            };
+            expect(await run(client, action, args, `call-${action}`)).toBe(
+                "Error: Nothing was written, because this request holds the result of a tool whose results the user's configuration keeps out of Eidnara; answer first, then make the write in a later turn and leave out everything that this result told you.",
+            );
+        }
+        expect(kernel.liveRows()).toHaveLength(2);
+    });
+
     test("a redelivered merge lists every retired target alongside the survivor", async () => {
         const { kernel, client } = harness();
         kernel.seedDecision({ object_id: "mem_a", decision_kind: "NAMING", summary: "A." });

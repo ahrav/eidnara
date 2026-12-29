@@ -868,7 +868,13 @@ impl HandlerCore {
                 && !message.meta.synthetic
                 && !message.meta.summary
         })?;
-        let calls = &request.messages[opener + 1..];
+        // Of a call that stands in a transient answer no argument is read.
+        let answers = &request.transient_answers;
+        let rows = request.messages.iter().zip(native).skip(opener + 1);
+        let (calls, rows): (Vec<_>, Vec<_>) = rows
+            .filter(|(message, _)| !answers.include(&message.mid))
+            .map(|(message, row)| (Arc::clone(message), Arc::clone(row)))
+            .unzip();
         if calls.is_empty() {
             return None;
         }
@@ -881,7 +887,7 @@ impl HandlerCore {
         if named.is_empty() {
             return None;
         }
-        let paths = used_by_calls(project.root(), calls, &native[opener + 1..], &named);
+        let paths = used_by_calls(project.root(), &calls, &rows, &named);
         let made_at_ms = request.messages[opener].ck.meta.created_at_ms;
         (!paths.is_empty()).then_some(Observed {
             paths,

@@ -1592,8 +1592,11 @@ says so.
   does not keep, as the README's section [Configuration](../README.md#configuration) describes. This is no part of
   the contract, and no request or answer of it names such a tool. The daemon writes neither the text of such a result
   nor a digest of it under the data root, into a log or into a temporary file; it can keep a token count or byte
-  count of the result, and it keeps the call with its arguments as it keeps any call. What it stored before the tool
-  was named stays, and the harness's own transcript is outside the store.
+  count of the result, and it keeps the call with its arguments as it keeps any call, unless the call is part of a
+  transient answer, the model's first answer to a request that carried such a result. What it stored before the tool
+  was named stays, and the harness's own transcript is outside the store. The same holds of the model's first answer to
+  a request that carried the result. A later message, a later tool call or a summary of the harness's own that repeats
+  the content is kept as any text is.
 - On builds that support it, an operator deletes the memory of one workspace with
   `eidnara-host workspace delete-memory`, as [Deleting one project's
   memory](../README.md#deleting-one-projects-memory) describes. It is not an operation of this contract and works even

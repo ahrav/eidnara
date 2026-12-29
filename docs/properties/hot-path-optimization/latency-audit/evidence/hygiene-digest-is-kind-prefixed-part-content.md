@@ -132,7 +132,9 @@ anchors above identify each branch.
   none of the result may.
 - Missing evidence: None.
 - Conclusion: resolved with answer: a test of the formula leaves transient
-  results out and expects the fixed word for them.
+  results out and expects the fixed word for them. Since #2073 it leaves out the
+  blocks of a transient answer too: they have the fixed word, and a text counts
+  what its tag row counts, a call nothing.
 
 ### Q: Does the bounded memo preserve measurements and account for retention?
 

@@ -1450,6 +1450,13 @@ fn text_parts<'a>(message: &FlatMessage<'a>) -> Vec<(String, Option<(&'a str, us
         .blocks
         .iter()
         .filter_map(|block| match block.wire.kind() {
+            BlockKind::Text { .. } if block.transient => {
+                let shown = block
+                    .shown_text(message.blocks.iter().copied())
+                    .into_owned();
+                (!shown.is_empty()).then_some((shown, None))
+            }
+            BlockKind::Media(_) if block.transient => None,
             BlockKind::Text { text } => {
                 let cleaned = if message.role == "user" {
                     clean_user_text(text)
@@ -1498,7 +1505,7 @@ fn has_meaningful_user_text(message: &FlatMessage<'_>) -> bool {
         .any(|(text, _)| !text.is_empty() && !is_system_directive(text))
 }
 
-/// `tool_parts` returns summaries and result digests in block order; each tuple's boolean marks a result digest ([`crate::tool_outcome::digest`]). A result's call comes from `pairs`, and `digest_call` renders it. With `bare_calls`, a call paired with no result in its own message contributes its summary.
+/// `tool_parts` returns summaries and result digests in block order; each tuple's boolean marks a result digest ([`crate::tool_outcome::digest`]). A result's call comes from `pairs`, and `digest_call` renders it. With `bare_calls`, a call paired with no result in its own message contributes its summary. Each call of a transient answer does, by its tool's name alone.
 fn tool_parts(
     message: &FlatMessage<'_>,
     pairs: &crate::tool_outcome::ToolPairs<'_>,
@@ -1509,9 +1516,10 @@ fn tool_parts(
     for block in &message.blocks {
         match block.wire.kind() {
             BlockKind::ToolCall { name, input, .. }
-                if bare_calls && !pairs.answered_in_message.contains(block.id.as_str()) =>
+                if block.transient
+                    || (bare_calls && !pairs.answered_in_message.contains(block.id.as_str())) =>
             {
-                parts.push((format_tool_summary(name, input), false));
+                parts.push((format_tool_summary(name, block.kept_input(input)), false));
             }
             BlockKind::ToolResult {
                 tool_name, output, ..
@@ -1539,7 +1547,10 @@ fn tool_pairs(blocks: &[FlatBlock]) -> crate::tool_outcome::ToolPairs<'_> {
                 .filter(|block| !block.synthetic)
                 .map(|block| {
                     let part = match block.wire.kind() {
-                        BlockKind::ToolCall { name, input, .. } => ToolBlock::Call { name, input },
+                        BlockKind::ToolCall { name, input, .. } => ToolBlock::Call {
+                            name,
+                            input: block.kept_input(input),
+                        },
                         BlockKind::ToolResult { .. } => ToolBlock::Result,
                         _ => ToolBlock::Other,
                     };

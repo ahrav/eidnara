@@ -198,7 +198,7 @@ use crate::metered_decode::RAW_VALUE_TOKEN;
 use crate::metered_decode::{
     DecodeFailure, Refusal, ResidentMeter, decode_metered, footprint_floor_exceeds,
 };
-use crate::transient::TransientTools;
+use crate::transient::{TransientAnswers, TransientTools};
 use host_runtime::{BlockingWorkFailed, CancelSignal};
 
 use crate::transform_unit::{
@@ -2143,6 +2143,7 @@ impl TransformRequest {
                     .map_or(0, String::capacity),
             )
             .saturating_add(self.prior_conversation_key.capacity())
+            .saturating_add(self.transient_answers.heap_bytes())
             // `Revision` hides its `String`; `Revision::parse` builds it with `to_owned`, so its
             // capacity equals its length.
             .saturating_add(
@@ -3115,6 +3116,7 @@ pub struct HandlerCore {
     block_order: Arc<block_order::Judging>,
     capture_commit_gate: Arc<memory_capture::CommitGate>,
     capture_memo: Arc<Mutex<memory_capture::CaptureCheckpointMemo>>,
+    held_fragments: Arc<Mutex<memory_capture::HeldFragments>>,
     named_files: Arc<named_files::NamedFiles>,
     /// The tool calls each session's failure recorder has judged, and the
     /// sessions whose recorder task runs.
@@ -3827,6 +3829,8 @@ impl HistorySummarizerProducerFactory for MissingProducerFactory {
 /// What a pass hands from the pre-transform checks to its store work: everything the checks
 /// produced, owned.
 struct PassIntake {
+    /// What the window door of capture takes once the pass has committed.
+    checkpoint: Option<memory_capture::CaptureCheckpoint>,
     store: Arc<MemoryStore>,
     parsed: TransformRequest,
     binding: SessionBinding,
@@ -4389,6 +4393,7 @@ impl Handler {
             after_pass_jobs: Arc::default(),
             contradiction_candidates: Arc::default(),
             capture_memo: Arc::new(Mutex::new(memory_capture::CaptureCheckpointMemo::default())),
+            held_fragments: Arc::default(),
             named_files: Arc::default(),
             failure_memo: Arc::new(Mutex::new(memory_capture::FailureMemo::default())),
             session_resolver: Arc::new(MissingSessionResolver),
@@ -5046,6 +5051,7 @@ impl Handler {
             after_pass_jobs: Arc::default(),
             contradiction_candidates: Arc::default(),
             capture_memo: Arc::new(Mutex::new(memory_capture::CaptureCheckpointMemo::default())),
+            held_fragments: Arc::default(),
             named_files: Arc::default(),
             failure_memo: Arc::new(Mutex::new(memory_capture::FailureMemo::default())),
             session_resolver,
@@ -5546,6 +5552,7 @@ impl HandlerCore {
     /// Final binding closure removes the route and evicts process-local session state.
     fn unbind_route(&self, channel: RouteHandle) {
         self.remove_note_evaluator_registrations_for_channel(channel);
+        self.held_fragments().end_route(channel);
         // Artifact uploads are keyed by route, not session, so the route's
         // upload goes whether or not a sibling route keeps the session bound.
         self.kernel.uploads().discard(channel);
@@ -5579,6 +5586,11 @@ impl HandlerCore {
             self.purge_session_state(&session, "route_teardown");
             self.release_c_heap_when_due();
         }
+    }
+
+    fn held_fragments(&self) -> std::sync::MutexGuard<'_, memory_capture::HeldFragments> {
+        let held = self.held_fragments.lock();
+        held.unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn release_c_heap_when_due(&self) {
@@ -5628,6 +5640,7 @@ impl HandlerCore {
             .expect("boundary token cache mutex")
             .remove(session);
         tail_hygiene::hygiene_memos().remove_session(session);
+        self.held_fragments().end_session(session);
         // A route can close right after its last transform, before that
         // transform's detached checkpoint has run. Only deletion retires the
         // memo; a closed session's admitted text still awaits a later harness.
@@ -8047,6 +8060,14 @@ impl HandlerCore {
         }
     }
 
+    /// Whether the step under way in `session` answers a transient result, by its newest committed window
+    /// ([`memory_store::ModuleMeta::transient_result_waits`]). A state that cannot be read shows none.
+    pub(crate) fn transient_result_waits(&self, session: &str) -> bool {
+        let store = self.store();
+        let meta = store.and_then(|store| store.load_meta(session).ok());
+        meta.is_some_and(|meta| meta.transient_result_waits)
+    }
+
     fn handle_todo_state_set_value(
         &self,
         channel: RouteHandle,
@@ -8077,6 +8098,12 @@ impl HandlerCore {
             Some(store) => store,
             None => return store_unavailable_error(),
         };
+        // The list is an argument of a call that stands in a transient answer.
+        if self.transient_result_waits(&session_id)
+            || (self.held_fragments()).is_of_an_answer(&session_id, owner_message_id)
+        {
+            return respond(json!({ "ok": true }));
+        }
         match store.set_todo_state(&session_id, &normalized, owner_message_id, &state_hash) {
             Ok(TodoStateSetOutcome::Updated { .. }) | Ok(TodoStateSetOutcome::Noop) => {
                 respond(json!({ "ok": true }))
@@ -10661,6 +10688,17 @@ impl HandlerCore {
         // run after a commit read the store again.
         let pass_state_load_started_at = Instant::now();
         let pass_load = store.load_meta(&parsed.session_id);
+        parsed.transient_answers =
+            match TransientAnswers::in_window(&store, &parsed, pass_load.as_ref().ok()) {
+                Ok(answers) => answers,
+                Err(error) => {
+                    let error = transform::TransformError::Store(error);
+                    return PreparedOutcome::Error {
+                        code: error.code().to_string(),
+                        message: error.to_string(),
+                    };
+                }
+            };
         let pass_state_load_ms = pass_state_load_started_at.elapsed().as_secs_f64() * 1_000.0;
         let permit = match self.acquire_unit_permit().await {
             Ok(permit) => permit,
@@ -10672,13 +10710,17 @@ impl HandlerCore {
         // learns a fragment only once the store accepted it, so a checkpoint
         // that never runs replays on the next sync. A drain answers `pending`
         // for this project until the checkpoint has run.
-        if let Some(checkpoint) = self.capture_checkpoint(
+        let mut checkpoint = self.capture_checkpoint(
             Arc::clone(&store),
             &binding,
             &parsed,
             parsed.messages.len(),
             entry.meter.reserve(),
-        ) {
+        );
+        // On a route with a transient tool no message is a source until a pass that holds it has committed.
+        if parsed.transient_tools.is_empty()
+            && let Some(checkpoint) = checkpoint.take()
+        {
             self.spawn_tracked_task(checkpoint.run());
         }
         // A command result the window holds is recorded when it reports a
@@ -10698,15 +10740,23 @@ impl HandlerCore {
         // The pass leaves the configured documents it reads for its prompt here, and capture takes them once the response is built.
         let document_reads = (consents && binding.config.inject_docs)
             .then(|| Arc::new(project_docs::DocumentReads::default()));
-        let capture = consents.then(|| source_capture::Offer {
-            profile: serializer_profile,
-            session_id: parsed.session_id.clone(),
-            project: binding.kernel_project.clone(),
-            window: parsed.native_messages.clone().unwrap_or_default(),
-            epoch: self.source_capture.epoch(),
-            documents: document_reads.clone(),
-            candidates: binding.config.contradiction_candidates_enabled,
-            transient_tools: binding.config.transient_tools.clone(),
+        let capture = consents.then(|| {
+            let window = parsed.native_messages.clone().unwrap_or_default();
+            let (window, left_out) = parsed.transient_answers.cut_from(window);
+            let transient_tools = binding.config.transient_tools.clone();
+            let path = source_capture::Count::TransientSourceCapture;
+            self.source_capture
+                .leave_out(path, &transient_tools, left_out);
+            source_capture::Offer {
+                profile: serializer_profile,
+                session_id: parsed.session_id.clone(),
+                project: binding.kernel_project.clone(),
+                window,
+                epoch: self.source_capture.epoch(),
+                documents: document_reads.clone(),
+                candidates: binding.config.contradiction_candidates_enabled,
+                transient_tools,
+            }
         });
         // Read after the lane wait, so a preceding pass's first-pass settlement is visible. A
         // route unbound or rebound during the waits no longer holds the resolved binding; the
@@ -10720,6 +10770,7 @@ impl HandlerCore {
             .unwrap_or_else(|| BindingAuthority::detached(&binding));
         let charges: Arc<[host_runtime::wire::ByteCharge]> = entry.meter.take_charges().into();
         let intake = PassIntake {
+            checkpoint,
             store,
             parsed,
             binding,
@@ -10862,6 +10913,7 @@ impl HandlerCore {
             intake.derived = snapshots.lease_derived(&intake.parsed.session_id);
             intake.snapshot_generation = snapshots.begin(&intake.parsed.session_id);
         }
+        let checkpoint = intake.checkpoint.take();
         // Told here, since a pass can be refused or fail ahead of its summarizer step.
         self.end_retired_wrapup_run(&intake.parsed.session_id);
         let (env, start) = match self.start_transform_pass(intake) {
@@ -10874,6 +10926,13 @@ impl HandlerCore {
         };
         if let Some(observed) = &env.named_files {
             self.keep_named_files(&env.binding, observed, env.pass_now);
+        }
+        // A window that is passed through as it came is not the session's.
+        if !env.parsed.transient_tools.is_empty() && pass.result.response.action != "PASSTHROUGH" {
+            if let Some(checkpoint) = checkpoint {
+                self.spawn_tracked_task(checkpoint.run());
+            }
+            self.queue_shown_fragments(&env.binding, &env.parsed);
         }
         if !env.parsed.is_subagent {
             self.look_at_the_switch(&env.binding);
@@ -11110,6 +11169,7 @@ impl HandlerCore {
         intake: PassIntake,
     ) -> Result<(PassEnv, PassStart), PreparedOutcome> {
         let PassIntake {
+            checkpoint: _,
             held,
             store,
             mut parsed,
@@ -14793,6 +14853,21 @@ impl HandlerCore {
             return invalid_params_error("eidnara_note arguments must be an object");
         };
         let args = &args;
+        let action = string_arg(args, "action")
+            .or_else(|| non_empty_string_arg(args, "content").map(|_| "write"))
+            .unwrap_or("read");
+        let is_mutation = matches!(action, "write" | "update" | "dismiss");
+        // Ahead of each check of what the note holds, and of the receipt, so the answer tells nothing of either.
+        if is_mutation
+            && let Ok(binding) = self.facade_binding(channel)
+            && self.transient_result_waits(&binding.session)
+        {
+            return tool_error_result(format!(
+                "Error: unsupported_retention ({}). {}",
+                transient::NOTE_WRITE,
+                transient::REFUSED_WRITE
+            ));
+        }
         if let Err(error) = validate_string_cap(args, "content", MAX_NOTE_CONTENT_BYTES)
             .and_then(|_| validate_string_cap(args, "surface_condition", MAX_SHORT_FIELD_BYTES))
             .and_then(|_| validate_string_cap(args, "compiled_provider", 128))
@@ -14801,10 +14876,6 @@ impl HandlerCore {
         {
             return tool_error_result(format!("Error: {error}."));
         }
-        let action = string_arg(args, "action")
-            .or_else(|| non_empty_string_arg(args, "content").map(|_| "write"))
-            .unwrap_or("read");
-        let is_mutation = matches!(action, "write" | "update" | "dismiss");
         let facade_scope = match self
             .resolve_facade_scope(channel, Some(args), "notes", is_mutation)
             .await
@@ -20298,8 +20369,11 @@ fn cached_boundary_messages<'a>(
                         arc_id: block.arc_id.clone(),
                         original_token_count,
                         original: Arc::clone(&block.bytes),
-                        text: std::borrow::Cow::Borrowed(block.text()),
+                        text: block.shown_text(
+                            projection.blocks[block_ranges[message.mid.as_str()].clone()].iter(),
+                        ),
                         rendered: None,
+                        withheld: block.transient,
                         ignored: false,
                     }
                 })
@@ -20322,7 +20396,7 @@ fn sel_kind_for_flat(block: &crate::wire::FlatBlock, outcome: Option<Arc<str>>) 
         "tool_call" => SelKind::ToolCall {
             name: block.name.clone().unwrap_or_default(),
             input: std::borrow::Cow::Borrowed(match block.wire.kind() {
-                crate::wire::BlockKind::ToolCall { input, .. } => input,
+                crate::wire::BlockKind::ToolCall { input, .. } => block.kept_input(input),
                 _ => &Value::Null,
             }),
         },
@@ -21122,6 +21196,8 @@ mod tests {
     mod source_recovery_tests;
     #[path = "tool_vocabulary_tests.rs"]
     mod tool_vocabulary_tests;
+    #[path = "transient_answer_tests.rs"]
+    mod transient_answer_tests;
     #[path = "transient_tests.rs"]
     mod transient_tests;
     #[path = "unknown_shape_tests.rs"]
@@ -21729,6 +21805,7 @@ mod tests {
                         text: original.clone().into(),
                         original: Arc::from(original),
                         rendered: None,
+                        withheld: false,
                         ignored: false,
                     }],
                 }
@@ -21959,6 +22036,7 @@ mod tests {
                                 original: Arc::from(block.bytes.to_string()),
                                 text: block.text().to_string().into(),
                                 rendered: None,
+                                withheld: false,
                                 ignored: false,
                             })
                             .collect(),
@@ -22589,6 +22667,7 @@ mod tests {
                 text: "x".repeat(400).into(),
                 original_token_count: tokenizer::estimate_tokens(&"x".repeat(400)),
                 rendered: None,
+                withheld: false,
                 ignored: false,
             }],
         }];
@@ -22625,6 +22704,7 @@ mod tests {
             text: text.to_string().into(),
             original_token_count: tokenizer::estimate_tokens(text),
             rendered: None,
+            withheld: false,
             ignored: false,
         };
         let mut messages = Vec::new();
