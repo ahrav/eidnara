@@ -50,7 +50,7 @@ export function assertRunRootMaskable(runRoot: string, shared: readonly string[]
 }
 
 /** `out` with its existing ancestor resolved through symlinks, as the sandbox will see it once it exists. */
-function realRunRoot(out: string): string {
+export function realRunRoot(out: string): string {
     const missing: string[] = [];
     let dir = out;
     while (!existsSync(dir)) {

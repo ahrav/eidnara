@@ -9,6 +9,7 @@ import { join } from "node:path";
 import { ConverseStreamCommand } from "@aws-sdk/client-bedrock-runtime";
 import { canonicalJson } from "../canonical-json";
 import { waitFor } from "../harness-primitives";
+import { waitForSearchCaughtUp } from "../rust-runner/payload-host";
 import { memoryBlock, storedStatements } from "../standing-rules";
 import { type Arm, type ArmContext, type ArmSpec, armRoot, makeArm } from "./arms";
 import { CommandArm } from "./command-arm";
@@ -27,7 +28,7 @@ import { type HarnessFile, MEANS, parseHarness, parseInputs, programOf } from ".
 import { type KeyedRow, rowText } from "./keyed-log";
 import { procStats } from "./procs";
 import { claimRunDir } from "./run-dir";
-import { checkRunRoot, programDirs, runsEidnara, sharedKeep } from "./sandbox";
+import { checkRunRoot, programDirs, realRunRoot, runsEidnara, sharedKeep } from "./sandbox";
 import { digestsOf, readWorkflow, sha256, type Workflow, type WorkflowTurn } from "./workflow";
 import { initRepo, type Turn, writeRepo } from "./world";
 
@@ -341,6 +342,12 @@ async function live({ arm, calls }: LivingArm, key: string, turn: Turn, deadline
     // While memory is on, the capture queue takes the user's message of every turn that reached the model.
     const isQueued = arm.spec.memory === "eidnara" && arm.main.mainTurn(key) !== undefined;
     await settled({ arm, calls }, isQueued ? done + 1 : 0);
+    // On the production route a search reads an index that trails the store. The next step, and the turn's own upkeep,
+    // are read once it has caught up. The wait throws at its limit, which ends the run.
+    if (isQueued && arm.ctx.productionSearchManifest) {
+        const { host, identity } = daemonOf(arm);
+        await waitForSearchCaughtUp(host, identity.project_root, identity.session, SETTLE_MS);
+    }
     return result;
 }
 
@@ -501,6 +508,11 @@ export interface WorkTurn {
     estimatedInputTokens: number;
     /** The product's own model calls behind the turn, which stand in no row of the record. */
     productCalls: number;
+    /**
+     * Their tokens, the input with what each call read from a cache and wrote to one. A figure that never arrived adds
+     * nothing, and the sums are then a lower bound.
+     */
+    productTokens: { tokens_in: number; tokens_out: number; lower_bound: boolean };
 }
 
 /** What one arm of a run did, beside its record. */
@@ -542,17 +554,25 @@ async function workTurn(
         throw new Error(`history turn ${id} reached no request of the agent`);
     arm.logTurn({ ...at, user, answer });
     const sent = calls.filter(({ caller }) => caller === "main_scripted");
+    const total = (figures: (number | null)[]) =>
+        figures.reduce<number>((all, figure) => all + (figure ?? 0), 0);
     const sum = (of: "requestBytes" | "estimatedInputTokens") =>
-        sent.reduce((total, call) => total + call[of], 0);
+        total(sent.map((call) => call[of]));
+    const own = calls.filter((call) => call.turn === id).map(modelCall);
+    const product = own.filter(({ owner }) => owner === "product");
+    const read = product.flatMap((call) => [call.tokens_in, call.cache_read, call.cache_write]);
+    const written = product.map(({ tokens_out }) => tokens_out);
     return {
         turn: id,
         requests: sent.length,
         requestBytes: sum("requestBytes"),
         estimatedInputTokens: sum("estimatedInputTokens"),
-        productCalls: calls
-            .filter((call) => call.turn === id)
-            .map(modelCall)
-            .filter(({ owner }) => owner === "product").length,
+        productCalls: product.length,
+        productTokens: {
+            tokens_in: total(read),
+            tokens_out: total(written),
+            lower_bound: [...read, ...written].includes(null),
+        },
     };
 }
 
@@ -773,6 +793,9 @@ export const binaryDigest = (path: string): BinaryDigest => ({
     sha256: createHash("sha256").update(readFileSync(path)).digest("hex"),
 });
 
+/** The longest data root of the daemon's fixture, whose control socket stands in it. */
+const MAX_ROOT_BYTES = 82;
+
 /**
  * The caller's values as they stand at the start, held to what the forms of the run's files can state. A run of record
  * is held to its sandbox and its route too, and a sandboxed run's root to what the arms can read.
@@ -792,6 +815,17 @@ function taken(given: Comparison): Comparison {
     if (given.stated?.kind && !(given.sandbox && given.productionSearchManifest))
         throw new Error("a run of record has the sandbox and the production search route");
     if (given.sandbox) checkRunRoot(given.dir, keepOf(comparison));
+    const roots = specsOf(comparison)
+        .filter(runsEidnara)
+        .map(({ memory }) => `/arms/${harnesses.length - 1}-fresh-${memory}/host-data`.length);
+    const [bytes, room] = [
+        Buffer.byteLength(realRunRoot(given.dir)),
+        MAX_ROOT_BYTES - Math.max(0, ...roots),
+    ];
+    if (roots.length > 0 && bytes > room)
+        throw new Error(
+            `--out is ${bytes} bytes long, and an arm with Eidnara has room for ${room}. Nothing was started.`,
+        );
     return comparison;
 }
 

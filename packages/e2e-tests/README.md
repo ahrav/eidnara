@@ -204,9 +204,10 @@ manifest and a record for each harness, age and means in the form of `docs/evalu
 `eval_runner compare-score` reads. Each record's head says under `run` what its arm lived: whether the sandbox stood,
 the search route and what the daemon reported of it, how many distinct texts its memory serves to a search, and what
 each turn of history sent. Beside it stands `work.json`: for each arm the count of tasks with no answer, whether
-Eidnara stored a memory, the state of the daemon's fused search route, and what each turn of history sent. A task's
-turn is stopped at its deadline and recorded as censored. Of the other budgets that a record states the driver enforces
-the context window alone. A comparison of record is run by `eval:compare`, below.
+Eidnara stored a memory, the state of the daemon's fused search route, and what each turn of history sent and the
+product's calls behind it, with their tokens. A task's turn is stopped at its deadline and recorded as censored. Of the
+other budgets that a record states the driver enforces the context window alone. The test removes what the driver leaves.
+A comparison of record is run by `eval:compare`, below.
 
 ## Prerequisites and skipping
 
@@ -562,11 +563,14 @@ and seed and starts nothing. Run reports stay outside the repository.
 `bun run eval:compare` makes one run of the comparison of memory means: for each harness file and each age of a workflow's
 project it lives the harness alone, with a keyed lookup and with Eidnara, and leaves one directory. The directory holds
 `records/` with the manifest and a record for each cell, `isolation/` with the records of the isolation test set,
-`fault-cases.tsv`, the scores, and `report/` with the report and, for a run of record, the gate's report object.
+`fault-cases.tsv`, the scores, and `report/` with the report and, for a run of record, the gate's report object. The means
+are `none`, `keyed`, `eidnara` and `eidnara_off`, Eidnara installed with its memory turned off.
 
 It takes harness files, a workflow file, a file of the four fixed inputs, a labels file and optionally a thresholds file,
 which it hands to the scoring step by path and does not open, and an output directory that is missing or empty. `--help` says
-what it needs, and `--plan` prints the cells, the sessions, the turns and the probes and starts nothing.
+what it needs, and `--plan` prints the cells, the sessions, the turns and the probes and starts nothing. No command writes
+a workflow file or its labels file: `splitPair` (`src/ab-eval/workflow.ts`) makes both from a pair of projects, and
+`buildPair` (`src/ab-eval/world.ts`) generates such a pair.
 
 With `--kind` the run is a run of record. The command then refuses to start without the sandbox, without a payload manifest
 for the production search route, on a checkout that is not clean, and with a harness file that the checkout does not track; it

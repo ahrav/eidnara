@@ -48,6 +48,7 @@ describe("recordText", () => {
         // The same from what the driver holds of an arm behind its last session.
         const turn = (turn: string, requests: number, requestBytes: number, tokens: number) => ({
             ...{ turn, requests, requestBytes, estimatedInputTokens: tokens, productCalls: 3 },
+            productTokens: { tokens_in: 7, tokens_out: 5, lower_bound: true },
         });
         const told = {
             searchAdmission: { waiting: 0, state: "invented" },
@@ -207,6 +208,18 @@ describe("compare", () => {
             [{ means: ["../none" as "none"] }, "distinct"],
             [{ inputs: { ...inputs, time: { ...inputs.time, pace_ms: 0.5 } } }, "pace_ms"],
             [{ harnesses: [] }, "one or more"],
+            // The longest data root of an arm with Eidnara stands 35 bytes below the run's directory, and takes 82.
+            [
+                {
+                    dir: `/nonexistent/${"x".repeat(35)}`,
+                    means: ["eidnara_off"],
+                    inputs: {
+                        ...inputs,
+                        permissions: { tools: { opencode: { eidnara_off: [] } } },
+                    },
+                },
+                "--out is 48 bytes long, and an arm with Eidnara has room for 47. Nothing was started.",
+            ],
             // A caller of the driver makes no run of record without its sandbox or its route.
             [{ sandbox: true, stated: RECORD }, "a run of record has the sandbox"],
             [
