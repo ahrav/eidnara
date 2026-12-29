@@ -1767,3 +1767,75 @@ async fn the_log_names_each_path_once_for_a_route() {
         assert_eq!(told, 2, "{path}: {log}");
     }
 }
+
+/// A harness's own summary: Pi compacts by itself behind a request that its model refused as too long, and OpenCode at
+/// `/compact`. The summary is the harness's model's, made from the harness's own transcript with each result in it, and
+/// Pi's prompt for it says "PRESERVE exact file paths, function names, and error messages". The window behind the
+/// compaction opens with that summary as a message, and no result stands in it any more.
+///
+/// Seat h235 (outside, explore) ran this road on a build of `ede865e16` with Pi 1.12.0 and OpenCode 1.19.6: a summary
+/// that kept the first line of a listed tool's result stood afterwards in `tags.source_bytes`, in an object of a
+/// captured source, in the History Summarizer's request and in `history_segments`. This test lays the road in one
+/// pass: the failed call's error text of [`pi_turn`], kept by a summary, may stand in no file and no cell below the
+/// data home while the route lists the tool. The wrong implementation that every other test of this file passes is
+/// the one that stands: a result's own block is left out, and a harness's summary of it is kept as any text is.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_harness_summary_carries_no_listed_tools_result_into_a_row() {
+    let kept_by_the_summary = pi_turn().results[0];
+    let window = |summary: &str| {
+        let mut turn = pi_turn();
+        turn.rows = vec![
+            pi_row(
+                "eidnara:compactionSummary:c0ffee00",
+                json!({ "role": "compactionSummary", "summary": summary, "tokensBefore": 9_000, "timestamp": AT_MS + 5 }),
+            ),
+            pi_row(
+                "u2",
+                json!({ "role": "user", "content": "go on", "timestamp": AT_MS + 6 }),
+            ),
+            pi_row(
+                "a9",
+                json!({
+                    "role": "assistant", "stopReason": "stop", "timestamp": AT_MS + 7,
+                    "content": [{ "type": "text", "text": "I go on." }],
+                }),
+            ),
+        ];
+        turn
+    };
+    let needles = vec![(
+        format!("{kept_by_the_summary:?}"),
+        kept_by_the_summary.as_bytes().to_vec(),
+    )];
+    let found_behind = |summary: String, transient_tools: TransientTools| {
+        let needles = needles.clone();
+        async move {
+            let producer = Arc::new(ProducerState::default());
+            let unlisted = keeping(TransientTools::default());
+            let (handler, _store, dir, project) =
+                handler_with_store_and_kernel(Arc::clone(&producer), unlisted).await;
+            let root = project.to_str().unwrap();
+            let turn = window(&summary);
+            let mut bound = binding_with_harness(root, turn.harness, SESSION);
+            bound.config = keeping(transient_tools);
+            handler.bind_route(test_route(7), bound);
+            source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+            settled(&handler).await;
+            found_below(dir.path(), &needles)
+        }
+    };
+    let quoting = format!(
+        "## Progress\n### Done\n- [x] counted the coins; the vault answered: {kept_by_the_summary}\n"
+    );
+    // The scan sees the place: with no tool listed, the summary's text is kept as any message is.
+    let unlisted = found_behind(quoting.clone(), TransientTools::default()).await;
+    assert!(
+        unlisted
+            .iter()
+            .any(|found| found.contains("store.db:tags.source_bytes")),
+        "{unlisted:#?}"
+    );
+    // With the tool listed, the text of its result stands nowhere, also where the harness's summary kept it.
+    let listed = found_behind(quoting, listed(&[VAULT, "mcp__made__*"])).await;
+    assert_eq!(listed, BTreeSet::new());
+}
