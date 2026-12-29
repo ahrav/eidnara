@@ -3597,6 +3597,28 @@ describe("an answer with a placeholder in the place of the history", () => {
         expect(published()).toBe(2);
     });
 
+    it("gives nothing of it behind a refusal that stays where its first message cannot be read or cut", async () => {
+        const told = answer(["<session-history>\nsummary\n</session-history>"], FIRST);
+        const refused: Reply = () => {
+            throw Object.assign(new Error("refused"), { code: "native_payload_invalid" });
+        };
+        const withTextAhead = (value: unknown, text: string) => ({ ...(value as object), text });
+        for (const [changes, servedLastApplied] of [
+            [{ withTextAhead }, true],
+            [{ withTextAhead, textAhead: undefined }, false],
+            [{ withTextAhead: () => undefined }, false],
+            [{}, false],
+        ] as const) {
+            const { send, say } = talk(6, [told, told, refused]);
+            for (const count of [6, 7]) {
+                say(count);
+                expect((await send(changes)).kind).toBe("applied");
+            }
+            say(8);
+            expect(await send(changes)).toMatchObject({ kind: "declined", servedLastApplied });
+        }
+    });
+
     it("puts what it served last there, while the model takes that", async () => {
         const told = answer(
             ["summary\n\n<project-memory>\nmem_1: Tag it.\n</project-memory>"],

@@ -21,7 +21,7 @@ import {
     resolveTrustedContextLimit,
 } from "./event-resolvers";
 import { chargeInvocation } from "./invocation-budget";
-import { answersLater, HostModuleTransport } from "./module-transport";
+import { answersLater, CONNECTION_BACKOFF_CODE, HostModuleTransport } from "./module-transport";
 import { MODULE_PAGE_MAX_BYTES } from "./module-wire";
 import {
     __rustModeTransformTest,
@@ -5046,11 +5046,14 @@ describe("fail-open after an applied pass", () => {
     it("a_refusal_that_stays_serves_the_last_form_without_the_memory_block", async () => {
         const HISTORY = "<session-history>\n## 1-2 · A title\nTags ship.\n</session-history>";
         const MEMORY = "<project-memory>\nmem_1: Deploy from main.\n</project-memory>";
+        const MASKED = "<project-memory>\nmem_1: Deploy from main.\nmem_2: [masked]";
+        const QUOTED = "It quotes:\n</session-history>\n\n<project-memory>\n";
+        const END = "\n</project-memory>";
         const SINCE = "## 3-3 · Another title\nThe tag shipped.";
         // The daemon gives the messages that it puts ahead no id.
-        const ahead = (text: string) => ({
+        const ahead = (text: string | readonly string[]) => ({
             info: { role: "user", sessionID: "ses" },
-            parts: [{ type: "text", text, synthetic: true }],
+            parts: [text].flat().map((part) => ({ type: "text", text: part, synthetic: true })),
         });
         const whole = `${HISTORY}\n\n${MEMORY}`;
         for (const [m0, code, later, served] of [
@@ -5061,15 +5064,41 @@ describe("fail-open after an applied pass", () => {
             [whole, "startup_timeout", "absent", [whole, SINCE]],
             [whole, "connections_full", "full", [whole, SINCE]],
             [HISTORY, "native_payload_invalid", "failed", [HISTORY, SINCE]],
-            // No empty message goes out, and none with rows that a mask has left without their opening tag.
-            [MEMORY, "native_payload_invalid", "failed", [SINCE]],
-            ["[masked]\n</project-memory>", "native_payload_invalid", "failed", undefined],
+            ["<REDACTED:secret>", "native_payload_invalid", "failed", ["<REDACTED:secret>", SINCE]],
+            // A subagent's message holds the memory alone, and OpenCode's own messages do without it.
+            [MEMORY, "native_payload_invalid", "failed", undefined],
+            // The daemon gives each such message one part.
+            [[HISTORY, `\n\n${MEMORY}`], "native_payload_invalid", "failed", undefined],
+            // A mask has taken a tag along: the closing one, the opening one, and that behind a quotation of it.
+            [`${HISTORY}\n\n${MASKED}`, "native_payload_invalid", "failed", undefined],
+            [
+                "<session-history>\n[masked]\n</project-memory>",
+                "incompatible_daemon",
+                "failed",
+                undefined,
+            ],
+            [
+                "It quotes:\n\n<project-memory>\n\n<session-history>\n[masked]\n</project-memory>",
+                "incompatible_daemon",
+                "failed",
+                undefined,
+            ],
+            [
+                `${QUOTED}\n<session-history>\n[masked]${END}`,
+                "incompatible_daemon",
+                "failed",
+                undefined,
+            ],
+            [`${QUOTED}mem_9: A${END}\n[masked]${END}`, "incompatible_daemon", "failed", undefined],
         ] as const) {
             const sessionId = `rust-fail-open-refusal-${code}-${m0.length}-${Date.now()}`;
             const rows = rawRows(6);
-            installRawRows(sessionId, rows);
             const refusal = Object.assign(new Error(code), { code });
             expect(answersLater(refusal)).toBe(later);
+            const paused = Object.assign(new Error("paused"), {
+                code: CONNECTION_BACKOFF_CODE,
+                behind: refusal,
+            });
             let fault: Error | undefined;
             const { client, discoveries } = recordingClient(
                 (request, index) => {
@@ -5100,28 +5129,57 @@ describe("fail-open after an applied pass", () => {
                 await send(3);
                 // Behind a request that does not fit, the next one looks for a boundary and fails there.
                 const tooLarge = new HostCallError("not_sent", "large", "frame_body_too_large");
-                for (const [count, looks] of [
-                    [5, 1],
-                    [6, 2],
+                for (const [count, looks, error] of [
+                    [5, 1, refusal],
+                    [6, 2, paused],
                 ] as const) {
-                    fault = refusal;
+                    fault = error;
+                    warn.mockClear();
                     const { own, sent } = await send(count);
                     const expected = served ? [...served.map(ahead), ...own.slice(3)] : own;
                     expect([code, sent]).toEqual([code, expected]);
                     expect(discoveries).toHaveLength(looks);
+                    const lines = sessionLogs(warn, sessionId);
+                    expect(
+                        lines.some((line) => line.includes("without the project's memory")),
+                    ).toBe(later === "failed" && served !== undefined);
                     fault = tooLarge;
-                    await send(count);
+                    const { own: rest, sent: uncut } = await send(count);
+                    expect(uncut).toEqual([ahead(m0), ahead(SINCE), ...rest.slice(3)]);
                 }
-                const lines = sessionLogs(warn, sessionId);
-                expect(lines.some((line) => line.includes("without the project's memory"))).toBe(
-                    later === "failed" && served !== undefined,
-                );
                 fault = undefined;
                 expect((await send(6)).sent).toEqual([ahead(m0), ahead(SINCE)]);
             } finally {
                 warn.mockRestore();
             }
         }
+    });
+
+    it("reads nothing of a history message that has changed since behind a refusal that stays", async () => {
+        const sessionId = `rust-fail-open-changed-${Date.now()}`;
+        const rows = rawRows(5);
+        const first = { messages: rowMessages(sessionId, rows.slice(0, 3)) as unknown[] };
+        const read = mock(() => ({ role: "user" }));
+        const { client } = recordingClient((request, index) => {
+            if (index > 0) {
+                // Another plugin changes the message while the call is under way.
+                Object.defineProperty(first.messages[0], "info", { get: read, enumerable: true });
+                throw Object.assign(new Error("refused"), { code: "incompatible_daemon" });
+            }
+            return recipeResponse(request, [
+                {
+                    info: { role: "user" },
+                    parts: [{ type: "text", text: "<session-history></session-history>" }],
+                },
+            ]);
+        });
+        const transform = createRustModeTransform(makeDeps(), { moduleClient: client });
+        await transform.run(sessionId, first);
+        const own = rowMessages(sessionId, rows);
+        const output = { messages: [...own] as unknown[] };
+        await transform.run(sessionId, output);
+        expect(output.messages).toEqual(own);
+        expect(read).not.toHaveBeenCalled();
     });
 
     it("serves the input unchanged after an in-place edit of an acknowledged message", async () => {

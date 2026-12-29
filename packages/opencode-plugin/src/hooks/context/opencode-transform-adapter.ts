@@ -864,7 +864,8 @@ export function createRustModeTransform(
             },
             withTextAhead(value, text) {
                 const message = value as MessageLike;
-                return { ...message, parts: [{ ...(message.parts[0] as object), text }] };
+                const [part, ...others] = message.parts as object[];
+                return others.length > 0 ? undefined : { ...message, parts: [{ ...part, text }] };
             },
             isRefused: () => refusal !== undefined,
             liveWindow: (start, end, hostLength) =>

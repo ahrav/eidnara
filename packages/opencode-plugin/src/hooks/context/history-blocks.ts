@@ -18,6 +18,9 @@ const areUnread = (summaries: string): boolean =>
 /** Whether an m0 text has the project's memory. The wire document puts that block at its end. */
 export const endsInMemory = (m0: string): boolean => m0.endsWith("\n</project-memory>");
 
+/** Whether an m0 text without that block is whole up to its end, where its history stands, also an empty one. */
+export const endsInHistory = (m0: string): boolean => m0.endsWith("</session-history>");
+
 /**
  * An m0 text without the `<project-memory>` block that ends it, or `undefined` where the block does
  * not begin. The daemon escapes its rows, so the last opening tag is the block's own. A mask that begins
