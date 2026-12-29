@@ -4898,6 +4898,13 @@ describe("a request of a session behind an attempt that did not reach the daemon
             Bun.sleep(1_000).then(() => "waits for the lane"),
         ]);
         expect(outcome).toBe("EIDNARA_HOST_CONNECTION_BACKOFF");
+
+        // That wait began a pause, inside which the one behind it does not wait a quarter second again.
+        const began = performance.now();
+        await expect(transform(transport)).rejects.toMatchObject({
+            code: "EIDNARA_HOST_CONNECTION_BACKOFF",
+        });
+        expect(performance.now() - began).toBeLessThan(150);
     });
 
     test("a first request, with no failed attempt behind it, waits for its attempt", async () => {

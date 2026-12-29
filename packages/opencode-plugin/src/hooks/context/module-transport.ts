@@ -98,11 +98,14 @@ const CONNECT_BACKOFF_INITIAL_MS = 1_000;
 const CONNECT_BACKOFF_MAX_MS = 30_000;
 const HANDSHAKE_TIMEOUT_MS = 2_000;
 /**
- * How long a request of the session waits for an attempt on a daemon that the last attempt did not reach. A daemon
- * that is there answers a start check and a dial inside it; one that stands still takes the whole of each attempt's
- * own limits, once for every request that comes behind the pause, for as long as it stands still.
+ * How long a request of the session waits for the way to a daemon that gave the last attempt or the last request no
+ * answer. A daemon that is there answers a start check, a dial and a route's opening inside it; one that stands still
+ * takes the whole of each one's own limit, once for every request that comes behind the pause, for as long as it
+ * stands still.
  */
 export const PROMPT_REDIAL_WAIT_MS = 250;
+/** The same wait inside the pause that a wait which ran out begins: time for a route that stands, and for no attempt. */
+const PROMPT_REDIAL_PAUSED_WAIT_MS = 25;
 /** Of a call that the pause behind a failed start or dial refused. Nothing of it was sent. */
 export const CONNECTION_BACKOFF_CODE = "EIDNARA_HOST_CONNECTION_BACKOFF";
 const MODULE_SEND_TIMEOUT_MS = 15_000;
@@ -900,8 +903,6 @@ export class HostModuleTransport {
     /** The last connect that failed. Two dials of this transport can wait for one connect, and its failure counts once. */
     private failedConnect: Promise<HostClient> | undefined;
     private backoffMs = CONNECT_BACKOFF_INITIAL_MS;
-    /** The attempt that a request of a session began and did not wait out; see {@link redialBehindPrompt}. */
-    private redial: Promise<void> | null = null;
     /**
      * A request of a session ran out of time behind its sending, and nothing has answered since. The daemon can stand
      * still: until one of its answers or a new connection says otherwise, no request of a session waits for it longer
@@ -1188,16 +1189,19 @@ export class HostModuleTransport {
         this.callsUnderWay.add(isOpen);
         let releaseLane: (() => void) | undefined;
         // The unanswered request holds the session's lane until the daemon answers its cancel or the connection is retired.
+        const laneWaitMs = this.promptWaitMs();
         const laneDeadline =
             isPromptPath && this.unanswered
-                ? Deadline.start(Math.min(PROMPT_REDIAL_WAIT_MS, operationTimeoutMs))
+                ? Deadline.start(Math.min(laneWaitMs, operationTimeoutMs))
                 : deadline;
         try {
             releaseLane = await this.acquireCorrectnessLane(laneKey, args.signal, laneDeadline);
         } catch (error) {
             finishWrapupTracking();
             this.callsUnderWay.delete(isOpen);
-            if (laneDeadline !== deadline && laneDeadline.isExpired() && !args.signal?.aborted) {
+            // The lane's own word for a wait that ran out, which a timer can end a moment ahead of the deadline's clock.
+            if (laneDeadline !== deadline && errorCodeOf(error) === "ETIMEDOUT") {
+                if (laneWaitMs === PROMPT_REDIAL_WAIT_MS) this.pause();
                 throw this.connectionBackoffError(
                     "the daemon gave the session's last request no answer, and this one does not wait for it",
                 );
@@ -1226,16 +1230,21 @@ export class HostModuleTransport {
                     if (args.signal?.aborted) {
                         throw args.signal.reason ?? new Error("module transport call aborted");
                     }
-                    if (isPromptPath) await this.redialBehindPrompt();
-                    ensuredRoute = await this.ensureRoute(
+                    // A daemon that gave the last attempt or the last request no answer is not waited for again: the way
+                    // to a route begins under the limit of a call that no request waits for, and goes on behind this one.
+                    const isBehind =
+                        isPromptPath &&
+                        (this.unanswered || this.backoffMs > CONNECT_BACKOFF_INITIAL_MS);
+                    const opening = this.ensureRoute(
                         args.sessionId,
                         args.projectRoot,
-                        deadline,
-                        args.signal,
+                        isBehind ? Deadline.start(this.requestTimeoutMs) : deadline,
+                        isBehind ? undefined : args.signal,
                         assertSessionOpen,
                         connected,
                         checksAnew,
                     );
+                    ensuredRoute = isBehind ? await this.shortly(opening) : await opening;
                     if (args.signal?.aborted) {
                         throw args.signal.reason ?? new Error("module transport call aborted");
                     }
@@ -1284,7 +1293,10 @@ export class HostModuleTransport {
                             "connection_changed",
                         );
                     }
-                    this.unanswered = false;
+                    if (this.unanswered) {
+                        this.unanswered = false;
+                        this.endBackoff();
+                    }
                     return response;
                 } catch (error) {
                     const callerAborted = args.signal?.aborted === true;
@@ -2195,41 +2207,26 @@ export class HostModuleTransport {
     }
 
     /**
-     * The request of a session meets a transport with no connection whose last attempt did not reach the daemon, and the
-     * pause behind that attempt is over. The next attempt begins here, under the limit of a call that no request waits
-     * for, and goes on behind the request, which waits for it {@link PROMPT_REDIAL_WAIT_MS} at most and then fails as one
-     * inside the pause does. A call of any other kind makes its attempt itself, as before.
+     * Waits for `opening` {@link PROMPT_REDIAL_WAIT_MS} at most. A daemon that is there has answered by then. Behind that
+     * the request fails as one inside the pause does, and the opening goes on: its route serves the session's next request.
      */
-    private async redialBehindPrompt(): Promise<void> {
-        if (this.client) return;
-        if (this.backoffMs <= CONNECT_BACKOFF_INITIAL_MS && !this.unanswered) return;
-        if (!this.redial) {
-            // Inside the pause `ensureConnected` refuses by itself, and a call that does not start a daemon has none to wait for.
-            if (performance.now() < this.nextProbeMs) return;
-            const attempt = this.ensureConnected(Deadline.start(this.requestTimeoutMs))
-                .then(
-                    () => undefined,
-                    () => undefined,
-                )
-                .finally(() => {
-                    if (this.redial === attempt) this.redial = null;
-                });
-            this.redial = attempt;
-        }
+    private async shortly(opening: Promise<EnsuredRoute>): Promise<EnsuredRoute> {
+        opening.catch(() => {});
+        const waitMs = this.promptWaitMs();
         let timer: ReturnType<typeof setTimeout> | undefined;
-        const waited = new Promise<void>((resolve) => {
-            timer = setTimeout(resolve, PROMPT_REDIAL_WAIT_MS);
+        const waited = new Promise<undefined>((resolve) => {
+            timer = setTimeout(() => resolve(undefined), waitMs);
         });
         try {
-            await Promise.race([this.redial, waited]);
+            const route = await Promise.race([opening, waited]);
+            if (route) return route;
         } finally {
             clearTimeout(timer);
         }
-        if (!this.client) {
-            throw this.connectionBackoffError(
-                "the daemon gave no answer at the last attempt, and the next one goes on behind this request",
-            );
-        }
+        if (waitMs === PROMPT_REDIAL_WAIT_MS) this.pause();
+        throw this.connectionBackoffError(
+            "the daemon gave the last attempt no answer, and the next one goes on behind this request",
+        );
     }
 
     private closes(connectionFile: string): Promise<unknown> | undefined {
@@ -2237,9 +2234,24 @@ export class HostModuleTransport {
     }
 
     private beginBackoff(failure: unknown): void {
+        this.pause();
+        this.failure = failure;
+    }
+
+    private pause(): void {
         this.nextProbeMs = performance.now() + this.backoffMs;
         this.backoffMs = Math.min(this.backoffMs * 2, CONNECT_BACKOFF_MAX_MS);
-        this.failure = failure;
+    }
+
+    /**
+     * How long a request of a session waits for a daemon that gave no answer: the whole wait once, and the short one
+     * until the pause is over that the whole one begins as it runs out. So requests that come close behind one another
+     * pay it once for each pause, as attempts are made once for each.
+     */
+    private promptWaitMs(): number {
+        return performance.now() < this.nextProbeMs
+            ? PROMPT_REDIAL_PAUSED_WAIT_MS
+            : PROMPT_REDIAL_WAIT_MS;
     }
 
     private connectionBackoffError(said?: string): Error & { code?: string; behind?: unknown } {
