@@ -19,7 +19,8 @@ use std::path::Path;
 use sha2::{Digest as _, Sha256};
 
 use crate::canonical_memory::CanonicalMemory;
-use crate::kernel_routes::{self, ProjectBinding};
+use crate::kernel_routes::ProjectBinding;
+use crate::kernel_routes::kept_lists::KeptLists;
 use crate::memory_render::UNREAD_DOCS_SECTION;
 use crate::named_files::changes::{self, LastChange};
 
@@ -62,20 +63,21 @@ fn rows(chosen: &[(String, i64)]) -> Vec<CanonicalMemory> {
         .collect()
 }
 
-/// The rows the block lists for `project` at `tip`. Empty when the tree has
+/// The rows the block lists for `project` at the commit that the pass captured. Empty when the tree has
 /// no candidate, the project has no beginning, or no document was committed
 /// after that beginning. The git read is the history reader's one wait.
 pub(crate) fn lines(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
-    tip: i64,
+    at: kernel::CommitReadTarget,
+    kept: &KeptLists,
     wait: &changes::PassWait,
 ) -> Result<Vec<CanonicalMemory>, kernel::KernelError> {
     let paths = list_markdown(project.root());
     if paths.is_empty() {
         return Ok(Vec::new());
     }
-    let Some(began_ms) = began(store, project, tip)? else {
+    let Some(began_ms) = began(store, project, at, kept)? else {
         return Ok(Vec::new());
     };
     let Some(opened) = crate::named_files::open_root(project.root()) else {
@@ -105,9 +107,10 @@ pub(crate) fn lines(
 fn began(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
-    tip: i64,
+    at: kernel::CommitReadTarget,
+    kept: &KeptLists,
 ) -> Result<Option<i64>, kernel::KernelError> {
-    let Some((seq, _)) = oldest_row(store, project, tip)? else {
+    let Some((seq, _)) = oldest_row(store, project, at, kept)? else {
         return Ok(None);
     };
     Ok(store.commits_recorded_at(&[seq])?.get(&seq).copied())
@@ -116,18 +119,13 @@ fn began(
 fn oldest_row(
     store: &kernel::KernelStore,
     project: &ProjectBinding,
-    tip: i64,
+    at: kernel::CommitReadTarget,
+    kept: &KeptLists,
 ) -> Result<Option<(i64, String)>, kernel::KernelError> {
     let mut oldest: Option<(i64, String)> = None;
     for domain in ["memory", crate::named_files::DOMAIN_ID] {
-        let (_, _, rows) = kernel_routes::read::domain_decisions_in_serving_order(
-            store,
-            project,
-            kernel::Surface::ExplicitSearch,
-            tip,
-            domain,
-        )?;
-        for row in &rows {
+        let rows = kept.decisions(store, project, kernel::Surface::ExplicitSearch, at, domain)?;
+        for row in rows.iter() {
             let seq = row.object.created_commit_seq;
             if oldest.as_ref().is_none_or(|(held, _)| seq < *held) {
                 oldest = Some((seq, row.object.object_id.clone()));
@@ -212,12 +210,13 @@ mod tests {
     fn listing_past_partial_passes(
         store: &kernel::KernelStore,
         project: &ProjectBinding,
-        tip: i64,
+        at: kernel::CommitReadTarget,
         partial: Option<&str>,
     ) -> Vec<CanonicalMemory> {
         let read_by = std::time::Instant::now() + std::time::Duration::from_secs(30);
         loop {
-            let listed = lines(store, project, tip, &changes::PassWait::default()).unwrap();
+            let (kept, wait) = (KeptLists::default(), changes::PassWait::default());
+            let listed = lines(store, project, at, &kept, &wait).unwrap();
             let repeats = match listed.as_slice() {
                 [] => true,
                 [row] => partial.is_some_and(|path| row.content.starts_with(&format!("{path} "))),
@@ -261,11 +260,17 @@ mod tests {
         let store_dir = tempfile::tempdir().unwrap();
         let store = kernel::KernelStore::open(store_dir.path()).unwrap();
         let project = ProjectBinding::new(dir.path());
-        let tip = store.tip().unwrap();
+        let at = store.capture_commit_read_target().unwrap();
         assert!(
-            lines(&store, &project, tip, &changes::PassWait::default())
-                .unwrap()
-                .is_empty()
+            lines(
+                &store,
+                &project,
+                at,
+                &KeptLists::default(),
+                &changes::PassWait::default()
+            )
+            .unwrap()
+            .is_empty()
         );
     }
 
@@ -304,7 +309,7 @@ mod tests {
         assert_eq!(candidates.len(), 2);
         assert!(candidates.iter().any(|path| path == "docs/Details.md"));
 
-        let tip = store.tip().unwrap();
+        let at = store.capture_commit_read_target().unwrap();
         let root = crate::named_files::open_root(project.root()).unwrap();
         let strict = rustix::fs::openat2(
             &root,
@@ -315,7 +320,7 @@ mod tests {
         );
         match strict {
             Ok(_) => {
-                let listed = listing_past_partial_passes(&store, &project, tip, Some("Guide.md"));
+                let listed = listing_past_partial_passes(&store, &project, at, Some("Guide.md"));
                 let paths: Vec<Option<&str>> = listed
                     .iter()
                     .map(|row| row.content.split_once(' ').map(|(path, _)| path))
@@ -348,7 +353,7 @@ mod tests {
                     [None],
                     "the refused open samples no docs/Details.md",
                 );
-                listing_past_partial_passes(&store, &project, tip, None)
+                listing_past_partial_passes(&store, &project, at, None)
             },
         );
         assert_eq!(listed.len(), 1, "{listed:?}");
@@ -389,8 +394,8 @@ mod tests {
         let second = commit(&repo, now_s + 86_400, &[first], &later);
         check_out(dir.path(), second, &[(last, "new\n")]);
         assert!(list_markdown(dir.path()).iter().any(|path| path == last));
-        let tip = store.tip().unwrap();
-        let listed = listing_past_partial_passes(&store, &project, tip, None);
+        let at = store.capture_commit_read_target().unwrap();
+        let listed = listing_past_partial_passes(&store, &project, at, None);
         assert!(
             matches!(listed.as_slice(), [row] if row.content.starts_with(&format!("{last} "))),
             "{listed:?}"

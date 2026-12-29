@@ -12,6 +12,7 @@ use kernel::applicability::EvalBudget;
 use kernel::{Surface, SurfaceVisibility};
 use memory_store::ProjectMemoryComposition;
 
+use crate::kernel_routes::kept_lists::KeptLists;
 use crate::kernel_routes::read::{
     MAX_READ_OBJECT_IDS, MAX_READ_ROW_BYTES, MAX_READ_ROWS, MAX_WALK_BYTES, ReadResponse,
     RowSelection, read_visible_page,
@@ -547,6 +548,7 @@ pub(crate) fn read_project_memory_with(
             memory_budget_tokens,
             Some(&PassWait::default()),
             row_handle,
+            kernel.kept_lists(),
         ),
     )
 }
@@ -576,6 +578,7 @@ pub(crate) fn read_project_facts(
             memory_budget_tokens,
             None,
             row_handle,
+            &KeptLists::default(),
         ),
     )
 }
@@ -660,7 +663,7 @@ pub(crate) fn cut_read_for_test(point: &'static str, cut: impl FnOnce() + 'stati
 
 /// Runs the cut a test set at `point`, outside the slot's borrow.
 #[cfg(test)]
-fn run_read_cut(point: &'static str) {
+pub(crate) fn run_read_cut(point: &'static str) {
     let due = READ_CUT.with_borrow(|slot| slot.as_ref().is_some_and(|(at, _)| *at == point));
     if due && let Some((_, cut)) = READ_CUT.with_borrow_mut(Option::take) {
         cut();
@@ -676,6 +679,7 @@ fn read_at_tip(
     memory_budget_tokens: f64,
     history_wait: Option<&PassWait>,
     row_handle: RowHandle,
+    kept: &KeptLists,
 ) -> CanonicalMemoryRead {
     let store = match kernel.kernel_store() {
         Ok(store) => store,
@@ -689,13 +693,16 @@ fn read_at_tip(
     };
     let tip = target.through_commit;
     let read = || -> Result<CanonicalMemorySnapshot, kernel::KernelError> {
-        let mut response = read_other_sessions(
+        let rows = kept.decisions(
             &store,
             project,
-            &[Some(session_id)],
-            tip,
-            read_caps(Capped::Facts, project),
+            Surface::AutoInject,
+            target,
+            MEMORY_DOMAIN_ID,
         )?;
+        let list = (tip, tip, std::sync::Arc::unwrap_or_clone(rows));
+        let caps = read_caps(Capped::Facts, project);
+        let mut response = deliver(&store, &[Some(session_id)], list, caps)?;
         #[cfg(test)]
         run_read_cut("facts");
         // The two-span lines are written first, so each later step reads
@@ -724,8 +731,7 @@ fn read_at_tip(
             }
             files = lines;
             unlisted = others;
-            unread =
-                crate::unread_docs::lines(&store, project, response.known_as_of, history_wait)?;
+            unread = crate::unread_docs::lines(&store, project, target, kept, history_wait)?;
         }
         show_contests(&store, project, &mut response, None)?;
         crate::named_files::date_statements(&store, &mut response, &statements)?;
@@ -957,7 +963,16 @@ pub(crate) fn without_room(
     let wait = PassWait::default();
     // The read has ids as handles, which keeps each memory: a numbered block passes over those whose ids go past its bytes.
     let every = RowHandle::ObjectId;
-    let read = read_at_tip(kernel, project, NO_SESSION, f64::MAX, Some(&wait), every);
+    let anew = KeptLists::default();
+    let read = read_at_tip(
+        kernel,
+        project,
+        NO_SESSION,
+        f64::MAX,
+        Some(&wait),
+        every,
+        &anew,
+    );
     let CanonicalMemoryRead::Available(mut whole) = read else {
         return None;
     };
@@ -1054,6 +1069,23 @@ pub(crate) fn read_other_sessions(
     project: &ProjectBinding,
     sessions: &[Option<&str>],
     tip: i64,
+    caps: (usize, usize),
+) -> Result<ReadResponse, kernel::KernelError> {
+    let list = crate::kernel_routes::read::domain_decisions_in_serving_order(
+        store,
+        project,
+        Surface::AutoInject,
+        tip,
+        MEMORY_DOMAIN_ID,
+    )?;
+    deliver(store, sessions, list, caps)
+}
+
+/// What [`read_other_sessions`] delivers of the project's visible memory rows, `candidates` in serving order.
+fn deliver(
+    store: &kernel::KernelStore,
+    sessions: &[Option<&str>],
+    (known_as_of, tip, candidates): (i64, i64, Vec<kernel::VisibleRow>),
     (max_rows, max_row_bytes): (usize, usize),
 ) -> Result<ReadResponse, kernel::KernelError> {
     #[derive(Default)]
@@ -1071,14 +1103,6 @@ pub(crate) fn read_other_sessions(
         (max_rows / WORK_READ_DIVISOR).max(1),
         (max_row_bytes / WORK_READ_DIVISOR) as u64,
     );
-    let (known_as_of, tip, candidates) =
-        crate::kernel_routes::read::domain_decisions_in_serving_order(
-            store,
-            project,
-            Surface::AutoInject,
-            tip,
-            MEMORY_DOMAIN_ID,
-        )?;
     let mut deliveries: Vec<Delivery<'_>> = sessions
         .iter()
         .map(|&session| Delivery {

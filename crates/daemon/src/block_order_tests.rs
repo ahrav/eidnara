@@ -3427,3 +3427,186 @@ async fn a_row_withdrawn_after_a_refused_call_is_in_no_later_prompt() {
     );
     assert_eq!(handler.block_order.failed(), ["model_failed"]);
 }
+
+/// The ids of the memories that a pass of `reader` is delivered.
+fn passed(handler: &Handler, reader: &kernel_routes::ProjectBinding) -> Vec<String> {
+    let read = canonical_memory::read_project_memory(&handler.kernel, reader, "reader", UNBOUNDED);
+    let canonical_memory::CanonicalMemoryRead::Available(snapshot) = read else {
+        panic!("the read was withheld");
+    };
+    let rows = snapshot.rows().iter();
+    let mut ids: Vec<String> = rows
+        .filter(|row| memory_render::delivers_an_object(&row.category))
+        .map(|row| row.object_id.clone())
+        .collect();
+    ids.sort_unstable();
+    ids
+}
+
+fn convention_ids(indexes: std::ops::Range<usize>) -> Vec<String> {
+    indexes.map(convention_id).collect()
+}
+
+/// A pass behind no change of memory takes the list that the pass before it read, and a commit that writes a row or
+/// withdraws one ends that list. It rejects a list that outlives a change, and a memo that keeps none. A read of the
+/// facts alone, which no pass makes, takes no kept list and leaves none.
+#[tokio::test]
+async fn a_pass_behind_no_change_takes_the_kept_list_and_a_change_ends_it() {
+    let (handler, _producer, _dir, project) = project().await;
+    handler.kernel.disable_background_sampler();
+    let store = handler.kernel.kernel_store().unwrap();
+    let reader = scope(&project);
+    let replays = || handler.kernel.kept_lists().replays();
+    let readers_of_a_pass = || {
+        let before = store.plain_reader_acquisitions_for_test();
+        let ids = passed(&handler, &reader);
+        (ids, store.plain_reader_acquisitions_for_test() - before)
+    };
+    seed(&handler, &project, 0..3);
+    let facts = || {
+        let handle = RowHandle::ObjectId;
+        canonical_memory::read_project_facts(&handler.kernel, &reader, "reader", UNBOUNDED, handle)
+    };
+    assert_eq!(facts().rows().len(), 3);
+    let (first, readers_of_the_first) = readers_of_a_pass();
+    assert_eq!((first, replays()), (convention_ids(0..3), 0));
+    let (second, readers_of_the_second) = readers_of_a_pass();
+    assert_eq!((second, replays()), (convention_ids(0..3), 1));
+    assert!(readers_of_the_second < readers_of_the_first);
+    assert_eq!((facts().rows().len(), replays()), (3, 1));
+
+    seed(&handler, &project, 3..4);
+    assert_eq!(passed(&handler, &reader), convention_ids(0..4));
+    withdraw(&handler, &convention_id(0));
+    assert_eq!(passed(&handler, &reader), convention_ids(1..4));
+    assert_eq!(replays(), 1, "each read behind a change is a fresh one");
+    assert_eq!(passed(&handler, &reader), convention_ids(1..4));
+    assert_eq!(replays(), 2);
+
+    // The documents that the block lists cost two more reads of the search surface.
+    std::fs::write(project.join("README.md"), "# Demo\n").unwrap();
+    assert_eq!(passed(&handler, &reader), convention_ids(1..4));
+    assert_eq!(replays(), 3);
+    assert_eq!(passed(&handler, &reader), convention_ids(1..4));
+    assert_eq!(replays(), 6);
+}
+
+/// A list read for one principal answers no other reader of the project: the route that names nobody reads none of her
+/// rows, and each reader that comes back reads its own. It rejects a key of the project alone.
+#[tokio::test]
+async fn a_list_read_for_one_principal_answers_no_other_reader_of_the_project() {
+    let (handler, _producer, _dir, project) = project().await;
+    let nobody = scope(&project);
+    let store = handler.kernel.kernel_store().unwrap();
+    let text = "A convention of the project.";
+    kernel_routes::project::tests::lay_shared_and_hers(&store, &nobody, text);
+    let alice = nobody.clone().read_by(Some("alice"));
+    let bob = nobody.clone().read_by(Some("bob"));
+    for _ in 0..2 {
+        assert_eq!(passed(&handler, &alice), ["object-hers", "object-shared"]);
+        assert_eq!(passed(&handler, &nobody), ["object-shared"]);
+        assert_eq!(passed(&handler, &bob), ["object-shared"]);
+    }
+    assert_eq!(handler.kernel.kept_lists().replays(), 3);
+}
+
+/// A list read for one project answers no route of another, where the two hold rows of equal text in one store. It
+/// rejects a key without the project.
+#[tokio::test]
+async fn a_list_read_for_one_project_answers_no_other_project() {
+    let (handler, _producer, dir, project) = project().await;
+    let store = handler.kernel.kernel_store().unwrap();
+    let beside = dir.path().join("beside");
+    std::fs::create_dir(&beside).unwrap();
+    let projects = [
+        (scope(&project), "object-one"),
+        (scope(&beside), "object-two"),
+    ];
+    for (project, id) in &projects {
+        let rows = [(*id, None, "A convention of the project.")];
+        kernel_routes::project::tests::lay(&store, project, &rows);
+    }
+    let at = store.capture_commit_read_target().unwrap();
+    for _ in 0..2 {
+        for (project, id) in &projects {
+            assert_eq!(passed(&handler, project), [*id]);
+            let kept = handler.kernel.kept_lists();
+            let listed = kept.decisions(&store, project, kernel::Surface::AutoInject, at, "memory");
+            let scopes: Vec<_> = listed
+                .unwrap()
+                .iter()
+                .map(|row| row.scope_id.clone())
+                .collect();
+            assert_eq!(scopes, [Some(project.scope_id())]);
+        }
+    }
+    assert_eq!(handler.kernel.kept_lists().replays(), 6);
+}
+
+/// A list outlives neither a store put back nor a restart. The second history has another commit at the number of the
+/// first one's, and its read delivers its own rows.
+#[tokio::test]
+async fn a_kept_list_answers_for_no_other_history_of_the_store() {
+    let (handler, _producer, dir, project) = project().await;
+    let reader = scope(&project);
+    let store = handler.kernel.kernel_store().unwrap();
+    let replays = || handler.kernel.kept_lists().replays();
+    seed(&handler, &project, 0..3);
+    let backups = dir.path().join("backups");
+    std::fs::create_dir(&backups).unwrap();
+    let owner_only = std::os::unix::fs::PermissionsExt::from_mode(0o700);
+    std::fs::set_permissions(&backups, owner_only).unwrap();
+    let backup = store.backup(kernel::BackupRequest {
+        destination_directory: backups,
+        deadline: Instant::now() + Duration::from_secs(30),
+        capture_pin_expires_at: None,
+    });
+    let backup = backup.unwrap();
+    withdraw(&handler, &convention_id(0));
+    let first_tip = store.tip().unwrap();
+    assert_eq!(passed(&handler, &reader), convention_ids(1..3));
+    assert_eq!(passed(&handler, &reader), convention_ids(1..3));
+    assert_eq!(replays(), 1);
+
+    store.restore(&backup.destination_path).unwrap();
+    withdraw(&handler, &convention_id(2));
+    assert_eq!(store.tip().unwrap(), first_tip);
+    assert_eq!(passed(&handler, &reader), convention_ids(0..2));
+    assert_eq!(replays(), 1);
+    drop(store);
+    drop(handler);
+
+    let kernel = kernel_routes::KernelOpenCoordinator::new();
+    let cancel = CancellationToken::new();
+    let root = dir.path().join("kernel");
+    kernel.open(root, StoreOpenPolicy::default(), cancel).await;
+    let read = canonical_memory::read_project_memory(&kernel, &reader, "reader", UNBOUNDED);
+    assert_eq!(contents(read.rows()), [convention(0), convention(1)]);
+    assert_eq!(kernel.kept_lists().replays(), 0);
+}
+
+/// A read inside a classification change keeps nothing and takes no kept list, and the next read is a fresh one, though
+/// the tip stands. It rejects a key without the generation.
+#[tokio::test]
+async fn a_classification_change_ends_a_kept_list_at_an_unmoved_tip() {
+    let (handler, _producer, _dir, project) = project().await;
+    let store = handler.kernel.kernel_store().unwrap();
+    let reader = scope(&project);
+    let replays = || handler.kernel.kept_lists().replays();
+    let read = || assert_eq!(passed(&handler, &reader), convention_ids(0..3));
+    seed(&handler, &project, 0..3);
+    let tip = store.tip().unwrap();
+    read();
+    read();
+    assert_eq!(replays(), 1);
+    let change = store.hold_classification_change_for_test();
+    read();
+    read();
+    assert_eq!(replays(), 1);
+    drop(change);
+    read();
+    assert_eq!(replays(), 1);
+    read();
+    assert_eq!(replays(), 2);
+    assert_eq!(store.tip().unwrap(), tip);
+}
