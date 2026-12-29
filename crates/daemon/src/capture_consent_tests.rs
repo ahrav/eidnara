@@ -585,6 +585,41 @@ async fn what_was_said_while_the_directory_was_away_is_not_taken_once_it_is_back
     assert_eq!(offer(&handler, &[away, behind]).await, accepted(1));
 }
 
+/// The directory of the configuration goes up from `real`, which is there from first to last. The file says no and is
+/// then edited to say yes. Under such a path the yes begins with the look that finds it, whether or not the directory was
+/// ever away (Section 7.9 of `docs/host-wire-protocol.md`). Rejects a daemon that counts the look only where a look has
+/// seen the directory away, and reads from the edit on otherwise. The edit comes a moment behind the no, since a stamp that
+/// is no later than the no counts the look for every path. On a file system that keeps whole seconds alone the second
+/// that the stamp gains covers the message too.
+#[tokio::test]
+async fn a_yes_under_a_path_that_goes_up_begins_with_the_look_that_finds_it() {
+    let (mut handler, _store, _dir, _project) = capturing().await;
+    let home = tempfile::tempdir().unwrap();
+    std::fs::create_dir(home.path().join("real")).unwrap();
+    let file = home.path().join("cfg/eidnara/eidnara.jsonc");
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    std::fs::write(&file, r#"{"memory":{"auto_capture":false}}"#).unwrap();
+    asks_the_file_under(&mut handler, &home.path().join("real/../cfg"));
+    let accepted = |taken| ("accepted".to_owned(), taken);
+    let a_moment = || tokio::time::sleep(Duration::from_millis(40));
+
+    let first = [said("first", Some(now_ms()))];
+    assert_eq!(offer(&handler, &first).await, ("disabled".to_owned(), 0));
+    a_moment().await;
+    std::fs::write(&file, r#"{"history_summarizer":{"model":"test/model"}}"#).unwrap();
+    a_moment().await;
+    let edited = said("edited", Some(now_ms()));
+    a_moment().await;
+
+    assert_eq!(
+        offer(&handler, std::slice::from_ref(&edited)).await,
+        accepted(0)
+    );
+    a_moment().await;
+    let behind = said("behind", Some(now_ms()));
+    assert_eq!(offer(&handler, &[edited, behind]).await, accepted(1));
+}
+
 /// A file that says yes and is older than the no, as one that a disk brought back into its place. Nobody knows when that
 /// was, so the time of the look that found it stands, for this session and for each later one: the first message of a new
 /// session comes ahead of that session's own first look.

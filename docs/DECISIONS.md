@@ -743,7 +743,9 @@ repository.
   the clock. The first yes behind it settles from when on capture reads: from the last change of the file or of a link
   on the way to it, 20 ms later than its stamp, since a file system stamps by a clock that stands behind, and a second
   more where it keeps whole seconds alone. Where that stamp is no later than the last no, another file came into the
-  place at a time that nobody knows, and the look's own time counts. So it does where `eidnara.jsonc` held the no and an
+  place at a time that nobody knows, and the look's own time counts. So it does where the path of the configuration home
+  goes up with `..`: the return of the directory from which it goes up leaves no
+  stamp. So it does where `eidnara.jsonc` held the no and an
   `eidnara.json` says yes by now: nobody reads the second beside the first, so it can bear any time, and nothing tells
   when the first was taken away. The mark keeps which of the two it was. No writer of memory takes a message that was
   said earlier or that names no time: capture, the failed commands, the named files, and the session review, which sends

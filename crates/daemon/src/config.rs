@@ -9902,7 +9902,11 @@ mod memory_switch {
         let home = up.join("../cfg");
         let mut consent = CaptureConsent::default();
         let mut says = || consent.says(home.to_str(), None);
-        assert!(matches!(says(), CaptureSetting::Yes { .. }));
+        // The path goes up, so the first yes shows no time either, with `up` never yet away.
+        let CaptureSetting::Yes { changed, .. } = says() else {
+            panic!("the file says yes");
+        };
+        assert_eq!(changed, Changed::NEVER, "with `up` never yet away");
         std::fs::remove_dir(&up).unwrap();
         assert_eq!(says(), unread);
         std::fs::create_dir(&up).unwrap();

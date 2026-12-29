@@ -2374,9 +2374,10 @@ changes it: those above, one of a session review, and one of a transform whose p
 off, but for the minute behind a look that found a no and while another such look runs. A no is noted with the time at
 which its look began. The first yes behind it settles the time from which on every session is read: 20 ms behind the
 last change of the file or of a link on the way to it, by its stamp, a second more where the file system keeps whole
-seconds alone, or the time of the look where that stamp is no later than the last no, and where `eidnara.jsonc` held
-that no and an `eidnara.json`, which nobody reads beside it, says yes now, and where the path of the directory under
-which the daemon looks for that file goes up with `..`. A file that does not answer in time settles
+seconds alone; the time of the look counts instead where that stamp is no later than the last no, where `eidnara.jsonc`
+held that no and an `eidnara.json`, which nobody reads beside it, says yes now, or where the path of the directory under
+which the daemon looks for that file goes up with `..`, also from a directory that is
+there. A file that does not answer in time settles
 nothing, also where its answer comes later: the operation takes nothing, and what the harness offers again is taken. The
 time never goes back. What was said at or before it, or gives no time, is passed over: `memory.capture` answers
 `accepted` with no id for it in `jobs`, so its place counts as taken, a failed command that was called or that ended by
