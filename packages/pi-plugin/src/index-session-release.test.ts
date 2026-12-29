@@ -19,7 +19,6 @@ import {
     realpathSync,
     renameSync,
     rmSync,
-    symlinkSync,
     truncateSync,
     writeFileSync,
 } from "node:fs";
@@ -50,6 +49,7 @@ import {
     piCaptureMessages,
     rejectedRepeatNotice,
 } from "@eidnara/opencode/shared/memory-capture";
+import * as regularFile from "@eidnara/opencode/shared/regular-file";
 import { CAPTURE_OFF_FILES } from "@eidnara/opencode/testing/capture-off-files";
 import { refusingInstall, UPDATED_SENTENCE } from "@eidnara/opencode/testing/updated-package";
 import { daemonBelowTransport } from "./__tests__/daemon-below-transport";
@@ -103,6 +103,15 @@ const originalEnv = {
 function offeredIn(body: unknown): CaptureMessage[] {
     const { messages } = JSON.parse(JSON.stringify(body)) as { messages: CaptureMessage[] };
     return messages.map(({ id, role, text }) => ({ id, role, text }));
+}
+
+/** Makes each read of `file` give one byte fewer than the file holds, as one that shrank behind its size does. */
+function readsShort(file: string) {
+    const read = regularFile.readRegularFileBytesSync;
+    return spyOn(regularFile, "readRegularFileBytesSync").mockImplementation((path, ...rest) => {
+        const bytes = read(path, ...rest);
+        return path === file ? bytes.subarray(0, bytes.length - 1) : bytes;
+    });
 }
 
 function restoreEnv() {
@@ -7228,6 +7237,17 @@ describe("Pi daemon transport across runtime teardown", () => {
             expect(past.warned).toEqual([
                 expect.stringContaining(`parent of ${bound + 1} bytes, bound ${bound}`),
             ]);
+            // A read that gives one byte fewer than the parent's size stops the carry, and so does a
+            // parent without its session's header: the fork holds no record that such a file names.
+            const short = readsShort(parentFile);
+            const cut = await forkAt(first).finally(() => short.mockRestore());
+            expect(cut.records).toEqual([]);
+            expect(cut.warned).toEqual([expect.stringContaining("parent shrank")]);
+            const headless = join(dir, "headless.jsonl");
+            writeFileSync(headless, parentText.slice(parentText.indexOf("\n") + 1));
+            const unnamed = await forkAt(first, headless);
+            expect(unnamed.records).toEqual([]);
+            expect(unnamed.warned).toEqual([expect.stringContaining("no session in the parent")]);
             // A start that is no fork carries nothing.
             expect((await forkAt(first, parentFile, "resume")).records).toEqual([]);
             const throughLate = [
@@ -7265,6 +7285,7 @@ describe("Pi daemon transport across runtime teardown", () => {
         }[] = [];
         let refused: string | undefined;
         let call: ReturnType<typeof spyOn>;
+        let short: ReturnType<typeof readsShort> | undefined;
         const texts = () => requests.map(({ messages }) => messages.map(({ text }) => text));
         beforeEach(() => {
             requests = [];
@@ -7281,7 +7302,11 @@ describe("Pi daemon transport across runtime teardown", () => {
                 },
             );
         });
-        afterEach(() => call.mockRestore());
+        afterEach(() => {
+            call.mockRestore();
+            short?.mockRestore();
+            short = undefined;
+        });
 
         /**
          * A parent as Pi stores it: two messages and a reply on its branch, a message between them that
@@ -7305,8 +7330,11 @@ describe("Pi daemon transport across runtime teardown", () => {
             return { parent, first, aside, file, own, other, sessions };
         }
 
-        /** Starts `manager`'s session in a newly loaded extension, with no `previousSessionFile`. */
-        async function started(manager: SessionManager, reason: string) {
+        /**
+         * Starts `manager`'s session in a newly loaded extension. The start names `left` as the
+         * session that was left, where one is given, and no `previousSessionFile` else.
+         */
+        async function started(manager: SessionManager, reason: string, left?: string) {
             const { registrations, shutdown } = await registeredHandlers();
             registrations.pi.appendEntry = (customType, data) => {
                 manager.appendCustomEntry(customType, data);
@@ -7319,7 +7347,10 @@ describe("Pi daemon transport across runtime teardown", () => {
             const file = manager.getSessionFile() as string;
             const start = async () => {
                 const before = readFileSync(file, "utf8");
-                await handlerOf(registrations, "session_start")({ reason }, ctx);
+                await handlerOf(registrations, "session_start")(
+                    { reason, ...(left ? { previousSessionFile: left } : {}) },
+                    ctx,
+                );
                 expect(readFileSync(file, "utf8")).toBe(before);
             };
             await start();
@@ -7358,7 +7389,9 @@ describe("Pi daemon transport across runtime teardown", () => {
         ] as const)("offers what is typed in it alone, in the parent's project or another: %s", async (folder) => {
             const session = parentSession();
             const projectRoot = session[folder];
-            const fork = SessionManager.forkFrom(session.file, projectRoot, session.sessions);
+            // Pi keeps the sessions of each project in a directory of that project's own.
+            const sessions = folder === "own" ? session.sessions : `${session.sessions}-other`;
+            const fork = SessionManager.forkFrom(session.file, projectRoot, sessions);
             const { type } = await started(fork, "startup");
             const id = await type(FIRST);
             expect(requests).toEqual([
@@ -7454,8 +7487,10 @@ describe("Pi daemon transport across runtime teardown", () => {
         });
 
         // Pi writes the parent's label again behind the inherited entries of a fork made inside it,
-        // under an id that the parent's file does not hold. The parent goes on behind the fork.
-        // `pi -c` opens the last session with the reason `startup`.
+        // under an id that the parent's file does not hold. The parent goes on behind the fork, and
+        // the user sets a label of the fork's own behind what was typed in it.
+        // `pi -c` opens the last session with the reason `startup`, and a start with the reason
+        // `resume` names the session that was left, here one of the project that is no fork.
         it.each([
             ["forkFrom", "startup", "startup"],
             ["forkFrom", "startup", "reload"],
@@ -7479,12 +7514,16 @@ describe("Pi daemon transport across runtime teardown", () => {
             const at = { sessionId: fork.getSessionId(), projectRoot: own };
             const stored = { id: await run.type(FIRST), role: "user" as const, text: FIRST };
             const held = { id: await run.type(SECOND), role: "user" as const, text: SECOND };
+            fork.appendLabelChange(stored.id, "reviews");
             await run.quit();
             expect(requests[0]).toEqual({ ...at, messages: [stored], state: "accepted" });
             expect(requests[1]).toEqual({ ...at, messages: [held], state: "store_failed" });
             requests.length = 0;
             refused = undefined;
-            await (await started(reopen(fork), later)).endRun();
+            const left = SessionManager.create(own, sessions);
+            left.appendMessage(user("Lint runs before a commit."));
+            const leftFile = later === "resume" ? left.getSessionFile() : undefined;
+            await (await started(reopen(fork), later, leftFile)).endRun();
             expect(requests).toEqual([{ ...at, messages: [stored, held], state: "accepted" }]);
         });
 
@@ -7519,22 +7558,26 @@ describe("Pi daemon transport across runtime teardown", () => {
             ],
             ["is past the bound", (file: string) => truncateSync(file, 2 ** 27 + 1), "bound"],
             ["is empty", (file: string) => truncateSync(file, 0), "no session"],
+            // The parent's entries stand behind lines that are none, and its header is gone.
             [
                 "holds no session",
-                (file: string) => writeFileSync(file, "{ no\n[1]\nnull\n"),
+                (file: string) =>
+                    writeFileSync(
+                        file,
+                        `{ no\n[1]\nnull\n${readFileSync(file, "utf8").replace(/^.*\n/, "")}`,
+                    ),
                 "no session",
             ],
-            // The kernel gives such a file a size of a page and fewer bytes.
             [
                 "gives fewer bytes than its size",
                 (file: string) => {
-                    rmSync(file);
-                    symlinkSync("/sys/devices/system/cpu/online", file);
+                    short = readsShort(file);
                 },
                 "shrank",
             ],
         ] as const)("offers no inherited message where the parent's file %s, and warns once", async (_how, spoil, cause) => {
             const failed = spyOn(loggerModule.sessionLog, "info");
+            const plain = spyOn(loggerModule, "log");
             try {
                 const { aside, file, own, sessions } = parentSession();
                 const fork = SessionManager.forkFrom(file, own, sessions);
@@ -7542,6 +7585,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 const run = await started(fork, "startup");
                 const warned = failed.mock.calls.filter(([, line]) => line.includes("WARN"));
                 expect(warned.map(([sessionId]) => sessionId)).toEqual([fork.getSessionId()]);
+                expect(plain.mock.calls.filter(([line]) => line.includes("WARN"))).toEqual([]);
                 const said = Bun.inspect(warned);
                 expect(said).toContain(cause);
                 expect(said).toContain(file);
@@ -7555,6 +7599,7 @@ describe("Pi daemon transport across runtime teardown", () => {
                 expect(texts()).toEqual([[FIRST], [SECOND]]);
             } finally {
                 failed.mockRestore();
+                plain.mockRestore();
             }
         });
 
