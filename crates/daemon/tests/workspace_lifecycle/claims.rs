@@ -67,8 +67,9 @@ pub fn published(daemon: &KernelDaemon, text: &str) -> bool {
 }
 
 /// What the Kernel store under `root` still tells of the deleted `texts`: how many retired rows of evidence hold the
-/// SHA-256 or the byte length of one, a row counted for each text whose length it has, and how often the digits of such a digest stand in the store's file and its log,
-/// also behind the `/` that splits the first two off in an artifact's reference.
+/// SHA-256 or the byte length of one, a row counted for each text whose length it has, and how often the digits of such a
+/// digest stand in the store's file and its log, also behind the `/` that splits the first two off in an artifact's
+/// reference.
 pub fn traces(root: &Path, texts: &[impl AsRef<str>]) -> (i64, usize) {
     let texts = texts.iter().map(AsRef::as_ref);
     let digests: Vec<String> = (texts.clone())
@@ -810,6 +811,122 @@ async fn a_backups_pin_keeps_the_address_and_the_artifact_beside_a_live_twin() {
     }
     assert!(!object(&daemon, &texts[0]).exists());
     assert_eq!(traces(root, &texts), (0, 0));
+}
+
+/// A caller made a decision's id of its text's digest. Behind `done` the id stands in the record's row and in the
+/// descriptor's identity, and no member that addresses the artifact holds the digest. It rejects an overwrite of the
+/// digest wherever it stands, which would leave a descriptor that no reader takes.
+#[tokio::test]
+async fn an_id_that_its_writer_made_of_the_text_stays_behind_done() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    let text = prose("note", 12);
+    let id = sha256_hex(text.as_bytes());
+    write(&daemon, "note", vec![insert(&id, "note")]).await;
+    materialize(&store);
+    erased_record(&daemon, &id).await;
+    assert_eq!(traces(root, &[&text]).0, 0);
+    let of = |sql: &str| -> i64 {
+        kernel(root)
+            .query_row(sql, [&id], |row| row.get(0))
+            .unwrap()
+    };
+    let row = "SELECT COUNT(*) FROM decisions WHERE object_id=?1";
+    let held = |member: &str| {
+        let detail = "json_extract(CAST(observation_payload AS TEXT),'$.detail')";
+        format!(
+            "SELECT COUNT(*) FROM observations WHERE invalidated_commit_seq IS NOT NULL
+             AND instr(json_extract({detail},'$.{member}'),?1)>0"
+        )
+    };
+    let reference = "SELECT COUNT(*) FROM evidence_meta
+                     WHERE artifact_digest=?1 OR replace(artifact_reference,'/','') LIKE '%'||?1";
+    assert_eq!((of(row), of(&held("identity"))), (1, 2));
+    let addressed = [
+        of(&held("artifact_digest")),
+        of(&held("payload_id")),
+        of(reference),
+    ];
+    assert_eq!(addressed, [0; 3]);
+}
+
+/// The class of live evidence is made stricter by its ingest sent again, and the record is erased. Behind `done` no retired
+/// row holds the address; the change event and the receipt of the classification's own commit do.
+#[tokio::test]
+async fn a_classification_tells_the_address_behind_done() {
+    let daemon = start().await;
+    let (root, store) = (daemon.data_home(), daemon.store());
+    let text = prose("note", 12);
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    materialize(&store);
+    let stricter = ArtifactIngestRequest {
+        asserted_sensitivity: Sensitivity::Secret,
+        ..receipted(root, &text)
+    };
+    store.ingest_exact_artifact(stricter).unwrap();
+    materialize(&store);
+    erased_record(&daemon, "note").await;
+    assert_eq!(traces(root, &[&text]).0, 0);
+    let digest = sha256_hex(text.as_bytes());
+    for told in [
+        "SELECT COUNT(*) FROM change_event WHERE change_kind='classify' AND instr(CAST(payload AS TEXT),?1)>0",
+        "SELECT COUNT(*) FROM operation_receipts WHERE CAST(result_payload AS TEXT) LIKE 'classify:'||?1||':secret:%'",
+    ] {
+        let told: i64 = kernel(root)
+            .query_row(told, [&digest], |row| row.get(0))
+            .unwrap();
+        assert_eq!(told, 1);
+    }
+}
+
+/// Beside another record's live evidence of the same words, a registered consumer that has yet to pass the descriptor, or
+/// no consumer at all, keeps the address: the erase is `pending` with the claims. Once each registered one has passed, the
+/// repeat is `done`, and the other record keeps its artifact.
+#[tokio::test]
+async fn beside_a_twin_the_address_waits_for_each_consumer() {
+    for registered in [true, false] {
+        let daemon = start().await;
+        let (root, store) = (daemon.data_home(), daemon.store());
+        let texts = [prose("same", 12)];
+        let note = |id: &str| json!({"op": "insert_decision", "spec": spec(id, 1, &texts[0], "")});
+        if registered {
+            let second = store.commit(intent("second"), |envelope| {
+                envelope.register_outbox_consumer("second", NOW)?;
+                Ok(String::new())
+            });
+            second.unwrap();
+        }
+        for id in ["note", "twin"] {
+            write(&daemon, id, vec![note(id)]).await;
+            materialize(&store);
+        }
+        if !registered {
+            let leave = store.commit(intent("leave"), |envelope| {
+                envelope.deregister_outbox_consumer(CLAIM_CONSUMER, NOW)?;
+                Ok(String::new())
+            });
+            leave.unwrap();
+        }
+        write(&daemon, "erase", vec![erase("note")]).await;
+        if registered {
+            materialize(&store);
+        }
+        let waits = write(&daemon, "erase", vec![erase("note")]).await;
+        assert_eq!(waits["erase"], pending("claim_artifacts"), "{registered}");
+        assert_eq!(traces(root, &texts).0, 1, "{registered}");
+        if registered {
+            store
+                .acknowledge_outbox("second", daemon.tip(), NOW)
+                .unwrap();
+        } else {
+            ClaimMaterializer::register(&store, NOW).unwrap();
+            materialize(&store);
+        }
+        let answer = write(&daemon, "erase", vec![erase("note")]).await;
+        assert_eq!(answer["erase"], done(), "{registered}");
+        assert_eq!(traces(root, &texts).0, 0, "{registered}");
+        assert!(published(&daemon, &texts[0]), "{registered}");
+    }
 }
 
 /// An entry at the object's path that is no regular file is one the daemon cannot take for a removed object.

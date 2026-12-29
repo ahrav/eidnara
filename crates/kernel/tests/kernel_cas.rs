@@ -2073,13 +2073,22 @@ fn a_classification_tightening_reaches_the_outbox_for_every_row_it_changes() {
     let audit = serde_json::from_slice::<serde_json::Value>(&classify[0].payload).unwrap();
     assert_eq!(audit["audit"]["sensitivity"], "secret");
     assert_eq!(audit["audit"]["artifact_digest"], first.digest.as_str());
+    let result = |key: &str| -> String {
+        let sql = "SELECT CAST(result_payload AS TEXT) FROM operation_receipts
+                   WHERE operation_key LIKE ?1 ORDER BY commit_seq DESC LIMIT 1";
+        let connection = Connection::open(root.path().join("kernel.sqlite")).unwrap();
+        connection.query_row(sql, [key], |row| row.get(0)).unwrap()
+    };
+    let classified = format!("classify:{}:secret:remote_allowed", first.digest);
+    assert_eq!(result("%#classify:secret:remote_allowed"), classified);
     store
         .mark_outbox_published_through(classify[0].outbox_position, 2)
         .unwrap();
 
     // A second reference to the same bytes asserting `LocalOnly` tightens the
     // first reference's egress as well; both the new insert and the sibling's
-    // reclassification are published in that commit.
+    // reclassification are published in that commit. Its event tells the digest,
+    // and its receipt the evidence alone.
     let mut second = request("second", payload);
     second.provider_egress = ProviderEgress::LocalOnly;
     store.ingest_artifact(second).unwrap();
@@ -2101,6 +2110,9 @@ fn a_classification_tightening_reaches_the_outbox_for_every_row_it_changes() {
             ("evidence-object-second".to_string(), "insert".to_string()),
         ]
     );
+    let audit = serde_json::from_slice::<serde_json::Value>(&pending[0].payload).unwrap();
+    assert_eq!(audit["audit"]["artifact_digest"], first.digest.as_str());
+    assert_eq!(result("second"), "evidence-second");
     let egress: Vec<String> = Connection::open(root.path().join("kernel.sqlite"))
         .unwrap()
         .prepare("SELECT provider_egress_class FROM evidence_meta ORDER BY evidence_id")
