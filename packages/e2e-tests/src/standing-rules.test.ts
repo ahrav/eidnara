@@ -10,6 +10,7 @@ import {
     shownAs,
     standingRules,
     state,
+    storedStatements,
     type Talk,
 } from "./standing-rules";
 
@@ -123,5 +124,29 @@ describe("standing rules", () => {
 
     it("is no pass where no request used a fold", async () => {
         await expect(laterSession(fakeTalk(99))).rejects.toThrow("NOT READ: 0 of two");
+    });
+});
+
+describe("storedStatements", () => {
+    const read = (answer: object) =>
+        storedStatements({ contextRequest: async () => answer } as unknown as Talk["host"], {
+            project_root: "/invented",
+            harness: "opencode",
+            session: "s",
+        });
+    const row = {
+        object: { domain_id: "memory" },
+        visibility: "visible",
+        decision: { payload: { summary: shownAs(RULE) } },
+    };
+
+    it("throws where the daemon refused the read or cut its page, and reads no memory as none", async () => {
+        const busy = { state: { kind: "unavailable", reason: "store_busy" } };
+        await expect(read(busy)).rejects.toThrow("store_busy");
+        await expect(read({ rows: [row], truncated: true })).rejects.toThrow("cut");
+        expect([...(await read({ rows: [row], truncated: false }))]).toEqual([
+            [shownAs(RULE), "visible"],
+        ]);
+        expect((await read({ rows: [] })).size).toBe(0);
     });
 });

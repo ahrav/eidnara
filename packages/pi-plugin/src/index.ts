@@ -146,6 +146,7 @@ import { handlePiCloneSessionStart } from "./clone-inheritance";
 import type { DaemonSessionDeps } from "./commands/daemon-session-routes";
 import { type PiContextResearcherConfig, registerCtxAugCommand } from "./commands/eidnara-aug";
 import { registerCtxFlushCommand } from "./commands/eidnara-flush";
+import { registerEidnaraForgetCommand } from "./commands/eidnara-forget";
 import { registerEidnaraMemoryMarkCommand } from "./commands/eidnara-memory-mark";
 import { registerCtxRecompCommand } from "./commands/eidnara-recomp";
 import { registerCtxStatusCommand } from "./commands/eidnara-status";
@@ -156,6 +157,7 @@ import { createPiKernelClientResolver, forgetPiSessionKernelTokens } from "./ker
 import { isVirtualModel, piMemoryCaptureExecutor } from "./memory-capture-native";
 import { piHasReviewClassifier, piReviewClassifierExecutor } from "./memory-review-classifier";
 import { piNetworkEnvironment } from "./network-environment";
+import { noteOpened } from "./opened-sessions";
 import { resolvePiWindowGeometry } from "./pi-context-limit";
 import { createPiRustToolBackends } from "./rust-tool-backends";
 import { registerStatusLine, showPass } from "./status-line";
@@ -1150,15 +1152,24 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     info("registered /eidnara-wrapup");
 
     const commandLifetimes = createCommandLifetimes();
+    const rootOfProject = (ctx: ExtensionContext): string | undefined => {
+        const { projectDir: root, projectIdentity: identity } = resolveCurrentProjectDeps(ctx);
+        return identity ? root : undefined;
+    };
+    registerEidnaraForgetCommand(pi, {
+        client: moduleClient,
+        drawsEntries: statusEntryRendererAvailable,
+        isNamedDaemon: daemonSessionDeps.isNamedDaemon === true,
+        lifetimes: commandLifetimes,
+        projectRoot: rootOfProject,
+    });
+    info("registered /eidnara-forget");
     registerEidnaraMemoryMarkCommand(pi, {
         drawsEntries: statusEntryRendererAvailable,
         kernelClient,
         lifetimes: commandLifetimes,
         daemon: daemonSessionDeps,
-        projectRoot: (ctx) => {
-            const { projectDir: root, projectIdentity: identity } = resolveCurrentProjectDeps(ctx);
-            return identity ? root : undefined;
-        },
+        projectRoot: rootOfProject,
         memoryNotice: (ctx) => {
             const { config, admission } = resolveCurrentProjectDeps(ctx);
             return memoryExtractionNotice(config, admission);
@@ -1988,9 +1999,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                               ),
                     );
                 },
-                onRepeats: (asked, memories, isUnattended) => {
-                    const text = rejectedRepeatNotice(memories);
-                    info(text);
+                onRepeats: (asked, memories, isUnattended, starts) => {
+                    info(rejectedRepeatNotice(memories));
                     // A session can go on in another folder under its id, and the contexts of a
                     // session left behind keep answering.
                     const ctx = contextInUse;
@@ -2000,7 +2010,7 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                         shown?.sessionId === asked.sessionId &&
                         shown.projectRoot === asked.projectRoot
                     )
-                        ctx.ui.notify(text, "warning");
+                        ctx.ui.notify(rejectedRepeatNotice(memories, starts), "warning");
                 },
                 onFailed: ({ sessionId }, error) => {
                     warnFailed(sessionId, "memory capture remains pending:", error);
@@ -2267,6 +2277,17 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
         // A compaction offered during the previous run has committed or failed by now.
         const ended = sessionIdFromContext(ctx) ?? "";
         offered.delete(ended);
+        try {
+            // For `/eidnara-forget`, which finds a session that the user deleted by its file.
+            const [projectRoot, sessionFile] = [
+                rootOfProject(ctx),
+                ctx.sessionManager.getSessionFile?.(),
+            ];
+            if (ended && projectRoot && sessionFile)
+                noteOpened({ sessionId: ended, projectRoot, sessionFile });
+        } catch (error) {
+            warnFailed(ended, "session file not noted:", error);
+        }
         await untilOverdue(checkpointTurn(ended, ctx), ctx.signal);
         // A run that ended in an error or an abort is Pi's to retry or recover; the eviction
         // waits for an `agent_end` that closes a completed run.
