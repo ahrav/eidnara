@@ -79,33 +79,17 @@ pub(crate) fn paused_backoff_until(
         .filter(|until| *until > now_ms)
 }
 
-/// What a pass waits beyond the stored cooldown where runs end one after another and the last end has no cause with a name. Such a run can be paid in full, and nothing else bounds how often it comes again: a fault of the chunk is counted on the chunk, and the named causes that are no fault of it are refused ahead of an answer. The first [`UNEXPLAINED_AT_A_MINUTE`] keep the minute, since most causes pass; then the wait doubles, up to the quarter of an hour that [`EXHAUSTED_CHUNK_PAUSE_MS`] gives. A summary ends it, and so does another chain of models.
+/// The extra pause limits repeat charges when any attempt in the latest run has an unexplained failure. The first [`UNEXPLAINED_AT_A_MINUTE`] consecutive runs on the same model chain add zero to the stored cooldown. Each later run doubles the total wait until the extra pause reaches [`EXHAUSTED_CHUNK_PAUSE_MS`]. A successful summary or a model chain change resets the extra pause to zero.
 ///
 /// [`EXHAUSTED_CHUNK_PAUSE_MS`]: crate::history_summarizer_chunk::EXHAUSTED_CHUNK_PAUSE_MS
 pub(crate) fn unexplained_pause_ms(
     summarizer: &HistorySummarizerDurableState,
     model_chain: &[String],
 ) -> i64 {
-    // A provider can end an answer by a word that nobody knows. It is paid and counts for nothing, where an answer that
-    // validation refused, or that a content filter ended, counts on the chunk.
-    let is_refused = summarizer.recent_firings.last().is_some_and(|firing| {
-        matches!(
-            firing.outcome,
-            Some(FiringOutcome::Abandoned {
-                class: AbandonClass::ValidationRejected
-            })
-        )
-    });
-    let is_unnamed_stop = |model: &ModelFailure| {
-        model.cause == ModelFailureCause::UnusableAnswer && !model.content_filter && !is_refused
-    };
     let Some(ended) = summarizer.model_failures.as_ref() else {
         return 0;
     };
-    let is_unexplained = ended.models.iter().any(|model| {
-        (model.cause.is_unexplained() && !model.over_host_bound) || is_unnamed_stop(model)
-    });
-    if !is_unexplained || ended.model_chain_digest != model_chain_digest(model_chain) {
+    if !ended.unexplained || ended.model_chain_digest != model_chain_digest(model_chain) {
         return 0;
     }
     let doublings = ended.runs.saturating_sub(UNEXPLAINED_AT_A_MINUTE);
@@ -116,9 +100,13 @@ pub(crate) fn unexplained_pause_ms(
 }
 
 /// Whether at least as many runs in a row ended without a summary as a chunk has before a placeholder can take its place, whatever the cause was: up to there each run tries something else. A user is told of it once. A placeholder does not end the row, and a run that gave way or that a restart cut is none of it. It is `false` where every model of the chain failed for what the harness has told already.
-pub(crate) fn keeps_failing(summarizer: &HistorySummarizerDurableState) -> bool {
+pub(crate) fn keeps_failing(
+    summarizer: &HistorySummarizerDurableState,
+    model_chain: &[String],
+) -> bool {
     summarizer.model_failures.as_ref().is_some_and(|ended| {
         ended.runs >= crate::history_summarizer_chunk::PLACEHOLDER_AFTER_FAILURES
+            && ended.model_chain_digest == model_chain_digest(model_chain)
             && ended
                 .models
                 .iter()
@@ -2272,6 +2260,7 @@ struct FailedAttempts {
     model_chain_digest: String,
     /// The place, from 1, and what the session's row keeps.
     models: Vec<(u64, ModelFailure)>,
+    unexplained: bool,
 }
 
 impl FailedAttempts {
@@ -2279,6 +2268,7 @@ impl FailedAttempts {
         FailedAttempts {
             model_chain_digest: model_chain_digest(model_chain),
             models: Vec::new(),
+            unexplained: false,
         }
     }
 
@@ -2290,9 +2280,13 @@ impl FailedAttempts {
         cause: ModelFailureCause,
         err: Option<&HistorySummarizerProducerError>,
     ) {
+        let content_filter = err.is_some_and(ended_by_content_filter);
+        let is_unnamed_stop =
+            cause == ModelFailureCause::UnusableAnswer && err.is_some() && !content_filter;
+        self.unexplained |= cause.is_unexplained() || is_unnamed_stop;
         if self.models.len() < MODEL_FAILURES_CAPACITY {
             let failure = ModelFailure {
-                content_filter: err.is_some_and(ended_by_content_filter),
+                content_filter,
                 over_host_bound: err.is_some_and(is_over_host_bound),
                 ..ModelFailure::new(model, cause)
             };
@@ -2309,6 +2303,7 @@ impl FailedAttempts {
             model_chain_digest: self.model_chain_digest.clone(),
             models: self.models.iter().map(|(_, model)| model.clone()).collect(),
             runs: runs.saturating_add(1),
+            unexplained: self.unexplained,
         }
     }
 
@@ -4650,6 +4645,7 @@ mod tests {
                 .map(|(model, cause)| ModelFailure::new(model, *cause))
                 .collect(),
             runs: 1,
+            unexplained: causes.contains(&ModelFailureCause::Unknown),
         }
     }
 
@@ -7582,6 +7578,7 @@ mod tests {
                 model_chain_digest: model_chain_digest(&models),
                 models: vec![ModelFailure::new(&models[0], cause)],
                 runs,
+                unexplained: false,
             })
         };
         assert_eq!(
@@ -7692,42 +7689,71 @@ mod tests {
 
         let busy = [ModelFailureCause::Unavailable; 2];
         assert_eq!(minutes(10, &busy, &chain), 1, "the provider said it");
-        let one_of_two = [ModelFailureCause::Unknown, ModelFailureCause::Unavailable];
-        assert_eq!(minutes(10, &one_of_two, &chain), 15, "one was not told");
         assert_eq!(minutes(10, &unknown, &chain[..1]), 1, "another chain");
+    }
 
-        // Nothing counts a stop without a known word. The two that a chunk counts keep their own rule.
-        let last = |class: AbandonClass, content_filter: bool| {
-            let mut state = HistorySummarizerDurableState::default();
-            state.record_fire(FiringTrigger::default(), 0, None);
-            state.record_outcome(FiringOutcome::Abandoned { class });
-            let mut ended = failed_models(&["prov/model-a"], &[ModelFailureCause::UnusableAnswer]);
-            ended.runs = 8;
-            ended.models[0].content_filter = content_filter;
-            state.model_failures = Some(ended);
-            unexplained_pause_ms(&state, &chain[..1]) > 0
-        };
-        assert!(last(AbandonClass::ProducerFailed, false), "a stop");
-        assert!(!last(AbandonClass::ProducerFailed, true), "a filter's");
-        assert!(!last(AbandonClass::ValidationRejected, false), "refused");
+    /// Rejects a wait by the last attempt alone, and one by the models that the record has room for.
+    #[tokio::test]
+    async fn a_run_waits_longer_where_any_of_its_attempts_ended_without_a_named_cause() {
+        use host_runtime::model_execution::backend::PI_PROVIDER_STOP_MESSAGE;
+        let stopped: fn() -> RunEnds = || vec![Err(provider_stop(PI_PROVIDER_STOP_MESSAGE))];
+        let killed: fn() -> RunEnds =
+            || vec![Err(provider_stop("pi backend was terminated by a signal"))];
+        let named = refused_by_the_provider as fn() -> RunEnds;
+        let cases: [(&[fn() -> RunEnds], i64); 7] = [
+            (&[stopped], 60_000),
+            (&[stopped, refused_by_validation], 60_000),
+            (&[killed, named], 60_000),
+            (&[named, named, named, named, killed], 60_000),
+            (&[named, timed_out_twice], 0),
+            (&[refused_by_validation], 0),
+            (&[stopped_by_the_content_filter, refused_by_validation], 0),
+        ];
+        for (case, (ends, pause)) in cases.into_iter().enumerate() {
+            let dir = tempfile::tempdir().unwrap();
+            let store = store(dir.path());
+            seed_prior_history_segment(&store);
+            let chunk = history_summarizer_chunk();
+            let prior = prior_ranges();
+            let models: Vec<String> = (1..=ends.len()).map(|n| format!("prov/{n}")).collect();
+            let mut producer = ScriptedProducer::default();
+            for (model, end) in models.iter().zip(ends) {
+                producer = producer.with_start(Ok(run_handle(model)));
+                for output in end() {
+                    producer = producer.with_output(output);
+                }
+            }
+            let request = fire_request(&store, "prompt", &models, &chunk, &prior);
+            run_history_summarizer_firing(&mut producer, request)
+                .await
+                .unwrap_err();
+            assert_eq!(producer.observed_starts.len(), ends.len(), "case {case}");
+            let mut state = store.load("ses").unwrap().meta.history_summarizer;
+            state.model_failures.as_mut().unwrap().runs = 4;
+            assert_eq!(unexplained_pause_ms(&state, &models), pause, "case {case}");
+        }
     }
 
     #[test]
     fn a_session_keeps_failing_behind_eight_runs_that_failed_in_a_row() {
-        let keeps = |runs: u32, causes: &[ModelFailureCause]| {
-            keeps_failing(&HistorySummarizerDurableState {
+        let chain = ["prov/model-a".to_string(), "prov/model-b".to_string()];
+        let keeps_on = |chain: &[String], runs: u32, causes: &[ModelFailureCause]| {
+            let state = HistorySummarizerDurableState {
                 model_failures: Some(ModelFailures {
                     runs,
                     ..failed_models(&["prov/model-a", "prov/model-b"], causes)
                 }),
                 ..Default::default()
-            })
+            };
+            keeps_failing(&state, chain)
         };
+        let keeps = |runs: u32, causes: &[ModelFailureCause]| keeps_on(&chain, runs, causes);
         let busy = [ModelFailureCause::Unavailable; 2];
         assert!(!keeps(7, &busy), "two models a run, and seven runs");
         assert!(keeps(8, &busy));
         assert!(keeps(9, &busy));
-        assert!(!keeps_failing(&HistorySummarizerDurableState::default()));
+        assert!(!keeps_on(&chain[..1], 8, &busy), "another chain");
+        assert!(!keeps_failing(&Default::default(), &chain));
 
         // The harness has told of the first two by the route, and of no other.
         let told = [

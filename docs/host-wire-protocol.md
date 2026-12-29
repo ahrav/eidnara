@@ -4167,10 +4167,11 @@ The same diagnostics have the member `keeps_failing`, `true` where eight runs of
 row, or more, ended without a summary, whatever the cause was. A run counts once, however many
 models it asked. A run that gave way to an edit of the session, or that a restart of the daemon cut,
 does not count and does not end the row, nor does a placeholder. A summary by a model ends it, and so
-does another model chain. The member is `false` otherwise, and also where each model of the chain
-failed with `credential_missing` or `harness_unavailable`, which the answer to the route has told. So
-`false` does not say that the next run will succeed. The member is absent where the pass did not load
-the state that counts the runs, as under native fold authority.
+does another model chain. The pass reads the member as it answers: behind the run that a full request
+waited for, and for the chain that is configured then. The member is `false` otherwise, and also where
+each model of the chain failed with `credential_missing` or `harness_unavailable`, which the answer to
+the route has told. So `false` does not say that the next run will succeed. The member is absent where
+the pass did not load the state that counts the runs, as under native fold authority.
 
 Both plugins tell their user of it once in a session for as long as they hold that they did: OpenCode's
 in its process and for the last 1,000 such sessions, Pi's in its runtime, which a reload, a resume and a

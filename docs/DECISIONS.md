@@ -1549,10 +1549,10 @@ repository.
   since the daemon cannot tell a rejected text from a fault of the account. A wrapup in OpenCode or Pi writes no such
   note: it asks the model again once the minute behind the last failure is over. Without the note a part that no model
   can summarize would end all folding of the session.
-  A run whose end has no cause that the daemon knows by name is not counted on the part, and it can have been paid in
-  full, as where the answer came and the cleanup behind it failed. So its wait grows instead: a minute behind each of
-  the first three failures in a row, then two, four and eight, and fifteen at the most. A run counts once, however many
-  models it asked. At 40 seconds a run that is at most 36 paid calls in eight hours in place of 288. A summary ends it,
+  A model's try whose end has no cause that the daemon knows by name is not counted on the part, and it can have been
+  paid in full, as where the answer came and the cleanup behind it failed. So the wait behind a run with such a try
+  grows instead, whichever model of the chain it was: a minute behind each of the first three failures in a row, then
+  two, four and eight, and fifteen at the most. A run counts once, however many models it asked. A summary ends it,
   another chain of models does, and a request at 95 percent of the hard limit waits the minute alone. What the provider
   or the host has said by name, as an outage, a key or a model that it does not know, keeps the minute. A provider that
   breaks off without a word for half an hour can cost up to a quarter of an hour of waiting behind its end.
@@ -2810,6 +2810,7 @@ exception and no precedent.
 - Known limits: a provider that is down can bring this notice and the one on memory that is not read, since each is
   another loss. A request that is full before the eighth try and waits says so by a notice of its own.
 - Evidence: `a_session_keeps_failing_behind_eight_runs_that_failed_in_a_row` in
-  `crates/daemon/src/history_summarizer.rs`, and the tests of "keep failing" in
+  `crates/daemon/src/history_summarizer.rs`, `a_pass_says_whether_the_session_keeps_failing_as_it_answers` in
+  `crates/daemon/src/lib.rs`, and the tests of "keep failing" in
   `packages/opencode-plugin/src/hooks/context/hook.test.ts` and
   `packages/pi-plugin/src/transform/pi-delivery.test.ts`.

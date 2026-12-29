@@ -468,6 +468,7 @@ fn history_summarizer_bound() -> usize {
         model_chain_digest => digest;
         models => timeline::MODEL_FAILURES_CAPACITY * (model_failure + 1) + 2;
         runs => U32;
+        unexplained => BOOLEAN;
     }));
     let _selected_identity = inventory!(memory_store::HistorySummarizerSelectedMessageIdentity {
         mid => SELECTED_IDENTITY_BUDGET_BYTES;
@@ -638,6 +639,7 @@ fn worst_case_history_summarizer() -> memory_store::HistorySummarizerDurableStat
                 timeline::MODEL_FAILURES_CAPACITY
             ],
             runs: u32::MAX,
+            unexplained: true,
         }),
     }
 }

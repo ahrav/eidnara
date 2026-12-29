@@ -231,6 +231,9 @@ pub struct ModelFailures {
     /// How many firings of that chain in a row left such a record, each once whatever number of its models it asked. A model's summary ends the row. An earlier release wrote no count.
     #[serde(default)]
     pub runs: u32,
+    /// An attempt that ends with an unknown cause in the last firing sets `unexplained` to `true`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unexplained: bool,
 }
 
 /// One firing's durable record.

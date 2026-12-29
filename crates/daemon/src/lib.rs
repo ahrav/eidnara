@@ -6761,6 +6761,9 @@ impl HandlerCore {
         } else {
             loaded
         };
+        let keeps_failing = checked_config.as_ref().is_some_and(|config| {
+            history_summarizer::keeps_failing(&loaded.meta.history_summarizer, &config.model_chain)
+        });
         let mut not_fired = HistorySummarizerDiagnostics {
             fired: false,
             started: None,
@@ -6771,9 +6774,7 @@ impl HandlerCore {
             last_failure: loaded.meta.history_summarizer.last_failure.clone(),
             project_memory: None,
             refused_models: None,
-            keeps_failing: Some(history_summarizer::keeps_failing(
-                &loaded.meta.history_summarizer,
-            )),
+            keeps_failing: Some(keeps_failing),
         };
         // Written once per pending eligibility. A firing persisting its own transitions (entering awaiting, validating, publishing) would lose its row-version race to this write, so only an idle or awaiting row takes it.
         let blocked = |reason: &str| {
@@ -7512,13 +7513,18 @@ impl HandlerCore {
 
     fn refresh_history_summarizer_diagnostics(
         &self,
-        store: &MemoryStore,
-        session_id: &str,
+        env: &PassEnv,
         mut diagnostics: HistorySummarizerDiagnostics,
     ) -> HistorySummarizerDiagnostics {
-        if let Ok(loaded) = store.load(session_id) {
-            diagnostics.state = loaded.meta.history_summarizer.state.as_str().to_string();
-            diagnostics.last_failure = loaded.meta.history_summarizer.last_failure.clone();
+        if let Ok(loaded) = env.store.load(&env.parsed.session_id) {
+            let summarizer = &loaded.meta.history_summarizer;
+            let config = self.effective_config(&env.binding);
+            diagnostics.state = summarizer.state.as_str().to_string();
+            diagnostics.last_failure = summarizer.last_failure.clone();
+            diagnostics.keeps_failing = Some(history_summarizer::keeps_failing(
+                summarizer,
+                &config.model_chain,
+            ));
         }
         diagnostics
     }
@@ -11162,14 +11168,11 @@ impl HandlerCore {
                         if let Err(outcome) = core.rerun_transform_and_read_floor(&env, &mut pass) {
                             return UnitOutcome::Terminal(outcome);
                         }
-                        diagnostics
+                        core.refresh_history_summarizer_diagnostics(&env, diagnostics)
                     }
-                    HistorySummarizerFollowup::Failed => core
-                        .refresh_history_summarizer_diagnostics(
-                            &env.store,
-                            &env.parsed.session_id,
-                            diagnostics,
-                        ),
+                    HistorySummarizerFollowup::Failed => {
+                        core.refresh_history_summarizer_diagnostics(&env, diagnostics)
+                    }
                     HistorySummarizerFollowup::Unchanged => diagnostics,
                 };
                 UnitOutcome::Terminal(core.settle_transform_pass(&env, pass, diagnostics))
@@ -49393,6 +49396,7 @@ mod tests {
                 ModelFailure::new("test/second", ModelFailureCause::Unavailable),
             ],
             runs: 1,
+            unexplained: false,
         });
         store
             .commit("ses", loaded.row_version, &loaded.core, &meta)
@@ -49480,6 +49484,7 @@ mod tests {
                 ModelFailureCause::Unavailable,
             )],
             runs: 1,
+            unexplained: false,
         };
         meta.history_summarizer.model_failures = Some(failures.clone());
         store
@@ -49547,6 +49552,7 @@ mod tests {
                 ModelFailureCause::Unavailable,
             )],
             runs: 1,
+            unexplained: false,
         });
         store
             .commit("ses", loaded.row_version, &loaded.core, &meta)
@@ -54114,6 +54120,47 @@ mod tests {
         );
     }
 
+    /// Rejects a word on the row as it was ahead of the run that the pass waits for, and one on a chain that is not configured
+    /// any more, whose failures stay in the row while a firing is in flight.
+    #[tokio::test(flavor = "current_thread")]
+    async fn a_pass_says_whether_the_session_keeps_failing_as_it_answers() {
+        use memory_store::summarizer_timeline::{ModelFailure, ModelFailureCause, ModelFailures};
+        for (case, in_flight, model, runs, input, says) in [
+            ("its run ends well", false, "test/model", 8, 48_000, false),
+            ("its run fails", false, "test/model", 7, 48_000, true),
+            ("this chain", true, "test/model", 8, 1_000, true),
+            ("another chain", true, "test/old", 8, 1_000, false),
+        ] {
+            let producer = Arc::new(ProducerState::default());
+            if case == "its run fails" {
+                let timed_out = || Err(HistorySummarizerProducerError::TimedOut);
+                let mut results = producer.await_results.lock().unwrap();
+                results.extend([timed_out(), timed_out()]);
+            }
+            let (handler, store, _dir, _project) =
+                handler_with_store(producer, default_test_config());
+            let loaded = store.load("ses").unwrap();
+            let mut meta = loaded.meta;
+            if in_flight {
+                meta.history_summarizer.state = HistorySummarizerPhase::Validating;
+            }
+            meta.history_summarizer.model_failures = Some(ModelFailures {
+                model_chain_digest: history_summarizer::model_chain_digest(&[model.to_string()]),
+                models: vec![ModelFailure::new(model, ModelFailureCause::Unavailable)],
+                runs,
+                unexplained: false,
+            });
+            store
+                .commit("ses", loaded.row_version, &loaded.core, &meta)
+                .unwrap();
+            let messages = big_messages();
+            let answer = call_transform_with_usage(&handler, messages, input, 50_000).await;
+            let summarizer = &answer["history_summarizer"];
+            assert_eq!(summarizer["fired"], !in_flight, "{case}: {summarizer}");
+            assert_eq!(summarizer["keeps_failing"], says, "{case}: {summarizer}");
+        }
+    }
+
     /// A turn is under way as soon as its prompt is there, so the newest answer counts as one that is still
     /// written, and no identity of it is stored. A long prompt behind it leaves all of the older messages to
     /// the run, which has to stop ahead of that answer, or its summary is refused each time.
@@ -57378,6 +57425,7 @@ mod tests {
             model_chain_digest: history_summarizer::model_chain_digest(&["test/old".to_string()]),
             models: vec![ModelFailure::new("test/old", ModelFailureCause::Refused)],
             runs: 1,
+            unexplained: false,
         });
         let write = |phase: HistorySummarizerPhase| {
             let loaded = store.load("ses").unwrap();
