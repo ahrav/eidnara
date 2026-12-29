@@ -5454,34 +5454,61 @@ describe("Pi daemon transport across runtime teardown", () => {
     }
 
     // Rejects three seconds at the end of a session whose daemon still copies its files, six at every end or at a quit
-    // alone, and a second look at the root once the end has begun: the daemon can answer only behind its copy.
+    // alone, and a second look at the root once the end has begun: the daemon can answer only behind its copy. The session
+    // is the first under a new root and ends three seconds behind its turn. A turn that asked the model has offered what
+    // was typed ahead of that, and the end waits for this offer. One that did not has the turn's own offer waiting, which
+    // the end takes back and makes anew.
     it.each([
         ["hands in what it leaves, where the daemon's first start still copies", 6_000, true],
         ["gives a silent daemon six seconds, where its first start still copies", 6_000, false],
         ["gives a silent daemon three seconds under a root that has served", 3_000, false],
     ])("the end of a session %s", async (_case, waitsMs, answers) => {
+        serves.mockReturnValue(false);
         const answer = Promise.withResolvers<{ state: string }>();
         const { asked, call } = silentDaemon("memory.capture", answer.promise);
         const end = spyOn(HostModuleTransport.prototype, "end").mockImplementation(() => undefined);
         const sweep = spyOn(owner, "closeProcessHostClients").mockResolvedValue(undefined);
-        const branch: unknown[] = [userEntry("m1", "Use tabs.")];
+        const branch: unknown[] = [];
         const { registrations } = await typingExtension(branch);
         if (waitsMs === 3_000) finishFirstStart();
         const ctx = captureContext({ model: { provider: "openai", id: "test" }, branch });
         const reason = answers ? "new" : "quit";
+        const text = "We ship on Tuesdays from now on.";
+        const decision = [{ id: "m1", role: "user", text }];
+        const untilAsked = async (times: number) => {
+            for (let turn = 0; turn < 1_000; turn += 1) await Promise.resolve();
+            expect(asked).toEqual(Array.from({ length: times }, () => decision));
+            return call.mock.calls.findLast(([{ method }]) => method === "memory.capture")?.[0]
+                .signal;
+        };
         jest.useFakeTimers();
         try {
+            await handlerOf(registrations, "input")(
+                { type: "input", text, source: "interactive" },
+                ctx,
+            );
+            branch.push(userEntry("m1", text));
+            if (answers)
+                await handlerOf(registrations, "context")({ type: "context", messages: [] }, ctx);
+            const turnEnded = mock();
+            void handlerOf(registrations, "agent_end")({}, ctx).then(turnEnded);
+            const first = await untilAsked(1);
+            expect(turnEnded).toHaveBeenCalled();
+            jest.advanceTimersByTime(3_000);
+            expect(first?.aborted).toBe(false);
             const ended = handlerOf(registrations, "session_shutdown")({ reason }, ctx);
-            for (let turn = 0; turn < 100 && asked.length === 0; turn += 1) await Promise.resolve();
-            expect(asked).toMatchObject([[{ id: "m1" }]]);
-            const { signal } = call.mock.calls.at(-1)?.[0] ?? {};
+            const signal = await untilAsked(answers ? 1 : 2);
+            expect(first?.aborted).toBe(!answers);
             if (answers) finishFirstStart();
             jest.advanceTimersByTime(waitsMs - 1);
             expect(signal?.aborted).toBe(false);
             if (answers) answer.resolve({ state: "accepted" });
             else jest.advanceTimersByTime(1);
             expect(signal?.aborted).toBe(!answers);
-            const offer = call.mock.results.at(-1)?.value as Promise<unknown>;
+            const last = call.mock.calls.findLastIndex(
+                ([{ method }]) => method === "memory.capture",
+            );
+            const offer = call.mock.results[last]?.value as Promise<unknown>;
             expect(await offer.catch(() => "nothing handed in")).toEqual(
                 answers ? { state: "accepted" } : "nothing handed in",
             );
