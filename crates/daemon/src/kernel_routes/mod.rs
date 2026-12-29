@@ -513,8 +513,10 @@ async fn unwritable_files(root: &Path, error: KernelError) -> String {
 
 /// What the line of an open that answered [`KernelError::Io`] adds at its end for each directory of the artifact tree
 /// under `root` that the store refuses for its mode, as a copy made without the modes leaves them, or `None` where there
-/// is none. A directory of another user is left out, since the daemon's user cannot set its mode. The metadata calls run
-/// on the blocking pool, as those of [`unwritable_files`] do.
+/// is none. A directory of another user is left out, since the daemon's user cannot set its mode. The store opens the
+/// directories in `objects` at their first use and refuses one of another mode there, behind an open that passed, and
+/// such a copy leaves those so too: the line names what mends them, without a look at them. The metadata calls run on
+/// the blocking pool, as those of [`unwritable_files`] do.
 async fn directories_of_another_mode(root: &Path) -> Option<String> {
     use std::os::unix::fs::MetadataExt as _;
     let root = root.to_path_buf();
@@ -528,6 +530,10 @@ async fn directories_of_another_mode(root: &Path) -> Option<String> {
         // The store refuses a link in the place of either, whatever the modes behind it.
         mode_of_own(&root).and(mode_of_own(&artifacts))?;
         let (objects, tmp) = (artifacts.join("objects"), artifacts.join("tmp"));
+        let end = format!(
+            "Each directory in {objects:?} must be 0700 as well; run `chmod 700` on each. Then start the daemon \
+             again."
+        );
         let refused = [artifacts, objects, tmp]
             .iter()
             .filter_map(|path| {
@@ -538,8 +544,7 @@ async fn directories_of_another_mode(root: &Path) -> Option<String> {
                 ))
             })
             .collect::<Vec<_>>();
-        (!refused.is_empty())
-            .then(|| format!("; {} Then start the daemon again.", refused.join(" ")))
+        (!refused.is_empty()).then(|| format!("; {} {end}", refused.join(" ")))
     };
     tokio::task::spawn_blocking(look).await.ok().flatten()
 }
@@ -1434,11 +1439,12 @@ mod tests {
                 .await;
             assert_eq!(started.elapsed(), Duration::ZERO, "one attempt");
             let store = format!("{:?}", root.join("kernel.sqlite"));
+            let objects = root.join("artifacts/objects");
             assert_eq!(
                 standard_error.lines(1, &store).await,
                 [format!(
-                    "daemon: kernel store open failed after 0.00s: kernel store I/O failed: {store}; {} Then start \
-                     the daemon again.",
+                    "daemon: kernel store open failed after 0.00s: kernel store I/O failed: {store}; {} Each directory \
+                     in {objects:?} must be 0700 as well; run `chmod 700` on each. Then start the daemon again.",
                     named.join(" ")
                 )]
             );
@@ -1486,6 +1492,109 @@ mod tests {
                 UnavailableReason::StoreUnavailable
             )
         );
+    }
+
+    /// The artifact tree of a Kernel directory as a copy made without the directories' modes leaves it, with one stored
+    /// artifact: every directory of the tree is at 0755, the one in `objects` that holds the object among them. The
+    /// open ends with its line, and the store that opens once each command of the line has been run reads the artifact.
+    /// The store opens a directory in `objects` at its first use alone: with the three directories of the open mended
+    /// and no more, it opens and finds no object, which the test shows first.
+    ///
+    /// Fails a line that names the three directories alone.
+    #[tokio::test(start_paused = true)]
+    async fn the_line_of_an_artifact_tree_copied_without_modes_mends_the_shard_directories_too() {
+        use sha2::Digest as _;
+        let (dir, _parent, root) = root_below_a_parent();
+        let intent = |key: &str| kernel::CommitIntent {
+            producer: "kernel-routes-test".to_owned(),
+            operation_key: key.to_owned(),
+            request_digest: format!("{:x}", sha2::Sha256::digest(key.as_bytes())),
+            actor: "test".to_owned(),
+            cause: "proof".to_owned(),
+        };
+        let store = KernelStore::open(&root).unwrap();
+        let domain = |envelope: &mut kernel::Envelope<'_>| {
+            envelope.insert_domain(kernel::DomainSpec {
+                domain_id: "domain".to_owned(),
+                object_id: "domain-object".to_owned(),
+                name: "fixture".to_owned(),
+                source_kind: "fixture".to_owned(),
+                source_id: "domain".to_owned(),
+                source_revision: 1,
+                sensitivity: kernel::Sensitivity::Normal,
+            })?;
+            Ok(String::new())
+        };
+        store.commit(intent("domain"), domain).unwrap();
+        let payload = b"made up for this test".to_vec();
+        let stored = store.ingest_artifact(kernel::ArtifactIngestRequest {
+            intent: intent("artifact"),
+            payload: payload.clone(),
+            evidence_id: "evidence".to_owned(),
+            object_id: "evidence-object".to_owned(),
+            object_kind: "evidence".to_owned(),
+            domain_id: "domain".to_owned(),
+            source_kind: "conversation".to_owned(),
+            source_id: "src/artifact".to_owned(),
+            source_revision: 1,
+            media_type: "text/plain".to_owned(),
+            retention_class: "canonical".to_owned(),
+            retain_until: None,
+            asserted_sensitivity: kernel::Sensitivity::Normal,
+            provider_egress: kernel::ProviderEgress::RemoteAllowed,
+            provenance: None,
+        });
+        let stored = stored.unwrap();
+        drop(store);
+        let objects = root.join("artifacts/objects");
+        let three = [
+            root.join("artifacts"),
+            objects.clone(),
+            root.join("artifacts/tmp"),
+        ];
+        let holder = objects.join(&stored.digest[..2]);
+        assert!(holder.join(&stored.digest[2..]).is_file());
+        set_mode(&holder, 0o755);
+        let store = KernelStore::open(&root).unwrap();
+        let read = store.read_artifact(&stored).map_err(|error| error.kind());
+        assert_eq!(read, Err(kernel::ArtifactErrorKind::MissingObject));
+        drop(store);
+        three
+            .iter()
+            .for_each(|directory| set_mode(directory, 0o755));
+
+        let log = dir.path().join("log");
+        let standard_error = crate::tests::StandardErrorIn::file(&log);
+        let window = policy(Duration::from_secs(60));
+        let coordinator = KernelOpenCoordinator::new();
+        coordinator
+            .open(root.clone(), window, CancellationToken::new())
+            .await;
+        let store = format!("{:?}", root.join("kernel.sqlite"));
+        let line = standard_error.lines(1, &store).await.remove(0);
+        drop(standard_error);
+        // The commands of the line, read from it: each quoted path, with the words ahead of it and behind it.
+        let parts: Vec<&str> = line.split('"').collect();
+        for path in (1..parts.len() - 1).step_by(2) {
+            let (ahead, behind) = (parts[path - 1], parts[path + 1]);
+            let path = Path::new(parts[path]);
+            if behind.starts_with(" has mode 0755 and must be 0700. Run `chmod 700` on it.") {
+                set_mode(path, 0o700);
+            }
+            if ahead.ends_with("Each directory in ")
+                && behind.starts_with(" must be 0700 as well; run `chmod 700` on each.")
+            {
+                for entry in std::fs::read_dir(path).unwrap() {
+                    let entry = entry.unwrap().path();
+                    if entry.is_dir() {
+                        set_mode(&entry, 0o700);
+                    }
+                }
+            }
+        }
+        assert!(line.ends_with(" Then start the daemon again."), "{line}");
+        let store = KernelStore::open(&root).unwrap();
+        assert_eq!(store.read_artifact(&stored).unwrap(), payload);
     }
 
     /// Runs `open` on `root` and says whether it asked the record's refusal behind its mark of an unavailable store.
