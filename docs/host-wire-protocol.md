@@ -2915,7 +2915,8 @@ read selected (below) and no such line. A session replays the m0 an earlier buil
 and a block that recomposition composes ends with the sentence. A line of a fact or of work in progress opens with the
 fact's id and a colon. The line of a fact or of work in progress kept for the route's principal alone reads
 `<id or number>: (for this user alone) <text>`; the words in parentheses are no part of the stored text, and the budget
-charges them. A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
+charges them. A line of `CHANGED_SINCE_STATED` is no line of a fact, and neither of these two sentences speaks of it.
+A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
 configuration tier sets it) gives a session bound under the `pi` or `opencode` harness, whose plugin registers
 `eidnara_search` over project memory, a block whose such line opens with its number in the block instead, counted from 1
 in the order the block renders those lines, and a `NAMED_FILES`, `ALSO_IN_MEMORY` or `CHANGED_SINCE_STATED` line takes
