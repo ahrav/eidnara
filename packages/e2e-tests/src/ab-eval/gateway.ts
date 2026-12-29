@@ -360,13 +360,23 @@ export interface TurnScope {
     deadlineAt: number;
 }
 
-const REQUEST_DEADLINE_MS = 900_000;
+export const REQUEST_DEADLINE_MS = 900_000;
 
 /** Sends a request that the gateway forwards and resolves to the provider's response. */
 export type Upstream = (
     command: ConverseStreamCommand | ConverseCommand,
     options: { abortSignal: AbortSignal },
 ) => Promise<unknown>;
+
+export function providerRegion(): string {
+    return process.env.AWS_REGION ?? "us-west-2";
+}
+
+/** The `send` of a new Bedrock client, which makes one attempt a call. */
+export function providerUpstream(): Upstream {
+    const client = new BedrockRuntimeClient({ region: providerRegion(), maxAttempts: 1 });
+    return (command, sent) => client.send(command as ConverseStreamCommand, sent);
+}
 
 export interface GatewayOptions {
     arm: string;
@@ -378,7 +388,7 @@ export interface GatewayOptions {
     windowTokens?: number;
     /** Each call gets with its record the usage that arrived, if any did. */
     onCall: (record: CallRecord, usage?: ReportedUsage) => void;
-    /** The Bedrock client's `send` by default. */
+    /** `providerUpstream` by default. */
     upstream?: Upstream;
 }
 
@@ -417,7 +427,6 @@ export class BedrockGateway {
     scriptMismatches = 0;
     private http1: Server | undefined;
     private h2: Http2Server | undefined;
-    private readonly client: BedrockRuntimeClient;
     private readonly upstream: Upstream;
     private newest: MainTurn = { turn: null, offered: [], exchanges: [] };
     private newestRequest: { turn: string | null; body?: ConverseBody } = { turn: null };
@@ -428,13 +437,7 @@ export class BedrockGateway {
     temperatureStripped = 0;
 
     constructor(private readonly options: GatewayOptions) {
-        this.client = new BedrockRuntimeClient({
-            region: process.env.AWS_REGION ?? "us-west-2",
-            maxAttempts: 1,
-        });
-        this.upstream =
-            options.upstream ??
-            ((command, sent) => this.client.send(command as ConverseStreamCommand, sent));
+        this.upstream = options.upstream ?? providerUpstream();
     }
 
     get http1Url(): string {

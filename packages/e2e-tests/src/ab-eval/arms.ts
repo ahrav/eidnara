@@ -112,12 +112,12 @@ export function keyedToolName(harness: ArmSpec["harness"], tool: "lookup" | "sea
     return harness === "pi" ? `mcp__${KEYED_SERVER}__${tool}` : `${KEYED_SERVER}_${tool}`;
 }
 
+export const ARM_NAMES = Object.keys(ARM_SPECS);
+
 export function armSpec(name: string): ArmSpec {
     const spec = ARM_SPECS[name];
     if (!spec) {
-        throw new Error(
-            `unknown arm ${JSON.stringify(name)}; arms are ${Object.keys(ARM_SPECS).join(", ")}`,
-        );
+        throw new Error(`unknown arm ${JSON.stringify(name)}; arms are ${ARM_NAMES.join(", ")}`);
     }
     return { name, ...spec };
 }

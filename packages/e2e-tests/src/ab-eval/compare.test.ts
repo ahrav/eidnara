@@ -5,6 +5,7 @@ import { join, resolve } from "node:path";
 import type { Arm } from "./arms";
 import {
     type Comparison,
+    checkModel,
     compare,
     fusedOf,
     livedRun,
@@ -175,6 +176,17 @@ describe("compare", () => {
         } finally {
             rmSync(dir, { recursive: true, force: true });
         }
+    });
+
+    it("names the deadline where the model's answer began and did not end ahead of it", async () => {
+        // The provider's client ends the stream at the abort and throws nothing.
+        const hanging: Comparison["upstream"] = async (_, { abortSignal }) => ({
+            stream: (async function* () {
+                yield { messageStart: { role: "assistant" } };
+                await new Promise((done) => abortSignal.addEventListener("abort", done));
+            })(),
+        });
+        await expect(checkModel("invented.model", 20, hanging)).rejects.toThrow("timed out");
     });
 
     it("refuses inputs that no file of a run can state, ahead of asking the model", async () => {

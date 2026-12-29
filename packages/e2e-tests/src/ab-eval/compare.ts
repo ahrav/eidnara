@@ -254,7 +254,7 @@ interface LivingArm {
 }
 
 /** The daemon of an Eidnara arm, and the arm's open session as a caller of its routes. */
-function daemonOf(arm: Arm) {
+export function daemonOf(arm: Arm) {
     if (!arm.host) throw new Error(`the arm ${arm.spec.name} has no daemon`);
     const session = arm.sessionId() ?? "";
     const identity = { project_root: arm.ctx.workdir, harness: arm.spec.harness, session };
@@ -695,19 +695,25 @@ async function runArm(
     };
 }
 
-/** Ends the run where the model does not answer a first call to its end, by the rule of the gateway. */
-async function checkModel({ inputs, upstream }: Comparison): Promise<void> {
+/** Throws where the model does not answer a first call to its end within `deadlineMs`, by the rule of the gateway. */
+export async function checkModel(
+    identifier: string,
+    deadlineMs: number,
+    upstream: Upstream,
+): Promise<void> {
     const messages = [{ role: "user" as const, content: [{ text: "Answer with one word." }] }];
-    const command = new ConverseStreamCommand({ modelId: inputs.model.identifier, messages });
-    const abortSignal = AbortSignal.timeout(inputs.time.task_deadline_ms);
+    const command = new ConverseStreamCommand({ modelId: identifier, messages });
+    const abortSignal = AbortSignal.timeout(deadlineMs);
     const { stream } = (await upstream(command, { abortSignal })) as {
         stream: AsyncIterable<Record<string, unknown>>;
     };
     const seen = new Set<string>();
     for await (const event of stream) for (const type of Object.keys(event)) seen.add(type);
+    // The client ends the stream at the deadline and throws nothing.
+    abortSignal.throwIfAborted();
     const failed = [...seen].some((type) => type.endsWith("Exception"));
     if (failed || !seen.has("messageStop") || !seen.has("metadata")) {
-        throw new Error(`the model ${inputs.model.identifier} does not answer`);
+        throw new Error(`the model ${identifier} does not answer`);
     }
 }
 
@@ -762,8 +768,8 @@ function checkHarness(comparison: Comparison, harness: HarnessFile): void {
  */
 export async function compare(given: Comparison): Promise<ArmReport[]> {
     const comparison = taken(given);
-    const { workflow, harnesses, fixtureBin, dir } = comparison;
-    await checkModel(comparison);
+    const { workflow, harnesses, inputs, upstream, fixtureBin, dir } = comparison;
+    await checkModel(inputs.model.identifier, inputs.time.task_deadline_ms, upstream);
     claimRunDir(dir);
     const ages: Age[] = ["fresh", "aged"];
     const cells = harnesses.flatMap((harness) => ages.map((age) => ({ harness, age })));
