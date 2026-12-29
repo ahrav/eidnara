@@ -301,6 +301,26 @@ async fn a_rebuild_and_a_copy_behind_an_expiry_hold_nothing_of_its_text() {
     opened_with_kept(copy.path(), &scene.kept);
 }
 
+/// A capture whose 30 days are over ends at the next sweep, also where the projection was rebuilt behind that day. The
+/// capture here was observed 31 days ago by the host's clock, and the scene's rebuild runs today: its family takes a
+/// source hold of 30 days over every live descriptor, the overdue one among them, and a sweep at the same hour passes
+/// the capture over. A restart ends a family's hold and so brings a rebuild, so a daemon that is started once in 30
+/// days keeps a captured text for as long as its projection stands. It rejects a hold that is taken over a capture
+/// past its deadline, and a sweep that such a hold stops.
+#[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+async fn a_capture_past_its_deadline_ends_behind_a_rebuild_of_that_day() {
+    let overdue = prose("overdue", 12);
+    let scene = Scene::with(&overdue, async |daemon, at| {
+        let observed = at - HARNESS_CAPTURE_RETENTION_MS - DAY_MS;
+        let (store, project) = (daemon.store(), daemon.project());
+        capture(&store, project, "msg-overdue", &overdue, observed);
+    });
+    let (scene, ()) = scene.await;
+    let swept = scene.daemon.store().expire_harness_captures(now_ms());
+    let retired = swept.unwrap().retired;
+    assert_eq!(retired, 1, "the capture a day past its deadline");
+}
+
 /// Behind the delete of a session and a rebuild, no family holds the session's captured text, cited or not, and a later
 /// copy refuses the uncited capture by its evidence id and reads the one that a live memory cites. Behind the
 /// collector's run the copy holds no byte of the uncited text. It rejects a rebuild that reads an ended row, a delete
