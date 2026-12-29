@@ -144,6 +144,9 @@ pub struct BuildProvider {
     cases: u64,
     puts: u64,
     stated: HashSet<String>,
+    /// The sources that take candidates, as the capabilities of the build's first bound answer list them: they are the
+    /// same for every binding of the build. `None` until a Bind is bound.
+    taking: Option<Vec<String>>,
     store: Store,
 }
 
@@ -419,6 +422,7 @@ impl BuildProvider {
             cases: 0,
             puts: 0,
             stated: HashSet::new(),
+            taking: None,
             store: Store::default(),
         }
     }
@@ -878,6 +882,10 @@ impl Provider for BuildProvider {
                 answering.is_version_1_alone = *version == CONTRACT_VERSION
                     && request.request.versions.contains(&CONTRACT_VERSION_2);
             }
+            if let (BindBody::Bound { capabilities, .. }, None) = (&answer.body, &self.taking) {
+                let taking = capabilities.iter().filter(|listed| listed.candidates);
+                self.taking = Some(taking.map(|listed| listed.source.clone()).collect());
+            }
             let refused = echoed
                 && valid
                 && matches!(&answer.body, BindBody::Refused { refusal, versions: None } if refusal.retryable());
@@ -1010,6 +1018,20 @@ impl Provider for BuildProvider {
                 .expect("called")
                 .may_end |= lost;
             return Ok(answer);
+        }
+        // The ranges step stands ahead of the handle and of the store: candidates that the build's capabilities do not take
+        // are refused in the ended gateway's place as the gateway refused them while it ran.
+        if let (Some(entries), Some(taking)) = (&request.request.candidates, &self.taking) {
+            let takes = |source: &String| taking.contains(source);
+            let taken = request.request.sources.iter().any(takes)
+                && entries.iter().all(|entry| takes(&entry.source));
+            if !taken {
+                let refusal = Refusal::MalformedRequest;
+                return Ok(FindAnswer {
+                    request_id: Some(request.request.request_id.clone()),
+                    body: FindBody::Refused { refusal },
+                });
+            }
         }
         // A source that the binding of the ended gateway did not reach is `denied` as it was.
         let grant = self.store.gateways[gateway].grant(&request.request.handle);
