@@ -23,10 +23,11 @@ use kernel::{
     KernelStore, LiveDescriptor, ProviderEgress, Sensitivity,
 };
 use rusqlite::{Connection, OpenFlags};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use super::claims::{
     NOW, OBJECTS, cite, evidence_of, materialize, materialize_within, object, published,
+    spend_claims_key,
 };
 use super::delete::delete;
 use super::projection::{FAMILIES, REPLACEMENT, SEEDS, rebuild, start_as};
@@ -55,6 +56,23 @@ fn capture_in(
     (id, text): (&str, &str),
     at: i64,
 ) -> ArtifactHandle {
+    let message = json!({
+        "info": {"id": id, "sessionID": in_session, "role": "user", "time": {"created": 100}},
+        "parts": [{"type": "text", "text": text}],
+    });
+    capture_one(store, project, &message, text, at)
+}
+
+/// Publishes the one unit of OpenCode's `message`, whose text is `text`, as [`capture`] does.
+fn capture_one(
+    store: &KernelStore,
+    project: &Path,
+    message: &Value,
+    text: &str,
+    at: i64,
+) -> ArtifactHandle {
+    let info = |member: &str| message["info"][member].as_str().expect("an id");
+    let id = info("id");
     let domain = "harness-capture";
     let mut route = None;
     let seeded = store.commit(intent(&format!("{id}:{}", project.display())), |envelope| {
@@ -67,13 +85,10 @@ fn capture_in(
     let session = SessionIdentity {
         project_id,
         harness: Harness::OpenCode,
-        session_id: in_session.to_owned(),
+        session_id: info("sessionID").to_owned(),
     };
-    let message = json!({
-        "info": {"id": id, "sessionID": in_session, "role": "user", "time": {"created": 100}},
-        "parts": [{"type": "text", "text": text}],
-    });
-    let units = opencode_units(&session, &message).expect("the message's units");
+    let units = opencode_units(&session, message).expect("the message's units");
+    assert_eq!(units.len(), 1);
     let publisher = SourcePublisher {
         kernel: store,
         domain_id: domain,
@@ -938,4 +953,36 @@ async fn an_erased_text_equal_to_its_cited_message_is_pending_until_the_file_goe
     let gone = write(&daemon, "erase", vec![erase("note")]).await;
     assert_eq!(gone["erase"], done());
     assert_ended(&daemon, &said, &text);
+}
+
+/// The memory cites the stored result of a tool call of a deleted session, and the retirement's commit is refused, its
+/// operation key spent by a direct writer. The erase stands and the result is read until a repeat at a later tip retires
+/// it. It rejects an erase that ends messages alone, one that is `done` where its retirement failed, and a repeat that
+/// takes the erased record for settled.
+#[tokio::test]
+async fn a_tool_result_stays_read_where_its_retirement_fails_and_ends_with_the_repeat() {
+    let daemon = start_opencode().await;
+    let (store, text) = (daemon.store(), prose("printed", 12));
+    let message = json!({
+        "info": {"id": "msg", "sessionID": SESSION, "role": "assistant",
+            "time": {"created": 100, "completed": 200}},
+        "parts": [{"type": "tool", "callID": "call-1", "tool": "bash", "state":
+            {"status": "completed", "input": {}, "output": text, "time": {"start": 110, "end": 120}}}],
+    });
+    let printed = capture_one(&store, daemon.project(), &message, &text, now_ms());
+    write(&daemon, "note", vec![insert("note", "note")]).await;
+    cite(&store, "dec-note", &printed.evidence_id);
+    delete_session(&daemon).await;
+    materialize(&store);
+    let next = spend_claims_key(&daemon);
+
+    let failed = write(&daemon, "erase", vec![erase("note")]).await;
+    assert_eq!(failed["erase"], pending("claim_artifacts"));
+    assert_eq!(failed["receipt"]["commit_seq"], next);
+    assert_eq!(payload(daemon.data_home(), "note"), marker());
+    assert_read(&daemon, &printed, &text);
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    materialize(&store);
+    write(&daemon, "erase", vec![erase("note")]).await;
+    assert_refused(&daemon, &printed);
 }
