@@ -44,6 +44,20 @@ struct Build {
 
 impl Build {
     fn started() -> Self {
+        let mut build = Self::made(false);
+        build.provider.open(None).expect("the build starts");
+        // The seeding mode writes only under a data root that holds its marker, as the build provider lays it down.
+        let marker = build
+            .scratch
+            .path()
+            .join("data/eidnara/portable-seeding.marker");
+        std::fs::File::create_new(marker).expect("the seeding marker");
+        build
+    }
+
+    /// A build that is not started yet. With `keeps`, each of its gateways is one of the prototype, which keeps
+    /// references.
+    fn made(keeps: bool) -> Self {
         let scratch = private_dir();
         let payload = scratch.path().join("payload");
         std::fs::create_dir_all(payload.join("bin")).expect("the payload's bin directory");
@@ -58,20 +72,20 @@ impl Build {
             .expect("the data root");
         std::os::unix::fs::symlink(scratch.path().join("data"), scratch.path().join("link"))
             .expect("a link to the data root");
+        let mut env = vec![
+            ("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into()),
+            ("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC".into(), "1".into()),
+        ];
+        if keeps {
+            env.push(("EIDNARA_PROTOTYPE_HOST_REFERENCES".into(), "1".into()));
+        }
         let launch = Launch {
             launcher: seeding_launcher(scratch.path()),
             start_args: vec!["--payload-dir".into(), payload.into_os_string()],
-            env: vec![
-                ("EIDNARA_HOST_TEST_PHASE_CAP_MS".into(), "30000".into()),
-                ("EIDNARA_HOST_TEST_ALLOW_SELF_EXEC".into(), "1".into()),
-            ],
+            env,
         };
         let link = scratch.path().join("link");
-        let mut provider = BuildProvider::new(launch, &link).expect("the provider");
-        provider.open(None).expect("the build starts");
-        // The seeding mode writes only under a data root that holds its marker, as the build provider lays it down.
-        let marker = scratch.path().join("data/eidnara/portable-seeding.marker");
-        std::fs::File::create_new(marker).expect("the seeding marker");
+        let provider = BuildProvider::new(launch, &link).expect("the provider");
         Self { provider, scratch }
     }
 
@@ -1745,5 +1759,44 @@ fn artifacts(root: &Path, when: &str) {
     for row in rows.expect("the rows") {
         let (digest, length, ended) = row.expect("a row");
         println!("h224 artifact row {when}: digest {digest} of {length} bytes, ended: {ended}");
+    }
+}
+
+/// The conformance crate's case files of release 1 and of version 2 on a build whose every gateway is one of the
+/// prototype, so that a binding of version 2 is listed the references beside `memory` and `host_records`. The test
+/// prints for each set how many cases pass, and each case that does not with its reason: what the case files of the
+/// release say of a build that lists a third source.
+#[test]
+fn the_conformance_case_files_on_a_build_that_lists_the_references() {
+    use portable_conformance::{CaseResult, fixtures_dir, fixtures_version_2_dir, run_dir};
+    for (set, directory) in [
+        ("release 1", fixtures_dir()),
+        ("version 2", fixtures_version_2_dir()),
+    ] {
+        let mut build = Build::made(true);
+        let report = run_dir(&mut build.provider, &directory, "outside-seat-h224");
+        let report = report.expect("the case files load");
+        build.provider.stop().expect("the daemon stops");
+        let passed = report
+            .cases
+            .iter()
+            .filter(|case| case.result == CaseResult::Pass);
+        println!(
+            "h224 case files of {set} on a build that lists the references: {} of {} pass",
+            passed.count(),
+            report.cases.len()
+        );
+        for case in report
+            .cases
+            .iter()
+            .filter(|case| case.result != CaseResult::Pass)
+        {
+            let said = format!("{:?}", case.result);
+            println!(
+                "h224 case files of {set}: {} {}",
+                case.name,
+                said.chars().take(600).collect::<String>()
+            );
+        }
     }
 }
