@@ -263,8 +263,12 @@ fn left_outside(
     let stopped = &|| project && budget.is_exhausted();
     // The claim consumer's checkpoint is read ahead of the artifacts: behind it the consumer publishes nothing more of
     // the decisions. Read the other way round, a late publication could land between the two.
-    let consumer = await_consumer(store, commit_seq, budget);
-    let passed = (consumer.as_ref()).is_some_and(|read| has_passed(read, commit_seq));
+    let read = |budget: &_| store.capture_consumer_tip_within_budget(budget, CLAIM_CONSUMER);
+    let consumer = await_consumer(read, commit_seq, budget);
+    let passed = consumer.as_ref().is_some_and(|read| {
+        let written = commit_seq..=read.target.through_commit;
+        (read.consumer_checkpoint).is_none_or(|checkpoint| written.contains(&checkpoint))
+    });
     // The artifacts are asked ahead of the projection's files: a build whose snapshot holds one of them pins it until
     // its own files stand. The checkpoint comes behind the commits of this step.
     let (artifacts_gone, clean_from) =
@@ -285,37 +289,36 @@ fn left_outside(
     }
 }
 
-/// Whether no claim consumer is registered, or the one that is stands from `commit_seq` to the tip.
-fn has_passed(read: &ConsumerTipSnapshot, commit_seq: i64) -> bool {
-    let written = commit_seq..=read.target.through_commit;
-    (read.consumer_checkpoint).is_none_or(|checkpoint| written.contains(&checkpoint))
-}
-
-/// Reads the claim consumer's checkpoint, and again while the consumer has yet to pass `commit_seq`, until the budget is
+/// Reads the claim consumer's checkpoint with `read`, and again while it lags behind `commit_seq`, until the budget is
 /// spent or what is left of it is what a request with the default deadline has in all: that is for the steps behind this
-/// one. Answers the last read that worked, `None` where the first one failed.
+/// one. Where the wait ends with the consumer still behind, one more read is the answer, as the only one is of a request
+/// that has no time to wait; `None` where that one failed. A checkpoint above the tip is damage and no lag: it ends the
+/// wait, since a later tip could make it read as passed. So does the history of a store that was restored meanwhile, and
+/// the first read then stands.
 fn await_consumer(
-    store: &KernelStore,
+    read: impl Fn(&EvalBudget) -> Result<ConsumerTipSnapshot, KernelError>,
     commit_seq: i64,
     budget: &SharedBudget,
 ) -> Option<ConsumerTipSnapshot> {
-    let read = |budget: &_| store.capture_consumer_tip_within_budget(budget, CLAIM_CONSUMER);
-    let first = EvalBudget::new(Some(Instant::now() + READ_WAIT), Arc::default());
-    let mut last = read(&first).ok()?;
+    let settled = || {
+        let until = EvalBudget::new(Some(Instant::now() + READ_WAIT), Arc::default());
+        read(&until).ok()
+    };
+    let lags = |it: &ConsumerTipSnapshot| it.consumer_checkpoint.is_some_and(|at| at < commit_seq);
+    let first = settled()?;
     let end = budget.deadline().checked_sub(DEFAULT_DEADLINE);
-    if let Some(end) = end.filter(|_| !has_passed(&last, commit_seq)) {
-        // Linked, so that its end spends no more than itself; the request's cancel ends it, also inside a look.
-        let looks = budget.eval().linked().bounded_by(end);
-        // A look that fails ends the wait too.
-        wait_write_gate(&|| looks.is_exhausted(), || match read(&looks) {
-            Ok(next) => {
-                last = next;
-                has_passed(&last, commit_seq).then_some(())
-            }
-            Err(_) => Some(()),
-        });
-    }
-    Some(last)
+    let Some(end) = end.filter(|end| lags(&first) && Instant::now() < *end) else {
+        return Some(first);
+    };
+    let is_first = |it: &ConsumerTipSnapshot| it.target.incarnation == first.target.incarnation;
+    // Linked, so that its end spends no more than itself; the request's cancel ends it, also inside a look.
+    let looks = budget.eval().linked().bounded_by(end);
+    let seen = wait_write_gate(&|| looks.is_exhausted(), || match read(&looks) {
+        Ok(look) => (!lags(&look) || !is_first(&look)).then_some(Some(look)),
+        Err(_) => Some(None),
+    });
+    let last = seen.flatten().or_else(settled)?;
+    Some(if is_first(&last) { last } else { first })
 }
 
 /// The queue of captured messages that wait to become records, the gate that its publications take, and what is held of
@@ -639,6 +642,155 @@ mod tests {
         assert_eq!(found["cause"], "claim_artifacts");
         assert_eq!(asked(Some(&queue), 30_000, false)["state"], "done");
         assert_eq!(pending(), 0);
+    }
+
+    /// The wait on scripted reads, the erase's commit at 5 and the tip at 9. Each row holds what the reads answer in turn and the
+    /// place of the read that the wait has to answer, `None` for no answer. A wait that ends at another read answers another
+    /// place, or finds no read left.
+    #[test]
+    fn the_wait_answers_the_read_that_decides() {
+        let dir = tempfile::tempdir().unwrap();
+        let read = |name: &str| {
+            let store = KernelStore::open(dir.path().join(name)).unwrap();
+            let budget = EvalBudget::unbounded();
+            store.capture_consumer_tip_within_budget(&budget, CLAIM_CONSUMER)
+        };
+        let (own, other) = (read("own").unwrap(), read("other").unwrap());
+        assert_ne!(own.target.incarnation, other.target.incarnation);
+        let at = |checkpoint| {
+            let mut read = own.clone();
+            (read.target.through_commit, read.consumer_checkpoint) = (9, checkpoint);
+            Ok(read)
+        };
+        let elsewhere = |checkpoint| {
+            let mut read = other.clone();
+            (read.target.through_commit, read.consumer_checkpoint) = (9, checkpoint);
+            Ok(read)
+        };
+        let failed = || Err(KernelError::Deadline);
+        let (behind, passed, above) = (|| at(Some(4)), || at(Some(5)), || at(Some(10)));
+        let cancel = usize::MAX;
+        for (row, within_ms, cancelled_at, reads, answer) in [
+            (
+                "passed at once",
+                30_000,
+                cancel,
+                vec![passed(), behind()],
+                Some(0),
+            ),
+            (
+                "none is registered",
+                30_000,
+                cancel,
+                vec![at(None), behind()],
+                Some(0),
+            ),
+            (
+                "the look that passed",
+                30_000,
+                cancel,
+                vec![behind(), behind(), passed(), behind()],
+                Some(2),
+            ),
+            (
+                "deregistered meanwhile",
+                30_000,
+                cancel,
+                vec![behind(), at(None), behind()],
+                Some(1),
+            ),
+            (
+                "the default deadline",
+                5_000,
+                cancel,
+                vec![behind(), passed()],
+                Some(0),
+            ),
+            (
+                "above the tip at once",
+                30_000,
+                cancel,
+                vec![above(), passed()],
+                Some(0),
+            ),
+            (
+                "above the tip meanwhile",
+                30_000,
+                cancel,
+                vec![behind(), above(), passed()],
+                Some(1),
+            ),
+            (
+                "another history",
+                30_000,
+                cancel,
+                vec![behind(), elsewhere(Some(5)), passed()],
+                Some(0),
+            ),
+            (
+                "another history behind the wait",
+                30_000,
+                cancel,
+                vec![behind(), failed(), elsewhere(None)],
+                Some(0),
+            ),
+            (
+                "a first read that fails",
+                30_000,
+                cancel,
+                vec![failed(), passed()],
+                None,
+            ),
+            (
+                "a look that fails",
+                30_000,
+                cancel,
+                vec![behind(), failed(), passed()],
+                Some(2),
+            ),
+            (
+                "a look and the read behind it that fail",
+                30_000,
+                cancel,
+                vec![behind(), failed(), failed()],
+                None,
+            ),
+            (
+                "a cancel, and a pass behind it",
+                30_000,
+                1,
+                vec![behind(), behind(), passed()],
+                Some(2),
+            ),
+            (
+                "a cancel ends the looks",
+                30_000,
+                1,
+                vec![behind(), behind(), behind(), passed()],
+                Some(2),
+            ),
+        ] {
+            let idle = CancelSignal::observing(CancellationToken::new());
+            let budget =
+                RequestBudget::derive(idle, Some(within_ms), Some(Duration::from_secs(30)))
+                    .unwrap();
+            let budget = budget.shared();
+            let next = std::cell::Cell::new(0);
+            let read = |_: &EvalBudget| {
+                let place = next.replace(next.get() + 1);
+                if place == cancelled_at {
+                    // As the bridge of the request does.
+                    budget.eval().cancel();
+                }
+                let mut read = reads[place].clone()?;
+                // Tells the places apart.
+                read.database_incarnation_id = place.to_string();
+                Ok(read)
+            };
+            let answered = await_consumer(read, 5, budget);
+            let place = answered.map(|read| read.database_incarnation_id);
+            assert_eq!(place, answer.map(|place: usize| place.to_string()), "{row}");
+        }
     }
 
     /// Where the record behind a commit cannot be read, no start of the project says whether it was erased, so each goes.
