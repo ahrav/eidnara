@@ -1445,7 +1445,7 @@ async fn a_route_bound_ahead_of_the_stores_open_meets_the_stored_archive() {
 /// is as old is queued, and so is one that a project's own no refused, once that file says yes. Rejects a state that stops
 /// the reading and not the intake, a floor at the archive's time, one that covers the last archive or all of them and not
 /// what came before, one that reads a message of the restore's own time or of none, one kept for the whole data root, one that
-/// a project's own file sets too, and one that a harness is told of as of the user's own yes.
+/// a project's own file sets too, and one that a harness is told of as of the user's own yes, or in its place.
 #[tokio::test]
 async fn what_is_typed_while_archived_is_not_read_into_memory_later() {
     /// Ahead of each archive of the test, and in the year 2100, behind each restore.
@@ -1529,6 +1529,15 @@ async fn what_is_typed_while_archived_is_not_read_into_memory_later() {
         close(false).await;
         assert_eq!(offer(4321, Some(meanwhile)).await, passed_over);
         assert!(!queued().contains(&typed(4321)));
+        // The user's own yes, which came at 1 and is still to be told, is told with its own time.
+        let mark = memory_store::CaptureMark {
+            on_since_ms: Some(1),
+            is_untold: true,
+            ..Default::default()
+        };
+        store.keep_capture_mark(mark).unwrap();
+        let told = json!({"state": "accepted", "jobs": [], "came_on_ms": 1});
+        assert_eq!(offer(4321, Some(meanwhile)).await, told);
     }
 }
 
