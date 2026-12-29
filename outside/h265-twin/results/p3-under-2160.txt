@@ -1,0 +1,21 @@
+# build of #2160's head 9cbc11a4d: standup ran in acme2, then in zeta2
+transform_session_roots|standup|/w2/acme/app
+jobs|standup|6
+pass_trace|standup|5
+# status of standup asked at zeta2 (second root)
+{"ok":null,"receive_count":null,"error":"HostCallError: this session is not open on this route; start a new session.","code":"session_unresolved"}
+# a note write with a repeated command id at zeta2
+{"content":[{"text":"Saved session note #2.","type":"text"}],"isError":false}
+{"error":"HostCallError: this session is not open on this route; start a new session.","code":"session_unresolved","kind":"terminal"}
+# session.delete standup at zeta2 (second root)
+{"error":"HostCallError: this session is not open on this route; start a new session.","code":"session_unresolved","kind":"terminal"}
+transform_session_roots|standup|/w2/acme/app
+jobs|standup|6
+# session.delete standup at acme2 (first root)
+{"deleted_rows":11,"ok":true}
+ledger|standup|c-9
+ledger|standup|call-standup-1
+# after the delete: the same session id and command id again at acme2 (Pi extension of #2160's head)
+{"session":"standup","steps":3,"requests":5,"notices":0}
+{"tool":"eidnara_note","r":"Saved session note #1."}
+notes rows|0

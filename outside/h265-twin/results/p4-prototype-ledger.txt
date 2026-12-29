@@ -1,0 +1,25 @@
+# prototype build (sha256 87164a832ebd452f…) on a copy of the root as it stood behind the deletes of A's memory
+# session.delete acme-day-1 at acme
+{"deleted_rows":25,"ok":true}
+# session.delete acme-day-2 at acme
+{"deleted_rows":19,"ok":true}
+# session.delete standup at acme
+{"deleted_rows":12,"ok":true}
+# session.delete of A's OpenCode session
+{"deleted_rows":5,"ok":true}
+# the same session ids and command ids again
+{"session":"acme-day-1","steps":10,"requests":17,"notices":0}
+{"session":"standup","steps":3,"requests":5,"notices":0}
+"Saved session note #8."
+"Saved session note #9."
+# with the daemon stopped
+note|2|/w/zeta/app|zeta-day-1|Check the harbor schedule before the release.
+note|4|/w/zeta/app|ses_d3dba6a89ffeoJAuNEMKkcLg1z|Compare the outbox lag after the deploy.
+note|6|/w/zeta/app|zeta-day-2|Ask Dana about the Tuesday freeze.
+note|8|/w/acme/app|acme-day-1|Check the harbor schedule before the release.
+note|9|/w/acme/app|standup|Standup moved to ten.
+ledger|acme-day-1|call-acme-day-1-4
+ledger|ses_d3dba6a89ffeoJAuNEMKkcLg1z|toolu_scripted_3
+ledger|standup|call-standup-1
+ledger|zeta-day-1|call-zeta-day-1-4
+ledger|zeta-day-2|call-zeta-day-2-4

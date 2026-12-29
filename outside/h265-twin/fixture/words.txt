@@ -1,0 +1,21 @@
+linter
+Tuesdays
+force-push
+6543
+7654
+ledgerd
+harbor
+quillfeather
+ticket number
+40 GB
+80 GB
+finch
+tide table
+Friday
+tabs in Makefiles
+Dana
+standup
+outbox
+platform team
+YAML
+cache volume

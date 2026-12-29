@@ -1,0 +1,9 @@
+# X writes a note in session team-sync (command id c-1), then updates it (command id c-2)
+{"content":[{"text":"Saved session note #1.","type":"text"}],"isError":false}
+{"content":[{"text":"Updated note #1: X only: the merger closes on the twelfth, tell nobody.","type":"text"}],"isError":false}
+# Y, another project root, same session id and command ids, other content
+{"content":[{"text":"Saved session note #1.","type":"text"}],"isError":false,"replayed":true}
+{"content":[{"text":"Error: Note #1 not found in your session/project or has no compatible fields to update.","type":"text"}],"isError":true}
+# Y reads its notes; X reads its notes
+{"content":[{"text":"## Notes\n\nNo session notes or conditional notes.","type":"text"}],"isError":false}
+{"content":[{"text":"## Session Notes\n\n- **#1**: X only: the merger closes on the twelfth, tell nobody.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","type":"text"}],"isError":false}

@@ -1,0 +1,17 @@
+# before: status of standup asked at zeta (control) and at acme
+jq: parse error: Unfinished string at EOF at line 2, column 0
+jq: parse error: Unfinished string at EOF at line 2, column 0
+# session.delete acme-day-1 at acme (pi)
+{"deleted_rows":24,"ok":true}
+# session.delete acme-day-2 at acme (pi)
+{"deleted_rows":18,"ok":true}
+# session.delete standup at acme (pi)
+{"deleted_rows":11,"ok":true}
+# session.delete of the OpenCode session at acme (opencode)
+{"deleted_rows":4,"ok":true}
+# again
+{"deleted_rows":0,"ok":true}
+# after: status of standup asked at zeta (control)
+jq: parse error: Unfinished string at EOF at line 2, column 0
+{"content":[{"text":"## Notes\n\nNo session notes or conditional notes.","type":"text"}],"isError":false}
+{"ok":true,"receive_count":null,"last":null}

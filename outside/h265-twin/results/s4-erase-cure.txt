@@ -1,0 +1,17 @@
+$ 15:25:18.407 eidnara-host workspace erase-record --workspace any --directory /w3/acme/app --key mem_9ee632933fb875a137ac6e69c530be82 --operator op-h265
+{"joined":[],"state":"done"}
+exit=0
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source messa
+$ 15:25:18.430 eidnara-host search rebuild
+{"attempt_id":"rebuild-search-projection-3","kind":"recorded","replayed":false}
+exit=0
+15:25:18.455 {"a":"admitted","r":"intent","cause":"OperatorRequest","attempt":"rebuild-search-projection-3","p":{"blocked":null,"checkpoint":139,"lag_commits":1,"rebuilds":{"completed":1,"recorded":1,"renewed":0},"tip":140}}
+15:25:19.470 {"a":"admitted","r":"current","cause":"OperatorRequest","attempt":"rebuild-search-projection-3","p":{"blocked":null,"checkpoint":141,"lag_commits":0,"rebuilds":{"completed":2,"recorded":1,"renewed":0},"tip":141}}
+$ 15:25:19.476 eidnara-host workspace erase-record --workspace any --directory /w3/acme/app --key mem_9ee632933fb875a137ac6e69c530be82 --operator op-h265
+{"joined":[],"state":"done"}
+exit=0
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source messa
+$ 15:25:23.498 eidnara-host workspace erase-record --workspace any --directory /w3/acme/app --key mem_9ee632933fb875a137ac6e69c530be82 --operator op-h265
+{"joined":[],"state":"done"}
+exit=0
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source messa

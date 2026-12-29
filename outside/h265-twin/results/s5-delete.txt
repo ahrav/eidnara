@@ -1,0 +1,31 @@
+$ 15:25:44.551 eidnara-host workspace delete-memory --workspace any --directory /w3/acme/app --operator op-h265
+{"cause":"search_projection","joined":[],"state":"pending"}
+exit=1
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records 
+$ 15:25:44.604 eidnara-host workspace delete-memory --workspace tenant3-acme --operator op-h265
+{"cause":"search_projection","joined":[],"state":"pending"}
+exit=1
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records 
+15:25:44 {"a":"admitted","r":"current","cause":"OperatorRequest","attempt":"rebuild-search-projection-3","gen":"gen-1","p":{"blocked":null,"checkpoint":141,"lag_commits":6,"rebuilds":{"completed":2,"recorded":1,"renewed":0},"tip":147}}
+$ 15:25:50.658 eidnara-host workspace delete-memory --workspace any --directory /w3/acme/app --operator op-h265
+{"cause":"search_projection","joined":[],"state":"pending"}
+exit=1
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records 
+15:25:50 {"a":"admitted","r":"current","cause":"OperatorRequest","attempt":"rebuild-search-projection-3","gen":"gen-1","p":{"blocked":null,"checkpoint":148,"lag_commits":0,"rebuilds":{"completed":2,"recorded":1,"renewed":0},"tip":148}}
+$ 15:25:50.691 eidnara-host search rebuild
+{"attempt_id":"rebuild-search-projection-4","kind":"recorded","replayed":false}
+exit=0
+15:25:50.716 {"a":"admitted","r":"intent","cause":"OperatorRequest","attempt":"rebuild-search-projection-4","gen":"gen-1","p":{"blocked":null,"checkpoint":148,"lag_commits":0,"rebuilds":{"completed":2,"recorded":1,"renewed":0},"tip":148}}
+15:25:51.731 {"a":"admitted","r":"current","cause":"OperatorRequest","attempt":"rebuild-search-projection-4","gen":"gen-1","p":{"blocked":null,"checkpoint":150,"lag_commits":0,"rebuilds":{"completed":3,"recorded":1,"renewed":0},"tip":150}}
+$ 15:25:51.735 eidnara-host workspace delete-memory --workspace any --directory /w3/acme/app --operator op-h265
+{"joined":[],"state":"done"}
+exit=0
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the pr
+$ 15:25:56.758 eidnara-host workspace delete-memory --workspace any --directory /w3/acme/app --operator op-h265
+{"joined":[],"state":"done"}
+exit=0
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the pr
+$ 15:25:56.777 eidnara-host workspace delete-memory --workspace tenant3-acme --operator op-h265
+{"joined":[],"state":"done"}
+exit=0
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the pr

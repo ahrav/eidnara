@@ -1,0 +1,6 @@
+# the copy of the root at base2: session standup ran first in acme (6 waiting messages there), then in zeta
+# session.delete standup on a route bound at zeta, the second root
+{"deleted_rows":10,"ok":true}
+# acme asks for its session's status and notes
+{"ok":true,"receive_count":null,"error":null,"code":null}
+{"content":[{"text":"## Session Notes\n\n- **#7**: Standup moved to ten.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)","type":"text"}],"isError":false}

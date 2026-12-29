@@ -1,0 +1,48 @@
+[
+  {
+    "say": "From now on the staging database listens on port 7654, not 6543."
+  },
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "revise",
+      "objectId": "@m_port",
+      "content": "The staging database listens on port 7654.",
+      "category": "CONFIG_VALUES"
+    },
+    "as": "m_port2"
+  },
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "archive",
+      "objectId": "@m_name"
+    }
+  },
+  {
+    "tool": "eidnara_memory",
+    "args": {
+      "action": "create",
+      "category": "FINDING",
+      "content": "The nightly build fails when the cache volume is full.",
+      "evidence": "df -h showed /cache at 100% during run 4411"
+    },
+    "as": "m_find"
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "write",
+      "content": "Ask Dana about the Tuesday freeze."
+    }
+  },
+  {
+    "say": "What do you know about the release branch and deploys?"
+  },
+  {
+    "tool": "eidnara_search",
+    "args": {
+      "query": "staging database port"
+    }
+  }
+]

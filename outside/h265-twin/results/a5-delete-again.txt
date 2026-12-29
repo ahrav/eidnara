@@ -1,0 +1,37 @@
+15:03:13
+$ eidnara-host workspace delete-memory --workspace any --directory /w/acme/app --operator op-h265
+{"joined":[],"state":"done"}
+exit=0
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a
+$ eidnara-host workspace delete-memory --workspace any --directory /w/acme/app --operator op-h265
+{"joined":[],"state":"done"}
+exit=0
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a
+$ eidnara-host workspace delete-memory --workspace any --directory /w/acme/app --operator op-h265
+{"joined":[],"state":"done"}
+exit=0
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a
+$ eidnara-host workspace delete-memory --workspace any --directory /w/acme/app --operator op-other
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+exit=1
+eidnara-host workspace: the memories that the delete took have their text replaced in the store; with the cause records memories or waiting messages can be left, and with another cause a file that the
+$ eidnara-host workspace delete-memory --workspace any --directory /w/acme/app --operator op-other
+{"joined":[],"state":"done"}
+exit=0
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a
+$ eidnara-host workspace delete-memory --workspace tenant-acme --operator op-h265
+{"joined":[],"state":"done"}
+exit=0
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a
+$ eidnara-host workspace delete-memory --workspace never-existed --operator op-h265
+{"joined":[],"state":"done"}
+exit=0
+eidnara-host workspace: the delete is applied; it does not reach the stored history and prompt text of a session, the project's notes, a stored source message, a page that an earlier build freed, or a
+$ eidnara-host workspace erase-record --workspace any --directory /w/acme/app --key mem_213c9c397ae5249fd034e95b272c8fc4 --operator op-h265
+{"joined":[],"state":"done"}
+exit=0
+eidnara-host workspace: the erase is applied; it does not reach the stored history and prompt text of a session that was shown the memory, a stored source message that it cites, or a page that an earl
+$ eidnara-host workspace erase-record --workspace any --directory /w/acme/app --key mem_7d7559656d32da9912ab732d3670c269 --operator op-h265
+{"cause":"claim_artifacts","joined":[],"state":"pending"}
+exit=1
+eidnara-host workspace: the memory's text is replaced in the store, and a file named by the cause may still hold it; an erase does not reach the stored history and prompt text of a session that was sh
