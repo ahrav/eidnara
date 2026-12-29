@@ -1278,13 +1278,31 @@ export function rejectedRepeatNotice(memories: readonly string[]): string {
           ].join("\n");
 }
 
+/**
+ * An answer that the daemon has not judged: its submit came back `stale`, since the lease had run out or the daemon had
+ * been stopped or started anew while the model read, or the submit did not arrive. The daemon hands the same work out
+ * again then, and a drain gives it this answer, once, in the place of a second call of the model.
+ */
+export interface UnjudgedCaptureAnswer {
+    /** SHA-256 over the model, the system text and the prompt of the work that the answer was made for. */
+    work: string;
+    result: { model: string; text: string };
+}
+
+function workDigest(work: NativeCaptureWork): string {
+    const hash = createHash("sha256");
+    for (const part of [work.model, work.system, work.prompt]) hash.update(part).update("\0");
+    return hash.digest("hex");
+}
+
 /** Native auth/model execution stays in the harness. Only bounded proposals go
  * back to the daemon; its confirmed receipts, not model success, finish capture.
  * An aborted `signal` stops before the next batch and cancels the batch in flight.
  * `onGivenUp` gets each count of given-up messages that an answer carries: the
  * daemon names each message in one answer alone. `onRepeats` receives the rejected
  * memories the session's user stated again, where the last answer has any. Each hears
- * whether the call was unattended: the daemon tells the next one that is not of the same. */
+ * whether the call was unattended: the daemon tells the next one that is not of the same.
+ * `unjudged` holds, by project root, the one answer that the daemon has not judged ({@link UnjudgedCaptureAnswer}). */
 export async function flushMemoryCapture(
     client: Pick<RustModeModuleClient, "call">,
     input: MemoryCaptureScope,
@@ -1293,6 +1311,7 @@ export async function flushMemoryCapture(
     onUnread?: (unread: UnreadText, isUnattended: boolean) => void,
     onGivenUp?: (count: number, unopened: number, elsewhere: number, isUnattended: boolean) => void,
     onRepeats?: (memories: string[], isUnattended: boolean) => void,
+    unjudged?: Map<string, UnjudgedCaptureAnswer>,
 ): Promise<MemoryCaptureFlushResult> {
     // A toast of OpenCode covers the one before it, so what is lost is told alone, and what waits by a later pass.
     let hasToldOfLoss = false;
@@ -1373,13 +1392,21 @@ export async function flushMemoryCapture(
             await release(lease, "cancelled");
             throw new NativeCaptureError("cancelled");
         }
+        // An answer that the daemon has not judged serves the work that it was made for, and no other, once.
+        const digest = workDigest(work);
+        const kept = unjudged?.get(input.projectRoot);
+        unjudged?.delete(input.projectRoot);
+        const held =
+            kept?.work === digest && Buffer.byteLength(kept.result.text) <= work.maxOutputBytes
+                ? kept.result
+                : undefined;
         const controller = new AbortController();
         const cancel = () => controller.abort();
         signal?.addEventListener("abort", cancel, { once: true });
         let result: { model: string; text: string };
         try {
             result = await withTimeout(
-                execute(work, controller.signal),
+                held === undefined ? execute(work, controller.signal) : Promise.resolve(held),
                 work.maxDurationMs + EXECUTOR_CLEANUP_GRACE_MS,
                 "native capture timed out",
             );
@@ -1405,12 +1432,15 @@ export async function flushMemoryCapture(
         } finally {
             signal?.removeEventListener("abort", cancel);
         }
+        // Kept until the daemon has judged it: a submit that fails on the way leaves it for the work's next hand-out.
+        if (held === undefined) unjudged?.set(input.projectRoot, { work: digest, result });
         const submitted = await call("memory.capture.submit", {
             lease,
             model: result.model,
             output: result.text,
         });
         const receipt = stateOf(submitted.answer);
+        if (receipt !== "stale") unjudged?.delete(input.projectRoot);
         if (receipt === "processed") continue;
         if (receipt === "disabled") return "disabled";
         if (receipt === "pending" || receipt === "stale") return "pending";
@@ -1477,6 +1507,8 @@ export function createMemoryCaptureDrain(
         rerun?: MemoryCaptureScope;
     }
     const running = new Map<string, Running>();
+    /** By project root, as one drain runs for each. */
+    const unjudged = new Map<string, UnjudgedCaptureAnswer>();
     const closing = new AbortController();
     function guarded(report: () => void): void {
         try {
@@ -1506,6 +1538,7 @@ export function createMemoryCaptureDrain(
                             guarded(() => hooks.onGivenUp(scope, ...givenUp));
                         },
                         (...repeats) => notify(() => hooks.onRepeats?.(scope, ...repeats)),
+                        unjudged,
                     );
                 } catch (error) {
                     notify(() => hooks.onFailed(scope, error, isLossTold));
