@@ -914,6 +914,9 @@ async fn a_later_statement_takes_no_place_of_a_contest() {
 /// replaces the statement. Two messages stand behind the correction, one under the statement's message id in another
 /// session and one in the statement's session under another id. A rule that finds a statement's place by one of the
 /// two alone keeps the correction for search.
+///
+/// A message that the harness hands over last counts from then, whenever the user typed it: the first statement, queued
+/// behind the stored correction and named against it, replaces it.
 #[tokio::test]
 async fn a_correction_extracted_in_typed_order_replaces_its_statement() {
     if ran_in_a_child("a_correction_extracted_in_typed_order_replaces_its_statement") {
@@ -939,6 +942,16 @@ async fn a_correction_extracted_in_typed_order_replaces_its_statement() {
         (0, 1),
         "the correction replaced its statement"
     );
+    daemon.shutdown().await;
+
+    let daemon = start().await;
+    let opencode = (bind_opencode(&daemon).await, SECOND);
+    offer_on(&daemon, opencode, ("typed-2", "user", CORRECTION)).await;
+    extract_on(&daemon, opencode, no_links).await;
+    offer_on(&daemon, PI_SESSION, ("typed-1", "user", FIRST)).await;
+    extract_on(&daemon, PI_SESSION, replaces).await;
+    assert_eq!(delivered_of(&daemon, FIRST).await, 1);
+    assert_eq!(stored_of(&daemon, CORRECTION).await, 0);
     daemon.shutdown().await;
 }
 
@@ -1850,4 +1863,39 @@ async fn a_late_repeat_of_a_rejected_statement_is_found_by_no_search() {
     assert_eq!(delivered_of(&daemon, CORRECTION).await, 1);
     assert_drained(&daemon, 3).await;
     daemon.shutdown().await;
+}
+
+/// A plan of the week is read behind the user's word that it is done, or behind a newer plan, and the answer names that
+/// one as replaced. The plan is kept for search as typed before it, and what the user said last stands as it was.
+#[tokio::test]
+async fn a_late_plan_replaces_neither_its_end_nor_a_newer_plan() {
+    if ran_in_a_child("a_late_plan_replaces_neither_its_end_nor_a_newer_plan") {
+        return;
+    }
+    const PLAN: &str = "This week I am moving the billing tables to Postgres.";
+    for (last, lifetime, delivered) in [
+        ("The billing tables are moved to Postgres.", "lasting", 1),
+        ("The billing tables are moved to Postgres.", "status", 0),
+        (
+            "This week I am moving the billing tables to DuckDB instead.",
+            "current_work",
+            1,
+        ),
+    ] {
+        let daemon = start().await;
+        let opencode = (bind_opencode(&daemon).await, SECOND);
+        offer_on(&daemon, PI_SESSION, ("typed-1", "user", PLAN)).await;
+        offer_on(&daemon, opencode, ("typed-2", "user", last)).await;
+        extract_on(&daemon, opencode, |_| json!({"lifetime": lifetime})).await;
+        let before = record_of(&daemon, last).await;
+        let plan =
+            |offered: &Value| json!({"lifetime": "current_work", "replaces": offered[0]["id"]});
+        extract_on(&daemon, PI_SESSION, plan).await;
+        assert_eq!(record_of(&daemon, last).await, before, "{lifetime}");
+        assert_eq!(delivered_of(&daemon, last).await, delivered, "{lifetime}");
+        let (_, record) = record_of(&daemon, PLAN).await;
+        assert_eq!(record["typed_before"], before.0, "{record}");
+        assert_eq!(delivered_of(&daemon, PLAN).await, 0, "{lifetime}");
+        daemon.shutdown().await;
+    }
 }
