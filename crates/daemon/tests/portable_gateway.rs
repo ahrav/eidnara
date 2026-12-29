@@ -66,6 +66,8 @@ mod seeder;
 mod sequences;
 #[path = "portable_gateway/settled.rs"]
 mod settled;
+#[path = "portable_gateway/store_name.rs"]
+mod store_name;
 #[path = "portable_gateway/tools.rs"]
 mod tools;
 #[path = "portable_gateway/version_2.rs"]
