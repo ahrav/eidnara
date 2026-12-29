@@ -23469,9 +23469,11 @@ mod tests {
 
     /// A store that the engine reads as malformed ends the open at its first attempt: the log has one line of it, with
     /// the engine's words, the file, the likely cause and the remedy. A store whose write lock another connection holds
-    /// is tried again, and opens once the lock is gone.
+    /// is tried again, and opens once the lock is gone. Where the damage comes while such an open tries again, the
+    /// attempt that meets it ends the open with the same words.
     ///
-    /// Fails an open that tries a malformed store again, and one that takes every error of the engine's for final.
+    /// Fails an open that tries a malformed store again, at its first attempt or at a later one, and one that takes
+    /// every error of the engine's for final.
     #[tokio::test]
     async fn a_malformed_store_ends_the_open_at_once_with_the_remedy() {
         let dir = tempfile::tempdir().unwrap();
@@ -23494,34 +23496,55 @@ mod tests {
         };
 
         let path = store.to_str().unwrap();
+        let refused = format!(
+            "store open failed: store: storage backend: database disk image is malformed; SQLite reads the memory \
+             store \"{path}\" as damaged, and it is not served. A copy taken while a daemon ran is a likely cause; a \
+             failed read of the disk can look the same, so check the disk first. Close every harness, stop the \
+             daemon, move that file, any `-wal`, `-shm` and `-journal` file beside it and the `kernel` directory \
+             away, and put a whole copy of them in their place (docs/memory-reviewer-operations.md, section 5)."
+        );
         let handler = open();
         assert_eq!(
             standard_error.lines(1, path).await,
-            [format!(
-                "daemon: store open failed: store: storage backend: database disk image is malformed; SQLite reads the \
-                 memory store \"{path}\" as damaged, and it is not served. A copy taken while a daemon ran is a likely \
-                 cause; a failed read of the disk can look the same, so check the disk first. Close every harness, stop \
-                 the daemon, move that file, any `-wal`, `-shm` and `-journal` file beside it and the `kernel` directory \
-                 away, and put a whole copy of them in their place (docs/memory-reviewer-operations.md, section 5)."
-            )]
+            [format!("daemon: {refused}")]
         );
         wait_for_store_open_phase(&handler, STORE_OPEN_IDLE).await;
         assert_eq!(storage_state(&handler).await, "unavailable");
+        assert_eq!(std::fs::read(&store).unwrap(), malformed);
+
+        // The whole line, which names no store, so that no other line that quotes the engine ends the wait.
+        let attempt = "daemon: store open attempt failed: store: storage backend: database is locked; trying again for \
+                       up to 30s";
+        std::fs::write(&store, &whole).unwrap();
+        let holder = rusqlite::Connection::open(&store).unwrap();
+        holder.execute_batch("BEGIN IMMEDIATE").unwrap();
+        let handler = open();
+        standard_error.lines(1, attempt).await;
+        // The same bytes as above, written in place so that no attempt meets an empty file.
+        let in_place = std::fs::File::options().write(true).open(&store).unwrap();
+        std::os::unix::fs::FileExt::write_all_at(&in_place, &[0xff; 100], 100).unwrap();
+        let lines = standard_error.lines(2, path).await;
+        let (ended, behind_it) = lines[1].split_once("s; ").expect("the open's length");
+        assert!(
+            ended.starts_with("daemon: store open ended after "),
+            "{ended}"
+        );
+        assert_eq!(behind_it, refused);
+        wait_for_store_open_phase(&handler, STORE_OPEN_IDLE).await;
+        assert_eq!(storage_state(&handler).await, "unavailable");
+        drop(holder);
         assert_eq!(std::fs::read(&store).unwrap(), malformed);
 
         std::fs::write(&store, &whole).unwrap();
         let holder = rusqlite::Connection::open(&store).unwrap();
         holder.execute_batch("BEGIN IMMEDIATE").unwrap();
         let handler = open();
-        // The whole line, which names no store, so that no other line that quotes the engine ends the wait.
-        let attempt = "daemon: store open attempt failed: store: storage backend: database is locked; trying again for \
-                       up to 30s";
-        standard_error.lines(1, attempt).await;
+        standard_error.lines(2, attempt).await;
         holder.execute_batch("ROLLBACK").unwrap();
         wait_for_store_open(&handler).await;
         assert_eq!(storage_state(&handler).await, "ready");
-        // The log holds its lines in the order they were told in, so a second one of the malformed store would stand here.
-        assert_eq!(standard_error.lines(1, path).await.len(), 1);
+        // The log holds its lines in the order they were told in: a further one of the malformed store would stand here.
+        assert_eq!(standard_error.lines(2, path).await.len(), 2);
     }
 
     #[test]
