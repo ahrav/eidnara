@@ -1833,7 +1833,8 @@ says so.
   a commit that names a principal holds a digest of that name too, so a party that holds the store's file can confirm a
   guess of a principal's name by either digest, also behind an erase. A party that holds the store's file can confirm a
   guess of an erased text by that `request_digest`, where the writer made it over the text; the id of a captured memory
-  is a digest too, over the text it was taken from among other members. A party
+  is a digest too, over the text it was taken from among other members, and the store keeps the SHA-256 of an erased
+  text's bytes in its evidence rows, in its source descriptors and in the search files' list of retired sources. A party
   that holds the daemon's key and not the file is never answered that `request_digest`. A build whose host wire refuses
   a `kernel.commit` sent again behind the erase of the text it wrote, as Section 7.16 of `docs/host-wire-protocol.md`
   states, answers it no receipt of that commit. Each build from `eidnara-2026.12.27.2` on whose Section 7.16 does not
