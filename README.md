@@ -1558,6 +1558,11 @@ the call with its arguments as it keeps any call, unless the call is part of suc
 and how long the result and the answer were, and a summary can say that much. Eidnara does not keep out what it does
 not write: your harness's own transcript holds each result and the whole conversation, and the provider of your model
 received both. If a later answer or a later tool call repeats the content, Eidnara keeps that as it keeps any text.
+What you write about a result yourself is kept as any message of yours is. A note or a memory that the agent writes in
+a later step is kept. In OpenCode 1.19.6 a subagent's answer comes to its parent as the result of `task`: list `task`
+too to keep it out. While a tool is listed, Eidnara keeps of a summary that your harness makes itself the size alone,
+and a search finds nothing in it. In Pi that takes in the summary at the head of a fork, where Eidnara had already
+summarized the first session.
 While a tool is listed, an answer of the model is offered for memory only when a later request of its session follows
 it, so a session's last answer is not remembered. Where `question` is listed, what you type into OpenCode's question
 tool is not taken for memory, and neither are the parts of a line comment or of a subagent command's line above 16
