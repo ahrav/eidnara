@@ -134,7 +134,8 @@ anchors above identify each branch.
 - Conclusion: resolved with answer: a test of the formula leaves transient
   results out and expects the fixed word for them. Since #2073 it leaves out the
   blocks of a transient answer too: they have the fixed word, and a text counts
-  what its tag row counts, a call nothing.
+  what its tag row counts, a call nothing. Since #2361 it leaves out those of a
+  summary that the harness made itself, while a tool is listed.
 
 ### Q: Does the bounded memo preserve measurements and account for retention?
 
@@ -227,7 +228,7 @@ anchors above identify each branch.
 - Conclusion: unresolved, needs new retained evidence. No numerical speedup
   or closed payoff gap is claimed for the integrated workload.
 
-[flatten]: ../../../../../crates/daemon/src/wire.rs#L656-L665
+[flatten]: ../../../../../crates/daemon/src/wire.rs#L665-L674
 [token-count]: ../../../../../crates/daemon/src/lib.rs#L2635-L2669
 [hyg-output]: ../../../../../crates/daemon/src/tail_hygiene.rs#L574-L593
 [part-measure]: ../../../../../crates/daemon/src/tail_hygiene.rs#L601-L626

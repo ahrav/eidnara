@@ -11,6 +11,11 @@ pub use opencode::MessageV2Json;
 pub(crate) use opencode::{decode_opencode, encode_opencode, encode_opencode_with_session};
 pub use sidecar::{DecodeSidecar, DecodedHarnessMessages, ExtractedBoundary};
 
+/// Whether `row`, a native row of OpenCode or Pi, is a summary that the harness made itself.
+pub(crate) fn is_harness_summary(row: &serde_json::Value) -> bool {
+    opencode::is_own_summary(row) || pi::is_own_summary(row)
+}
+
 /// The bytes a native window's CK derivation may allocate, its derived CK included, charged
 /// to the pass before the derivation runs. `crates/daemon/tests/derivation_charge.rs` measures
 /// the derivation's heap peak over text-, tool-, extras-, and structure-heavy windows of both

@@ -7,7 +7,8 @@
 //! fixed word in the place of a digest; and the summarizer is shown its call, its status and its size.
 //! Where the list or the user's file cannot be read, every tool result of the route is transient.
 //!
-//! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]).
+//! The model's first answer to a transient result is transient too, whole ([`TransientAnswers`]), and so is each summary
+//! that the harness made itself, since it can repeat a result and nothing tells whether it does.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -181,11 +182,13 @@ pub(crate) struct LastWindow<'a> {
     pub(crate) first: Option<&'a str>,
 }
 
-/// The transient answers of one window. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept.
+/// The transient answers of one window, and the harness's own summaries in it, of which as little is kept. A transient answer is the first assistant message, or the first step of one that holds several, that the model made behind a transient result: of it no text, no reasoning, no argument of a call and no digest is kept.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct TransientAnswers {
-    /// The indexes of what is withheld, by the id of the message that holds it: an answer's blocks but for the results of its calls, and the result of a to-do call, which repeats the list that the call was given.
+    /// The indexes of what is withheld, by the id of the message that holds it: an answer's blocks but for the results of its calls, and the result of a to-do call, which repeats the list that the call was given. A harness's own summary is here too, whichever indexes it has: each of its blocks is withheld.
     blocks: Arc<BTreeMap<String, BTreeSet<usize>>>,
+    /// The ids of the summaries that the harness made itself, also of one that its codec leaves out of the messages.
+    summaries: Arc<BTreeSet<String>>,
     /// The ids of the assistant messages whose step the model did not end ([`is_not_ended`]).
     not_ended: Arc<BTreeSet<String>>,
     /// The [`place_of`] the window's last message, where the window holds a transient result that no assistant message answers.
@@ -293,12 +296,13 @@ impl TransientAnswers {
         let newest = newest.or_else(|| last.waits_behind.map(str::to_owned));
         Self {
             blocks: Arc::new(blocks),
+            summaries: Arc::default(),
             not_ended: Arc::new(not_ended),
             waits_behind: newest.filter(|_| is_awaited),
         }
     }
 
-    /// The answers in the window of `request`, by what `store` holds of its session.
+    /// The answers in the window of `request`, by what `store` holds of its session, and the harness's own summaries in it. It is asked only where a tool is listed.
     pub(crate) fn in_window(
         store: &MemoryStore,
         request: &TransformRequest,
@@ -328,10 +332,20 @@ impl TransientAnswers {
         let last = LastWindow::of(taken_over.as_ref().unwrap_or(meta));
         let native = request.native_messages.as_deref().unwrap_or_default();
         let tools = &request.transient_tools;
-        Ok(Self::of(&request.messages, native, tools, &known, last))
+        let mut withheld = Self::of(&request.messages, native, tools, &known, last);
+        let summaries = native.iter().filter(|row| codec::is_harness_summary(row));
+        let summaries: BTreeSet<String> = summaries
+            .filter_map(|row| Some(row_id(row, tools)?.into_owned()))
+            .collect();
+        for mid in &summaries {
+            let blocks = Arc::make_mut(&mut withheld.blocks);
+            blocks.entry(mid.clone()).or_default();
+        }
+        withheld.summaries = Arc::new(summaries);
+        Ok(withheld)
     }
 
-    /// The rows of `window`, OpenCode's or Pi's, without what the model said in the answers, and how many rows hold one. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked, by which the person's typed answer is told.
+    /// The rows of `window`, OpenCode's or Pi's, without what the model said in the answers and in OpenCode's own summaries, and how many rows hold an answer. The results of an answer's calls stay, but for a to-do list. A `question` call keeps what it asked, by which the person's typed answer is told.
     pub(crate) fn cut_from(
         &self,
         mut window: Vec<Arc<Value>>,
@@ -342,10 +356,10 @@ impl TransientAnswers {
             return (window, answers);
         }
         for row in &mut window {
-            if !row_id(row, tools).is_some_and(|id| self.include(&id)) {
+            let Some(id) = row_id(row, tools).filter(|id| self.include(id)) else {
                 continue;
-            }
-            answers += 1;
+            };
+            answers += usize::from(self.hold_an_answer(&id));
             let row = Arc::make_mut(row);
             // Pi's to-do tool keeps the list here too.
             if let Some(details) = row.pointer_mut("/message/details") {
@@ -380,11 +394,13 @@ impl TransientAnswers {
         let of_message = |(mid, blocks): (&String, &BTreeSet<usize>)| {
             mid.capacity() + btree_map_allocation_bytes::<usize, ()>(blocks.len())
         };
-        2 * ARC_ALLOCATION_OVERHEAD_BYTES
+        let mids = self.not_ended.iter().chain(&*self.summaries);
+        3 * ARC_ALLOCATION_OVERHEAD_BYTES
             + btree_map_allocation_bytes::<String, BTreeSet<usize>>(self.blocks.len())
             + self.blocks.iter().map(of_message).sum::<usize>()
             + btree_map_allocation_bytes::<String, ()>(self.not_ended.len())
-            + self.not_ended.iter().map(String::capacity).sum::<usize>()
+            + btree_map_allocation_bytes::<String, ()>(self.summaries.len())
+            + mids.map(String::capacity).sum::<usize>()
             + self.waits_behind.as_ref().map_or(0, String::capacity)
     }
 
@@ -399,12 +415,23 @@ impl TransientAnswers {
 
     /// Whether the block at `index` of the message `mid` is withheld.
     pub(crate) fn hold(&self, mid: &str, index: usize) -> bool {
-        (self.blocks.get(mid)).is_some_and(|blocks| blocks.contains(&index))
+        self.is_a_summary(mid)
+            || (self.blocks.get(mid)).is_some_and(|blocks| blocks.contains(&index))
     }
 
-    /// Whether the message `mid` is an answer, or holds one, or the result of its to-do call.
+    /// Whether the message `mid` is a summary that the harness made itself.
+    pub(crate) fn is_a_summary(&self, mid: &str) -> bool {
+        self.summaries.contains(mid)
+    }
+
+    /// Whether the message `mid` is an answer, or holds one, or the result of its to-do call, or a harness's own summary.
     pub(crate) fn include(&self, mid: &str) -> bool {
         self.blocks.contains_key(mid)
+    }
+
+    /// Whether the message `mid` is an answer, or holds one, or the result of its to-do call. A later pass knows it by its stored word, and a summary by its native row.
+    pub(crate) fn hold_an_answer(&self, mid: &str) -> bool {
+        self.include(mid) && !self.is_a_summary(mid)
     }
 
     /// Whether the message `mid` can still come to hold an answer.

@@ -111,6 +111,11 @@ fn window_position(index: usize) -> u64 {
     (index as u64).saturating_add(1)
 }
 
+/// Whether `message` is a summary that OpenCode made itself, however its step ended.
+pub(super) fn is_own_summary(message: &Value) -> bool {
+    message_info(message).get("summary") == Some(&Value::Bool(true))
+}
+
 fn is_compaction_summary(message: &Value) -> bool {
     message
         .get("info")
@@ -150,13 +155,18 @@ fn own_id(value: &Value) -> Option<&str> {
 }
 
 /// The id the decoder gives `message`, which the encoder writes into the `info` of a message it
-/// renders: its `info.id`, else its own `id`, else a hash of the whole message but for the results of transient `tools`.
+/// renders: its `info.id`, else its own `id`, else a hash of the whole message but for the results of transient `tools`
+/// and, where there are any, for the parts of OpenCode's own summary.
 pub(crate) fn message_key<'m>(message: &'m Value, tools: &TransientTools) -> Cow<'m, str> {
     own_id(message_info(message))
         .or_else(|| own_id(message))
         .map_or_else(
             || {
-                let kept = tools.without_results(message);
+                let mut kept = tools.without_results(message);
+                if !tools.is_empty() && is_own_summary(message) {
+                    let kept = kept.get_or_insert_with(|| message.clone());
+                    kept["parts"] = Value::Null;
+                }
                 let hash = stable_hash_prefix(kept.as_ref().unwrap_or(message), 24);
                 Cow::Owned(format!("opencode-hash-{hash}"))
             },
@@ -281,7 +291,7 @@ fn decode_rows<'a, E>(
         // Each call decodes the whole array with no prior sidecar, so the stable key is the mid.
         let mid = stable_key.clone();
 
-        let summary = info.get("summary") == Some(&Value::Bool(true));
+        let summary = is_own_summary(raw_message);
         let named = string_field(info, "role")
             .or_else(|| string_field(raw_message, "role"))
             .unwrap_or_else(|| "user".to_string());

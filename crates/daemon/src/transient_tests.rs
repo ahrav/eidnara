@@ -1830,3 +1830,308 @@ async fn the_log_names_each_path_once_for_a_route() {
         assert_eq!(told, 2, "{path}: {log}");
     }
 }
+
+/// What a harness's own summary says in the tests below: the words of a result of [`pi_turn`] and of [`opencode_turn`], the
+/// same in other words, and what no result said.
+const RETOLD: [&str; 3] = [
+    "granite whistle borrows a slow umbrella",
+    "a stone pipe takes a lazy parasol on loan",
+    "plum anvils drift over the quiet harbor",
+];
+/// What the older of OpenCode's two summaries says, and the reasoning that each of the two holds.
+const OLDER: &str = "birch ladders hum below a narrow moon";
+const THOUGHT: &str = "cedar bells count the sleeping boats";
+/// What an extension of Pi's says in a row of its own, which stands under a reserved id as a summary does.
+const CUSTOM: &str = "ivory gulls fold the evening paper";
+
+/// The window that opens with a summary of the harness's own, of the kind `of`, that says `text`, and one exchange behind
+/// it. OpenCode's opens with its newest compaction, whose step did not end by `stop`, and an older one's summary stands
+/// third, where the codec leaves it out of the messages. The one without an id has no `info` either, so its members stand
+/// beside its parts.
+fn behind_a_summary(of: &str, text: &str) -> Turn {
+    if let "compactionSummary" | "branchSummary" = of {
+        let mut turn = pi_turn();
+        let said = [json!({ "type": "text", "text": "I go on." })];
+        turn.rows = vec![
+            pi_row(
+                &format!("eidnara:{of}:c0ffee00"),
+                json!({ "role": of, "summary": text, "timestamp": AT_MS + 5 }),
+            ),
+            pi_row(
+                "eidnara:custom:c0ffee01",
+                json!({ "role": "custom", "customType": "made", "content": CUSTOM, "display": true, "timestamp": AT_MS + 6 }),
+            ),
+            pi_row(
+                "u2",
+                json!({ "role": "user", "content": "go on", "timestamp": AT_MS + 6 }),
+            ),
+            pi_row(
+                "a9",
+                json!({ "role": "assistant", "stopReason": "stop", "timestamp": AT_MS + 7, "content": said }),
+            ),
+        ];
+        return turn;
+    }
+    let says = |text: &str| json!([{ "type": "text", "text": text }]);
+    let summary = |id: &str, finish: &str, text: &str| {
+        let parts = json!([
+            { "type": "step-start" }, { "type": "reasoning", "text": THOUGHT }, { "type": "text", "text": text },
+        ]);
+        let mut row = opencode_row(id, "assistant", AT_MS + 5, parts);
+        row["info"]["summary"] = json!(true);
+        row["info"]["finish"] = json!(finish);
+        row
+    };
+    let mut newest = summary("s2", "length", text);
+    if of == "a summary without an id" {
+        let mut row = newest["info"].take();
+        row.as_object_mut().unwrap().remove("id");
+        row["parts"] = newest["parts"].take();
+        newest = row;
+    }
+    let mut turn = opencode_turn();
+    turn.rows = vec![
+        opencode_row("c2", "user", AT_MS + 4, json!([{ "type": "compaction" }])),
+        newest,
+        summary("s1", "stop", OLDER),
+        opencode_row("u2", "user", AT_MS + 6, says("go on")),
+        opencode_row("a9", "assistant", AT_MS + 7, says("I go on.")),
+    ];
+    turn
+}
+
+/// A summary that the harness made itself can repeat a listed tool's result, and nothing tells whether it does. So while a
+/// tool is listed, or the list cannot be read, no file and no cell below the data home holds a word of one, whatever it
+/// says and whatever stood ahead of it: a listed tool's result, other messages, or nothing, as in a fork that Pi opens with
+/// Eidnara's own history of the first session. The summarizer is shown its size, and the model gets it whole. A second pass
+/// leaves the rows as they stand. A rule for one kind, for a summary that holds a result's bytes, for the messages without
+/// the rows that the codec leaves out, or for a session in which the tool ran, each keeps a text that is looked for here. With no
+/// tool listed the texts are kept, which also shows that the scan sees their places.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_harnesss_own_summary_is_stored_in_no_row_while_a_tool_is_listed() {
+    let text = format!(
+        "<session-history>\n## 1-2 · counted\n{}\n</session-history>",
+        RETOLD.join("\n")
+    );
+    let vault = || listed(&[VAULT]);
+    let ordinary = |turn: fn() -> Turn| (turn().later)(1).to_vec();
+    // The words that Pi puts around a summary for the model are counted too: 107 bytes, or 99 for a branch.
+    for (of, ahead, tools, has_summarizer, around) in [
+        ("compactionSummary", pi_turn().rows, vault(), true, 107),
+        ("compactionSummary", vec![], vault(), true, 107),
+        (
+            "branchSummary",
+            ordinary(pi_turn),
+            TransientTools::every(),
+            true,
+            99,
+        ),
+        (
+            "a summary",
+            opencode_turn().rows,
+            TransientTools::every(),
+            true,
+            0,
+        ),
+        ("a summary", opencode_turn().rows, vault(), false, 0),
+        ("a summary without an id", vec![], vault(), true, 0),
+    ] {
+        for tools in [tools, TransientTools::default()] {
+            let is_listed = !tools.is_empty();
+            let case = format!("{of}, {} ahead, {has_summarizer}, {is_listed}", ahead.len());
+            let producer = Arc::new(ProducerState::default());
+            let (handler, store, dir, project) =
+                handler_with_store_and_kernel(Arc::clone(&producer), keeping(listed(&[]))).await;
+            let mut turn = behind_a_summary(of, &text);
+            let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
+            bound.config = keeping(tools);
+            if !has_summarizer {
+                bound.config.model_chain.clear();
+            }
+            handler.bind_route(test_route(7), bound);
+            let summary = usize::from(turn.harness == "opencode");
+            // OpenCode's message without an id is named by a hash.
+            let name = sha256_hex(turn.rows[summary].to_string().as_bytes())[..24].to_owned();
+            let mut needles: Vec<_> = RETOLD
+                .iter()
+                .chain([&OLDER, &THOUGHT])
+                .map(|text| (text.to_string(), text.as_bytes().to_vec()))
+                .collect();
+            needles.push(("the name".to_owned(), name.into_bytes()));
+            let messages = turn.messages();
+            let blocks = messages[summary].ck.content().iter();
+            let blocks: Vec<_> = blocks
+                .map(|block| serde_json::to_value(block).unwrap().to_string())
+                .collect();
+            for whole in blocks.iter().chain([&text]) {
+                let half = sha2::Sha256::digest(whole)[1..16].to_vec();
+                needles.push(("a digest".to_owned(), hex(&half).into_bytes()));
+                needles.push(("a digest".to_owned(), half));
+            }
+
+            let window = std::mem::take(&mut turn.rows);
+            if !ahead.is_empty() {
+                turn.rows = ahead.clone();
+                source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+                settled(&handler).await;
+            }
+            turn.rows = window;
+            let mut rows = Vec::new();
+            for _ in 0..2 {
+                let served = source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+                settled(&handler).await;
+                let whole = json!(text).to_string();
+                assert!(
+                    served.to_string().contains(whole.trim_matches('"')),
+                    "{case}: {served}"
+                );
+                let tags = store.load_tags_for_session(SESSION).unwrap();
+                rows.push(format!(
+                    "{tags:?} {:?}",
+                    store.all_block_identities_for_test(SESSION)
+                ));
+            }
+            assert_eq!(rows[0], rows[1], "{case}");
+            let tags = store.load_tags_for_session(SESSION).unwrap();
+            let tags: BTreeMap<_, _> = tags.iter().map(|tag| (&*tag.block_id, tag)).collect();
+            // What stands of it is its place, its kind and its count of tokens, and the fixed word. The words of the user and of the extension stand as ever.
+            let id = messages[summary].mid.as_str();
+            if is_listed && of != "a summary without an id" {
+                let stored = &store.all_block_identities_for_test(SESSION)[id];
+                let stored = stored
+                    .iter()
+                    .map(|block| [&*block.kind_tag, &*block.byte_fingerprint]);
+                let kinds: &[&str] = if around > 0 {
+                    &["text"]
+                } else {
+                    &["opaque", "reasoning", "text"]
+                };
+                let words: Vec<_> = kinds.iter().map(|kind| [*kind, TRANSIENT_DIGEST]).collect();
+                assert_eq!(stored.collect::<Vec<_>>(), words, "{case}");
+                let tag = tags.get(&*format!("{id}#{}", blocks.len() - 1));
+                let is_sized =
+                    tag.is_some_and(|tag| tag.source_bytes.is_empty() && tag.token_count > 0);
+                assert_eq!(is_sized, has_summarizer, "{case}: {tag:?}");
+            }
+            for message in &messages[summary + 1..] {
+                let is_kept = |tag: &&memory_store::TagRow| !tag.source_bytes.is_empty();
+                let is_kept = tags
+                    .get(&*format!("{}#0", message.mid))
+                    .is_some_and(is_kept);
+                let is_user = message.ck.role == "user";
+                assert!(
+                    !has_summarizer || !is_user || is_kept,
+                    "{case}: {}",
+                    message.mid
+                );
+            }
+            // Where no listed tool ran, source capture has skipped no result and no answer.
+            let has_result = ahead.iter().any(|row| row.to_string().contains(VAULT));
+            let counts = counts_in_host_status(&handler).await;
+            let skipped = counts["transient_source_capture"].as_u64().unwrap();
+            assert_eq!(skipped > 0, is_listed && has_result, "{case}: {counts}");
+            let mut found = found_below(dir.path(), &needles);
+            if has_summarizer {
+                let fired = source_capture_tests::pass(&handler, turn.request(40, 48_000)).await;
+                assert_eq!(
+                    fired["history_summarizer"]["fired"], true,
+                    "{case}: {fired}"
+                );
+                wait_for_count(&producer.starts, 1).await;
+                wait_for_idle(&store).await;
+                settled(&handler).await;
+                found.extend(found_below(dir.path(), &needles));
+                let prompts = producer.prompts.lock().unwrap().concat();
+                let sized = format!("[harness summary withheld; bytes={}]", text.len() + around);
+                assert_eq!(prompts.contains(&sized), is_listed, "{case}: {prompts}");
+                // The answer to the listed result ahead has its own label.
+                let answer = prompts.contains("[answer withheld; bytes=8]");
+                assert_eq!(answer, is_listed && has_result, "{case}: {prompts}");
+                for text in RETOLD {
+                    assert_eq!(prompts.contains(text), !is_listed, "{case}: {prompts}");
+                }
+            }
+            if is_listed {
+                assert_eq!(found, BTreeSet::new(), "{case}");
+                continue;
+            }
+            let is_kept = |place: &str, text: &str| {
+                found
+                    .iter()
+                    .any(|found| found.contains(place) && found.ends_with(text))
+            };
+            assert_eq!(
+                is_kept("store.db:block_identities.", "a digest"),
+                has_summarizer,
+                "{case}: {found:#?}"
+            );
+            for text in &RETOLD[1..] {
+                assert_eq!(
+                    is_kept("store.db:tags.source_bytes", text),
+                    has_summarizer,
+                    "{case}: {found:#?}"
+                );
+                assert_eq!(
+                    is_kept("/objects/", text),
+                    of == "a summary",
+                    "{case}: {found:#?}"
+                );
+            }
+            assert_eq!(
+                is_kept("/objects/", OLDER),
+                turn.harness == "opencode",
+                "{case}: {found:#?}"
+            );
+            assert_eq!(
+                is_kept("store.db:tags.", "the name"),
+                of == "a summary without an id",
+                "{case}: {found:#?}"
+            );
+        }
+    }
+}
+
+/// Whose words are kept where they repeat a listed tool's result: the user's own, and those that OpenCode hands the parent
+/// of a subagent as the result of `task`, unless that tool is listed too. A rule that looks for the words of a result, or
+/// that takes the result of `task` for a summary, fails one of the first two.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn words_that_repeat_a_listed_tools_result_are_kept_unless_their_own_tool_is_listed() {
+    let found_behind = async |repeats: Value, tools: &[&str]| {
+        let (handler, _store, dir, project) =
+            handler_with_store_and_kernel(Arc::default(), keeping(listed(&[]))).await;
+        let mut turn = opencode_turn();
+        turn.rows.push(repeats);
+        let mut bound = binding_with_harness(project.to_str().unwrap(), turn.harness, SESSION);
+        bound.config = keeping(listed(tools));
+        handler.bind_route(test_route(7), bound);
+        source_capture_tests::pass(&handler, turn.request(0, 1_000)).await;
+        settled(&handler).await;
+        found_below(
+            dir.path(),
+            &[("it".to_owned(), RETOLD[0].as_bytes().to_vec())],
+        )
+    };
+    let text = format!("It says: {}", RETOLD[0]);
+    let user = opencode_row(
+        "u2",
+        "user",
+        AT_MS + 9,
+        json!([{ "type": "text", "text": text }]),
+    );
+    // The model's answer to the first result, which is withheld, stands ahead of the call.
+    let task = opencode_row(
+        "a2",
+        "assistant",
+        AT_MS + 9,
+        json!([
+            { "type": "step-start" }, { "type": "text", "text": "I ask another." },
+            { "type": "tool", "callID": "c9", "tool": "task", "state": {
+                "status": "completed", "title": "", "metadata": {}, "input": { "prompt": "count" }, "output": text,
+                "time": { "start": AT_MS + 9, "end": AT_MS + 10 } } },
+        ]),
+    );
+    let kept = "data/eidnara/context/store.db:tags.source_bytes: it";
+    assert!(found_behind(user, &[VAULT]).await.contains(kept));
+    assert!(found_behind(task.clone(), &[VAULT]).await.contains(kept));
+    assert_eq!(found_behind(task, &[VAULT, "task"]).await, BTreeSet::new());
+}

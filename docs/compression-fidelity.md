@@ -183,6 +183,8 @@ whatever its size. Of the model's answer to such a result the summarizer is show
 `[answer withheld; bytes=N]` in the place of the text. A call that stands in it is
 shown as `TC: <tool>` alone, also beside the text, and so is it on the line of its
 result. The result of a to-do call in it is shown as a transient tool's is.
+While a tool is listed, or the list cannot be read, a summary that the harness
+made itself is shown as `[harness summary withheld; bytes=N]`.
 
 `<call>` is the call's `TC:` summary: `TC: <description>`, `TC: <name>(<key
 arg>)`, or `TC: <name>`, and `TC: <tool name>` for a result whose call is

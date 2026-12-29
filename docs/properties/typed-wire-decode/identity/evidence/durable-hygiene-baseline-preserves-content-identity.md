@@ -95,5 +95,5 @@ and refresh path without enabling the memo differential or a test hook.
   totals and the signature, which hashes the word.
 - Missing evidence: None.
 - Conclusion: resolved with answer: identity is preserved for every part but a
-  transient one, since #2073 also a block of a transient answer. The baseline sees no edit of that but one that takes its
+  transient one, since #2073 also a block of a transient answer and since #2361 one of a harness's own summary while a tool is listed. The baseline sees no edit of that but one that takes its
   text away.

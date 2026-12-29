@@ -172,6 +172,15 @@ pub(crate) fn row_id(row: &Value) -> Option<&str> {
     row.get("id").and_then(Value::as_str)
 }
 
+/// Whether `row` is a summary that Pi made itself, of a compaction or of a branch.
+pub(super) fn is_own_summary(row: &Value) -> bool {
+    let role = row.pointer("/message/role").and_then(Value::as_str);
+    matches!(
+        role.and_then(PiRole::parse),
+        Some(PiRole::BranchSummary | PiRole::CompactionSummary)
+    )
+}
+
 /// Decodes a window of Pi rows, or declines it.
 ///
 /// A message's ordinal is its window position, `index + 1`. Each decoded message's mid is its

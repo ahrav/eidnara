@@ -243,7 +243,7 @@ pub struct ServedMessage {
     retained_bytes: usize,
     /// The deepest container nesting in `canonical_bytes`; the root object is depth 1.
     nesting_depth: usize,
-    /// The message holds a transient answer, or the result of its to-do call.
+    /// The message holds a transient answer, or the result of its to-do call, or is a harness's own summary that is withheld.
     holds_an_answer: bool,
 }
 
@@ -5566,7 +5566,7 @@ fn apply_once(
         &held_edits,
     );
     // A fold can take the result ahead of the next pass, which then knows the answer by its row alone.
-    if let Some(mid) = provisional_tail_mid.filter(|mid| req.transient_answers.include(mid))
+    if let Some(mid) = provisional_tail_mid.filter(|mid| req.transient_answers.hold_an_answer(mid))
         && let Some(vector) = projection.identity_by_mid.get(mid)
     {
         window_identities.insert(mid.to_owned(), vector.clone());
@@ -5580,7 +5580,7 @@ fn apply_once(
         let newest_end = u64::try_from(newest.end_message).unwrap_or(0);
         for message in req.projection.live_messages() {
             if message.ordinal <= newest_end
-                && !req.transient_answers.include(&message.mid)
+                && !req.transient_answers.hold_an_answer(&message.mid)
                 && !window_identities.stored.contains_key(&message.mid)
             {
                 window_identities.remove(&message.mid);
@@ -7533,7 +7533,7 @@ fn withdraw_firing_member(meta: &mut ModuleMeta, mid: &str) {
 }
 
 /// The identity rows by which a later pass knows the transient answers again once the harness's own compaction has taken
-/// their results. A session that the harness folds stores no other.
+/// their results, and those of the harness's own summaries. A session that the harness folds stores no other.
 fn new_answer_identities(
     store: &MemoryStore,
     req: &TransformRequest,
@@ -7559,7 +7559,7 @@ fn new_answer_identities(
 }
 
 /// Identity adoption belongs to the folding path: only folds, and the walk of the transient answers, read stored identities, so a
-/// native-folds session keeps those of its transient answers alone ([`new_answer_identities`]).
+/// native-folds session keeps those of its transient answers and of the harness's own summaries alone ([`new_answer_identities`]).
 fn apply_ingress_identities(
     meta: &mut ModuleMeta,
     identities: &mut WindowIdentities,
