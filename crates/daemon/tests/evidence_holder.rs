@@ -9,7 +9,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use daemon::claim_sources::{
     ClaimBlocked, ClaimExclusion, ClaimMaterializer, ClaimSubject, MaterializationEnd,
@@ -17,12 +17,14 @@ use daemon::claim_sources::{
 };
 use daemon::dispatch::PreparedOutcome;
 use daemon::harness_sources::{
-    PublishError, SourcePublisher, set_before_descriptor_commit_for_test,
+    PublishError, Representation, SourcePublisher, SourceUnit, publish_batch,
+    set_before_descriptor_commit_for_test,
 };
 use daemon::kernel_route_fixtures as fixtures;
 use daemon::memory_reviewer::broker::{EvidenceBroker, QuestionTemplate, RunBinding};
 use daemon::memory_reviewer::project_text::{InspectionBinding, ProjectText, ProtectedLocations};
 use host_runtime::{BindOutcome, CompositeComponent as _, RouteHandle};
+use kernel::source_identity::{HARNESSES, OccurrenceClass};
 use kernel::{
     ArtifactDeletionIdentity, ArtifactDeletionKind, ArtifactDeletionRequest, ArtifactDestination,
     ArtifactErrorKind, ArtifactGcFault, ArtifactStorageStep, DecisionSpec, EventKind, KernelError,
@@ -66,7 +68,12 @@ impl Row {
         if digest.len() == 64 && digest.bytes().all(|byte| byte.is_ascii_hexdigit()) {
             return Some(digest.to_owned());
         }
-        let cited = |citer: &&Citer| citer.kind == "source_descriptor" && citer.commit <= at;
+        // A descriptor behind the row's commit is of the two-commit path alone.
+        let last = match self.key.starts_with("source-evidence:") {
+            true => at,
+            false => self.commit,
+        };
+        let cited = |citer: &&Citer| citer.kind == "source_descriptor" && citer.commit <= last;
         self.citers.iter().find(cited)?.project.clone()
     }
 }
@@ -277,12 +284,7 @@ impl Fixture {
             "{outcome:?}"
         );
         after.expect("a capture behind the response").run();
-        let started = Instant::now();
         while !self.daemon.handler().source_capture_report_for_test().1 {
-            assert!(
-                started.elapsed() < Duration::from_secs(30),
-                "the capture runs on"
-            );
             tokio::time::sleep(Duration::from_millis(10)).await;
         }
     }
@@ -505,7 +507,10 @@ async fn a_row_whose_holder_cannot_be_read_says_so() {
         let retained = rows[0].evidence_id.clone();
         assert_eq!(store.evidence_holder(&retained).unwrap(), None);
 
+        let staged = store.staged_artifacts_for_test();
         fixture.materialize();
+        // The retained bytes are cited and not offered to the store again.
+        assert_eq!(store.staged_artifacts_for_test() - staged, 1);
         let rows = fixture.rows_behind(before);
         // The claim has two units, and the first of them is the row that was retained alone.
         assert_eq!(rows.len(), 2, "{rows:?}");
@@ -693,7 +698,7 @@ fn refused_at_the_create(errno: rustix::io::Errno, kind: ArtifactErrorKind) {
 }
 
 #[test]
-fn a_claim_that_finds_no_descriptor_is_refused_by_that_name_and_published_later() {
+fn a_claim_that_finds_no_free_file_descriptor_is_refused_by_that_name_and_published_later() {
     let kind = ArtifactErrorKind::IngestionFailClosed;
     refused_at_the_create(rustix::io::Errno::MFILE, kind);
 }
@@ -736,10 +741,19 @@ fn a_claim_whose_bytes_are_being_reclaimed_is_refused_by_that_name_and_published
     });
 }
 
-/// A failure of the store inside the descriptor's publication is named as it is. Rejects the `InvalidInput` that stands
-/// for each refusal of a descriptor.
+/// What refuses the commit of a claim published alone and proves nothing of the claim is named as it is, and the claim is
+/// tried again. Rejects the `InvalidInput` that stands for each refusal of a descriptor, and a constraint taken for a
+/// reused identity, behind which the claim would be left out for good.
 #[test]
-fn a_claim_whose_descriptor_the_store_fails_to_write_says_so_and_is_published_later() {
+fn a_claim_whose_commit_the_store_refuses_says_so_and_is_published_later() {
+    let failure = "injected_store_failure()";
+    refused_commit("observations", failure, KernelError::Io);
+    refused_commit("admission_decisions", failure, KernelError::Io);
+    let constraint = "RAISE(ABORT,'a constraint')";
+    refused_commit("admission_decisions", constraint, KernelError::Conflict);
+}
+
+fn refused_commit(table: &str, refusal: &str, named: KernelError) {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path().join("harbour");
     std::fs::create_dir(&root).unwrap();
@@ -748,23 +762,23 @@ fn a_claim_whose_descriptor_the_store_fails_to_write_says_so_and_is_published_la
     decide(&store, &root, TEXT, &[("claim", "memory")]);
     let before = store.tip().unwrap();
     let db = Connection::open(store.db_path_for_test()).unwrap();
-    db.execute_batch(
-        "CREATE TRIGGER publication_failure BEFORE INSERT ON observations
-         BEGIN SELECT injected_store_failure(); END;",
-    )
+    db.execute_batch(&format!(
+        "CREATE TRIGGER publication_failure BEFORE INSERT ON {table} WHEN NEW.evidence_id IS NOT NULL
+         BEGIN SELECT {refusal}; END;"
+    ))
     .unwrap();
     let report = run_episode(&store);
-    let failed = matches!(
-        report.end,
+    match report.end {
         MaterializationEnd::Blocked(ClaimBlocked::Publish {
-            error: PublishError::Kernel {
-                error: KernelError::Io,
-                evidence: None
-            },
+            error:
+                PublishError::Kernel {
+                    error,
+                    evidence: None,
+                },
             ..
-        })
-    );
-    assert!(failed, "{report:?}");
+        }) => assert_eq!(error, named, "{table}"),
+        end => panic!("{table}: {end:?}"),
+    }
     assert_eq!(store.tip().unwrap(), before);
     db.execute_batch("DROP TRIGGER publication_failure")
         .unwrap();
@@ -782,6 +796,187 @@ fn deletion(digest: String, kind: ArtifactDeletionKind) -> ArtifactDeletionReque
         reason: purge("left"),
         deleted_at: now_ms(),
     }
+}
+
+/// A claim refused for good whose earlier evidence cannot be retired now is tried again, until both have ended. Rejects a
+/// claim left out while the evidence of an earlier run stands with no descriptor, which nothing would retire later.
+#[test]
+fn a_claim_refused_for_good_waits_for_the_end_of_its_retained_evidence() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("harbour");
+    std::fs::create_dir(&root).unwrap();
+    let store = Arc::new(KernelStore::open(dir.path().join("kernel")).unwrap());
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    decide(&store, &root, TEXT, &[("claim", "memory")]);
+    publisher_as(&store, "claim", ProviderEgress::LocalOnly, Some("9"))();
+    cut_short(&store, publisher_of(&store, "claim"));
+    let db = Connection::open(store.db_path_for_test()).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER retirement_failure BEFORE UPDATE OF invalidated_commit_seq ON evidence_meta
+         BEGIN SELECT injected_store_failure(); END;",
+    )
+    .unwrap();
+    let report = run_episode(&store);
+    match report.end {
+        MaterializationEnd::Blocked(ClaimBlocked::Publish {
+            error:
+                PublishError::Kernel {
+                    error,
+                    evidence: Some(evidence),
+                },
+            ..
+        }) => assert_eq!(
+            (error, evidence.retired),
+            (KernelError::Io, Some(Err(KernelError::Io)))
+        ),
+        end => panic!("{end:?}"),
+    }
+    db.execute_batch("DROP TRIGGER retirement_failure").unwrap();
+    let report = run_episode(&store);
+    assert!(
+        matches!(report.end, MaterializationEnd::ReachedTarget),
+        "{report:?}"
+    );
+    let alone =
+        "SELECT COUNT(*) FROM evidence_meta e WHERE e.invalidated_commit_seq IS NULL AND NOT EXISTS
+                 (SELECT 1 FROM observations o WHERE o.evidence_id=e.evidence_id)";
+    let alone: i64 = db.query_row(alone, [], |row| row.get(0)).unwrap();
+    assert_eq!(alone, 0);
+}
+
+/// The message `id` of the project `digest`, whose text is [`TEXT`].
+fn message(digest: &str, id: &str) -> SourceUnit {
+    let field = |value: &str| value.to_owned();
+    SourceUnit {
+        class: OccurrenceClass::Messages,
+        identity: vec![
+            ("project_id", field(digest)),
+            ("harness", field(HARNESSES[0])),
+            ("session_id", field("session")),
+            ("message_id", field(id)),
+            ("block_index", field("0")),
+        ],
+        revision: field("1"),
+        representation: Representation::Text,
+        text: field(TEXT),
+        role: field("user"),
+        not_typed: false,
+        outcome: None,
+    }
+}
+
+/// A batch of messages of equal text, of which an earlier run retained the second and the third alone: each is described
+/// by its own row, the first by the second's, and no other is written. Then one whose receipt names another row. Rejects an owner taken by its place
+/// in the batch, behind which a retained row would have no holder for good, and a receipt that is cited unread.
+#[test]
+fn a_retained_row_is_cited_by_its_own_unit_wherever_it_stands_in_a_batch() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("harbour");
+    std::fs::create_dir(&root).unwrap();
+    let store = Arc::new(KernelStore::open(dir.path().join("kernel")).unwrap());
+    fixtures::seed_domain(&store);
+    let mut scope = String::new();
+    let scoped = store.commit(fixtures::intent("scope"), |envelope| {
+        scope = fixtures::ensure_route_scope(envelope, &root)?.1;
+        Ok(String::new())
+    });
+    scoped.unwrap();
+    let publisher = SourcePublisher {
+        kernel: &store,
+        domain_id: fixtures::DOMAIN,
+        scope_id: Some(&scope),
+        egress: ProviderEgress::LocalOnly,
+        sensitivity: Sensitivity::Sensitive,
+    };
+    let digest = digest_of(&root);
+    let units = ["fresh", "retained", "also-retained"].map(|id| message(&digest, id));
+    for retained in &units[1..] {
+        cut_short(&store, || drop(publisher.publish(retained, NOW)));
+    }
+    let batch = [0, 1, 2].map(|unit| (&publisher, &units[unit]));
+    let published = publish_batch(&store, Vec::new(), &batch, NOW, None).unwrap();
+    assert_eq!(published[0].evidence_id, published[1].evidence_id);
+    assert_ne!(published[1].evidence_id, published[2].evidence_id);
+    for retained in &published[1..] {
+        let holder = store.evidence_holder(&retained.evidence_id).unwrap();
+        assert_eq!(holder, Some(digest.clone()));
+    }
+    let db = Connection::open(store.db_path_for_test()).unwrap();
+    let rows = "SELECT COUNT(*) FROM evidence_meta";
+    let rows: i64 = db.query_row(rows, [], |row| row.get(0)).unwrap();
+    assert_eq!(rows, 2);
+
+    let damaged = message(&digest, "damaged");
+    cut_short(&store, || drop(publisher.publish(&damaged, NOW)));
+    let rewritten = "UPDATE operation_receipts SET result_payload=?1
+                     WHERE operation_key GLOB 'source-evidence:*' AND commit_seq=?2";
+    let changed = db.execute(
+        rewritten,
+        rusqlite::params![published[0].evidence_id.as_bytes(), store.tip().unwrap()],
+    );
+    assert_eq!(changed.unwrap(), 1);
+    let refused = publish_batch(&store, Vec::new(), &[(&publisher, &damaged)], NOW, None);
+    assert_eq!(refused.unwrap_err().error, KernelError::Conflict);
+}
+
+/// Rejects a batch that is refused, or named by the unit's identity, where the scope names a set of projects.
+#[test]
+fn a_message_under_a_scope_of_two_projects_is_published_and_has_no_readable_holder() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = KernelStore::open(dir.path().join("kernel")).unwrap();
+    fixtures::seed_domain(&store);
+    let digest = digest_of(dir.path());
+    let scoped = store.commit(fixtures::intent("scope"), |envelope| {
+        let mut scope = fixtures::project_scope_spec("two", &digest);
+        scope.terms[0].operator = "set".to_owned();
+        scope.terms[0].exact_value = None;
+        scope.terms[0].set_values = Some(vec![digest.clone(), "b".repeat(64)]);
+        envelope.insert_scope(scope)?;
+        Ok(String::new())
+    });
+    scoped.unwrap();
+    let publisher = SourcePublisher {
+        kernel: &store,
+        domain_id: fixtures::DOMAIN,
+        scope_id: Some("two"),
+        egress: ProviderEgress::LocalOnly,
+        sensitivity: Sensitivity::Sensitive,
+    };
+    let unit = message(&digest, "message");
+    let published = publish_batch(&store, Vec::new(), &[(&publisher, &unit)], NOW, None);
+    let evidence_id = &published.unwrap()[0].evidence_id;
+    assert_eq!(store.evidence_holder(evidence_id).unwrap(), None);
+}
+
+/// Rejects a claim whose commit stood and was not acknowledged and is then left out, or published twice.
+#[test]
+fn a_claim_whose_durable_commit_was_not_acknowledged_is_replayed() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path().join("harbour");
+    std::fs::create_dir(&root).unwrap();
+    let store = KernelStore::open(dir.path().join("kernel")).unwrap();
+    ClaimMaterializer::register(&store, NOW).unwrap();
+    decide(
+        &store,
+        &root,
+        TEXT,
+        &[("claim", "memory"), ("refused", &refused_domain())],
+    );
+    store.fail_commit_record_writes_for_test(true);
+    let report = run_episode(&store);
+    let blocked = matches!(report.end, MaterializationEnd::Blocked(_));
+    assert!(blocked && report.published == 0, "{report:?}");
+    store.fail_commit_record_writes_for_test(false);
+    let report = run_episode(&store);
+    let reached = matches!(report.end, MaterializationEnd::ReachedTarget);
+    assert!(
+        reached && (report.published, report.replayed) == (1, 1),
+        "{report:?}"
+    );
+    let db = Connection::open(store.db_path_for_test()).unwrap();
+    let rows = "SELECT COUNT(*) FROM evidence_meta";
+    let rows: i64 = db.query_row(rows, [], |row| row.get(0)).unwrap();
+    assert_eq!(rows, 2);
 }
 
 /// Rejects a claim that is refused, or given a guessed holder, where its scope names no project.

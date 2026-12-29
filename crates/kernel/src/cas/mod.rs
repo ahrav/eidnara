@@ -237,9 +237,10 @@ pub struct ArtifactEgressFacts {
 pub enum ArtifactErrorKind {
     PayloadTooLarge,
     Capacity,
-    /// A write was counted as refused for lack of room: of the store's files, or of a single ingest's reservation, its
+    /// A write was counted as refused for lack of room: of the store's files, or of an ingest's reservation, its
     /// reference or the removal it owes ahead of them, where the engine names a full device, or where a write failed
     /// beside a log at or past the process's soft file-size limit. The last is a rule for the retry and proves no cause.
+    /// A held batch answers [`KernelError::Io`] and names this kind in its `refused`.
     StorageExhausted,
     IngestionFailClosed,
     ReAdmissionBlocked,

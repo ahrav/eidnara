@@ -318,8 +318,9 @@ impl KernelStore {
     ///
     /// # Errors
     ///
-    /// As [`Self::ingest_artifact`], and [`ArtifactErrorKind::ReferenceCommit`] with nothing stored where the row of a
-    /// new commit does not read back as `holder`'s: its operation key names another project, or none.
+    /// As [`Self::ingest_artifact`], and [`ArtifactErrorKind::ReferenceCommit`] with no evidence row and no receipt where
+    /// the row of a new commit does not read back as `holder`'s: its operation key names another project, or none. The
+    /// bytes and the reservation go as behind any refused reference.
     pub fn ingest_artifact_held_by(
         &self,
         request: ArtifactIngestRequest,
@@ -803,8 +804,8 @@ impl KernelStore {
 
     /// [`Self::ingest_exact_artifacts_with`] with the project that holds each request's row, or `None` for a request
     /// whose writer knows of none. The rows are read back behind `operation`, whose descriptors can name the holders.
-    /// `refused` is set to the kind that a single ingest would answer where the artifact store, or a full device under
-    /// a commit, is what refused the batch.
+    /// `refused` is the kind that a single ingest would answer where the artifact store, the holder's check or a full
+    /// device under a commit is what refused the batch, and `None` for every other outcome.
     ///
     /// # Errors
     ///
@@ -825,6 +826,14 @@ impl KernelStore {
             &[ArtifactHandle],
         ) -> Result<String, KernelError>,
     ) -> Result<crate::CommitReceipt, KernelError> {
+        *refused = None;
+        let refused = Cell::from_mut(refused);
+        let name_full_device = |error: &KernelError| {
+            let kind = self.refused_commit_kind(commit_refusal::noted());
+            if *error == KernelError::Io && kind == ArtifactErrorKind::StorageExhausted {
+                refused.set(Some(kind));
+            }
+        };
         intent.refuse_reserved_producer()?;
         if requests.is_empty() {
             let mut writer = match budget {
@@ -837,7 +846,8 @@ impl KernelStore {
                 intent,
                 |envelope| operation(envelope, &[]),
                 || Ok(()),
-            );
+            )
+            .inspect_err(name_full_device);
         }
         // A batch committed before replays its receipt whatever has happened to its bytes since.
         let receipt_wait = budget
@@ -848,7 +858,6 @@ impl KernelStore {
         })? {
             return Ok(receipt);
         }
-        let refused = Cell::from_mut(refused);
         let refuse = |kind, error| {
             refused.set(Some(kind));
             error
@@ -953,7 +962,7 @@ impl KernelStore {
         };
         let reservation = writer
             .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(|_| KernelError::Io)?;
+            .map_err(unwritten)?;
         check_fence(&reservation, self.lease_epoch())?;
         for (prepared, reservation_id) in prepared.iter().zip(&reservations) {
             // A digest under active reclamation, or one whose re-admission is blocked, must not be re-admitted.
@@ -993,8 +1002,8 @@ impl KernelStore {
             &shards,
             &mut staged,
             &mut published_new,
-            io,
         );
+        let published = published.map_err(|error| io(error.kind()));
         let outcome = published.and_then(|()| {
             // Each shard that received an object and the temporary directory the objects left are synced once.
             let mut synced = std::collections::HashSet::new();
@@ -1039,18 +1048,15 @@ impl KernelStore {
                     }
                     let result = operation(envelope, &handles)?;
                     for (handle, holder) in handles.iter().zip(&holders) {
-                        check_holder(envelope.tx, &handle.evidence_id, holder.as_ref())?;
+                        let kind = Some(ArtifactErrorKind::ReferenceCommit);
+                        check_holder(envelope.tx, &handle.evidence_id, holder.as_ref())
+                            .inspect_err(|_| refused.set(kind))?;
                     }
                     Ok(result)
                 },
                 || Ok(()),
             )
-            .inspect_err(|error| {
-                let kind = self.refused_commit_kind(commit_refusal::noted());
-                if *error == KernelError::Io && kind == ArtifactErrorKind::StorageExhausted {
-                    refused.set(Some(kind));
-                }
-            })
+            .inspect_err(name_full_device)
         });
         match outcome {
             Ok(receipt) if !receipt.replayed => {
@@ -1087,13 +1093,10 @@ impl KernelStore {
         shards: &[std::sync::Arc<File>],
         staged: &mut [StagedObject<'_>],
         published_new: &mut [bool],
-        io: impl Fn(ArtifactErrorKind) -> KernelError,
-    ) -> Result<(), KernelError> {
+    ) -> Result<(), ArtifactError> {
         let tmp = &self.tmp_directory;
-        let storage = |error| {
-            let error = self.map_cas_storage_error(error, ArtifactErrorKind::IngestionFailClosed);
-            io(error.kind())
-        };
+        let storage =
+            |error| self.map_cas_storage_error(error, ArtifactErrorKind::IngestionFailClosed);
         for (index, prepared) in prepared.iter().enumerate() {
             let byte_length = prepared.bytes.len() as u64;
             match self

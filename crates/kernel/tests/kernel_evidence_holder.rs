@@ -230,8 +230,70 @@ fn a_held_ingest_the_store_cannot_read_back_commits_nothing() {
         }
     }
 
-    // The refused key is free: its own project's ingest takes it, and an earlier build's repeats under one receipt with it.
+    // Each held row is checked, wherever in the batch the one that does not read back stands, and an unheld one is not.
     let theirs = ProjectScope::new(&fixture.theirs).unwrap();
+    for (scopes, commits) in [
+        (["theirs", "theirs"], false),
+        (["ours", "ours"], false),
+        (["ours", "theirs"], true),
+    ] {
+        let batch = vec![
+            (request("source-evidence:zero", "zero"), None),
+            (request("source-evidence:one", "one"), Some(ours.clone())),
+            (request("source-evidence:two", "two"), Some(theirs.clone())),
+        ];
+        // What an earlier call left in the slot says nothing of this one.
+        let mut refused = Some(ArtifactErrorKind::Capacity);
+        let ingested = store.ingest_exact_artifacts_held_with(
+            intent("source-descriptor:three"),
+            batch,
+            None,
+            &mut refused,
+            |envelope, handles: &[ArtifactHandle]| {
+                for (handle, scope) in handles[1..].iter().zip(scopes) {
+                    let id = &handle.evidence_id;
+                    describe(envelope, id, id, Some(scope))?;
+                }
+                Ok(String::new())
+            },
+        );
+        if commits {
+            assert_eq!((ingested.map(drop), refused), (Ok(()), None));
+        } else {
+            let mismatch = Some(ArtifactErrorKind::ReferenceCommit);
+            assert_eq!(
+                (ingested.map(drop), refused),
+                (Err(KernelError::Conflict), mismatch)
+            );
+            assert_eq!(fixture.counts(), standing, "{scopes:?}");
+        }
+    }
+    let held = [None, Some(&fixture.ours), Some(&fixture.theirs)];
+    assert_eq!(
+        ["zero", "one", "two"].map(|id| fixture.holder(id)),
+        held.map(Option::<&String>::cloned)
+    );
+
+    // A repeat replays the row that stands and does not check it.
+    let earlier = || request("source-evidence:earlier", "earlier");
+    let unnamed = store.ingest_artifact(earlier()).unwrap();
+    let standing = fixture.counts();
+    assert_eq!(
+        store.ingest_artifact_held_by(earlier(), &ours).unwrap(),
+        unnamed
+    );
+    assert_eq!(
+        store
+            .ingest_exact_artifact_held_by(earlier(), &ours)
+            .unwrap(),
+        unnamed
+    );
+    assert_eq!(
+        (fixture.holder("earlier"), fixture.counts()),
+        (None, standing)
+    );
+
+    // The refused key is free: its own project's ingest takes it, and an earlier build's repeats under one receipt with it.
     let taken = store.ingest_artifact_held_by(request(&their_key, "held"), &theirs);
     let taken = taken.unwrap();
     assert_eq!(fixture.holder("held"), Some(fixture.theirs.clone()));
@@ -244,7 +306,8 @@ fn a_held_ingest_the_store_cannot_read_back_commits_nothing() {
 }
 
 /// Rejects a key read by its length or its case, any observation of the evidence read as a descriptor, a route's descriptor or the first of two read as the publisher's, a
-/// principal's term read as a project, and a holder that ends with its descriptor.
+/// principal's term read as a project, a holder that ends with its descriptor or its row, and a later descriptor that
+/// names or unnames a row of one commit.
 #[test]
 fn only_a_writers_own_words_name_a_holder() {
     let fixture = Fixture::open();
@@ -279,7 +342,14 @@ fn only_a_writers_own_words_name_a_holder() {
         (Some("theirs"), &routes),
     ];
     type Cited<'a> = &'a [(Option<&'a str>, &'a str)];
-    let cases: [(&str, Cited<'_>, &Option<String>); 11] = [
+    // A descriptor's commit may open with the reviewer's prefix; it is no route's.
+    let behind_a_prefix = format!("curcap:{}:write", fixture.theirs);
+    let cases: [(&str, Cited<'_>, &Option<String>); 12] = [
+        (
+            "behind-a-prefix",
+            &[(Some("ours"), &behind_a_prefix)],
+            &held,
+        ),
         ("uncited", &[], &None),
         (
             "beside-unscoped",
@@ -342,6 +412,40 @@ fn only_a_writers_own_words_name_a_holder() {
         assert_eq!(&fixture.holder(id), holder, "{id}");
     }
 
+    // A descriptor behind the row's commit counts for a row that was retained alone, as each above was, and for no other.
+    let ordinary = request("another-writer:ordinary", "ordinary");
+    store.ingest_artifact(ordinary).unwrap();
+    let batch = vec![(
+        request("source-evidence:batched", "batched"),
+        ProjectScope::new(ours).ok(),
+    )];
+    let batched = store.ingest_exact_artifacts_held_with(
+        intent("source-descriptor:batched"),
+        batch,
+        None,
+        &mut None,
+        |envelope, _| describe(envelope, "batched", "batched", Some("ours")),
+    );
+    batched.unwrap();
+    for (id, scope, holder) in [("ordinary", "ours", &None), ("batched", "theirs", &held)] {
+        let later = store.commit(
+            intent(&format!("source-descriptor:later-{id}")),
+            |envelope| describe(envelope, id, &format!("later-{id}"), Some(scope)),
+        );
+        later.unwrap();
+        assert_eq!(&fixture.holder(id), holder, "{id}");
+    }
+
+    // A retired row keeps its holder, whether its key or its descriptor names it.
+    for id in ["reviewer", "one"] {
+        let retired = store.commit(intent(&format!("retire-{id}")), |envelope| {
+            envelope.retire_evidence(&format!("object-{id}"))?;
+            Ok(String::new())
+        });
+        retired.unwrap();
+        assert_eq!(fixture.holder(id), held, "{id}");
+    }
+
     // An observation of another writer that cites the evidence is no descriptor of it.
     let observed = store.commit(intent("observe"), |envelope| {
         envelope.insert_observation(ObservationSpec {
@@ -371,6 +475,52 @@ fn only_a_writers_own_words_name_a_holder() {
     assert_eq!(fixture.holder("uncited"), None);
 }
 
+/// Rejects a read that trusts one copy of what a damaged store holds twice.
+#[test]
+fn a_damaged_row_or_descriptor_names_no_holder() {
+    let fixture = Fixture::open();
+    let store = &fixture.store;
+    let theirs = format!("{}:artifact_ingest:upload", fixture.theirs);
+    let ours = format!("{}:artifact_ingest:upload", fixture.ours);
+    for (key, id) in [
+        (theirs.as_str(), "theirs"),
+        (&ours, "ours"),
+        ("source-evidence:unit", "unit"),
+    ] {
+        store.ingest_artifact(request(key, id)).unwrap();
+    }
+    let other = request("source-evidence:other", "other");
+    store.ingest_artifact(other).unwrap();
+    let unscoped = request("source-evidence:unscoped", "unscoped");
+    store.ingest_artifact(unscoped).unwrap();
+    for (id, scope) in [("unit", Some("ours")), ("unscoped", None)] {
+        let described = store.commit(intent(&format!("source-descriptor:{id}")), |envelope| {
+            describe(envelope, id, id, scope)
+        });
+        described.unwrap();
+    }
+    assert_eq!(fixture.holder("unit"), Some(fixture.ours.clone()));
+
+    let db = Connection::open(fixture.dir.path().join("kernel/kernel.sqlite")).unwrap();
+    db.execute_batch(
+        "UPDATE evidence_meta SET created_commit_seq=
+             (SELECT created_commit_seq FROM evidence_meta WHERE evidence_id='theirs')
+         WHERE evidence_id='ours';
+         UPDATE observations SET evidence_id='other' WHERE evidence_id='unit';
+         PRAGMA foreign_keys=OFF;
+         INSERT INTO scopes SELECT '','blank',domain_id,created_commit_seq,NULL,NULL,sensitivity_class
+             FROM scopes WHERE scope_id='ours';
+         INSERT INTO scope_term(scope_id,ordinal,dimension,operator,exact_value)
+             SELECT '',ordinal,dimension,operator,exact_value FROM scope_term WHERE scope_id='ours';",
+    )
+    .unwrap();
+    assert_eq!(fixture.holder("ours"), None);
+    // The scope with a blank id is no scope of a descriptor that has none.
+    assert_eq!(fixture.holder("unscoped"), None);
+    let moved = store.evidence_holder("other");
+    assert_eq!(moved, Err(KernelError::CorruptCanonicalRow));
+}
+
 /// A held batch that meets a full device at a commit names it as a single ingest does, and is stored when it is sent
 /// again. Rejects a batch that names what refused the bytes alone, or the reservation and not what is owed ahead of it.
 #[test]
@@ -378,8 +528,14 @@ fn a_held_batch_names_a_full_device_under_each_of_its_commits() {
     // SAFETY: this test binary registers, unregisters and frees no VFS, so SQLite's own VFSes stand under the built-in
     // names for the life of each test process.
     unsafe { install_log_sync_faults() }
-    for at in ["an owed removal", "the reservation", "the batch"] {
+    for at in [
+        "an owed removal",
+        "the reservation",
+        "the batch",
+        "a batch of no request",
+    ] {
         let behind_the_reservation = at == "the batch";
+        let no_request = at == "a batch of no request";
         let fixture = Fixture::open();
         let ours = ProjectScope::new(&fixture.ours).unwrap();
         if at == "an owed removal" {
@@ -401,22 +557,27 @@ fn a_held_batch_names_a_full_device_under_each_of_its_commits() {
             assert_eq!(fixture.counts()[3], 1);
         }
         let ingest = |fault: &mut Option<LogSyncFault>, arm: &dyn Fn() -> Option<LogSyncFault>| {
-            let batch = vec![(request("source-evidence:unit", "held"), Some(ours.clone()))];
+            let held = (request("source-evidence:unit", "held"), Some(ours.clone()));
+            let batch = if no_request { Vec::new() } else { vec![held] };
             let mut refused = None;
             let ingested = fixture.store.ingest_exact_artifacts_held_with(
                 intent("source-descriptor:unit"),
                 batch,
                 None,
                 &mut refused,
-                |envelope, handles| {
+                |envelope, _| {
                     if behind_the_reservation {
                         *fault = arm();
                     }
-                    describe(envelope, &handles[0].evidence_id, "held", Some("ours"))
+                    describe(envelope, "held", "held", Some("ours"))
                 },
             );
             (ingested.map(drop), refused)
         };
+        if no_request {
+            let alone = request("source-evidence:unit", "held");
+            fixture.store.ingest_artifact(alone).unwrap();
+        }
         let kernel = fixture.dir.path().join("kernel");
         let arm = || Some(fail_log_writes(&kernel, usize::MAX));
         let standing = fixture.counts();

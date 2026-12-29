@@ -966,6 +966,26 @@ mod tests {
         }
     }
 
+    /// An upload is stored for the project of its binding alone. Rejects a finish that names no holder to the store.
+    #[test]
+    fn a_finish_whose_key_does_not_name_its_holder_stores_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = KernelStore::open(dir.path().join("kernel")).unwrap();
+        crate::kernel_route_fixtures::seed_domain(&store);
+        let finish = |key: &str| {
+            let mut upload = upload(key, 5, 1, b"bytes");
+            upload.pages.insert(0, page(b"bytes"));
+            finish_upload(&store, upload)
+        };
+        let tip = store.tip().unwrap();
+        for key in ["upload".to_owned(), format!("{}:upload", "b".repeat(64))] {
+            assert!(matches!(finish(&key), FinishOutcome::Refused(_)));
+            assert_eq!(store.tip().unwrap(), tip);
+        }
+        let own = format!("{}:upload", "a".repeat(64));
+        assert!(matches!(finish(&own), FinishOutcome::Ingested(_)));
+    }
+
     fn page(bytes: &[u8]) -> Page {
         Page {
             digest: sha256_hex(bytes),
