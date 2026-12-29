@@ -241,6 +241,36 @@ describe("what the loaded configuration says to the memory list and to eidnara_m
             call.mockRestore();
         }
     });
+
+    it("says in an empty list when what waits can be dropped, where the user's file names no model", async () => {
+        const root = mkdtempSync(join(tmpdir(), "eidnara-pi-list-empty-"));
+        tempRoots.push(root);
+        const connectionFile = join(root, "host.json");
+        writeFileSync(connectionFile, "{}");
+        const { registrations } = await registeredHandlers({
+            host: { connection_file: connectionFile },
+        });
+        const kernel = new FakeKernel();
+        const answered = spyOn(registrations.pi, "appendEntry");
+        const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
+            async (request) =>
+                request.method === "kernel.read" ? kernel.reply(request) : { state: "ready" },
+        );
+        try {
+            await registrations.commandHandlers.get("eidnara-memory-mark")?.("list", {
+                ...contextFor("ses-empty"),
+                cwd: root,
+                hasUI: false,
+                mode: "json",
+            });
+            const { text } = answered.mock.calls[0]?.[1] as { text: string };
+            expect(text).toContain(
+                " A message that waits can be dropped once it has waited more than seven days and you have worked in its project with its harness for an hour, and once it has waited more than 30 days in any case;",
+            );
+        } finally {
+            call.mockRestore();
+        }
+    });
 });
 
 describe("a memory list under way when Pi leaves its session", () => {
@@ -1269,11 +1299,13 @@ describe("Pi daemon transport across runtime teardown", () => {
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) =>
                 input.method === "memory.capture.next"
-                    ? { state: "ready", given_up: 2 }
+                    ? { state: "ready", given_up: 2, given_up_elsewhere: 1 }
                     : { state: "accepted" },
         );
         try {
-            const { agentEnd } = await agentEndHandler();
+            const { agentEnd } = await agentEndHandler({
+                history_summarizer: { model: "provider/summarizer" },
+            });
             const model = { provider: "openai", id: "test" };
             const stderr = spyOn(console, "error").mockImplementation(() => undefined);
             const headless = { ...captureContext({ model }), hasUI: false, mode: "print" };
@@ -1281,8 +1313,11 @@ describe("Pi daemon transport across runtime teardown", () => {
                 await agentEnd({}, headless);
                 await __test.settleMemoryCapture();
                 expect(headless.ui.notify).not.toHaveBeenCalled();
+                // No bound of words holds there, so nothing of it is left to the log.
                 expect(stderr.mock.calls as unknown[]).toEqual([
-                    [expect.stringContaining("[eidnara] Eidnara gave up on 2 messages")],
+                    [
+                        "[eidnara] Eidnara gave up on 2 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days. 1 of 2 still waited after more than thirty days. Anything that still waits is read once you open its project in its harness, under the same `principal` or none, and send a message. Capture saved no memory from them. Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.",
+                    ],
                 ]);
             } finally {
                 stderr.mockRestore();
@@ -1308,25 +1343,51 @@ describe("Pi daemon transport across runtime teardown", () => {
         }
     });
 
-    it("tells of what was given up with the key that turns the summarizer off, and with no setup", async () => {
+    it.each([
+        [
+            "the switch",
+            { model: "provider/summarizer", disable: true },
+            "No model reads them, because history_summarizer.disable is true in your eidnara.jsonc. Take that key out, and what you say next is read.",
+            true,
+        ],
+        ["no model", {}, "Run `eidnara setup` to choose the model that reads them.", false],
+        [
+            "a model",
+            { model: "provider/summarizer" },
+            "Check the key or sign-in of the summarizer model, and that its account has credit; for another model, run `eidnara setup`.",
+            false,
+        ],
+    ] as const)("tells of what was given up by the user's file, which has %s, and logs the whole of it", async (_, history_summarizer, step, isCut) => {
+        const warned = spyOn(loggerModule.log, "warn");
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) =>
                 input.method === "memory.capture.next"
-                    ? { state: "ready", given_up: 2 }
+                    ? { state: "ready", given_up: 2, given_up_unopened: 1 }
                     : { state: "accepted" },
         );
         try {
-            const { agentEnd } = await agentEndHandler({
-                history_summarizer: { model: "provider/summarizer", disable: true },
-            });
+            const { agentEnd } = await agentEndHandler({ history_summarizer });
             const ctx = captureContext({ model: { provider: "openai", id: "test" } });
+            warned.mockClear();
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
-            const said = JSON.stringify(ctx.ui.notify.mock.calls);
-            expect(said).toContain("Eidnara gave up on 2 messages");
-            expect(said).toContain("history_summarizer.disable is true");
-            expect(said).not.toContain("eidnara setup");
+            const lost =
+                "Eidnara gave up on 2 messages or parts of long ones: saving memories from them failed nine times, or they waited for more than seven days.";
+            const own =
+                " 1 of 2 waited for its own session, since another one that asked shows a key that Eidnara's daemon was started without.";
+            const unsaved = " Capture saved no memory from them. ";
+            const whole = `${lost}${own}${unsaved}${step}`;
+            const said = isCut
+                ? // The whole of it has 76 words, one more than a notice that comes by itself can have.
+                  `${lost}${unsaved}${step} Eidnara's log has the rest.`
+                : whole;
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual([[said, "warning"]]);
+            const logged = warned.mock.calls.map(([line]) => String(line));
+            expect(logged.map((line) => line.replace(/^.*? memory capture: /, ""))).toEqual([
+                whole,
+            ]);
         } finally {
+            warned.mockRestore();
             call.mockRestore();
         }
     });
@@ -1572,21 +1633,26 @@ describe("Pi daemon transport across runtime teardown", () => {
             "Pi reports no credential for openai/gpt-6",
         ],
         ["any other failure", { ok: false, error: "vault locked" }, "unconfirmed"],
-    ] as const)("the footer names what keeps capture from its model: %s", async (_name, auth, said) => {
+    ] as const)("the footer names what keeps capture from its model, and a notice names that model: %s", async (_name, auth, said) => {
+        const shown = globalThis as Record<symbol, unknown>;
+        const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
+        delete shown[UNREAD_NOTICE_SHOWN];
         const call = spyOn(HostModuleTransport.prototype, "call").mockImplementation(
             async (input) =>
                 input.method === "memory.capture"
                     ? { state: "accepted" }
-                    : {
-                          state: "work",
-                          lease: "a".repeat(32),
-                          model: "openai/gpt-6",
-                          system: "Extract facts.",
-                          prompt: "A fact.",
-                          max_output_tokens: 8192,
-                          max_output_bytes: 131072,
-                          max_duration_ms: 90000,
-                      },
+                    : input.method === "memory.capture.submit"
+                      ? { state: "pending", oldest_unread_at_ms: Date.now() - 5 * DAY_MS }
+                      : {
+                            state: "work",
+                            lease: "a".repeat(32),
+                            model: "openai/gpt-6",
+                            system: "Extract facts.",
+                            prompt: "A fact.",
+                            max_output_tokens: 8192,
+                            max_output_bytes: 131072,
+                            max_duration_ms: 90000,
+                        },
         );
         try {
             const { agentEnd } = await agentEndHandler();
@@ -1597,21 +1663,43 @@ describe("Pi daemon transport across runtime teardown", () => {
                     auth !== undefined && provider === "openai" ? model : undefined,
                 getApiKeyAndHeaders: async () => auth,
             };
-            await agentEnd({}, { ...captureContext({ setStatus }), modelRegistry });
+            const ctx = { ...captureContext({ setStatus }), modelRegistry };
+            await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
             expect(setStatus).toHaveBeenLastCalledWith(
                 "eidnara-capture",
                 `Memory capture: ${said}`,
             );
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual([
+                [
+                    "Eidnara gets no answer from openai/gpt-6 about what it should make memories of. The oldest message has waited 5 days. Eidnara can drop one after more than seven days once you have worked in its project with its harness for an hour, and after 30 in any case. Check your key or sign-in for that model, and that its account has credit left. For another one, run `eidnara setup` and answer `Choose a summarizer model`.",
+                    "warning",
+                ],
+            ]);
         } finally {
+            delete shown[UNREAD_NOTICE_SHOWN];
             call.mockRestore();
         }
     });
 
     it.each([
-        ["shows it where Pi has a screen", true, 1],
-        ["keeps it where Pi has none", false, 0],
-    ] as const)("the notice that no model reads what waits: %s", async (_name, hasUI, times) => {
+        [
+            "shows it where Pi has a screen",
+            true,
+            {},
+            [
+                "no model is set for that",
+                "run `eidnara setup` and answer `Choose a summarizer model`.",
+            ],
+        ],
+        [
+            "names the key that turns the summarizer off",
+            true,
+            { history_summarizer: { model: "provider/summarizer", disable: true } },
+            ["history_summarizer.disable is true", "take history_summarizer.disable out of it."],
+        ],
+        ["keeps it where Pi has none", false, {}, undefined],
+    ] as const)("the notice that no model reads what waits: %s", async (_name, hasUI, userConfig, told) => {
         const shown = globalThis as Record<symbol, unknown>;
         const UNREAD_NOTICE_SHOWN = Symbol.for("eidnara.unread-notice-shown");
         delete shown[UNREAD_NOTICE_SHOWN];
@@ -1626,14 +1714,15 @@ describe("Pi daemon transport across runtime teardown", () => {
                       },
         );
         try {
-            const { agentEnd } = await agentEndHandler();
+            const { agentEnd } = await agentEndHandler(userConfig);
             const ctx = { ...captureContext({}), hasUI };
             await agentEnd({}, ctx);
             await __test.settleMemoryCapture();
-            const said = (ctx.ui.notify.mock.calls as unknown[][]).filter(([text]) =>
-                String(text).includes("The oldest message has waited 5 days"),
-            );
-            expect(said).toHaveLength(times);
+            const said = told && [
+                `Eidnara cannot make memories of what you say yet, because ${told[0]}. The oldest message has waited 5 days. Eidnara can drop one after more than seven days once you have worked in its project with its harness for an hour, and after 30 in any case. If you want no memories, set memory.auto_capture to false in eidnara.jsonc. To have them, ${told[1]}`,
+                "warning",
+            ];
+            expect(ctx.ui.notify.mock.calls as unknown[]).toEqual(said ? [said] : []);
             expect(shown[UNREAD_NOTICE_SHOWN] === true).toBe(hasUI);
         } finally {
             delete shown[UNREAD_NOTICE_SHOWN];
