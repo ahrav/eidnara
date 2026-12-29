@@ -561,6 +561,63 @@ describe.each([
         }
     });
 
+    // One report for each look of its run at the variable, with the link made or taken away at that look. The file at the
+    // folded place is the user's at no moment: with the link the file behind it is read, and without it none. Rejects a
+    // report that shows a setting of the folded file: one that asks for the fault alone, by a path that was made while
+    // the link was not there. The report with no change is the control.
+    it.each([
+        "comes",
+        "goes away",
+    ])("shows no setting of the file at the folded place where a link %s at any look of a run at the home", async (what) => {
+        const { root, report } = place();
+        const saved = process.env.XDG_CONFIG_HOME;
+        mkdirSync(join(root, "real", "deep"), { recursive: true });
+        for (const [home, text] of [
+            ["cfg", '{ "memory": { "enabled": false } }'],
+            [join("real", "cfg"), '{ "memory": { "auto_capture": false } }'],
+        ]) {
+            mkdirSync(join(root, home, "eidnara"), { recursive: true });
+            writeFileSync(join(root, home, "eidnara", "eidnara.jsonc"), text);
+        }
+        const makeLink = () => symlinkSync(join("real", "deep"), join(root, "link"));
+        const given = process.env;
+        try {
+            let looks = 0;
+            for (let changesAt = 0; changesAt <= looks; changesAt++) {
+                rmSync(join(root, "link"), { force: true });
+                if (what === "goes away") makeLink();
+                process.env.XDG_CONFIG_HOME = `${root}/link/../cfg`;
+                let reads = 0;
+                process.env = new Proxy(given, {
+                    get(env, name) {
+                        if (name === "XDG_CONFIG_HOME" && ++reads === changesAt) {
+                            if (what === "comes") makeLink();
+                            else rmSync(join(root, "link"));
+                        }
+                        return env[name as string];
+                    },
+                });
+                const shown = (await report())("User configuration") ?? "";
+                process.env = given;
+                looks = Math.max(looks, reads);
+                const folded = shown.includes("`memory.enabled`");
+                expect({ changesAt, folded }).toEqual({ changesAt, folded: false });
+                if (changesAt > 0) continue;
+                expect(shown).toBe(
+                    what === "comes"
+                        ? "- a file that cannot be opened or read, or that is larger than 1 MiB"
+                        : "- `memory.auto_capture`: false",
+                );
+            }
+            // The variable was read through the stand-in, so the reports behind the first had their change.
+            expect(looks).toBeGreaterThan(0);
+        } finally {
+            process.env = given;
+            if (saved === undefined) delete process.env.XDG_CONFIG_HOME;
+            else process.env.XDG_CONFIG_HOME = saved;
+        }
+    });
+
     it("tells the size of the log, and of a link in its place nothing that is behind it", async () => {
         const { root, log, report } = place();
         rmSync(log);
