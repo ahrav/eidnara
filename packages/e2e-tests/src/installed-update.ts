@@ -11,9 +11,15 @@ import { dirname, join } from "node:path";
 import { AWS_ENV, CREDENTIALS, MODEL, MODEL_REF } from "./bedrock-peer/scenario";
 import type { BedrockPeer } from "./bedrock-peer/server";
 import type { TlsFront } from "./bedrock-peer/tls-front";
-import { createIsolatedEnv, spawnOpencode } from "./opencode-runner/spawn";
+import { createIsolatedEnv, spawnOpencode, userEidnaraConfigPath } from "./opencode-runner/spawn";
 import { PiRpcClient } from "./pi-runner/rpc-client";
-import { createPiIsolatedEnv } from "./pi-runner/spawn";
+import { PiScreen } from "./pi-runner/screen";
+import {
+    childEnv,
+    createPiIsolatedEnv,
+    type PiRunnerOptions,
+    writeConfigs,
+} from "./pi-runner/spawn";
 
 const PACKAGES = ["cli", "host-linux-x64-gnu", "opencode", "pi", "shm-native"];
 const TURN_MS = 300_000;
@@ -115,6 +121,19 @@ export interface User {
     remove(): void;
 }
 
+export interface PiUser extends User {
+    /** Opens Pi at a terminal of its own, on a new session. */
+    atTerminal(): PiScreen;
+    /** The folder in which each session is opened. */
+    readonly workdir: string;
+    /** The user's own `eidnara.jsonc`. Each opening writes it anew, but for one that `keepsConfigs`. */
+    readonly settingsFile: string;
+    open(
+        session?: string,
+        how?: Pick<PiRunnerOptions, "isFork" | "keepsConfigs" | "extraEnv">,
+    ): Promise<Terminal>;
+}
+
 export interface OpenCodeUser extends User {
     open(session?: string): Promise<OpenCodeTerminal>;
 }
@@ -158,7 +177,7 @@ const tail = (file: string): string => textOf(file).slice(-6_000);
  * Pi's calls and its daemon's go to `peer` by the variable that both take the address from. `command` answers with the
  * file that `pi` runs, at each opening.
  */
-export function piUser(install: Install, peer: BedrockPeer, command: () => string): User {
+export function piUser(install: Install, peer: BedrockPeer, command: () => string): PiUser {
     // The daemon binds a socket under its data directory, so that lies at the shorter path.
     const { dataDir, workdir } = createIsolatedEnv();
     const env = {
@@ -167,26 +186,33 @@ export function piUser(install: Install, peer: BedrockPeer, command: () => strin
         workdir,
         pluginDir: install.package("pi"),
     };
+    const options = (): PiRunnerOptions & { command: string } => ({
+        mockProviderURL: "",
+        env,
+        command: command(),
+        modelContextLimit: WINDOW,
+        bedrock: {
+            model: MODEL,
+            env: { ...AWS_ENV, AWS_ENDPOINT_URL_BEDROCK_RUNTIME: peer.h2Url },
+        },
+        eidnaraConfig: EIDNARA_CONFIG,
+    });
     return {
         dataDir,
+        workdir,
+        settingsFile: userEidnaraConfigPath(env),
+        atTerminal() {
+            const opened = options();
+            writeConfigs(env, opened);
+            return new PiScreen(opened.command, workdir, childEnv(env, opened));
+        },
         remove() {
             for (const dir of [env.baseDir, dirname(dataDir)])
                 rmSync(dir, { recursive: true, force: true });
         },
-        async open(sessionFile) {
+        async open(sessionFile, how) {
             const told: string[] = [];
-            const rpc = new PiRpcClient({
-                mockProviderURL: "",
-                env,
-                command: command(),
-                sessionFile,
-                modelContextLimit: WINDOW,
-                bedrock: {
-                    model: MODEL,
-                    env: { ...AWS_ENV, AWS_ENDPOINT_URL_BEDROCK_RUNTIME: peer.h2Url },
-                },
-                eidnaraConfig: EIDNARA_CONFIG,
-            });
+            const rpc = new PiRpcClient({ ...options(), sessionFile, ...how });
             rpc.onEvent((event) => {
                 if (event.type === "extension_ui_request" && event.method === "notify")
                     told.push(String(event.message));

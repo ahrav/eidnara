@@ -11,9 +11,19 @@ type Job = {
 };
 
 // The tests run on two compilers, and each run is divided among two jobs.
-for (const [compiler, runner, names] of [
-    ["the pinned compiler", "nextest run", ["test-shards", "eval-campaign"]],
-    ["the stable compiler", "cargo +stable test", ["stable", "stable-tests"]],
+for (const [compiler, cargo, args, names] of [
+    [
+        "the pinned compiler",
+        "cargo +1.98",
+        "nextest run --profile ci --workspace --all-features --locked",
+        ["test-shards", "eval-campaign"],
+    ],
+    [
+        "the stable compiler",
+        "cargo +${{ needs.changes.outputs.stable }}",
+        "test --workspace --all-features --locked",
+        ["stable", "stable-tests"],
+    ],
 ] as const) {
     test(`each Rust test target runs in the tests of exactly one job on ${compiler}`, () => {
         const { jobs } = Bun.YAML.parse(readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8")) as {
@@ -26,16 +36,21 @@ for (const [compiler, runner, names] of [
             if (!shards) return runs;
             return shards.flatMap(({ targets }) => runs.map((run) => run.replace("${{ matrix.targets }}", targets)));
         });
+        // One more argument, as `--exclude` or the name of a test, can take tests out of a share, and `--all-targets`
+        // runs those of the others again. So each command is this list, and behind it the choice of its targets alone.
         expect(commands).toHaveLength(3);
         for (const command of commands) {
-            expect(command).toContain(runner);
-            expect(command).toContain("--workspace");
-            expect(command).toContain("--all-features");
-            // It would run every target, beside the ones that a pattern names.
-            expect(command).not.toContain("--all-targets");
+            expect(command).toStartWith(`${cargo} ${args} `);
+            expect(command.slice(`${cargo} ${args}`.length).trimEnd()).toMatch(
+                /^(?: --(?:lib|bins|examples|benches|test '[^' ]+'))+$/,
+            );
             // Cargo negates a set with `!` alone, and Bun with `^` as well.
             expect(command).not.toContain("[^");
         }
+        // The steps beside the tests share their build directory, so they call the same compiler.
+        const steps = names.flatMap((name) => jobs[name]?.steps ?? []).map((step) => step.run ?? "");
+        const calls = steps.flatMap((run) => run.match(/cargo ["']?\+(?:\$\{\{.*?\}\}|\S+)/g) ?? []);
+        expect([...new Set(calls)]).toEqual([cargo]);
         for (const kind of ["--lib", "--bins", "--examples", "--benches"]) {
             expect(commands.filter((command) => command.split(/\s+/).includes(kind))).toHaveLength(1);
         }

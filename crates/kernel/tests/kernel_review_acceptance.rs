@@ -733,6 +733,16 @@ fn a_settlement_whose_commit_record_was_not_written_is_acknowledged_by_no_answer
     };
     let unsettled = || fixture.store.review_settlement(&staged.run, &reference);
     assert_eq!(unsettled(), Ok(None));
+    // So does the read whether the settled memory was remediated, where it was not: it proves no commit either.
+    let standing = || {
+        for reference in [&staged.reference, &reference] {
+            let budget = kernel::applicability::EvalBudget::unbounded();
+            let store = &fixture.store;
+            let remediated = store.settled_memory_remediated(&budget, &staged.run, reference);
+            assert_eq!(remediated, Ok(false));
+        }
+    };
+    standing();
     // A refusal that rests on the settlement waits for its record too.
     let other = ProposalTarget::StagedCandidate {
         candidate_id: "another".to_string(),
@@ -741,8 +751,9 @@ fn a_settlement_whose_commit_record_was_not_written_is_acknowledged_by_no_answer
     assert_eq!(changed(), Err(failed));
 
     fixture.store.fail_commit_record_writes_for_test(false);
-    // Nor does that read raise the record once it takes writes: it stands at the commit ahead of the settlement's.
+    // Nor does either read raise the record once it takes writes: it stands at the commit ahead of the settlement's.
     assert_eq!(unsettled(), Ok(None));
+    standing();
     let record = std::fs::read(fixture._directory.path().join("acknowledged-commits")).unwrap();
     let slot = |at: usize| i64::from_le_bytes(record[at..at + 8].try_into().unwrap());
     assert_eq!(slot(0).max(slot(16)), tip);
@@ -754,6 +765,33 @@ fn a_settlement_whose_commit_record_was_not_written_is_acknowledged_by_no_answer
     assert!(replayed.replayed);
     assert_eq!(settlement().unwrap(), Some(replayed.settlement));
     assert_eq!(fixture.store.tip().unwrap(), tip + 1);
+}
+
+/// The read whether a settled memory was remediated waits for a reader no longer than its budget: with every reader held, a spent one answers the store's failure and no `false`.
+#[test]
+fn the_read_of_a_remediated_memory_waits_for_a_reader_within_its_budget() {
+    let fixture = Fixture::open();
+    let descriptor = fixture.decision("decision-a");
+    let retain = ProposalAction::Retain;
+    let staged = fixture.propose_over("job-1", retain, "decision-a", &descriptor, None);
+    let store = &fixture.store;
+    let now = Some(std::time::Instant::now());
+    let spent = kernel::applicability::EvalBudget::new(now, std::sync::Arc::default());
+    let (run, reference) = (&staged.run, &staged.reference);
+    // The read runs beside the holder, so one that has not answered within the bound fails here, and the test ends.
+    let read = std::thread::scope(|scope| {
+        store.with_readers_held_for_test(|| {
+            let (answer, answered) = std::sync::mpsc::channel();
+            scope.spawn(move || {
+                answer.send(store.settled_memory_remediated(&spent, run, reference))
+            });
+            let bound = std::time::Duration::from_secs(30);
+            let read = answered.recv_timeout(bound);
+            read.expect("the read waits for a reader past its budget")
+        })
+    });
+    let late = AcceptanceError::Store(kernel::KernelError::Deadline);
+    assert_eq!(read, Err(late));
 }
 
 #[test]

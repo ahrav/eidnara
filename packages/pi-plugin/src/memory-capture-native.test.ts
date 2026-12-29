@@ -1164,6 +1164,47 @@ it("names a missing credential by Pi's own words for it alone, under the name th
     expect(await obstacleFor()).toBeUndefined();
 });
 
+it.each([
+    ["403 Forbidden", undefined, "event", true],
+    ["401 Unauthorized", undefined, "throw", true],
+    // The adapters for Bedrock and Codex write no status, so what they report tells it alone.
+    ["AccessDeniedException: no access to the model", 403, "event", true],
+    ["Your login has ended.", 401, "event", true],
+    ["Your login has ended.", 401, "throw", true],
+    ["Your login has ended.", 403, "message", true],
+    ["401 Unauthorized", undefined, "message", true],
+    ["Your login has ended.", 503, "event", false],
+    ["Your login has ended.", 503, "throw", false],
+    ["Your login has ended.", 503, "message", false],
+    ["429 Too Many Requests", undefined, "event", false],
+] as const)("tells %j with the reported status %p, by an %s, for a refused key: %p", async (errorMessage, status, end, isKeyRefused) => {
+    const executor = piMemoryCaptureExecutor({
+        modelRegistry: {
+            find: () => captureModel,
+            getApiKeyAndHeaders: async () => ({ ok: true, apiKey: "k", headers: {} }),
+            streamSimple: (
+                _model: unknown,
+                _context: unknown,
+                options: { onResponse(response: object): void },
+            ) => {
+                if (status) options.onResponse({ status, headers: {} });
+                if (end === "throw") throw new Error(errorMessage);
+                const events = createAssistantMessageEventStream();
+                const error = { ...captureResult(""), stopReason: "error" as const, errorMessage };
+                if (end === "message") {
+                    events.end(error);
+                    return events;
+                }
+                events.push({ type: "error", reason: "error", error });
+                return events;
+            },
+        },
+    } as never);
+    await expect(
+        executor({ ...CAPTURE_WORK, model: "custom-native/m" }, new AbortController().signal),
+    ).rejects.toMatchObject({ code: "provider_unavailable", isKeyRefused });
+});
+
 it("refuses a virtual model before its router or the physical provider runs", async () => {
     const faux = fauxProvider({
         provider: "physical",

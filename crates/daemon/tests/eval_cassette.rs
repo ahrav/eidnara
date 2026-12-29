@@ -25,6 +25,7 @@ use host_runtime::model_execution::backend::{
     ContextCapabilities, ErrorClass, EventSink, FinishReason, Harness, LlmExecutionBackend,
     OPENCODE_CONTEXT_CAPABILITIES, SinkStatus,
 };
+use host_runtime::model_execution::usage::TokenUsage;
 use memory_store::memory_reviewer_ledger::ResponseAllowance;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -60,6 +61,10 @@ impl LlmExecutionBackend for Scripted {
             events.emit(BackendEvent::HarnessDispatch {
                 harness: request.harness,
             });
+            let tally = json!({"input": 12, "output": 7, "cache_read": 4, "cache_write": 3});
+            events.emit(BackendEvent::ReportedUsage(
+                TokenUsage::from_wire(&tally).unwrap(),
+            ));
             events.emit(BackendEvent::AssistantText {
                 text: format!("echo:{}", request.prompt),
                 finish_reason: Some(FinishReason::Completed),
@@ -584,6 +589,29 @@ fn error_of(class: ErrorClass) -> BackendError {
         message: format!("{class:?}"),
         retry_after_secs: Some(1),
         provider_code: Some("code".to_string()),
+    }
+}
+
+#[test]
+fn a_recorded_usage_event_requires_a_real_tally() {
+    let (_, file, _) = record_two();
+    let field = "/cases/0/response/events/1/reported_usage/usage";
+    let complete = json!({"input": 12, "output": 7, "cache_read": 4, "cache_write": 3});
+    assert_eq!(file.pointer(field), Some(&complete));
+    for invalid in [
+        json!({"input": 12, "output": 7, "cache_read": 4}),
+        json!({"input": 12, "output": 0, "cache_read": 0, "cache_write": 0}),
+        json!("not a tally"),
+    ] {
+        let mut changed = file.clone();
+        *changed.pointer_mut(field).unwrap() = invalid;
+        let replay: Arc<dyn LlmExecutionBackend> =
+            CassetteBackend::replaying(NAMESPACE, &resigned(changed)).unwrap();
+        let (_, terminal) = runtime().block_on(run(&replay, request("hello")));
+        assert!(matches!(
+            &terminal,
+            BackendTerminal::Failed(BackendError { provider_code: Some(code), .. }) if code == "cassette_refused"
+        ));
     }
 }
 

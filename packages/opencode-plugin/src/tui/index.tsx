@@ -696,6 +696,19 @@ export const StatusDialog = (props: { api: TuiPluginApi; s: StatusDetail }) => {
                 </box>
             )}
 
+            {(s().modelUsage?.length ?? 0) > 0 && (
+                <box marginTop={1} width="100%" flexDirection="column">
+                    <text fg={t().text}>
+                        <b>{s().modelUsage?.[0]?.replace(/^#+ /, "")}</b>
+                    </text>
+                    {s()
+                        .modelUsage?.slice(1)
+                        .map((line) => (
+                            <text fg={t().textMuted}>{line.replace(/^( *)- /, "$1")}</text>
+                        ))}
+                </box>
+            )}
+
             {authorityLines().length > 0 && (
                 <box marginTop={1} width="100%" flexDirection="column">
                     <text fg={t().text}>

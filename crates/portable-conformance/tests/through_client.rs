@@ -11,13 +11,12 @@ use std::time::Duration;
 
 use portable_conformance::{
     Answers, Case, CaseClient, CaseReport, CaseResult, NO_BINDING, NotServed, Opened, Provider,
-    ProviderError, Report, Requests, Route, Routes, ScriptedProvider, Sent, Statement, StoreState,
-    Stored, ThroughClient, Variation, comparison, fixtures_dir, load_cases, run,
+    ProviderError, Report, Requests, Route, Routes, ScriptedProvider, Sent, Statement, Step,
+    StoreState, Stored, ThroughClient, Variation, comparison, fixtures_dir, load_cases, run,
 };
 use portable_contract::{
     Answer, BindAnswer, BindBody, BindReply, BindRequest, Client, FindAnswer, FindBody,
-    FindRequest, ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest,
-    Refusal, Reply, decode_answer,
+    FindRequest, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Reply, decode_answer,
 };
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
@@ -25,16 +24,17 @@ use serde_json::{Value, json};
 const HOST_REVISION: &str = "through-client";
 
 /// The release set gives every case the result of the run at the interface, no step leaves its route, and the
-/// counts by route are those worked by hand from the case files: 391 Bind, Find and Read steps (80, 201 and 110), of
+/// counts by route are those worked by hand from the case files: 454 Bind, Find and Read steps (95, 221 and 138), of
 /// which the four files of the host's own records hold 27 (`host-records-withheld.json` 2, 8 and 1,
 /// `host-records-beside-memory.json` 1, 4 and 0, `host-records-beside-hidden.json` 1, 5 and 0,
-/// `host-records-behind-a-restart.json` 2, 3 and 0), `retired-behind-a-restart.json` 15 (3, 4 and 8) and the others 349
-/// (71, 177 and 101). The 14 steps with a member the contract does not define are raw, the 6 of `out-of-range.json` with
-/// a limit or a deadline out of its range are refused by the client itself, and the other 371 are sent, each as one line
-/// of the client; no step is answered by the client's own `unavailable`. The client counts its own calls, 377, the sent
-/// and the refused steps, and the provider behind it is called 385 times, once for each sent and each raw step: an
+/// `host-records-behind-a-restart.json` 2, 3 and 0), `retired-behind-a-restart.json` 15 (3, 4 and 8), the six files of
+/// the shared cases 63 (15, 20 and 28) and the others 349 (71, 177 and 101). The 14 steps with a member the contract does
+/// not define are raw, the 6 of `out-of-range.json` with
+/// a limit or a deadline out of its range are refused by the client itself, and the other 434 are sent, each as one line
+/// of the client; no step is answered by the client's own `unavailable`. The client counts its own calls, 440, the sent
+/// and the refused steps, and the provider behind it is called 448 times, once for each sent and each raw step: an
 /// adapter that gave a raw step to the client as well, or a sent one to the provider beside its line, fails it. The
-/// provider behind it also takes the two restarts of the store that the files state, one in each of the two files that
+/// provider behind it also takes the six restarts of the store that the files state, one in each of the six files that
 /// hold one: an adapter that took that step itself would pass every file, since no file's answers show that a store
 /// stopped.
 #[test]
@@ -63,14 +63,14 @@ fn the_release_set_gives_the_same_results_through_the_contract_s_client_on_the_s
             .filter(|step| step.operation == operation)
             .count()
     };
-    assert_eq!((of("bind"), of("find"), of("read")), (80, 201, 110));
+    assert_eq!((of("bind"), of("find"), of("read")), (95, 221, 138));
     assert_eq!(
         (routes.sent, routes.refused, routes.raw, routes.unavailable),
-        (371, 6, 14, 0)
+        (434, 6, 14, 0)
     );
-    assert_eq!(calls.load(Ordering::SeqCst), 377, "the client's calls");
-    assert_eq!(inner.calls, 385, "the provider's Bind, Find and Read calls");
-    assert_eq!(inner.restarts, 2, "the restarts the provider took");
+    assert_eq!(calls.load(Ordering::SeqCst), 440, "the client's calls");
+    assert_eq!(inner.calls, 448, "the provider's Bind, Find and Read calls");
+    assert_eq!(inner.restarts, 6, "the restarts the provider took");
 }
 
 /// The contract crate's client with a count of its Bind, Find and Read calls.
@@ -1082,8 +1082,10 @@ enum Writes {
     Find,
     /// A line over the bound, and the Find behind it.
     LongThenFind,
-    /// A `reach` under the Find's request id, and no Find.
-    Reach,
+    /// The request of this word under the Find's request id, and no Find.
+    Instead(&'static str),
+    /// A line whose one member is this word, around the members of the Find behind it, and that Find.
+    WordThenFind(&'static str),
 }
 
 struct Wire {
@@ -1126,33 +1128,42 @@ impl CaseClient for Wire {
     }
 
     fn find(&mut self, request: FindRequest) -> Reply<FindAnswer> {
-        let long = matches!(self.writes, Writes::LongThenFind);
-        if long {
-            let mut long = vec![b'x'; portable_contract::MAX_LINE_BYTES + 1];
-            long.push(b'\n');
-            self.requests
-                .write_all(&long)
-                .expect("the long line is written");
+        let ahead = match self.writes {
+            Writes::LongThenFind => Some("x".repeat(portable_contract::MAX_LINE_BYTES + 1)),
+            Writes::WordThenFind(word) => {
+                let request_id = word.to_owned();
+                let named = FindRequest {
+                    request_id,
+                    ..request.clone()
+                };
+                Some(json!({ word: named }).to_string())
+            }
+            Writes::Find | Writes::Instead(_) => None,
+        };
+        if let Some(line) = &ahead {
+            let written = writeln!(self.requests, "{line}");
+            written.expect("the line ahead is written");
         }
         let request_id = "w".to_owned();
-        if matches!(self.writes, Writes::Reach) {
-            let reach = ReachRequest {
-                request_id,
-                handle: request.handle,
-                sources: vec![ReachSource {
-                    source: "team".to_owned(),
-                    workspace: "w".to_owned(),
-                    directory: None,
-                    existing_project: false,
-                }],
+        if let Writes::Instead(word) = self.writes {
+            let mut members = match word {
+                "reach" => json!({"sources": [{"source": "team", "workspace": "w"}]}),
+                "end" => json!({}),
+                "write" => json!({"source": "memory", "write_id": "a-lamp", "deadline_ms": 9,
+                    "retire": {"key": "k", "revision": 0}}),
+                _ => json!({"deadline_ms": 9,
+                    "offer": {"parts": [{"id": "a-kite", "by": "user", "text": "a paper kite"}]}}),
             };
-            return Reply::Answer(self.exchange(portable_contract::Request::Reach(reach), 1));
+            members["request_id"] = json!(request_id);
+            members["handle"] = json!(request.handle);
+            let other = serde_json::from_value(json!({ word: members })).expect("a request");
+            return Reply::Answer(self.exchange(other, 1));
         }
         let find = FindRequest {
             request_id,
             ..request
         };
-        let lines = if long { 2 } else { 1 };
+        let lines = if ahead.is_some() { 2 } else { 1 };
         Reply::Answer(self.exchange(portable_contract::Request::Find(find), lines))
     }
 
@@ -1167,6 +1178,10 @@ impl CaseClient for Wire {
 }
 
 fn through_wire(writes: Writes, steps: Value) -> (CaseResult, Routes, usize, Vec<Value>) {
+    wired(counted(), writes, case(steps))
+}
+
+fn wired(counted: Counted, writes: Writes, case: Case) -> (CaseResult, Routes, usize, Vec<Value>) {
     let answers_read = Arc::new(std::sync::Mutex::new(Vec::new()));
     let read = Arc::clone(&answers_read);
     let make = move |answers, requests| {
@@ -1178,30 +1193,33 @@ fn through_wire(writes: Writes, steps: Value) -> (CaseResult, Routes, usize, Vec
             answers_read,
         })
     };
-    let mut provider = ThroughClient::new(counted(), make);
-    let report = run(&mut provider, &[case(steps)], HOST_REVISION);
+    let mut provider = ThroughClient::new(counted, make);
+    let report = run(&mut provider, &[case], HOST_REVISION);
     let routes = provider.routes().clone();
     let calls = provider.into_inner().calls;
     let answers_read = answers_read.lock().expect("the answers").clone();
     (report.cases[0].result.clone(), routes, calls, answers_read)
 }
 
-/// A client that writes a `reach` in place of a Find with candidates gets the refusal that such a Find gets, under the
-/// id it wrote, and fails the step: the provider has seen no Find. The same step passes where the client writes the
-/// Find, which reaches the provider. An adapter that paired the `reach`'s id with the step would pass both.
+/// A client that writes a `reach`, an `end`, a `write` or a `capture` in place of a Find with candidates gets the refusal
+/// that such a Find gets, under the id it wrote, and fails the step: the provider has seen no Find. The same step passes
+/// where the client writes the Find, which reaches the provider. An adapter that paired the id of one of the four with
+/// the step would pass both.
 #[test]
-fn a_reach_in_place_of_a_find_with_candidates_fails_the_step() {
+fn another_request_in_place_of_a_find_with_candidates_fails_the_step() {
     let find = json!([{"find": {"gateway": "g", "query": "victor", "sources": ["memory"], "limit": 5,
         "deadline_ms": 1000, "candidates": [], "expect": {"refused": "malformed_request"}}}]);
     let refused = json!({"request_id": "w", "refusal": "malformed_request"});
     let (result, routes, calls, answers_read) = through_wire(Writes::Find, find.clone());
     assert_eq!((result, calls), (CaseResult::Pass, 2));
     assert_eq!((&answers_read[1], routes.left), (&refused, Vec::new()));
-    let (result, _, calls, answers_read) = through_wire(Writes::Reach, find);
-    assert_eq!(answers_read[1], refused);
-    let reason = failed_at(&result, 3);
-    assert!(reason.contains("request id"), "{reason}");
-    assert_eq!(calls, 1, "the Bind alone");
+    for word in ["reach", "end", "write", "capture"] {
+        let (result, _, calls, answers_read) = through_wire(Writes::Instead(word), find.clone());
+        assert_eq!(answers_read[1], refused, "{word}");
+        let reason = failed_at(&result, 3);
+        assert!(reason.contains("request id"), "{word}: {reason}");
+        assert_eq!(calls, 1, "the Bind alone behind a {word}");
+    }
 }
 
 #[test]
@@ -1235,6 +1253,34 @@ fn the_far_end_refuses_a_line_over_the_bound_and_serves_the_next() {
         ]
     );
     assert_eq!(calls, 2, "the Bind and the Find");
+}
+
+/// The line stands behind a Bind that listed all five words, on a provider that lists the four: the far end refuses it
+/// under its own id, no call reaches the provider for it, and the Find behind it finds what it finds without it.
+#[test]
+fn a_line_named_for_a_word_that_has_no_request_is_refused_and_reaches_no_provider() {
+    let words = ["capture", "select", "summarize", "edit", "infer"];
+    for &word in &words[1..] {
+        let mut case = case(json!([find_victor()]));
+        let Step::Bind(bind) = &mut case.steps[2] else {
+            panic!("the case binds at its step 2");
+        };
+        bind.operations.extend(words.map(str::to_owned));
+        let provider = Counted {
+            inner: ScriptedProvider::optional_operations(),
+            ..counted()
+        };
+        let (result, _, calls, answers_read) = wired(provider, Writes::WordThenFind(word), case);
+        assert_eq!(result, CaseResult::Pass, "{word}");
+        let listed = &answers_read[0]["capabilities"][0]["operations"];
+        assert_eq!(
+            *listed,
+            json!(["find", "read", "capture", "select", "summarize", "edit"])
+        );
+        let refused = json!({"request_id": word, "refusal": "malformed_request"});
+        assert_eq!(answers_read[1], refused);
+        assert_eq!(calls, 2, "{word}: the Bind and the Find");
+    }
 }
 
 fn bind_request(request_id: &str) -> BindRequest {
@@ -1535,8 +1581,8 @@ fn the_next_open_retires_a_client_that_its_case_left_open() {
 /// The release set gives every case the result of the run at the interface behind far ends that send each answer
 /// line under every variation, and the client leaves no route and answers no step itself: one that discards a
 /// varied line where its case expects `unavailable` fails that count alone. A failure names each variation that
-/// fails alone, beside the order of the keys, which such a run holds too. A Bind waits 5 s, so that a client that
-/// discards every varied line fails each of the row's eleven runs in three minutes.
+/// fails alone, beside the order of the keys, which such a run holds too. A Bind waits 5 s in place of 120 s, which a
+/// client that discards every varied line spends once a case in each of the row's eleven runs.
 #[test]
 fn the_release_set_gives_the_same_results_behind_far_ends_that_vary_their_answer_lines() {
     let cases = load_cases(&fixtures_dir()).expect("the case files load");

@@ -1,4 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
+import * as fs from "node:fs";
 import {
     chmodSync,
     existsSync,
@@ -15,8 +16,11 @@ import { pathToFileURL } from "node:url";
 import kernelHealthBlocks from "../../../../../crates/daemon/tests/fixtures/kernel-health-blocks.json";
 import hostRelease from "../../../../../release/host-release.json";
 import { createLazyManagedDemandStart } from "../../hooks/context/module-transport";
+import { waitFor } from "../../testing/rpc-websocket";
+import { refusingInstall, UPDATED_SENTENCE } from "../../testing/updated-package";
 import type { CatalogEntry } from "../host-client";
 import { log } from "../logger";
+import { shellQuote } from "../shell-quote";
 import type { PlatformReaders } from "./bootstrap";
 import { WIRE_DIGEST } from "./compatibility";
 import { parseDaemonResult } from "./contract";
@@ -39,6 +43,7 @@ import {
     type WaiterDetachedError,
     zoneName,
 } from "./policy";
+import { setSessionOutdated, unconfirmedDaemon } from "./unconfirmed-daemon";
 
 function tempDir(prefix: string): string {
     return mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -144,7 +149,7 @@ function fakeBinary(
     const sleep = options.sleepSeconds ? `sleep ${options.sleepSeconds}\n` : "";
     writeFileSync(
         binary,
-        `#!/bin/sh\necho "$1" >> ${invocationLog}\n${sleep}case "$1" in\n` +
+        `#!/bin/sh\necho "$1" >> ${shellQuote(invocationLog)}\n${sleep}case "$1" in\n` +
             // The real binary accepts the `probe` argv but answers `status`,
             // the contracted name for the read-only observation. A fixture that
             // echoed `probe` back would only prove the client agrees with
@@ -489,7 +494,7 @@ describe("native invocation mapping", () => {
         const binary = path.join(root, "fallback-eidnara-host.sh");
         writeFileSync(
             binary,
-            `#!/bin/sh\necho "$*" >> ${invocationLog}\n` +
+            `#!/bin/sh\necho "$*" >> ${shellQuote(invocationLog)}\n` +
                 `if [ "$2" != "--payload-dir" ]; then echo '${missingPayloadResultJson()}'; exit 1; fi\n` +
                 `echo '${startResultJson("start")}'\nexit 0\n`,
         );
@@ -530,7 +535,7 @@ describe("native invocation mapping", () => {
         // The retry's two seconds fit a fresh aggregate but not the residual.
         writeFileSync(
             binary,
-            `#!/bin/sh\necho "$*" >> ${invocationLog}\n` +
+            `#!/bin/sh\necho "$*" >> ${shellQuote(invocationLog)}\n` +
                 `if [ "$2" != "--payload-dir" ]; then sleep 1; echo '${missingPayloadResultJson()}'; exit 1; fi\n` +
                 `sleep 2\necho '${startResultJson("start")}'\nexit 0\n`,
         );
@@ -1446,7 +1451,7 @@ describe("native invocation mapping", () => {
         const binary = path.join(root, "restart-eidnara-host.sh");
         writeFileSync(
             binary,
-            `#!/bin/sh\necho "$*" >> ${invocationLog}\necho '${restartResultJson()}'\nexit 0\n`,
+            `#!/bin/sh\necho "$*" >> ${shellQuote(invocationLog)}\necho '${restartResultJson()}'\nexit 0\n`,
         );
         chmodSync(binary, 0o700);
         let lookups = 0;
@@ -1723,7 +1728,7 @@ describe("native invocation mapping", () => {
         const binary = path.join(root, "restart-envelope-eidnara-host.sh");
         writeFileSync(
             binary,
-            `#!/bin/sh\ncat > ${envelopeLog}\necho '${restartResultJson()}'\nexit 0\n`,
+            `#!/bin/sh\ncat > ${shellQuote(envelopeLog)}\necho '${restartResultJson()}'\nexit 0\n`,
         );
         chmodSync(binary, 0o700);
         try {
@@ -2086,7 +2091,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         });
         writeFileSync(
             binary,
-            `#!/bin/sh\necho "$1" >> ${invocationLog}\n` +
+            `#!/bin/sh\necho "$1" >> ${shellQuote(invocationLog)}\n` +
                 `if [ "$(wc -l < ${invocationLog})" -gt 1 ]; then echo '${alreadyRunning}'; else echo '${startResultJson("start")}'; fi\nexit 0\n`,
         );
         chmodSync(binary, 0o700);
@@ -2163,7 +2168,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         });
         writeFileSync(
             binary,
-            `#!/bin/sh\necho "$1" >> ${invocationLog}\n` +
+            `#!/bin/sh\necho "$1" >> ${shellQuote(invocationLog)}\n` +
                 `if [ "$1" = "restart" ]; then echo '${failedRestart}'; exit 1; fi\n` +
                 `echo '${startResultJson("start")}'\nexit 0\n`,
         );
@@ -2214,7 +2219,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
             });
             writeFileSync(
                 binary,
-                `#!/bin/sh\necho "$1" >> ${invocationLog}\n` +
+                `#!/bin/sh\necho "$1" >> ${shellQuote(invocationLog)}\n` +
                     `if [ "$1" = "stop" ]; then echo '${refusedStop}'; exit 1; fi\n` +
                     `echo '${startResultJson("start")}'\nexit 0\n`,
             );
@@ -2256,7 +2261,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         const binary = path.join(root, "refused-eidnara-host.sh");
         writeFileSync(
             binary,
-            `#!/bin/sh\necho "$*" >> ${invocationLog}\necho '${missingPayloadResultJson()}'\nexit 1\n`,
+            `#!/bin/sh\necho "$*" >> ${shellQuote(invocationLog)}\necho '${missingPayloadResultJson()}'\nexit 1\n`,
         );
         chmodSync(binary, 0o700);
         const fd = openSync(binary, "r");
@@ -2289,7 +2294,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         const binary = path.join(root, "exhaust-eidnara-host.sh");
         writeFileSync(
             binary,
-            `#!/bin/sh\necho "$*" >> ${invocationLog}\necho '${missingPayloadResultJson()}'\nexit 1\n`,
+            `#!/bin/sh\necho "$*" >> ${shellQuote(invocationLog)}\necho '${missingPayloadResultJson()}'\nexit 1\n`,
         );
         chmodSync(binary, 0o700);
         try {
@@ -2457,7 +2462,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         const binary = path.join(root, "converge-eidnara-host.sh");
         writeFileSync(
             binary,
-            `#!/bin/sh\necho "$1" >> ${invocationLog}\n` +
+            `#!/bin/sh\necho "$1" >> ${shellQuote(invocationLog)}\n` +
                 `if [ "$1" = "start" ]; then echo '${harnessUnavailableResultJson()}'; exit 1; fi\n` +
                 `echo '${restartResultJson()}'\nexit 0\n`,
         );
@@ -2969,7 +2974,7 @@ describe("demand-start coalescing and detachment (U3 scenarios 15-16)", () => {
         const binary = path.join(root, "stateful-eidnara-host.sh");
         writeFileSync(
             binary,
-            `#!/bin/sh\ncat >> ${stdinLog}\necho >> ${stdinLog}\nsleep 1\necho '${startResultJson("start")}'\nexit 0\n`,
+            `#!/bin/sh\ncat >> ${shellQuote(stdinLog)}\necho >> ${shellQuote(stdinLog)}\nsleep 1\necho '${startResultJson("start")}'\nexit 0\n`,
         );
         chmodSync(binary, 0o700);
         try {
@@ -3406,6 +3411,59 @@ describe("native result labeling and indeterminate effects", () => {
         }
     }, 20_000);
 
+    test("a start whose child gives another command's valid answer is internal_error", async () => {
+        const root = tempDir("eidnara-policy-another-answer-");
+        try {
+            expect(parseDaemonResult(restartResultJson()).command).toBe("restart");
+            const binary = path.join(root, "restarting-host.sh");
+            writeFileSync(binary, `#!/bin/sh\necho '${restartResultJson()}'\n`);
+            chmodSync(binary, 0o700);
+            const policy = policyFor({
+                env: { XDG_DATA_HOME: root },
+                launchTarget: { kind: "test-binary", path: binary },
+            });
+            expect(await policy.start()).toMatchObject({
+                command: "start",
+                ok: false,
+                reason: "internal_error",
+                effects: null,
+            });
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 20_000);
+
+    test("a start that another signal ended ahead of its deadline has run out of its time, and no other command has", async () => {
+        const root = tempDir("eidnara-policy-cut-by-a-signal-");
+        try {
+            const binary = path.join(root, "cut-host.sh");
+            for (const signal of ["KILL", "TERM"]) {
+                writeFileSync(binary, `#!/bin/sh\nkill -${signal} $$\n`);
+                chmodSync(binary, 0o700);
+                const policy = policyFor({
+                    env: { XDG_DATA_HOME: root },
+                    launchTarget: { kind: "test-binary", path: binary },
+                });
+                for (const op of ["start", "restart", "stop", "status", "doctor"] as const) {
+                    const result = await policy[op]();
+                    expect([signal, result]).toMatchObject([
+                        signal,
+                        {
+                            command: op,
+                            ok: false,
+                            state: "stopped",
+                            reason: op === "start" ? "startup_timeout" : "internal_error",
+                            effects: null,
+                        },
+                    ]);
+                    expect(() => parseDaemonResult(JSON.stringify(result))).not.toThrow();
+                }
+            }
+        } finally {
+            rmSync(root, { recursive: true, force: true });
+        }
+    }, 20_000);
+
     test("a child killed at the deadline reports the reason its command earned", async () => {
         const root = tempDir("eidnara-policy-timeout-reasons-");
         try {
@@ -3505,6 +3563,152 @@ describe("a start whose copy is not done at its minute", () => {
     }, 20_000);
 });
 
+describe("an update behind this process", () => {
+    const demand = { origin: "managed-default", capability: "context" } as const;
+    type Install = ReturnType<typeof refusingInstall>;
+
+    /** What a refused start says where no daemon runs, once `act` has had the install. */
+    async function saidAfter(act: (install: Install) => unknown): Promise<string | undefined> {
+        const root = tempDir("eidnara-policy-update-");
+        try {
+            await act(refusingInstall(root));
+            return unconfirmedDaemon("stopped", "native_payload_invalid");
+        } finally {
+            setSessionOutdated(false);
+            rmSync(root, { recursive: true, force: true });
+        }
+    }
+
+    test.each([
+        ["another manifest", ({ update }: Install) => update(), UPDATED_SENTENCE],
+        ["the manifest it began with", () => undefined, undefined],
+        [
+            "that manifest without its last newline, which no digest counts",
+            ({ manifest }: Install) =>
+                writeFileSync(manifest, readFileSync(manifest, "utf8").trimEnd()),
+            undefined,
+        ],
+        [
+            "that manifest with a second last newline, of which the digest counts one",
+            ({ manifest }: Install) =>
+                writeFileSync(manifest, `${readFileSync(manifest, "utf8")}\n`),
+            UPDATED_SENTENCE,
+        ],
+        ["no manifest", ({ manifest }: Install) => rmSync(manifest), undefined],
+        [
+            "a directory in the manifest's place",
+            ({ manifest }: Install) => {
+                rmSync(manifest);
+                mkdirSync(manifest);
+            },
+            undefined,
+        ],
+    ])("a refused start finds %s", async (_name, change, said) => {
+        for (const reason of ["native_payload_invalid", "incompatible_daemon"] as const) {
+            const found = await saidAfter(async (install) => {
+                install.refuse("stopped", reason);
+                change(install);
+                expect((await install.policy().demandStart(demand)).result.reason).toBe(reason);
+            });
+            expect([reason, found]).toEqual([reason, said]);
+        }
+    });
+
+    test("ten policies that start at once on a new root and are refused for the build tell of no update", async () => {
+        const found = await saidAfter(async (install) => {
+            install.refuse("stopped", "native_payload_invalid");
+            const starts = Array.from({ length: 10 }, () => install.policy().demandStart(demand));
+            const reasons = (await Promise.all(starts)).map(({ result }) => result.reason);
+            expect(reasons).toEqual(Array(10).fill("native_payload_invalid"));
+        });
+        expect(found).toBeUndefined();
+    });
+
+    test("only a start that is refused for the build looks at the manifest, and an update that is taken back counts no more", async () => {
+        const found = await saidAfter(async (install) => {
+            const policy = install.policy();
+            const before = readFileSync(install.manifest);
+            install.update();
+            install.refuse("stopped", "insufficient_storage");
+            await policy.demandStart(demand);
+            expect(unconfirmedDaemon("stopped", "incompatible_daemon")).toBeUndefined();
+            install.refuse("running", "incompatible_daemon");
+            await policy.demandStart(demand);
+            expect(unconfirmedDaemon("running", "incompatible_daemon")).toBe(UPDATED_SENTENCE);
+            expect(unconfirmedDaemon(undefined, "incompatible_daemon")).toBeUndefined();
+            rmSync(install.manifest);
+            await policy.demandStart(demand);
+            expect(unconfirmedDaemon("running", "incompatible_daemon")).toBe(UPDATED_SENTENCE);
+            writeFileSync(install.manifest, before);
+            await policy.demandStart(demand);
+        });
+        expect(found).toBeUndefined();
+    });
+
+    test("demands that wait for one start share its look", async () => {
+        const found = await saidAfter(async (install) => {
+            const policy = install.policy();
+            install.update();
+            install.refuse("stopped", "native_payload_invalid");
+            const reads = spyOn(fs, "openSync");
+            try {
+                const waits = [policy.demandStart(demand), policy.demandStart(demand)];
+                await Promise.all(waits);
+                const looks = reads.mock.calls.filter(([file]) => file === install.manifest);
+                expect(looks).toHaveLength(1);
+            } finally {
+                reads.mockRestore();
+            }
+        });
+        expect(found).toBe(UPDATED_SENTENCE);
+    });
+
+    test("a caller that leaves ahead of the answer does not end the look", async () => {
+        const found = await saidAfter(async (install) => {
+            install.update();
+            install.refuse("stopped", "native_payload_invalid");
+            const gone = install.policy().demandStart({ ...demand, deadlineMs: 1 });
+            await expect(gone).rejects.toThrow();
+            const said = () => unconfirmedDaemon("stopped", "native_payload_invalid");
+            await waitFor(() => said() !== undefined, "the look");
+        });
+        expect(found).toBe(UPDATED_SENTENCE);
+    });
+
+    test("a start that a compatible daemon comes of ends it", async () => {
+        const found = await saidAfter(async (install) => {
+            const { binary } = fakeBinary(path.dirname(path.dirname(install.manifest)));
+            setSessionOutdated(true);
+            const { result } = await install
+                .policy({
+                    launchTarget: { kind: "test-binary", path: binary },
+                    compatibilityProbe: async () => compatibleObservation(),
+                })
+                .demandStart(demand);
+            expect(result.ok).toBe(true);
+        });
+        expect(found).toBeUndefined();
+    });
+
+    test("a daemon that starts and is of another build counts as a refused start", async () => {
+        const found = await saidAfter(async (install) => {
+            const { binary } = fakeBinary(path.dirname(path.dirname(install.manifest)));
+            install.update();
+            const { result } = await install
+                .policy({
+                    launchTarget: { kind: "test-binary", path: binary },
+                    compatibilityProbe: async () => ({
+                        ...compatibleObservation(),
+                        wireDigest: "of another build",
+                    }),
+                })
+                .demandStart(demand);
+            expect(result.reason).toBe("incompatible_daemon");
+        });
+        expect(found).toBe(UPDATED_SENTENCE);
+    });
+});
+
 describe("the zone handed to the daemon", () => {
     test("the zone is that of the start, whatever has been set since", () => {
         const now = { HOME: "/home/u", TZ: "Asia/Tokyo", PATH: "/bin" };
@@ -3516,6 +3720,16 @@ describe("the zone handed to the daemon", () => {
         expect(configLocationEnv({ HOME: "relative" }, { TZ: "Europe/Berlin" })).toEqual({
             TZ: "Europe/Berlin",
         });
+    });
+
+    // A home that no reader reads goes to the daemon as it is, so that it reads none either. Rejects a start that leaves the
+    // variable out, whose daemon would go by the file under `HOME`.
+    test("a home that was not decoded or leads nowhere is handed on beside a usable one", () => {
+        for (const home of ["/home/u/cfg-\uFFFD", "/home/u/missing/../cfg"])
+            expect(configLocationEnv({ HOME: "/home/u", XDG_CONFIG_HOME: home }, {})).toEqual({
+                HOME: "/home/u",
+                XDG_CONFIG_HOME: home,
+            });
     });
 
     test("a zone is a name, also where a colon or the path of its file stands for it, and no other file is named", () => {

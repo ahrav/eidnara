@@ -63,16 +63,16 @@ function renderingContext(sessionId: string, width: number, keepOpen = false) {
         ui: {
             async custom(factory: unknown) {
                 const makeComponent = factory as (
-                    tui: { requestRender: () => void },
+                    tui: unknown,
                     theme: {
                         fg: (_name: string, text: string) => string;
                         bold: (text: string) => string;
                     },
                     keybindings: unknown,
-                    done: (value: undefined) => void,
+                    done: (isShown: boolean) => void,
                 ) => { render: (width: number) => string[]; dispose?: () => void };
                 component = makeComponent(
-                    { requestRender: () => undefined },
+                    { requestRender: () => undefined, terminal: { columns: width, rows: 200 } },
                     {
                         fg: (name, text) => {
                             if (name === "warning") warnings.push(text);
@@ -86,7 +86,7 @@ function renderingContext(sessionId: string, width: number, keepOpen = false) {
                 rendered.push(component.render(width));
                 // Disposing clears the dialog's refresh interval; a `keepOpen` caller drives `refresh` and disposes itself.
                 if (!keepOpen) component.dispose?.();
-                return undefined;
+                return true;
             },
         },
         getSystemPrompt: () => "system prompt",
@@ -495,9 +495,40 @@ describe("Pi status dialog", () => {
             deps(),
             daemonSource({ ...DAEMON_STATUS, waiting_messages }),
         );
-        expect(rows().join(" ")).toContain(
-            "2 messages wait to be read for memory, the oldest since",
+        const text = rows()
+            .map((row) => row.replace(/^│ | *│$/g, ""))
+            .join(" ");
+        expect(text).toContain("2 messages wait to be read for memory, the oldest since");
+        expect(text).toContain(
+            " One that has waited more than seven days can be dropped once you have worked in this project with this harness for an hour.",
         );
+    });
+
+    it("says what the calls of Eidnara's daemon took, and nothing where the daemon counts none", async () => {
+        const tokens = { input: 5_000, output: 900, cache_read: 0, cache_write: 0 };
+        const row = { kind: "summary", calls: 3, refused: 1, ...tokens };
+        const word = "Reviews under the recorded approval are not counted.";
+        for (const [model_usage, isExcluded] of [
+            [undefined, false],
+            [undefined, true],
+            [{ since_ms: 1, session: [row] }, true],
+        ] as const) {
+            const name = `ses-status-usage-${!!model_usage}-${isExcluded}`;
+            const { ctx, rows } = renderingContext(name, 120);
+            const excluded = isExcluded ? { recorded_review_usage_excluded: true } : {};
+            const status = { ...DAEMON_STATUS, model_usage, ...excluded };
+            await showStatusDialog(fakePi, ctx as never, deps(), daemonSource(status));
+            const text = rows().join("\n");
+            const isCounted = model_usage !== undefined;
+            expect(text.includes("Model calls of Eidnara's daemon since ")).toBe(isCounted);
+            expect(text.includes(" Summaries of this session: 3 calls, 5,000 tokens ")).toBe(
+                isCounted,
+            );
+            expect(text.includes(" Answers among them that Eidnara could not use: 1.")).toBe(
+                isCounted,
+            );
+            expect(text.split(word)).toHaveLength(isExcluded ? 2 : 1);
+        }
     });
 
     it("says that capture is on, and not where this process hands in nothing", async () => {
@@ -698,7 +729,7 @@ describe("Pi status dialog", () => {
         });
         reset();
         await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
-        expect(text()).toContain("· memories 2, 1 by search alone ");
+        expect(text()).toContain("· memories 2, 1+ by search alone ");
         reset();
         const off = { ...deps(fake.kernelClient), beginsWithMemories: false };
         await showStatusDialog(fakePi, ctx as never, off);
@@ -751,7 +782,7 @@ describe("Pi status dialog", () => {
         await showStatusDialog(fakePi, ctx as never, deps(fake.kernelClient));
         const shown = text().replace(/[│\s]+/g, " ");
         expect(shown).toContain(
-            "· memories 4, 1 by search alone (unavailable:no_required_consumer) ",
+            "· memories 4, 1+ by search alone (unavailable:no_required_consumer) ",
         );
     });
 
