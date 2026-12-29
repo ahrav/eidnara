@@ -17,6 +17,7 @@ import { createPiIsolatedEnv } from "../src/pi-runner/spawn";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import {
     admissions,
+    commits,
     capturePrompt,
     flatten,
     type Io,
@@ -172,6 +173,7 @@ const record: RunRecord = {
     outsideBlock: [],
     search: {},
     admissions: [],
+    commits: [],
     list: "",
     notes,
 };
@@ -180,7 +182,30 @@ try {
     await awaitStore(stack, env.workdir);
     first = await open();
     const session = first;
-    const io: Io = { script, prompt: (text) => prompt(session, text), call };
+    const stored = async () =>
+        storedRows(
+            await stack.contextRequest(
+                { project_root: env.workdir, harness: "pi", session: session.id },
+                {
+                    method: "kernel.read",
+                    session_id: session.id,
+                    project_root: env.workdir,
+                    surface: "explicit_search",
+                    gated: false,
+                },
+            ),
+        );
+    const io: Io = {
+        script,
+        prompt: (text) => prompt(session, text),
+        call,
+        idOf: async (token) =>
+            (await stored()).find(
+                (row) =>
+                    row.object.domain_id === "memory" &&
+                    String(row.decision?.payload?.summary ?? "").includes(token),
+            )?.object.object_id as string | undefined,
+    };
     const acts = [road.act, ...(road.then ? [road.then] : [])];
     for (const [phase, act] of acts.entries()) {
         if (phase === 1) script.speaker = road.thenSpeaker ?? road.speaker;
@@ -207,6 +232,7 @@ try {
         }
     }
     record.admissions = admissions(dataDir);
+    record.commits = commits(dataDir);
     const identity = { project_root: env.workdir, harness: "pi", session: session.id };
     record.captureStatus = await stack.contextRequest(identity, {
         method: "memory.capture.status",

@@ -239,6 +239,8 @@ export interface Io {
     prompt(text: string): Promise<void>;
     /** The harness's tool and input for one act on the notes file of `token`, or for a memory write of `content`. */
     call(kind: ToolKind, token: string, content?: string): { tool: string; input: Record<string, unknown> };
+    /** The id of the stored memory row whose text holds `token`, or `undefined` where none does. */
+    idOf(token: string): Promise<string | undefined>;
 }
 
 let callCounter = 0;
@@ -451,6 +453,38 @@ export const PAIRS: readonly Road[] = [
         typed(long),
         plain,
     ),
+    ...(
+        [
+            ["revised", "`The user stated: `", (s: string) => `The user stated: ${lowerFirst(s)}`],
+            ["relabelled", "capture's own `User stated: `", (s: string) => `User stated: ${s}`],
+        ] as const
+    ).map(
+        ([name, opens, text]): Road => ({
+            name: `pair-answer-then-${name}`,
+            says: `said by the model first; then the model revises the row that capture stored, through \`eidnara_memory\`, to a text that opens with ${opens}`,
+            speaker: "user",
+            act: answered,
+            then: async (io, index) => {
+                const token = tokenOf(index);
+                const objectId = await io.idOf(token);
+                if (objectId === undefined) throw new Error(`no stored row holds ${token}`);
+                callCounter += 1;
+                const id = `toolu_h233_${name}_${token}_${callCounter}`;
+                const content = text(SENTENCES[index] as string);
+                io.script.pending = {
+                    tool: "eidnara_memory",
+                    input: { action: "revise", objectId, content },
+                    id,
+                };
+                await io.prompt(NEXT);
+                if (io.script.pending !== undefined) {
+                    io.script.pending = undefined;
+                    throw new Error(`the revise for ${token} was never asked for`);
+                }
+                return [id];
+            },
+        }),
+    ),
 ];
 
 export const roadNamed = (name: string): Road => {
@@ -492,6 +526,8 @@ export interface RunRecord {
     search: Record<string, string>;
     /** The kernel's admission rows, which hold the classes a row was admitted under. */
     admissions: Admission[];
+    /** The kernel's commit log: the producer and the actor of every commit. */
+    commits: Commit[];
     /** What the documented list command shows. */
     list: string;
     notes: string[];
@@ -548,6 +584,31 @@ export function admissions(dataDir: string): Admission[] {
         return db
             .query<Admission, []>(
                 "SELECT subject_object_id, source_kind, source_id, source_class, taint_class, event_kind, maturity, disposition, visibility, outcome, approval_object_id, commit_seq FROM admission_decisions WHERE subject_object_id IS NOT NULL ORDER BY commit_seq, admission_decision_id",
+            )
+            .all();
+    } finally {
+        db.close();
+    }
+}
+
+export interface Commit {
+    commit_seq: number;
+    producer: string;
+    actor: string;
+    cause: string;
+}
+
+/** The kernel store's commit log, oldest first: who made each commit, which a row names by `created_commit_seq`. */
+export function commits(dataDir: string): Commit[] {
+    const { Database } = require("bun:sqlite") as typeof import("bun:sqlite");
+    const { join } = require("node:path") as typeof import("node:path");
+    const db = new Database(join(dataDir, "eidnara", "context", "kernel", "kernel.sqlite"), {
+        readonly: true,
+    });
+    try {
+        return db
+            .query<Commit, []>(
+                "SELECT commit_seq, producer, actor, cause FROM commit_log ORDER BY commit_seq",
             )
             .all();
     } finally {

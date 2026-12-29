@@ -9,6 +9,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
     type Admission,
+    type Commit,
     lowerFirst,
     PAIRS,
     ROADS,
@@ -50,7 +51,7 @@ function plain(line: string, index: number): string {
 }
 
 /** One stored memory row: the members beside its text that say who made the statement. */
-function members(row: StoredRow, admitted: Admission | undefined): string {
+function members(row: StoredRow, admitted: Admission | undefined, made: Commit | undefined): string {
     const summary = String(row.decision?.payload?.summary ?? "");
     const record = rationale(row);
     const links = ["restates", "replaces_observation", "contested_by", "changed_by", "duplicate_of"]
@@ -63,6 +64,7 @@ function members(row: StoredRow, admitted: Admission | undefined): string {
         `source_id ${String(row.object.source_id)}`,
         "speaker" in record ? `rationale.speaker ${record.speaker}` : "no rationale.speaker",
         admitted ? `admitted ${admitted.source_class}/${admitted.taint_class} ${admitted.visibility}` : "no admission row",
+        ...(made ? [`revision ${row.object.source_revision} by commit of producer ${made.producer}, actor ${made.actor}`] : []),
         ...(row.decision?.payload?.author !== undefined ? [`author ${row.decision.payload.author}`] : []),
         ...links,
     ].join(", ");
@@ -120,7 +122,13 @@ function outcome(run: RunRecord, index: number): Outcome {
                       ? "yes"
                       : "no"
                 : "",
-        stored: memories.map((row) => members(row, latest.get(String(row.object.object_id)))),
+        stored: memories.map((row) =>
+            members(
+                row,
+                latest.get(String(row.object.object_id)),
+                (run.commits ?? []).find((commit) => commit.commit_seq === row.object.created_commit_seq),
+            ),
+        ),
         other: others.map(
             (row) =>
                 `${row.object.domain_id}: source_kind ${row.object.source_kind}, ${row.decision?.decision_kind}, text ${plain(String(row.decision?.payload?.summary ?? ""), index).slice(0, 60)}`,

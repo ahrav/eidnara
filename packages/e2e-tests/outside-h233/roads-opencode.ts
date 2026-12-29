@@ -14,6 +14,7 @@ import { RustTestHarness, requestSessionId } from "../src/rust-harness";
 import { buildDirectHostFixture, HermeticHostStack } from "../src/rust-runner/hermetic-host";
 import {
     admissions,
+    commits,
     capturePrompt,
     flatten,
     type Io,
@@ -167,18 +168,38 @@ const record: RunRecord = {
     outsideBlock: [],
     search: {},
     admissions: [],
+    commits: [],
     list: "",
     notes,
 };
 
 try {
     const session = await h.createSession();
+    const stored = async () =>
+        storedRows(
+            await h.host.contextRequest(
+                { project_root: workdir, harness: "opencode", session },
+                {
+                    method: "kernel.read",
+                    session_id: session,
+                    project_root: workdir,
+                    surface: "explicit_search",
+                    gated: false,
+                },
+            ),
+        );
     const io: Io = {
         script,
         prompt: async (text) => {
             await h.sendPrompt(session, text);
         },
         call,
+        idOf: async (token) =>
+            (await stored()).find(
+                (row) =>
+                    row.object.domain_id === "memory" &&
+                    String(row.decision?.payload?.summary ?? "").includes(token),
+            )?.object.object_id as string | undefined,
     };
     const acts = [road.act, ...(road.then ? [road.then] : [])];
     for (const [phase, act] of acts.entries()) {
@@ -209,6 +230,7 @@ try {
         }
     }
     record.admissions = admissions(h.env.dataDir);
+    record.commits = commits(h.env.dataDir);
     const identity = { project_root: workdir, harness: "opencode", session };
     record.captureStatus = await h.host.contextRequest(identity, {
         method: "memory.capture.status",
