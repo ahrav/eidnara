@@ -1826,7 +1826,7 @@ fn the_filter_exits_with_0_behind_a_gateway_that_exits_with_0() {
         ["f-1", "h-2", "w-3", "c-4", "f-5"].map(|id| Some(refused_find(id)))
     );
     assert_eq!(code, Some(0));
-    // The filter refuses the `reach`, the `write` and the `capture` itself, since its client sends none of them.
+    // The filter refuses the `reach`, the `write` and the `capture` itself, since it serves version 1 alone.
     assert_eq!(words, ["client", "itself", "itself", "itself", "client"]);
 }
 
