@@ -1130,7 +1130,10 @@ pub(super) fn collapse_quotations(
 fn keep_late_words(proposed: &mut [CapturedMemory]) {
     let late: Vec<(String, String)> = proposed
         .iter()
-        .filter_map(|memory| Some((memory.quote.clone(), memory.typed_before.clone()?)))
+        .filter_map(|memory| {
+            let later = memory.typed_before.clone()?;
+            Some((memory.quote.clone(), later))
+        })
         .collect();
     for memory in proposed {
         let words = super::quotation_key(&memory.quote);
@@ -1152,7 +1155,7 @@ fn class_earlier_repeats(memories: &mut [CapturedMemory], plan: &NativePlan, ind
             memory.duplicate_of.as_ref() == Some(&row.id)
                 && row.contested
                 && row.is_later_statement_for(&plan.messages[index])
-                && super::is_same_statement((&row.content, None), &memory.content, None)
+                && super::statement_text(&row.content) == super::statement_text(&memory.content)
         };
         if plan.existing.iter().chain(&plan.withheld).any(repeats) {
             memory.lifetime = Some(Lifetime::Request);
@@ -2058,7 +2061,6 @@ impl CaptureWork {
         }
         let mut messages = messages_for(&unprepared);
         let mut existing = self.existing_memories(&messages, &unprepared)?;
-        self.place_statements(&mut existing, &messages, &unprepared)?;
         let withheld = if stage >= 2 {
             let mut withheld = std::mem::take(&mut existing);
             // A row that a named person's capture may not change answers for none of the person's words.
@@ -2167,11 +2169,15 @@ impl CaptureWork {
     /// Returns the rows of the sources that the answer could be read for.
     fn accept_native_output(
         &self,
-        plan: NativePlan,
+        mut plan: NativePlan,
         output: &str,
         now: i64,
         settlements: &JobSettlements,
     ) -> Result<Vec<i64>, &'static str> {
+        // The queue is read as it stands at the answer: a message can have entered or left it since the claim.
+        for rows in [&mut plan.existing, &mut plan.withheld] {
+            self.place_statements(rows, &plan.messages, &plan.jobs)?;
+        }
         // If `states` rejects a quotation that has standing, its approved
         // replacement targets become contest candidates.
         let proses: Vec<super::Prose<'_>> = plan
@@ -2388,9 +2394,8 @@ impl CaptureWork {
                 |id: &str| (contradicted.iter()).any(|(by, row)| *by >= index && row == id);
             let mut written_beside = Vec::new();
             let mut settle_repeat = |memory: &mut CapturedMemory, reading| {
-                // A run can itself carry the replacement of the old value, and words
-                // kept for search as typed before a later statement repeat nothing.
-                if memory.replaces.is_some() || memory.typed_before.is_some() {
+                // A run can itself carry the replacement of the old value.
+                if memory.replaces.is_some() {
                     return true;
                 }
                 let key = super::quotation_key(&memory.quote);
@@ -2576,7 +2581,7 @@ impl CaptureWork {
             );
             let at = waiting.remove(next);
             let (
-                (((index, mut job), (batch, flags)), (read, extracted, written_beside)),
+                (((index, mut job), (batch, flags)), (read, extracted, mut written_beside)),
                 (own, gave_way),
             ) = sources[at].take().expect("each source freezes once");
             let mut standing = committed.clone();
@@ -2710,6 +2715,10 @@ impl CaptureWork {
                     &settled_rows,
                 )
             };
+            // A statement is kept for search on the word of a later rule, which
+            // the commit then finds as it was offered, or takes nothing.
+            let late = (quoted.iter()).filter_map(|memory| memory.typed_before.clone());
+            written_beside.extend(late);
             let referenced = |memories: &[CapturedMemory]| -> Vec<_> {
                 plan.existing
                     .iter()
@@ -2956,15 +2965,22 @@ pub(super) fn join_read_statements(
             .as_ref()
             .is_some_and(|target| settled_rows.contains(target))
     };
+    let late: Vec<String> = (memories.iter())
+        .filter(|memory| memory.typed_before.is_some())
+        .map(|memory| memory.quote.clone())
+        .collect();
     for mut statement in read {
         // Words that are kept for search, since the user typed them before a
-        // rule that stands, are delivered under no reading either.
-        if memories.iter().any(|memory| {
-            memory.typed_before.is_some()
-                && super::holds_in_place(text, &memory.quote, &statement.quote)
-        }) {
+        // rule that stands, are delivered under no reading either. A block shows
+        // a lead ahead of its statement, so no lead brings them in.
+        if (late.iter()).any(|late| super::holds_in_place(text, late, &statement.quote)) {
             continue;
         }
+        statement.lead = statement.lead.filter(|lead| {
+            !late.iter().any(|late| {
+                super::holds_in_place(text, lead, late) || super::holds_in_place(text, late, lead)
+            })
+        });
         let label = super::quotation_attribution(statement.speaker);
         statement.content = format!("{label}: {}", statement.quote);
         // A change a reading named for the same quotation is the memory of
@@ -3043,7 +3059,8 @@ pub(super) fn join_read_statements(
     memories
 }
 
-/// Restores the quoted text of each memory that passes [`user_attributed`]
+/// Restores the quoted text of each memory that passes [`user_attributed`],
+/// of each statement kept for search as typed before a later one,
 /// and of each change a reading named, which stores the words the reading
 /// quoted and no line beside them.
 /// Failure lines stay on the source's other memories.
@@ -3057,7 +3074,10 @@ pub(super) fn keep_statement_text(
     let mut attached = false;
     let states_whole = super::states_whole_message(job);
     for (memory, quoted) in memories.iter_mut().zip(quoted) {
-        if quoted.stands_alone || user_attributed(states_whole, prose, quoted) {
+        if quoted.stands_alone
+            || quoted.typed_before.is_some()
+            || user_attributed(states_whole, prose, quoted)
+        {
             memory.content.clone_from(&quoted.content);
         }
         attached |= memory.content != quoted.content;

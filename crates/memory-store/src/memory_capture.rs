@@ -198,7 +198,8 @@ const WAITS_FOR_SESSION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_
 const UNPREPARED_OF_HARNESS_SQL: &str = "SELECT project,job_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE harness=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
 /// The rows of one project behind row `?2`. `NOT INDEXED` leaves the range of the row numbers as the one way in: the
-/// project's index would lead the read over each finished row of thirty days.
+/// project's index would lead the read over each finished row of thirty days. The cost grows with the rows of every
+/// project behind that row, and the answer with the messages of this one.
 const QUEUED_BEHIND_SQL: &str = "SELECT session_id,message_id,rowid FROM memory_capture_jobs NOT INDEXED WHERE project=?1 AND rowid>?2 ORDER BY rowid";
 
 fn pending_capture_counts(

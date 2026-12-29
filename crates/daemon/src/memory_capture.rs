@@ -1648,8 +1648,9 @@ fn clear_links(memory: &mut CapturedMemory, existing: &[ExistingCaptureMemory]) 
 ///
 /// A later statement ([`ExistingCaptureMemory::is_later_statement_for`]) stays as it is. A user's proposal that
 /// would replace it and shares a content word with it is kept for explicit search with no link
-/// ([`keep_for_search`]); one that shares none loses the link alone. The later statement leaves a list of further
-/// targets alone, and a contest of it is dropped once the duplicate link beside that contest is judged.
+/// ([`keep_for_search`]); one that shares none loses the link alone. The later statement is taken off a user's list of
+/// further targets, and a contest of it is dropped once the duplicate link beside that contest is judged. It takes none
+/// of the contests that a memory may record.
 fn release_unsupported_targets(
     memories: &mut [CapturedMemory],
     source: &CaptureMessage,
@@ -1776,7 +1777,7 @@ fn release_unsupported_targets(
         }
         let mut contests = Vec::new();
         for target in std::mem::take(&mut memory.contests) {
-            if contests.len() < MAX_CONTESTS_PER_MEMORY
+            if contests.iter().filter(|held| !later(held)).count() < MAX_CONTESTS_PER_MEMORY
                 && !contests.contains(&target)
                 && memory.replaces.as_ref() != Some(&target)
                 && memory.duplicate_of.as_ref() != Some(&target)
@@ -1814,9 +1815,15 @@ fn target_shape_is_valid(memory: &CapturedMemory) -> bool {
 }
 
 /// Whether a stored plan's memory has a target shape and a count of contests
-/// a commit accepts; a plan with any other is refused whole.
+/// a commit accepts; a plan with any other is refused whole. A statement kept
+/// for search as typed before a later one has the class and the links that
+/// [`keep_for_search`] gives it.
 fn shape_commits(memory: &CapturedMemory) -> bool {
-    target_shape_is_valid(memory) && memory.contests.len() <= MAX_CONTESTS_PER_MEMORY
+    target_shape_is_valid(memory)
+        && memory.contests.len() <= MAX_CONTESTS_PER_MEMORY
+        && (memory.typed_before.is_none()
+            || (memory.lifetime == Some(Lifetime::Request)
+                && link_targets(memory).next().is_none()))
 }
 
 /// One source's proposed memories against its own text and the provided
@@ -3249,7 +3256,7 @@ impl CaptureWork {
     }
 
     /// Names on each stored statement of the user the sources of the batch that entered the queue ahead of its
-    /// message. `messages` holds one message for each of `jobs`, in order. The queue is read behind the candidates,
+    /// message. `messages` holds one message for each of `jobs`, in order. The candidates were read before the queue,
     /// so it holds the row of each statement among them that it has not dropped since. A statement with no row behind
     /// the earliest source is placed ahead of every source.
     fn place_statements(
@@ -3258,7 +3265,10 @@ impl CaptureWork {
         messages: &[CaptureMessage],
         jobs: &[CaptureJob],
     ) -> Result<(), &'static str> {
-        let Some(earliest) = jobs.iter().min_by_key(|job| job.rowid) else {
+        let earliest = jobs.iter().min_by_key(|job| job.rowid);
+        let Some(earliest) =
+            earliest.filter(|_| existing.iter().any(|row| row.stated_in.is_some()))
+        else {
             return Ok(());
         };
         let arrived = self
@@ -3266,9 +3276,9 @@ impl CaptureWork {
             .memory_captures_queued_behind(&earliest.project, earliest.rowid)
             .map_err(|_| "store_failed")?;
         for stated in existing.iter_mut().filter_map(|row| row.stated_in.as_mut()) {
-            let row = arrived.get(&stated.message).copied().unwrap_or(0);
+            let row = arrived.get(&stated.message);
             stated.ahead = (messages.iter().zip(jobs))
-                .filter(|(_, job)| job.rowid < row)
+                .filter(|(_, job)| row.is_some_and(|&row| job.rowid < row))
                 .map(|(message, _)| message.id.clone())
                 .collect();
         }
@@ -5004,14 +5014,15 @@ fn places(text: &str, words: &str) -> Vec<usize> {
 /// The test reads places of the message, so words that also stand outside
 /// `outer`, such as an item of a list that repeats words of a sentence
 /// elsewhere, are held by no quotation of that sentence. A mark of
-/// [`STATEMENT_ENDS`] that closes `inner` is set aside, since a quotation
-/// that stops directly before its sentence's closing mark is that sentence
-/// ([`closing_mark_len`]). Both quotations are read without the whitespace
+/// [`STATEMENT_ENDS`] that closes `inner`, with the whitespace before it, is
+/// set aside, since a quotation that stops directly before its sentence's
+/// closing mark is that sentence ([`closing_mark_len`]). Both quotations are read without the whitespace
 /// around them.
 pub(crate) fn holds_in_place(text: &str, outer: &str, inner: &str) -> bool {
     let (outer, inner) = (outer.trim(), inner.trim());
     let words = inner
         .strip_suffix(STATEMENT_ENDS)
+        .map(str::trim_end)
         .filter(|words| !words.is_empty())
         .unwrap_or(inner);
     if outer.is_empty() || words.is_empty() {
@@ -6001,7 +6012,8 @@ fn select_existing_memories(
                 .flatten()
                 .map(|lead| served(&lead).into_owned()),
                 stated_in: (is_capture_memory(&row.object)
-                    && after_user_label(&decision.payload.summary).is_some())
+                    && after_user_label(&decision.payload.summary).is_some()
+                    && capture_rationale(decision).source.as_deref() == Some(CAPTURE_SOURCE_ID))
                 .then(|| capture_source(decision))
                 .and_then(|source| {
                     Some(StatedIn {
@@ -7996,7 +8008,7 @@ fn write_captured_memories(
         // Validation at extraction refuses a duplicate that also replaces
         // and further targets beside no replacement; a stored plan of either
         // shape is refused here the same way.
-        if !shape_commits(memory) {
+        if !shape_commits(memory) || (memory.typed_before.is_some() && !user_source) {
             return Err(kernel::KernelError::InvalidInput);
         }
         if let Some(target) = &memory.duplicate_of {
@@ -19716,6 +19728,36 @@ mod tests {
                 assert_eq!(kernel.tip().unwrap(), tip, "{key} {speaker:?}");
             }
         }
+        // A statement kept for search as typed before the target is a request
+        // of the user's with no link; a plan that says another thing of it is
+        // refused whole.
+        for (role, lifetime, linked, commits) in [
+            ("user", Some(Lifetime::Lasting), false, false),
+            ("user", None, false, false),
+            ("user", Some(Lifetime::Request), true, false),
+            ("assistant", Some(Lifetime::Request), false, false),
+            ("user", Some(Lifetime::Request), false, true),
+        ] {
+            let late = "The staging cluster alias is harbor-north.".to_string();
+            let (mut source, mut output) = stated_job("job-late", std::slice::from_ref(&late));
+            source.role = role.into();
+            output.existing = serde_json::from_value(json!([target])).unwrap();
+            output.memories[0].typed_before = Some(id.clone());
+            output.memories[0].lifetime = lifetime;
+            output.memories[0].duplicate_of = linked.then(|| id.clone());
+            let published = publish_now(
+                &kernel,
+                &project,
+                &source,
+                &output,
+                &serde_json::to_string(&output).unwrap(),
+                SettlementOutcome::Settled,
+                &mut Vec::new(),
+            );
+            let case = (role, lifetime, linked);
+            assert_eq!(published.is_ok(), commits, "{case:?}");
+            assert_eq!(kernel.tip().unwrap() > tip, commits, "{case:?}");
+        }
         let after = served();
         assert_eq!(after.rows.len(), 1);
         assert_eq!(after.rows[0].object.object_id, id);
@@ -21910,23 +21952,29 @@ mod tests {
         let prose = Prose::of(text);
         let states =
             |_: usize, memory: &CapturedMemory| states_whole_statements(true, &prose, memory);
-        // An extractor's answer that sets the two members, with the types a
-        // reading uses and with others, reads as one that leaves them out.
-        for (stands_alone, lead) in [
-            (json!(true), json!("House rules:")),
-            (json!("yes"), json!(7)),
-            (json!(null), json!(["House rules:"])),
+        // An extractor's answer that sets the three members, with the types a
+        // reading or the daemon uses and with others, reads as one that leaves them out.
+        for (stands_alone, lead, typed_before) in [
+            (json!(true), json!("House rules:"), json!("mem_0")),
+            (json!("yes"), json!(7), json!(7)),
+            (json!(null), json!(["House rules:"]), json!(["mem_0"])),
+            (json!(false), json!(null), json!(null)),
         ] {
             let output = json!({"version":1,"decisions":[{"message_id":"m","memories":[
-                {"category":"PROJECT_RULES","content":"Squash before merging.","quote":"Squash before merging.","speaker":"user","lifetime":"lasting","stands_alone":stands_alone,"lead":lead}
+                {"category":"PROJECT_RULES","content":"Squash before merging.","quote":"Squash before merging.","speaker":"user","lifetime":"lasting","stands_alone":stands_alone,"lead":lead,"typed_before":typed_before}
             ]}]});
             let parsed = parse_extraction_batch(&output.to_string(), &messages, &[], &states)
                 .unwrap()
                 .remove(0)
                 .unwrap();
-            assert_eq!(parsed.memories.len(), 1, "{stands_alone} {lead}");
+            assert_eq!(
+                parsed.memories.len(),
+                1,
+                "{stands_alone} {lead} {typed_before}"
+            );
             assert!(!parsed.memories[0].stands_alone);
             assert_eq!(parsed.memories[0].lead, None);
+            assert_eq!(parsed.memories[0].typed_before, None);
             assert!(
                 !states(0, &parsed.memories[0]),
                 "a list item stays on explicit search"
@@ -22950,7 +22998,6 @@ mod tests {
         fn planned(&self, lead: Option<&str>, quote: &str) -> kernel::DecisionRow {
             self.stored(self.commit(CapturedMemory {
                 lead: lead.map(str::to_owned),
-                typed_before: None,
                 stands_alone: lead.is_some(),
                 ..memory(quote)
             }))
@@ -23160,7 +23207,6 @@ mod tests {
         let says = |lead: &str| {
             let said = CapturedMemory {
                 lead: Some(lead.to_owned()),
-                typed_before: None,
                 stands_alone: true,
                 ..memory(text)
             };
@@ -23298,7 +23344,6 @@ mod tests {
         let says = |lead: &str| {
             let said = CapturedMemory {
                 lead: Some(format!("The staging api_key: {}{lead}", made_value())),
-                typed_before: None,
                 stands_alone: true,
                 ..memory("Rotate it every Friday.")
             };
@@ -23598,7 +23643,6 @@ mod tests {
         ] {
             let said = CapturedMemory {
                 lead: Some(lead),
-                typed_before: None,
                 stands_alone: true,
                 ..memory(text)
             };

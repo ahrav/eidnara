@@ -15,6 +15,7 @@ import {
     resolveContests,
 } from "../tools/eidnara-search/kernel-memory-search";
 import { earlierVersionText, newestVersions } from "./earlier-version";
+import type { Deadline } from "./host-client";
 import {
     isAvailable,
     isMemoryDecisionRow,
@@ -198,24 +199,24 @@ function changedState({ effect, memory }: MemoryChange): string {
         : "replaced";
 }
 
-/** How long the question for the rule behind one late statement may hold back rows that are read already. */
+/** How long the questions for the rules behind the late statements of one page may hold back rows that are read already. */
 const LATER_RULE_DEADLINE_MS = 2_000;
 
 /**
  * The id, as the list prints it, of the rule that stands where `row` is a statement that memory read late: one that the
  * user typed before that rule. The record names the rule as it was then, so its newest version is asked for where that
  * one is gone. A rule that this session's read does not serve is none, and so is one that is marked stale or disputed,
- * was replaced or ended, or was itself typed before another.
+ * was replaced or ended, has no record of capture's, or was itself typed before another.
  */
 async function laterRuleOf(
     client: KernelClient,
     row: ReadRow,
     rows: readonly ReadRow[],
+    deadline: Deadline,
     signal: AbortSignal | undefined,
 ): Promise<string | undefined> {
     const named = row.labeled ? captureRecordOf(row)?.typed_before : undefined;
     if (typeof named !== "string" || !isPlainContestId(named)) return undefined;
-    const deadline = client.startDeadline(LATER_RULE_DEADLINE_MS);
     const served = async (id: string) =>
         rows.find(({ object }) => object.object_id === id) ??
         (await readMemoryRow(client, id, signal, deadline.remainingMs())).row;
@@ -230,13 +231,15 @@ async function laterRuleOf(
     const disputed = new Set<string>();
     const stale = await readStaleMarks(client, [rule], signal, deadline.remainingMs(), disputed);
     const result = memoryResultFromRow(rule, 0, "exact");
+    const record = captureRecordOf(rule);
     const stands =
         stale?.has(id) === false &&
         !disputed.has(id) &&
         result.source === "memory" &&
         result.changedBy === undefined &&
         result.work?.state !== "ended" &&
-        captureRecordOf(rule)?.typed_before === undefined;
+        record !== undefined &&
+        record.typed_before === undefined;
     return stands ? markableId(id) : undefined;
 }
 
@@ -246,8 +249,8 @@ function listedRow(
     result: KernelMemorySearchResult,
     isStale: boolean,
     keptForSearch: ReadonlySet<ReadRow>,
-    withoutRoom?: ReadonlySet<string>,
-    laterRule?: string,
+    withoutRoom: ReadonlySet<string> | undefined,
+    laterRule: string | undefined,
 ): string {
     const place = placeOf(row, withoutRoom);
     const state = [keptForSearch.has(row) ? `${place} (${KEPT_FOR_SEARCH})` : place];
@@ -279,6 +282,7 @@ export interface ListedMemory {
     isDisputed: boolean;
     /** Whether the question for the marks got no answer. */
     unread: boolean;
+    /** Whether {@link KEPT_FOR_SEARCH} is said of it, a row of the memory tool. A statement read late is none. */
     keptForSearch: boolean;
     /** The id, as the list prints it, of the rule that stands where memory read this statement late. */
     laterRule: string | undefined;
@@ -330,7 +334,12 @@ export async function readListedMemory(
     const results = isStale ? [] : [result];
     const lifetime = { cacheTokens: false, signal } as const;
     await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
-    const laterRule = isStale ? undefined : await laterRuleOf(client, row, read.rows, signal);
+    // Without the marks the row can be one that the user marked stale, which says that alone.
+    const deadline = client.startDeadline(LATER_RULE_DEADLINE_MS);
+    const isCurrent = stale?.has(objectId) === false;
+    const laterRule = isCurrent
+        ? await laterRuleOf(client, row, read.rows, deadline, signal)
+        : undefined;
     if (client.connectionIdentity() !== connection) return { state };
     const kept = keptForSearchByTool(client, [row], stale);
     // Of another snapshot the fit can say what is not so of this row.
@@ -539,9 +548,10 @@ async function renderPage(input: MemoryListInput, read: ReadPayload): Promise<st
     await resolveContests({ client, results, rows: read.rows, asOf, ...lifetime });
     if (input.signal?.aborted) return undefined;
     const laterRules = new Map<ReadRow, string | undefined>();
-    for (const { row, isStale } of listed) {
-        if (isStale) continue;
-        laterRules.set(row, await laterRuleOf(client, row, read.rows, input.signal));
+    const deadline = client.startDeadline(LATER_RULE_DEADLINE_MS);
+    for (const { row } of listed) {
+        if (stale?.has(row.object.object_id) !== false) continue;
+        laterRules.set(row, await laterRuleOf(client, row, read.rows, deadline, input.signal));
         if (input.signal?.aborted) return undefined;
     }
     const keptForSearch = keptForSearchByTool(client, shown, stale);

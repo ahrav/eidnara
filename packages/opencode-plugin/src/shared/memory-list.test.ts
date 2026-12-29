@@ -51,8 +51,9 @@ type ListInput = Parameters<typeof renderMemoryList>[0];
 function harness(enabled = true, projectRoot = PROJECT) {
     const kernel = new FakeKernel();
     const transport = new FakeKernelTransport(kernel);
-    // Its clock stands still, so each budget is whole.
-    const clock = () => 0;
+    // Its clock stands still, so each budget is whole, until a test moves it.
+    const time = { ms: 0 };
+    const clock = () => time.ms;
     const scope = { sessionId: "ses-list", projectRoot };
     const client = new KernelClient({ transport, enabled, clock, ...scope });
     /** A row memory capture wrote; `labeled: false` is one the daemon may put in the block. */
@@ -83,7 +84,7 @@ function harness(enabled = true, projectRoot = PROJECT) {
     };
     const list = async (...asked: Parameters<typeof answer>) =>
         (await answer(...asked))?.text ?? "cancelled";
-    return { kernel, transport, client, capture, byTool, answer, list };
+    return { kernel, transport, client, time, capture, byTool, answer, list };
 }
 
 describe("countMemories", () => {
@@ -368,11 +369,20 @@ describe("renderMemoryList", () => {
         h.transport.calls.length = 0;
         await listedMemory(h.client, id(4));
         expect(h.transport.calls.map((call) => call.timeoutMs).slice(2)).toEqual([2_000, 2_000]);
-        // A member that is no text names no rule and asks nothing.
-        h.capture(6, "User stated: Use port 4321.", true, { typed_before: 1 });
-        h.transport.calls.length = 0;
-        expect(await listedMemory(h.client, id(6))).toBe(row(6));
-        expect(h.transport.methods()).toEqual(["kernel.read", "kernel.chain"]);
+        // A member that is no text or no plain id names no rule and asks nothing, and so does one of a row that can
+        // enter the block.
+        for (const [labeled, named] of [
+            [false, id(1)],
+            [true, "mem one"],
+            [true, 1],
+        ] as const) {
+            h.capture(6, "User stated: Use port 4321.", labeled, { typed_before: named });
+            h.transport.calls.length = 0;
+            expect(await listedMemory(h.client, id(6))).not.toContain("typed before");
+            // The read of the row, and the lookup of the marks of a labeled one.
+            const asked = labeled ? ["kernel.read", "kernel.chain"] : ["kernel.read"];
+            expect(h.transport.methods()).toEqual(asked);
+        }
         const lists = async (rows: string[]) => {
             const pages = `${await h.list("list 1")}\n${await h.list("list 2")}`;
             for (const listed of rows) {
@@ -392,24 +402,50 @@ describe("renderMemoryList", () => {
             decision_kind: "PROJECT_RULES",
             summary: "User stated: Use port 5000.",
             labeled: false,
+            rationale: JSON.stringify({ source: "memory_capture", session: "s1" }),
         });
         await lists([row(2, 5), row(3), row(4)]);
+        // The chain still leads to it, and no read serves it.
+        await h.client.commit({
+            actor: "user",
+            cause: "mark",
+            operationKey: "mark-5",
+            operations: [{ op: "disposition", object_id: id(5), event: "explicit_reject" }],
+        });
+        await lists([row(2), row(3), row(4)]);
+    });
+
+    test("asks for the rules of one page within two seconds together", async () => {
+        const h = harness();
+        for (const n of [1, 2, 3])
+            h.capture(n, "User stated: Use port 4321.", true, { typed_before: id(90 + n) });
+        const call = h.transport.call.bind(h.transport);
+        h.transport.call = async (request) => {
+            h.time.ms += 700;
+            return call(request);
+        };
+        expect(ids(await h.list())).toEqual([3, 2, 1].map(id));
+        // Behind the page's own two calls, three find time and the rest are not sent.
+        const times = h.transport.calls.map((sent) => sent.timeoutMs);
+        expect(times.slice(2)).toEqual([2_000, 1_300, 600]);
     });
 
     test("names no rule behind a statement read late where that rule does not stand", async () => {
         const said = "kept for search: typed before the rule";
-        const change = { effect: "replaced", session: "s2", message: "m2" };
         const end = { memory: id(9), session: "s2" };
         for (const [what, rule, disposition, named] of [
             ["kept for search itself", { lifetime: "request" }, "active", true],
+            ["in the block", {}, "active", true],
             ["stale", {}, "stale", false],
             ["disputed", {}, "disputed", false],
-            ["replaced", { changed_by: change }, "active", false],
+            ["replaced", { changed_by: WHOLE_CHANGE }, "active", false],
             ["ended", { lifetime: "current_work", ended_by: end }, "active", false],
             ["typed before another", { typed_before: id(9) }, "active", false],
+            ["no record of capture's", { source: "another" }, "active", false],
         ] as const) {
             const h = harness();
-            h.capture(1, "User stated: Use port 5000.", true, rule).disposition = disposition;
+            const isLabeled = what !== "in the block";
+            h.capture(1, "User stated: Use port 5000.", isLabeled, rule).disposition = disposition;
             const late = h.capture(2, "User stated: Use port 4321.", true, { typed_before: id(1) });
             const lists = async () => [await h.list(), await listedMemory(h.client, id(2))];
             const line = `\n  ${said} ${id(1)} that stands`;
@@ -418,7 +454,7 @@ describe("renderMemoryList", () => {
                 else expect(text, what).not.toContain(said);
             }
             if (!named) continue;
-            // Nothing says of a labeled rule that it is not marked stale where the marks cannot be read.
+            // Without the marks nothing says that a labeled rule, or the late statement itself, is not marked stale.
             const call = h.transport.call.bind(h.transport);
             h.transport.call = async (request) =>
                 request.method === "kernel.chain"
