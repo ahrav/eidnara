@@ -68,9 +68,10 @@ describe("createToolRegistry — registered tool set", () => {
         expect(buildRegistry({ enabled: false })).toEqual({});
     });
 
-    it("registers eidnara_memory regardless of memory.enabled", () => {
+    it("registers eidnara_memory and eidnara_note regardless of memory.enabled", () => {
         const tools = buildRegistry({ memory: { enabled: false } as never });
         expect(Object.keys(tools)).toContain("eidnara_memory");
+        expect(Object.keys(tools)).toContain("eidnara_note");
         expect(Object.keys(tools)).toContain("eidnara_search");
     });
 

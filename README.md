@@ -98,7 +98,10 @@ sessions, and a long session keeps working inside its context window.
   returns no text when it succeeds: it sends your prompt, and the agent's turn follows. For scripts, `eidnara doctor`
   exits with 1 on a failure, and where it would have to ask which of two harnesses you mean: add `--harness opencode` or
   `--harness pi`. `/eidnara-recomp`, which had the summaries of a session written anew, is off for now: it could take
-  the early part of a long session away from the model. It says so and changes nothing. When you change a convention
+  the early part of a long session away from the model. It says so and changes nothing. `/eidnara-wrapup` has Eidnara
+  summarize the older part of the session now and leaves the newest messages as they are; a number behind it says how many
+  messages to leave at least. It runs in a session of your own and not in a subagent's, and not where Eidnara's
+  compaction is off. When you change a convention
   that a document of the project states, change the document too: Eidnara does not compare the two, and a session can be
   given both. A subagent that OpenCode starts for a task gets a block of its own, chosen at its first
   request. A rule that you correct, mark stale or reject later leaves that block as well, once a read that reached every
@@ -219,7 +222,8 @@ sessions, and a long session keeps working inside its context window.
   You can go back ahead of a compaction that OpenCode or Pi made itself, with `/undo` or in Pi's tree. Where Eidnara had
   summarized since then, the agent can go on with the harness's own summary in place of the messages ahead of the
   compaction, and nothing says so. For all of them take `/fork` and choose the last prompt from before the compaction:
-  the new session has everything that stood ahead of that prompt. This helps behind an `/undo` as well.
+  the new session has the conversation that stood ahead of that prompt, and in Pi its to-do list. The agent's notes stay
+  with the session they were written in. This helps behind an `/undo` as well.
 - **One local store.** The daemon, `eidnara-host`, keeps everything under the user's data directory on the machine.
   Text is redacted for secrets before it is stored. The model that summarizes gets what you and the agent wrote, and the
   pieces of a tool's output that it is shown, as they stand, with the secrets in them; of a tool that you name in
@@ -507,6 +511,13 @@ eidnara setup --harness pi
 Pi has no to-do list, and Eidnara brings one: the agent keeps it with the tool `todowrite`, it stands above the editor
 while tasks are active, and `/todos` shows it. Where another extension has a tool of that name, Eidnara adds none and says
 so once at the start of Pi. `"todowrite": { "enabled": false }` in your own file turns the list off, and that notice.
+
+In Pi and in OpenCode the to-do list and the agent's notes belong to one session; in Pi a step back in the tree shows the
+list of that branch. A new session that is no fork starts without them; to go on with them, go on in the same session
+(`pi -c`, `/resume`, `opencode -c`). A note is the agent's own, written with `eidnara_note`: to see, correct or retire
+one, ask the agent, which reads, updates or dismisses it; no command of yours shows, corrects or retires one. No memory
+key stops a note. Once the turn that wrote it is summarized, the agent has the note only by reading its notes, and it
+reads it as it was written, with any secret masked, also where a rule that it quotes has changed since.
 
 The daemon makes its own Pi model calls with a verified copy of Pi 1.10.0, 1.11.0 or 1.12.0 and of Node.js 24.24.0, and
 not with the Pi that you type into. A session on a Pi of one of these releases, under that Node.js, brings the daemon
