@@ -162,6 +162,12 @@ pub enum Op {
     Status {
         session: u8,
     },
+    /// One further call of a plugin's route that names a session, by its place in `play::CALLS`. No generated life
+    /// holds it; a pair file does.
+    Call {
+        session: u8,
+        method: u8,
+    },
     Todo {
         session: u8,
         text: u8,

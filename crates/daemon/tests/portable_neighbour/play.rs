@@ -766,7 +766,8 @@ async fn act_further(
         | Op::Forget { session }
         | Op::Pass { session, .. }
         | Op::Todo { session, .. }
-        | Op::Status { session } => {
+        | Op::Status { session }
+        | Op::Call { session, .. } => {
             if !world.sessions_apart && tenants[other].sessions.contains(&session) {
                 world.collide("a plugin's call under a session id the neighbour's plugin used");
             }
@@ -813,6 +814,16 @@ async fn plugin(site: &Site, tenant: &Tenant, op: &Op, session: &str) -> Value {
         Op::Work { .. } => route_request("memory.capture.next", session, &root),
         Op::Forget { .. } => json!({"method": "session.delete", "session_id": session}),
         Op::Status { .. } => json!({"method": "session.status", "session_id": session}),
+        Op::Call { method, .. } => {
+            let (name, body) = CALLS[usize::from(method)];
+            let mut call: Value = serde_json::from_str(body).expect("a call's members");
+            call["method"] = json!(name);
+            call["session_id"] = json!(session);
+            if name.starts_with("memory.capture") {
+                call["project_root"] = json!(root);
+            }
+            call
+        }
         Op::Todo { text, .. } => {
             let entry = json!({"content": TEXTS[usize::from(text)].1, "status": "pending", "priority": "high"});
             json!({"method": "todo_state.set", "session_id": session, "state_json": json!([entry]).to_string(),
@@ -906,3 +917,18 @@ fn texts(answer: &Value, found: &mut Vec<String>) {
 fn opencode() -> bool {
     std::env::var("NEIGHBOUR_PROFILE").is_ok_and(|profile| profile == "opencode")
 }
+
+/// The further calls of a plugin's route that name a session, each with the members that the isolation target's
+/// probes 6.15 to 6.21 send it, and two reads of the capture queue.
+pub const CALLS: [(&str, &str); 7] = [
+    ("session.flush", "{}"),
+    ("session.wrapup", r#"{"command_id":"c-1"}"#),
+    ("session.recomp", r#"{"command_id":"c-1"}"#),
+    (
+        "state_sync",
+        r#"{"shadow_generation":0,"expected_shadow_seq":0}"#,
+    ),
+    ("agent_drops.append", r#"{"drop":"1","command_id":"c-1"}"#),
+    ("memory.capture.status", "{}"),
+    ("memory.capture.drop", r#"{"all":true,"preview":true}"#),
+];

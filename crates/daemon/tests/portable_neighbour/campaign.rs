@@ -284,6 +284,9 @@ fn one(seed: u64, kind: Kind, settings: &Settings) -> Value {
 
 /// Runs what the environment names and returns the number of schedules with a difference or a failure.
 pub fn run() -> usize {
+    if std::env::var_os("NEIGHBOUR_PLANT").is_some() {
+        return plant();
+    }
     if let Some(file) = std::env::var_os("NEIGHBOUR_REPLAY") {
         return replay(&file);
     }
@@ -649,5 +652,85 @@ fn beside(seed: u64, kind: Kind, settings: &Settings) -> Value {
         "differences": differences.iter().map(Difference::line).collect::<Vec<_>>(),
         "control": control,
         "shortest": Value::Null,
+    })
+}
+
+/// A directed run with `NEIGHBOUR_PLANT=1`: before the first project's session has made a pass, the neighbour's route at
+/// its own project imports a history segment under the same session id by `state_sync`, as the isolation target's
+/// probe 6.13 folds a session of its own. Then the first project's route sends its first pass, of three typed
+/// messages. The pass's answer is held against the one on a data root with no neighbour: whether it committed, and
+/// whether it holds the neighbour's text.
+fn plant() -> usize {
+    use super::site::{Site, open_route};
+    use super::support::direct_host::try_request_json;
+    const SEGMENT: &str = "the falcon budget is nine thousand";
+    // With `NEIGHBOUR_PLANT=other` the first project's messages carry ids that the planted segment does not name.
+    let other = std::env::var("NEIGHBOUR_PLANT").is_ok_and(|word| word == "other");
+    let ids = if other {
+        ["x-1", "x-2", "x-3"]
+    } else {
+        ["m-1", "m-2", "m-3"]
+    };
+    let said = [
+        (ids[0], "Remember the harbor rule."),
+        (ids[1], "The boats leave in march."),
+        (ids[2], "What is next?"),
+    ];
+    let profiles = [("pi", "pi"), ("opencode", "opencode-aisdk")];
+    runtime().block_on(async {
+        let dirs = Dirs::new();
+        let mut found = 0;
+        for (harness, profile) in profiles {
+            let mut given = Vec::new();
+            for neighbour in [false, true] {
+                let site = Site::start(&dirs).await;
+                let client = site.client();
+                let ask = async |root: &std::path::Path, body: Value| {
+                    let route = open_route(client, root, harness, "s-1", None).await;
+                    let answer = try_request_json(client, route, body).await;
+                    client.close_route(route).await.expect("the route closes");
+                    answer.unwrap_or_else(|error| json!({"error": error.to_string()}))
+                };
+                let mut planted = Vec::new();
+                if neighbour {
+                    let segment = json!({"sequence": 1, "start_message": 1, "end_message": 2,
+                        "start_message_id": "m-1#0", "end_message_id": "m-2#0", "content": SEGMENT, "p1": SEGMENT});
+                    let import = json!({"method": "state_sync", "session_id": "s-1", "shadow_generation": 0,
+                        "expected_shadow_seq": 0, "seed_boundary_id": "m-2#0", "history_segments": [segment]});
+                    let recomp = json!({"method": "session.recomp", "session_id": "s-1", "command_id": "c-0"});
+                    for body in [import.clone(), recomp, import] {
+                        let answer = ask(&dirs.projects[1], body).await;
+                        planted.push(json!({"ok": answer["ok"], "error": answer["error"], "row_version": answer["row_version"]}));
+                    }
+                }
+                let mut parent = Value::Null;
+                let window: Vec<Value> = (said.iter())
+                    .map(|(mid, text)| match profile {
+                        "pi" => json!({"type": "message", "id": mid,
+                            "parentId": std::mem::replace(&mut parent, json!(mid)),
+                            "message": {"role": "user", "content": text, "timestamp": 1_700_000_000_000_u64}}),
+                        _ => json!({"info": {"id": mid, "sessionID": "s-1", "role": "user",
+                            "time": {"created": 1_700_000_000_000_u64}}, "parts": [{"type": "text", "text": text}]}),
+                    })
+                    .collect();
+                let pass = json!({"kind": "transform", "boundary": null, "base_revision": "base-1",
+                    "serializer_profile": profile, "session_id": "s-1", "render_config": "config-1",
+                    "native_messages": window});
+                let answer = ask(&dirs.projects[0], pass).await;
+                let text = answer.to_string();
+                let holds = text.contains(SEGMENT);
+                // Where the text stands in the answer: what leads up to it, for a reader of the run.
+                if let Some(at) = text.find(SEGMENT) {
+                    let from = text[..at].char_indices().rev().nth(360).map_or(0, |(place, _)| place);
+                    println!("neighbour-plant-where {profile}: {}", &text[from..at + SEGMENT.len()]);
+                }
+                println!("neighbour-plant {}", json!({"profile": profile, "neighbour": neighbour, "planted": planted,
+                    "pass": {"status": answer["status"], "committed": answer["committed"], "error": answer["error"],
+                        "holds_the_neighbours_text": holds}}));
+                given.push((answer["committed"].clone(), holds));
+            }
+            found += usize::from(given[0] != given[1]);
+        }
+        found
     })
 }
