@@ -835,6 +835,12 @@ fn every_case_of_version_2_that_the_library_serves_passes_through_it() {
     passes_but_for_the_operations_it_does_not_list(&mut Library::new(), "gateway-library");
 }
 
+/// One Find answers each of three people what her host granted of the six scopes, through the library.
+#[test]
+fn one_find_over_the_six_scopes_passes_through_the_library() {
+    super::six_scopes::passes_one_find_over_the_six_scopes(&mut Library::new(), HOST_REVISION);
+}
+
 /// A case's restart of the store starts another daemon in place of the first. Rejects a provider that takes the step and
 /// leaves its daemon in place, which passes every case file.
 #[test]
