@@ -117,7 +117,7 @@ Actors:
   (`eidnara-memory-mark.ts:34`).
 - Harness model, through the `eidnara_memory` tool action `dispute` (new).
   Reporter class `(ModelInference, AssistantInference)` from the client's
-  default `sourceKind` `"assistant"` (`client.ts:722`; `commit.rs:372-374`).
+  default `sourceKind` `"assistant"` (`client.ts:723`; `commit.rs:372-374`).
   Actor claim `agent:<harness>` (R5): OpenCode sends `agent:opencode`
   (`execute.ts:54`) and Pi sends `agent:pi`
   (`pi-plugin/src/tools/eidnara-memory.ts:60`).
