@@ -292,4 +292,13 @@ describe("repository setup", () => {
         rmSync(root, { recursive: true, force: true });
         expect(result.stdout).toMatch(/^Error: git setup of .* failed \([^)]*\bsh\b[^)]*\): \n$/);
     });
+
+    it("commits a project that holds no file", () => {
+        const root = mkdtempSync(join(tmpdir(), "ab-init-repo-"));
+        initRepo(root, "2026-01-02T03:04:05Z");
+        const log = spawnSync("git", ["log", "--oneline"], { cwd: root, encoding: "utf8" });
+        rmSync(root, { recursive: true, force: true });
+        expect(log.stdout.trim().split("\n")).toHaveLength(1);
+        expect(log.stdout).toContain("init");
+    });
 });

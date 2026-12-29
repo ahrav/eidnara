@@ -636,6 +636,9 @@ describe("createEidnaraSearchTools", () => {
         ]) {
             expect(description).toContain(`\`${tag}\``);
             expect(description).toContain("can hold the user's own words");
+            expect(description).toContain(
+                " A result tagged `trust=[stale]` is a rule that was marked stale: it no longer holds, so do not follow it.",
+            );
         }
     });
 });
