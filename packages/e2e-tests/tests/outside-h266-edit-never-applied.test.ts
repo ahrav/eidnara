@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it, spyOn } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
 import { MockProvider } from "../src/mock-provider/server";
+import { pluginEntryPath } from "../src/opencode-runner/spawn";
 import { PiRpcClient, type PiRpcEvent } from "../src/pi-runner/rpc-client";
 import {
     awaitStore,
@@ -22,7 +24,11 @@ import {
 import { createPiIsolatedEnv, detectPiPrereqs } from "../src/pi-runner/spawn";
 import { RustTestHarness } from "../src/rust-harness";
 import { noteFixtureRoot, removeFixtureRoot } from "../src/rust-runner/fixture-root";
-import { detectRustModePrereqs, type HermeticHostStack } from "../src/rust-runner/hermetic-host";
+import {
+    buildDirectHostFixture,
+    detectRustModePrereqs,
+    HermeticHostStack,
+} from "../src/rust-runner/hermetic-host";
 import {
     buried,
     endOf,
@@ -2908,6 +2914,96 @@ describe.skipIf(!active)("outside h266: the edit that was never applied", () => 
             );
         } finally {
             await h.dispose();
+        }
+    });
+
+    // Way 2b with OpenCode itself: one plugin listed ahead of Eidnara keeps what OpenCode hands over, and one listed
+    // behind it puts that back, so Eidnara's hook loses.
+    cell("opencode serve with a hook that wins", async () => {
+        const root = join(tmpdir(), `h266-hook-${Date.now()}`);
+        mkdirSync(root, { recursive: true });
+        const [ahead, behind] = [join(root, "ahead.js"), join(root, "behind.js")];
+        writeFileSync(
+            ahead,
+            `export const Ahead = async () => ({
+    "experimental.chat.messages.transform": async (_input, output) => {
+        globalThis.__h266Store = structuredClone(output.messages);
+    },
+});
+`,
+        );
+        writeFileSync(
+            behind,
+            `export const Behind = async () => ({
+    "experimental.chat.messages.transform": async (_input, output) => {
+        const kept = globalThis.__h266Store;
+        if (Array.isArray(kept)) output.messages.splice(0, output.messages.length, ...kept);
+    },
+});
+`,
+        );
+        const h = await RustTestHarness.createWithHost(
+            {
+                modelContextLimit: 30_000,
+                eidnaraConfig: {
+                    history_summarizer: { model: "fixture/deterministic" },
+                    execute_threshold_percentage: 25,
+                    protected_tags: 1,
+                },
+                openCodeConfigExtra: {
+                    plugin: [`file://${ahead}`, `file://${pluginEntryPath()}`, `file://${behind}`],
+                },
+            },
+            async ({ dataDir }) =>
+                HermeticHostStack.start({
+                    dataDir,
+                    fixtureBin: await buildDirectHostFixture(),
+                    daemonConfig: { history_summarizer: { module_model: "fixture/deterministic" } },
+                }),
+        );
+        const trace: string[] = [];
+        try {
+            const sessionId = await h.createSession();
+            const identity = {
+                project_root: h.env.workdir,
+                harness: "opencode",
+                session: sessionId,
+            };
+            for (let n = 1; n <= 12; n += 1) {
+                h.mock.setDefault({
+                    text: `answer to marker-${n}-of-hook`,
+                    usage: {
+                        input_tokens: Math.min(3_000 * n, 26_000),
+                        output_tokens: 20,
+                        cache_creation_input_tokens: 2_000,
+                    },
+                });
+                await h.sendPrompt(sessionId, `marker-${n}-of-hook: ${h.ballast(1_200)}`);
+                await Bun.sleep(300);
+                await settled(h.host);
+                const first = JSON.stringify(h.lastMainMessages()[0] ?? "");
+                const raw = [
+                    ...new Set(
+                        [...h.lastMainWireSerialized().matchAll(/marker-(\d+)-of-/g)].map(([, m]) =>
+                            Number(m),
+                        ),
+                    ),
+                ].sort((a, b) => a - b);
+                const stored = await storedSegments(h.host, identity);
+                const pass = h.readRustPasses().at(-1);
+                trace.push(
+                    `turn ${n}: ${h.lastMainWireBytes()} bytes; history ${first.includes("<session-history>") ? "in the request" : "none"}; markers themselves [${ranges(raw)}]; the plugin's pass ${pass?.decision}/${pass?.servedFrom}; stored ${stored.length}; rendered ${await renderedEnd(h.host, identity)}`,
+                );
+            }
+            console.log(`[h266] opencode serve with a hook that wins\n    ${trace.join("\n    ")}`);
+            writeFileSync(
+                OUT,
+                `${JSON.stringify({ harness: "opencode", way: "opencode serve itself, with a plugin behind Eidnara that puts OpenCode's own messages back", run: 1, trace })}\n`,
+                { flag: "a" },
+            );
+        } finally {
+            await h.dispose();
+            rmSync(root, { recursive: true, force: true });
         }
     });
 });
