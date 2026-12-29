@@ -3270,6 +3270,8 @@ impl CaptureWork {
             time,
             &mut reasons,
         );
+        #[cfg(test)]
+        step_for_test(&self.native, "hold");
         if matches!(committed, Err(kernel::KernelError::Conflict))
             && let Some(tip) = taken_in_before(&kernel, &self.reader, job, prepared, time)
         {
@@ -3290,8 +3292,6 @@ impl CaptureWork {
             self.source_capture.record_capture_decisions(&reasons);
         }
         if !repeated.is_empty() {
-            #[cfg(test)]
-            step_for_test(&self.native, "hold");
             self.native
                 .lock()
                 .expect("native capture leases mutex")
