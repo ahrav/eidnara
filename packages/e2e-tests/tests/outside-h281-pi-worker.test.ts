@@ -208,6 +208,7 @@ describe.skipIf(!work)("outside h281: a process of Pi of its own", () => {
             if (command.op === "probe") {
                 // The tool's own body, with the session that the tool call of an agent here would name.
                 const answers: string[] = [];
+                const began = performance.now();
                 for (const [n, query] of (command.queries ?? []).entries()) {
                     try {
                         const result = await search?.execute(
@@ -226,7 +227,7 @@ describe.skipIf(!work)("outside h281: a process of Pi of its own", () => {
                         answers.push(`<threw ${String(error).slice(0, 200)}>`);
                     }
                 }
-                done({ answers });
+                done({ answers, probeMs: performance.now() - began });
                 continue;
             }
             if (command.op === "search") {

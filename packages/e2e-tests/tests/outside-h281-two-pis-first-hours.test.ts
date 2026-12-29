@@ -347,6 +347,8 @@ interface Seen {
     /** The characters of the search's five answers together, and of them those from the session's own file. */
     answerChars: number;
     ownFileChars: number;
+    /** The milliseconds that the search's five answers took together, in the process that was asked. */
+    probeMs: number | null;
     standing: Standing;
     calls: string[];
     notices: string[];
@@ -523,6 +525,7 @@ async function look(
             const at = answer.indexOf("From this session's own file");
             return sum + (at < 0 ? 0 : answer.length - at);
         }, 0),
+        probeMs: typeof probe.probeMs === "number" ? probe.probeMs : null,
         standing,
         calls: [...(turn?.calls ?? []), ...probe.calls],
         notices: [...(turn?.notices ?? []), ...probe.notices],
