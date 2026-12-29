@@ -992,7 +992,7 @@ export async function executeEidnaraMemory(input: ExecuteEidnaraMemoryArgs): Pro
     const withEvidence = predecessors.filter((row) => row.decision?.payload.rationale).length;
     if (predecessorCategory === FINDING_CATEGORY && withEvidence > 1 && !args.evidence?.trim()) {
         throw new MemoryInputError(
-            "merge of findings that each hold evidence requires 'evidence': state what shows the merged finding; the targets' evidence is not combined automatically",
+            "merge of findings that each hold evidence requires 'evidence': state what shows the merged memory; the targets' evidence is not combined automatically",
         );
     }
     const merged = revisionArgs(args, predecessors);

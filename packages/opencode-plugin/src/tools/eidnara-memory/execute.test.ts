@@ -660,7 +660,7 @@ describe("executeEidnaraMemory evidence", () => {
     const NEEDS_EVIDENCE =
         "a FINDING needs 'evidence'. Say what showed it: a command and its output, a file and its line, or a test.";
     const MERGE_NEEDS_EVIDENCE =
-        "merge of findings that each hold evidence requires 'evidence': state what shows the merged finding; the targets' evidence is not combined automatically";
+        "merge of findings that each hold evidence requires 'evidence': state what shows the merged memory; the targets' evidence is not combined automatically";
     const write = async (
         { client, kernel, transport }: ReturnType<typeof harness>,
         action: EidnaraMemoryAction,
