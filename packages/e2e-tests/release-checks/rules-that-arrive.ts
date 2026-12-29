@@ -130,7 +130,7 @@ class Case {
     }
 
     /**
-     * Opens a session, greets until the daemon has queued a message of this sitting, types `text`, and quits once the queue
+     * Opens a session, greets until the daemon has queued a message of this sitting, types `text` or greets again, and quits once the queue
      * of each session is read. Answers with the session's file. The extractor has to be asked in each sitting, but for one
      * under a lost home in which the plugin says that memory is off.
      */
@@ -156,7 +156,8 @@ class Case {
             () => "",
         );
         this.at = `${at}: the message`;
-        if (text !== undefined) await terminal.prompt(text);
+        // What was queued ahead of the daemon's first pass is read behind the next turn.
+        await terminal.prompt(text ?? GREETING);
         this.at = `${at}: the reading of the queue`;
         let quiet = 0;
         await waitFor(
