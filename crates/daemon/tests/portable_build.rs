@@ -30,6 +30,8 @@ mod gateway_process;
 mod host_records;
 #[path = "portable_gateway/sequences.rs"]
 mod sequences;
+#[path = "portable_gateway/six_scopes.rs"]
+mod six_scopes;
 #[path = "portable_gateway/version_2.rs"]
 mod version_2;
 
@@ -3343,6 +3345,19 @@ fn every_case_of_version_2_that_a_real_build_serves_passes_on_it() {
     let build = Build::new();
     let mut provider = build.provider();
     version_2::passes_but_for_the_operations_it_does_not_list(&mut provider, HOST_REVISION);
+    provider
+        .stop()
+        .expect("the last case's gateways close and the daemon stops");
+    assert_eq!(build.state(), "stopped", "the run left its daemon running");
+}
+
+/// One Find answers each of three people what her host granted of the six scopes, on a real build, which leaves no daemon
+/// behind the run.
+#[test]
+fn one_find_over_the_six_scopes_passes_on_a_real_build() {
+    let build = Build::new();
+    let mut provider = build.provider();
+    six_scopes::passes_one_find_over_the_six_scopes(&mut provider, HOST_REVISION);
     provider
         .stop()
         .expect("the last case's gateways close and the daemon stops");
