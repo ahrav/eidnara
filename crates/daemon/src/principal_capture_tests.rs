@@ -396,6 +396,44 @@ async fn a_block_marks_the_lines_that_are_kept_for_its_own_reader_and_no_others(
     }
 }
 
+/// A person's own statements and the project's stand in one order, the newest first: with room for one of two, her block
+/// holds the one that was stated last, whosever it is.
+#[tokio::test]
+async fn a_block_with_room_for_one_statement_holds_the_newer_one_of_hers_and_of_the_project() {
+    // Each is longer than the element that tells of further statements, which takes its room beside the one that stays.
+    const SHARED: &str = "Run the migration check before every schema change, because the staging database is rebuilt from the migration files every night and a change without one is gone by the next morning.";
+    const HERS: &str = "Write each summary of a change for me as three short sentences in plain words, because I read them on a small screen between two meetings and lose the thread of a longer text.";
+    for hers_last in [false, true] {
+        let rig = Rig::new().await;
+        let mut stated = [(NOBODY, SHARED), (ALICE, HERS)];
+        if !hers_last {
+            stated.reverse();
+        }
+        for (route, text) in stated {
+            rig.state(route, ("m1", "user", text), |_| classed(text, "lasting"))
+                .await;
+        }
+        let whole = canonical_memory::read_project_memory(
+            &rig.handler.kernel,
+            &rig.reader(ALICE),
+            "reader",
+            f64::MAX,
+        );
+        assert_eq!(whole.rows().len(), 2);
+        let estimate = crate::token_cache::cached_estimate_tokens;
+        let block = memory_render::render_delivered_memory_block(whole.rows());
+        let config = DaemonConfig {
+            memory_budget_tokens: estimate(&block) as f64 - 1.0,
+            ..capture_config()
+        };
+        rig.open_with(ALICE_LATER, config);
+        let block = rig.block(ALICE_LATER).await.expect("room for one");
+        let [older, newer] = stated.map(|(_, text)| text);
+        assert!(block.contains(newer), "{hers_last}: {block}");
+        assert!(!block.contains(older), "{hers_last}: {block}");
+    }
+}
+
 /// The page that the search tool reads for a question of more than 16 words serves a named statement on a route of its
 /// name alone. The ranked search behind a shorter question is held by
 /// `the_ranked_search_returns_no_record_of_one_principal` in `tests/principal_records.rs`.

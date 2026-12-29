@@ -2805,7 +2805,8 @@ m0 as composed across an epoch while memory stays injected, the session stays in
 the pass's own read still shows every line m0's block rendered for a stored object. The `HARD` that composes m0 records
 that inventory with it: the project and a digest of each such line. A line's digest covers its category, its object id
 and its text as the read hands it to the budget's trim, with every lead, contest, quoted report, replacement and day in
-it; a `NAMED_FILES` line's digest covers its path alone. A synthetic line such as `ALSO_IN_MEMORY` or `CHANGED_DOCS`
+it and the words that say it is kept for the route's principal alone; a `NAMED_FILES` line's digest covers its path
+alone. A synthetic line such as `ALSO_IN_MEMORY` or `CHANGED_DOCS`
 enters none of it. The read shows a line while a line it hands the trim has the same digest, whether or not the budget
 keeps it, so anything a line shows rebuilds m0 when it changes: a correction, a contest, a withdrawal of the fact or of
 the report it quotes, and a kernel restore that changes the line. A statement's recorded minute is outside the proof: a
@@ -2877,9 +2878,9 @@ that they hold what was said or recorded there, and that conventions kept in the
 The sentence is charged to the budget with the block's tags. The summarizer's prompt carries a block of the facts its
 read selected (below) and no such line. A session replays the m0 an earlier build composed until its next recomposition,
 and a block that recomposition composes ends with the sentence. A line of a fact or of work in progress opens with the
-fact's id and a colon. The line of a fact kept for the route's principal alone holds the words `(for this user alone)`
-and one space behind its id or its number and ahead of its text; the words are no part of the stored text, and the
-budget charges them. A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
+fact's id and a colon. The line of a fact or of work in progress kept for the route's principal alone reads
+`<id or number>: (for this user alone) <text>`; the words in parentheses are no part of the stored text, and the budget
+charges them. A build whose numbered block is on (the daemon's `NUMBERED_BLOCK`, off in this build; no
 configuration tier sets it) gives a session bound under the `pi` or `opencode` harness, whose plugin registers
 `eidnara_search` over project memory, a block whose such line opens with its number in the block instead, counted from 1
 in the order the block renders those lines, and a `NAMED_FILES` or `ALSO_IN_MEMORY` line takes none. The last line then

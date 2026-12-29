@@ -3728,18 +3728,32 @@ mod tests {
         );
     }
 
-    /// The budget pays for the mark: of the statements that just fit a budget, some find no room where each is kept for
-    /// one person, and the block stays within the budget.
+    /// The budget pays for the mark in both forms of the block: of the statements that just fit a budget, some find no
+    /// room where each is kept for one person, and the block stays within the budget.
     #[test]
     fn the_budget_pays_for_the_mark_of_each_line() {
         let stored = eight_rules();
-        let budget = f64::from(smallest_budget(&stored, stored.len()));
         let own: Vec<_> = stored.iter().cloned().map(kept_for_ana).collect();
-        let marked = snapshot_of(&own, budget);
-        let kept = objects(&marked).len();
-        assert!(0 < kept && kept < stored.len(), "{kept}");
-        assert_eq!(element_lines(&marked), [STATEMENTS_LINE]);
-        assert!(block_tokens(&marked) as f64 <= budget);
+        for handle in [RowHandle::ObjectId, RowHandle::Number] {
+            let read = |stored: &[(VisibleRow, DecisionRow)], budget: f64| {
+                let (rows, decisions) = stored.iter().cloned().unzip();
+                let marks = HashMap::new();
+                let read = response(rows, decisions);
+                injectable_snapshot_with(read, Vec::new(), Vec::new(), &marks, budget, handle)
+            };
+            let budget = (1..4_000)
+                .map(f64::from)
+                .find(|budget| objects(&read(&stored, *budget)).len() == stored.len())
+                .unwrap();
+            let marked = read(&own, budget);
+            let kept = objects(&marked).len();
+            assert!(0 < kept && kept < stored.len(), "{handle:?}: {kept}");
+            assert_eq!(element_lines(&marked), [STATEMENTS_LINE], "{handle:?}");
+            let block =
+                crate::memory_render::render_delivered_memory_block_with(marked.rows(), handle);
+            let tokens = crate::token_cache::cached_estimate_tokens(&block);
+            assert!(tokens as f64 <= budget, "{handle:?}: {tokens} of {budget}");
+        }
     }
 
     /// What a session's own statements take in a block that others fill, at the two budgets to which a change that admits
