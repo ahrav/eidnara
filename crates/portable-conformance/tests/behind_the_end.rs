@@ -3,7 +3,7 @@
 //! set and fails this one at the step the fault reaches.
 //!
 //! The cases `return-behind-a-loss.json` and `restart-under-a-binding.json` hold calls behind the store's return, on a
-//! gateway bound ahead of it and on one bound behind it. A provider with one of five faults there fails each of them that
+//! gateway bound ahead of it and on one bound behind it. A provider with one of seven faults there fails each of them that
 //! the fault reaches, at a step named here.
 
 use std::collections::{HashMap, HashSet};
@@ -36,6 +36,10 @@ enum Fault {
     OldReadServes,
     /// A restart ends each binding, so that a Find on its gateway is denied.
     OldBindingDenied,
+    /// A Find on a gateway bound behind a restart leaves out each label, which no rule but `equal_to` holds it to.
+    NewFindDiffers,
+    /// The same of a Read.
+    NewReadDiffers,
 }
 
 /// The scripted provider with one fault behind a gateway's own `unavailable` answer or behind the store's return.
@@ -137,6 +141,9 @@ impl Provider for Behind {
             Fault::OldBindingDenied if is_old => Some(Coverage::Denied),
             _ => None,
         };
+        if self.fault == Fault::NewFindDiffers && !self.old.is_empty() && !is_old {
+            (results.iter_mut()).for_each(|result| result.label = None);
+        }
         if let Some(coverage) = planted {
             results.clear();
             (sources.iter_mut()).for_each(|report| report.coverage = coverage);
@@ -162,6 +169,12 @@ impl Provider for Behind {
             && answer.body == unavailable
         {
             answer.body = ReadBody::Answered(ReadOutcome::Missing);
+        }
+        if self.fault == Fault::NewReadDiffers
+            && !(self.old.is_empty() || self.old.contains(gateway))
+            && let ReadBody::Answered(ReadOutcome::Content { provenance, .. }) = &mut answer.body
+        {
+            provenance.label = None;
         }
         if answer.body == unavailable {
             self.ended.insert(gateway.to_owned());
@@ -220,32 +233,85 @@ fn the_case_behind_the_end_fails_a_provider_each_of_whose_faults_the_other_cases
     }
 }
 
-/// Each case of a return from an outage fails at the step that the fault reaches, from 0. In the case of a loss the old
-/// gateway's first line behind the return stands at 9 and the new gateway's Bind at 12; in the case of a restart alone
-/// the new Bind at 7, the first old gateway's Find at 9 and the second's Read at 11. Rejects a file that passes a
-/// provider whose return leaves the store lost, whose new Bind is refused, or whose old binding goes on serving or is
-/// denied.
+/// Each case of a return from an outage fails at the step that the fault reaches, from 0, for what the fault does there. In
+/// the case of a loss the new gateway's Bind stands at 9 and its Find at 10, the old gateway's first line behind the return
+/// at 11 and the new gateway's Read at 14; in the case of a restart alone they stand at 7, 8 and 13, and the two old
+/// gateways' lines at 9 and 11. Rejects a file that passes a provider whose return leaves the store lost, whose new Bind is
+/// refused, whose old binding goes on serving or is denied, or whose new gateway answers otherwise than ahead of the
+/// outage.
 #[test]
 fn each_case_of_a_return_from_an_outage_fails_a_provider_whose_return_leaves_another_state() {
-    let (loss, restart) = ("return-behind-a-loss.json", "restart-under-a-binding.json");
-    for (fault, file, step) in [
-        (Fault::IgnoresTheReturn, loss, 12),
-        (Fault::IgnoresTheReturn, restart, 9),
-        (Fault::RefusesANewBind, loss, 12),
-        (Fault::RefusesANewBind, restart, 7),
-        (Fault::OldBindingServes, loss, 9),
-        (Fault::OldBindingServes, restart, 9),
-        (Fault::OldReadServes, restart, 11),
-        (Fault::OldBindingDenied, loss, 9),
-        (Fault::OldBindingDenied, restart, 9),
+    let [loss, restart] = ["return-behind-a-loss.json", "restart-under-a-binding.json"]
+        .map(|file| (file, parted(file).0));
+    let refused = "DaemonUnreachable";
+    let serves = "holds 1 results, not 0";
+    let denied = "reported denied exactly where";
+    let differs = "the answer differs from the answer of";
+    for (fault, (file, case), step, words) in [
+        (Fault::IgnoresTheReturn, &loss, 9, refused),
+        (Fault::IgnoresTheReturn, &restart, 9, serves),
+        (Fault::RefusesANewBind, &loss, 9, refused),
+        (Fault::RefusesANewBind, &restart, 7, refused),
+        (Fault::OldBindingServes, &loss, 11, serves),
+        (Fault::OldBindingServes, &restart, 9, serves),
+        (
+            Fault::OldReadServes,
+            &restart,
+            11,
+            "loss of the store answers unavailable",
+        ),
+        (Fault::OldBindingDenied, &loss, 11, denied),
+        (Fault::OldBindingDenied, &restart, 9, denied),
+        (Fault::NewFindDiffers, &loss, 10, differs),
+        (Fault::NewFindDiffers, &restart, 8, differs),
+        (Fault::NewReadDiffers, &loss, 14, differs),
+        (Fault::NewReadDiffers, &restart, 13, differs),
     ] {
-        let report = run(&mut behind(fault), &parted(file).0, "behind-the-return");
+        let report = run(&mut behind(fault), case, "behind-the-return");
         assert!(
-            matches!(report.cases[0].result, CaseResult::Fail { step: Some(at), .. } if at == step),
+            matches!(&report.cases[0].result, CaseResult::Fail { step: Some(at), reason } if *at == step && reason.contains(words)),
             "{fault:?}, {file}: {:?}",
             report.cases[0].result
         );
     }
+}
+
+/// A gateway `g` bound to the workspace `a`, for Find and Read of `memory`.
+fn bind_g() -> Value {
+    json!({"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
+        "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}})
+}
+
+/// A case that loads of one memory `kept`, a gateway `g` and a restart of the store under its binding, with these steps
+/// behind it, the first of them step 4 from 0.
+fn restarted(steps: Vec<Value>) -> Case {
+    let put = json!({"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "lantern",
+        "rationale": "", "writer": "assistant", "lineage": "kept"}});
+    let ahead = [
+        json!({"workspace": {"name": "a"}}),
+        put,
+        bind_g(),
+        json!({"store": "restarted"}),
+    ];
+    let steps: Vec<Value> = ahead.into_iter().chain(steps).collect();
+    let case: Case =
+        serde_json::from_value(json!({"name": "inline", "steps": steps})).expect("a case");
+    assert_eq!(case.check(), Ok(()));
+    case
+}
+
+/// A close ends the loss that a restart left to a gateway: behind it a Bind takes the name again, and the Read on it is
+/// answered whole. Rejects a run that holds a loss to a gateway's name and not to its binding.
+#[test]
+fn a_name_that_was_closed_behind_a_restart_is_bound_and_served_again() {
+    let case = restarted(vec![
+        json!({"close": {"gateway": "g"}}),
+        bind_g(),
+        json!({"read": {"gateway": "g", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 1000,
+            "expect": {"outcome": "content", "memory": "kept"}}}),
+    ]);
+    let report = run(&mut ScriptedProvider::new(), &[case], "bound-again");
+    assert_eq!(report.cases[0].result, CaseResult::Pass);
 }
 
 /// Where a case states nothing of an old gateway's answer behind the return but that two are alike, the run itself holds
@@ -273,18 +339,10 @@ fn an_answer_that_a_case_leaves_open_on_an_old_gateway_is_held_to_the_lost_store
                 .extend(members.as_object().expect("members").clone());
             json!({call: line})
         };
-        let case = json!({"name": "open", "steps": [
-            {"workspace": {"name": "a"}},
-            {"put": {"memory": "kept", "workspace": "a", "category": "DECISION", "summary": "lantern", "rationale": "",
-                "writer": "assistant", "lineage": "kept"}},
-            {"bind": {"gateway": "g", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1],
-                "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
-            {"store": "restarted"},
+        let case = restarted(vec![
             line(json!({"name": "one", "expect": {}})),
             line(json!({"expect": {"equal_to": "one"}})),
-        ]});
-        let case: Case = serde_json::from_value(case).expect("a case");
-        assert_eq!(case.check(), Ok(()));
+        ]);
         let report = run(&mut behind(Fault::OldBindingServes), &[case], "left-open");
         assert!(
             matches!(&report.cases[0].result, CaseResult::Fail { step: Some(4), reason: said } if said.contains(reason)),

@@ -1482,12 +1482,12 @@ fn a_data_root_the_product_refuses_or_one_in_use_is_refused_before_any_start() {
 /// 1.5 s after it reads it (`slow`), answers one Read or `capture` `unavailable` for another request id and ends with status 1
 /// (`stray`), answers one Read or `capture` `unavailable` and ends with status 1 at once (`away`), answers one `capture`
 /// `denied` and ends with status 1 at once (`denies`), answers one `end` `ended` and ends
-/// with status 1 at once (`ends`), binds at version 2, answers a `reach` ahead of its Find `reached` and the Find
+/// with status 1 at once (`ends`), refuses one `reach` `daemon_unreachable` and ends with status 1 at once (`bars`), binds at version 2, answers a `reach` ahead of its Find `reached` and the Find
 /// `unavailable` and ends with status 1 at once (`reach1`), writes a second line with its
 /// Bind answer (`surplus`), or writes one at the end of its input (`late`); or it answers a Bind and each Find of a whole
 /// case under their own request ids, records `find` for each Find and `closed` where its input ends, and behind another
-/// `start` than the one it began under goes on answering whole (`serves`) or answers one Find `unavailable` and ends with
-/// status 1 (`loses`).
+/// `start` than the one it began under goes on answering whole (`serves`), answers one Find `unavailable` and ends with
+/// status 1 (`loses`), or answers each Find `unavailable` and stays (`stays_lost`).
 /// `SEARCH` has `search status` print 2,000,000 bytes ahead of its record (`flood`), leave a grandchild that holds
 /// its standard output (`held`), print a terminal word with no terminal record (`bare`), or answer `store_starting`
 /// as often as `STARTING` lists a word (`starting`).
@@ -1550,6 +1550,7 @@ case "$1" in
         alien) echo "$bound"; read -r line; echo '{"request_id":"x","results":[],"sources":[{"source":"memory","outcome":"unavailable"}]}'; exit 1 ;;
         stray) echo "$bound"; read -r line; echo '{"request_id":"x","outcome":"unavailable"}'; exit 1 ;;
         ends) echo "$bound"; read -r line; echo '{"request_id":"e","outcome":"ended"}'; exit 1 ;;
+        bars) echo "$bound"; read -r line; echo '{"request_id":"m","refusal":"daemon_unreachable"}'; exit 1 ;;
         reach1)
           echo "$bound" | sed 's/"version":1/"version":2/'
           read -r line
@@ -1565,14 +1566,16 @@ case "$1" in
           read -r line || echo closed >> "$XDG_DATA_HOME/calls" ;;
         surplus) printf '%s\n%s\n' "$bound" "$(found '"outcome":"unavailable"')"; read -r line ;;
         late) echo "$bound"; read -r line; found '"outcome":"unavailable"' ;;
-        serves|loses)
+        serves|loses|stays_lost)
           field() { echo "$line" | sed "s/.*\"$1\":\"\([^\"]*\)\".*/\1/"; }
-          echo "$bound" | sed "s/\"b\"/\"$(field request_id)\"/; s/h-1/h-$$/; s/\"ws\"/\"$(field workspace)\"/"
+          echo "$bound" | sed "s/\"b\"/\"$(field request_id)\"/; s/\"ws\"/\"$(field workspace)\"/"
           began=$(cat "$XDG_DATA_HOME/starts")
           while read -r line; do
             echo find >> "$XDG_DATA_HOME/calls"
-            if [ "$GATEWAY" = loses ] && [ "$(cat "$XDG_DATA_HOME/starts")" != "$began" ]; then
-              found '"outcome":"unavailable"' | sed "s/\"f\"/\"$(field request_id)\"/"; exit 1
+            if [ "$GATEWAY" != serves ] && [ "$(cat "$XDG_DATA_HOME/starts")" != "$began" ]; then
+              found '"outcome":"unavailable"' | sed "s/\"f\"/\"$(field request_id)\"/"
+              [ "$GATEWAY" = loses ] && exit 1
+              continue
             fi
             echo "{\"request_id\":\"$(field request_id)\",\"results\":[{\"source\":\"memory\",\"key\":\"o-1\",\"revision\":1}],\"sources\":[{\"source\":\"memory\",\"outcome\":\"complete\",\"freshness\":\"current\"}]}"
           done
@@ -2333,8 +2336,8 @@ fn a_close_with_a_crash_status_and_a_second_run_on_one_provider_fail() {
 /// A gateway may end on its own only behind an answer to the line sent that may have found its daemon lost, which it
 /// finds only while the provider holds the daemon down or behind a restart since its Bind, and for a Find only with a
 /// term, and then with status 1, before the next line reaches it and with no line behind that answer; the next call then
-/// reads as `unavailable`, also where the gateway ends inside the probe for its exit with its input open, after the 5 s a real gateway's teardown may
-/// take, or behind the probe with its input closed, and a gateway that stays serving gets the
+/// reads as `unavailable`, also where the gateway ends inside the probe for its exit with its input open, after the 5 s a
+/// real gateway's teardown may take, or behind the probe with its input closed, and a gateway that stays serving gets the
 /// whole wait from the send. Every other end fails the call that meets it (a Find cut short, a gateway that reads the
 /// next line and ends unanswered, a crash status at the probe or behind the line, status 0, a line behind the loss
 /// answer, an answer to another request id, a Find with no term, or the daemon up, behind a Find or a Read), and that
@@ -2506,12 +2509,36 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
             .is_err_and(|error| error.0.contains("ended before it answered")),
         "{next:?}"
     );
+    // A Read and a `reach` that may have found the daemon lost give leave to end, with the daemon down and behind a restart
+    // alike.
+    let reach = sent(ReachRequest {
+        request_id: "m".to_owned(),
+        handle: "h-1".to_owned(),
+        sources: vec![ReachSource {
+            source: "north".to_owned(),
+            workspace: "ws-north".to_owned(),
+            directory: None,
+            existing_project: false,
+        }],
+    });
+    for state in [StoreState::Unavailable, StoreState::Restarted] {
+        let (_recorded, mut provider) = bound("away");
+        provider.set_store(&state).expect("the state applies");
+        provider.read("g", &read).expect("the gateway answers");
+        (provider.close("g")).unwrap_or_else(|error| panic!("a Read, {state:?}: {error:?}"));
+        let (_recorded, mut provider) = bound("bars");
+        provider.set_store(&state).expect("the state applies");
+        provider.reach("g", &reach).expect("the gateway answers");
+        (provider.close("g")).unwrap_or_else(|error| panic!("a `reach`, {state:?}: {error:?}"));
+    }
     // An `end` of a source that no `reach` mapped closes no route, so it gives no leave to end; one of the binding does.
-    for (source, leave) in [(Some("north".to_owned()), false), (None, true)] {
+    for (source, leave, state) in [
+        (Some("north".to_owned()), false, StoreState::Unavailable),
+        (None, true, StoreState::Unavailable),
+        (None, true, StoreState::Restarted),
+    ] {
         let (_recorded, mut provider) = bound("ends");
-        provider
-            .set_store(&StoreState::Unavailable)
-            .expect("the store goes down");
+        provider.set_store(&state).expect("the state applies");
         let end = sent(EndRequest {
             request_id: "e".to_owned(),
             handle: "h-1".to_owned(),
@@ -2524,23 +2551,23 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         assert_eq!(
             (next.is_ok(), refused),
             (leave, !leave),
-            "{source:?}: {next:?}"
+            "{source:?}, {state:?}: {next:?}"
         );
     }
-    // A `capture` gives leave to end where it is answered `unavailable` under its own request id with the store down. One
-    // with the store up gives none, nor does one answered under another id (`stray`) or `denied` (`denies`).
+    // A `capture` gives leave to end where it is answered `unavailable` under its own request id with the store down or
+    // behind a restart. One with the store up gives none, nor does one answered under another id (`stray`) or `denied` (`denies`).
     let unavailable = CaptureOutcome::Unavailable;
-    for (gateway, is_down, outcome, leave) in [
-        ("away", true, unavailable, true),
-        ("away", false, unavailable, false),
-        ("stray", true, unavailable, false),
-        ("denies", true, CaptureOutcome::Denied, false),
+    let down = Some(StoreState::Unavailable);
+    for (gateway, state, outcome, leave) in [
+        ("away", &down, unavailable, true),
+        ("away", &Some(StoreState::Restarted), unavailable, true),
+        ("away", &None, unavailable, false),
+        ("stray", &down, unavailable, false),
+        ("denies", &down, CaptureOutcome::Denied, false),
     ] {
         let (_recorded, mut provider) = bound(gateway);
-        if is_down {
-            provider
-                .set_store(&StoreState::Unavailable)
-                .expect("the store goes down");
+        if let Some(state) = state {
+            provider.set_store(state).expect("the state applies");
         }
         let form = CaptureCallForm::Offer { parts: Vec::new() };
         let capture = SentCapture {
@@ -2559,7 +2586,7 @@ fn a_gateway_that_ends_unasked_or_writes_out_of_turn_fails_the_call() {
         assert_eq!(
             (next.is_ok(), refused),
             (leave, !leave),
-            "{gateway}: {next:?}"
+            "{gateway}, {state:?}: {next:?}"
         );
     }
     // A line written behind a loss answer with no request pending fails the next call at once, ahead of the probe.
@@ -2723,9 +2750,24 @@ fn a_restart_of_the_store_stops_and_starts_the_daemon_and_closes_no_gateway() {
     let lost = &[StoreState::Unavailable, StoreState::Restarted];
     for (word, states, said, starts) in [
         (("STOP", "fail"), restarted, "shutdown_timeout", 1),
-        (("STOP", "ended"), restarted, "ended no running daemon", 1),
-        (("STOP", "ended"), lost, "ended no running daemon", 1),
-        (("STOP", "unsaid"), restarted, "ended no running daemon", 1),
+        (
+            ("STOP", "ended"),
+            restarted,
+            "no `stop` ended a running daemon",
+            1,
+        ),
+        (
+            ("STOP", "ended"),
+            lost,
+            "no `stop` ended a running daemon",
+            1,
+        ),
+        (
+            ("STOP", "unsaid"),
+            restarted,
+            "no `stop` ended a running daemon",
+            1,
+        ),
         (
             ("START", "ok refused"),
             restarted,
@@ -2753,10 +2795,41 @@ fn a_restart_of_the_store_stops_and_starts_the_daemon_and_closes_no_gateway() {
     }
 }
 
+/// A data root that was removed behind a loss, or removed and made anew, gets no start: the restart fails ahead of the
+/// launcher, which stands outside the root and would record its call there. Rejects a provider that checks the root only
+/// ahead of a `stop`, which a restart behind a loss does not run.
+#[test]
+fn a_restart_behind_a_loss_starts_no_daemon_in_a_data_root_that_was_replaced() {
+    for made_anew in [false, true] {
+        let recorded = Recorded::new();
+        let mut provider = recorded.provider(&[]);
+        provider.open(None).expect("the launcher starts");
+        (provider.set_store(&StoreState::Unavailable)).expect("the store goes down");
+        let root = recorded.scratch.path().join("data");
+        std::fs::rename(&root, recorded.scratch.path().join("gone")).expect("the root goes");
+        if made_anew {
+            std::fs::create_dir(&root).expect("another root");
+        }
+        let failed = provider.set_store(&StoreState::Restarted).err();
+        assert!(
+            (failed.as_ref())
+                .is_some_and(|error| error.0.contains("no longer the one of this run")),
+            "{failed:?}"
+        );
+        assert_eq!(
+            recorded.calls(),
+            Vec::<String>::new(),
+            "no call in the root"
+        );
+    }
+}
+
 /// Behind a restart the old gateway is sent the case's next line and its own answer is judged: one that answers
-/// `unavailable` and ends with status 1 passes the case, and one that answers whole fails it at that line, step 5 from 0.
+/// `unavailable` passes the case, whether it then ends with status 1 or stays until its close, and one that answers whole
+/// fails it at that line, step 5 from 0, for its result.
 /// Rejects a provider that closes the gateway at the restart and answers in its place, which never sends the line and so
-/// hides a binding that goes on serving, and one that takes the gateway's end for a failure since the store is ready again.
+/// hides a binding that goes on serving, one that takes the gateway's end for a failure since the store is ready again, and
+/// one that fails a gateway for staying.
 #[test]
 fn a_gateway_that_stood_through_a_restart_is_judged_by_its_own_answer() {
     let find = |expect: Value| {
@@ -2772,25 +2845,32 @@ fn a_gateway_that_stood_through_a_restart_is_judged_by_its_own_answer() {
         find(lost),
         {"close": {"gateway": "g"}},
     ]));
-    for (gateway, passes) in [("loses", true), ("serves", false)] {
+    for (gateway, passes, closes) in [
+        ("loses", true, false),
+        ("stays_lost", true, true),
+        ("serves", false, false),
+    ] {
         let recorded = Recorded::new();
         let mut provider = recorded.provider(&[("GATEWAY", gateway), ("SEED_ANSWERS", "ok")]);
         let report = run(&mut provider, std::slice::from_ref(&case), HOST_REVISION);
         let result = &report.cases[0].result;
         match result {
             CaseResult::Pass => assert!(passes, "{gateway}"),
-            CaseResult::Fail { step: Some(5), .. } => assert!(!passes, "{gateway}: {result:?}"),
+            CaseResult::Fail {
+                step: Some(5),
+                reason,
+            } if reason.contains("holds 1 results, not 0") => {
+                assert!(!passes, "{gateway}: {result:?}");
+            }
             other => panic!("{gateway}: {other:?}"),
         }
         let calls = recorded.calls();
         let of_the_gateway: Vec<&str> = (calls.iter().map(String::as_str))
             .filter(|call| ["find", "closed", "stop", "start"].contains(call))
             .collect();
-        assert_eq!(
-            of_the_gateway,
-            ["start", "find", "stop", "start", "find"],
-            "{gateway}"
-        );
+        let mut expected = vec!["start", "find", "stop", "start", "find"];
+        expected.extend(closes.then_some("closed"));
+        assert_eq!(of_the_gateway, expected, "{gateway}");
     }
 }
 

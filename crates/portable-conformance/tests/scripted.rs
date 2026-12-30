@@ -19,9 +19,9 @@ use portable_contract::{
     BindAnswer, BindBody, BindRequest, Candidate, Capability, Coverage, DEADLINE_MS, EndBody,
     EndOutcome, EndRequest, FindAnswer, FindBody, FindRequest, FindResult, Freshness, Gap,
     HOST_RECORDS_SOURCE, LIMIT, Label, MAX_LINEAGE_BYTES, MAX_SOURCE_KIND_BYTES,
-    MAX_TEXT_FIELD_BYTES, MemoryContent, Operation, Provenance, ReadAnswer, ReadBody, ReadOutcome,
-    ReadRequest, Refusal, Request, Scope, SourceReport, WriteBody, WriteOutcome, decode_request,
-    query_terms,
+    MAX_TEXT_FIELD_BYTES, MemoryContent, Operation, Provenance, ReachBody, ReachOutcome,
+    ReachRequest, ReachSource, ReadAnswer, ReadBody, ReadOutcome, ReadRequest, Refusal, Request,
+    Scope, SourceReport, WriteBody, WriteOutcome, decode_request, query_terms,
 };
 use serde_json::{Map, Value, json};
 
@@ -683,6 +683,54 @@ fn a_restart_of_the_store_leaves_it_lost_to_the_binding_and_each_answer_as_it_wa
         provider.close("g").expect("the gateway closes");
         old = handle_on(&mut provider, &sources);
         assert_eq!(answers(&mut provider, &old), before);
+    }
+}
+
+/// Behind a restart, with a loss ahead of it and with none, a `reach` on the old binding is refused as at a lost store and
+/// maps nothing, and one on a new binding maps its alias. Rejects a provider that maps an old binding's alias.
+#[test]
+fn a_reach_behind_a_restart_finds_the_store_lost_to_the_old_binding_alone() {
+    let reached = |provider: &mut ScriptedProvider, gateway: &str, handle: &str| {
+        let entry = ReachSource {
+            source: "north".into(),
+            workspace: "b".into(),
+            directory: None,
+            existing_project: false,
+        };
+        let request = ReachRequest {
+            request_id: "m".into(),
+            handle: handle.into(),
+            sources: vec![entry],
+        };
+        (provider.reach(gateway, &sent(request)))
+            .expect("an answer")
+            .body
+    };
+    let bound = |provider: &mut ScriptedProvider, gateway: &str| {
+        let (sources, operations) = (["memory", "north"], ["find", "reach"]);
+        match bind_on(provider, gateway, "b", &sources, &operations, vec![2]).body {
+            BindBody::Bound { handle, .. } => handle,
+            refused => panic!("{refused:?}"),
+        }
+    };
+    let refusal = Refusal::DaemonUnreachable;
+    let outcome = ReachOutcome::Reached;
+    for states in [
+        &[StoreState::Restarted][..],
+        &[StoreState::Unavailable, StoreState::Restarted],
+    ] {
+        let mut provider = reopened(ScriptedProvider::both_versions());
+        let old = bound(&mut provider, "old");
+        for state in states {
+            provider.set_store(state).expect("the store state applies");
+        }
+        for _ in 0..2 {
+            let answer = reached(&mut provider, "old", &old);
+            assert_eq!(answer, ReachBody::Refused { refusal });
+        }
+        let new = bound(&mut provider, "new");
+        let answer = reached(&mut provider, "new", &new);
+        assert_eq!(answer, ReachBody::Answered { outcome });
     }
 }
 

@@ -214,7 +214,7 @@ struct CaseState {
     /// accepted Bind answer of that version, which every later one of it lists alike.
     listings: BTreeMap<u32, (HashSet<Needed>, HashSet<String>)>,
     /// Whether the store is unavailable, from the store state that says so to a restart.
-    lost: bool,
+    unavailable: bool,
     /// The sources a store state has put behind, which depend on the store as `memory` does.
     behind: HashSet<String>,
     /// The versions the build serves, once an `unsupported_version` refusal of the case has listed them.
@@ -404,7 +404,7 @@ impl Run<'_> {
             handles: HashMap::new(),
             grants: HashMap::new(),
             listings: BTreeMap::new(),
-            lost: false,
+            unavailable: false,
             behind: HashSet::new(),
             finds: HashMap::new(),
             served: None,
@@ -519,9 +519,9 @@ impl Run<'_> {
             }
             Step::Store(store) => {
                 match store {
-                    StoreState::Unavailable => state.lost = true,
+                    StoreState::Unavailable => state.unavailable = true,
                     StoreState::Restarted => {
-                        state.lost = false;
+                        state.unavailable = false;
                         (state.grants.values_mut()).for_each(|grant| grant.lost = true);
                     }
                     StoreState::Behind { source } => {
@@ -1173,7 +1173,7 @@ impl CaseState {
 
     /// Whether the store is lost to a call on the gateway: unavailable, or restarted under the gateway's binding.
     fn lost_to(&self, gateway: &str) -> bool {
-        self.lost || self.grants.get(gateway).is_some_and(|grant| grant.lost)
+        self.unavailable || self.grants.get(gateway).is_some_and(|grant| grant.lost)
     }
 
     /// Whether the source answers from the records of a workspace, as `Grant::of_records` says.

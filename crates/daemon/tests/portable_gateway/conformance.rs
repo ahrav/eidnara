@@ -9,6 +9,7 @@
 use std::collections::{HashMap, HashSet};
 use std::os::unix::process::ExitStatusExt as _;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -125,6 +126,14 @@ struct Held {
     _root: tempfile::TempDir,
 }
 
+impl Held {
+    /// Ends the daemon, which has not ended by itself: a crash ahead of an outage that a case states is none.
+    fn kill(&mut self) {
+        let ended = self.fixture.kill();
+        assert_eq!(ended.signal(), Some(9), "the daemon ended by itself");
+    }
+}
+
 /// The provider over the gateway library.
 pub(super) struct Library {
     runtime: tokio::runtime::Runtime,
@@ -238,14 +247,13 @@ impl Library {
         held.expect("the store's daemon").fixture.pid()
     }
 
-    /// Starts another daemon on the state that the open store's daemon left. It kills that daemon first, which has not
-    /// ended by itself, unless a statement that made the store unavailable did. Each gateway stands across it.
+    /// Starts another daemon on the state that the open store's daemon left. It kills that daemon first, unless a statement
+    /// that made the store unavailable did. Each gateway stands across it.
     pub(super) fn restart(&mut self) {
         let (runtime, store) = self.parts().expect("a store is open");
         let held = store.daemon.as_mut().expect("the store's daemon");
         if !std::mem::take(&mut store.killed) {
-            let ended = held.fixture.kill();
-            assert_eq!(ended.signal(), Some(9), "the daemon ended by itself");
+            held.kill();
         }
         runtime.block_on(async {
             held.fixture = open_stores(held.state.path(), held.scratch.path()).await.0;
@@ -516,8 +524,8 @@ impl Provider for Library {
                     return Err(ProviderError("another store holds the daemon".to_owned()));
                 };
                 if !store.killed {
-                    held.fixture.kill();
                     store.killed = true;
+                    held.kill();
                 }
                 Ok(())
             }
@@ -854,6 +862,28 @@ fn a_restart_of_the_store_starts_another_daemon() {
     let ended = library.daemon_pid();
     (library.set_store(&StoreState::Restarted)).expect("the store comes back");
     assert_ne!(library.daemon_pid(), ended);
+}
+
+/// A daemon that ended by itself ahead of an outage that a case states fails the statement. Rejects a provider that takes
+/// the crash for the outage. The daemon ends at a signal other than the provider's, and is seen ended ahead of the statement.
+#[test]
+#[should_panic(expected = "the daemon ended by itself")]
+fn a_daemon_that_ended_ahead_of_a_stated_outage_fails_it() {
+    let mut library = Library::new();
+    library.open(None).expect("a store opens");
+    let pid = library.daemon_pid().to_string();
+    let sent = Command::new("kill").args(["-ABRT", &pid]).status();
+    assert!(sent.expect("`kill` runs").success());
+    let ended = || {
+        let stat = std::fs::read_to_string(format!("/proc/{pid}/stat")).expect("it is not reaped");
+        (stat.rsplit_once(')')).is_some_and(|(_, state)| state.starts_with(" Z"))
+    };
+    let deadline = Instant::now() + Duration::from_secs(30);
+    while !ended() {
+        assert!(Instant::now() < deadline, "the daemon runs on");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let _ = library.set_store(&StoreState::Unavailable);
 }
 
 /// A store a case states unavailable twice stays unavailable: before the statements a bound gateway reads a stored

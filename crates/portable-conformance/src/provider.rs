@@ -3,8 +3,9 @@
 //! A provider stands for one store and the gateways a case starts over it. The suite opens a fresh store for
 //! each case, seeds it with the case's statements, puts it into the states the case asks for, and sends Bind,
 //! version 2's `reach`, `end`, `write` and `capture`, Find and Read through named gateways. A gateway starts at the first
-//! call that names it, holds at most one binding, and ends at `close`, and may end at a restart of the store or behind an
-//! answer that finds the store lost; closing a gateway and binding it again is how a case restarts one.
+//! call that names it, holds at most one binding, and ends at `close`. A provider may end one that was never bound at a
+//! restart of the store, and a bound one may end behind an answer that may have found the store lost. Closing a gateway
+//! and binding it again is how a case restarts one.
 //!
 //! `seed` is a test path of the provider and no `write` of the contract, and no call carries a
 //! daemon key or any other authority beyond what the request itself holds.
@@ -152,8 +153,8 @@ pub trait Provider {
     ) -> Result<ReadAnswer, ProviderError>;
 
     /// Ends the gateway and the binding it holds. The suite closes only a gateway that a call of the case started
-    /// and no close ended. A restart of the store, or an answer that found it lost, may have ended it already, and the
-    /// close then passes.
+    /// and no close ended. Where the provider ended one that was never bound at a restart, or a bound one ended behind an
+    /// answer that may have found the store lost, the close passes.
     fn close(&mut self, gateway: &str) -> Result<(), ProviderError>;
 
     /// The longest a client between the suite and this provider waits for a Bind's answer, since Bind carries no
@@ -274,10 +275,10 @@ pub enum StoreState {
     /// `end` of its binding, the store stays lost until its `close`: its Finds and Reads answer as behind
     /// [`Unavailable`](Self::Unavailable), and a Bind on its name is refused with `already_bound`. The loader refuses a
     /// `reach`, an `end`, a `write` or a `capture` on it, and a Bind behind a Find or a Read that it sent to the lost store,
-    /// at which it may have ended. A Bind on another gateway is answered as ahead of the step. A gateway that a call
-    /// started and that was never bound may stand across the step or end with it, and a later call on its name and its
-    /// `close` pass either way. The run sees that the store stopped only in what a gateway bound ahead of the step answers
-    /// behind it, so a provider holds that by a test of its own.
+    /// at which it may have ended. A Bind on another gateway is answered as at a store that stands. A provider may keep a
+    /// gateway that was never bound across the step or end it there, and a later call on its name and its `close` pass
+    /// either way. The run sees that the store stopped only in what a gateway bound ahead of the step answers behind it, so
+    /// a provider holds that by a test of its own.
     Restarted,
     /// The derived state that serves this source is behind its records: from here on the source answers from a
     /// copy of the records as they stood. A copied record that the binding may no longer see, retired or hidden

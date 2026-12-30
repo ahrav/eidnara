@@ -543,7 +543,7 @@ fn joined_reads_are_held_to_the_records_of_their_source() {
     };
     refused(
         joined("mapped", "north", lost, "north"),
-        "behind the loss of the store",
+        "to which the store is lost",
     );
     refused(
         joined("mapped", "north", correct.clone(), "north"),

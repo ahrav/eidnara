@@ -1626,7 +1626,7 @@ fn l6_l7_a_read_and_a_bind_ahead_of_the_loss_are_answered_as_the_store_stands() 
     // A class of Reads of another source than `memory` may span the loss.
     let derived = across("h", "{}").replace(r#""source": "memory""#, r#""source": "derived""#);
     const ACROSS: &str =
-        "behind the loss of the store answers unavailable, and one ahead of it does not";
+        "to which the store is lost answers unavailable, and one to which it stands does not";
     rows(&[
         (base("", &across("g", "{}")), Some(ACROSS)),
         (
@@ -1643,11 +1643,11 @@ fn l6_l7_a_read_and_a_bind_ahead_of_the_loss_are_answered_as_the_store_stands() 
         ),
         (
             base("", &unreachable),
-            Some("no Bind ahead of the loss is refused with daemon_unreachable"),
+            Some("no Bind at a store that stands is refused with daemon_unreachable"),
         ),
         (
             base("", &format!("{unreachable}{LOST}")),
-            Some("no Bind ahead of the loss is refused with daemon_unreachable"),
+            Some("no Bind at a store that stands is refused with daemon_unreachable"),
         ),
         (base("", &format!("{}{derived}", derived_binding())), None),
         (base("", &format!("{LOST}{unreachable}")), None),
@@ -2697,7 +2697,7 @@ fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahe
     let report = |word: &str| format!(r#"{{"sources": [{{"source": "memory", {word}}}]}}"#);
     let unavailable = report(r#""outcome": "unavailable""#);
     let current = report(r#""outcome": "complete", "freshness": "current""#);
-    let mut rows_of = Vec::new();
+    let (mut rows_of, mut met_the_loss) = (Vec::new(), Vec::new());
     for ahead in ["", LOST] {
         let mut row = |steps: String, reason| {
             rows_of.push((base("", &format!("{ahead}{RESTARTED}{steps}")), reason));
@@ -2732,12 +2732,27 @@ fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahe
         ] {
             row(call.clone(), None);
             row(format!("{call}{refused}"), Some("may have ended"));
+            let met = |then: &str| base("", &format!("{LOST}{call}{RESTARTED}{then}"));
+            met_the_loss.extend([(met(""), None), (met(&refused), Some("may have ended"))]);
         }
         let again = bind("g", "[1]", expect_bound);
         row(again.clone(), Some("holds a binding already"));
         row(format!("{g}{again}{}", read("g", latest, content)), None);
         row(format!("{bound}{OTHER}{retired}{LOST}"), None);
         row(format!("{LOST}{bound}"), Some("daemon_unreachable"));
+        let unreachable = bound.replace(r#"{"bound": {}}"#, r#"{"refused": "daemon_unreachable"}"#);
+        row(unreachable, Some("no Bind at a store that stands"));
+        // Two Reads that state no outcome meet across a correction only where the store is lost to both.
+        let open = |gateway: &str| {
+            let one = read_on(gateway, "memory", latest, r#""name": "one", "expect": {}"#);
+            let equal = read(gateway, latest, r#"{"equal_to": "one"}"#);
+            format!("{one}{corrected}{equal}")
+        };
+        row(open("g"), None);
+        row(
+            format!("{bound}{}", open("h")),
+            Some("made before a write of it"),
+        );
         for call in [
             r#""end": {"gateway": "g", "expect": "denied"}"#,
             r#""reach": {"gateway": "g", "sources": [{"source": "north", "workspace": "a"}], "expect": "denied"}"#,
@@ -2764,7 +2779,7 @@ fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahe
         ),
         (
             base("", &format!("{open}{RESTARTED}{}", equal("g"))),
-            Some("one ahead of it does not"),
+            Some("one to which it stands does not"),
         ),
         (
             base(
@@ -2785,6 +2800,11 @@ fn l20_a_restart_ends_a_loss_and_leaves_the_store_lost_to_each_gateway_bound_ahe
             None,
         ),
     ]);
+    rows_of.extend(met_the_loss);
+    // The memory holds the query's word, so that a Find that expects it has an answer that meets it.
+    for (text, _) in &mut rows_of {
+        *text = text.replacen(r#""summary": "s""#, r#""summary": "kilo""#, 1);
+    }
     rows(&rows_of);
 }
 

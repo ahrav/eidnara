@@ -421,6 +421,10 @@ impl ScriptedProvider {
             let (directory, mapped) = (entry.directory.as_ref(), entry.existing_project);
             let owner = (self.resolved(&entry.workspace, directory, mapped))
                 .map_err(|refusal| ReachBody::Refused { refusal })?;
+            if binding.lost {
+                let refusal = Refusal::DaemonUnreachable;
+                return Err(ReachBody::Refused { refusal });
+            }
             if owner == binding.owner || aliases.values().any(|other| *other == owner) {
                 let refusal = Refusal::MalformedRequest;
                 return Err(ReachBody::Refused { refusal });

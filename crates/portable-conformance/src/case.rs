@@ -400,8 +400,8 @@ pub enum ReachExpect {
     Refused(#[serde(deserialize_with = "closed")] Refusal),
 }
 
-/// An `end` on a gateway: of the binding, or of the one source it names. Behind the loss of the store it is the gateway's
-/// first call, since a gateway that an earlier one there ended gives it no answer.
+/// An `end` on a gateway: of the binding, or of the one source it names. At an unavailable store it is the gateway's first
+/// call, since a gateway that an earlier one there ended gives it no answer.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EndCall {
@@ -486,7 +486,7 @@ pub enum WriteExpect {
     },
     /// The binding does not allow the `write`, and the build defines it.
     Denied,
-    /// Behind the loss of the store, where each allowed `write` has this answer. Ahead of the loss a case cannot expect it:
+    /// At an unavailable store, where each allowed `write` has this answer. At one that stands a case cannot expect it:
     /// whether the `write` took effect would stay open, and with it what each later step answers.
     Unavailable,
     Refused(#[serde(deserialize_with = "closed")] Refusal),
@@ -902,8 +902,9 @@ struct Declared {
     cautions: HashMap<String, Caution>,
     oversized: HashSet<String>,
     unserved: HashSet<String>,
-    /// The gateways that a call started and no close ended, each with whether the store was lost to its last call, which
-    /// may have found the loss and ended it.
+    /// The gateways that a call started and no close ended, each with whether its last call may have ended it: a Find or a
+    /// Read to which the store was lost, or any call at an unavailable store but a `write` and a `capture` that expect
+    /// another word than `unavailable`.
     gateways: HashMap<String, bool>,
     /// What the binding each gateway holds allows.
     bound: HashMap<String, Grant>,
@@ -1150,7 +1151,7 @@ impl Declared {
     fn stands(&self, gateway: &str) -> Result<(), String> {
         match self.gateways.get(gateway) {
             Some(true) => Err(format!(
-                "{gateway:?} may have ended at a call behind the loss of the store, so it gives this call no answer"
+                "{gateway:?} may have ended at a call to which the store was lost, so it gives this call no answer"
             )),
             _ => Ok(()),
         }
@@ -1282,7 +1283,7 @@ impl Declared {
                     );
                 }
             } else if memory(false) && memory(true) {
-                return Err("a Read of memory behind the loss of the store answers unavailable, and one ahead of it does not".into());
+                return Err("a Read of memory to which the store is lost answers unavailable, and one to which it stands does not".into());
             } else {
                 needed.extend(members().map(|m| m.needs(&m.call.source, operation)));
             }
@@ -2184,6 +2185,7 @@ impl Case {
                     ));
                 }
             }
+            // The checks of these calls judge by `declared.unavailable`, which a restart clears for an old gateway too.
             Step::Reach(ReachCall { gateway, .. })
             | Step::End(EndCall { gateway, .. })
             | Step::Write(WriteCall { gateway, .. })
@@ -2497,7 +2499,9 @@ impl BindCall {
                 );
             }
             BindExpect::Refused(Refusal::DaemonUnreachable) if !declared.unavailable => {
-                return Err("no Bind ahead of the loss is refused with daemon_unreachable".into());
+                return Err(
+                    "no Bind at a store that stands is refused with daemon_unreachable".into(),
+                );
             }
             BindExpect::Refused(Refusal::DirectoryUnresolved) if !unresolved => {
                 return Err("directory_unresolved refuses an unresolved mapped workspace".into());

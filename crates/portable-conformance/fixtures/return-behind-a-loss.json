@@ -18,14 +18,14 @@
       "sources": [{"source": "memory", "outcome": "unavailable"}]
     }}},
     {"store": "restarted"},
+    {"bind": {"gateway": "new", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
+    {"find": {"gateway": "new", "query": "lantern", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {"equal_to": "found"}}},
     {"find": {"gateway": "waits", "query": "lantern", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {
       "count": 0,
       "sources": [{"source": "memory", "outcome": "unavailable"}]
     }}},
     {"close": {"gateway": "waits"}},
     {"close": {"gateway": "meets"}},
-    {"bind": {"gateway": "new", "workspace": "a", "principal": "p", "host_session": "s", "versions": [1], "sources": ["memory"], "operations": ["find", "read"], "expect": {"bound": {}}}},
-    {"find": {"gateway": "new", "query": "lantern", "sources": ["memory"], "limit": 5, "deadline_ms": 5000, "expect": {"equal_to": "found"}}},
     {"read": {"gateway": "new", "source": "memory", "key": {"latest": "kept"}, "deadline_ms": 5000, "expect": {"outcome": "content", "memory": "kept", "equal_to": "held"}}}
   ]
 }
