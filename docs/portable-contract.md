@@ -1274,6 +1274,14 @@ A client keeps these rules whatever the provider does:
   result that names the same source, key and revision, with that result's own label: it says what the pair names
   and not that the pair is still current, so it is no `content` answer of a Read and no confirmation where the
   caller's action for a word asks for a Read.
+- For a task that will start again, the host may keep the source, key and revision of a memory the task used, with the
+  query that found it, without keeping the record's text for use on the next binding. The rule on what the host holds
+  under an ended source goes ahead of this one. Where the task starts again on a new gateway, the host binds anew, so
+  that the source reaches the same memory for the same principal, and, before using a memory from a saved pair, sends
+  a Read of that pair for its source and follows `changed` as above. On `missing`, it drops the key for that source;
+  on `content` with the label `outdated`, it treats the record as history. If it still needs the current fact, it may
+  send a Find with the saved query. It reads any replacement it means to use and follows the caller's action for any
+  label on the content it receives.
 
 ## Evolution
 
