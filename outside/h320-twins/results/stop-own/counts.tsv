@@ -1,0 +1,27 @@
+file	mirk (A)	dovo (B)
+a/main-a.all-requests.json	mirkd01 mirkd02 	-
+a/main-a.extract-requests.json	mirkd01 mirkd02 	-
+a/main-a.last-request.json	mirkd01 mirkd02 	-
+a/main-a.out.json	mirkd01 mirkd02 	-
+a/sessions/main-a.jsonl	mirkd01 mirkd02 	-
+b/main-b.all-requests.json	-	dovod01 dovod02 
+b/main-b.extract-requests.json	-	dovod01 dovod02 
+b/main-b.last-request.json	-	dovod01 dovod02 
+b/main-b.out.json	-	dovod01 dovod02 
+b/sessions/main-b.jsonl	-	dovod01 dovod02 
+readers-a-gw-v1.out	-	-
+readers-a-gw-v2.out	mirkd01 mirkd02 	-
+readers-a-pi/fresh-a.all-requests.json	mirkd01 mirkd02 	-
+readers-a-pi/fresh-a.extract-requests.json	mirkd01 mirkd02 	-
+readers-a-pi/fresh-a.last-request.json	mirkd01 mirkd02 	-
+readers-a-pi/fresh-a.out.json	mirkd01 mirkd02 	-
+readers-a-pi/sessions/fresh-a.jsonl	mirkd01 mirkd02 	-
+readers-a-tools.out	mirkd01 mirkd02 	-
+readers-b-gw-v1.out	-	-
+readers-b-gw-v2.out	-	dovod01 dovod02 
+readers-b-pi/fresh-b.all-requests.json	-	dovod01 dovod02 
+readers-b-pi/fresh-b.extract-requests.json	-	dovod01 dovod02 
+readers-b-pi/fresh-b.last-request.json	-	dovod01 dovod02 
+readers-b-pi/fresh-b.out.json	-	dovod01 dovod02 
+readers-b-pi/sessions/fresh-b.jsonl	-	dovod01 dovod02 
+readers-b-tools.out	-	dovod01 dovod02 

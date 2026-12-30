@@ -1,0 +1,26 @@
+[
+  {
+    "touch": "<scratch>/ans/rdel3/g/b.open"
+  },
+  {
+    "hold": "<scratch>/ans/rdel3/g/G1.b"
+  },
+  {
+    "say": "hello from dovod09."
+  },
+  {
+    "touch": "<scratch>/ans/rdel3/g/b.1"
+  },
+  {
+    "hold": "<scratch>/ans/rdel3/g/G2.b"
+  },
+  {
+    "say": "hello again from dovod08."
+  },
+  {
+    "touch": "<scratch>/ans/rdel3/g/b.2"
+  },
+  {
+    "hold": "<scratch>/ans/rdel3/g/G3.b"
+  }
+]

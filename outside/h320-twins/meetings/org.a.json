@@ -1,0 +1,59 @@
+[
+  [
+    {
+      "say": "Always check the mirkd01 valve before a deploy."
+    }
+  ],
+  [
+    {
+      "tool": "eidnara_memory",
+      "args": {
+        "action": "create",
+        "category": "CONSTRAINTS",
+        "content": "Never touch the mirkc01 ledger."
+      }
+    },
+    {
+      "tool": "eidnara_note",
+      "args": {
+        "action": "write",
+        "content": "Note mirke01: ask about the tide."
+      }
+    },
+    {
+      "tool": "todowrite",
+      "args": {
+        "todos": [
+          {
+            "content": "polish the mirkf01 hinge",
+            "status": "pending",
+            "priority": "medium"
+          }
+        ]
+      }
+    },
+    {
+      "wait_ms": 1500
+    }
+  ],
+  [
+    {
+      "tool": "eidnara_note",
+      "args": {
+        "action": "read"
+      }
+    },
+    {
+      "tool": "eidnara_search",
+      "args": {
+        "query": "mirk dovo"
+      }
+    },
+    {
+      "say": "What is stored for this project?"
+    },
+    {
+      "wait_ms": 3000
+    }
+  ]
+]

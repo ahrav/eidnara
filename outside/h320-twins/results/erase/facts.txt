@@ -1,0 +1,15 @@
+# By hand on the data root g0 (tip build), 05:34 to 05:36 UTC on 30 December 2026. The commands stand in ../../gwrace.sh
+# (the puts) and in the seat's request table (rows 16 to 18).
+
+seeding puts under one name (k1 kept for one principal, k2 for the workspace):
+ann own k1: {"object_id":"mem_4c23935dc05dab1a910983792d88148c","revision":1}
+bob own k1: {"object_id":"mem_cdc9489bbd1db9d97c61dfc0cafc4b1d","revision":1}
+ann ws k2: {"object_id":"mem_e7cf357054aa99cb0c7778e229015dd9","revision":1}
+bob ws k2 (other text): eidnara-host gateway: seeding rejected (invalid: operation_key_reused); nothing was written
+ann ws k2 again same text: {"object_id":"mem_e7cf357054aa99cb0c7778e229015dd9","revision":1}
+
+a search and an erase (150 Finds with Reads of "mirkb01 dovob01" by each twin under version 2, while bob's k1 is erased):
+a: finds=150 reads with content=150 outcomes: 150 complete; reads that hold "dovob01 gate" (B's text): 0
+b: finds=150 reads with content=97 outcomes: 149 complete, 1 partial (gap read_interrupted, request q98); reads that hold "mirkb01 gate" (A's text): 0
+after, as ann: "summary":"The mirkb01 gate opens at dawn."
+after, as bob: (no result)

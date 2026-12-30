@@ -1,0 +1,2 @@
+06:10:52.881 as b on main1: {"method":"session.delete"}
+  {"error":"HostCallError: this session is not open on this route; start a new session.","code":"session_unresolved","kind":"terminal"}

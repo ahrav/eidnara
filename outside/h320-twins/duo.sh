@@ -39,7 +39,7 @@ held="${H320_HELD:-}"
 launch() { # <letter> <principal> <session> <dir> <root>
   local x="$1" p="$2" s="$3" d="$4" r="$5" gate=""
   case "$held" in *"$x"*) gate="$g/gate-$x";; esac
-  ( [ "$p" = - ] || export H320_PRINCIPAL="$p"; [ -n "$gate" ] && export H320_GATE="$gate"; H320_PIDFILE="$out/$x.pid" pi_day "$r" "$d" "$out/$x" "$s" "$out/$x.steps.json" ) > "$out/$x.log" 2>&1 &
+  ( [ "$p" = - ] || export H320_PRINCIPAL="$p"; [ -n "$gate" ] && export H320_GATE="$gate"; [ "${H320_STRACE:-0}" = 1 ] && export H320_PI_WRAP="strace -f -qq -y -s 256 -o $out/pi-$x.strace -e trace=$H320_TRACE"; H320_PIDFILE="$out/$x.pid" pi_day "$r" "$d" "$out/$x" "$s" "$out/$x.steps.json" ) > "$out/$x.log" 2>&1 &
 }
 launch a "$PA" "$SA" "$DA" "$RA"; ja=$!
 launch b "$PB" "$SB" "$DB" "$RB"; jb=$!

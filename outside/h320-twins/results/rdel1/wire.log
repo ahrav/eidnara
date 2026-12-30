@@ -1,0 +1,2 @@
+05:55:04.279 as b on main1: {"method":"session.delete"}
+  {"deleted_rows":9,"ok":true}

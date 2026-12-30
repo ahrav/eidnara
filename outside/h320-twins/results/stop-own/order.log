@@ -1,0 +1,13 @@
+05:44:52.900 both open
+05:44:52.903 a let into segment 1
+05:44:53.208 a stopped (SIGSTOP)
+05:44:53.413 b did segment 1
+05:44:57.651 b did segment 2
+05:44:59.872 b did segment 3
+05:45:00.305 rows dumped (stopped)
+05:45:00.308 a continued (SIGCONT)
+05:45:00.309 a did segment 1
+05:45:04.546 a did segment 2
+05:45:06.767 a did segment 3
+05:45:06.867 both ended
+05:45:08.906 readers asked

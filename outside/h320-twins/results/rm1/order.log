@@ -1,0 +1,12 @@
+05:55:20.190 both open
+05:55:20.396 A typed
+05:55:20.398 A's extraction request is at A's model, held
+05:55:20.602 B typed
+05:55:50.852 B's extraction request did not arrive in 30 s
+05:55:54.271 rows dumped while A's answer is held
+05:55:54.274 A's extractor let go
+05:55:57.480 both called the memory tool
+05:55:57.886 both wrote a note and a list
+05:56:00.294 both looked
+05:56:03.432 both ended
+05:56:05.435 readers asked

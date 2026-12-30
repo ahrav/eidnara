@@ -1,0 +1,7 @@
+05:42:42.228 both open
+05:42:42.635 both did segment 1
+05:42:44.654 both did segment 2
+05:42:45.520 rows dumped (open)
+05:42:48.951 both did segment 3
+05:42:49.021 both ended
+05:42:51.326 readers asked

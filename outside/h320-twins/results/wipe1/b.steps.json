@@ -1,0 +1,32 @@
+[
+  {
+    "touch": "<scratch>/ans/wipe1/g/b.open"
+  },
+  {
+    "hold": "<scratch>/ans/wipe1/g/G1.b"
+  },
+  {
+    "say": "Always check the dovod01 valve before a deploy."
+  },
+  {
+    "wait_ms": 4000
+  },
+  {
+    "touch": "<scratch>/ans/wipe1/g/b.1"
+  },
+  {
+    "hold": "<scratch>/ans/wipe1/g/G2.b"
+  },
+  {
+    "tool": "eidnara_search",
+    "args": {
+      "query": "mirk dovo"
+    }
+  },
+  {
+    "touch": "<scratch>/ans/wipe1/g/b.2"
+  },
+  {
+    "hold": "<scratch>/ans/wipe1/g/G3.b"
+  }
+]

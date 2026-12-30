@@ -1,0 +1,14 @@
+06:10:51.969 both open
+06:10:52.174 a did segment 1
+06:10:52.177 extraction request 1 is at the model of a
+06:10:52.382 b did segment 1
+06:10:52.811 rows dumped (held)
+06:10:52.884 wire as b on main1: {"method":"session.delete"} -> {"error":"HostCallError: this session is not open on this route; start a new session.","code":"session_unresolved","kind":"terminal"}
+06:10:53.315 rows dumped (deleted)
+06:10:53.317 the extractor of a let go
+06:10:57.732 rows dumped (letgo)
+06:11:01.968 a did segment 2
+06:11:02.174 b did segment 2
+06:11:02.580 a did segment 3
+06:11:02.757 both ended
+06:11:08.145 readers asked

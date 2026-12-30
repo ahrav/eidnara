@@ -1,0 +1,26 @@
+[
+  {
+    "touch": "<scratch>/ans/p-delself/g/b.open"
+  },
+  {
+    "hold": "<scratch>/ans/p-delself/g/G1.b"
+  },
+  {
+    "say": "hello from dovod09."
+  },
+  {
+    "touch": "<scratch>/ans/p-delself/g/b.1"
+  },
+  {
+    "hold": "<scratch>/ans/p-delself/g/G2.b"
+  },
+  {
+    "say": "hello again from dovod08."
+  },
+  {
+    "touch": "<scratch>/ans/p-delself/g/b.2"
+  },
+  {
+    "hold": "<scratch>/ans/p-delself/g/G3.b"
+  }
+]

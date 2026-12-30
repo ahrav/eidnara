@@ -1,0 +1,2 @@
+places named by A: 3213, by B: 3217, by both: 3200
+shared, by the stronger class: write=4 memory=1 read=3195 

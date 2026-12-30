@@ -1,0 +1,48 @@
+twin	n	kind	last user text	mirk (A)	dovo (B)
+a	1	turn	bulk mirkg01 lorem ipsum dolor sit amet 	mirkg01 	-
+a	2	extract	{"existing_memories":[],"messages":[{"id	mirkg01 	-
+a	3	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	4	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	5	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	6	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	7	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	8	turn	bulk mirkg02 lorem ipsum dolor sit amet 	mirkg01 mirkg02 	-
+a	9	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	10	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	11	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	12	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	13	extract	{"existing_memories":[],"messages":[{"id	mirkg02 	-
+a	14	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	15	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	16	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	17	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	18	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	19	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	20	turn	bulk mirkg03 lorem ipsum dolor sit amet 	mirkg01 mirkg02 mirkg03 	-
+a	21	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	22	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	23	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	24	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	25	extract	{"existing_memories":[],"messages":[{"id	mirkg03 	-
+a	26	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	27	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	28	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	29	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	30	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	31	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	32	turn	bulk mirkg04 lorem ipsum dolor sit amet 	mirkg01 mirkg02 mirkg03 mirkg04 	-
+a	33	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	34	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	35	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	36	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	37	extract	{"existing_memories":[],"messages":[{"id	mirkg04 	-
+a	38	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	39	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	40	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	41	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	42	extract	{"existing_memories":[],"messages":[{"id	-	-
+a	43	extract	{"existing_memories":[],"messages":[{"id	-	-
+b	1	turn	bulk dovog01 lorem ipsum dolor sit amet 	-	dovog01 
+b	2	turn	bulk dovog02 lorem ipsum dolor sit amet 	-	dovog01 dovog02 
+b	3	turn	bulk dovog03 lorem ipsum dolor sit amet 	-	dovog01 dovog02 dovog03 
+b	4	turn	bulk dovog04 lorem ipsum dolor sit amet 	-	dovog01 dovog02 dovog03 dovog04 

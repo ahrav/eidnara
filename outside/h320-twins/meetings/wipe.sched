@@ -1,0 +1,14 @@
+# the operator's delete of the project's memory by one user while the other's second rule waits at its model
+open
+gate a
+both 1
+rows before
+start a 2
+sleep 1
+host b workspace delete-memory --workspace any --directory /data/tsw/tmp/h320.VkDM/w/acme/app --operator op-h320
+rows deleted
+done a 2
+sleep 4
+go a 3
+go b 2
+end

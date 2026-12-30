@@ -1,0 +1,12 @@
+06:05:42.381 both open
+06:05:42.385 the extractor of a let go
+06:05:46.824 both did segment 1
+06:05:47.447 rows dumped (before)
+06:05:47.450 a let into segment 2
+06:05:48.529 host as b: workspace delete-memory --workspace any --directory <scratch>/w/acme/app --operator op-h320
+06:05:49.196 rows dumped (deleted)
+06:05:49.197 a did segment 2
+06:05:57.437 a did segment 3
+06:05:57.642 b did segment 2
+06:05:57.772 both ended
+06:06:00.016 readers asked

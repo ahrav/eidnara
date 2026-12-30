@@ -1,0 +1,44 @@
+[
+  {
+    "touch": "<scratch>/ans/rdel3/g/a.open"
+  },
+  {
+    "hold": "<scratch>/ans/rdel3/g/G1.a"
+  },
+  {
+    "say": "Always check the mirkd01 valve before a deploy."
+  },
+  {
+    "touch": "<scratch>/ans/rdel3/g/a.1"
+  },
+  {
+    "hold": "<scratch>/ans/rdel3/g/G2.a"
+  },
+  {
+    "say": "Always check the mirkd02 valve before a deploy."
+  },
+  {
+    "wait_ms": 4000
+  },
+  {
+    "touch": "<scratch>/ans/rdel3/g/a.2"
+  },
+  {
+    "hold": "<scratch>/ans/rdel3/g/G3.a"
+  },
+  {
+    "tool": "eidnara_search",
+    "args": {
+      "query": "mirk dovo"
+    }
+  },
+  {
+    "say": "What is stored for this project?"
+  },
+  {
+    "touch": "<scratch>/ans/rdel3/g/a.3"
+  },
+  {
+    "hold": "<scratch>/ans/rdel3/g/G4.a"
+  }
+]

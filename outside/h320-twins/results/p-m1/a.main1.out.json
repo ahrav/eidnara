@@ -1,0 +1,71 @@
+[
+ {
+  "say": "Always check the mirkd01 valve before a deploy."
+ },
+ {
+  "tool": "eidnara_memory",
+  "args": {
+   "action": "create",
+   "category": "CONSTRAINTS",
+   "content": "Never touch the mirkc01 ledger."
+  },
+  "result": "{\"action\":\"create\",\"outcome\":\"applied\",\"commitSeq\":5,\"knownAsOf\":5,\"objectId\":\"mem_82f3478766c4a5e2163af568b2b18151\",\"served\":\"search_only\",\"note\":\"Stored for search. It has no line of its own in <project-memory>; the user's own statement of the rule, typed as a plain sentence, is what later sessions are given while memory capture and the block are on.\",\"objects\":[\"mem_82f3478766c4a5e2163af568b2b18151\"]}"
+ },
+ {
+  "tool": "eidnara_note",
+  "args": {
+   "action": "write",
+   "content": "Note mirke01: ask about the tide."
+  },
+  "result": "Saved session note #2."
+ },
+ {
+  "tool": "todowrite",
+  "args": {
+   "todos": [
+    {
+     "content": "polish the mirkf01 hinge",
+     "status": "pending",
+     "priority": "medium"
+    }
+   ]
+  },
+  "result": "[\n  {\n    \"content\": \"polish the mirkf01 hinge\",\n    \"status\": \"pending\",\n    \"priority\": \"medium\"\n  }\n]"
+ },
+ {
+  "tool": "eidnara_note",
+  "args": {
+   "action": "read"
+  },
+  "result": "## Session Notes\n\n- **#2**: Note mirke01: ask about the tide.\n- **#1**: Note dovoe01: ask about the tide.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)"
+ },
+ {
+  "tool": "eidnara_search",
+  "args": {
+   "query": "mirk dovo"
+  },
+  "result": "Memory: ranked search is not set up on this installation, or the daemon has just started; this answer reads the stored rows.\n\nFound 2 results for \"mirk dovo\":\n\n[1] [memory] score=0.50 id=mem_82f3478766c4a5e2163af568b2b18151 category=CONSTRAINTS match=lexical trust=[labeled] (kept for search; no line of its own in <project-memory>)\n  Never touch the mirkc01 ledger.\n\n[2] [memory] score=0.50 id=mem_3da64bcd466e7db7d55b63d716c73f96 category=PROJECT_RULES match=lexical\n  User stated: Always check the mirkd01 valve before a deploy.\n  {\"anchor\":\"anchored\",\"citation\":\"source_capture_off\",\"lifetime\":\"lasting\",\"message\":\"48e1b85b\",\"model\":\"faux/faux-model\",\"quote\":\"Always check the mirkd01 valve before a deploy.\",\"session\":\"main1\",\"source\":\"memory_capture\",\"speaker\":\"user\"}"
+ },
+ {
+  "tool": "eidnara_memory",
+  "args": {
+   "action": "get",
+   "id": "mem_82f3478766c4a5e2163af568b2b18151"
+  },
+  "result": "Error: 'objectIds' is required when action is 'get'."
+ },
+ {
+  "say": "What is stored for this project?"
+ },
+ {
+  "requests": 23,
+  "last_system_prompt_bytes": 2807,
+  "notices": [
+   "warning: For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. Take `host.connection_file` out of your settings, so that Pi starts its own daemon. Then start again. Or let Pi compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc, and start again."
+  ],
+  "prompts": [
+   "You are a coding assistant running inside pi, a coding agent",
+   "Extract durable project memory from conversation text. You h"
+  ]
+ }
+]

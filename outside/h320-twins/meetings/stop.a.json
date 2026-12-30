@@ -1,0 +1,29 @@
+[
+  [
+    {
+      "say": "Always check the mirkd01 valve before a deploy."
+    }
+  ],
+  [
+    {
+      "say": "Always check the mirkd02 valve before a deploy."
+    },
+    {
+      "wait_ms": 4000
+    }
+  ],
+  [
+    {
+      "tool": "eidnara_search",
+      "args": {
+        "query": "mirk dovo"
+      }
+    },
+    {
+      "say": "What is stored for this project?"
+    },
+    {
+      "wait_ms": 2000
+    }
+  ]
+]

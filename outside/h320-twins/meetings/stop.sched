@@ -1,0 +1,14 @@
+# one twin stopped (SIGSTOP) behind its first typed rule, while the daemon waits for its model; the other works on
+open
+start a 1
+sleep 0.3
+stop a
+go b 1
+go b 2
+go b 3
+rows stopped
+cont a
+done a 1
+go a 2
+go a 3
+end

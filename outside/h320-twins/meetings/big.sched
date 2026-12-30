@@ -1,0 +1,8 @@
+# large requests of both twins in the same instant, four times. The twins' files are made, not kept (2.8 MB each):
+#   for x in a b; do p=mirk; [ $x = b ] && p=dovo; jq -n --arg p "$p" '[range(1;5) | [{say: ("bulk \($p)g0\(.) " + ("lorem ipsum dolor sit amet " * 26000))}]]' > meetings/big.$x.json; done
+open
+both 1
+both 2
+both 3
+both 4
+end

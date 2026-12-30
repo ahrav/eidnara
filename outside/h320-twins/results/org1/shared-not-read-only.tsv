@@ -1,0 +1,5 @@
+write	write	<tmp>/eidnara-1001/pi
+write	write	<tmp>/eidnara-1001/pi/eidnara.log
+write	write	/dev/null
+write	write	/sys/kernel/debug/tracing/trace_marker
+memory	memory	memfd:shm-transport

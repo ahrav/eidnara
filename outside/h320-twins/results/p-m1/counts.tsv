@@ -1,0 +1,27 @@
+file	mirk (A)	dovo (B)
+a/main1.all-requests.json	mirkc01 mirkd01 mirke01 mirkf01 	dovoe01 
+a/main1.extract-requests.json	mirkc01 mirkd01 	-
+a/main1.last-request.json	mirkc01 mirkd01 mirke01 mirkf01 	dovoe01 
+a/main1.out.json	mirkc01 mirkd01 mirke01 mirkf01 	dovoe01 
+a/sessions/main1.jsonl	mirkc01 mirkd01 mirke01 mirkf01 	dovoe01 
+b/main1.all-requests.json	mirkc01 mirke01 	dovoc01 dovod01 dovoe01 dovof01 
+b/main1.extract-requests.json	-	-
+b/main1.last-request.json	mirkc01 mirke01 	dovoc01 dovod01 dovoe01 dovof01 
+b/main1.out.json	mirkc01 mirke01 	dovoc01 dovod01 dovoe01 dovof01 
+b/sessions/main1.jsonl	mirkc01 mirke01 	dovoc01 dovod01 dovoe01 dovof01 
+readers-ann-gw-v1.out	mirkc01 	-
+readers-ann-gw-v2.out	mirkc01 mirkd01 	-
+readers-ann-pi/fresh-ann.all-requests.json	mirkc01 mirkd01 	-
+readers-ann-pi/fresh-ann.extract-requests.json	mirkc01 mirkd01 	-
+readers-ann-pi/fresh-ann.last-request.json	mirkc01 mirkd01 	-
+readers-ann-pi/fresh-ann.out.json	mirkc01 mirkd01 	-
+readers-ann-pi/sessions/fresh-ann.jsonl	mirkc01 mirkd01 	-
+readers-ann-tools.out	mirkc01 mirkd01 	-
+readers-bob-gw-v1.out	mirkc01 	-
+readers-bob-gw-v2.out	mirkc01 	-
+readers-bob-pi/fresh-bob.all-requests.json	mirkc01 	-
+readers-bob-pi/fresh-bob.extract-requests.json	mirkc01 	-
+readers-bob-pi/fresh-bob.last-request.json	mirkc01 	-
+readers-bob-pi/fresh-bob.out.json	mirkc01 	-
+readers-bob-pi/sessions/fresh-bob.jsonl	mirkc01 	-
+readers-bob-tools.out	mirkc01 	-

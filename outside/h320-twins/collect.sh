@@ -14,3 +14,18 @@ for tag in "${tags[@]}"; do
 done
 find "$dest" -type f -empty -delete
 du -sh "$dest" | cut -f1
+# The census of two data roots: the places that both wrote, locked, bound or named in whole, and the read ones by directory.
+for tag in "${tags[@]}"; do
+  src="$SCR/ans/$tag"; to="$dest/$tag"; [ -f "$src/shared.tsv" ] || continue
+  awk -F'\t' '$1 != "read" || $2 != "read"' "$src/shared.tsv" | sed "s|$SCR|<scratch>|g; s|$TMPDIR|<tmp>|g" > "$to/shared-not-read-only.tsv"
+  awk -F'\t' '$1 == "read" && $2 == "read" { print $3 }' "$src/shared.tsv" | sed "s|^$SCR|<scratch>|; s|^$H320_REPO|<checkout>|" | awk -F/ '{ if ($1 == "<scratch>" || $1 == "<checkout>") print $1 "/" $2 "/" $3; else print "/" $2 "/" $3 }' | sort | uniq -c | sort -rn > "$to/shared-read-only-by-directory.txt"
+  [ -f "$src/plugin-log-window.txt" ] && sed "s|$SCR|<scratch>|g" "$src/plugin-log-window.txt" | cut -c1-240 > "$to/plugin-log-window.txt"
+done
+# The OpenCode road: what each tool answered, the sessions, and the marks in the requests that each provider got.
+for tag in "${tags[@]}"; do
+  src="$SCR/ans/$tag"; to="$dest/$tag"; [ -f "$src/a.tools.json" ] || continue
+  cp "$src"/a.tools.json "$src"/b.tools.json "$src"/a.sessions.json "$src"/b.sessions.json "$to/" 2>/dev/null
+  for x in a b; do printf '%s: requests=%s mirk: %s dovo: %s\n' "$x" "$(jq length "$src/$x.requests.json")" "$(grep -aoE 'mirk[a-z]{1,2}[0-9]{2}' "$src/$x.requests.json" | sort | uniq -c | tr '\n' ' ')" "$(grep -aoE 'dovo[a-z]{1,2}[0-9]{2}' "$src/$x.requests.json" | sort | uniq -c | tr '\n' ' ')"; done > "$to/marks-in-requests.txt"
+  grep -a 'memory capture drain failed' "$src/a.plugin.log" | head -2 | cut -c1-200 > "$to/capture-on-this-road.txt"
+done
+du -sh "$dest" | cut -f1

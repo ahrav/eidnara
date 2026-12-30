@@ -1,0 +1,28 @@
+[
+ {
+  "tool": "eidnara_note",
+  "args": {
+   "action": "write",
+   "content": "Note dovoe01: ask about the tide."
+  },
+  "result": "Saved session note #1."
+ },
+ {
+  "tool": "eidnara_note",
+  "args": {
+   "action": "read"
+  },
+  "result": "## Session Notes\n\n- **#1**: Note mirke01: ask about the tide.\n  The user has taken back the turn in which this note was written, so it may not hold any more.\n\nTo dismiss a stale note: eidnara_note(action=\"dismiss\", note_id=N)"
+ },
+ {
+  "requests": 4,
+  "last_system_prompt_bytes": 2807,
+  "notices": [
+   "warning: For its model calls, Eidnara's daemon runs Pi 1.10.0, 1.11.0 or 1.12.0 under Node.js 24.24.0 alone and has no copy, so it cannot fold history or sort memories for this session. Take `host.connection_file` out of your settings, so that Pi starts its own daemon. Then start again. Or let Pi compact by itself: set `compaction.enabled` to `false` in eidnara.jsonc, and start again.",
+   "warning: This session's memory belongs to another folder, so its messages are not queued for new memory here. Eidnara can still keep other records of the session for this folder. To save memory here, fork this session."
+  ],
+  "prompts": [
+   "You are a coding assistant running inside pi, a coding agent"
+  ]
+ }
+]

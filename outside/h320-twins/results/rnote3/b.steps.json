@@ -1,0 +1,33 @@
+[
+  {
+    "touch": "<scratch>/ans/rnote3/g/b.open"
+  },
+  {
+    "hold": "<scratch>/ans/rnote3/g/G1.b"
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "write",
+      "content": "Note dovoe01: ask about the tide."
+    }
+  },
+  {
+    "touch": "<scratch>/ans/rnote3/g/b.1"
+  },
+  {
+    "hold": "<scratch>/ans/rnote3/g/G2.b"
+  },
+  {
+    "tool": "eidnara_note",
+    "args": {
+      "action": "read"
+    }
+  },
+  {
+    "touch": "<scratch>/ans/rnote3/g/b.2"
+  },
+  {
+    "hold": "<scratch>/ans/rnote3/g/G3.b"
+  }
+]

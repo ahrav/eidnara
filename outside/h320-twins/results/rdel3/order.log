@@ -1,0 +1,14 @@
+05:57:26.991 both open
+05:57:27.196 a did segment 1
+05:57:27.198 extraction request 1 is at the model of a
+05:57:27.403 b did segment 1
+05:57:27.826 rows dumped (held)
+05:57:27.912 wire as b on main1: {"method":"session.delete"} -> {"deleted_rows":9,"ok":true}
+05:57:28.357 rows dumped (deleted)
+05:57:28.360 the extractor of a let go
+05:57:32.791 rows dumped (letgo)
+05:57:37.027 a did segment 2
+05:57:37.232 b did segment 2
+05:57:37.436 a did segment 3
+05:57:37.516 both ended
+05:57:39.500 readers asked

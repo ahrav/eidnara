@@ -1,0 +1,4 @@
+[
+ [{"say": "Always check the dovod01 valve before a deploy."}, {"wait_ms": 4000}],
+ [{"tool": "eidnara_search", "args": {"query": "mirk dovo"}}]
+]

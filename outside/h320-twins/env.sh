@@ -25,8 +25,12 @@ tools() { local root="$1"; shift; HOME="$H320_HOME" XDG_CONFIG_HOME="$H320_HOME/
 seed() { local root="$1" out; touch "$SCR/$root/eidnara/portable-seeding.marker"; out="$(host "$root" gateway --seed "$2" 2>&1)"; printf '%s\n' "$out"; }
 # pi_day <root> <dir> <work> <session> <steps file>: one scripted Pi session with the product's own extension in
 # process. The twin's own home is $work/home; H320_PRINCIPAL names the user in its configuration, where set.
-pi_day() { local root="$1" dir="$2" work="$3" session="$4" steps="$5"; mkdir -p "$work/home"; (cd "$H320_REPO" && HOME="$work/home" XDG_DATA_HOME="$work/pi-data" timeout "${H320_PI_TIMEOUT:-600}" bun "$TOOLS/piday.ts" "$SCR/$root/eidnara/run/connection.json" "$dir" "$work" "$session" "$steps" 2>>"$work/$session.err"); }
+pi_day() { local root="$1" dir="$2" work="$3" session="$4" steps="$5"; mkdir -p "$work/home"; (cd "$H320_REPO" && HOME="$work/home" XDG_DATA_HOME="$work/pi-data" timeout "${H320_PI_TIMEOUT:-600}" ${H320_PI_WRAP:-} bun "$TOOLS/piday.ts" "$SCR/$root/eidnara/run/connection.json" "$dir" "$work" "$session" "$steps" 2>>"$work/$session.err"); }
 # wire <root> <dir> <harness> <session> <body json> [principal]: one request of a plugin's kind over a context route.
 wire() { local root="$1" dir="$2" harness="$3" session="$4" body="$5" principal="${6:-}"; (cd "$H320_REPO" && HOME="$H320_HOME" bun "$TOOLS/wire.ts" "$SCR/$root/eidnara/run/connection.json" "$dir" "$harness" "$session" "$body" $principal 2>&1); }
 # waitfile <path> [seconds]: wait until a file stands, at most the given seconds (120).
 waitfile() { local n=0 max="${2:-120}"; while [ ! -e "$1" ]; do sleep 0.2; n=$((n + 1)); [ "$n" -ge $((max * 5)) ] && return 1; done; return 0; }
+# The system calls that name a place: every call with a path, and the calls that bind, connect, lock or name memory.
+export H320_TRACE='%file,bind,connect,flock,memfd_create'
+# hstart_traced <root> <trace file>: the daemon started under `strace -f`, which stays with it until it ends.
+hstart_traced() { local root="$1" file="$2"; HOME="$H320_HOME" XDG_CONFIG_HOME="$H320_HOME/.config" XDG_DATA_HOME="$SCR/$root" strace -f -qq -y -s 256 -o "$file" -e trace="$H320_TRACE" "$EHOST" start --payload-dir "$BUILD" --payload-manifest-digest "$DIGEST" < /dev/null > /dev/null 2>&1 & }

@@ -1,0 +1,10 @@
+run	facts
+rnote1	A write: Saved session note #1.  | B write: Saved session note #1.  | B read holds mirke01: 1 | notes rows: 1:mirke01
+rdel1	deleted_rows":9,"ok":true | marks that A is served under version 2 afterwards:  | extraction requests at A: 1 | A notices: 1
+rm1	B extraction requests: 0 | A memory tool: {"action":"create","outcome":"applied","comm  | B memory tool: Error: The write named an id the registry already holds; ret  | A note: Saved session note #1.  | B note: Saved session note #1.  | A read: dovoe01  | B read: dovoe01  | B marks in the requests of A: dovoe01  | A marks in the requests of B: mirkc01 
+rnote2	A write: Saved session note #1.  | B write: Saved session note #1.  | B read holds mirke01: 1 | notes rows: 1:mirke01
+rdel2	deleted_rows":9,"ok":true | marks that A is served under version 2 afterwards:  | extraction requests at A: 1 | A notices: 1
+rm2	B extraction requests: 0 | A memory tool: Error: The write named an id the registry al  | B memory tool: {"action":"create","outcome":"applied","commitSeq":5,"knownA  | A note: Saved session note #1.  | B note: Saved session note #1.  | A read: dovoe01  | B read: dovoe01  | B marks in the requests of A: dovoc01 dovoe01  | A marks in the requests of B: 
+rnote3	A write: Saved session note #1.  | B write: Saved session note #1.  | B read holds mirke01: 1 | notes rows: 1:mirke01
+rdel3	deleted_rows":9,"ok":true | marks that A is served under version 2 afterwards:  | extraction requests at A: 1 | A notices: 1
+rm3	B extraction requests: 0 | A memory tool: Error: The write named an id the registry al  | B memory tool: {"action":"create","outcome":"applied","commitSeq":5,"knownA  | A note: Saved session note #1.  | B note: Saved session note #1.  | A read: dovoe01  | B read: dovoe01  | B marks in the requests of A: dovoc01 dovoe01  | A marks in the requests of B: 
