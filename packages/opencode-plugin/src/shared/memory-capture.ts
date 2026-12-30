@@ -1655,7 +1655,9 @@ export function createMemoryCaptureDrain(
         running.set(scope.projectRoot, entry);
         entry.done = drain(entry, scope);
     }
-    /** The drain that failed goes behind each turn that came since, so a text that is due by then needs no further trigger. */
+    /** The drain that failed goes behind each turn that came since. So a text that is due by then and that any session of the
+     * project can take needs no further trigger. One that the daemon gives to its own session alone waits for that session's
+     * next one where another turn runs, since `take` lets go of the others. */
     function pause(entry: Running, failed: MemoryCaptureScope): void {
         const { projectRoot } = failed;
         if (failed.isOpening) hold(entry, failed);

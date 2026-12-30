@@ -1279,7 +1279,8 @@ describe("memory capture drain", () => {
             expect(isOver).not.toHaveBeenCalled();
         });
 
-        // Rejects a pause whose timer keeps the harness's process alive. The time limit ends the child alone.
+        // Rejects a pause whose timer keeps the harness's process alive. Such a child lives to the pause's end, whose drain is
+        // refused as well, and is ended at that second word. So no time is measured, and a slow start costs nothing.
         it("lets its process end while it stands", async () => {
             const module = join(import.meta.dir, "memory-capture.ts");
             const child = Bun.spawn({
@@ -1298,11 +1299,15 @@ describe("memory capture drain", () => {
                 ],
                 stdout: "pipe",
                 stderr: "inherit",
-                timeout: 12_000,
             });
-            expect(await new Response(child.stdout).text()).toBe("refused\n");
+            let said = "";
+            for await (const chunk of child.stdout.pipeThrough(new TextDecoderStream())) {
+                said += chunk;
+                if (said.split("refused").length > 2) child.kill();
+            }
+            expect(said).toBe("refused\n");
             expect(await child.exited).toBe(0);
-        }, 15_000);
+        }, 120_000);
 
         // Rejects a flush that goes on behind such an end. The daemon answers `processed` to a reading whose model failed, and
         // `pending` to one that is to be issued again.
