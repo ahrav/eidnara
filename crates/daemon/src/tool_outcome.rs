@@ -217,13 +217,18 @@ fn push_excerpts(digest: &mut String, head: Option<&str>, tail: Option<&str>) {
     }
 }
 
-/// The outcome half of the digest of a result as the summarizer, the boundary and the fold are shown it: of a transient one ([`crate::transient`]) its status and its size alone, whatever the size.
+/// Stands behind the status and the size of a transient result in the place of its text, so that a reader of the line is told that the text was left out and none was lost or empty.
+const OUTPUT_NOT_KEPT: &str = "; output not kept";
+
+/// The outcome half of the digest of a result as the summarizer, the boundary and the fold are shown it: of a transient one ([`crate::transient`]) its status and its size and [`OUTPUT_NOT_KEPT`], whatever the size.
 pub(crate) fn shown_outcome(is_transient: bool, output: &memory_store::ToolOutput) -> String {
     if !is_transient {
         return output_outcome(output);
     }
     let (status, text) = from_output(output);
-    digest_prefix(status, joined_len(&text))
+    let mut digest = digest_prefix(status, joined_len(&text));
+    digest.push_str(OUTPUT_NOT_KEPT);
+    digest
 }
 
 /// The outcome half of the digest of `output`, read through [`from_output`].
@@ -467,9 +472,9 @@ mod digest_tests {
         clipped
     }
 
-    /// A result over the length up to which a durable one is shown whole gives no excerpt either, and a failed one of several texts none.
+    /// A result over the length up to which a durable one is shown whole gives no excerpt either, and a failed one of several texts none. Each says in the place of its text that the text is not kept: a line that ended at the size would read as a result that printed nothing.
     #[test]
-    fn a_transient_outcome_is_the_status_and_the_size_alone() {
+    fn a_transient_outcome_is_the_status_the_size_and_the_word_that_its_text_is_not_kept() {
         use memory_store::{OutputKind, ResultBlock, ResultBlockKind, ToolOutput};
         let text = format!("amber first\n{}\ncopper last", filler());
         let bytes = text.len();
@@ -485,8 +490,8 @@ mod digest_tests {
             ],
         });
         for (output, shown) in [
-            (long, format!("; completed; bytes={bytes}")),
-            (failed, "; error; bytes=23".to_owned()),
+            (long, format!("; completed; bytes={bytes}; output not kept")),
+            (failed, "; error; bytes=23; output not kept".to_owned()),
         ] {
             let durable = shown_outcome(false, &output);
             assert!(

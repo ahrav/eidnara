@@ -3189,8 +3189,9 @@ whole, the route treats every tool result as transient, with one warning naming 
 harness's doctor also reports. The daemon writes neither the content nor a digest of a transient result, does not
 summarize the output, and publishes neither a captured source nor a failed-command fact from it. It stores that the
 result stood in the session, its place, its kind and its token count. The History Summarizer is shown the call, the
-status and the size, `<call>; <status>; bytes=N`. Source capture counts each such skip and logs the path alone once
-per route. The call is kept with its arguments as any call is.
+status, the size and the fixed words that the text is not kept, `<call>; <status>; bytes=N; output not kept`. Source
+capture counts each such skip and logs the path alone once per route. The call is kept with its arguments as any call
+is.
 
 Of the selected reference memories, up to
 32 are ranked by BM25 (k1 1.2, b 0.75, over the project's memory summaries)

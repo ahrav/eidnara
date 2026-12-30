@@ -114,8 +114,8 @@ fn pi_turn() -> Turn {
         member: "native_messages",
         rows,
         shown: [
-            "vault(make coins); error; bytes=43",
-            "vault(make coins); completed; bytes=39",
+            "vault(make coins); error; bytes=43; output not kept",
+            "vault(make coins); completed; bytes=39; output not kept",
         ],
         results: vec![
             "error: amber lantern folds seven quiet maps",
@@ -192,8 +192,8 @@ fn opencode_turn() -> Turn {
         member: "native_messages",
         rows,
         shown: [
-            "vault(make coins); completed; bytes=36",
-            "mcp__made__ledger(make coins); error; bytes=41",
+            "vault(make coins); completed; bytes=36; output not kept",
+            "mcp__made__ledger(make coins); error; bytes=41; output not kept",
         ],
         results: vec![
             "amber lantern folds seven quiet maps",
@@ -286,8 +286,8 @@ fn owned_turn() -> Turn {
         member: "messages",
         rows,
         shown: [
-            "vault(make coins); completed; bytes=47",
-            "mcp__made__ledger(make coins); error; bytes=52",
+            "vault(make coins); completed; bytes=47; output not kept",
+            "mcp__made__ledger(make coins); error; bytes=52; output not kept",
         ],
         results: vec![
             "amber lantern folds seven quiet maps",

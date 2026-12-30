@@ -178,8 +178,9 @@ The summarizer sees each tool result as one digest:
 
 The first form shows an output of at most 2,000 bytes whole; the second
 shows a larger one through two excerpts. A result of a transient tool
-(`retention.transient_tools`) is shown as `<call>; <status>; bytes=N` alone,
-whatever its size.
+(`retention.transient_tools`) is shown as
+`<call>; <status>; bytes=N; output not kept`, whatever its size: the fixed
+words stand in the place of the text.
 
 `<call>` is the call's `TC:` summary: `TC: <description>`, `TC: <name>(<key
 arg>)`, or `TC: <name>`, and `TC: <tool name>` for a result whose call is
