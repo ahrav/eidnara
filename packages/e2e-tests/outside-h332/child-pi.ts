@@ -5,7 +5,7 @@
  */
 import { HostCallError } from "@eidnara/opencode/shared/host-client";
 import { pluginModules } from "../src/pi-runner/rust-fixture";
-import { emit, type Json, numberOf, piFileView, requestView, rpc, rpcSync, textFor } from "./lib";
+import { emit, type Json, numberOf, piFileView, rangesIn, requestView, rpc, rpcSync, textFor } from "./lib";
 
 export interface Cut {
     turn: number;
@@ -34,6 +34,10 @@ export interface Spec {
     actTurn?: number;
     /** The turn ahead of which the user steps back: to a prompt ahead of the folded messages, to the newest prompt, or to the prompt of the turn that asked for the drop. */
     back?: { turn: number; to: "pre" | "post" | "act" };
+    /** The turn ahead of which the session goes on in a new file that holds its branch, as `/fork` makes it. */
+    fork?: { turn: number };
+    /** The file that this process's session was forked from. */
+    forkedFrom?: string;
     /** What the answers say of the window while a summary is wanted. */
     pressure: number;
     /** What the answer of each turn says of the window, from the first turn on; by `quietFrom` where unset. */
@@ -205,6 +209,7 @@ const harness = await agent.createTestAgentSession({
     sessionManager: agent.openSessionFile(spec.file, spec.project),
     contextWindow: WINDOW,
     settings: { compaction: { enabled: true, keepRecentTokens: 1 } },
+    ...(spec.forkedFrom ? { startEvent: { reason: "fork", previousSessionFile: spec.forkedFrom } } : {}),
     ...(tools ? { tools } : {}),
 });
 out({ ev: "opened", startTurn: spec.startTurn, file: piFileView(spec.file) });
@@ -284,6 +289,17 @@ try {
         state.turn = turn;
         state.calls = {};
         state.input = spec.inputs?.[turn - 1] ?? (turn < spec.quietFrom ? spec.pressure : 20_000);
+        if (spec.fork?.turn === turn && !spec.forkedFrom) {
+            // Pi writes the branch into a new session file, and a new process goes on there.
+            const manager = harness.sessionManager as unknown as {
+                getLeafId(): string;
+                createBranchedSession(leaf: string): string | undefined;
+                getSessionId(): string;
+            };
+            const file = manager.createBranchedSession(manager.getLeafId());
+            out({ ev: "forked", turn, from: spec.file, file, session: manager.getSessionId() });
+            break;
+        }
         await state.busy;
         if (state.down) {
             await rpc(spec.rpc, "restart");
@@ -329,11 +345,18 @@ try {
                 .getBranch()
                 .flatMap((entry) => (entry.type === "message" ? (numberOf(entry.message) ?? []) : [])),
             ...(reduced ? { reduced: JSON.stringify(reduced.content).slice(0, 240) } : {}),
+            evicted: rangesIn(
+                String(
+                    entries
+                        .getBranch()
+                        .findLast((entry) => entry.type === "compaction")?.summary ?? "",
+                ),
+            ),
             file: piFileView(spec.file),
             daemon: state.down ? { error: "down", sha: "down" } : await rpc(spec.rpc, "daemon"),
         });
     }
-    out({ ev: "end" });
+    if (state.turn === spec.endTurn && !(spec.fork?.turn === state.turn && !spec.forkedFrom)) out({ ev: "end" });
 } catch (error) {
     out({ ev: "failed", turn: state.turn, error: String((error as Error)?.stack ?? error).slice(0, 600) });
 } finally {

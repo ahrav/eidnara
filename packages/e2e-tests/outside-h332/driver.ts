@@ -27,6 +27,7 @@ interface Case {
     quietFrom: number;
     actTurn?: number;
     back?: Spec["back"];
+    fork?: Spec["fork"];
     /** What the stored answers and the first turns say of the window: 172,000 of 200,000 begins a summary, 20,000 begins none. */
     pressure?: number;
     inputs?: number[];
@@ -142,6 +143,8 @@ async function runCase(test: Case): Promise<Json[]> {
             }
         },
     });
+    let current = file;
+    let forkedFrom: string | undefined;
     try {
         await awaitStore(stack, root);
         mkdirSync(project, { recursive: true });
@@ -149,17 +152,19 @@ async function runCase(test: Case): Promise<Json[]> {
         if (!isOpenCode) writeSession(file, session, project, test.pressure ?? 172_000);
         writeFileSync(join(project, "out-1.txt"), `${MARK} ${SENTENCE.repeat(60)}\n`.repeat(4));
         let startTurn = 1;
-        for (let phase = 1; phase <= 3 && startTurn <= TURNS; phase += 1) {
+        for (let phase = 1; phase <= 4 && startTurn <= TURNS; phase += 1) {
             const spec: Spec = {
                 rpc: `http://127.0.0.1:${server.port}/`,
                 events,
                 session,
                 project,
-                file,
+                file: current,
                 configHome,
                 startTurn,
                 endTurn: TURNS,
-                ...(phase === 1 && test.cut ? { cut: test.cut } : {}),
+                ...(test.cut && !readEvents(events).some((event) => event.ev === "fault") ? { cut: test.cut } : {}),
+                ...(test.fork ? { fork: test.fork } : {}),
+                ...(forkedFrom ? { forkedFrom } : {}),
                 quietFrom: test.quietFrom,
                 count: COUNT,
                 tokens: TOKENS,
@@ -180,6 +185,15 @@ async function runCase(test: Case): Promise<Json[]> {
             clearTimeout(timer);
             const seen = readEvents(events);
             if (seen.some((event) => event.ev === "end" || event.ev === "failed")) break;
+            const forked = seen.findLast((event) => event.ev === "forked");
+            if (forked && forkedFrom === undefined) {
+                // The session goes on under another id in the file that Pi made, and the daemon is asked for that one.
+                forkedFrom = current;
+                current = String(forked.file);
+                identity.session = String(forked.session);
+                startTurn = forked.turn as number;
+                continue;
+            }
             // The process ended itself, or was ended: the next one opens the same file and goes on with the next turn.
             const last = seen.findLast((event) => typeof event.turn === "number")?.turn as number | undefined;
             startTurn = (last ?? 0) + 1;
@@ -191,7 +205,8 @@ async function runCase(test: Case): Promise<Json[]> {
         const keep = join(OUT, "cases", test.name);
         rmSync(keep, { recursive: true, force: true });
         mkdirSync(keep, { recursive: true });
-        for (const name of ["events.jsonl", `${session}.jsonl`, "oc.json", "child-1.err", "child-2.err"])
+        if (forkedFrom) cpSync(current, join(root, "forked.jsonl"));
+        for (const name of ["events.jsonl", `${session}.jsonl`, "forked.jsonl", "oc.json", "child-1.err", "child-2.err", "child-3.err"])
             try {
                 cpSync(join(root, name), join(keep, name));
             } catch {
@@ -293,6 +308,23 @@ const PENDING: Omit<Case, "name"> = {
     config: { protected_tags: 1, execute_threshold_percentage: 25 },
 };
 const pendingCuts: Cut[] = [cut(4, "T", "L"), cut(4, "T", "R-notsent"), cut(4, "T+", "Kh"), cut(4, "T+", "Kd")];
+/** The cuts of the first call of a session that Pi forked into a new file at turn 4, behind a fold and its eviction. */
+const forkCuts: Cut[] = [
+    ...CALL_FAULTS.map((fault) => cut(4, "T", fault)),
+    cut(4, "T", "down"),
+    cut(4, "T+", "Kh"),
+    cut(4, "T+", "Kd"),
+    cut(4, "P", "Kh"),
+    cut(4, "E-", "Kh"),
+];
+const PI_DROP: Omit<Case, "name"> = {
+    scenario: "drop",
+    quietFrom: 1,
+    pressure: 20_000,
+    actTurn: 2,
+    inputs: [20_000, 60_000, 20_000, 20_000, 20_000, 20_000],
+    config: { protected_tags: 1, execute_threshold_percentage: 25 },
+};
 const CASES: Case[] = [
     ...family("pi-fold", { scenario: "fold", quietFrom: 2 }, foldCuts),
     ...family("pi-fold-on", { scenario: "fold", quietFrom: 99 }, foldCuts),
@@ -304,6 +336,8 @@ const CASES: Case[] = [
     ),
     ...family("pi-back-pre", { scenario: "fold", quietFrom: 2, back: { turn: 4, to: "pre" } }, backCuts),
     ...family("pi-back-post", { scenario: "fold", quietFrom: 2, back: { turn: 4, to: "post" } }, backCuts),
+    ...family("pi-fork", { scenario: "fold", quietFrom: 2, fork: { turn: 4 } }, forkCuts),
+    ...family("pi-dropfork", { ...PI_DROP, fork: { turn: 4 } }, [cut(4, "T", "L"), cut(4, "T+", "Kh"), cut(4, "T+", "Kd")]),
     ...CASES_OPENCODE,
     ...family("pi-dropback-queued", { ...PENDING, back: { turn: 3, to: "act" } }, pendingCuts),
     ...family("oc-dropback-queued", oc({ ...PENDING, back: { turn: 3, to: "act" } }), pendingCuts),
