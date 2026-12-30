@@ -132,6 +132,7 @@ describe("a harness from outside the tree", () => {
         for (const { harness, age, means, place } of worked()) {
             const index = ["outside", "second"].indexOf(harness);
             expect(place).toBe(armPlace(index, `${harness}-${age}-${means}`));
+            expect(place).toMatch(new RegExp(`^${index}-[0-9a-f]{8}$`));
         }
         const manifest = JSON.parse(readFileSync(join(root, "main/records/manifest.json"), "utf8"));
         expect(manifest.harnesses).toEqual([

@@ -72,8 +72,9 @@ import { readJsonl } from "../src/ab-eval/results";
 import { type ScriptedTruth, scriptedModel } from "../src/ab-eval/scripted-model";
 import { type Labels, readWorkflow, splitPair } from "../src/ab-eval/workflow";
 import type { Fact, FactKind, Probe, Turn, World } from "../src/ab-eval/world";
-import { detectHarnessRuntimeSources } from "../src/bedrock-peer/harness-runtime";
+import { detectHarnessRuntimeSources, ensurePiInstall } from "../src/bedrock-peer/harness-runtime";
 import { REQUIRED } from "../src/bedrock-peer/scenario";
+import { withVariables } from "../src/installed-release";
 import { EVAL_RUNNER } from "../src/rust-runner/daemon-examples";
 import {
     buildDaemonExample,
@@ -1367,6 +1368,8 @@ describe.skipIf(!active)("the harness of an arm", () => {
     beforeAll(async () => {
         proxied = loopbackUnproxied();
         fixtureBin = await buildDirectHostFixture();
+        // Under this process's own word on npm, and outside the limit of the test.
+        ensurePiInstall();
     }, BUILDING_MS);
 
     afterAll(() => proxied());
@@ -1395,16 +1398,11 @@ describe.skipIf(!active)("the harness of an arm", () => {
     // An arm of each kind that a run starts, each within the 300 s of the tests that start one such arm.
     it("starts OpenCode with npm offline, and Pi with no word of its own on that", async () => {
         // A harness inherits this process's word on npm, so for the test that word is another than the arm's.
-        const own = process.env.npm_config_offline;
-        process.env.npm_config_offline = "false";
-        try {
+        await withVariables({ npm_config_offline: "false" }, async () => {
             for (const name of ["oc-off", "oc-keyed", "oc-on"])
                 expect([name, await offlineOf(name)]).toEqual([name, "true"]);
             expect(await offlineOf("pi-on")).toBe("false");
-        } finally {
-            if (own === undefined) delete process.env.npm_config_offline;
-            else process.env.npm_config_offline = own;
-        }
+        });
     }, 1_200_000);
 });
 
