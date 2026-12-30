@@ -216,11 +216,12 @@ export async function executeEidnaraSearch(
         memoryNote?: string,
     ): Promise<EidnaraSearchExecution> => {
         const found = await summaries;
+        const hasGet = deps.hasGet?.();
         let packed: PackedSearchResults;
         try {
             const kept = leastTokens(found);
             const budget = MAX_RENDERED_RESULT_TOKENS - (kept === 0 ? 0 : kept + SEPARATOR_TOKENS);
-            packed = packSearchResults(query, results, projectRoot, memoryNote, budget);
+            packed = packSearchResults(query, results, projectRoot, memoryNote, budget, hasGet);
             const text = lead + packed.text;
             if (lead !== "") packed = { ...packed, text, tokenCount: estimateTokens(text) };
         } catch (error) {
