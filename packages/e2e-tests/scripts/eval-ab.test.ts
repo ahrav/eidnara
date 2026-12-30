@@ -108,12 +108,13 @@ function childEnv(path: string, endpoint?: string) {
 function run(
     root: string,
     args: string[],
-    extra: { path?: string; cwd?: string; out?: string } = {},
+    extra: { path?: string; cwd?: string; out?: string; preload?: string } = {},
 ) {
+    const loaded = extra.preload ? { BUN_OPTIONS: `--preload=${extra.preload}` } : {};
     return spawnSync(process.execPath, [SCRIPT, ...args, "--out", extra.out ?? join(root, "run")], {
         encoding: "utf8",
         // Without `opencode` on PATH an OpenCode arm fails as its first session opens.
-        env: childEnv(extra.path ?? "/usr/bin:/bin"),
+        env: { ...childEnv(extra.path ?? "/usr/bin:/bin"), ...loaded },
         cwd: extra.cwd,
         timeout: 60_000,
     });
@@ -726,18 +727,29 @@ describe("eval-ab", () => {
         fresh();
         const bin = join(root, "bin");
         mkdirSync(bin);
-        // A sudo that refuses namespace creation, as a restricted container's would.
+        // A sudo that refuses namespace creation, as a restricted container's would, and writes down that it was asked.
+        const asked = join(root, "asked");
         writeFileSync(
             join(bin, "sudo"),
-            '#!/bin/sh\ncase "$*" in *unshare*) echo "unshare: Operation not permitted" >&2; exit 1;; esac\nexit 0\n',
+            `#!/bin/sh\ncase "$*" in *unshare*) echo >> ${shellQuote(asked)}; echo "unshare: Operation not permitted" >&2; exit 1;; esac\nexit 0\n`,
             { mode: 0o755 },
+        );
+        // The launcher looks for `sudo` on a PATH of its own, where the host's own may well make the namespaces. So the
+        // command's process takes this directory for that PATH, ahead of the command's own module.
+        const preload = join(root, "launcher.ts");
+        const sandbox = JSON.stringify(join(import.meta.dir, "../src/ab-eval/sandbox.ts"));
+        writeFileSync(
+            preload,
+            `import { launcher } from ${sandbox}; launcher.path = ${JSON.stringify(bin)};`,
         );
         const result = run(root, ["--arms", "pi-off", "--sandbox", "on"], {
             path: `${bin}:/usr/bin:/bin`,
+            preload,
         });
         try {
             expectRefusal(result);
             expect(result.stderr).toContain("--sandbox on");
+            expect(existsSync(asked)).toBe(true);
             expect(existsSync(join(root, "run"))).toBe(false);
         } finally {
             cleanup();
