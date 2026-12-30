@@ -1,6 +1,6 @@
 /**
- * What both plugins' loaders make of a `{file:}` target that is no small regular file, and of a tier nested at and past
- * the bound. Each load runs in a process of its own, which is ended after `LOAD_ENDS_MS`: a read of a pipe that nobody
+ * What both plugins' loaders make of a `{file:}` target that is no small regular file, of a tier nested at and past
+ * the bound, and of a person's name. Each load runs in a process of its own, which is ended after `LOAD_ENDS_MS`: a read of a pipe that nobody
  * writes to blocks the thread, and no time limit of the test runner ends that.
  */
 import { execFileSync, spawnSync } from "node:child_process";
@@ -16,6 +16,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { mayDemandStart, resolveConnectionOrigin } from "../../shared/host-lifecycle/ownership";
 import nesting from "../__fixtures__/tier-nesting.json";
 
 const LOAD_ENDS_MS = 20_000;
@@ -30,7 +31,12 @@ export interface Loader {
 }
 
 interface Loaded {
-    config: { temporal_awareness: boolean; context_researcher?: { system_prompt?: string } };
+    config: {
+        temporal_awareness: boolean;
+        context_researcher?: { system_prompt?: string };
+        principal?: string;
+        host?: { connection_file: string };
+    };
     admission: { status: string };
     warnings: string[];
 }
@@ -40,8 +46,14 @@ const TIER_FILES = {
     project: join("project", ".eidnara", "eidnara.jsonc"),
 };
 
-/** Loads `text` as the file of `tier` under `root`, beside no file of the other tier. */
-function load(loader: Loader, root: string, tier: keyof typeof TIER_FILES, text: string): Loaded {
+/** Loads `text` as the file of `tier` under `root`, beside no file of the other tier and with `name` in `EIDNARA_TEST_NAME`. */
+function load(
+    loader: Loader,
+    root: string,
+    tier: keyof typeof TIER_FILES,
+    text: string | Uint8Array,
+    name?: string,
+): Loaded {
     const file = join(root, TIER_FILES[tier]);
     mkdirSync(join(root, "project"), { recursive: true });
     mkdirSync(dirname(file), { recursive: true });
@@ -54,13 +66,17 @@ function load(loader: Loader, root: string, tier: keyof typeof TIER_FILES, text:
         console.log(JSON.stringify({ config, admission, warnings: said }));`;
     const child = spawnSync(process.execPath, ["-e", script], {
         encoding: "utf8",
+        // The loader warns of a target in a credential directory of the home, and Bun prints the error of a refused load
+        // in colors where the host asks for them.
         env: {
             ...process.env,
-            // The loader warns of a target in a credential directory of the home.
             HOME: root,
             USERPROFILE: root,
             XDG_CONFIG_HOME: root,
             EIDNARA_TEST_DIR: join(root, "eidnara"),
+            EIDNARA_TEST_NAME: name,
+            NO_COLOR: "1",
+            FORCE_COLOR: undefined,
         },
         killSignal: "SIGKILL",
         maxBuffer: 1 << 23,
@@ -84,6 +100,8 @@ function inRoot<T>(use: (root: string) => T): T {
 /** A tier with `prompt` in a key that takes any text. */
 const settings = (prompt: string) =>
     JSON.stringify({ temporal_awareness: false, context_researcher: { system_prompt: prompt } });
+
+const latin1 = (text: string) => Buffer.from(text, "latin1");
 
 const targets: ReadonlyArray<{
     make: (path: string) => void;
@@ -138,6 +156,66 @@ export function misreadTargets(loader: Loader) {
                 return Bun.deepEquals(reads, shouldRead) ? [] : [{ reads, shouldRead }];
             });
         });
+    });
+}
+
+/** Names in UTF-8, each with what a file gives that holds it between white space. */
+const names = [
+    ["Jos\u{e9}", "Jos\u{e9}"],
+    // The same letter with a combining mark, one byte more.
+    ["Jose\u{301}", "Jose\u{301}"],
+    // The name holds this character itself; no byte was lost to it.
+    ["Jos\u{fffd}", "Jos\u{fffd}"],
+    ["alice ", "alice"],
+] as const;
+
+/** The names that the loader reads otherwise than `names` states: typed in the user's file, in a variable, and in a file. */
+export function misreadNames(loader: Loader) {
+    return names.flatMap(([name, held]) =>
+        [
+            [name, name],
+            ["{env:EIDNARA_TEST_NAME}", name],
+            ["{file:./name}", held],
+        ].flatMap(([written, principal]) =>
+            inRoot((root) => {
+                writeFileSync(join(root, "eidnara", "name"), `\n ${name}\t\n`);
+                const text = JSON.stringify({ principal: written });
+                const { config, warnings } = load(loader, root, "user", text, name);
+                const reads = { principal: config.principal, warnings };
+                const shouldRead = { principal, warnings: [] };
+                return Bun.deepEquals(reads, shouldRead) ? [] : [{ written, reads, shouldRead }];
+            }),
+        ),
+    );
+}
+
+/** The two causes of a name's refusal, each with the words that the loader's sentence puts behind the user's file. */
+const REFUSALS = {
+    "names a file": " names a file that is not UTF-8, so its name cannot be read",
+    "cannot be read":
+        " cannot be read as a name of 1 to 256 bytes, or a {env:} or {file:} in it gave no value, or the file does not parse",
+};
+
+/** What the loader reads of a user's file `text` beside a file `name` that holds `held`, each saved in Latin-1. */
+export function latin1Reads(loader: Loader, text: string, held = "") {
+    return inRoot((root) => {
+        writeFileSync(join(root, "eidnara", "name"), latin1(held));
+        try {
+            const { config } = load(loader, root, "user", latin1(text));
+            const connectionFile = config.host?.connection_file;
+            return {
+                principal: config.principal,
+                others: config.temporal_awareness,
+                startsADaemon: mayDemandStart(resolveConnectionOrigin({ connectionFile })),
+            };
+        } catch (error) {
+            // The user's file may stand at any path, so the cause is read from the end of the sentence that names the file.
+            const sentence = /UnusablePrincipalError: The "principal" in (.*)\. Without the name, /;
+            const said = sentence.exec(String(error))?.[1];
+            const cause = Object.entries(REFUSALS).find(([, words]) => said?.endsWith(words))?.[0];
+            if (!cause) throw error;
+            return `refused: ${cause}`;
+        }
     });
 }
 

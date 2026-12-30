@@ -49,9 +49,9 @@ function antiMemoryResult(rationale?: string): AntiMemorySearchResult {
     };
 }
 
-/** A text over the bound, and its cut. Behind one letter, byte 1,024 is the first of a two-byte character: the cut holds 1,023 bytes, and a bound one byte over shows. Behind a letter and a pad, the cut holds 1,024 bytes, the bound itself, and a bound one byte short shows. */
+/** A text over the bound, and its cut as it is shown, with the indent of a line behind the pad outside the bound. Behind one letter, byte 1,024 is the first of a two-byte character: the cut holds 1,023 bytes, and a bound one byte over shows. Behind a letter and a pad, the cut holds 1,024 bytes, the bound itself, and a bound one byte short shows. */
 const tooLong = (letter: string, pad = "") => `${letter}${pad}${"é".repeat(1000)}`;
-const cut = (letter: string, pad = "") => `${letter}${pad}${"é".repeat(511)}`;
+const cut = (letter: string, pad = "") => `${letter}${pad.replace("\n", "\n  ")}${"é".repeat(511)}`;
 
 const MARKER = "… [truncated]";
 /** The ruled end of a stored text that was cut. */
@@ -59,7 +59,7 @@ const endFor = (id: string) => `${MARKER} (eidnara_memory get ${id} reads more o
 /** The cut of a stored text, whose end stands inside the bound. */
 const cutStored = (id: string, letter: string, pad: string) => {
     const room = 1024 - Buffer.byteLength(endFor(id)) - letter.length - pad.length;
-    return `${letter}${pad}${"é".repeat(Math.floor(room / 2))}${endFor(id)}`;
+    return `${letter}${pad.replace("\n", "\n  ")}${"é".repeat(Math.floor(room / 2))}${endFor(id)}`;
 };
 
 describe("boundDynamicField", () => {
@@ -86,7 +86,7 @@ describe("packed search text rendering", () => {
                 'Found 2 results for "queue":',
                 "",
                 `[1] [memory] score=0.90 id=mem_${"7".padStart(32, "0")} category=decision match=exact`,
-                "always use bd for tracking",
+                "  always use bd for tracking",
                 "",
                 `[2] [anti-memory warning] score=0.50 id=mem_${"c".repeat(32)} match=lexical status=active`,
                 `⚠ Previously rejected: Redis. Reason: it creates split ownership. Verify before proceeding: confirm the rejection no longer applies to session caching. (see mem_${"c".repeat(32)})`,
@@ -123,7 +123,7 @@ describe("packed search text rendering", () => {
     it("bounds every dynamic field before tokenization", () => {
         const huge = "content ".repeat(4000);
         const text = formatSearchResults("q", [memoryResult(1, huge)]);
-        const body = text.split("\n")[3] ?? "";
+        const body = text.split("\n")[3]?.slice("  ".length) ?? "";
         expect(Buffer.byteLength(body, "utf8")).toBeLessThanOrEqual(MAX_RENDER_FIELD_BYTES);
     });
 
@@ -137,22 +137,24 @@ describe("packed search text rendering", () => {
         const header = `[1] [memory] score=0.90 id=${finding.objectId} category=FINDING match=exact`;
         expect(formatSearchResults("import", [finding]).split("\n").slice(2)).toEqual([
             header,
-            "The nightly import stops at the staging queue.",
+            "  The nightly import stops at the staging queue.",
             "Evidence: src/queue.rs:41 returns AttemptsExhausted",
             "Changed (moot)",
         ]);
-        for (const pad of ["", "x"]) {
+        for (const pad of ["", "x", "\n"]) {
             const long = { ...finding, content: tooLong("c", pad), rationale: tooLong("e", pad) };
-            expect(formatSearchResults("import", [long]).split("\n").slice(2, 5)).toEqual([
-                header,
-                cutStored(finding.objectId, "c", pad),
-                `Evidence: ${cutStored(finding.objectId, "e", pad)}`,
-            ]);
+            expect(formatSearchResults("import", [long]).split("\n").slice(2, -1).join("\n")).toBe(
+                [
+                    header,
+                    `  ${cutStored(finding.objectId, "c", pad)}`,
+                    `Evidence: ${cutStored(finding.objectId, "e", pad)}`,
+                ].join("\n"),
+            );
         }
     });
 
     it("cuts each part of a rejected approach and its rationale as a field of its own", () => {
-        for (const pad of ["", "x"]) {
+        for (const pad of ["", "x", "\n"]) {
             const rejected = {
                 ...antiMemoryResult(tooLong("r", pad)),
                 rejectedStrategy: tooLong("s", pad),
@@ -160,10 +162,12 @@ describe("packed search text rendering", () => {
                 saferAlternative: tooLong("a", pad),
                 trigger: tooLong("t", pad),
             };
-            expect(formatSearchResults("q", [rejected]).split("\n").slice(3)).toEqual([
-                `⚠ Previously rejected: ${cut("s", pad)}. Reason: ${cut("w", pad)}. Safer alternative: ${cut("a", pad)}. Verify before proceeding: confirm the rejection no longer applies to ${cut("t", pad)}. (see ${rejected.objectId})`,
-                `Rationale: ${cutStored(rejected.objectId, "r", pad)}`,
-            ]);
+            expect(formatSearchResults("q", [rejected]).split("\n").slice(3).join("\n")).toBe(
+                [
+                    `⚠ Previously rejected: ${cut("s", pad)}. Reason: ${cut("w", pad)}. Safer alternative: ${cut("a", pad)}. Verify before proceeding: confirm the rejection no longer applies to ${cut("t", pad)}. (see ${rejected.objectId})`,
+                    `Rationale: ${cutStored(rejected.objectId, "r", pad)}`,
+                ].join("\n"),
+            );
         }
     });
 
@@ -306,7 +310,7 @@ describe("a stored text that is longer than its field", () => {
         });
         const text = searched(kernel, "zebrafish");
         const field = text.split("\n")[3] ?? "";
-        expect(field).toBe(`${LONG.slice(0, 1024 - Buffer.byteLength(endFor(ID)))}${endFor(ID)}`);
+        expect(field).toBe(`  ${LONG.slice(0, 1024 - Buffer.byteLength(endFor(ID)))}${endFor(ID)}`);
         expect(text).toEndWith(field);
         expect(await namedRead(kernel, text)).toMatchObject({ objectId: ID, content: LONG });
     });
@@ -340,20 +344,23 @@ describe("a stored text that is longer than its field", () => {
         expect(await namedRead(kernel, text)).toMatchObject({ objectId: ID, rationale: LONG });
     });
 
-    // Rejects an edge judged by other white space than `get` trims, a refusal of an id with a space inside, and an end measured in characters.
-    it("names the read for each id that get leaves as it is, inside the bound", () => {
-        const fieldFor = (objectId: string) =>
-            formatSearchResults("q", [{ ...memoryResult(5, LONG), objectId }]).split("\n")[3];
-        const marked = `${LONG.slice(0, 1024 - Buffer.byteLength(MARKER))}${MARKER}`;
-        expect(fieldFor("legacy\uFEFF")).toBe(marked);
-        for (const id of ["legacy\u0085", "legacy memory"]) {
-            const kept = LONG.slice(0, 1024 - Buffer.byteLength(endFor(id))).trimEnd();
-            expect(fieldFor(id)).toBe(`${kept}${endFor(id)}`);
+    // Rejects words with an id that the header folds or cuts, one that `get` trims, and one that stands otherwise than in the header.
+    it("names the read for each id that the header shows whole and get leaves as it is", () => {
+        const kept = (end: string) => LONG.slice(0, 1024 - Buffer.byteLength(end)).trimEnd() + end;
+        const named = endFor('"legacy memory"');
+        for (const [id, end] of [
+            ["legacy memory", named],
+            // The header folds these two to the literal above, and cuts the third.
+            ["legacy  memory", MARKER],
+            ["legacy memory\u0085", MARKER],
+            ["i".repeat(2_000), MARKER],
+            ["legacy\uFEFF", MARKER],
+        ] as const) {
+            const memory = { ...memoryResult(5, LONG), objectId: id };
+            const [, , header, field] = formatSearchResults("q", [memory]).split("\n");
+            expect(field).toBe(`  ${kept(end)}`);
+            if (end === named) expect(header).toContain(' id="legacy memory" ');
         }
-        const room = 1024 - Buffer.byteLength(endFor(""));
-        const over = `${"i".repeat((room + 1) % 2)}${"é".repeat(Math.floor((room + 1) / 2))}`;
-        expect(Buffer.byteLength(endFor(over))).toBe(1025);
-        expect(fieldFor(over)).toBe(marked);
     });
 
     // Rejects a mark on the stored text of a rejected approach, which stands in for its strategy.
@@ -379,7 +386,7 @@ describe("a stored text that is longer than its field", () => {
         });
         const text = searched(kernel, "zebrafish");
         const kept = LONG.slice(0, 1024 - Buffer.byteLength(endFor(ID)));
-        expect(text).toEndWith(`\n${summary}\nEvidence: ${kept}${endFor(ID)}`);
+        expect(text).toEndWith(`\n  ${summary}\nEvidence: ${kept}${endFor(ID)}`);
         expect(await namedRead(kernel, text)).toMatchObject({ objectId: ID, rationale: LONG });
     });
 
@@ -392,7 +399,7 @@ describe("a stored text that is longer than its field", () => {
         }
         const text = searched(kernel, "zebrafish");
         const field = (id: string, end: string) =>
-            `\n${`${id}|${LONG}`.slice(0, 1024 - Buffer.byteLength(end))}${end}`;
+            `\n  ${`${id}|${LONG}`.slice(0, 1024 - Buffer.byteLength(end))}${end}`;
         expect(text).toContain(field(`${ID} `, MARKER));
         expect(text).toContain(field(` ${ID}`, MARKER));
         expect(text).toContain(field(ID, endFor(ID)));
@@ -406,7 +413,7 @@ describe("a stored text that is longer than its field", () => {
         const end = endFor(memory.objectId);
         const room = 1024 - Buffer.byteLength(end);
         expect(formatSearchResults("q", [memory])).toEndWith(
-            `\n${"か".repeat(Math.floor(room / 3))}${end}`,
+            `\n  ${"か".repeat(Math.floor(room / 3))}${end}`,
         );
     });
 
@@ -416,28 +423,30 @@ describe("a stored text that is longer than its field", () => {
         const room = 1024 - Buffer.byteLength(end);
         const lines = `${"a".repeat(room - 6)}\n\n    ${"b".repeat(500)}`;
         expect(formatSearchResults("q", [memoryResult(5, lines)])).toEndWith(
-            `\n${"a".repeat(room - 6)}${end}`,
+            `\n  ${"a".repeat(room - 6)}${end}`,
         );
         // U+0085 is a line end that takes two bytes and that `trimEnd` leaves.
         const nextLine = `${"a".repeat(room - 3)}\n\u0085${"b".repeat(500)}`;
         expect(formatSearchResults("q", [memoryResult(5, nextLine)])).toEndWith(
-            `\n${"a".repeat(room - 3)}${end}`,
+            `\n  ${"a".repeat(room - 3)}${end}`,
         );
         const quoting = `The review said: "${"keep this rule. ".repeat(100)}"`;
         expect(formatSearchResults("q", [memoryResult(5, quoting)])).toEndWith(
-            `\n${quoting.slice(0, room)}${end}`,
+            `\n  ${quoting.slice(0, room)}${end}`,
         );
     });
 
-    // Rejects a field that a long id takes past its bound.
+    // Rejects a field that a long id takes past its bound, counted as the literal is written.
     it("leaves the words out where the id leaves no room for them", () => {
         const fieldFor = (objectId: string) =>
             formatSearchResults("q", [{ ...memoryResult(5, LONG), objectId }]).split("\n")[3];
-        const widest = "i".repeat(1024 - Buffer.byteLength(endFor("")));
-        expect(fieldFor(widest)).toBe(endFor(widest));
-        const marked = `${LONG.slice(0, 1024 - Buffer.byteLength(MARKER))}${MARKER}`;
+        const marked = `  ${LONG.slice(0, 1024 - Buffer.byteLength(MARKER))}${MARKER}`;
+        const room = 1024 - Buffer.byteLength(endFor('""'));
+        const widest = `${"\u0001".repeat(Math.floor(room / 6))}${"i".repeat(room % 6)}`;
+        const end = endFor(`"${"\\u0001".repeat(Math.floor(room / 6))}${"i".repeat(room % 6)}"`);
+        expect(Buffer.byteLength(end)).toBe(1024);
+        expect(fieldFor(widest)).toBe(`  ${end}`);
         expect(fieldFor(`${widest}i`)).toBe(marked);
-        expect(fieldFor("i".repeat(2_000))).toBe(marked);
     });
 
     // Rejects a marker in the function that bounds every field.
@@ -447,10 +456,10 @@ describe("a stored text that is longer than its field", () => {
         const memory = { ...memoryResult(5, "short"), category: long("c") };
         const text = formatSearchResults(long("q"), [memory]);
         expect(text).toStartWith(`Found 1 result for "${kept("q")}":\n`);
-        expect(text).toContain(` category=${kept("c")} match=exact\nshort`);
+        expect(text).toContain(` category="${"c".repeat(240)}…" match=exact\n  short`);
         // Rejects a mark behind a cut rationale, and one that is cut short of the field's end.
         const reasoned = { ...memoryResult(5, "short"), rationale: long("w") };
-        expect(formatSearchResults("q", [reasoned])).toEndWith(`\nshort\n${"w".repeat(1_018)}`);
+        expect(formatSearchResults("q", [reasoned])).toEndWith(`\n  short\n  ${"w".repeat(1_018)}`);
         const rejected = {
             ...antiMemoryResult(),
             trigger: long("t"),

@@ -1,7 +1,8 @@
 /**
  * This module renders explicit `eidnara_search` output under a token budget.
  *
- * A result's texts are cut at `MAX_RENDER_FIELD_BYTES` of valid UTF-8 before tokenization; its object id is printed whole.
+ * The renderer bounds each dynamic result field to `MAX_RENDER_FIELD_BYTES` of valid UTF-8 before tokenization, and
+ * indents the further lines of a stored text behind that cut, outside the bound.
  * Packing retains a ranked prefix of complete result blocks under `MAX_RENDERED_RESULT_TOKENS`.
  */
 
@@ -12,6 +13,7 @@ import {
     binarySearchLargestFit,
     boundDynamicField,
     boundStoredText,
+    continueLines,
     isWellFormed,
     MAX_RENDER_FIELD_BYTES,
     MAX_RENDERED_RESULT_TOKENS,
@@ -30,8 +32,8 @@ export function renderAntiMemoryWarning(result: AntiMemorySearchResult): string 
         rejectedStrategy: result.rejectedStrategy,
         rejectionReason: result.rejectionReason,
         saferAlternative: result.saferAlternative,
-        boundField: boundDynamicField,
-        citation: result.objectId,
+        boundField: (text) => continueLines(boundDynamicField(text)),
+        citation: contestMemoryId(result.objectId),
         isStale: result.policyLabel === "stale",
     });
 }
@@ -43,8 +45,15 @@ function routeFieldsOf(result: KernelMemorySearchResult): string {
     return `${lanes}${provenance}`;
 }
 
+/** The id as the result's header shows it, where that names the memory to `get`: the header folds white space in an id that is not plain and cuts it, and `get` trims one, so either can name another memory. */
+function readIdOf(objectId: string): string | undefined {
+    const shown = contestMemoryId(objectId);
+    const isWhole = shown === objectId || JSON.parse(shown) === objectId;
+    return isWhole && objectId.trim() === objectId ? shown : undefined;
+}
+
 function formatResult(result: KernelMemorySearchResult, index: number, hasGet: boolean): string {
-    const readId = hasGet ? result.objectId : undefined;
+    const readId = hasGet ? readIdOf(result.objectId) : undefined;
     const note = result.policyLabel === "stale" ? STALE_ROW_NOTE : LABELED_ROW_NOTE;
     // The ranked route's rows have the tag alone.
     const labeled = result.policyLabel && result.matchType !== "fused" ? ` ${note}` : "";
@@ -54,9 +63,9 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
             : " status=active";
         // The rationale renders only in this full-result view; the compact auto-search hint keeps the warning-line field set.
         const rationale = result.rationale
-            ? `\nRationale: ${boundStoredText(result.rationale, readId)}`
+            ? `\nRationale: ${continueLines(boundStoredText(result.rationale, readId))}`
             : "";
-        return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${result.objectId} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${renderAntiMemoryWarning(result)}${rationale}`;
+        return `[${index}] [anti-memory warning] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}\n${renderAntiMemoryWarning(result)}${rationale}`;
     }
     // A cut of the rationale behind a stored text that fits stays unmarked, so a pasted block that fills the field keeps its closing fence.
     const isFinding = result.category === FINDING_CATEGORY;
@@ -73,7 +82,7 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
         : "";
     const evidence =
         isFinding && result.rationale
-            ? `\nEvidence: ${boundStoredText(result.rationale, readId)}`
+            ? `\nEvidence: ${continueLines(boundStoredText(result.rationale, readId))}`
             : "";
     const state = result.work?.state ? ` state=${result.work.state}` : "";
     const work = result.work ? ` lifetime=current_work${state}` : "";
@@ -86,7 +95,7 @@ function formatResult(result: KernelMemorySearchResult, index: number, hasGet: b
         result.changedBy === undefined
             ? ""
             : `\nChanged (${result.changedBy.effect})${result.changedBy.memory === undefined ? "" : ` by ${contestMemoryId(result.changedBy.memory)}`}`;
-    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${result.objectId} category=${boundDynamicField(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n${content}${evidence}${contest}${ended}${changed}`;
+    return `[${index}] [memory] score=${result.score.toFixed(2)} id=${contestMemoryId(result.objectId)} category=${contestMemoryId(result.category)}${source} match=${result.matchType}${routeFieldsOf(result)}${policy}${labeled}${work}\n  ${continueLines(content)}${evidence}${contest}${ended}${changed}`;
 }
 
 const SECTION_SEPARATOR = "\n\n";
@@ -246,7 +255,7 @@ export function packSearchResults(
     budget = MAX_RENDERED_RESULT_TOKENS,
     hasGet = true,
 ): PackedSearchResults {
-    const boundedQuery = boundDynamicField(query);
+    const boundedQuery = continueLines(boundDynamicField(query), " ");
     const lead = preamble ? [preamble] : [];
     if (results.length === 0) {
         const text = assemble([

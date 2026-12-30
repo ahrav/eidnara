@@ -22,22 +22,31 @@ export function boundDynamicField(text: string): string {
 export const TRUNCATION_MARKER = "… [truncated]";
 
 /**
- * A text that `eidnara_memory` `get` returns for `objectId`, in one field. A longer one ends in the
- * marker and the words that name that read, or in the marker alone where the id leaves no room for the
- * words, where `get`, which trims an id, would look for another one, and where `objectId` is absent,
- * since the reader has no such tool. White space ahead of the cut is left out, so the marker stands on
- * the last line that the head has more than white space on.
+ * A text that `eidnara_memory` `get` returns, in one field. A longer one ends in the marker and the
+ * words that name that read by `readId`, or in the marker alone where the id leaves no room for the
+ * words, and where `readId` is absent. White space ahead of the cut is left out, so the marker stands
+ * on the last line that the head has more than white space on.
  */
-export function boundStoredText(text: string, objectId: string | undefined): string {
+export function boundStoredText(text: string, readId: string | undefined): string {
     if (boundDynamicField(text) === text) return text;
-    const named = `${TRUNCATION_MARKER} (eidnara_memory get ${objectId} reads more of it)`;
+    const named = `${TRUNCATION_MARKER} (eidnara_memory get ${readId} reads more of it)`;
     const isNamed =
-        objectId !== undefined &&
-        objectId.trim() === objectId &&
-        Buffer.byteLength(named, "utf8") <= MAX_RENDER_FIELD_BYTES;
+        readId !== undefined && Buffer.byteLength(named, "utf8") <= MAX_RENDER_FIELD_BYTES;
     const end = isNamed ? named : TRUNCATION_MARKER;
     const head = truncateUtf8Bytes(text, MAX_RENDER_FIELD_BYTES - Buffer.byteLength(end, "utf8"));
     return head.replace(/[\s\u0085]+$/, "") + end;
+}
+
+/** Unicode's ends of a line: CRLF, which is one, LF, CR, VT, FF, NEL, LS and PS. */
+const LINE_END = /\r\n|[\n\r\v\f\u0085\u2028\u2029]/g;
+
+/**
+ * Text from outside the tool, already cut to its bound, with `end` for each of its line ends. By default each further
+ * line stands two spaces in, so that only the answer's own lines open at the first column. The caller writes what
+ * stands ahead of the first line: two spaces, or the answer's own words.
+ */
+export function continueLines(text: string, end: "\n  " | " " = "\n  "): string {
+    return text.replace(LINE_END, end);
 }
 
 export function renderAntiMemoryWarningLine(args: {
