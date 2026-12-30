@@ -1163,9 +1163,16 @@ impl Table {
             daemon,
             probes,
         };
-        let file = std::fs::File::create_new(directory.join(format!("case-{case}-{kind}.json")));
-        let written =
-            serde_json::to_writer_pretty(file.expect("the case's record is new"), &record);
+        let path = directory.join(format!("case-{case}-{kind}.json"));
+        let file = std::fs::File::create_new(&path).unwrap_or_else(|error| {
+            let from = std::env::current_dir().unwrap_or_default();
+            panic!(
+                "the case's record is new: {RECORD_VARIABLE} names {directory:?}, read from {from:?}, and {path:?} \
+                 cannot be made there ({error}); the directory stands ahead of the run and holds no record of this \
+                 case and daemon"
+            )
+        });
+        let written = serde_json::to_writer_pretty(file, &record);
         written.expect("the case's record is written");
     }
 }
@@ -1514,6 +1521,13 @@ fn a_cases_record_holds_its_probes_as_the_registry_classes_them() {
         table.write_record(directory.path(), &rows);
     }));
     assert!(again.contains("the case's record is new"), "{again}");
+    // The failure names the variable and the file that stands, which the operating system's words alone do not.
+    let stands = directory.path().join(format!("case-1-{kind}.json"));
+    let named = format!("PORTABLE_ISOLATION_RECORD names {:?}", directory.path());
+    assert!(
+        again.contains(&named) && again.contains(&format!("{stands:?} cannot be made there")),
+        "{again}"
+    );
 }
 
 /// The last step of a case writes its record behind the check of its probes: a table that passes leaves one file where a
