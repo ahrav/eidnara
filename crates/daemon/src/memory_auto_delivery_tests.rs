@@ -3539,7 +3539,6 @@ async fn a_correction_without_standing_is_told_by_the_rule_it_did_not_replace() 
         "{}\nCan you update the calendar?",
         LISTED_ALONE.trim_end_matches('.')
     );
-    let plain_line = &line_behind[2..];
     let at_five = format!("- {AT_FIVE} Can you update the calendar?");
     let unspaced = format!("- {}\u{3002}OK\u{ff1f}", TUESDAY.trim_end_matches('.'));
     for (id, text) in [
@@ -3555,7 +3554,6 @@ async fn a_correction_without_standing_is_told_by_the_rule_it_did_not_replace() 
         ("m2", &unspaced),
         ("m2", &paragraph_behind),
         ("m2", &line_behind),
-        ("m2", plain_line),
         ("m2", &at_five),
         (&fragment, TUESDAY),
     ] {
@@ -3721,14 +3719,20 @@ async fn neither_anothers_words_nor_a_hidden_rule_is_told() {
 
 /// A correction that has standing and is no whole statement replaces nothing. A whole sentence behind a colon in its
 /// paragraph is recorded as a contest, and its session is told by the row that the contest wrote. A clause cut out of its
-/// sentence contests nothing, and its session is told by the rule's own id.
+/// sentence, and a line with no closing mark ahead of another one, contest nothing, and the session is told by the rule's
+/// own id.
 #[tokio::test]
 async fn a_correction_that_is_no_whole_statement_is_told_by_the_rule_it_did_not_replace() {
     let rule = "We cut release branches from main every Thursday.";
     let behind_a_colon = format!("Correction on the release schedule: the plan changed. {TUESDAY}");
     let cut = "We moved the release cut from Thursday to Tuesday";
     let cut_out = format!("{cut}, so tell the others (they asked");
-    for (message, quote) in [(&behind_a_colon, TUESDAY), (&cut_out, cut)] {
+    let line_of_its_own = format!("{cut}\nCan you update the calendar?");
+    for (message, quote) in [
+        (&behind_a_colon, TUESDAY),
+        (&cut_out, cut),
+        (&line_of_its_own, cut),
+    ] {
         let (handler, _store, _dir, project) = two_sessions().await;
         let first = say_whole(&handler, (FIRST, "s1"), "m1", rule).await;
         correct(&handler, "m2", message, (quote, &[rule])).await;
@@ -4081,7 +4085,7 @@ async fn a_rule_left_standing_waits_for_an_answer_that_looked_at_it() {
         });
     });
     is_held.recv().unwrap();
-    let told = corrected(&handler, 32, "says").await;
+    let told = within(corrected(&handler, 32, "says")).await;
     assert_eq!(told, [json!([npm_id]), Value::Null]);
     drop(release);
     holder.join().unwrap();
