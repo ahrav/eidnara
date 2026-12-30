@@ -4048,6 +4048,99 @@ mod tests {
         assert_eq!(*store.plan_counts(), counted);
     }
 
+    /// What a dispatch behind a conflict writes decides the count at an opening. The word of one that ends as `cancelled` or
+    /// `provider_unavailable` replaces the conflict, so its source opens with no count and its next conflict is retried.
+    /// One that nobody reports writes none, so its source opens at all eight dispatches and its next conflict abandons it.
+    /// A source that conflicts have abandoned holds the same error and opens with no count. This rejects a count for each
+    /// source that ever met a conflict, one that leaves out the calls behind it, and one that takes in what waits no more.
+    #[test]
+    fn a_dispatch_that_records_an_error_behind_a_conflict_opens_with_no_count() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let queued = |index: usize| {
+            let typed = numbered_source(index, "The build uses cargo.");
+            accepted(store.enqueue_memory_capture(typed, 1).unwrap())
+        };
+        let ended = [
+            (Some("cancelled"), None, CaptureRefusal::Retried),
+            (Some("provider_unavailable"), None, CaptureRefusal::Retried),
+            (None, Some(8), CaptureRefusal::Abandoned),
+        ];
+        let ids = [1, 2, 3].map(queued);
+        for (id, (end, ..)) in ids.iter().zip(ended) {
+            let row = store.capture_row_for_test("/project", id);
+            assert_eq!(conflict(&store, row, 1), CaptureRefusal::Retried);
+            for _ in 0..7 {
+                assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+            }
+            if let Some(code) = end {
+                store.fail_memory_capture(row, code, 0, false, 50).unwrap();
+            }
+        }
+        let abandoned = queued(4);
+        let abandoned = store.capture_row_for_test("/project", &abandoned);
+        for dispatch in 1..=9 {
+            conflict(&store, abandoned, dispatch);
+        }
+        drop(store);
+
+        let store = MemoryStore::open_for_test(dir.path(), "capture");
+        let error_of = |row: CaptureRow<'_>| -> String {
+            store
+                .with_conn_for_test(|conn| {
+                    let sql = "SELECT last_error FROM memory_capture_jobs WHERE rowid=?1";
+                    conn.query_row(sql, [row.rowid], |row| row.get(0))
+                })
+                .unwrap()
+        };
+        assert_eq!(error_of(abandoned), "reconciliation_conflict");
+        assert_eq!(store.plan_counts().get(&abandoned.rowid), None);
+        for (id, (end, count, next)) in ids.iter().zip(ended) {
+            let row = store.capture_row_for_test("/project", id);
+            assert_eq!(error_of(row), end.unwrap_or("reconciliation_conflict"));
+            assert_eq!(
+                store.plan_counts().get(&row.rowid).copied(),
+                count,
+                "{end:?}"
+            );
+            assert_eq!(conflict(&store, row, 9), next, "{end:?}");
+        }
+    }
+
+    /// The count that an opening takes from the dispatches of a source behind a conflict holds towards the bound of a
+    /// refused plan too: behind six unreported dispatches and a conflict, the first refusal of the next plan abandons the
+    /// source. With no opening it is retried. This rejects a count that the opening gives to conflicts alone.
+    #[test]
+    fn a_refusal_behind_an_opening_counts_the_dispatches_ahead_of_a_conflict() {
+        for (is_opened_again, expected) in [
+            (true, CaptureRefusal::Abandoned),
+            (false, CaptureRefusal::Retried),
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let mut store = MemoryStore::open_for_test(dir.path(), "capture");
+            let typed = source("The build uses cargo.");
+            let id = accepted(store.enqueue_memory_capture(typed, 1).unwrap());
+            let row = store.capture_row_for_test("/project", &id);
+            for _ in 0..6 {
+                assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+            }
+            assert_eq!(conflict(&store, row, 7), CaptureRefusal::Retried);
+            if is_opened_again {
+                drop(store);
+                store = MemoryStore::open_for_test(dir.path(), "capture");
+            }
+            assert!(store.begin_memory_capture_attempt(row, 0).unwrap());
+            store.prepare_memory_capture(row, "[]").unwrap();
+            let refused =
+                store.refuse_memory_capture_commit(row, ("[]", 8), "kernel_write_refused", 0, 60);
+            assert_eq!(
+                refused.unwrap(),
+                expected,
+                "opened again: {is_opened_again}"
+            );
+        }
+    }
+
     /// A source behind a conflict whose dispatches cannot be read costs the store no opening and no other source its count:
     /// one whose `attempts` is no number, and one whose text ends early in the file, ahead of its `attempts`. This rejects
     /// one read of all the rows, which ends at the first damaged one.
