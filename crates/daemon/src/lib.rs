@@ -11091,10 +11091,13 @@ impl HandlerCore {
                     };
                 }
             };
-            // What a later block says again of a transient result or of its answer is cut out of what the daemon reads.
-            let tools = parsed.transient_tools.clone();
-            let native = parsed.native_messages.as_mut();
-            (parsed.transient_answers).cut_repeats(&mut parsed.messages.0, native, &tools);
+            // The form by lines: what a later block says again of a transient result or of its answer is cut out of
+            // what the daemon reads.
+            if transient::REPEATS == transient::Repeats::CutLines {
+                let tools = parsed.transient_tools.clone();
+                let native = parsed.native_messages.as_mut();
+                (parsed.transient_answers).cut_repeats(&mut parsed.messages.0, native, &tools);
+            }
         }
         let permit = match self.acquire_unit_permit().await {
             Ok(permit) => permit,

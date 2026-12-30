@@ -200,6 +200,8 @@ pub(crate) struct TransientAnswers {
     pub(crate) waits_behind: Option<String>,
     /// The blocks that hold [`CUT_LINE`] in the place of a line that repeats what the window withholds ([`Self::cut_repeats`]), by the id of their message.
     cut: Arc<BTreeMap<String, BTreeSet<usize>>>,
+    /// The ids of the calls whose results are withheld though their tools are not listed: each repeats a line of what the window withholds ([`withhold_repeats`]), or is the result of a to-do call of an answer.
+    repeated_results: Arc<BTreeSet<String>>,
 }
 
 impl TransientAnswers {
@@ -301,6 +303,29 @@ impl TransientAnswers {
             }
             is_awaited |= resumes_at == Some(at + 1) && !has_answered;
         }
+        if REPEATS == Repeats::WithholdBlocks {
+            withhold_repeats(
+                messages,
+                tools,
+                &commands,
+                &mut blocks,
+                LEAST_REPEATED_BYTES,
+                1,
+            );
+        }
+        // OpenCode keeps a result in the part of its call, so the cut of a row knows a withheld result by its call.
+        let repeated_results =
+            placed(messages).filter_map(|(at, index, block)| match block.kind() {
+                BlockKind::ToolResult { id, .. }
+                    if !tools.marks(block)
+                        && (blocks.get(&messages[at].mid))
+                            .is_some_and(|held| held.contains(&index)) =>
+                {
+                    Some(id.clone())
+                }
+                _ => None,
+            });
+        let repeated_results = Arc::new(repeated_results.collect());
         let newest = messages.last().map(|message| place_of(&message.mid));
         let newest = newest.or_else(|| last.waits_behind.map(str::to_owned));
         Self {
@@ -308,6 +333,7 @@ impl TransientAnswers {
             not_ended: Arc::new(not_ended),
             waits_behind: newest.filter(|_| is_awaited),
             cut: Arc::default(),
+            repeated_results,
         }
     }
 
@@ -380,10 +406,22 @@ impl TransientAnswers {
                     let is_kept = text("type") == Some("tool")
                         && !text("tool").is_some_and(is_injected_todo_tool);
                     let is_question = text("tool") == Some(QUESTION_TOOL);
+                    // What the person typed into a question is the person's own, and its part keeps the mark below.
+                    let repeats = !is_question
+                        && text("callID").is_some_and(|call| self.repeated_results.contains(call));
                     if is_question {
                         part[IS_WITHHELD] = Value::Bool(true);
                     } else if let Some(input) = part.pointer_mut("/state/input") {
                         *input = Value::Null;
+                    }
+                    // The part of a call whose result is withheld keeps what the part of a listed tool's call keeps.
+                    if let Some(state) = part.get_mut("state").and_then(Value::as_object_mut)
+                        && repeats
+                    {
+                        state.retain(|member, _| {
+                            !["output", "error", "attachments", "title", "metadata"]
+                                .contains(&member.as_str())
+                        });
                     }
                     is_kept
                 });
@@ -405,6 +443,11 @@ impl TransientAnswers {
             + ARC_ALLOCATION_OVERHEAD_BYTES
             + btree_map_allocation_bytes::<String, BTreeSet<usize>>(self.cut.len())
             + self.cut.iter().map(of_message).sum::<usize>()
+            + ARC_ALLOCATION_OVERHEAD_BYTES
+            + btree_map_allocation_bytes::<String, ()>(self.repeated_results.len())
+            + (self.repeated_results.iter())
+                .map(String::capacity)
+                .sum::<usize>()
     }
 
     pub(crate) fn is_empty(&self) -> bool {
@@ -654,6 +697,21 @@ pub(crate) fn unread_line(path: impl std::fmt::Display, cause: &str) -> String {
 /// word or a brace, and a block that holds one says nothing of the text.
 pub(crate) const LEAST_REPEATED_BYTES: usize = 24;
 
+/// What a pass does with a block that repeats a line of what its window withholds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Repeats {
+    /// The block is withheld whole, as an answer is ([`withhold_repeats`], one round). Every reader of the pass asks
+    /// the gate that stands, and the rows that a pass serves are as they were.
+    WithholdBlocks,
+    /// The line is cut out of the daemon's copy of the window and the block stays ([`TransientAnswers::cut_repeats`]).
+    /// It takes 13 of 10,000 bytes where the form by blocks takes whole files, and it is no form to ship: a pass
+    /// makes the rows of tagged blocks from that copy, so the model is served the mark in the place of the line.
+    CutLines,
+}
+
+/// The form that a pass of this build uses.
+pub(crate) const REPEATS: Repeats = Repeats::WithholdBlocks;
+
 /// Calls `take` with each string of `value`, the names of its members among them.
 fn texts_of_value<'v>(value: &'v Value, take: &mut dyn FnMut(&'v str)) {
     match value {
@@ -734,15 +792,15 @@ fn placed(messages: &[Arc<IngressMessage>]) -> impl Iterator<Item = (usize, usiz
 /// pass stored of it, as an answer is. A result of a tool that is not listed is withheld while a pass sees what it
 /// repeats, and no longer.
 ///
-/// Answers how many blocks it withheld. The form by blocks, which [`TransientAnswers::cut_repeats`] took the place of:
-/// the measurement of its reach still runs it.
-#[cfg(test)]
+/// Answers how many blocks it withheld. Each of `rounds` rounds takes the lines of what the round before it withheld
+/// too; a pass makes one, since each further one withholds blocks for what they share with a block that only repeated.
 pub(crate) fn withhold_repeats(
     messages: &[Arc<IngressMessage>],
     tools: &TransientTools,
     commands: &BTreeSet<String>,
     blocks: &mut BTreeMap<String, BTreeSet<usize>>,
     least: usize,
+    rounds: usize,
 ) -> usize {
     let is_held = |blocks: &BTreeMap<String, BTreeSet<usize>>, mid: &str, index: usize| {
         blocks.get(mid).is_some_and(|held| held.contains(&index))
@@ -752,8 +810,7 @@ pub(crate) fn withhold_repeats(
     };
     let first = (first.0, first.1);
     let mut withheld = 0;
-    // Each round takes the lines of what the round before it withheld. A window ends them at its count of blocks.
-    loop {
+    for _ in 0..rounds {
         let mut lines: Vec<&str> = Vec::new();
         for (at, index, block) in placed(messages) {
             if tools.marks(block) || is_held(blocks, &messages[at].mid, index) {
@@ -803,6 +860,7 @@ pub(crate) fn withhold_repeats(
             blocks.entry(mid).or_default().insert(index);
         }
     }
+    withheld
 }
 
 /// Stands in a kept text in the place of a line that repeats what the window withholds. It tells no length.

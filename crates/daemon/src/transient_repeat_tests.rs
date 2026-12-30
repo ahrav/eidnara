@@ -248,6 +248,12 @@ fn request(harness: &str, rows: &[Value], exchanges: u64, tokens: u64) -> Value 
     let later = (1..=exchanges).flat_map(turn.later);
     request["native_messages"] = rows.iter().cloned().chain(later).collect();
     request["session_id"] = json!(MINE);
+    // A row of OpenCode names its session, and source capture takes no row of another one.
+    for row in request["native_messages"].as_array_mut().unwrap() {
+        if let Some(session) = row.pointer_mut("/info/sessionID") {
+            *session = json!(MINE);
+        }
+    }
     request
 }
 
@@ -263,6 +269,10 @@ pub(super) struct Left {
     pub(super) queued: Vec<String>,
     /// What the model was served at the last pass ahead of the fold.
     pub(super) served: String,
+    /// How often the mark of a cut line stands in what the passes served: the model is to get each line.
+    pub(super) marks_served: Vec<(&'static str, usize)>,
+    /// How many of the lines a pass that renders anew did not serve.
+    pub(super) lost_anew: Vec<&'static str>,
 }
 
 /// How many files below `root` hold each line in their raw bytes, and how often.
@@ -315,12 +325,31 @@ pub(super) async fn play(harness: &str, tools: &[&str]) -> Left {
     } else {
         opencode_rows()
     };
-    let mut served = Value::Null;
+    let (mut served, mut marks_served, mut ahead) = (Value::Null, Vec::new(), 0);
     for window in &windows {
         let window = request(harness, &rows[..*window], 0, 1_000);
         served = source_capture_tests::pass(&handler, window).await;
+        ahead += served.to_string().matches(transient::CUT_LINE).count();
         settled(&handler).await;
     }
+    // A pass that renders anew what it serves, as a change of the rendering does: the daemon makes rows of its own,
+    // and a row that it made of its cut copy would serve the mark in the place of the line.
+    let mut rewriting = request(harness, &rows, 0, 1_000);
+    rewriting["render_config"] = json!("cfg1");
+    rewriting["protected_tags"] = json!(0);
+    rewriting["terse_text_compression_enabled"] = json!(true);
+    rewriting["terse_text_compression_min_chars"] = json!(20);
+    let rewritten = source_capture_tests::pass(&handler, rewriting)
+        .await
+        .to_string();
+    settled(&handler).await;
+    marks_served.push(("ahead of a request", ahead));
+    marks_served.push((
+        "rendered anew",
+        rewritten.matches(transient::CUT_LINE).count(),
+    ));
+    let lost_anew = ROADS.iter().filter(|(_, line)| !rewritten.contains(line));
+    let lost_anew = lost_anew.map(|(road, _)| *road).collect();
     // What the plugin offers for memory of the turn, and the pass of the next request behind it.
     let said = |id: &str, role: &str, text: String| json!({ "id": id, "role": role, "text": text });
     let offered = json!([
@@ -343,7 +372,11 @@ pub(super) async fn play(harness: &str, tools: &[&str]) -> Left {
     let answer = tool_body(handler.handle_memory_capture(test_route(7), &offer).await);
     assert_eq!(answer["state"], "accepted", "{answer}");
     settled(&handler).await;
-    source_capture_tests::pass(&handler, request(harness, &rows, 1, 1_000)).await;
+    let next = source_capture_tests::pass(&handler, request(harness, &rows, 1, 1_000)).await;
+    marks_served.push((
+        "next request",
+        next.to_string().matches(transient::CUT_LINE).count(),
+    ));
     settled(&handler).await;
 
     *producer.next_fact.lock().unwrap() = Some("[s2:0-3] A rule of the session.".to_owned());
@@ -351,7 +384,15 @@ pub(super) async fn play(harness: &str, tools: &[&str]) -> Left {
     assert_eq!(fired["history_summarizer"]["fired"], true, "{fired}");
     wait_for_count(&producer.starts, 1).await;
     wait_for_idle(&store).await;
-    source_capture_tests::pass(&handler, request(harness, &rows, 41, 48_000)).await;
+    let behind = source_capture_tests::pass(&handler, request(harness, &rows, 41, 48_000)).await;
+    marks_served.push((
+        "the pass that fires the fold",
+        fired.to_string().matches(transient::CUT_LINE).count(),
+    ));
+    marks_served.push((
+        "behind the fold",
+        behind.to_string().matches(transient::CUT_LINE).count(),
+    ));
     settled(&handler).await;
 
     let needles: Vec<(String, Vec<u8>)> = (ROADS.iter())
@@ -387,6 +428,8 @@ pub(super) async fn play(harness: &str, tools: &[&str]) -> Left {
             .collect(),
         queued,
         served: served.to_string(),
+        marks_served,
+        lost_anew,
     }
 }
 
@@ -399,15 +442,29 @@ fn record(harness: &str, arm: &str, left: &Left) {
         let places = &left.places[road];
         let places_shown: Vec<&str> = places.iter().map(String::as_str).collect();
         lines += &format!(
-            "{label}|{harness}|{arm}|{road}|raw_files={files}|raw_hits={often}|places={}|summarizer={}|{}\n",
+            "{label}|{harness}|{arm}|{road}|raw_files={files}|raw_hits={often}|places={}|summarizer={}|served={}|{}\n",
             places.len(),
             left.prompted[road],
+            left.served
+                .matches(ROADS.iter().find(|(name, _)| *name == road).unwrap().1)
+                .count(),
             places_shown.join(" ; "),
         );
     }
     lines += &format!(
         "{label}|{harness}|{arm}|capture-queue|{}\n",
         left.queued.join(",")
+    );
+    let marks: Vec<String> = (left.marks_served.iter())
+        .map(|(pass, marks)| format!("{pass}={marks}"))
+        .collect();
+    lines += &format!(
+        "{label}|{harness}|{arm}|marks-served|{}\n",
+        marks.join(" ; ")
+    );
+    lines += &format!(
+        "{label}|{harness}|{arm}|lines-not-served-by-a-pass-that-renders-anew|{}\n",
+        left.lost_anew.join(" ; ")
     );
     print!("{lines}");
     if let Ok(out) = std::env::var("H371_OUT") {
@@ -426,12 +483,28 @@ fn record(harness: &str, arm: &str, left: &Left) {
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn the_roads_of_a_repeat_are_measured() {
     for harness in ["pi", "opencode"] {
+        // How often the last pass ahead of the fold served each line, with the tool listed.
+        let mut served_listed = Vec::new();
         for (arm, tools) in [("listed", &[VAULT][..]), ("unlisted", &[][..])] {
             let left = play(harness, tools).await;
             record(harness, arm, &left);
             let case = format!("{harness}, {arm}");
+            let served = ROADS
+                .iter()
+                .map(|(_, line)| left.served.matches(line).count());
+            let served: Vec<usize> = served.collect();
+            if arm == "listed" {
+                served_listed = served;
+            } else if transient::REPEATS == transient::Repeats::WithholdBlocks {
+                // The model is served what it is served where no tool is listed: a line as often as the rows hold it.
+                assert_eq!(served_listed, served, "{harness}");
+            }
             let is_kept = |road: &str| !left.places[road].is_empty();
             assert!(is_kept("control:unlisted-line"), "{case}");
+            // Source capture has taken the window: the control's result is a published source.
+            let sources = left.places["control:unlisted-line"].iter();
+            let mut sources = sources.filter(|place| place.contains("kernel/artifacts/objects/"));
+            assert!(sources.next().is_some(), "no source is published: {case}");
             assert_eq!(is_kept("only-in-result"), arm == "unlisted", "{case}");
             for (road, line) in ROADS {
                 assert!(
@@ -460,10 +533,19 @@ async fn a_repeat_of_a_listed_result_is_kept_nowhere() {
                 left.served.contains(line),
                 "the model gets it: {harness}: {road}"
             );
-            // The control of the search, and what a cut by lines leaves of a block that repeats a line.
-            if road.starts_with("control") || road.starts_with("beside") {
+            if road.starts_with("control") {
                 assert!(
                     !left.places[road].is_empty(),
+                    "{harness}: the search sees nothing"
+                );
+                continue;
+            }
+            // A line of its own that a block says beside the repeated one: the form by lines keeps it, and the
+            // form by blocks withholds it with its block.
+            if road.starts_with("beside") {
+                let by_lines = transient::REPEATS == transient::Repeats::CutLines;
+                assert!(
+                    !by_lines || !left.places[road].is_empty(),
                     "{harness}: {road} is kept nowhere"
                 );
                 continue;
@@ -476,6 +558,13 @@ async fn a_repeat_of_a_listed_result_is_kept_nowhere() {
             }
         }
         assert!(kept.is_empty(), "{harness}: {kept:#?}");
+        // The rows that a pass serves are as the harness holds them: none holds the mark of a cut line. The form by
+        // lines does not hold this, which is why it is not the form of this build.
+        if transient::REPEATS == transient::Repeats::WithholdBlocks {
+            for (pass, marks) in &left.marks_served {
+                assert_eq!(*marks, 0, "{harness}: {pass} serves {marks} marks");
+            }
+        }
     }
 }
 
@@ -604,7 +693,10 @@ fn the_reach_and_the_cost_of_the_rule_are_measured() {
             }
             let messages = window_of(listed_text, &later);
             let mut blocks = BTreeMap::new();
-            transient::withhold_repeats(&messages, &tools, &BTreeSet::new(), &mut blocks, least);
+            let none = BTreeSet::new();
+            transient::withhold_repeats(&messages, &tools, &none, &mut blocks, least, usize::MAX);
+            let mut in_one_round = BTreeMap::new();
+            transient::withhold_repeats(&messages, &tools, &none, &mut in_one_round, least, 1);
             let mut cut = TransientAnswers::default();
             if least == transient::LEAST_REPEATED_BYTES {
                 cut.cut_repeats(&mut messages.clone(), None, &tools);
@@ -624,7 +716,7 @@ fn the_reach_and_the_cost_of_the_rule_are_measured() {
                 counted[3] += if is_withheld { text.len() } else { 0 };
                 let repeated = bytes_of_repeated_lines(listed_text, text, least);
                 counted[4] += repeated;
-                counted[5] += usize::from(repeated > 0);
+                counted[5] += usize::from(in_one_round.contains_key(&mid));
                 counted[6] += usize::from(cut.holds_a_cut(&mid));
             }
         }
@@ -642,7 +734,7 @@ fn the_reach_and_the_cost_of_the_rule_are_measured() {
         ) in classes
         {
             lines += &format!(
-                "reach|least={least}|{class}|blocks={count}|withheld={withheld}|bytes={bytes}|bytes_of_withheld_blocks={withheld_bytes}|bytes_of_repeated_lines={line_bytes}|blocks_with_a_repeated_line={direct}|blocks_cut_by_the_daemon={cut}\n"
+                "reach|least={least}|{class}|blocks={count}|withheld_with_rounds={withheld}|bytes={bytes}|bytes_of_blocks_withheld_with_rounds={withheld_bytes}|bytes_of_repeated_lines={line_bytes}|withheld_in_one_round={direct}|blocks_cut_by_lines={cut}\n"
             );
         }
     }
@@ -696,7 +788,7 @@ fn the_time_of_the_rule_is_measured() {
         }
         let messages = window_of(&listed_text, &later);
         let (mut rule, mut projection, mut withheld) = (Vec::new(), Vec::new(), 0);
-        let (mut by_lines, mut cut) = (Vec::new(), 0);
+        let (mut by_lines, mut cut, mut one_round) = (Vec::new(), 0, Vec::new());
         for _ in 0..7 {
             let mut window = messages.clone();
             let started = std::time::Instant::now();
@@ -709,12 +801,21 @@ fn the_time_of_the_rule_is_measured() {
                 .count();
             let started = std::time::Instant::now();
             let mut blocks = BTreeMap::new();
+            let least = transient::LEAST_REPEATED_BYTES;
+            let none = BTreeSet::new();
+            let in_one =
+                transient::withhold_repeats(&messages, &tools, &none, &mut blocks, least, 1);
+            one_round.push(started.elapsed().as_micros());
+            std::hint::black_box(in_one);
+            let started = std::time::Instant::now();
+            let mut blocks = BTreeMap::new();
             withheld = transient::withhold_repeats(
                 &messages,
                 &tools,
                 &BTreeSet::new(),
                 &mut blocks,
                 transient::LEAST_REPEATED_BYTES,
+                usize::MAX,
             );
             rule.push(started.elapsed().as_micros());
             let started = std::time::Instant::now();
@@ -727,8 +828,9 @@ fn the_time_of_the_rule_is_measured() {
         rule.sort_unstable();
         projection.sort_unstable();
         by_lines.sort_unstable();
+        one_round.sort_unstable();
         lines += &format!(
-            "time|listed_bytes={}|later_bytes={total}|later_blocks={}|cut_blocks={cut}|cut_by_lines_us min={} median={} max={}|withheld_blocks={withheld}|withhold_by_blocks_us min={} median={} max={}|projection_us min={} median={} max={}\n",
+            "time|listed_bytes={}|later_bytes={total}|later_blocks={}|cut_blocks={cut}|cut_by_lines_us min={} median={} max={}|withheld_blocks={withheld}|withhold_by_blocks_us min={} median={} max={}|projection_us min={} median={} max={}|withhold_in_one_round_us min={} median={} max={}\n",
             listed_text.len(),
             later.len(),
             by_lines[0],
@@ -740,6 +842,9 @@ fn the_time_of_the_rule_is_measured() {
             projection[0],
             projection[3],
             projection[6],
+            one_round[0],
+            one_round[3],
+            one_round[6],
         );
     }
     print!("{lines}");
@@ -849,11 +954,11 @@ fn what_counts_as_a_repeat() {
     }
 }
 
-/// The passes behind the one that cut. While the listed result stands in the window, a block of the model's that held
-/// a cut line is withheld whole, by the fixed word that the first pass stored of it, and the result of a tool that is
-/// not listed is cut by its line again. Once a fold has taken the listed result, the model's block is withheld still,
-/// and the printed result is shown as it is: the pass holds nothing by which it could know the line. That is the limit
-/// of a rule that stores nothing of a line.
+/// The passes behind the one that met the repeat, in either form. While the listed result stands in the window, a
+/// block of the model's that repeated a line is withheld whole, by the fixed word that the first pass stored of it, and
+/// the result of a tool that is not listed is taken again for what it repeats. Once a fold has taken the listed
+/// result, the model's block is withheld still, and the printed result is shown as it is: the pass holds nothing by
+/// which it could know the line. That is the limit of a rule that stores nothing of a line.
 #[test]
 fn a_later_pass_knows_what_the_model_said_and_not_what_a_tool_printed() {
     use crate::transient::LastWindow;
@@ -874,11 +979,20 @@ fn a_later_pass_knows_what_the_model_said_and_not_what_a_tool_printed() {
     let mut window = first.clone();
     let none = BTreeMap::new();
     let mut answers = TransientAnswers::of(&window, &[], &tools, &none, LastWindow::default());
+    let by_lines = transient::REPEATS == transient::Repeats::CutLines;
     answers.cut_repeats(&mut window, None, &tools);
-    assert!(answers.is_cut("r1", 0) && answers.is_cut("b2", 0));
+    let is_taken = |answers: &TransientAnswers, mid: &str| {
+        answers.hold(mid, 0) != answers.is_cut(mid, 0) && answers.is_cut(mid, 0) == by_lines
+    };
+    assert!(is_taken(&answers, "r1") && is_taken(&answers, "b2"));
     for mid in ["r1", "b2"] {
-        assert!(!text_of(&window, mid).contains(ONLY), "{mid}");
-        assert!(text_of(&window, mid).contains(transient::CUT_LINE), "{mid}");
+        // The cut by lines takes the line out of the daemon's copy and leaves what stands beside it.
+        assert_eq!(text_of(&window, mid).contains(ONLY), !by_lines, "{mid}");
+        assert_eq!(
+            text_of(&window, mid).contains(transient::CUT_LINE),
+            by_lines,
+            "{mid}"
+        );
     }
     assert!(text_of(&window, "r1").contains(BESIDE_PRINTED));
     assert!(text_of(&window, "b2").contains(BESIDE_SAID));
@@ -900,8 +1014,8 @@ fn a_later_pass_knows_what_the_model_said_and_not_what_a_tool_printed() {
         "what the model said is withheld whole"
     );
     assert!(
-        answers.is_cut("r1", 0),
-        "what the tool printed is cut by its line"
+        is_taken(&answers, "r1"),
+        "what the tool printed is taken again"
     );
 
     let mut window = first[4..].to_vec();
