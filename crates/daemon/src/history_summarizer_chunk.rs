@@ -4360,9 +4360,8 @@ mod digest_chunk_tests {
 
     /// The prompt that holds the presented chunk of `messages`, and that chunk.
     fn prompt_of(messages: &[Arc<IngressMessage>]) -> (String, HistorySummarizerBuiltChunk) {
-        let projection = project_messages(messages).unwrap();
-        let mut built = build(messages, 10_000);
-        let transcript = presented_chunk(messages, &projection.blocks, &mut built, 10_000);
+        let (mut built, blocks) = project_and_build_from(messages, 1, 10_000);
+        let transcript = presented_chunk(messages, &blocks, &mut built, 10_000);
         let prompt = build_history_segment_agent_prompt(&HistorySegmentPromptInputs {
             seed_examples: "",
             session_references: "",
@@ -4379,11 +4378,12 @@ mod digest_chunk_tests {
         let printed = |id: &str, text: String| result(id, OutputKind::Text { text });
         let long = format!("{words}\n{}", "a line between\n".repeat(200));
         assert!(long.len() > crate::tool_outcome::WHOLE_OUTPUT_MAX_BYTES);
-        let mut echo = call("c1");
-        let BlockKind::ToolCall { input, .. } = &mut echo else {
-            unreachable!()
+        let echo = BlockKind::ToolCall {
+            id: "c1".to_owned(),
+            name: "bash".to_owned(),
+            input: json!({ "command": format!("echo {words}") }),
+            provider_executed: false,
         };
-        *input = json!({ "command": format!("echo {words}") });
         vec![
             msg("u1", 1, "user", vec![text(&format!("Tidy up. {words}"))]),
             msg("a2", 2, "assistant", vec![echo, call("c2")]),
@@ -4492,21 +4492,36 @@ mod digest_chunk_tests {
         let answer = format!(
             r#"<output><history_segments><history_segment start="1" end="2" title="Blocks" episode_type="feature" importance="50"><p1>The user named how a block ends.</p1><p2>Blocks.</p2><p3>Blocks.</p3><p4>blocks</p4></history_segment></history_segments><claims><claim><key>block.end</key><cite>[s1:15-41]</cite><value>{quoted}</value><anchor></anchor></claim></claims><meta><unprocessed_from>3</unprocessed_from></meta></output>"#
         );
-        let options = ValidateOptions {
-            force_keep_last_history_segment: true,
-            ..ValidateOptions::default()
-        };
         let validated = crate::history_summarizer_validate::validate_history_summarizer_output(
             &answer,
             &built.chunk,
             &[],
-            options,
+            ValidateOptions::default(),
         )
         .unwrap();
         let [claim] = &validated.history_segments[0].claims[..] else {
             panic!("{:?}", validated.history_segments);
         };
         assert_eq!(claim.value, quoted);
+    }
+
+    /// Beside a tag, the rest of a part stands, the tag's own white space with it: a file's name and type reach the
+    /// chunk with their white space as it is. A pattern of ASCII white space fails here, and so does an escape of every
+    /// `<` of a part that holds a tag.
+    #[test]
+    fn a_tag_changes_nothing_but_its_own_bracket() {
+        let image = BlockKind::Media(MediaBlock {
+            kind: MediaKind::Image,
+            media_type: "image/png;\tq=1".to_owned(),
+            filename: Some(
+                "a <n> </\t\u{3000}new_messages\n> «b» <New_Messages\u{a0}>.png".to_owned(),
+            ),
+            source: json!({"type": "data_base64", "data": "stable-bytes"}),
+        });
+        let (prompt, built) = prompt_of(&[msg("u1", 1, "user", vec![image])]);
+        let shown = "[media:image image/png;\tq=1 a <n> [/\t\u{3000}new_messages\n> \"b\" [New_Messages\u{a0}>.png]";
+        assert_eq!(built.chunk.aliases.aliases[0].presented, shown);
+        assert!(prompt.contains(shown), "{prompt}");
     }
 
     /// What is no tag of the block stands as it was typed. An escape of every `<` fails here, and so does a pattern that asks
