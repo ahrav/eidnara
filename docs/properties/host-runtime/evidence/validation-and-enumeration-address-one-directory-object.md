@@ -45,20 +45,25 @@ under a before/after identity check (`:2196`, `:2222`).
 The class does survive, in two weaker forms.
 
 First, at the `ValidatedGeneration::descriptor_root_path()` boundary. That
-accessor (`generation.rs:630`) is
-the deliberate escape hatch, documented at `:621-629` as requiring every consumer
-to perform its own validation. One consumer honours the descriptor:
-`generation_launcher` (`crates/daemon/src/bin/eidnara-host.rs:2580-2604`) uses
-`open_verified_file`. The other does not:
-`crates/daemon/src/bin/eidnara_host/serve.rs:509` and `:529` hand
-`generation.path().join(BUNDLE_DIR)` and `generation.path().join(ORT_LIBRARY)`
-downstream as pathnames. The comment at `serve.rs:510-517` states the hazard in
-the property's own terms - "a directory replaced after validation could serve
-different embedding bytes under a generation the daemon still reported as valid"
-
-- and mitigates it by forwarding the manifest's SHA-256 so the loader verifies
-content. So two store objects are addressed by re-resolved pathname, guarded by
-content hash rather than by descriptor pinning.
+accessor (`crates/host-runtime/src/generation.rs#descriptor_root_path`) is the
+deliberate escape hatch, documented there as proving no content of a later open.
+It answers a path rooted in the generation's descriptor, `/proc/self/fd/<n>` on
+Linux (`crates/host-runtime/src/harness_closure.rs#descriptor_path`). Two
+consumers read through the descriptor itself, by `open_verified_file`:
+`crates/daemon/src/bin/eidnara-host.rs#generation_launcher` and the search
+selection's copy of a seed
+(`crates/daemon/src/search_replacement/selection.rs:538`). The other hands the
+rooted path down:
+`crates/daemon/src/bin/eidnara_host/serve.rs#local_embeddings_component`, from
+which `crates/daemon/src/bin/eidnara_host/payload_local_embeddings.rs#component`
+makes the paths of the model's bundle and of the ONNX Runtime library. The
+serving process holds the descriptor until it ends
+(`crates/daemon/src/bin/eidnara_host/serve.rs#run`), so a directory replaced at
+the digest's name redirects neither. What stays is by entry: the loader opens the
+files below the root again by name, and compares them with the hashes of the
+generation's manifest and of the bundle's own, which the first authenticates. So
+two store objects are guarded by the descriptor against a replaced directory, and
+by content hash against a changed file.
 
 Second, entry-level double resolution under an identical pinned parent, at four
 sites. In `prune`, a name comes from the pinned listing (`generation.rs:1964`),
@@ -91,27 +96,32 @@ not expressible and the property can only ever be about the parent.
 Both shipped instances turned a validation or a deletion into a decision about a
 directory other than the one the operation was holding. The prune instance is the
 worse of the two, because `0827dbc8` notes the consequence is unrecoverable: "the
-later namespace-anchor failure cannot bring those bytes back." The surviving
-`serve.rs` form fails differently - a replaced bundle directory is caught by the
-forwarded hash, so the failure is a rejected start rather than served bytes,
-provided the loader actually verifies.
+later namespace-anchor failure cannot bring those bytes back." The model's
+files fail differently: a directory replaced at the digest's name is not reached,
+and a file changed under the pinned directory ahead of the load is caught by its
+hash, so the embedding lane is disabled.
 
 ## Timing windows and dependencies
 
 Fault class H6: a directory replacement between the pin and the use, under the
-transaction lock. The `serve.rs` window is wider than the in-store ones, since it
-spans from `validate` in `serve::run` (`serve.rs:544-547`) to whenever the loader
-resolves the pathname, in a process that holds `lifetime.lock` rather than
-`transaction.lock`.
+transaction lock. The window of the model's files is wider than the in-store
+ones, since it spans from the validation at the start
+(`crates/daemon/src/bin/eidnara_host/serve.rs#prepare_running_generation`) to the
+lane's first use, in a process that holds `lifetime.lock` rather than
+`transaction.lock`. A replaced directory does not enter it, a changed file does.
 
 ## What a test must construct
 
 For the in-store shape, a replacement directory planted at the operation's name
 between the pin and the walk or removal - Linux-gated, and the two fixed
-instances have regressions. For the `serve.rs` shape, a bundle directory replaced
-after `validate` returns and before the loader reads it, asserting that the
-forwarded SHA-256 rejects it. Nothing constructs the second today, and nothing
-prevents a fourth instance appearing at the `path()` boundary.
+instances have regressions. For the model's files, two halves, and each stands:
+`crates/host-runtime/src/generation.rs#descriptor_root_survives_generation_path_replacement`
+replaces the directory at the digest's name and reads the old bytes through the
+rooted path, and
+`crates/daemon/src/bin/eidnara_host/serve.rs#a_full_child_forgets_its_stamp_when_first_use_refuses_an_asset`
+changes the model, and in a second pass the library, behind the check, and the
+lane refuses each by its hash. Nothing prevents a later consumer of the rooted path that
+checks no content.
 
 ## Investigation log
 
@@ -121,19 +131,19 @@ prevents a fourth instance appearing at the `path()` boundary.
   (`std::fs::*`, `openat`, `statat`, `chmodat`, `mkdirat`, `unlinkat`,
   `renameat`, `renameat_with`, `Dir::read_from`), production code only;
   `git show a9489c35` and `git show 0827dbc8` for both diffs; all consumers of
-  `ValidatedGeneration::path()` and `open_verified_file`
-  (`eidnara-host.rs:2580-2604`, `serve.rs:492-533`).
+  `ValidatedGeneration::descriptor_root_path()` and `open_verified_file` in
+  production code
+  (`crates/daemon/src/bin/eidnara_host/serve.rs#local_embeddings_component`,
+  `crates/daemon/src/bin/eidnara-host.rs#generation_launcher`,
+  `crates/daemon/src/search_replacement/selection.rs:538`).
 - Findings: as above. Zero remaining instances of the directory-level shape
-  inside `generation.rs`; two pathname handoffs of store objects at
-  `serve.rs:509` and `:529`; four entry-level double resolutions under an
-  identical pinned parent.
-- Missing evidence: whether `load_bundle` and the ORT loader actually verify the
-  forwarded hashes against the bytes they read. `crates/host-runtime/src/local_embeddings/`
-  is outside this catalog's scope, so the `serve.rs` mitigation is asserted by
-  its comment rather than verified here. Also unestablished: whether any of the
-  four entry-level resolutions is reachable by a writer that is not excluded by
-  `transaction.lock`.
+  inside `generation.rs`, and none in `serve.rs`, whose paths are rooted in the
+  generation's descriptor; four entry-level double resolutions under an identical
+  pinned parent.
+- Missing evidence: whether any of the four entry-level resolutions is reachable
+  by a writer that is not excluded by `transaction.lock`.
 - Conclusion: the sweep is done for `generation.rs` and answers the question
-  there - no third instance. It does not close the property, because the class
-  reappears at the `path()` boundary in a different crate under a different
-  mitigation, and that boundary has no regression test.
+  there - no third instance. `ValidatedGeneration` hands out no pathname of its
+  directory, only the path rooted in its descriptor, and the loader's own check
+  covers the content behind that. No test sweeps later call sites, so the property
+  stays open to a new one.
