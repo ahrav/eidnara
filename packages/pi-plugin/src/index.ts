@@ -901,8 +901,10 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
     // tools of its point, which can lie where the session had lost them. Pi's terminal draws the chat anew behind such a
     // step, and a notice of it would be gone.
     const giveBack = (event: { type: string }, ctx: ExtensionContext, isLeftOut = false): void => {
+        const isStart = event.type === "session_start";
         try {
-            const names = giveBackTools(pi, ctx, isLeftOut ? "leftOut" : "lost").join(", ");
+            const back = isLeftOut ? "leftOut" : "lost";
+            const names = giveBackTools(pi, ctx, back, { isStart, compactionOff }).join(", ");
             if (names === "") return;
             const [cause, notice, mark] = isLeftOut
                 ? [
@@ -917,7 +919,8 @@ async function startPiEidnaraRuntime(pi: ExtensionAPI, firstFactoryRun: boolean)
                   ];
             info(`gave back tools: ${names} (${cause})`);
             const shown = globalThis as Record<symbol, unknown>;
-            if (event.type !== "session_start" || !ctx.hasUI || shown[mark]) return;
+            const isRedrawn = !isStart && ctx.mode === "tui";
+            if (isRedrawn || !ctx.hasUI || shown[mark]) return;
             ctx.ui.notify(notice, "warning");
             shown[mark] = true;
         } catch (error) {

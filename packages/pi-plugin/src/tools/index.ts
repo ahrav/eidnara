@@ -192,7 +192,7 @@ export function hostKeepsTool(pi: Pick<ExtensionAPI, "getAllTools">, name: strin
 const LOAD_TIME_TOOLS = ["eidnara_search", "eidnara_memory", "eidnara_note", "eidnara_reduce"];
 
 /** The tools that Pi builds in, the same from 1.8.0 to 1.12.0. Those of its built-in extensions are not among them. */
-const PI_TOOLS = ["read", "bash", "powershell", "edit", "write", "grep", "find", "ls"];
+const PI_BUILTIN_TOOLS = ["read", "bash", "powershell", "edit", "write", "grep", "find", "ls"];
 
 /** Those of the four that Pi's registry lists and that are not active. A registry that lists no tool leaves none. */
 export function inactiveTools(pi: ExtensionAPI): string[] {
@@ -205,35 +205,47 @@ export function inactiveTools(pi: ExtensionAPI): string[] {
 /** The entry in the session's file that says of a removal of `eidnara_memory` that memory was off at the opening. */
 const MEMORY_TOOL_LEFT_OUT = "eidnara-memory-tool-left-out";
 
-type ToolState = "on" | "off" | "lost" | "leftOut";
-
 /**
- * Those of the four that are in the state `wanted` by the session's branch. One is `lost` where an opening without Eidnara
- * took it and nothing has turned it on since: the message that took it took every tool of Eidnara's that was active, and
- * none of Pi's own. A plan mode takes some of those too. `eidnara_memory` is `leftOut` where the entry above stands ahead
- * of the message that took it, with no other system message between. Pi writes a changed declaration as a removal and an
- * addition in one message, which takes nothing.
+ * Those of the four that are `on` by the session's branch, or that it had and has not had since: `lost` at an opening
+ * without Eidnara, or `leftOut` at one with memory off, by the entry above ahead of the message that took the tool, with no
+ * other system message between. The record of a loss names no cause, so it is told by its form: behind the message that
+ * took one, none of Eidnara's tools was on any more, and none of Pi's own had gone with them; a plan mode takes some of
+ * those too. Pi writes a changed declaration as a removal and an addition in one message, which takes nothing.
  */
-function toolsIn(wanted: ToolState, pi: ExtensionAPI, ctx: ExtensionContext): string[] {
-    // A todowrite that is switched off in this opening can have been Eidnara's in an earlier one.
-    const ours = isTodowriteTaken(pi) ? LOAD_TIME_TOOLS : [...LOAD_TIME_TOOLS, TODO_TOOL_NAME];
-    const state = new Map<string, ToolState>();
+function toolsIn(
+    wanted: "on" | "lost" | "leftOut",
+    pi: ExtensionAPI,
+    ctx: ExtensionContext,
+): string[] {
+    const branch = ctx.sessionManager.getBranch();
+    // A file that lacks a line gives a branch from behind the gap, and what was on ahead of it is not known.
+    if (branch[0]?.parentId) return [];
+    // Where another extension has the name now, the record of a todowrite is Eidnara's if it is declared as Eidnara's is.
+    const own = isTodowriteTaken(pi) && createTodowriteTool().description;
+    const on = new Set<string>();
+    const lost = new Set<string>();
+    const leftOut = new Set<string>();
     let isMarked = false;
-    for (const entry of ctx.sessionManager.getBranch()) {
+    for (const entry of branch) {
         if (entry.type === "custom" && entry.customType === MEMORY_TOOL_LEFT_OUT) isMarked = true;
         if (entry.type !== "message" || entry.message.role !== "system") continue;
-        const added = entry.message.toolsAdded?.map((tool) => tool.name) ?? [];
-        const removed = entry.message.toolsRemoved?.map((tool) => tool.name) ?? [];
-        const gone = removed.filter((name) => !added.includes(name));
-        const isLoss =
-            ours.every((name) => gone.includes(name) || state.get(name) !== "on") &&
-            !PI_TOOLS.some((name) => gone.includes(name));
-        for (const name of gone) state.set(name, isLoss ? "lost" : "off");
-        if (isMarked && gone.includes("eidnara_memory")) state.set("eidnara_memory", "leftOut");
-        for (const name of added) state.set(name, "on");
+        const before = [...on];
+        for (const { name } of entry.message.toolsRemoved ?? []) on.delete(name);
+        for (const { name, description } of entry.message.toolsAdded ?? []) {
+            if (name === TODO_TOOL_NAME && own && description !== own) continue;
+            on.add(name);
+            lost.delete(name);
+            leftOut.delete(name);
+        }
+        const isLeftOut = isMarked && before.includes("eidnara_memory");
+        if (isLeftOut && !on.has("eidnara_memory")) leftOut.add("eidnara_memory");
         isMarked = false;
+        if ([...LOAD_TIME_TOOLS, TODO_TOOL_NAME].some((name) => on.has(name))) continue;
+        const gone = before.filter((name) => !on.has(name) && !leftOut.has(name));
+        if (gone.some((name) => PI_BUILTIN_TOOLS.includes(name))) continue;
+        for (const name of gone) lost.add(name);
     }
-    return LOAD_TIME_TOOLS.filter((name) => state.get(name) === wanted);
+    return LOAD_TIME_TOOLS.filter((name) => ({ on, lost, leftOut })[wanted].has(name));
 }
 
 /**
@@ -247,21 +259,29 @@ export function markMemoryToolLeftOut(pi: ExtensionAPI, ctx: ExtensionContext): 
 /**
  * Turns on again the tools that the session lost at an opening without Eidnara, or the one that an opening with memory off
  * left out, and answers with those that are active behind it. Pi restores a session's tools ahead of its start and leaves
- * off each one that the branch removed and has not added again. A tool that a `-name` of this opening's `--tools` removes
- * stays off; of two such lists Pi takes the last.
+ * off each one that the branch removed and has not added again. The switches are those of Pi's command line, whose last
+ * `--tools` ahead of a bare `--` counts; a program that opens a session by Pi's SDK can switch a tool off unseen. A
+ * `-name` keeps a tool off, also behind a step in the tree, where Pi itself goes by the record alone. At a start Pi has
+ * turned on what a `+name` adds, so such a tool that is off was switched off since. With compaction off `eidnara_reduce`
+ * is not registered, and one in the registry is another extension's.
  */
 export function giveBackTools(
     pi: ExtensionAPI,
     ctx: ExtensionContext,
-    gone: "lost" | "leftOut",
+    wanted: "lost" | "leftOut",
+    opening: { isStart: boolean; compactionOff: boolean },
     argv: readonly string[] = process.argv,
 ): string[] {
-    const inactive = inactiveTools(pi);
-    if (inactive.length === 0) return [];
-    const list = argv.filter((_, at) => ["--tools", "-t"].includes(argv[at - 1] ?? "")).at(-1);
+    const words = argv.slice(0, [...argv, "--"].indexOf("--"));
+    const list = words.filter((_, at) => ["--tools", "-t"].includes(words[at - 1] ?? "")).at(-1);
     const switches = list?.split(",").map((entry) => entry.trim()) ?? [];
-    const taken = toolsIn(gone, pi, ctx);
-    const back = inactive.filter((name) => taken.includes(name) && !switches.includes(`-${name}`));
+    const inactive = inactiveTools(pi).filter((name) => {
+        if (opening.compactionOff && name === "eidnara_reduce") return false;
+        const last = switches.filter((entry) => entry.slice(1) === name).at(-1);
+        return opening.isStart ? last === undefined : !last?.startsWith("-");
+    });
+    const taken = inactive.length > 0 ? toolsIn(wanted, pi, ctx) : [];
+    const back = inactive.filter((name) => taken.includes(name));
     if (back.length === 0) return [];
     pi.setActiveTools([...pi.getActiveTools(), ...back]);
     return back.filter((name) => pi.getActiveTools().includes(name));
