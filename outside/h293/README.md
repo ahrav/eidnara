@@ -57,7 +57,8 @@ installed).
 - `out/pi-N.md`, `out/pi-P.md`, `out/oc-N.md`, `out/oc-P.md`, `out/pi-three.md`, `out/oc-three.md`,
   `out/pi-sens.md`, `out/oc-sens.md` (`protected_tags` and the threshold), `out/pi-reasons.md`,
   `out/oc-reasons.md` (the agent that reasons), `out/pi-half-N.md`, `out/oc-half-N.md`, `out/pi-half-P.md`,
-  `out/oc-half-P.md` (the agent that drops one output of two, and the one that asks for nothing, on builds A to D):
+  `out/oc-half-P.md` (the agent that drops one output of two, and the one that asks for nothing, on builds A to D),
+  `out/pt5-D.md`, `out/pi-long-D.md`, `out/oc-long-D.md` (build D with `protected_tags` 5 and at 60 turns):
   the tables as `table.ts` printed them. `out/left.md`: which outputs left those cells, by whom. `out/records-out.tar.gz`: the records `out/<cell>.json` of every cell. `<pi|oc>-<T|A|B>-<arm>-<N|P>`
   are the matrix (N the day with no pause, P the day with four pauses), `-pt5` with `protected_tags` 5,
   `-x85` with `execute_threshold_percentage` 85, `-reasons`, `-nodrops` and `-half` with those files of the scripted
