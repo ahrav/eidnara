@@ -25268,7 +25268,25 @@ mod tests {
             let stated_again = |job_id: &str| {
                 let (mut source, plan) = stated_job(job_id, &[rule.to_string()]);
                 source.session_id = format!("session-of-{job_id}");
-                publish_plan(&kernel, &project, &source, &plan);
+                let frozen = serde_json::to_string(&plan).unwrap();
+                // A lookup that its time cuts short stores the statement for explicit search, whatever it found.
+                let time = PublicationTime {
+                    deadline: Instant::now() + 12 * COMMIT_WAIT,
+                    statement_scan: 12 * COMMIT_WAIT,
+                };
+                publish_captured_memories(
+                    &kernel,
+                    &project,
+                    &source,
+                    plan,
+                    &frozen,
+                    None,
+                    SettlementOutcome::Settled,
+                    false,
+                    time,
+                    &mut Vec::new(),
+                )
+                .unwrap();
                 published_id(&source, 0)
             };
             let mark = |id: &str, kind| dispose(&kernel, &project, id, &format!("{kind:?}"), kind);

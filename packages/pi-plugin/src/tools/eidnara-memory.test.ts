@@ -574,9 +574,10 @@ describe("Pi eidnara_memory candidates", () => {
         const result = await h.execute({ action: "candidates", objectId: "mem_rule" }, "");
         expect(textOf(result)).toStartWith("Contradiction candidates are off for this project. ");
         for (const said of [
-            " only while memory is on and the memory review has taken up the project: memory_reviewer.enabled is true ",
-            ", a model is named for it, and the review has made a pass since a session opened.",
-            " contradiction_candidates.enabled alone does not bring them to a project that the review has not taken up. ",
+            " only while memory is on, contradiction_candidates.enabled or memory_reviewer.enabled is true ",
+            ", and the memory review has taken up the project, ",
+            " where memory_reviewer.enabled is true, a model is named for it or for the summarizer, and a session has opened.",
+            " contradiction_candidates.enabled alone does not bring them to a project that the review has not taken up, and is enough for one that it has. ",
         ])
             expect(textOf(result)).toContain(said);
         expect(result.isError).toBeUndefined();
