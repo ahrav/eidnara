@@ -5476,8 +5476,8 @@ async fn work_in_progress_behind_two_failures_that_keeps_a_contest_is_marked_as_
     assert_eq!(limit.3["contested_by"]["memory"], copy.as_str());
 }
 
-/// The answer names a statement as contested by its own repeat. The mark takes the
-/// contest's place, since a plan names a row for one purpose.
+/// The answer names a statement as contested by its own repeat. The same words
+/// contradict nothing, so the contest goes and the repeat is the statement's copy.
 #[tokio::test]
 async fn a_repeat_behind_two_failures_contests_no_row_it_is_marked_a_duplicate_of() {
     let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
@@ -5739,12 +5739,13 @@ async fn a_change_a_reading_names_behind_two_failures_is_marked_by_the_class_it_
 
 /// The user repeats a contested rule, and a reading names it with a lead that the rule
 /// lacks. The repeat states the rule on its own, so the join leaves it as it is: it
-/// is the rule's copy, named so or not, and settles the contest.
+/// is the rule's copy, named so or not, and settles the contest. A request that names
+/// the rule stays its copy too, and settles none.
 #[tokio::test]
 async fn a_repeat_behind_two_failures_that_a_reading_leads_settles_the_contest_of_its_rule() {
     let lead = "On the production gateway.";
     let text = format!("{lead} {LIMIT_300}");
-    for is_named in [false, true] {
+    for (class, is_named) in [("lasting", false), ("lasting", true), ("request", true)] {
         let (handler, store, _dir, project, statement, _) = contested_limit_store().await;
         let read = json!([lasting(LIMIT_300, Some(lead))]);
         let no_change = ("words of no message", "at most 300");
@@ -5759,7 +5760,7 @@ async fn a_repeat_behind_two_failures_that_a_reading_leads_settles_the_contest_o
             |rows| {
                 let named = is_named.then(|| offered_id(rows, &stated(LIMIT_300), None));
                 json!([{"category": "PROJECT_RULES", "content": "A limit.", "quote": LIMIT_300,
-                "speaker": "user", "lifetime": "lasting", "duplicate_of": named}])
+                "speaker": "user", "lifetime": class, "duplicate_of": named}])
             },
         )
         .await;
@@ -5771,10 +5772,8 @@ async fn a_repeat_behind_two_failures_that_a_reading_leads_settles_the_contest_o
             .filter(|row| row.1 == stated(LIMIT_300))
             .collect();
         assert_eq!(limits.len(), 1, "{is_named}: {rows:?}");
-        assert!(
-            limits[0].3.get("contested_by").is_none(),
-            "{is_named}: {rows:?}"
-        );
+        let is_settled = limits[0].3.get("contested_by").is_none();
+        assert_eq!(is_settled, class == "lasting", "{is_named}: {rows:?}");
     }
 }
 
@@ -5970,8 +5969,9 @@ async fn a_source_with_three_holds_is_not_read_ahead_of_a_newer_one() {
 /// The reading gives its class to a request, which is then no copy of work in
 /// progress of the same words and is a rule's copy. It gives none to work in progress
 /// that states the words whole, which is stored as it is, also where the extractor
-/// names another rule as what it repeats. At the other stages a request keeps its
-/// class and is a copy of the work.
+/// names another rule as what it repeats. At the other stages a request that names
+/// another rule keeps its class and is a copy of the work, and one that names none is
+/// read as lasting and is no copy.
 #[tokio::test]
 async fn a_repeat_behind_two_failures_is_judged_with_what_a_reading_says_of_it() {
     for (failures, copy_class, class, is_named, stored_class, is_marked) in [
@@ -5982,6 +5982,7 @@ async fn a_repeat_behind_two_failures_is_judged_with_what_a_reading_says_of_it()
         (2, "lasting", "request", false, "lasting", true),
         (2, "lasting", "current_work", false, "current_work", false),
         (2, "request", "current_work", true, "current_work", false),
+        (1, "current_work", "request", false, "lasting", false),
     ] {
         let case = format!("{failures}, {copy_class}, {class}, {is_named}");
         let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
@@ -6024,6 +6025,152 @@ async fn a_repeat_behind_two_failures_is_judged_with_what_a_reading_says_of_it()
         let expected = usize::from(is_approved) + usize::from(!is_marked);
         assert_eq!(rows.len(), expected, "{case}");
     }
+}
+
+/// The extractor calls the words a request, names another rule as what they repeat and
+/// contests the live work in the same words. That contest goes first, so the reading
+/// gives the request its lasting class, and the rule is stored beside the work.
+#[tokio::test]
+async fn a_request_behind_two_failures_that_contests_its_own_words_takes_the_readings_class() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    approve_each(&handler, [LIMIT_300]).await;
+    let message = [("m1", "user", LIMIT_500)];
+    capture(&handler, FIRST, "s1", &message, |_, _| {
+        vec![classed(LIMIT_500, "current_work")]
+    })
+    .await;
+    let read = json!([lasting(LIMIT_500, None)]);
+    let no_change = ("words of no message", "at most 300");
+    let message = (LIMIT_500, 2);
+    let plan = plan_of_a_change(
+        &handler,
+        &store,
+        &project,
+        message,
+        read,
+        no_change,
+        |rows| {
+            json!([{"category": "PROJECT_RULES", "content": "A limit.", "quote": LIMIT_500,
+            "speaker": "user", "lifetime": "request",
+            "duplicate_of": offered_id(rows, &stated(LIMIT_300), None),
+            "contests": [offered_id(rows, &stated(LIMIT_500), None)]}])
+        },
+    )
+    .await;
+    assert_eq!(plan["memories"][0]["lifetime"], "lasting", "{plan}");
+    assert!(plan["memories"][0]["duplicate_of"].is_null(), "{plan}");
+    let mut rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    rows.retain(|row| row.0 == stated(LIMIT_500) && row.1 == "visible");
+    assert_eq!(rows.len(), 2, "the work and the rule");
+}
+
+/// A repeat whose own class ends with its task names a rule of another text. It gives
+/// way to the rule, but at the stage of two where a reading of its category calls its
+/// words lasting. A reading of another category stores the words under that one.
+#[tokio::test]
+async fn a_repeat_of_another_text_gives_way_to_it_but_for_a_reading_of_its_category_at_two() {
+    for (failures, category, class, stands) in [
+        (1, "PROJECT_RULES", "current_work", false),
+        (2, "PROJECT_RULES", "current_work", true),
+        (2, "CONSTRAINTS", "current_work", false),
+        (2, "CONSTRAINTS", "request", false),
+    ] {
+        let case = format!("{failures}, {category}, {class}");
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        approve_each(&handler, [LIMIT_300]).await;
+        let limit = memory_id(&handler, &project, &stated(LIMIT_300));
+        let mut read = lasting(LIMIT_500, None);
+        read["category"] = json!(category);
+        let no_change = ("words of no message", "at most 300");
+        let message = (LIMIT_500, failures);
+        let plan = plan_of_a_change(
+            &handler,
+            &store,
+            &project,
+            message,
+            json!([read]),
+            no_change,
+            |rows| {
+                json!([{"category": "PROJECT_RULES", "content": "A limit.", "quote": LIMIT_500,
+                    "speaker": "user", "lifetime": class,
+                    "duplicate_of": offered_id(rows, &stated(LIMIT_300), None)}])
+            },
+        )
+        .await;
+        let marked = plan["memories"][0]["duplicate_of"].as_str();
+        assert_eq!(
+            marked,
+            (!stands).then_some(limit.as_str()),
+            "{case}: {plan}"
+        );
+        let rows = memory_rows(&handler, &project);
+        let said: Vec<_> = (rows.iter().filter(|row| row.1 == stated(LIMIT_500)))
+            .map(|row| row.3["lifetime"].as_str().unwrap())
+            .collect();
+        let expected: &[&str] = match (category, stands) {
+            ("CONSTRAINTS", _) => &["lasting"],
+            (_, true) => &["current_work"],
+            (_, false) => &[],
+        };
+        assert_eq!(said, expected, "{case}: {rows:?}");
+    }
+}
+
+/// A message gives the old value in other words, which a reading calls lasting, and
+/// corrects it. The old value is stored under no class beside its correction.
+#[tokio::test]
+async fn an_old_value_behind_two_failures_that_a_reading_calls_lasting_goes_with_its_correction() {
+    const OLD: &str = "We cut the release branches from main on Thursdays.";
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    approve_each(&handler, [THURSDAY]).await;
+    let text = format!("{OLD}\n\n{TUESDAY}");
+    let read = json!([lasting(OLD, None)]);
+    let no_change = ("words of no message", "every Thursday");
+    let message = (text.as_str(), 2);
+    plan_of_a_change(
+        &handler,
+        &store,
+        &project,
+        message,
+        read,
+        no_change,
+        |rows| {
+            let rule = offered_id(rows, &stated(THURSDAY), None);
+            let memory = |quote: &str| {
+                json!({"category": "PROJECT_RULES", "content": format!("A fact: {quote}"),
+                "quote": quote, "speaker": "user", "lifetime": "lasting"})
+            };
+            let (mut old, mut new) = (memory(OLD), memory(TUESDAY));
+            old["duplicate_of"] = json!(rule);
+            new["replaces"] = json!(rule);
+            json!([old, new])
+        },
+    )
+    .await;
+    let rows = explicit_search(&handler, (THIRD, "s3"), &project).await;
+    assert_eq!(rows, [(stated(TUESDAY), "visible".to_owned())]);
+}
+
+/// The earlier stages keep a contest that names a rule in the memory's own words.
+#[tokio::test]
+async fn work_in_progress_behind_one_failure_keeps_its_contest_of_a_rule_in_its_words() {
+    let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+    approve_each(&handler, [RETRY_PLAN]).await;
+    let rule = memory_id(&handler, &project, &stated(RETRY_PLAN));
+    let message = ("m2", "user", RETRY_PLAN);
+    let route = (SECOND, "s2");
+    let job = enqueue_after_failures(&handler, &store, &project, route, message, 1).await;
+    waits(&handler, Duration::ZERO, Duration::ZERO);
+    drain(&handler, SECOND, "s2", &[message], |_, existing| {
+        vec![Extracted {
+            contests: vec![offered_id(existing, &stated(RETRY_PLAN), None)],
+            ..classed(RETRY_PLAN, "current_work")
+        }]
+    })
+    .await;
+    let plan = publish_frozen(&handler, &store, &project, &job).await;
+    assert_eq!(plan["memories"][0]["contests"], json!([rule]), "{plan}");
+    assert_eq!(plan["memories"][0]["lifetime"], "request", "{plan}");
 }
 
 /// A list item states nothing on its own, so work in progress in its words takes the
@@ -6093,6 +6240,56 @@ async fn a_clause_or_a_run_behind_two_failures_is_judged_with_what_a_reading_say
         let class = if is_run { "request" } else { "lasting" };
         assert_eq!(memories[0]["lifetime"], class, "{plan}");
         assert_eq!(memories[0]["duplicate_of"], copy.as_str(), "{plan}");
+    }
+}
+
+/// Two requests join into one statement and name another rule. While they are joined
+/// their copy is looked for in the prompt alone: live work in their words is it where
+/// the request offers it. Left out, it is none, and the reading's class stands.
+#[tokio::test]
+async fn a_run_behind_two_failures_looks_for_its_copy_in_the_prompt_alone() {
+    const LAST_STEP: &str = "Then drop it from the server.";
+    let steps = format!("Move the budget into the client. {LAST_STEP}");
+    let ahead = TOPICS.map(|topic| format!("{topic:-<2019}."));
+    let text = format!("{steps}\n\n{}", TOPICS.join(". "));
+    for is_kept in [true, false] {
+        let (handler, store, _dir, project) = delivery_handler(capture_config()).await;
+        let ahead = &ahead[..if is_kept { 1 } else { 2 }];
+        approve_each(&handler, ahead.iter().map(String::as_str)).await;
+        capture(&handler, FIRST, "s1", &[("m1", "user", &steps)], |_, _| {
+            vec![classed(&steps, "current_work")]
+        })
+        .await;
+        let work = memory_id(&handler, &project, &stated(&steps));
+        let read = json!([lasting(&steps, None)]);
+        let no_change = ("words of no message", "Amber");
+        let message = (text.as_str(), 2);
+        let plan = plan_of_a_change(
+            &handler,
+            &store,
+            &project,
+            message,
+            read,
+            no_change,
+            |rows| {
+                assert_eq!(ids_containing(rows, LAST_STEP).len(), usize::from(is_kept));
+                let named = &ids_containing(rows, "Amber")[0];
+                let part = |quote: &str| {
+                    json!({"category": "PROJECT_RULES", "content": format!("A fact: {quote}"),
+                    "quote": quote, "speaker": "user", "lifetime": "request",
+                    "duplicate_of": named})
+                };
+                json!([part(&steps), part(LAST_STEP)])
+            },
+        )
+        .await;
+        let memories = plan["memories"].as_array().unwrap();
+        assert_eq!(memories.len(), 1, "{is_kept}: {plan}");
+        assert_eq!(memories[0]["quote"], steps.as_str(), "{plan}");
+        let copy = memories[0]["duplicate_of"].as_str();
+        assert_eq!(copy, is_kept.then_some(work.as_str()), "{plan}");
+        let class = if is_kept { "request" } else { "lasting" };
+        assert_eq!(memories[0]["lifetime"], class, "{plan}");
     }
 }
 
@@ -6221,7 +6418,11 @@ async fn a_change_behind_two_failures_of_a_row_left_out_changes_nothing() {
     let memories = plan["memories"].as_array().unwrap();
     assert_eq!(memories.len(), 1, "{plan}");
     assert_eq!(memories[0]["quote"], NEW_PORT);
+    assert_eq!(memories[0]["lifetime"], "lasting");
     assert!(memories[0].get("contests").is_none(), "{plan}");
+    let rows = memory_rows(&handler, &project);
+    let old = rows.iter().find(|row| row.1 == stated(OLD_PORT)).unwrap();
+    assert!(old.3.get("contested_by").is_none(), "{rows:?}");
 }
 
 /// An answer names one statement as contested by its own repeat and by an
