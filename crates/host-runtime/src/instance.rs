@@ -1282,6 +1282,7 @@ mod tests {
         for (xdg, home, root) in [
             (os("/..root/root.."), os("/home/.."), "/..root/root.."),
             (None, os("/..home"), "/..home/.local/share"),
+            (None, os("/home.."), "/home../.local/share"),
         ] {
             assert_eq!(
                 resolve(xdg, home).expect(root),
