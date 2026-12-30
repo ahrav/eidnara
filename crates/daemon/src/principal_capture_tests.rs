@@ -1420,7 +1420,7 @@ async fn leave_a_frozen_plan(comes_back: bool) {
         }
         return;
     }
-    let deleting = (43, ALICE.1, None);
+    let deleting = (43, ALICE.1, ALICE.2);
     rig.open(deleting);
     let request = json!({"method": "session.delete", "session_id": ALICE.1});
     let core = &rig.handler.core;
@@ -1841,4 +1841,51 @@ async fn a_call_id_that_one_person_used_is_no_repeat_on_another_persons_route() 
         .with_conn_for_test(|conn| conn.query_row(count, [], |row| row.get(0)))
         .unwrap();
     assert_eq!(stored, 3);
+}
+
+/// A session that was captured under one name is ended over a route of that name alone. Another person's
+/// `session.delete` of the same id, and one that names nobody, is refused as a session of another root is, and the
+/// source that waits stays.
+#[tokio::test]
+async fn a_delete_under_another_name_ends_no_row_of_a_persons_session() {
+    // Fails where the delete goes by the session's id alone: her waiting source is then gone, and nothing tells her.
+    let rig = Rig::new().await;
+    assert_eq!(rig.offer(ALICE, "m1", RULE).await["state"], "accepted");
+    let count = "SELECT COUNT(*) FROM memory_capture_jobs WHERE session_id = ?1";
+    let waits = || -> i64 {
+        (rig.store)
+            .with_conn_for_test(|conn| conn.query_row(count, [ALICE.1], |row| row.get(0)))
+            .unwrap()
+    };
+    let request = json!({"method": "session.delete", "session_id": ALICE.1});
+    let core = &rig.handler.core;
+    for other in [(54, ALICE.1, Some("bob")), (55, ALICE.1, None)] {
+        rig.open(other);
+        let refused = core
+            .handle_session_delete_value(test_route(other.0), &request)
+            .await;
+        let PreparedOutcome::Error { code, message } = refused else {
+            panic!("{other:?}: {refused:?}");
+        };
+        assert_eq!(
+            (code.as_str(), message.as_str()),
+            ("session_unresolved", CROSS_ROOT_LINEAGE_MESSAGE)
+        );
+        assert_eq!(waits(), 1, "{other:?}");
+    }
+    let deleted = core
+        .handle_session_delete_value(test_route(ALICE_LATER.0), &request)
+        .await;
+    // A route of another session of hers is no route of this one: the request names a session that it is not bound to.
+    assert!(
+        matches!(deleted, PreparedOutcome::Error { .. }),
+        "{deleted:?}"
+    );
+    let hers = (56, ALICE.1, ALICE.2);
+    rig.open(hers);
+    let deleted = core
+        .handle_session_delete_value(test_route(hers.0), &request)
+        .await;
+    assert_eq!(body(deleted)["ok"], true);
+    assert_eq!(waits(), 0);
 }

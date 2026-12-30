@@ -8523,6 +8523,26 @@ impl HandlerCore {
             Some(store) => store,
             None => return store_unavailable_error(),
         };
+        // The queue's rule for a session that another reader holds (`project_mismatch`), asked of the delete as well: a
+        // route under another name or folder ends none of the session's rows, a source that waits among them.
+        let named = (binding.kernel_project.named.as_deref()).map(|named| {
+            named
+                .clone()
+                .read_by(binding.principal.as_deref())
+                .reader_key()
+        });
+        let (asked, held, reader) = (
+            Arc::clone(&store),
+            session_id.clone(),
+            binding.reader().reader_key(),
+        );
+        let elsewhere =
+            move || asked.session_captured_under_another_project(&held, &reader, named.as_deref());
+        match kernel_routes::blocking(elsewhere).await {
+            Ok(Ok(false)) => {}
+            Ok(Ok(true)) => return cross_root_lineage_error(),
+            _ => return store_unavailable_error(),
+        }
         let core = Arc::clone(self);
         let project_root = binding.project_root.to_string_lossy().into_owned();
         // The whole deletion, durable rows and in-memory state, is one piece of

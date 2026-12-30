@@ -205,6 +205,10 @@ const WAITS_FOR_SESSION_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_
 /// The rows of [`UNPREPARED_IN_QUEUE_SQL`] over every project of one harness, `?1`, each with its project.
 const UNPREPARED_OF_HARNESS_SQL: &str = "SELECT project,job_id,rowid FROM memory_capture_jobs INDEXED BY idx_memory_capture_pending WHERE harness=?1 AND commit_seq IS NULL AND abandoned_at_ms IS NULL AND prepared_json IS NULL";
 const HIGHEST_ROWID_SQL: &str = "SELECT COALESCE(MAX(rowid),0) FROM memory_capture_jobs";
+/// Whether the queue holds a source of the session `?1` under another project than `?2` and, where it is given, `?3`.
+/// The project of a route that names a principal holds the principal, so the answer is also whether another reader
+/// holds the session.
+const SESSION_UNDER_ANOTHER_PROJECT_SQL: &str = "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND project<>?2 AND (?3 IS NULL OR project<>?3))";
 
 fn pending_capture_counts(
     conn: &storage::GuardedConn<'_>,
@@ -1112,8 +1116,8 @@ impl MemoryStore {
             // a source that has its row writes no text.
             if text.len() > MAX_CAPTURE_SOURCE_BYTES { return Ok(WriteDisposition::Replay(None)); }
             let mismatched: bool = tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM memory_capture_jobs WHERE session_id=?1 AND project<>?2)",
-                params![source.session_id, source.project], |row| row.get(0),
+                SESSION_UNDER_ANOTHER_PROJECT_SQL,
+                params![source.session_id, source.project, None::<&str>], |row| row.get(0),
             )?;
             if mismatched { return Ok(WriteDisposition::Replay(Some(CaptureEnqueue::ProjectMismatch))); }
             let (project_pending, total) = pending_capture_counts(tx, source.project)?;
@@ -1193,6 +1197,23 @@ impl MemoryStore {
             None => (PendingWindow::Sources, &bound[..3]),
         };
         self.read_pending_windows(&[(PendingWindow::Plans, &bound[..3]), sources])
+    }
+
+    /// Whether the queue holds a source of `session_id` under another project than `project` and `named`: what an
+    /// enqueue asks of its own project ahead of its row, where it answers [`CaptureEnqueue::ProjectMismatch`]. The
+    /// daemon asks it of a `session.delete` too, with the project under the name of a root that was gone at its bind.
+    pub fn session_captured_under_another_project(
+        &self,
+        session_id: &str,
+        project: &str,
+        named: Option<&str>,
+    ) -> Result<bool, MemoryStoreError> {
+        let asked = params![session_id, project, named];
+        (self.inner)
+            .with_conn(|conn| {
+                conn.query_row(SESSION_UNDER_ANOTHER_PROJECT_SQL, asked, |row| row.get(0))
+            })
+            .map_err(Into::into)
     }
 
     /// The row up to which a claim of `harness` that keeps to its session gets no source of another one: the last one
